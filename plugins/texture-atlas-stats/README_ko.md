@@ -70,6 +70,7 @@ Cubism의 네이티브 텍스처 아틀라스 편집기에 전체 및 현재 텍
 |---|---|---|
 | `turboism.cubism.model.read` | `application` | 활성 텍스처 아틀라스 편집기 세션에서 모델 이미지 개수를 읽습니다. |
 | `turboism.ui.panel.contribute` | `application` | 네이티브 텍스처 아틀라스 편집기 창에 통계 줄을 부착합니다. |
+| `turboism.action.register` | `application` | 독립 텍스처 아틀라스 통계 창을 여는 액션을 등록합니다. |
 | `turboism.event.subscribe` | `application` | 텍스처 아틀라스 변경 이벤트를 구독합니다. |
 | `turboism.cubism.model.observe` | `application` | 개수를 업데이트하는 텍스처 아틀라스 수명 주기 이벤트를 관찰합니다. |
 

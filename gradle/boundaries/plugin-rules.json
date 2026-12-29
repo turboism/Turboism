@@ -174,32 +174,36 @@
     },
     ":plugins:virtual-bone-deformer": {
       "rootPackage": "dev.turboism.plugin.virtualbonedeformer",
-      "allowedRootFiles": [ "LazyOverlayCache.java", "VirtualBoneDeformerPlugin.java", "VirtualBoneIcons.java", "VirtualBoneInspectorActions.java", "VirtualBoneInspectorView.java" ],
-      "classifiedSubPackages": [ "baking", "export", "model", "overlay", "solver", "storage" ],
+      "allowedRootFiles": [ "VirtualBoneDeformerPlugin.java", "VirtualBoneIcons.java", "VirtualBoneInspectorActions.java", "VirtualBoneInspectorView.java", "VirtualBoneTreeHostAdapter.java" ],
+      "classifiedSubPackages": [ "baking", "export", "model", "overlay", "solver", "storage", "ui" ],
       "rules": [ {
         "sourcePrefix": "model/",
-        "forbiddenPrefixes": [ "baking/", "export/", "overlay/", "solver/", "storage/" ],
+        "forbiddenPrefixes": [ "baking/", "export/", "overlay/", "solver/", "storage/", "ui/" ],
         "message": "virtualbonedeformer.model must stay a leaf package without importing upper sub-packages"
       }, {
         "sourcePrefix": "solver/",
-        "forbiddenPrefixes": [ "baking/", "export/", "overlay/", "storage/" ],
+        "forbiddenPrefixes": [ "baking/", "export/", "overlay/", "storage/", "ui/" ],
         "message": "virtualbonedeformer.solver may only depend on model"
       }, {
         "sourcePrefix": "storage/",
-        "forbiddenPrefixes": [ "baking/", "export/", "overlay/", "solver/" ],
+        "forbiddenPrefixes": [ "baking/", "export/", "overlay/", "solver/", "ui/" ],
         "message": "virtualbonedeformer.storage may only depend on model"
       }, {
         "sourcePrefix": "baking/",
-        "forbiddenPrefixes": [ "export/", "overlay/", "storage/" ],
+        "forbiddenPrefixes": [ "export/", "overlay/", "storage/", "ui/" ],
         "message": "virtualbonedeformer.baking may only depend on model and solver"
       }, {
         "sourcePrefix": "overlay/",
-        "forbiddenPrefixes": [ "baking/", "export/", "storage/" ],
+        "forbiddenPrefixes": [ "baking/", "export/", "storage/", "ui/" ],
         "message": "virtualbonedeformer.overlay may only depend on model and solver"
       }, {
         "sourcePrefix": "export/",
-        "forbiddenPrefixes": [ "overlay/", "storage/" ],
-        "message": "virtualbonedeformer.export must not import overlay or storage"
+        "forbiddenPrefixes": [ "overlay/", "storage/", "ui/" ],
+        "message": "virtualbonedeformer.export must not import overlay, storage, or ui"
+      }, {
+        "sourcePrefix": "ui/",
+        "forbiddenPrefixes": [ "baking/", "export/" ],
+        "message": "virtualbonedeformer.ui must not import baking or export"
       } ]
     },
     ":plugins:ui-theme": {

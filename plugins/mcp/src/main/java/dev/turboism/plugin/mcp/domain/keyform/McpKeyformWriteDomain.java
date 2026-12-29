@@ -11,13 +11,9 @@ import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpStoredSnapshotVerification;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
-import dev.turboism.plugin.mcp.geometry.McpGeometryTransforms;
-import dev.turboism.plugin.mcp.geometry.McpHead3dMesh;
-import dev.turboism.plugin.mcp.geometry.McpHead3dProjector;
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
-import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -51,31 +47,32 @@ public final class McpKeyformWriteDomain {
     static final int MAX_OPERATIONS = 256;
     static final int MAX_MANAGE_OPERATIONS = 256;
     static final int MAX_TARGETS = 32;
-    private static final float COORD_EPSILON = 1e-4F;
-    private static final double DEFAULT_VOLUME_RADIUS_MARGIN = 1.25;
-    private static final double DEFAULT_VOLUME_DEPTH_RATIO = 0.55;
-    private static final double DEFAULT_CAMERA_DISTANCE_RATIO = 4.5;
-    private static final double MIN_RADIUS = 1e-4;
-    private static final double HALF = 0.5;
-    private static final double MIN_ANCHOR_BOTTOM = 0.0;
-    private static final double MAX_ANCHOR_BOTTOM = 1.0;
-    private static final double MIN_STRENGTH = 0.0;
-    private static final double MAX_STRENGTH = 2.0;
-    private static final double DEFAULT_STRENGTH = 1.0;
-    private static final double AFFINE_DET_EPSILON = 1e-6;
-    private static final double ANGLE_ZERO_EPSILON = 1e-6;
-    private static final double ROTATION_DELTA_EPSILON = 1e-4;
-    private static final int MAX_ANCESTOR_DEPTH = 64;
-    private static final int MIN_WARP_GRID_DIVISIONS = 1;
-    private static final int MAX_WARP_GRID_DIVISIONS = 64;
-    private static final String PARAM_ANGLE_X = "ParamAngleX";
-    private static final String PARAM_ANGLE_Y = "ParamAngleY";
-    private static final String PARAM_ANGLE_Z = "ParamAngleZ";
+    static final float COORD_EPSILON = 1e-4F;
+    static final double DEFAULT_VOLUME_RADIUS_MARGIN = 1.25;
+    static final double DEFAULT_VOLUME_DEPTH_RATIO = 0.55;
+    static final double DEFAULT_CAMERA_DISTANCE_RATIO = 4.5;
+    static final double MIN_RADIUS = 1e-4;
+    static final double HALF = 0.5;
+    static final double MIN_ANCHOR_BOTTOM = 0.0;
+    static final double MAX_ANCHOR_BOTTOM = 1.0;
+    static final double MIN_STRENGTH = 0.0;
+    static final double MAX_STRENGTH = 2.0;
+    static final double DEFAULT_STRENGTH = 1.0;
+    static final double AFFINE_DET_EPSILON = 1e-6;
+    static final double ANGLE_ZERO_EPSILON = 1e-6;
+    static final double ROTATION_DELTA_EPSILON = 1e-4;
+    static final int MAX_ANCESTOR_DEPTH = 64;
+    static final int MIN_WARP_GRID_DIVISIONS = 1;
+    static final int MAX_WARP_GRID_DIVISIONS = 64;
+    static final String PARAM_ANGLE_X = "ParamAngleX";
+    static final String PARAM_ANGLE_Y = "ParamAngleY";
+    static final String PARAM_ANGLE_Z = "ParamAngleZ";
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
     private final McpAuthoringSnapshotStore snapshots;
     private final Supplier<McpStoredAuthoringDomain.Context> context;
     private final McpHead3dLibrary head3d;
+    private final McpKeyformHead3dProjector head3dProjector;
     private final Map<OperationKey, Operation> operations = new HashMap<>();
 
     /**
@@ -114,6 +111,7 @@ public final class McpKeyformWriteDomain {
         this.snapshots = Objects.requireNonNull(snapshots);
         this.context = Objects.requireNonNull(context);
         this.head3d = Objects.requireNonNull(head3d);
+        this.head3dProjector = new McpKeyformHead3dProjector(this.head3d);
     }
 
     /**
@@ -326,7 +324,7 @@ public final class McpKeyformWriteDomain {
                 : !McpDomainSupport.sameScope(initial.binding(), end.binding())) throw new McpDomainSupport.Stale();
     }
 
-    private static void apply(CubismModel model, McpKeyformWritePlan.Plan plan) {
+    static void apply(CubismModel model, McpKeyformWritePlan.Plan plan) {
         if (plan.before().equals(plan.after())) return;
         if (plan instanceof McpKeyformWritePlan.Mesh m) {
             var mesh = model.drawables().find(m.before().artMeshId());
@@ -354,7 +352,7 @@ public final class McpKeyformWriteDomain {
         }
     }
 
-    private static List<Map<String, Object>> summaries(List<Target> targets, boolean verified) {
+    static List<Map<String, Object>> summaries(List<Target> targets, boolean verified) {
         return targets.stream()
                 .map(t -> Map.<String, Object>of(
                         "kind",
@@ -372,7 +370,7 @@ public final class McpKeyformWriteDomain {
                 .toList();
     }
 
-    private static String snapshotHash(Object value) {
+    static String snapshotHash(Object value) {
         if (value instanceof ArtMeshAuthoringSnapshot m)
             return McpDigests.canonicalJsonSha256Hex(Map.of(
                     "kind",
@@ -446,7 +444,7 @@ public final class McpKeyformWriteDomain {
         throw new IllegalArgumentException("Unsupported snapshot");
     }
 
-    private static Map<String, Object> receipt(AuthoringTransactionReceipt value) {
+    static Map<String, Object> receipt(AuthoringTransactionReceipt value) {
         var result = new LinkedHashMap<String, Object>();
         result.put("transactionId", value.transactionId());
         result.put("label", value.label());
@@ -456,7 +454,7 @@ public final class McpKeyformWriteDomain {
         return Collections.unmodifiableMap(result);
     }
 
-    private static Map<String, Object> history(HistorySnapshot value) {
+    static Map<String, Object> history(HistorySnapshot value) {
         return Map.of(
                 "availability",
                 value.availability().name(),
@@ -472,7 +470,7 @@ public final class McpKeyformWriteDomain {
                 value.managerBindingId());
     }
 
-    private static Map<String, Object> output(
+    static Map<String, Object> output(
             String id,
             String outcome,
             String code,
@@ -495,11 +493,11 @@ public final class McpKeyformWriteDomain {
         return Collections.unmodifiableMap(result);
     }
 
-    private static String classify(RuntimeException e) {
+    static String classify(RuntimeException e) {
         return McpDomainSupport.errorCode(e, "PREFLIGHT_FAILED");
     }
 
-    private static Map<String, Object> fields(Object raw, String... fields) {
+    static Map<String, Object> fields(Object raw, String... fields) {
         if (!(raw instanceof Map<?, ?> map) || !map.keySet().equals(Set.of(fields)))
             throw new IllegalArgumentException("Closed request required");
         var result = new LinkedHashMap<String, Object>();
@@ -507,7 +505,7 @@ public final class McpKeyformWriteDomain {
         return result;
     }
 
-    private static String identity(Object raw, int max) {
+    static String identity(Object raw, int max) {
         if (!(raw instanceof String value)
                 || value.isBlank()
                 || value.length() > max
@@ -560,16 +558,27 @@ public final class McpKeyformWriteDomain {
                                     }
                                     final List<Map<String, Object>> run = ops.subList(index, end);
                                     switch (action) {
-                                        case "adjust_warp" -> executeWarpAdjustBatch(model, objectKind, objectId, run);
-                                        case "adjust_mesh" -> executeMeshAdjustBatch(model, objectKind, objectId, run);
+                                        case "adjust_warp" ->
+                                            McpKeyformAdjustBatchExecutor.executeWarpAdjustBatch(
+                                                    model, objectKind, objectId, run);
+                                        case "adjust_mesh" ->
+                                            McpKeyformAdjustBatchExecutor.executeMeshAdjustBatch(
+                                                    model, objectKind, objectId, run);
                                         case "adjust_art_path" ->
-                                            executeArtPathAdjustBatch(model, objectKind, objectId, run);
+                                            McpKeyformAdjustBatchExecutor.executeArtPathAdjustBatch(
+                                                    model, objectKind, objectId, run);
                                         case "adjust_rotation" ->
-                                            executeRotationAdjustBatch(model, objectKind, objectId, run);
-                                        case "adjust_glue" -> executeGlueAdjustBatch(model, objectKind, objectId, run);
-                                        case "adjust_part" -> executePartAdjustBatch(model, objectKind, objectId, run);
+                                            McpKeyformAdjustBatchExecutor.executeRotationAdjustBatch(
+                                                    model, objectKind, objectId, run);
+                                        case "adjust_glue" ->
+                                            McpKeyformAdjustBatchExecutor.executeGlueAdjustBatch(
+                                                    model, objectKind, objectId, run);
+                                        case "adjust_part" ->
+                                            McpKeyformAdjustBatchExecutor.executePartAdjustBatch(
+                                                    model, objectKind, objectId, run);
                                         case "adjust_alias" ->
-                                            executeAliasAdjustBatch(model, objectKind, objectId, run);
+                                            McpKeyformAdjustBatchExecutor.executeAliasAdjustBatch(
+                                                    model, objectKind, objectId, run);
                                         default ->
                                             throw new IllegalArgumentException("Unsupported manage action: " + action);
                                     }
@@ -604,7 +613,7 @@ public final class McpKeyformWriteDomain {
         }
     }
 
-    private static boolean isBatchableAdjust(final String action) {
+    static boolean isBatchableAdjust(final String action) {
         return "adjust_warp".equals(action)
                 || "adjust_mesh".equals(action)
                 || "adjust_art_path".equals(action)
@@ -615,889 +624,6 @@ public final class McpKeyformWriteDomain {
     }
 
     /** Executes consecutive Warp adjustments on one deformer in a single SDK batch write. */
-    private static void executeWarpAdjustBatch(
-            final CubismModel model,
-            final String objectKind,
-            final String objectId,
-            final List<Map<String, Object>> run) {
-        if (!"warp_deformer".equals(objectKind)) {
-            throw new IllegalArgumentException("adjust_warp requires objectKind=warp_deformer");
-        }
-        final Deformer deformer = model.deformers().find(new DeformerId(objectId));
-        if (!(deformer instanceof WarpDeformer warp)) {
-            throw new IllegalArgumentException("Deformer is not a WarpDeformer: " + objectId);
-        }
-        final WarpAuthoringSnapshot snap = warp.authoringSnapshot();
-        final Map<String, List<Point2>> formPoints = new LinkedHashMap<>();
-        snap.forms().forEach(f -> formPoints.put(f.formGuid(), f.controlPoints()));
-        final String defaultGuid = defaultWarpFormGuid(snap);
-        final List<Point2> defaultPoints = formPoints.get(defaultGuid);
-        final Map<String, WarpKeyformValues> valuesByGuid = new LinkedHashMap<>();
-        boolean anyScalar = false;
-
-        for (final Map<String, Object> op : run) {
-            final Map<String, Float> coordMap = resolveWarpCoordinates(snap, op.get("coordinates"));
-            final WarpAuthoringSnapshot.Cell cell = findWarpCell(snap, coordMap);
-            final List<Point2> currentPoints = formPoints.get(cell.formGuid());
-            if (currentPoints == null) {
-                throw new NoSuchElementException("Warp form not found: " + cell.formGuid());
-            }
-            final Optional<List<Point2>> nextPoints =
-                    computeOptionalWarpPoints(snap, op, defaultPoints, currentPoints, formPoints);
-            final Optional<Float> nextOpacity =
-                    op.containsKey("opacity") ? Optional.of(finiteFloat(op.get("opacity"))) : Optional.empty();
-            final Optional<Color> nextMultiply = op.containsKey("multiplyColor")
-                    ? Optional.of(parseColor(op.get("multiplyColor")))
-                    : Optional.empty();
-            final Optional<Color> nextScreen =
-                    op.containsKey("screenColor") ? Optional.of(parseColor(op.get("screenColor"))) : Optional.empty();
-            if (nextPoints.isEmpty() && nextOpacity.isEmpty() && nextMultiply.isEmpty() && nextScreen.isEmpty()) {
-                throw new IllegalArgumentException(
-                        "adjust_warp requires controlPoints, transform, mirrorXFrom, controlPointOverrides, controlPointDeltas, opacity, multiplyColor, or screenColor");
-            }
-            nextPoints.ifPresent(points -> formPoints.put(cell.formGuid(), points));
-            if (nextOpacity.isPresent() || nextMultiply.isPresent() || nextScreen.isPresent()) {
-                anyScalar = true;
-            }
-            final WarpKeyformValues prev = valuesByGuid.get(cell.formGuid());
-            if (prev == null) {
-                valuesByGuid.put(
-                        cell.formGuid(),
-                        new WarpKeyformValues(
-                                cell.coordinates(),
-                                cell.formGuid(),
-                                nextPoints,
-                                nextOpacity,
-                                nextMultiply,
-                                nextScreen));
-            } else {
-                valuesByGuid.put(
-                        cell.formGuid(),
-                        new WarpKeyformValues(
-                                cell.coordinates(),
-                                cell.formGuid(),
-                                nextPoints.isPresent() ? nextPoints : prev.controlPoints(),
-                                nextOpacity.isPresent() ? nextOpacity : prev.opacity(),
-                                nextMultiply.isPresent() ? nextMultiply : prev.multiplyColor(),
-                                nextScreen.isPresent() ? nextScreen : prev.screenColor()));
-            }
-        }
-        if (!valuesByGuid.isEmpty()) {
-            if (anyScalar) {
-                warp.setOrdinaryKeyformValues(snap, List.copyOf(valuesByGuid.values()));
-            } else {
-                final List<WarpKeyformPositions> posBatch = valuesByGuid.values().stream()
-                        .map(v -> new WarpKeyformPositions(
-                                v.coordinates(), v.formGuid(), v.controlPoints().orElseThrow()))
-                        .toList();
-                warp.setOrdinaryKeyformPositions(snap, posBatch);
-            }
-        }
-    }
-
-    private static Optional<List<Point2>> computeOptionalWarpPoints(
-            final WarpAuthoringSnapshot snap,
-            final Map<String, Object> op,
-            final List<Point2> defaultPoints,
-            final List<Point2> currentPoints,
-            final Map<String, List<Point2>> formPoints) {
-        if (op.containsKey("controlPoints")) {
-            final List<Point2> next = parsePointList(op.get("controlPoints"));
-            if (next.size() != currentPoints.size()) {
-                throw new IllegalArgumentException("Wrong control point count");
-            }
-            return Optional.of(next);
-        }
-        if (op.get("mirrorXFrom") instanceof Map<?, ?> rawMirror) {
-            final Map<String, Float> srcCoords = resolveWarpCoordinates(snap, rawMirror.get("coordinates"));
-            final WarpAuthoringSnapshot.Cell srcCell = findWarpCell(snap, srcCoords);
-            final List<Point2> srcPoints = formPoints.get(srcCell.formGuid());
-            if (srcPoints == null) {
-                throw new NoSuchElementException("Mirror source Warp form not found: " + srcCell.formGuid());
-            }
-            final double axisX = rawMirror.get("axisX") instanceof Number n
-                    ? n.doubleValue()
-                    : McpGeometryTransforms.centerX(defaultPoints != null ? defaultPoints : srcPoints);
-            return Optional.of(McpGeometryTransforms.mirrorWarpX(srcPoints, snap.rows(), snap.columns(), axisX));
-        }
-        final boolean fromDefault = !Boolean.FALSE.equals(op.get("fromDefault"));
-        List<Point2> working = fromDefault && defaultPoints != null ? defaultPoints : currentPoints;
-        boolean modified = false;
-        if (op.get("transform") instanceof Map<?, ?> rawTransform) {
-            // Validated MCP transform JSON object always has String keys.
-            @SuppressWarnings("unchecked")
-            final Map<String, Object> transform = (Map<String, Object>) rawTransform;
-            working = McpGeometryTransforms.apply(working, transform);
-            modified = true;
-        }
-        if (op.containsKey("controlPointOverrides") || op.containsKey("controlPointDeltas")) {
-            final List<Point2> base = modified || Boolean.TRUE.equals(op.get("fromDefault")) ? working : currentPoints;
-            working = McpKeyformWritePlan.applyPartialPoints(
-                    base, op.get("controlPointOverrides"), op.get("controlPointDeltas"));
-            modified = true;
-        }
-        return modified ? Optional.of(working) : Optional.empty();
-    }
-
-    /** Executes consecutive ArtMesh adjustments on one drawable in a single SDK batch write. */
-    private static void executeMeshAdjustBatch(
-            final CubismModel model,
-            final String objectKind,
-            final String objectId,
-            final List<Map<String, Object>> run) {
-        if (!"art_mesh".equals(objectKind)) {
-            throw new IllegalArgumentException("adjust_mesh requires objectKind=art_mesh");
-        }
-        final Drawable drawable = model.drawables().find(new ArtMeshId(objectId));
-        final ArtMeshAuthoringSnapshot snap = drawable.authoringSnapshot();
-        final Map<String, List<Point2>> formPoints = new LinkedHashMap<>();
-        snap.forms().forEach(f -> formPoints.put(f.formGuid(), f.positions()));
-        final String defaultGuid = defaultMeshFormGuid(snap);
-        final List<Point2> defaultPoints = formPoints.get(defaultGuid);
-
-        final Map<String, ArtMeshKeyformValues> valuesByGuid = new LinkedHashMap<>();
-        boolean anyValueOnly = false;
-        Optional<Integer> defaultDrawOrder = Optional.empty();
-        Optional<Float> defaultOpacity = Optional.empty();
-        for (final Map<String, Object> op : run) {
-            final Map<String, Float> coordMap = resolveMeshCoordinates(snap, op.get("coordinates"));
-            final ArtMeshAuthoringSnapshot.Cell cell = findMeshCell(snap, coordMap);
-            final List<Point2> currentPoints = formPoints.get(cell.formGuid());
-            if (currentPoints == null) {
-                throw new NoSuchElementException("ArtMesh form not found: " + cell.formGuid());
-            }
-            Optional<List<Point2>> nextPos =
-                    computeOptionalMeshPoints(snap, op, defaultPoints, currentPoints, formPoints);
-            final Optional<Integer> nextOrder = op.containsKey("drawOrder")
-                    ? Optional.of(((Number) op.get("drawOrder")).intValue())
-                    : Optional.empty();
-            final Optional<Float> nextOpacity =
-                    op.containsKey("opacity") ? Optional.of(finiteFloat(op.get("opacity"))) : Optional.empty();
-            final Optional<Color> nextMultiply = op.containsKey("multiplyColor")
-                    ? Optional.of(parseColor(op.get("multiplyColor")))
-                    : Optional.empty();
-            final Optional<Color> nextScreen =
-                    op.containsKey("screenColor") ? Optional.of(parseColor(op.get("screenColor"))) : Optional.empty();
-            if (nextPos.isEmpty()
-                    && nextOrder.isEmpty()
-                    && nextOpacity.isEmpty()
-                    && nextMultiply.isEmpty()
-                    && nextScreen.isEmpty()) {
-                throw new IllegalArgumentException(
-                        "adjust_mesh requires positions/deltas/overrides/transform/mirrorXFrom, drawOrder, opacity, multiplyColor, or screenColor");
-            }
-            if (cell.formGuid().equals(defaultGuid)) {
-                if (nextPos.isPresent() || nextMultiply.isPresent() || nextScreen.isPresent()) {
-                    throw new UnsupportedOperationException(
-                            "Default keyform positions and colors cannot be edited via adjust_mesh; edit non-default keyforms");
-                }
-                if (nextOrder.isPresent()) defaultDrawOrder = nextOrder;
-                if (nextOpacity.isPresent()) defaultOpacity = nextOpacity;
-                continue;
-            }
-            nextPos.ifPresent(points -> formPoints.put(cell.formGuid(), points));
-            if (nextOpacity.isPresent() || nextMultiply.isPresent() || nextScreen.isPresent()) anyValueOnly = true;
-            final ArtMeshKeyformValues prev = valuesByGuid.get(cell.formGuid());
-            if (prev == null) {
-                valuesByGuid.put(
-                        cell.formGuid(),
-                        new ArtMeshKeyformValues(
-                                cell.coordinates(),
-                                cell.formGuid(),
-                                nextPos,
-                                nextOrder,
-                                nextOpacity,
-                                nextMultiply,
-                                nextScreen));
-            } else {
-                valuesByGuid.put(
-                        cell.formGuid(),
-                        new ArtMeshKeyformValues(
-                                cell.coordinates(),
-                                cell.formGuid(),
-                                nextPos.isPresent() ? nextPos : prev.positions(),
-                                nextOrder.isPresent() ? nextOrder : prev.drawOrder(),
-                                nextOpacity.isPresent() ? nextOpacity : prev.opacity(),
-                                nextMultiply.isPresent() ? nextMultiply : prev.multiplyColor(),
-                                nextScreen.isPresent() ? nextScreen : prev.screenColor()));
-            }
-        }
-        if (!valuesByGuid.isEmpty()) {
-            final List<ArtMeshKeyformValues> allValues = List.copyOf(valuesByGuid.values());
-            if (anyValueOnly) {
-                drawable.setOrdinaryKeyformValues(snap, allValues);
-            } else {
-                final List<ArtMeshKeyformPositions> posBatch = new ArrayList<>();
-                final List<ArtMeshKeyformDrawOrder> orderBatch = new ArrayList<>();
-                for (ArtMeshKeyformValues v : allValues) {
-                    v.positions()
-                            .ifPresent(
-                                    p -> posBatch.add(new ArtMeshKeyformPositions(v.coordinates(), v.formGuid(), p)));
-                    v.drawOrder()
-                            .ifPresent(
-                                    o -> orderBatch.add(new ArtMeshKeyformDrawOrder(v.coordinates(), v.formGuid(), o)));
-                }
-                if (!posBatch.isEmpty() && !orderBatch.isEmpty()) {
-                    drawable.setOrdinaryKeyforms(snap, posBatch, orderBatch);
-                } else if (!posBatch.isEmpty()) {
-                    drawable.setOrdinaryKeyformPositions(snap, posBatch);
-                } else if (!orderBatch.isEmpty()) {
-                    drawable.setOrdinaryKeyformDrawOrders(snap, orderBatch);
-                }
-            }
-        }
-        if (defaultDrawOrder.isPresent() || defaultOpacity.isPresent()) {
-            applyDefaultMeshScalarProperties(model, drawable, snap, defaultDrawOrder, defaultOpacity);
-        }
-    }
-
-    /** Applies opacity and draw-order writes to the default keyform while bound parameters rest at default. */
-    private static void applyDefaultMeshScalarProperties(
-            final CubismModel model,
-            final Drawable drawable,
-            final ArtMeshAuthoringSnapshot snap,
-            final Optional<Integer> drawOrder,
-            final Optional<Float> opacity) {
-        final Map<Parameter, Float> displaced = new LinkedHashMap<>();
-        for (ArtMeshAuthoringSnapshot.Axis axis : snap.axes()) {
-            final Parameter param = model.parameters().find(axis.parameterId());
-            final float current = param.getValue();
-            if (Math.abs(current - axis.defaultValue()) > COORD_EPSILON) {
-                displaced.put(param, current);
-                param.setValue(axis.defaultValue());
-            }
-        }
-        try {
-            opacity.ifPresent(drawable::setOpacity);
-            drawOrder.ifPresent(drawable::setDrawOrder);
-        } finally {
-            for (Map.Entry<Parameter, Float> entry : displaced.entrySet()) {
-                entry.getKey().setValue(entry.getValue());
-            }
-        }
-    }
-
-    private static Optional<List<Point2>> computeOptionalMeshPoints(
-            final ArtMeshAuthoringSnapshot snap,
-            final Map<String, Object> op,
-            final List<Point2> defaultPoints,
-            final List<Point2> currentPoints,
-            final Map<String, List<Point2>> formPoints) {
-        if (op.containsKey("positions")) {
-            final List<Point2> pts = parsePointList(op.get("positions"));
-            if (pts.size() != currentPoints.size()) {
-                throw new IllegalArgumentException("Wrong vertex count");
-            }
-            return Optional.of(pts);
-        }
-        if (op.get("mirrorXFrom") instanceof Map<?, ?> rawMirror) {
-            final Map<String, Float> srcCoords = resolveMeshCoordinates(snap, rawMirror.get("coordinates"));
-            final ArtMeshAuthoringSnapshot.Cell srcCell = findMeshCell(snap, srcCoords);
-            final List<Point2> srcPoints = formPoints.get(srcCell.formGuid());
-            if (srcPoints == null) {
-                throw new NoSuchElementException("Mirror source ArtMesh form not found: " + srcCell.formGuid());
-            }
-            final double axisX = rawMirror.get("axisX") instanceof Number n
-                    ? n.doubleValue()
-                    : McpGeometryTransforms.centerX(defaultPoints != null ? defaultPoints : srcPoints);
-            return Optional.of(McpGeometryTransforms.mirrorPointsX(srcPoints, axisX));
-        }
-        final boolean fromDefault = !Boolean.FALSE.equals(op.get("fromDefault"));
-        List<Point2> working = fromDefault && defaultPoints != null ? defaultPoints : currentPoints;
-        boolean modified = false;
-        if (op.get("transform") instanceof Map<?, ?> rawTransform) {
-            // Validated MCP transform JSON object always has String keys.
-            @SuppressWarnings("unchecked")
-            final Map<String, Object> transform = (Map<String, Object>) rawTransform;
-            working = McpGeometryTransforms.apply(working, transform);
-            modified = true;
-        }
-        if (op.containsKey("positionOverrides") || op.containsKey("positionDeltas")) {
-            final List<Point2> base = modified || Boolean.TRUE.equals(op.get("fromDefault")) ? working : currentPoints;
-            working =
-                    McpKeyformWritePlan.applyPartialPoints(base, op.get("positionOverrides"), op.get("positionDeltas"));
-            modified = true;
-        }
-        return modified ? Optional.of(working) : Optional.empty();
-    }
-
-    /** Executes consecutive ArtPath adjustments on one ArtPath in a single SDK batch write. */
-    private static void executeArtPathAdjustBatch(
-            final CubismModel model,
-            final String objectKind,
-            final String objectId,
-            final List<Map<String, Object>> run) {
-        if (!"art_path".equals(objectKind)) {
-            throw new IllegalArgumentException("adjust_art_path requires objectKind=art_path");
-        }
-        final ArtPath artPath = model.artPaths().find(new ArtPathId(objectId));
-        final ArtPathAuthoringSnapshot snap = artPath.authoringSnapshot();
-        final Map<String, List<ArtPathPoint>> formPoints = new LinkedHashMap<>();
-        snap.forms().forEach(f -> formPoints.put(f.formGuid(), f.controlPoints()));
-        final String defaultGuid = defaultArtPathFormGuid(snap);
-        final List<ArtPathPoint> defaultPoints = formPoints.get(defaultGuid);
-
-        final Map<String, ArtPathKeyformValues> valuesByGuid = new LinkedHashMap<>();
-        for (final Map<String, Object> op : run) {
-            final Map<String, Float> coordMap = resolveArtPathCoordinates(snap, op.get("coordinates"));
-            final ArtPathAuthoringSnapshot.Cell cell = findArtPathCell(snap, coordMap);
-            final List<ArtPathPoint> currentPoints = formPoints.get(cell.formGuid());
-            if (currentPoints == null) {
-                throw new NoSuchElementException("ArtPath form not found: " + cell.formGuid());
-            }
-            if (cell.formGuid().equals(defaultGuid)) {
-                throw new UnsupportedOperationException(
-                        "Default ArtPath keyform cannot be edited via adjust_art_path; edit non-default keyforms");
-            }
-            final Optional<List<ArtPathPoint>> nextPoints =
-                    computeOptionalArtPathPoints(snap, op, defaultPoints, currentPoints, formPoints);
-            final Optional<Integer> nextOrder = op.containsKey("drawOrder")
-                    ? Optional.of(((Number) op.get("drawOrder")).intValue())
-                    : Optional.empty();
-            final Optional<Float> nextOpacity =
-                    op.containsKey("opacity") ? Optional.of(finiteFloat(op.get("opacity"))) : Optional.empty();
-            final Optional<Color> nextMultiply = op.containsKey("multiplyColor")
-                    ? Optional.of(parseColor(op.get("multiplyColor")))
-                    : Optional.empty();
-            final Optional<Color> nextScreen =
-                    op.containsKey("screenColor") ? Optional.of(parseColor(op.get("screenColor"))) : Optional.empty();
-            if (nextPoints.isEmpty()
-                    && nextOrder.isEmpty()
-                    && nextOpacity.isEmpty()
-                    && nextMultiply.isEmpty()
-                    && nextScreen.isEmpty()) {
-                throw new IllegalArgumentException(
-                        "adjust_art_path requires controlPoints/deltas/overrides/transform/mirrorXFrom, drawOrder, opacity, multiplyColor, or screenColor");
-            }
-            nextPoints.ifPresent(points -> formPoints.put(cell.formGuid(), points));
-            final ArtPathKeyformValues prev = valuesByGuid.get(cell.formGuid());
-            if (prev == null) {
-                valuesByGuid.put(
-                        cell.formGuid(),
-                        new ArtPathKeyformValues(
-                                cell.coordinates(),
-                                cell.formGuid(),
-                                nextPoints,
-                                nextOrder,
-                                nextOpacity,
-                                nextMultiply,
-                                nextScreen));
-            } else {
-                valuesByGuid.put(
-                        cell.formGuid(),
-                        new ArtPathKeyformValues(
-                                cell.coordinates(),
-                                cell.formGuid(),
-                                nextPoints.isPresent() ? nextPoints : prev.controlPoints(),
-                                nextOrder.isPresent() ? nextOrder : prev.drawOrder(),
-                                nextOpacity.isPresent() ? nextOpacity : prev.opacity(),
-                                nextMultiply.isPresent() ? nextMultiply : prev.multiplyColor(),
-                                nextScreen.isPresent() ? nextScreen : prev.screenColor()));
-            }
-        }
-        if (!valuesByGuid.isEmpty()) {
-            artPath.setOrdinaryKeyformValues(snap, List.copyOf(valuesByGuid.values()));
-        }
-    }
-
-    private static Optional<List<ArtPathPoint>> computeOptionalArtPathPoints(
-            final ArtPathAuthoringSnapshot snap,
-            final Map<String, Object> op,
-            final List<ArtPathPoint> defaultPoints,
-            final List<ArtPathPoint> currentPoints,
-            final Map<String, List<ArtPathPoint>> formPoints) {
-        if (op.containsKey("controlPoints")) {
-            return Optional.of(parseArtPathPointList(op.get("controlPoints"), currentPoints));
-        }
-        if (op.get("mirrorXFrom") instanceof Map<?, ?> rawMirror) {
-            final Map<String, Float> srcCoords = resolveArtPathCoordinates(snap, rawMirror.get("coordinates"));
-            final ArtPathAuthoringSnapshot.Cell srcCell = findArtPathCell(snap, srcCoords);
-            final List<ArtPathPoint> srcPoints = formPoints.get(srcCell.formGuid());
-            if (srcPoints == null) {
-                throw new NoSuchElementException("Mirror source ArtPath form not found: " + srcCell.formGuid());
-            }
-            if (srcPoints.size() != currentPoints.size()) {
-                throw new IllegalArgumentException("Wrong control point count");
-            }
-            final List<Point2> defaultPos =
-                    defaultPoints != null ? extractPositions(defaultPoints) : extractPositions(srcPoints);
-            final double axisX = rawMirror.get("axisX") instanceof Number n
-                    ? n.doubleValue()
-                    : McpGeometryTransforms.centerX(defaultPos);
-            final List<Point2> mirrored = McpGeometryTransforms.mirrorPointsX(extractPositions(srcPoints), axisX);
-            final var out = new ArrayList<ArtPathPoint>(currentPoints.size());
-            for (int i = 0; i < currentPoints.size(); i++) {
-                final ArtPathPoint src = srcPoints.get(i);
-                final ArtPathPoint cur = currentPoints.get(i);
-                out.add(new ArtPathPoint(
-                        cur.pointId(), mirrored.get(i), src.width(), src.opacity(), src.color(), src.corner()));
-            }
-            return Optional.of(List.copyOf(out));
-        }
-        final boolean fromDefault = !Boolean.FALSE.equals(op.get("fromDefault"));
-        final List<ArtPathPoint> basePoints = fromDefault && defaultPoints != null ? defaultPoints : currentPoints;
-        List<Point2> working = extractPositions(basePoints);
-        boolean modified = false;
-        if (op.get("transform") instanceof Map<?, ?> rawTransform) {
-            // Validated MCP transform JSON object always has String keys.
-            @SuppressWarnings("unchecked")
-            final Map<String, Object> transform = (Map<String, Object>) rawTransform;
-            working = McpGeometryTransforms.apply(working, transform);
-            modified = true;
-        }
-        final Object overrides =
-                op.containsKey("controlPointOverrides") ? op.get("controlPointOverrides") : op.get("positionOverrides");
-        final Object deltas =
-                op.containsKey("controlPointDeltas") ? op.get("controlPointDeltas") : op.get("positionDeltas");
-        if (overrides != null || deltas != null) {
-            final List<Point2> base =
-                    modified || Boolean.TRUE.equals(op.get("fromDefault")) ? working : extractPositions(currentPoints);
-            working = McpKeyformWritePlan.applyPartialPoints(base, overrides, deltas);
-            modified = true;
-        }
-        if (!modified) {
-            return Optional.empty();
-        }
-        return Optional.of(replacePositions(basePoints, currentPoints, working));
-    }
-
-    private static List<Point2> extractPositions(final List<ArtPathPoint> points) {
-        return points.stream().map(ArtPathPoint::position).toList();
-    }
-
-    private static List<ArtPathPoint> replacePositions(
-            final List<ArtPathPoint> attributeSource, final List<ArtPathPoint> idSource, final List<Point2> positions) {
-        if (attributeSource.size() != positions.size() || idSource.size() != positions.size()) {
-            throw new IllegalArgumentException("Wrong control point count");
-        }
-        final var out = new ArrayList<ArtPathPoint>(positions.size());
-        for (int i = 0; i < positions.size(); i++) {
-            final ArtPathPoint attr = attributeSource.get(i);
-            out.add(new ArtPathPoint(
-                    idSource.get(i).pointId(),
-                    positions.get(i),
-                    attr.width(),
-                    attr.opacity(),
-                    attr.color(),
-                    attr.corner()));
-        }
-        return List.copyOf(out);
-    }
-
-    private static List<ArtPathPoint> parseArtPathPointList(final Object raw, final List<ArtPathPoint> currentPoints) {
-        if (!(raw instanceof List<?> list) || list.size() != currentPoints.size()) {
-            throw new IllegalArgumentException("Wrong control point count");
-        }
-        final var out = new ArrayList<ArtPathPoint>(list.size());
-        for (int i = 0; i < list.size(); i++) {
-            final Object item = list.get(i);
-            if (!(item instanceof Map<?, ?> m)) {
-                throw new IllegalArgumentException("Invalid ArtPath control point");
-            }
-            final ArtPathPoint existing = currentPoints.get(i);
-            final Optional<String> pointId =
-                    m.get("pointId") instanceof String s && !s.isBlank() ? Optional.of(s.trim()) : existing.pointId();
-            final Point2 pos = new Point2(finiteFloat(m.get("x")), finiteFloat(m.get("y")));
-            final float width = m.containsKey("width") ? finiteFloat(m.get("width")) : existing.width();
-            final float opacity = m.containsKey("opacity") ? finiteFloat(m.get("opacity")) : existing.opacity();
-            final Color color = m.containsKey("color") ? parseColor(m.get("color")) : existing.color();
-            final boolean corner = m.containsKey("corner") ? parseBoolean(m.get("corner")) : existing.corner();
-            out.add(new ArtPathPoint(pointId, pos, width, opacity, color, corner));
-        }
-        return List.copyOf(out);
-    }
-
-    private static Color parseColor(final Object raw) {
-        if (!(raw instanceof Map<?, ?> m)) {
-            throw new IllegalArgumentException("Invalid color");
-        }
-        return new Color(
-                finiteFloat(m.get("r")), finiteFloat(m.get("g")), finiteFloat(m.get("b")), finiteFloat(m.get("a")));
-    }
-
-    private static boolean parseBoolean(final Object raw) {
-        if (!(raw instanceof Boolean b)) {
-            throw new IllegalArgumentException("Expected boolean");
-        }
-        return b;
-    }
-
-    /** Executes consecutive Rotation adjustments on one deformer in a single SDK batch write. */
-    private static void executeRotationAdjustBatch(
-            final CubismModel model,
-            final String objectKind,
-            final String objectId,
-            final List<Map<String, Object>> run) {
-        if (!"rotation_deformer".equals(objectKind)) {
-            throw new IllegalArgumentException("adjust_rotation requires objectKind=rotation_deformer");
-        }
-        final Deformer deformer = model.deformers().find(new DeformerId(objectId));
-        if (!(deformer instanceof RotationDeformer rotation)) {
-            throw new IllegalArgumentException("Deformer is not a RotationDeformer: " + objectId);
-        }
-        final RotationAuthoringSnapshot snap = rotation.authoringSnapshot();
-        final Map<String, RotationDeformerForm> currentByGuid = new LinkedHashMap<>();
-        snap.forms().forEach(f -> currentByGuid.put(f.formGuid(), f.value()));
-        final Map<String, RotationKeyformValues> valuesByGuid = new LinkedHashMap<>();
-        boolean anyScalar = false;
-
-        for (final Map<String, Object> op : run) {
-            final Map<String, Float> coordMap = resolveRotationCoordinates(snap, op.get("coordinates"));
-            final RotationAuthoringSnapshot.Cell cell = findRotationCell(snap, coordMap);
-            final RotationDeformerForm existingForm = currentByGuid.get(cell.formGuid());
-            if (existingForm == null) {
-                throw new NoSuchElementException("Rotation form not found: " + cell.formGuid());
-            }
-            final Optional<RotationDeformerForm> nextForm = op.containsKey("form")
-                    ? Optional.of(McpKeyformWritePlan.applyPartialRotationForm(existingForm, op.get("form")))
-                    : Optional.empty();
-            final Optional<Float> nextOpacity =
-                    op.containsKey("opacity") ? Optional.of(finiteFloat(op.get("opacity"))) : Optional.empty();
-            final Optional<Color> nextMultiply = op.containsKey("multiplyColor")
-                    ? Optional.of(parseColor(op.get("multiplyColor")))
-                    : Optional.empty();
-            final Optional<Color> nextScreen =
-                    op.containsKey("screenColor") ? Optional.of(parseColor(op.get("screenColor"))) : Optional.empty();
-            if (nextForm.isEmpty() && nextOpacity.isEmpty() && nextMultiply.isEmpty() && nextScreen.isEmpty()) {
-                throw new IllegalArgumentException(
-                        "adjust_rotation requires form, opacity, multiplyColor, or screenColor");
-            }
-            nextForm.ifPresent(updated -> currentByGuid.put(cell.formGuid(), updated));
-            if (nextOpacity.isPresent() || nextMultiply.isPresent() || nextScreen.isPresent()) {
-                anyScalar = true;
-            }
-            final RotationKeyformValues prev = valuesByGuid.get(cell.formGuid());
-            if (prev == null) {
-                valuesByGuid.put(
-                        cell.formGuid(),
-                        new RotationKeyformValues(
-                                cell.coordinates(), cell.formGuid(), nextForm, nextOpacity, nextMultiply, nextScreen));
-            } else {
-                valuesByGuid.put(
-                        cell.formGuid(),
-                        new RotationKeyformValues(
-                                cell.coordinates(),
-                                cell.formGuid(),
-                                nextForm.isPresent() ? nextForm : prev.value(),
-                                nextOpacity.isPresent() ? nextOpacity : prev.opacity(),
-                                nextMultiply.isPresent() ? nextMultiply : prev.multiplyColor(),
-                                nextScreen.isPresent() ? nextScreen : prev.screenColor()));
-            }
-        }
-        if (!valuesByGuid.isEmpty()) {
-            if (anyScalar) {
-                rotation.setOrdinaryKeyformValues(snap, List.copyOf(valuesByGuid.values()));
-            } else {
-                final List<RotationKeyformForm> formBatch = valuesByGuid.values().stream()
-                        .map(v -> new RotationKeyformForm(
-                                v.coordinates(), v.formGuid(), v.value().orElseThrow()))
-                        .toList();
-                rotation.setOrdinaryKeyformForms(snap, formBatch);
-            }
-        }
-    }
-
-    /** Executes consecutive Glue adjustments on one Glue in a single SDK batch write. */
-    private static void executeGlueAdjustBatch(
-            final CubismModel model,
-            final String objectKind,
-            final String objectId,
-            final List<Map<String, Object>> run) {
-        if (!"glue".equals(objectKind)) {
-            throw new IllegalArgumentException("adjust_glue requires objectKind=glue");
-        }
-        final Glue glue = model.glues().find(new GlueId(objectId));
-        final GlueAuthoringSnapshot snap = glue.authoringSnapshot();
-        final String defaultGuid = defaultGlueFormGuid(snap);
-        final Map<String, GlueKeyformValues> valuesByGuid = new LinkedHashMap<>();
-
-        for (final Map<String, Object> op : run) {
-            final Map<String, Float> coordMap = resolveGlueCoordinates(snap, op.get("coordinates"));
-            final GlueAuthoringSnapshot.Cell cell = findGlueCell(snap, coordMap);
-            if (cell.formGuid().equals(defaultGuid)) {
-                throw new UnsupportedOperationException(
-                        "Default Glue keyform cannot be edited via adjust_glue; edit non-default keyforms");
-            }
-            if (!op.containsKey("intensity")) {
-                throw new IllegalArgumentException("adjust_glue requires intensity");
-            }
-            final float nextIntensity = finiteFloat(op.get("intensity"));
-            valuesByGuid.put(
-                    cell.formGuid(),
-                    new GlueKeyformValues(cell.coordinates(), cell.formGuid(), Optional.of(nextIntensity)));
-        }
-        if (!valuesByGuid.isEmpty()) {
-            glue.setOrdinaryKeyformValues(snap, List.copyOf(valuesByGuid.values()));
-        }
-    }
-
-    private static String defaultGlueFormGuid(final GlueAuthoringSnapshot snap) {
-        final Map<String, Float> defaults = new LinkedHashMap<>();
-        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
-        for (final GlueAuthoringSnapshot.Cell cell : snap.cells()) {
-            if (cell.coordinates().size() != defaults.size()) continue;
-            boolean match = true;
-            for (final GlueAuthoringSnapshot.Coordinate c : cell.coordinates()) {
-                final Float def = defaults.get(c.parameterGuid());
-                if (def == null || Math.abs(c.value() - def) > COORD_EPSILON) {
-                    match = false;
-                    break;
-                }
-            }
-            if (match) return cell.formGuid();
-        }
-        return null;
-    }
-
-    private static Map<String, Float> resolveGlueCoordinates(final GlueAuthoringSnapshot snap, final Object raw) {
-        final Map<String, String> idToGuid = new LinkedHashMap<>();
-        final Map<String, Float> defaults = new LinkedHashMap<>();
-        for (final GlueAuthoringSnapshot.Axis axis : snap.axes()) {
-            idToGuid.put(axis.parameterId().value(), axis.parameterGuid());
-            idToGuid.put(axis.parameterGuid(), axis.parameterGuid());
-            defaults.put(axis.parameterGuid(), axis.defaultValue());
-        }
-        return resolveCoordinates(raw, idToGuid, defaults);
-    }
-
-    private static GlueAuthoringSnapshot.Cell findGlueCell(
-            final GlueAuthoringSnapshot snap, final Map<String, Float> coords) {
-        for (final GlueAuthoringSnapshot.Cell cell : snap.cells()) {
-            if (cell.coordinates().size() != coords.size()) continue;
-            boolean match = true;
-            for (final GlueAuthoringSnapshot.Coordinate c : cell.coordinates()) {
-                final Float target = coords.get(c.parameterGuid());
-                if (target == null || Math.abs(c.value() - target) > COORD_EPSILON) {
-                    match = false;
-                    break;
-                }
-            }
-            if (match) return cell;
-        }
-        throw new NoSuchElementException("No Glue keyform at coordinates: " + coords);
-    }
-
-    /** Executes consecutive Part adjustments on one Part in a single SDK batch write. */
-    private static void executePartAdjustBatch(
-            final CubismModel model,
-            final String objectKind,
-            final String objectId,
-            final List<Map<String, Object>> run) {
-        if (!"part".equals(objectKind)) {
-            throw new IllegalArgumentException("adjust_part requires objectKind=part");
-        }
-        final Part part = model.parts().find(new PartId(objectId));
-        final PartAuthoringSnapshot snap = part.authoringSnapshot();
-        final String defaultGuid = defaultPartFormGuid(snap);
-        final Map<String, PartKeyformValues> valuesByGuid = new LinkedHashMap<>();
-
-        for (final Map<String, Object> op : run) {
-            final Map<String, Float> coordMap = resolvePartCoordinates(snap, op.get("coordinates"));
-            final PartAuthoringSnapshot.Cell cell = findPartCell(snap, coordMap);
-            if (cell.formGuid().equals(defaultGuid)) {
-                throw new UnsupportedOperationException(
-                        "Default Part keyform cannot be edited via adjust_part; edit non-default keyforms");
-            }
-            final Optional<Float> nextOpacity =
-                    op.containsKey("opacity") ? Optional.of(finiteFloat(op.get("opacity"))) : Optional.empty();
-            final Optional<Integer> nextOrder =
-                    op.containsKey("drawOrder") ? Optional.of(parseDrawOrder(op.get("drawOrder"))) : Optional.empty();
-            final Optional<Color> nextMultiply = op.containsKey("multiplyColor")
-                    ? Optional.of(parseColor(op.get("multiplyColor")))
-                    : Optional.empty();
-            final Optional<Color> nextScreen =
-                    op.containsKey("screenColor") ? Optional.of(parseColor(op.get("screenColor"))) : Optional.empty();
-            if (nextOpacity.isEmpty() && nextOrder.isEmpty() && nextMultiply.isEmpty() && nextScreen.isEmpty()) {
-                throw new IllegalArgumentException(
-                        "adjust_part requires opacity, drawOrder, multiplyColor, or screenColor");
-            }
-            final PartKeyformValues prev = valuesByGuid.get(cell.formGuid());
-            if (prev == null) {
-                valuesByGuid.put(
-                        cell.formGuid(),
-                        new PartKeyformValues(
-                                cell.coordinates(), cell.formGuid(), nextOpacity, nextOrder, nextMultiply, nextScreen));
-            } else {
-                valuesByGuid.put(
-                        cell.formGuid(),
-                        new PartKeyformValues(
-                                cell.coordinates(),
-                                cell.formGuid(),
-                                nextOpacity.isPresent() ? nextOpacity : prev.opacity(),
-                                nextOrder.isPresent() ? nextOrder : prev.drawOrder(),
-                                nextMultiply.isPresent() ? nextMultiply : prev.multiplyColor(),
-                                nextScreen.isPresent() ? nextScreen : prev.screenColor()));
-            }
-        }
-        if (!valuesByGuid.isEmpty()) {
-            part.setOrdinaryKeyformValues(snap, List.copyOf(valuesByGuid.values()));
-        }
-    }
-
-    private static String defaultPartFormGuid(final PartAuthoringSnapshot snap) {
-        final Map<String, Float> defaults = new LinkedHashMap<>();
-        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
-        for (final PartAuthoringSnapshot.Cell cell : snap.cells()) {
-            if (cell.coordinates().size() != defaults.size()) continue;
-            boolean match = true;
-            for (final PartAuthoringSnapshot.Coordinate c : cell.coordinates()) {
-                final Float def = defaults.get(c.parameterGuid());
-                if (def == null || Math.abs(c.value() - def) > COORD_EPSILON) {
-                    match = false;
-                    break;
-                }
-            }
-            if (match) return cell.formGuid();
-        }
-        return null;
-    }
-
-    private static Map<String, Float> resolvePartCoordinates(final PartAuthoringSnapshot snap, final Object raw) {
-        final Map<String, String> idToGuid = new LinkedHashMap<>();
-        final Map<String, Float> defaults = new LinkedHashMap<>();
-        for (final PartAuthoringSnapshot.Axis axis : snap.axes()) {
-            idToGuid.put(axis.parameterId().value(), axis.parameterGuid());
-            idToGuid.put(axis.parameterGuid(), axis.parameterGuid());
-            defaults.put(axis.parameterGuid(), axis.defaultValue());
-        }
-        return resolveCoordinates(raw, idToGuid, defaults);
-    }
-
-    private static PartAuthoringSnapshot.Cell findPartCell(
-            final PartAuthoringSnapshot snap, final Map<String, Float> coords) {
-        for (final PartAuthoringSnapshot.Cell cell : snap.cells()) {
-            if (cell.coordinates().size() != coords.size()) continue;
-            boolean match = true;
-            for (final PartAuthoringSnapshot.Coordinate c : cell.coordinates()) {
-                final Float target = coords.get(c.parameterGuid());
-                if (target == null || Math.abs(c.value() - target) > COORD_EPSILON) {
-                    match = false;
-                    break;
-                }
-            }
-            if (match) return cell;
-        }
-        throw new NoSuchElementException("No Part keyform at coordinates: " + coords);
-    }
-
-    /** Executes consecutive Alias adjustments on one Model Alias in a single SDK batch write. */
-    private static void executeAliasAdjustBatch(
-            final CubismModel model,
-            final String objectKind,
-            final String objectId,
-            final List<Map<String, Object>> run) {
-        if (!"alias".equals(objectKind)) {
-            throw new IllegalArgumentException("adjust_alias requires objectKind=alias");
-        }
-        final Alias alias = model.aliases().find(new AliasId(objectId));
-        final AliasAuthoringSnapshot snap = alias.authoringSnapshot();
-        final String defaultGuid = defaultAliasFormGuid(snap);
-        final Map<String, AliasKeyformValues> valuesByGuid = new LinkedHashMap<>();
-
-        for (final Map<String, Object> op : run) {
-            final Map<String, Float> coordMap = resolveAliasCoordinates(snap, op.get("coordinates"));
-            final AliasAuthoringSnapshot.Cell cell = findAliasCell(snap, coordMap);
-            if (cell.formGuid().equals(defaultGuid)) {
-                throw new UnsupportedOperationException(
-                        "Default Alias keyform cannot be edited via adjust_alias; edit non-default keyforms");
-            }
-            final Optional<Float> nextOpacity =
-                    op.containsKey("opacity") ? Optional.of(finiteFloat(op.get("opacity"))) : Optional.empty();
-            final Optional<Integer> nextOrder =
-                    op.containsKey("drawOrder") ? Optional.of(parseDrawOrder(op.get("drawOrder"))) : Optional.empty();
-            final Optional<Color> nextMultiply = op.containsKey("multiplyColor")
-                    ? Optional.of(parseColor(op.get("multiplyColor")))
-                    : Optional.empty();
-            final Optional<Color> nextScreen =
-                    op.containsKey("screenColor") ? Optional.of(parseColor(op.get("screenColor"))) : Optional.empty();
-            if (nextOpacity.isEmpty() && nextOrder.isEmpty() && nextMultiply.isEmpty() && nextScreen.isEmpty()) {
-                throw new IllegalArgumentException(
-                        "adjust_alias requires opacity, drawOrder, multiplyColor, or screenColor");
-            }
-            final AliasKeyformValues prev = valuesByGuid.get(cell.formGuid());
-            if (prev == null) {
-                valuesByGuid.put(
-                        cell.formGuid(),
-                        new AliasKeyformValues(
-                                cell.coordinates(), cell.formGuid(), nextOpacity, nextOrder, nextMultiply, nextScreen));
-            } else {
-                valuesByGuid.put(
-                        cell.formGuid(),
-                        new AliasKeyformValues(
-                                cell.coordinates(),
-                                cell.formGuid(),
-                                nextOpacity.isPresent() ? nextOpacity : prev.opacity(),
-                                nextOrder.isPresent() ? nextOrder : prev.drawOrder(),
-                                nextMultiply.isPresent() ? nextMultiply : prev.multiplyColor(),
-                                nextScreen.isPresent() ? nextScreen : prev.screenColor()));
-            }
-        }
-        if (!valuesByGuid.isEmpty()) {
-            alias.setOrdinaryKeyformValues(snap, List.copyOf(valuesByGuid.values()));
-        }
-    }
-
-    private static String defaultAliasFormGuid(final AliasAuthoringSnapshot snap) {
-        final Map<String, Float> defaults = new LinkedHashMap<>();
-        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
-        for (final AliasAuthoringSnapshot.Cell cell : snap.cells()) {
-            if (cell.coordinates().size() != defaults.size()) continue;
-            boolean match = true;
-            for (final AliasAuthoringSnapshot.Coordinate c : cell.coordinates()) {
-                final Float def = defaults.get(c.parameterGuid());
-                if (def == null || Math.abs(c.value() - def) > COORD_EPSILON) {
-                    match = false;
-                    break;
-                }
-            }
-            if (match) return cell.formGuid();
-        }
-        return null;
-    }
-
-    private static Map<String, Float> resolveAliasCoordinates(final AliasAuthoringSnapshot snap, final Object raw) {
-        final Map<String, String> idToGuid = new LinkedHashMap<>();
-        final Map<String, Float> defaults = new LinkedHashMap<>();
-        for (final AliasAuthoringSnapshot.Axis axis : snap.axes()) {
-            idToGuid.put(axis.parameterId().value(), axis.parameterGuid());
-            idToGuid.put(axis.parameterGuid(), axis.parameterGuid());
-            defaults.put(axis.parameterGuid(), axis.defaultValue());
-        }
-        return resolveCoordinates(raw, idToGuid, defaults);
-    }
-
-    private static AliasAuthoringSnapshot.Cell findAliasCell(
-            final AliasAuthoringSnapshot snap, final Map<String, Float> coords) {
-        for (final AliasAuthoringSnapshot.Cell cell : snap.cells()) {
-            if (cell.coordinates().size() != coords.size()) continue;
-            boolean match = true;
-            for (final AliasAuthoringSnapshot.Coordinate c : cell.coordinates()) {
-                final Float target = coords.get(c.parameterGuid());
-                if (target == null || Math.abs(c.value() - target) > COORD_EPSILON) {
-                    match = false;
-                    break;
-                }
-            }
-            if (match) return cell;
-        }
-        throw new NoSuchElementException("No Alias keyform at coordinates: " + coords);
-    }
-
-    private static int parseDrawOrder(final Object raw) {
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException("drawOrder must be an integer");
-        }
-        try {
-            final int value = new java.math.BigDecimal(number.toString()).intValueExact();
-            if (value < 0 || value > 1000) {
-                throw new IllegalArgumentException("drawOrder outside 0..1000");
-            }
-            return value;
-        } catch (ArithmeticException | NumberFormatException failure) {
-            throw new IllegalArgumentException("drawOrder must be an integer", failure);
-        }
-    }
-
     private void executeManageOperation(final CubismModel model, final Map<String, Object> op) {
         final String action = identity(op.get("action"), 32);
         final String objectKind = identity(op.get("objectKind"), 32);
@@ -1540,8 +666,9 @@ public final class McpKeyformWriteDomain {
                 }
             }
             case "subdivide_warp" -> executeSubdivideWarp(model, objectKind, objectId, op);
-            case "project_head_volume" -> executeProjectHeadVolume(model, objectKind, objectId, op);
-            case "project_head_3d" -> executeProjectHead3d(model, objectKind, objectId, op);
+            case "project_head_volume" ->
+                McpKeyformHead3dProjector.executeProjectHeadVolume(model, objectKind, objectId, op);
+            case "project_head_3d" -> head3dProjector.executeProjectHead3d(model, objectKind, objectId, op);
             default -> throw new IllegalArgumentException("Unsupported manage action: " + action);
         }
     }
@@ -1565,7 +692,7 @@ public final class McpKeyformWriteDomain {
         }
         final int targetRows = requiredGridDimension(op.get("rows"), "rows");
         final int targetCols = requiredGridDimension(op.get("columns"), "columns");
-        final Map<ParameterId, SavedParam> displaced = new LinkedHashMap<>();
+        final Map<ParameterId, McpKeyformHead3dProjector.SavedParam> displaced = new LinkedHashMap<>();
         try {
             Parameters params = null;
             try {
@@ -1578,7 +705,7 @@ public final class McpKeyformWriteDomain {
                     final float current = p.getValue();
                     final float def = p.getDefaultValue();
                     if (Math.abs(current - def) > COORD_EPSILON) {
-                        displaced.put(p.id(), new SavedParam(p, current));
+                        displaced.put(p.id(), new McpKeyformHead3dProjector.SavedParam(p, current));
                         p.setValue(def);
                     }
                 }
@@ -1598,7 +725,7 @@ public final class McpKeyformWriteDomain {
             warp.replaceGrid(new WarpGrid(targetRows, targetCols, targetQuad, resampled));
         } finally {
             if (!displaced.isEmpty()) {
-                for (SavedParam saved : displaced.values()) {
+                for (McpKeyformHead3dProjector.SavedParam saved : displaced.values()) {
                     saved.parameter().setValue(saved.originalValue());
                 }
                 try {
@@ -1610,7 +737,7 @@ public final class McpKeyformWriteDomain {
         }
     }
 
-    private static int requiredGridDimension(final Object raw, final String field) {
+    static int requiredGridDimension(final Object raw, final String field) {
         if (!(raw instanceof Number n)) {
             throw new IllegalArgumentException("subdivide_warp requires integer " + field);
         }
@@ -1626,14 +753,14 @@ public final class McpKeyformWriteDomain {
         return value;
     }
 
-    private static List<Point2> resampleWarpPoints(
+    static List<Point2> resampleWarpPoints(
             final List<Point2> oldPoints, final int oldRows, final int oldCols, final int newRows, final int newCols) {
         final List<Point2> out = new ArrayList<>((newRows + 1) * (newCols + 1));
         for (int r = 0; r <= newRows; r++) {
             final double v = (double) r / newRows;
             for (int c = 0; c <= newCols; c++) {
                 final double u = (double) c / newCols;
-                final double[] p = evaluateWarpBilinear(oldPoints, oldRows, oldCols, u, v);
+                final double[] p = McpKeyformHead3dProjector.evaluateWarpBilinear(oldPoints, oldRows, oldCols, u, v);
                 out.add(new Point2((float) p[0], (float) p[1]));
             }
         }
@@ -1644,1047 +771,7 @@ public final class McpKeyformWriteDomain {
      * Projects all non-default head-axis keyforms of one Warp or Rotation deformer using an aligned
      * 3D anime head reference mesh and anatomical depth layer.
      */
-    private void executeProjectHead3d(
-            final CubismModel model, final String objectKind, final String objectId, final Map<String, Object> op) {
-        final String layer = McpHead3dProjector.validateLayer(op.get("layer") instanceof String s ? s : null);
-        final double strength = op.containsKey("strength") && op.get("strength") != null
-                ? finiteDouble(op.get("strength"))
-                : DEFAULT_STRENGTH;
-        if (strength < MIN_STRENGTH || strength > MAX_STRENGTH) {
-            throw new IllegalArgumentException("strength must be in [" + MIN_STRENGTH + ", " + MAX_STRENGTH + "]");
-        }
-        switch (objectKind) {
-            case "warp_deformer" -> executeProjectHead3dWarp(model, objectId, op, layer, strength);
-            case "rotation_deformer" -> executeProjectHead3dRotation(model, objectId, op, strength);
-            default ->
-                throw new IllegalArgumentException(
-                        "project_head_3d requires objectKind=warp_deformer or rotation_deformer");
-        }
-    }
-
-    private void executeProjectHead3dWarp(
-            final CubismModel model,
-            final String objectId,
-            final Map<String, Object> op,
-            final String layer,
-            final double strength) {
-        final Deformer deformer = model.deformers().find(new DeformerId(objectId));
-        if (!(deformer instanceof WarpDeformer warp)) {
-            throw new IllegalArgumentException("Deformer is not a WarpDeformer: " + objectId);
-        }
-        final WarpAuthoringSnapshot snap = warp.authoringSnapshot();
-        final Map<?, ?> rawHeadRef = op.get("headReference") instanceof Map<?, ?> m ? m : null;
-        final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid =
-                resolveHead3dWarpAxes(snap, op.get("axes"), rawHeadRef);
-        final Map<String, Float> defaults = new LinkedHashMap<>();
-        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
-        final String defaultGuid = defaultWarpFormGuid(snap);
-        final List<Point2> defaultPoints = snap.forms().stream()
-                .filter(f -> f.formGuid().equals(defaultGuid))
-                .findFirst()
-                .orElseThrow(() -> new NoSuchElementException("Default Warp form not found"))
-                .controlPoints();
-
-        if (strength == 0.0) {
-            final Map<String, WarpKeyformPositions> resetEdits = new LinkedHashMap<>();
-            for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
-                if (cell.formGuid().equals(defaultGuid)) continue;
-                if (extractWarpPoseAngles(cell, axisByGuid, defaults) == null) continue;
-                resetEdits.put(
-                        cell.formGuid(), new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), defaultPoints));
-            }
-            if (!resetEdits.isEmpty()) {
-                warp.setOrdinaryKeyformPositions(snap, List.copyOf(resetEdits.values()));
-            }
-            return;
-        }
-
-        if (rawHeadRef == null) {
-            throw new IllegalArgumentException("project_head_3d requires headReference when strength > 0");
-        }
-        final McpHead3dMesh mesh = head3d.resolve(McpRequestRegistry.currentSessionId(), rawHeadRef);
-        final McpHead3dProjector.Landmarks landmarks = McpHead3dProjector.Landmarks.parse(rawHeadRef.get("landmarks"));
-        final McpHead3dProjector projector = new McpHead3dProjector(mesh, landmarks);
-
-        final Set<ParameterId> axisParamIds = new LinkedHashSet<>();
-        for (WarpAuthoringSnapshot.Axis axis : snap.axes()) {
-            if (axisByGuid.containsKey(axis.parameterGuid())) {
-                axisParamIds.add(axis.parameterId());
-            }
-        }
-        final AncestorKinematics ancestors = discoverActiveAncestors(model, warp, axisParamIds);
-        if (ancestors.hasActiveAncestorWarp()) {
-            executeProjectHead3dWarpWithAncestors(
-                    model,
-                    warp,
-                    snap,
-                    axisByGuid,
-                    defaults,
-                    defaultGuid,
-                    defaultPoints,
-                    projector,
-                    landmarks,
-                    layer,
-                    strength,
-                    ancestors.activeAncestorRotations());
-            return;
-        }
-
-        final CanvasToStoredMapping mapping = evaluateCanvasToStoredMapping(model, warp, defaultPoints);
-        final Map<String, WarpKeyformPositions> editsByGuid = new LinkedHashMap<>();
-        for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
-            if (cell.formGuid().equals(defaultGuid)) continue;
-            final double[] angles = extractWarpPoseAngles(cell, axisByGuid, defaults);
-            if (angles == null) continue;
-            final List<Point2> projectedCanvas = projector.projectCanvasPoints(
-                    mapping.canvasRest(), layer, angles[0], angles[1], angles[2], strength);
-            final List<Point2> nextPoints = mapping.applyCanvasTargets(defaultPoints, projectedCanvas);
-            editsByGuid.put(cell.formGuid(), new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), nextPoints));
-        }
-        if (!editsByGuid.isEmpty()) {
-            warp.setOrdinaryKeyformPositions(snap, List.copyOf(editsByGuid.values()));
-        }
-    }
-
-    private record SavedParam(Parameter parameter, float originalValue) {}
-
-    /**
-     * Probes live ancestor WarpDeformer displacements at each pose cell and writes only the residual
-     * delta so nested deformer trees never double- or triple-transform facial features.
-     */
-    private static void executeProjectHead3dWarpWithAncestors(
-            final CubismModel model,
-            final WarpDeformer warp,
-            final WarpAuthoringSnapshot initialSnap,
-            final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid,
-            final Map<String, Float> defaults,
-            final String defaultGuid,
-            final List<Point2> defaultPoints,
-            final McpHead3dProjector projector,
-            final McpHead3dProjector.Landmarks landmarks,
-            final String layer,
-            final double strength,
-            final List<RotationDeformer> activeAncestorRotations) {
-        final Map<ParameterId, SavedParam> originalParams = new LinkedHashMap<>();
-        final Map<String, Parameter> paramByGuid = new LinkedHashMap<>();
-        try {
-            final Parameters params = model.parameters();
-            final Map<ParameterId, Parameter> byId = new LinkedHashMap<>();
-            if (params != null) {
-                for (Parameter p : params.all()) {
-                    byId.put(p.id(), p);
-                    final float current = p.getValue();
-                    final float def = p.getDefaultValue();
-                    if (Math.abs(current - def) > COORD_EPSILON) {
-                        originalParams.put(p.id(), new SavedParam(p, current));
-                        p.setValue(def);
-                    }
-                }
-            }
-            for (WarpAuthoringSnapshot.Axis axis : initialSnap.axes()) {
-                final Parameter p = byId.get(axis.parameterId());
-                if (p != null) {
-                    paramByGuid.put(axis.parameterGuid(), p);
-                    originalParams.putIfAbsent(p.id(), new SavedParam(p, p.getValue()));
-                }
-            }
-            if (!originalParams.isEmpty()) {
-                model.update();
-            }
-
-            final WarpEvaluationSnapshot restEval = warp.evaluationSnapshot();
-            final List<Point2> canvasRest = restEval.canvasControlPoints();
-            if (canvasRest.size() != defaultPoints.size()) {
-                applyDirectWarpProjection(
-                        warp,
-                        initialSnap,
-                        axisByGuid,
-                        defaults,
-                        defaultGuid,
-                        defaultPoints,
-                        CanvasToStoredMapping.identity(defaultPoints),
-                        projector,
-                        layer,
-                        strength);
-                return;
-            }
-
-            final List<RotationRestState> rotationStates = new ArrayList<>(activeAncestorRotations.size());
-            for (RotationDeformer rot : activeAncestorRotations) {
-                rotationStates.add(captureRotationRestState(model, rot, landmarks));
-            }
-
-            // Clear this child's non-default cells temporarily so evaluationSnapshot measures pure ancestor motion.
-            WarpAuthoringSnapshot snap = initialSnap;
-            final Map<String, List<Point2>> currentForms = new HashMap<>();
-            for (WarpAuthoringSnapshot.Form f : snap.forms()) {
-                currentForms.put(f.formGuid(), f.controlPoints());
-            }
-            final List<WarpKeyformPositions> zeroEdits = new ArrayList<>();
-            for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
-                if (cell.formGuid().equals(defaultGuid)) continue;
-                if (extractWarpPoseAngles(cell, axisByGuid, defaults) == null) continue;
-                if (!defaultPoints.equals(currentForms.get(cell.formGuid()))) {
-                    zeroEdits.add(new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), defaultPoints));
-                }
-            }
-            if (!zeroEdits.isEmpty()) {
-                warp.setOrdinaryKeyformPositions(snap, zeroEdits);
-                snap = warp.authoringSnapshot();
-            }
-
-            final Map<String, WarpKeyformPositions> editsByGuid = new LinkedHashMap<>();
-            for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
-                if (cell.formGuid().equals(defaultGuid)) continue;
-                final double[] angles = extractWarpPoseAngles(cell, axisByGuid, defaults);
-                if (angles == null) continue;
-
-                for (WarpAuthoringSnapshot.Coordinate coord : cell.coordinates()) {
-                    final Parameter p = paramByGuid.get(coord.parameterGuid());
-                    if (p != null) {
-                        p.setValue(coord.value());
-                    }
-                }
-                model.update();
-
-                final List<Point2> parentCanvas = warp.evaluationSnapshot().canvasControlPoints();
-                List<Point2> targetCanvas =
-                        projector.projectCanvasPoints(canvasRest, layer, angles[0], angles[1], angles[2], strength);
-                // Preserve ancestor RotationDeformer cross-axis corner tilt so child layers tilt with the head.
-                for (RotationRestState rotState : rotationStates) {
-                    targetCanvas = applyRigidRotationDelta(
-                            targetCanvas, rotState, rotState.rotation().form());
-                }
-                final List<Point2> nextPoints = parentCanvas.size() == defaultPoints.size()
-                        ? mapCanvasTargetsWithGridJacobian(
-                                parentCanvas, defaultPoints, targetCanvas, snap.rows(), snap.columns())
-                        : CanvasToStoredMapping.fit(canvasRest, defaultPoints)
-                                .applyCanvasTargets(defaultPoints, targetCanvas);
-                editsByGuid.put(
-                        cell.formGuid(), new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), nextPoints));
-            }
-            if (!editsByGuid.isEmpty()) {
-                warp.setOrdinaryKeyformPositions(snap, List.copyOf(editsByGuid.values()));
-            }
-        } catch (RuntimeException evaluationUnavailable) {
-            if (evaluationUnavailable instanceof IllegalArgumentException
-                    || evaluationUnavailable instanceof NoSuchElementException) {
-                throw evaluationUnavailable;
-            }
-            applyDirectWarpProjection(
-                    warp,
-                    initialSnap,
-                    axisByGuid,
-                    defaults,
-                    defaultGuid,
-                    defaultPoints,
-                    CanvasToStoredMapping.identity(defaultPoints),
-                    projector,
-                    layer,
-                    strength);
-        } finally {
-            if (!originalParams.isEmpty()) {
-                for (SavedParam saved : originalParams.values()) {
-                    saved.parameter().setValue(saved.originalValue());
-                }
-                try {
-                    model.update();
-                } catch (RuntimeException ignored) {
-                    // Best-effort restore update.
-                }
-            }
-        }
-    }
-
-    private static void applyDirectWarpProjection(
-            final WarpDeformer warp,
-            final WarpAuthoringSnapshot snap,
-            final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid,
-            final Map<String, Float> defaults,
-            final String defaultGuid,
-            final List<Point2> defaultPoints,
-            final CanvasToStoredMapping mapping,
-            final McpHead3dProjector projector,
-            final String layer,
-            final double strength) {
-        final Map<String, WarpKeyformPositions> editsByGuid = new LinkedHashMap<>();
-        for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
-            if (cell.formGuid().equals(defaultGuid)) continue;
-            final double[] angles = extractWarpPoseAngles(cell, axisByGuid, defaults);
-            if (angles == null) continue;
-            final List<Point2> projectedCanvas = projector.projectCanvasPoints(
-                    mapping.canvasRest(), layer, angles[0], angles[1], angles[2], strength);
-            final List<Point2> nextPoints = mapping.applyCanvasTargets(defaultPoints, projectedCanvas);
-            editsByGuid.put(cell.formGuid(), new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), nextPoints));
-        }
-        if (!editsByGuid.isEmpty()) {
-            warp.setOrdinaryKeyformPositions(snap, List.copyOf(editsByGuid.values()));
-        }
-    }
-
-    private record AncestorKinematics(boolean hasActiveAncestorWarp, List<RotationDeformer> activeAncestorRotations) {}
-
-    private record RotationRestState(
-            RotationDeformer rotation,
-            RotationDeformerForm restForm,
-            double pivotX,
-            double pivotY,
-            double parentScale,
-            double parentAngleDeg) {}
-
-    private static AncestorKinematics discoverActiveAncestors(
-            final CubismModel model, final WarpDeformer warp, final Set<ParameterId> axisParamIds) {
-        boolean hasActiveWarp = false;
-        final List<RotationDeformer> activeRotations = new ArrayList<>();
-        final Set<DeformerId> visited = new HashSet<>();
-        Deformer cursor = warp;
-        for (int depth = 0; depth < MAX_ANCESTOR_DEPTH; depth++) {
-            final Optional<DeformerId> parentIdOpt;
-            try {
-                parentIdOpt = cursor.parentDeformerId();
-            } catch (RuntimeException unavailable) {
-                break;
-            }
-            if (parentIdOpt.isEmpty() || !visited.add(parentIdOpt.get())) {
-                break;
-            }
-            final Deformer parent;
-            try {
-                parent = model.deformers().find(parentIdOpt.get());
-            } catch (RuntimeException missing) {
-                break;
-            }
-            boolean sharesAxis = false;
-            try {
-                for (ParameterId pid : parent.parameterIds()) {
-                    if (axisParamIds.contains(pid)) {
-                        sharesAxis = true;
-                        break;
-                    }
-                }
-            } catch (RuntimeException unavailable) {
-                sharesAxis = false;
-            }
-            if (sharesAxis) {
-                if (parent instanceof WarpDeformer) {
-                    hasActiveWarp = true;
-                } else if (parent instanceof RotationDeformer rot) {
-                    activeRotations.add(rot);
-                }
-            }
-            cursor = parent;
-        }
-        return new AncestorKinematics(hasActiveWarp, List.copyOf(activeRotations));
-    }
-
-    /** Resolves an ancestor RotationDeformer's rest canvas pivot by walking top-down from its owning Warp or root. */
-    private static RotationRestState captureRotationRestState(
-            final CubismModel model, final RotationDeformer target, final McpHead3dProjector.Landmarks landmarks) {
-        final RotationDeformerForm restForm = target.form();
-        final List<RotationDeformer> chain = new ArrayList<>();
-        chain.add(target);
-        WarpDeformer owningWarp = null;
-        final Set<DeformerId> visited = new HashSet<>();
-        Deformer cursor = target;
-        for (int depth = 0; depth < MAX_ANCESTOR_DEPTH; depth++) {
-            final Optional<DeformerId> parentIdOpt;
-            try {
-                parentIdOpt = cursor.parentDeformerId();
-            } catch (RuntimeException unavailable) {
-                break;
-            }
-            if (parentIdOpt.isEmpty() || !visited.add(parentIdOpt.get())) {
-                break;
-            }
-            final Deformer parent = model.deformers().find(parentIdOpt.get());
-            if (parent instanceof RotationDeformer parentRot) {
-                chain.add(parentRot);
-                cursor = parentRot;
-            } else if (parent instanceof WarpDeformer parentWarp) {
-                owningWarp = parentWarp;
-                break;
-            } else {
-                break;
-            }
-        }
-        Collections.reverse(chain);
-
-        double pivotX = landmarks.centerX();
-        double pivotY = landmarks.neckBaseY();
-        double parentScale = 1.0;
-        double parentAngleDeg = 0.0;
-        try {
-            final RotationDeformer top = chain.get(0);
-            final RotationDeformerForm topForm = top.form();
-            if (owningWarp != null) {
-                final WarpEvaluationSnapshot warpEval = owningWarp.evaluationSnapshot();
-                final double[] p = evaluateWarpBilinear(
-                        warpEval.canvasControlPoints(),
-                        warpEval.rows(),
-                        warpEval.columns(),
-                        topForm.originX(),
-                        topForm.originY());
-                pivotX = p[0];
-                pivotY = p[1];
-            } else {
-                pivotX = topForm.originX();
-                pivotY = topForm.originY();
-            }
-            double accAngleDeg = top.baseAngle() + topForm.angle();
-            double accScale = topForm.scale();
-            for (int i = 1; i < chain.size(); i++) {
-                final RotationDeformer cur = chain.get(i);
-                final RotationDeformerForm curForm = cur.form();
-                parentScale = accScale;
-                parentAngleDeg = accAngleDeg;
-                final double rad = Math.toRadians(accAngleDeg);
-                final double ox = curForm.originX() * accScale;
-                final double oy = curForm.originY() * accScale;
-                pivotX += ox * Math.cos(rad) - oy * Math.sin(rad);
-                pivotY += ox * Math.sin(rad) + oy * Math.cos(rad);
-                accAngleDeg += cur.baseAngle() + curForm.angle();
-                accScale *= curForm.scale();
-            }
-        } catch (RuntimeException fallbackToLandmarks) {
-            pivotX = landmarks.centerX();
-            pivotY = landmarks.neckBaseY();
-            parentScale = 1.0;
-            parentAngleDeg = 0.0;
-        }
-        return new RotationRestState(target, restForm, pivotX, pivotY, parentScale, parentAngleDeg);
-    }
-
-    private static List<Point2> applyRigidRotationDelta(
-            final List<Point2> points, final RotationRestState rest, final RotationDeformerForm pose) {
-        final double dAngleDeg = pose.angle() - rest.restForm().angle();
-        final double rawDox = (pose.originX() - rest.restForm().originX()) * rest.parentScale();
-        final double rawDoy = (pose.originY() - rest.restForm().originY()) * rest.parentScale();
-        if (Math.abs(dAngleDeg) <= ROTATION_DELTA_EPSILON
-                && Math.abs(rawDox) <= ROTATION_DELTA_EPSILON
-                && Math.abs(rawDoy) <= ROTATION_DELTA_EPSILON) {
-            return points;
-        }
-        final double parentRad = Math.toRadians(rest.parentAngleDeg());
-        final double dOx = rawDox * Math.cos(parentRad) - rawDoy * Math.sin(parentRad);
-        final double dOy = rawDox * Math.sin(parentRad) + rawDoy * Math.cos(parentRad);
-        final double rad = Math.toRadians(dAngleDeg);
-        final double cosA = Math.cos(rad);
-        final double sinA = Math.sin(rad);
-        final List<Point2> out = new ArrayList<>(points.size());
-        for (Point2 p : points) {
-            final double dx = p.x() - rest.pivotX();
-            final double dy = p.y() - rest.pivotY();
-            final float nx = (float) (rest.pivotX() + dx * cosA - dy * sinA + dOx);
-            final float ny = (float) (rest.pivotY() + dx * sinA + dy * cosA + dOy);
-            out.add(new Point2(nx, ny));
-        }
-        return List.copyOf(out);
-    }
-
-    private static double[] evaluateWarpBilinear(
-            final List<Point2> grid, final int rows, final int cols, final double u, final double v) {
-        final double cu = Math.max(0.0, Math.min(1.0, u)) * cols;
-        final double cv = Math.max(0.0, Math.min(1.0, v)) * rows;
-        final int c0 = Math.min(cols - 1, Math.max(0, (int) Math.floor(cu)));
-        final int r0 = Math.min(rows - 1, Math.max(0, (int) Math.floor(cv)));
-        final double tu = cu - c0;
-        final double tv = cv - r0;
-        final int cols1 = cols + 1;
-        final Point2 p00 = grid.get(r0 * cols1 + c0);
-        final Point2 p10 = grid.get(r0 * cols1 + c0 + 1);
-        final Point2 p01 = grid.get((r0 + 1) * cols1 + c0);
-        final Point2 p11 = grid.get((r0 + 1) * cols1 + c0 + 1);
-        final double x0 = p00.x() * (1.0 - tu) + p10.x() * tu;
-        final double y0 = p00.y() * (1.0 - tu) + p10.y() * tu;
-        final double x1 = p01.x() * (1.0 - tu) + p11.x() * tu;
-        final double y1 = p01.y() * (1.0 - tu) + p11.y() * tu;
-        return new double[] {x0 * (1.0 - tv) + x1 * tv, y0 * (1.0 - tv) + y1 * tv};
-    }
-
-    /**
-     * Maps per-point canvas residuals into stored coordinates using local finite-difference inverse
-     * Jacobians on the warped parent grid, falling back to a global affine inverse where degenerate.
-     */
-    private static List<Point2> mapCanvasTargetsWithGridJacobian(
-            final List<Point2> parentCanvas,
-            final List<Point2> storedRest,
-            final List<Point2> canvasTargets,
-            final int rows,
-            final int cols) {
-        final CanvasToStoredMapping globalFallback = CanvasToStoredMapping.fit(parentCanvas, storedRest);
-        final int cols1 = cols + 1;
-        final int expected = (rows + 1) * cols1;
-        if (parentCanvas.size() != expected || storedRest.size() != expected || canvasTargets.size() != expected) {
-            return globalFallback.applyCanvasTargets(storedRest, canvasTargets);
-        }
-        final List<Point2> out = new ArrayList<>(expected);
-        for (int r = 0; r <= rows; r++) {
-            final int rPrev = Math.max(0, r - 1);
-            final int rNext = Math.min(rows, r + 1);
-            for (int c = 0; c <= cols; c++) {
-                final int cPrev = Math.max(0, c - 1);
-                final int cNext = Math.min(cols, c + 1);
-                final int idx = r * cols1 + c;
-                final double dcx =
-                        canvasTargets.get(idx).x() - parentCanvas.get(idx).x();
-                final double dcy =
-                        canvasTargets.get(idx).y() - parentCanvas.get(idx).y();
-
-                final int iL = r * cols1 + cPrev;
-                final int iR = r * cols1 + cNext;
-                final int iT = rPrev * cols1 + c;
-                final int iB = rNext * cols1 + c;
-
-                final double dpxU =
-                        parentCanvas.get(iR).x() - parentCanvas.get(iL).x();
-                final double dpyU =
-                        parentCanvas.get(iR).y() - parentCanvas.get(iL).y();
-                final double dpxV =
-                        parentCanvas.get(iB).x() - parentCanvas.get(iT).x();
-                final double dpyV =
-                        parentCanvas.get(iB).y() - parentCanvas.get(iT).y();
-                final double det = dpxU * dpyV - dpxV * dpyU;
-
-                final double a, b, cCoeff, d;
-                if (Double.isFinite(det) && Math.abs(det) >= AFFINE_DET_EPSILON) {
-                    final double dsxU =
-                            storedRest.get(iR).x() - storedRest.get(iL).x();
-                    final double dsyU =
-                            storedRest.get(iR).y() - storedRest.get(iL).y();
-                    final double dsxV =
-                            storedRest.get(iB).x() - storedRest.get(iT).x();
-                    final double dsyV =
-                            storedRest.get(iB).y() - storedRest.get(iT).y();
-                    a = (dsxU * dpyV - dsxV * dpyU) / det;
-                    b = (-dsxU * dpxV + dsxV * dpxU) / det;
-                    cCoeff = (dsyU * dpyV - dsyV * dpyU) / det;
-                    d = (-dsyU * dpxV + dsyV * dpxU) / det;
-                } else {
-                    a = globalFallback.a();
-                    b = globalFallback.b();
-                    cCoeff = globalFallback.c();
-                    d = globalFallback.d();
-                }
-                final float sx = (float) (storedRest.get(idx).x() + a * dcx + b * dcy);
-                final float sy = (float) (storedRest.get(idx).y() + cCoeff * dcx + d * dcy);
-                out.add(new Point2(sx, sy));
-            }
-        }
-        return List.copyOf(out);
-    }
-
-    private void executeProjectHead3dRotation(
-            final CubismModel model, final String objectId, final Map<String, Object> op, final double strength) {
-        final Deformer deformer = model.deformers().find(new DeformerId(objectId));
-        if (!(deformer instanceof RotationDeformer rotation)) {
-            throw new IllegalArgumentException("Deformer is not a RotationDeformer: " + objectId);
-        }
-        final RotationAuthoringSnapshot snap = rotation.authoringSnapshot();
-        final Map<?, ?> rawHeadRef = op.get("headReference") instanceof Map<?, ?> m ? m : null;
-        final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid =
-                resolveHead3dRotationAxes(snap, op.get("axes"), rawHeadRef);
-        final Map<String, Float> defaults = new LinkedHashMap<>();
-        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
-        final String defaultGuid = defaultRotationFormGuid(snap);
-        final RotationDeformerForm defaultForm = snap.forms().stream()
-                .filter(f -> f.formGuid().equals(defaultGuid))
-                .findFirst()
-                .orElseThrow(() -> new NoSuchElementException("Default Rotation form not found"))
-                .value();
-
-        final Map<String, RotationKeyformForm> editsByGuid = new LinkedHashMap<>();
-        for (RotationAuthoringSnapshot.Cell cell : snap.cells()) {
-            if (cell.formGuid().equals(defaultGuid)) continue;
-            final double[] angles = extractRotationPoseAngles(cell, axisByGuid, defaults);
-            if (angles == null) continue;
-            final RotationDeformerForm updated;
-            if (strength == 0.0) {
-                updated = defaultForm;
-            } else {
-                final float deltaAngle =
-                        McpHead3dProjector.rotationAngleForPose(angles[0], angles[1], angles[2], strength);
-                updated = new RotationDeformerForm(
-                        defaultForm.angle() + deltaAngle,
-                        defaultForm.originX(),
-                        defaultForm.originY(),
-                        defaultForm.scale(),
-                        defaultForm.reflectedX(),
-                        defaultForm.reflectedY());
-            }
-            editsByGuid.put(cell.formGuid(), new RotationKeyformForm(cell.coordinates(), cell.formGuid(), updated));
-        }
-        if (!editsByGuid.isEmpty()) {
-            rotation.setOrdinaryKeyformForms(snap, List.copyOf(editsByGuid.values()));
-        }
-    }
-
-    private static Map<String, McpWarpHeadVolumePlan.Axis> resolveHead3dWarpAxes(
-            final WarpAuthoringSnapshot snap, final Object rawAxesObj, final Map<?, ?> rawHeadRef) {
-        final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid = new LinkedHashMap<>();
-        if (rawAxesObj instanceof List<?> rawAxes && !rawAxes.isEmpty()) {
-            for (Object item : rawAxes) {
-                if (!(item instanceof Map<?, ?> m)) throw new IllegalArgumentException("Axis must be an object");
-                final String guid = resolveWarpAxisGuid(snap, m.get("parameterGuid"), m.get("parameterId"));
-                final McpWarpHeadVolumePlan.Component comp =
-                        McpWarpHeadVolumePlan.Component.valueOf(identity(m.get("component"), 16));
-                final double degPerUnit = finiteFloat(m.get("degreesPerUnit"));
-                if (axisByGuid.putIfAbsent(guid, new McpWarpHeadVolumePlan.Axis(guid, comp, degPerUnit)) != null) {
-                    throw new IllegalArgumentException("Duplicate axis in project_head_3d: " + guid);
-                }
-            }
-            return axisByGuid;
-        }
-        final double yawDeg = rawHeadRef == null
-                ? McpHead3dProjector.DEFAULT_YAW_DEG
-                : McpToolArgParsers.optionalDouble(rawHeadRef, "yawDeg", McpHead3dProjector.DEFAULT_YAW_DEG);
-        final double pitchDeg = rawHeadRef == null
-                ? McpHead3dProjector.DEFAULT_PITCH_DEG
-                : McpToolArgParsers.optionalDouble(rawHeadRef, "pitchDeg", McpHead3dProjector.DEFAULT_PITCH_DEG);
-        final double rollDeg = rawHeadRef == null
-                ? McpHead3dProjector.DEFAULT_ROLL_DEG
-                : McpToolArgParsers.optionalDouble(rawHeadRef, "rollDeg", McpHead3dProjector.DEFAULT_ROLL_DEG);
-        for (WarpAuthoringSnapshot.Axis axis : snap.axes()) {
-            final String id = axis.parameterId().value();
-            final double span = Math.max(
-                    1.0,
-                    Math.max(
-                            Math.abs(axis.maximum() - axis.defaultValue()),
-                            Math.abs(axis.defaultValue() - axis.minimum())));
-            if (PARAM_ANGLE_X.equals(id)) {
-                axisByGuid.put(
-                        axis.parameterGuid(),
-                        new McpWarpHeadVolumePlan.Axis(
-                                axis.parameterGuid(), McpWarpHeadVolumePlan.Component.YAW, yawDeg / span));
-            } else if (PARAM_ANGLE_Y.equals(id)) {
-                axisByGuid.put(
-                        axis.parameterGuid(),
-                        new McpWarpHeadVolumePlan.Axis(
-                                axis.parameterGuid(), McpWarpHeadVolumePlan.Component.PITCH, pitchDeg / span));
-            } else if (PARAM_ANGLE_Z.equals(id)) {
-                axisByGuid.put(
-                        axis.parameterGuid(),
-                        new McpWarpHeadVolumePlan.Axis(
-                                axis.parameterGuid(), McpWarpHeadVolumePlan.Component.ROLL, rollDeg / span));
-            }
-        }
-        if (axisByGuid.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "project_head_3d requires axes or bound ParamAngleX/ParamAngleY/ParamAngleZ on target deformer");
-        }
-        return axisByGuid;
-    }
-
-    private static Map<String, McpWarpHeadVolumePlan.Axis> resolveHead3dRotationAxes(
-            final RotationAuthoringSnapshot snap, final Object rawAxesObj, final Map<?, ?> rawHeadRef) {
-        final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid = new LinkedHashMap<>();
-        if (rawAxesObj instanceof List<?> rawAxes && !rawAxes.isEmpty()) {
-            for (Object item : rawAxes) {
-                if (!(item instanceof Map<?, ?> m)) throw new IllegalArgumentException("Axis must be an object");
-                final String guid = resolveRotationAxisGuid(snap, m.get("parameterGuid"), m.get("parameterId"));
-                final McpWarpHeadVolumePlan.Component comp =
-                        McpWarpHeadVolumePlan.Component.valueOf(identity(m.get("component"), 16));
-                final double degPerUnit = finiteFloat(m.get("degreesPerUnit"));
-                if (axisByGuid.putIfAbsent(guid, new McpWarpHeadVolumePlan.Axis(guid, comp, degPerUnit)) != null) {
-                    throw new IllegalArgumentException("Duplicate axis in project_head_3d: " + guid);
-                }
-            }
-            return axisByGuid;
-        }
-        final double yawDeg = rawHeadRef == null
-                ? McpHead3dProjector.DEFAULT_YAW_DEG
-                : McpToolArgParsers.optionalDouble(rawHeadRef, "yawDeg", McpHead3dProjector.DEFAULT_YAW_DEG);
-        final double pitchDeg = rawHeadRef == null
-                ? McpHead3dProjector.DEFAULT_PITCH_DEG
-                : McpToolArgParsers.optionalDouble(rawHeadRef, "pitchDeg", McpHead3dProjector.DEFAULT_PITCH_DEG);
-        final double rollDeg = rawHeadRef == null
-                ? McpHead3dProjector.DEFAULT_ROLL_DEG
-                : McpToolArgParsers.optionalDouble(rawHeadRef, "rollDeg", McpHead3dProjector.DEFAULT_ROLL_DEG);
-        for (RotationAuthoringSnapshot.Axis axis : snap.axes()) {
-            final String id = axis.parameterId().value();
-            final double span = Math.max(
-                    1.0,
-                    Math.max(
-                            Math.abs(axis.maximum() - axis.defaultValue()),
-                            Math.abs(axis.defaultValue() - axis.minimum())));
-            if (PARAM_ANGLE_X.equals(id)) {
-                axisByGuid.put(
-                        axis.parameterGuid(),
-                        new McpWarpHeadVolumePlan.Axis(
-                                axis.parameterGuid(), McpWarpHeadVolumePlan.Component.YAW, yawDeg / span));
-            } else if (PARAM_ANGLE_Y.equals(id)) {
-                axisByGuid.put(
-                        axis.parameterGuid(),
-                        new McpWarpHeadVolumePlan.Axis(
-                                axis.parameterGuid(), McpWarpHeadVolumePlan.Component.PITCH, pitchDeg / span));
-            } else if (PARAM_ANGLE_Z.equals(id)) {
-                axisByGuid.put(
-                        axis.parameterGuid(),
-                        new McpWarpHeadVolumePlan.Axis(
-                                axis.parameterGuid(), McpWarpHeadVolumePlan.Component.ROLL, rollDeg / span));
-            }
-        }
-        if (axisByGuid.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "project_head_3d requires axes or bound ParamAngleX/ParamAngleY/ParamAngleZ on RotationDeformer");
-        }
-        return axisByGuid;
-    }
-
-    private static double[] extractWarpPoseAngles(
-            final WarpAuthoringSnapshot.Cell cell,
-            final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid,
-            final Map<String, Float> defaults) {
-        double yaw = 0.0;
-        double pitch = 0.0;
-        double roll = 0.0;
-        for (WarpAuthoringSnapshot.Coordinate coord : cell.coordinates()) {
-            final McpWarpHeadVolumePlan.Axis mapped = axisByGuid.get(coord.parameterGuid());
-            final float defVal = defaults.getOrDefault(coord.parameterGuid(), 0.0F);
-            if (mapped == null) {
-                if (Math.abs(coord.value() - defVal) > COORD_EPSILON) {
-                    return null;
-                }
-                continue;
-            }
-            final double degrees = (coord.value() - defVal) * mapped.degreesPerParameterUnit();
-            switch (mapped.component()) {
-                case YAW -> yaw = degrees;
-                case PITCH -> pitch = degrees;
-                case ROLL -> roll = degrees;
-            }
-        }
-        if (Math.abs(yaw) < 1e-6 && Math.abs(pitch) < 1e-6 && Math.abs(roll) < 1e-6) {
-            return null;
-        }
-        return new double[] {yaw, pitch, roll};
-    }
-
-    private static double[] extractRotationPoseAngles(
-            final RotationAuthoringSnapshot.Cell cell,
-            final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid,
-            final Map<String, Float> defaults) {
-        double yaw = 0.0;
-        double pitch = 0.0;
-        double roll = 0.0;
-        for (RotationAuthoringSnapshot.Coordinate coord : cell.coordinates()) {
-            final McpWarpHeadVolumePlan.Axis mapped = axisByGuid.get(coord.parameterGuid());
-            final float defVal = defaults.getOrDefault(coord.parameterGuid(), 0.0F);
-            if (mapped == null) {
-                if (Math.abs(coord.value() - defVal) > COORD_EPSILON) {
-                    return null;
-                }
-                continue;
-            }
-            final double degrees = (coord.value() - defVal) * mapped.degreesPerParameterUnit();
-            switch (mapped.component()) {
-                case YAW -> yaw = degrees;
-                case PITCH -> pitch = degrees;
-                case ROLL -> roll = degrees;
-            }
-        }
-        if (Math.abs(yaw) < ANGLE_ZERO_EPSILON
-                && Math.abs(pitch) < ANGLE_ZERO_EPSILON
-                && Math.abs(roll) < ANGLE_ZERO_EPSILON) {
-            return null;
-        }
-        return new double[] {yaw, pitch, roll};
-    }
-
-    /**
-     * Reads evaluated canvas control points at rest pose and fits the 2x2 inverse Jacobian from
-     * canvas deltas into stored deformer coordinates (handles WARP_NORMALIZED and rotated parents).
-     */
-    private static CanvasToStoredMapping evaluateCanvasToStoredMapping(
-            final CubismModel model, final WarpDeformer warp, final List<Point2> defaultPoints) {
-        final Map<ParameterId, SavedParam> displaced = new LinkedHashMap<>();
-        try {
-            Parameters params = null;
-            try {
-                params = model.parameters();
-            } catch (RuntimeException ignored) {
-                // Allow minimal test fixtures without parameter collections.
-            }
-            if (params != null) {
-                for (Parameter p : params.all()) {
-                    final float current = p.getValue();
-                    final float def = p.getDefaultValue();
-                    if (Math.abs(current - def) > COORD_EPSILON) {
-                        displaced.put(p.id(), new SavedParam(p, current));
-                        p.setValue(def);
-                    }
-                }
-            }
-            if (!displaced.isEmpty()) {
-                model.update();
-            }
-            final WarpEvaluationSnapshot eval = warp.evaluationSnapshot();
-            final List<Point2> canvasRest = eval.canvasControlPoints();
-            if (canvasRest.size() != defaultPoints.size()) {
-                return CanvasToStoredMapping.identity(defaultPoints);
-            }
-            return CanvasToStoredMapping.fit(canvasRest, defaultPoints);
-        } catch (RuntimeException unavailable) {
-            return CanvasToStoredMapping.identity(defaultPoints);
-        } finally {
-            if (!displaced.isEmpty()) {
-                for (SavedParam saved : displaced.values()) {
-                    saved.parameter().setValue(saved.originalValue());
-                }
-                try {
-                    model.update();
-                } catch (RuntimeException ignored) {
-                    // Best-effort restore update.
-                }
-            }
-        }
-    }
-
-    private record CanvasToStoredMapping(List<Point2> canvasRest, double a, double b, double c, double d) {
-        static CanvasToStoredMapping identity(final List<Point2> rest) {
-            return new CanvasToStoredMapping(rest, 1.0, 0.0, 0.0, 1.0);
-        }
-
-        static CanvasToStoredMapping fit(final List<Point2> canvasRest, final List<Point2> storedRest) {
-            final int n = canvasRest.size();
-            double meanCx = 0.0, meanCy = 0.0, meanSx = 0.0, meanSy = 0.0;
-            for (int i = 0; i < n; i++) {
-                meanCx += canvasRest.get(i).x();
-                meanCy += canvasRest.get(i).y();
-                meanSx += storedRest.get(i).x();
-                meanSy += storedRest.get(i).y();
-            }
-            meanCx /= n;
-            meanCy /= n;
-            meanSx /= n;
-            meanSy /= n;
-
-            double sxx = 0.0, sxy = 0.0, syy = 0.0;
-            double sxCx = 0.0, sxCy = 0.0, syCx = 0.0, syCy = 0.0;
-            for (int i = 0; i < n; i++) {
-                final double dcx = canvasRest.get(i).x() - meanCx;
-                final double dcy = canvasRest.get(i).y() - meanCy;
-                final double dsx = storedRest.get(i).x() - meanSx;
-                final double dsy = storedRest.get(i).y() - meanSy;
-                sxx += dcx * dcx;
-                sxy += dcx * dcy;
-                syy += dcy * dcy;
-                sxCx += dsx * dcx;
-                sxCy += dsx * dcy;
-                syCx += dsy * dcx;
-                syCy += dsy * dcy;
-            }
-            final double det = sxx * syy - sxy * sxy;
-            if (!Double.isFinite(det) || Math.abs(det) < AFFINE_DET_EPSILON) {
-                return identity(canvasRest);
-            }
-            final double a = (syy * sxCx - sxy * sxCy) / det;
-            final double b = (-sxy * sxCx + sxx * sxCy) / det;
-            final double c = (syy * syCx - sxy * syCy) / det;
-            final double d = (-sxy * syCx + sxx * syCy) / det;
-            if (!Double.isFinite(a) || !Double.isFinite(b) || !Double.isFinite(c) || !Double.isFinite(d)) {
-                return identity(canvasRest);
-            }
-            return new CanvasToStoredMapping(canvasRest, a, b, c, d);
-        }
-
-        List<Point2> applyCanvasTargets(final List<Point2> storedRest, final List<Point2> canvasTargets) {
-            final int n = storedRest.size();
-            final List<Point2> out = new ArrayList<>(n);
-            for (int i = 0; i < n; i++) {
-                final double dcx = canvasTargets.get(i).x() - canvasRest.get(i).x();
-                final double dcy = canvasTargets.get(i).y() - canvasRest.get(i).y();
-                final float sx = (float) (storedRest.get(i).x() + a * dcx + b * dcy);
-                final float sy = (float) (storedRest.get(i).y() + c * dcx + d * dcy);
-                out.add(new Point2(sx, sy));
-            }
-            return List.copyOf(out);
-        }
-    }
-
-    private static String resolveRotationAxisGuid(
-            final RotationAuthoringSnapshot snap, final Object rawGuid, final Object rawId) {
-        if (rawGuid instanceof String g && !g.isBlank()) return g;
-        if (rawId instanceof String id && !id.isBlank()) {
-            return snap.axes().stream()
-                    .filter(a -> a.parameterId().value().equals(id))
-                    .findFirst()
-                    .map(RotationAuthoringSnapshot.Axis::parameterGuid)
-                    .orElseThrow(() -> new NoSuchElementException("Parameter not bound on RotationDeformer: " + id));
-        }
-        throw new IllegalArgumentException("Axis requires parameterId or parameterGuid");
-    }
-
-    private static String defaultRotationFormGuid(final RotationAuthoringSnapshot snap) {
-        final Map<String, Float> defaults = new LinkedHashMap<>();
-        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
-        for (RotationAuthoringSnapshot.Cell cell : snap.cells()) {
-            if (cell.coordinates().stream()
-                    .allMatch(c -> Math.abs(c.value() - defaults.get(c.parameterGuid())) <= COORD_EPSILON)) {
-                return cell.formGuid();
-            }
-        }
-        return snap.forms().isEmpty() ? null : snap.forms().get(0).formGuid();
-    }
-
-    private static double finiteDouble(final Object raw) {
-        if (!(raw instanceof Number n)) throw new IllegalArgumentException("Expected finite number");
-        final double v = n.doubleValue();
-        if (!Double.isFinite(v)) throw new IllegalArgumentException("Expected finite number");
-        return v;
-    }
-
-    /** Projects all non-default Warp keyforms using a 3D ellipsoidal volume model in one batch write. */
-    private static void executeProjectHeadVolume(
-            final CubismModel model, final String objectKind, final String objectId, final Map<String, Object> op) {
-        if (!"warp_deformer".equals(objectKind)) {
-            throw new IllegalArgumentException("project_head_volume requires objectKind=warp_deformer");
-        }
-        final Deformer deformer = model.deformers().find(new DeformerId(objectId));
-        if (!(deformer instanceof WarpDeformer warp)) {
-            throw new IllegalArgumentException("Deformer is not a WarpDeformer: " + objectId);
-        }
-        final WarpAuthoringSnapshot snap = warp.authoringSnapshot();
-        if (!(op.get("axes") instanceof List<?> rawAxes) || rawAxes.isEmpty()) {
-            throw new IllegalArgumentException("project_head_volume requires non-empty axes");
-        }
-        final List<McpWarpHeadVolumePlan.Axis> axes = new ArrayList<>(rawAxes.size());
-        for (Object item : rawAxes) {
-            if (!(item instanceof Map<?, ?> m)) throw new IllegalArgumentException("Axis must be an object");
-            final String guid = resolveWarpAxisGuid(snap, m.get("parameterGuid"), m.get("parameterId"));
-            final McpWarpHeadVolumePlan.Component comp =
-                    McpWarpHeadVolumePlan.Component.valueOf(identity(m.get("component"), 16));
-            final double degPerUnit = finiteFloat(m.get("degreesPerUnit"));
-            axes.add(new McpWarpHeadVolumePlan.Axis(guid, comp, degPerUnit));
-        }
-        final McpWarpHeadVolumePlan.Profile profile = resolveVolumeProfile(snap, op.get("profile"));
-        final double anchorBottom = resolveAnchorBottom(op.get("profile"));
-        final Map<String, McpWarpHeadVolumePlan.Axis> axisByGuid = new LinkedHashMap<>();
-        for (McpWarpHeadVolumePlan.Axis axis : axes) {
-            if (axisByGuid.putIfAbsent(axis.parameterGuid(), axis) != null) {
-                throw new IllegalArgumentException("Duplicate axis in project_head_volume: " + axis.parameterGuid());
-            }
-        }
-        final Map<String, Float> defaults = new LinkedHashMap<>();
-        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
-        final String defaultGuid = defaultWarpFormGuid(snap);
-        final List<Point2> defaultPoints = snap.forms().stream()
-                .filter(f -> f.formGuid().equals(defaultGuid))
-                .findFirst()
-                .orElseThrow(() -> new NoSuchElementException("Default Warp form not found"))
-                .controlPoints();
-        double minY = Double.POSITIVE_INFINITY;
-        double maxY = Double.NEGATIVE_INFINITY;
-        for (Point2 p : defaultPoints) {
-            if (p.y() < minY) minY = p.y();
-            if (p.y() > maxY) maxY = p.y();
-        }
-        final double spanY = Math.max(MIN_RADIUS, maxY - minY);
-        final Map<String, WarpKeyformPositions> editsByGuid = new LinkedHashMap<>();
-        for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
-            if (cell.formGuid().equals(defaultGuid)) continue;
-            double yaw = 0.0;
-            double pitch = 0.0;
-            double roll = 0.0;
-            boolean nonDefaultUnlisted = false;
-            for (WarpAuthoringSnapshot.Coordinate coord : cell.coordinates()) {
-                final McpWarpHeadVolumePlan.Axis mapped = axisByGuid.get(coord.parameterGuid());
-                final float defVal = defaults.getOrDefault(coord.parameterGuid(), 0.0F);
-                if (mapped == null) {
-                    if (Math.abs(coord.value() - defVal) > COORD_EPSILON) {
-                        nonDefaultUnlisted = true;
-                        break;
-                    }
-                    continue;
-                }
-                final double degrees = (coord.value() - defVal) * mapped.degreesPerParameterUnit();
-                final double maxDeg = mapped.component() == McpWarpHeadVolumePlan.Component.ROLL ? 180.0 : 85.0;
-                if (!Double.isFinite(degrees) || Math.abs(degrees) > maxDeg) {
-                    throw new IllegalArgumentException("Projected angle out of bounds: " + degrees);
-                }
-                switch (mapped.component()) {
-                    case YAW -> yaw = degrees;
-                    case PITCH -> pitch = degrees;
-                    case ROLL -> roll = degrees;
-                }
-            }
-            if (nonDefaultUnlisted || (yaw == 0.0 && pitch == 0.0 && roll == 0.0)) continue;
-            final List<Point2> projected = new ArrayList<>(defaultPoints.size());
-            for (Point2 p : defaultPoints) {
-                final Point2 raw = McpWarpHeadVolumePlan.project(p.x(), p.y(), profile, yaw, pitch, roll);
-                if (anchorBottom > 0.0) {
-                    final double v01 = Math.max(0.0, Math.min(1.0, (p.y() - minY) / spanY));
-                    final double weight = 1.0 - anchorBottom * v01 * v01;
-                    projected.add(new Point2((float) (p.x() + (raw.x() - p.x()) * weight), (float)
-                            (p.y() + (raw.y() - p.y()) * weight)));
-                } else {
-                    projected.add(raw);
-                }
-            }
-            editsByGuid.put(
-                    cell.formGuid(),
-                    new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), List.copyOf(projected)));
-        }
-        if (!editsByGuid.isEmpty()) {
-            warp.setOrdinaryKeyformPositions(snap, List.copyOf(editsByGuid.values()));
-        }
-    }
-
-    private static McpWarpHeadVolumePlan.Profile resolveVolumeProfile(
-            final WarpAuthoringSnapshot snap, final Object rawProfile) {
-        final String defaultGuid = defaultWarpFormGuid(snap);
-        final List<Point2> defaultPoints = snap.forms().stream()
-                .filter(f -> f.formGuid().equals(defaultGuid))
-                .findFirst()
-                .orElseThrow(() -> new NoSuchElementException("Default Warp form not found"))
-                .controlPoints();
-        double minX = Double.POSITIVE_INFINITY;
-        double minY = Double.POSITIVE_INFINITY;
-        double maxX = Double.NEGATIVE_INFINITY;
-        double maxY = Double.NEGATIVE_INFINITY;
-        for (Point2 p : defaultPoints) {
-            if (p.x() < minX) minX = p.x();
-            if (p.y() < minY) minY = p.y();
-            if (p.x() > maxX) maxX = p.x();
-            if (p.y() > maxY) maxY = p.y();
-        }
-        final double defCx = (minX + maxX) * HALF;
-        final double defCy = (minY + maxY) * HALF;
-        final double halfW = Math.max(MIN_RADIUS, (maxX - minX) * HALF);
-        final double halfH = Math.max(MIN_RADIUS, (maxY - minY) * HALF);
-        // Expand auto-fit radii beyond grid edges so outer columns avoid the r=1 vertical slope cliff.
-        final double defRx = halfW * DEFAULT_VOLUME_RADIUS_MARGIN;
-        final double defRy = halfH * DEFAULT_VOLUME_RADIUS_MARGIN;
-        final double defDepth = halfW * DEFAULT_VOLUME_DEPTH_RATIO;
-        final double defCam = Math.max(defRx, defRy) * DEFAULT_CAMERA_DISTANCE_RATIO;
-
-        if (!(rawProfile instanceof Map<?, ?> m)) {
-            return new McpWarpHeadVolumePlan.Profile(defCx, defCy, defRx, defRy, defDepth, defCam);
-        }
-        final double cx = McpToolArgParsers.optionalDouble(m, "centerX", defCx);
-        final double cy = McpToolArgParsers.optionalDouble(m, "centerY", defCy);
-        final double rx = McpToolArgParsers.optionalDouble(m, "radiusX", defRx);
-        final double ry = McpToolArgParsers.optionalDouble(m, "radiusY", defRy);
-        final double depth = McpToolArgParsers.optionalDouble(
-                m, "depth", (rx / DEFAULT_VOLUME_RADIUS_MARGIN) * DEFAULT_VOLUME_DEPTH_RATIO);
-        final double cam =
-                McpToolArgParsers.optionalDouble(m, "cameraDistance", Math.max(rx, ry) * DEFAULT_CAMERA_DISTANCE_RATIO);
-        return new McpWarpHeadVolumePlan.Profile(cx, cy, rx, ry, depth, cam);
-    }
-
-    private static double resolveAnchorBottom(final Object rawProfile) {
-        if (!(rawProfile instanceof Map<?, ?> m)) {
-            return MIN_ANCHOR_BOTTOM;
-        }
-        final double val = McpToolArgParsers.optionalDouble(m, "anchorBottom", MIN_ANCHOR_BOTTOM);
-        if (val < MIN_ANCHOR_BOTTOM || val > MAX_ANCHOR_BOTTOM) {
-            throw new IllegalArgumentException(
-                    "profile.anchorBottom must be in [" + MIN_ANCHOR_BOTTOM + ", " + MAX_ANCHOR_BOTTOM + "]");
-        }
-        return val;
-    }
-
-    private static String resolveWarpAxisGuid(
-            final WarpAuthoringSnapshot snap, final Object rawGuid, final Object rawId) {
+    static String resolveWarpAxisGuid(final WarpAuthoringSnapshot snap, final Object rawGuid, final Object rawId) {
         if (rawGuid instanceof String g && !g.isBlank()) return g;
         if (rawId instanceof String id && !id.isBlank()) {
             return snap.axes().stream()
@@ -2696,7 +783,7 @@ public final class McpKeyformWriteDomain {
         throw new IllegalArgumentException("Axis requires parameterId or parameterGuid");
     }
 
-    private static String defaultWarpFormGuid(final WarpAuthoringSnapshot snap) {
+    static String defaultWarpFormGuid(final WarpAuthoringSnapshot snap) {
         final Map<String, Float> defaults = new LinkedHashMap<>();
         snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
         for (WarpAuthoringSnapshot.Cell cell : snap.cells()) {
@@ -2708,7 +795,7 @@ public final class McpKeyformWriteDomain {
         return snap.forms().isEmpty() ? null : snap.forms().get(0).formGuid();
     }
 
-    private static String defaultMeshFormGuid(final ArtMeshAuthoringSnapshot snap) {
+    static String defaultMeshFormGuid(final ArtMeshAuthoringSnapshot snap) {
         final Map<String, Float> defaults = new LinkedHashMap<>();
         snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
         for (ArtMeshAuthoringSnapshot.Cell cell : snap.cells()) {
@@ -2720,7 +807,7 @@ public final class McpKeyformWriteDomain {
         return snap.forms().isEmpty() ? null : snap.forms().get(0).formGuid();
     }
 
-    private static String defaultArtPathFormGuid(final ArtPathAuthoringSnapshot snap) {
+    static String defaultArtPathFormGuid(final ArtPathAuthoringSnapshot snap) {
         final Map<String, Float> defaults = new LinkedHashMap<>();
         snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
         for (ArtPathAuthoringSnapshot.Cell cell : snap.cells()) {
@@ -2733,7 +820,7 @@ public final class McpKeyformWriteDomain {
     }
 
     /** Resolves list or map coordinates (by parameterId or parameterGuid), defaulting omitted axes. */
-    private static Map<String, Float> resolveWarpCoordinates(final WarpAuthoringSnapshot snap, final Object raw) {
+    static Map<String, Float> resolveWarpCoordinates(final WarpAuthoringSnapshot snap, final Object raw) {
         final Map<String, String> idToGuid = new LinkedHashMap<>();
         final Map<String, Float> defaults = new LinkedHashMap<>();
         for (WarpAuthoringSnapshot.Axis axis : snap.axes()) {
@@ -2744,7 +831,7 @@ public final class McpKeyformWriteDomain {
         return resolveCoordinates(raw, idToGuid, defaults);
     }
 
-    private static Map<String, Float> resolveMeshCoordinates(final ArtMeshAuthoringSnapshot snap, final Object raw) {
+    static Map<String, Float> resolveMeshCoordinates(final ArtMeshAuthoringSnapshot snap, final Object raw) {
         final Map<String, String> idToGuid = new LinkedHashMap<>();
         final Map<String, Float> defaults = new LinkedHashMap<>();
         for (ArtMeshAuthoringSnapshot.Axis axis : snap.axes()) {
@@ -2755,7 +842,7 @@ public final class McpKeyformWriteDomain {
         return resolveCoordinates(raw, idToGuid, defaults);
     }
 
-    private static Map<String, Float> resolveArtPathCoordinates(final ArtPathAuthoringSnapshot snap, final Object raw) {
+    static Map<String, Float> resolveArtPathCoordinates(final ArtPathAuthoringSnapshot snap, final Object raw) {
         final Map<String, String> idToGuid = new LinkedHashMap<>();
         final Map<String, Float> defaults = new LinkedHashMap<>();
         for (ArtPathAuthoringSnapshot.Axis axis : snap.axes()) {
@@ -2766,8 +853,7 @@ public final class McpKeyformWriteDomain {
         return resolveCoordinates(raw, idToGuid, defaults);
     }
 
-    private static Map<String, Float> resolveRotationCoordinates(
-            final RotationAuthoringSnapshot snap, final Object raw) {
+    static Map<String, Float> resolveRotationCoordinates(final RotationAuthoringSnapshot snap, final Object raw) {
         final Map<String, String> idToGuid = new LinkedHashMap<>();
         final Map<String, Float> defaults = new LinkedHashMap<>();
         for (RotationAuthoringSnapshot.Axis axis : snap.axes()) {
@@ -2778,7 +864,7 @@ public final class McpKeyformWriteDomain {
         return resolveCoordinates(raw, idToGuid, defaults);
     }
 
-    private static Map<String, Float> resolveCoordinates(
+    static Map<String, Float> resolveCoordinates(
             final Object raw, final Map<String, String> idToGuid, final Map<String, Float> defaults) {
         final Map<String, Float> resolved = new LinkedHashMap<>(defaults);
         if (raw instanceof Map<?, ?> map) {
@@ -2810,7 +896,7 @@ public final class McpKeyformWriteDomain {
         throw new IllegalArgumentException("coordinates must be a non-empty list or {parameterId: value} map");
     }
 
-    private static ParameterBindingTarget bindingTarget(final String kind, final String id) {
+    static ParameterBindingTarget bindingTarget(final String kind, final String id) {
         return switch (kind) {
             case "art_mesh" -> ParameterBindingTarget.artMesh(new ArtMeshId(id));
             case "art_path" -> ParameterBindingTarget.artPath(new ArtPathId(id));
@@ -2823,7 +909,7 @@ public final class McpKeyformWriteDomain {
         };
     }
 
-    private static List<ParameterBindingPoint> existingBindingPoints(
+    static List<ParameterBindingPoint> existingBindingPoints(
             final CubismModel model, final String kind, final String id, final ParameterId paramId) {
         final List<ParameterBinding> bindings =
                 switch (kind) {
@@ -2842,7 +928,7 @@ public final class McpKeyformWriteDomain {
         return List.of();
     }
 
-    private static List<Float> floatList(final Object raw) {
+    static List<Float> floatList(final Object raw) {
         if (!(raw instanceof List<?> list) || list.isEmpty()) {
             throw new IllegalArgumentException("Expected non-empty number list");
         }
@@ -2853,14 +939,14 @@ public final class McpKeyformWriteDomain {
         return out;
     }
 
-    private static float finiteFloat(final Object raw) {
+    static float finiteFloat(final Object raw) {
         if (!(raw instanceof Number n)) throw new IllegalArgumentException("Expected finite number");
         final float v = n.floatValue();
         if (!Float.isFinite(v)) throw new IllegalArgumentException("Expected finite number");
         return v;
     }
 
-    private static List<Point2> parsePointList(final Object raw) {
+    static List<Point2> parsePointList(final Object raw) {
         if (!(raw instanceof List<?> list) || list.isEmpty()) {
             throw new IllegalArgumentException("Expected non-empty point list");
         }
@@ -2872,8 +958,7 @@ public final class McpKeyformWriteDomain {
         return out;
     }
 
-    private static WarpAuthoringSnapshot.Cell findWarpCell(
-            final WarpAuthoringSnapshot snap, final Map<String, Float> coords) {
+    static WarpAuthoringSnapshot.Cell findWarpCell(final WarpAuthoringSnapshot snap, final Map<String, Float> coords) {
         return snap.cells().stream()
                 .filter(c -> matchesCoords(
                         c.coordinates().stream()
@@ -2885,7 +970,7 @@ public final class McpKeyformWriteDomain {
                 .orElseThrow(() -> new NoSuchElementException("Matching Warp keyform cell not found"));
     }
 
-    private static ArtMeshAuthoringSnapshot.Cell findMeshCell(
+    static ArtMeshAuthoringSnapshot.Cell findMeshCell(
             final ArtMeshAuthoringSnapshot snap, final Map<String, Float> coords) {
         return snap.cells().stream()
                 .filter(c -> matchesCoords(
@@ -2898,7 +983,7 @@ public final class McpKeyformWriteDomain {
                 .orElseThrow(() -> new NoSuchElementException("Matching ArtMesh keyform cell not found"));
     }
 
-    private static ArtPathAuthoringSnapshot.Cell findArtPathCell(
+    static ArtPathAuthoringSnapshot.Cell findArtPathCell(
             final ArtPathAuthoringSnapshot snap, final Map<String, Float> coords) {
         return snap.cells().stream()
                 .filter(c -> matchesCoords(
@@ -2911,7 +996,7 @@ public final class McpKeyformWriteDomain {
                 .orElseThrow(() -> new NoSuchElementException("Matching ArtPath keyform cell not found"));
     }
 
-    private static RotationAuthoringSnapshot.Cell findRotationCell(
+    static RotationAuthoringSnapshot.Cell findRotationCell(
             final RotationAuthoringSnapshot snap, final Map<String, Float> coords) {
         return snap.cells().stream()
                 .filter(c -> matchesCoords(
@@ -2924,7 +1009,7 @@ public final class McpKeyformWriteDomain {
                 .orElseThrow(() -> new NoSuchElementException("Matching Rotation keyform cell not found"));
     }
 
-    private static boolean matchesCoords(final Map<String, Float> cell, final Map<String, Float> target) {
+    static boolean matchesCoords(final Map<String, Float> cell, final Map<String, Float> target) {
         if (cell.size() != target.size()) return false;
         for (final var entry : target.entrySet()) {
             final Float actual = cell.get(entry.getKey());
@@ -2935,7 +1020,7 @@ public final class McpKeyformWriteDomain {
         return true;
     }
 
-    private static void requireWriteArgs(final Map<String, Object> args) {
+    static void requireWriteArgs(final Map<String, Object> args) {
         final var allowed = Set.of("documentId", "modelId", "operationId", "targets", "allowHistoryAdvance");
         final var required = Set.of("documentId", "modelId", "operationId", "targets");
         if (!args.keySet().containsAll(required) || !allowed.containsAll(args.keySet())) {
@@ -2946,7 +1031,7 @@ public final class McpKeyformWriteDomain {
         }
     }
 
-    private record Prepared(
+    record Prepared(
             McpStoredAuthoringDomain.Context context,
             List<Target> targets,
             List<Map<String, Object>> summaries,
@@ -2954,11 +1039,11 @@ public final class McpKeyformWriteDomain {
             int points,
             boolean allowHistoryAdvance) {}
 
-    private static final class AlreadyAdmitted extends IllegalStateException {}
+    static final class AlreadyAdmitted extends IllegalStateException {}
 
-    private record Target(McpAuthoringSnapshotStore.Entry snapshot, McpKeyformWritePlan.Plan plan) {}
+    record Target(McpAuthoringSnapshotStore.Entry snapshot, McpKeyformWritePlan.Plan plan) {}
 
-    private record OperationKey(String session, String id) {}
+    record OperationKey(String session, String id) {}
 
-    private record Operation(String fingerprint, Map<String, Object> output) {}
+    record Operation(String fingerprint, Map<String, Object> output) {}
 }
