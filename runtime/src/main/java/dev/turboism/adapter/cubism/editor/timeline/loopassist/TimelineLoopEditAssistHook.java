@@ -258,15 +258,15 @@ public class TimelineLoopEditAssistHook {
             final String sceneSourceInternal = sceneSourceInternalNameOverride != null
                     ? sceneSourceInternalNameOverride
                     : profile.sceneSourceClass();
-            final Class<?> sceneSourceClass =
-                    hostClassLoader.loadClass(sceneSourceInternal.replace('/', '.'));
+            final Class<?> sceneSourceClass = hostClassLoader.loadClass(sceneSourceInternal.replace('/', '.'));
             final MethodHandle beforeEdit =
                     profile.mode() == AnimationLoopEditAssistHostProfile.Mode.BEFORE_AFTER_SNAPSHOT
                             ? bindSceneSourceMethod(assistClass, profile.beforeEditMethod(), sceneSourceClass)
                             : null;
             final MethodHandle afterEdit =
                     bindSceneSourceMethod(assistClass, profile.afterEditMethod(), sceneSourceClass);
-            final List<Field> cleanupFields = new ArrayList<>(profile.cleanupFields().size());
+            final List<Field> cleanupFields =
+                    new ArrayList<>(profile.cleanupFields().size());
             for (final String fieldName : profile.cleanupFields()) {
                 final Field cleanupField = HostHandleBinder.findField(assistClass, fieldName);
                 if (cleanupField == null) {
