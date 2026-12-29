@@ -1,15 +1,11 @@
 package dev.turboism.adapter.cubism.partstree;
 
-import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.adapter.cubism.customtree.CustomTreeSlotBridgeSupport;
 import dev.turboism.ui.partstree.NativePartsTreeCustomObjectBridge;
 import dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Properties;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BiConsumer;
-import java.util.function.Consumer;
-import java.util.function.Predicate;
 
 /**
  * Loader-neutral property bridge routing Parts palette bytecode hooks into
@@ -37,15 +33,9 @@ public final class PartsTreeCustomObjectBridge implements AutoCloseable {
 
     private final PartsTreeCustomObjectAdapter adapter;
     private final PartsTreeCustomObjectCoordinator coordinator;
-    private final AtomicBoolean active = new AtomicBoolean(false);
-    private final BiConsumer<Object, Object> afterBuildTreeSlot = this::onAfterBuildTree;
-    private final Consumer<Object> afterAttachTableSlot = this::onAfterAttachTable;
-    private final Predicate<Object> isSyntheticNodeSlot = this::isSyntheticNode;
-    private final BiConsumer<Object, Object> beforeInspectorUpdateSlot = this::onBeforeInspectorUpdate;
-    private final BiConsumer<Object, Object> afterRenderCellSlot = this::onAfterRenderCell;
+    private final CustomTreeSlotBridgeSupport support;
+    private final Map<String, Object> slots;
     private final Runnable refreshListener;
-    private Properties installedProperties;
-    private AutoCloseable uiBridgeHandle;
 
     /**
      * Creates a bridge bound to the verified host class loader and session coordinator.
@@ -76,119 +66,26 @@ public final class PartsTreeCustomObjectBridge implements AutoCloseable {
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         this.adapter = new PartsTreeCustomObjectAdapter(loader, Objects.requireNonNull(profile, "profile"));
         this.refreshListener = adapter::requestPartsPaletteRefresh;
+        this.support = new CustomTreeSlotBridgeSupport(ALREADY_INSTALLED_MESSAGE, SLOT_OCCUPIED_MESSAGE);
+        final Map<String, Object> slotMap = new LinkedHashMap<>();
+        slotMap.put(AFTER_BUILD_TREE_SLOT, support.biConsumerSlot(adapter::onAfterBuildTree));
+        slotMap.put(AFTER_ATTACH_TABLE_SLOT, support.consumerSlot(adapter::onAfterAttachTable));
+        slotMap.put(IS_SYNTHETIC_NODE_SLOT, support.predicateSlot(adapter::isSyntheticNode));
+        slotMap.put(BEFORE_INSPECTOR_UPDATE_SLOT, support.biConsumerSlot(adapter::onBeforeInspectorUpdate));
+        slotMap.put(AFTER_RENDER_CELL_SLOT, support.biConsumerSlot(adapter::onAfterRenderCell));
+        this.slots = Map.copyOf(slotMap);
     }
 
     /** Publishes callback slots and attaches the coordinator refresh listener. */
     public synchronized void install() {
-        if (active.get()) {
-            throw new IllegalStateException(ALREADY_INSTALLED_MESSAGE);
-        }
-        final Properties properties = HostSlotRegistry.backingProperties();
-        synchronized (properties) {
-            for (final String key : new String[] {
-                AFTER_BUILD_TREE_SLOT,
-                AFTER_ATTACH_TABLE_SLOT,
-                IS_SYNTHETIC_NODE_SLOT,
-                BEFORE_INSPECTOR_UPDATE_SLOT,
-                AFTER_RENDER_CELL_SLOT
-            }) {
-                if (properties.containsKey(key)) {
-                    throw new IllegalStateException(SLOT_OCCUPIED_MESSAGE + key);
-                }
-            }
-            HostSlotRegistry.put(properties, AFTER_BUILD_TREE_SLOT, afterBuildTreeSlot);
-            HostSlotRegistry.put(properties, AFTER_ATTACH_TABLE_SLOT, afterAttachTableSlot);
-            HostSlotRegistry.put(properties, IS_SYNTHETIC_NODE_SLOT, isSyntheticNodeSlot);
-            HostSlotRegistry.put(properties, BEFORE_INSPECTOR_UPDATE_SLOT, beforeInspectorUpdateSlot);
-            HostSlotRegistry.put(properties, AFTER_RENDER_CELL_SLOT, afterRenderCellSlot);
-            installedProperties = properties;
-        }
-        uiBridgeHandle = NativePartsTreeCustomObjectBridge.install(coordinator);
-        coordinator.addRefreshListener(refreshListener);
-        active.set(true);
-    }
-
-    private void onAfterBuildTree(final Object partsPanel, final Object rootNode) {
-        if (!active.get()) {
-            return;
-        }
-        try {
-            adapter.onAfterBuildTree(partsPanel, rootNode);
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
-    }
-
-    private void onAfterAttachTable(final Object partsPanel) {
-        if (!active.get()) {
-            return;
-        }
-        try {
-            adapter.onAfterAttachTable(partsPanel);
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
-    }
-
-    private boolean isSyntheticNode(final Object treeNode) {
-        if (!active.get()) {
-            return false;
-        }
-        try {
-            return adapter.isSyntheticNode(treeNode);
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return false;
-        }
-    }
-
-    private void onBeforeInspectorUpdate(final Object inspectorCtrl, final Object selectionList) {
-        if (!active.get()) {
-            return;
-        }
-        try {
-            adapter.onBeforeInspectorUpdate(inspectorCtrl, selectionList);
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
-    }
-
-    private void onAfterRenderCell(final Object renderedComponent, final Object treeNode) {
-        if (!active.get()) {
-            return;
-        }
-        try {
-            adapter.onAfterRenderCell(renderedComponent, treeNode);
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
+        support.install(
+                slots,
+                () -> NativePartsTreeCustomObjectBridge.install(coordinator),
+                () -> coordinator.addRefreshListener(refreshListener));
     }
 
     @Override
     public synchronized void close() {
-        if (!active.compareAndSet(true, false)) {
-            return;
-        }
-        coordinator.removeRefreshListener(refreshListener);
-        adapter.restoreInspectorOnClose();
-        if (uiBridgeHandle != null) {
-            try {
-                uiBridgeHandle.close();
-            } catch (final Exception ignored) {
-                // Close continues so property slots always release cleanly.
-            }
-            uiBridgeHandle = null;
-        }
-        final Properties properties = installedProperties;
-        installedProperties = null;
-        if (properties != null) {
-            synchronized (properties) {
-                HostSlotRegistry.remove(properties, AFTER_BUILD_TREE_SLOT, afterBuildTreeSlot);
-                HostSlotRegistry.remove(properties, AFTER_ATTACH_TABLE_SLOT, afterAttachTableSlot);
-                HostSlotRegistry.remove(properties, IS_SYNTHETIC_NODE_SLOT, isSyntheticNodeSlot);
-                HostSlotRegistry.remove(properties, BEFORE_INSPECTOR_UPDATE_SLOT, beforeInspectorUpdateSlot);
-                HostSlotRegistry.remove(properties, AFTER_RENDER_CELL_SLOT, afterRenderCellSlot);
-            }
-        }
+        support.close(() -> coordinator.removeRefreshListener(refreshListener), adapter::restoreInspectorOnClose);
     }
 }

@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.deformertree;
 
-import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.customtree.CustomTreeBytecodeWeaver;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
@@ -9,12 +8,6 @@ import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.Label;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
 
 /**
  * Instruments the Deformer palette builder and tree-cell renderer to attach synthetic custom
@@ -31,6 +24,7 @@ public final class DeformerTreeCustomObjectTransformer implements TargetedClassF
             BytecodeContractTable.load(DeformerTreeCustomObjectHostProfile.TABLE);
     private static final DeformerTreeCustomObjectHostProfile DEFAULT_PROFILE =
             DeformerTreeCustomObjectHostProfile.defaultProfile();
+    private static final int EXPECTED_PANEL_SITES = 2;
 
     /** Internal name of the default Cubism Deformer palette controller class. */
     public static final String DEFORMER_PANEL_OWNER = DEFAULT_PROFILE.deformerPanelOwner();
@@ -38,20 +32,9 @@ public final class DeformerTreeCustomObjectTransformer implements TargetedClassF
     /** Internal name prefix covering native Deformer tree-table renderer classes across Cubism releases. */
     public static final String DEFORMER_TREE_TABLE_PREFIX = DEFAULT_PROFILE.deformerTreeTablePrefix();
 
-    private static final String RENDER_CELL_METHOD = "getTreeCellRendererComponent";
-    private static final String RENDER_CELL_DESC = "(Ljavax/swing/JTree;Ljava/lang/Object;ZZZIZ)Ljava/awt/Component;";
-    private static final int SLOT_THIS = 0;
-    private static final int SLOT_RENDER_VALUE_ARG = 2;
-
-    private static final String BICONSUMER_OWNER = "java/util/function/BiConsumer";
-    private static final String BICONSUMER_ACCEPT = "accept";
-    private static final String BICONSUMER_DESC = "(Ljava/lang/Object;Ljava/lang/Object;)V";
-    private static final String CONSUMER_OWNER = "java/util/function/Consumer";
-    private static final String CONSUMER_ACCEPT = "accept";
-    private static final String CONSUMER_DESC = "(Ljava/lang/Object;)V";
-
     private final ClassLoader hostLoader;
     private final DeformerTreeCustomObjectHostProfile profile;
+    private final CustomTreeBytecodeWeaver.PanelWeaveSpec panelWeaveSpec;
     private final Set<String> wovenOwners = ConcurrentHashMap.newKeySet();
     private volatile int panelSites;
 
@@ -74,6 +57,14 @@ public final class DeformerTreeCustomObjectTransformer implements TargetedClassF
             final ClassLoader hostLoader, final DeformerTreeCustomObjectHostProfile profile) {
         this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
         this.profile = Objects.requireNonNull(profile, "profile");
+        this.panelWeaveSpec = new CustomTreeBytecodeWeaver.PanelWeaveSpec(
+                profile.buildTreeMethod(),
+                profile.buildTreeDesc(),
+                true,
+                profile.attachTableMethod(),
+                profile.attachTableDesc(),
+                DeformerTreeCustomObjectBridge.AFTER_BUILD_TREE_SLOT,
+                DeformerTreeCustomObjectBridge.AFTER_ATTACH_TABLE_SLOT);
     }
 
     @Override
@@ -122,211 +113,21 @@ public final class DeformerTreeCustomObjectTransformer implements TargetedClassF
             return null;
         }
         if (profile.deformerPanelOwner().equals(className)) {
-            return transformDeformerPanel(bytes);
+            final byte[] woven = CustomTreeBytecodeWeaver.weavePanel(hostLoader, bytes, panelWeaveSpec);
+            if (woven != null) {
+                panelSites = EXPECTED_PANEL_SITES;
+                wovenOwners.add(profile.deformerPanelOwner());
+            }
+            return woven;
         }
         if (profile.treeCellRendererClass().equals(className)) {
-            return transformTreeCellRenderer(className, bytes);
+            final byte[] woven = CustomTreeBytecodeWeaver.weaveTreeCellRenderer(
+                    hostLoader, bytes, DeformerTreeCustomObjectBridge.AFTER_RENDER_CELL_SLOT);
+            if (woven != null) {
+                wovenOwners.add(className);
+            }
+            return woven;
         }
         return null;
-    }
-
-    private byte[] transformDeformerPanel(final byte[] bytes) {
-        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
-        final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, hostLoader);
-        final int[] sites = {0};
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9, writer) {
-                    private int classVersion;
-
-                    @Override
-                    public void visit(
-                            final int version,
-                            final int access,
-                            final String name,
-                            final String signature,
-                            final String superName,
-                            final String[] interfaces) {
-                        this.classVersion = version;
-                        super.visit(version, access, name, signature, superName, interfaces);
-                    }
-
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String descriptor,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor delegate =
-                                super.visitMethod(access, name, descriptor, signature, exceptions);
-                        if (delegate == null) {
-                            return null;
-                        }
-                        if ((access & Opcodes.ACC_STATIC) == 0
-                                && profile.buildTreeMethod().equals(name)
-                                && profile.buildTreeDesc().equals(descriptor)) {
-                            sites[0]++;
-                            return new AfterBuildTreeVisitor(delegate, classVersion);
-                        }
-                        if ((access & Opcodes.ACC_STATIC) == 0
-                                && profile.attachTableMethod().equals(name)
-                                && profile.attachTableDesc().equals(descriptor)) {
-                            sites[0]++;
-                            return new AfterAttachTableVisitor(delegate, classVersion);
-                        }
-                        return delegate;
-                    }
-                },
-                ClassReader.EXPAND_FRAMES);
-        if (sites[0] != 2) {
-            return null;
-        }
-        panelSites = sites[0];
-        wovenOwners.add(profile.deformerPanelOwner());
-        return writer.toByteArray();
-    }
-
-    private byte[] transformTreeCellRenderer(final String className, final byte[] bytes) {
-        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
-        final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, hostLoader);
-        final boolean[] matched = {false};
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9, writer) {
-                    private int classVersion;
-
-                    @Override
-                    public void visit(
-                            final int version,
-                            final int access,
-                            final String name,
-                            final String signature,
-                            final String superName,
-                            final String[] interfaces) {
-                        this.classVersion = version;
-                        super.visit(version, access, name, signature, superName, interfaces);
-                    }
-
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String descriptor,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor delegate =
-                                super.visitMethod(access, name, descriptor, signature, exceptions);
-                        if (delegate == null) {
-                            return null;
-                        }
-                        if (RENDER_CELL_METHOD.equals(name) && RENDER_CELL_DESC.equals(descriptor)) {
-                            matched[0] = true;
-                            return new AfterRenderCellVisitor(delegate, classVersion);
-                        }
-                        return delegate;
-                    }
-                },
-                ClassReader.EXPAND_FRAMES);
-        if (!matched[0]) {
-            return null;
-        }
-        wovenOwners.add(className);
-        return writer.toByteArray();
-    }
-
-    private static final class AfterBuildTreeVisitor extends MethodVisitor {
-
-        private final int classVersion;
-
-        private AfterBuildTreeVisitor(final MethodVisitor delegate, final int classVersion) {
-            super(Opcodes.ASM9, delegate);
-            this.classVersion = classVersion;
-        }
-
-        @Override
-        public void visitInsn(final int opcode) {
-            if (opcode == Opcodes.ARETURN) {
-                final Label fallback = new Label();
-                final Label done = new Label();
-                mv.visitInsn(Opcodes.DUP);
-                SlotBridgeEmitter.emitGetSlot(mv, classVersion, DeformerTreeCustomObjectBridge.AFTER_BUILD_TREE_SLOT);
-                mv.visitInsn(Opcodes.DUP);
-                mv.visitTypeInsn(Opcodes.INSTANCEOF, BICONSUMER_OWNER);
-                mv.visitJumpInsn(Opcodes.IFEQ, fallback);
-                mv.visitTypeInsn(Opcodes.CHECKCAST, BICONSUMER_OWNER);
-                mv.visitInsn(Opcodes.SWAP);
-                mv.visitVarInsn(Opcodes.ALOAD, SLOT_THIS);
-                mv.visitInsn(Opcodes.SWAP);
-                mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, BICONSUMER_OWNER, BICONSUMER_ACCEPT, BICONSUMER_DESC, true);
-                mv.visitJumpInsn(Opcodes.GOTO, done);
-                mv.visitLabel(fallback);
-                mv.visitInsn(Opcodes.POP);
-                mv.visitInsn(Opcodes.POP);
-                mv.visitLabel(done);
-            }
-            super.visitInsn(opcode);
-        }
-    }
-
-    private static final class AfterAttachTableVisitor extends MethodVisitor {
-
-        private final int classVersion;
-
-        private AfterAttachTableVisitor(final MethodVisitor delegate, final int classVersion) {
-            super(Opcodes.ASM9, delegate);
-            this.classVersion = classVersion;
-        }
-
-        @Override
-        public void visitInsn(final int opcode) {
-            if (opcode == Opcodes.RETURN) {
-                final Label fallback = new Label();
-                final Label done = new Label();
-                SlotBridgeEmitter.emitGetSlot(mv, classVersion, DeformerTreeCustomObjectBridge.AFTER_ATTACH_TABLE_SLOT);
-                mv.visitInsn(Opcodes.DUP);
-                mv.visitTypeInsn(Opcodes.INSTANCEOF, CONSUMER_OWNER);
-                mv.visitJumpInsn(Opcodes.IFEQ, fallback);
-                mv.visitTypeInsn(Opcodes.CHECKCAST, CONSUMER_OWNER);
-                mv.visitVarInsn(Opcodes.ALOAD, SLOT_THIS);
-                mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, CONSUMER_OWNER, CONSUMER_ACCEPT, CONSUMER_DESC, true);
-                mv.visitJumpInsn(Opcodes.GOTO, done);
-                mv.visitLabel(fallback);
-                mv.visitInsn(Opcodes.POP);
-                mv.visitLabel(done);
-            }
-            super.visitInsn(opcode);
-        }
-    }
-
-    private static final class AfterRenderCellVisitor extends MethodVisitor {
-
-        private final int classVersion;
-
-        private AfterRenderCellVisitor(final MethodVisitor delegate, final int classVersion) {
-            super(Opcodes.ASM9, delegate);
-            this.classVersion = classVersion;
-        }
-
-        @Override
-        public void visitInsn(final int opcode) {
-            if (opcode == Opcodes.ARETURN) {
-                final Label fallback = new Label();
-                final Label done = new Label();
-                mv.visitInsn(Opcodes.DUP);
-                SlotBridgeEmitter.emitGetSlot(mv, classVersion, DeformerTreeCustomObjectBridge.AFTER_RENDER_CELL_SLOT);
-                mv.visitInsn(Opcodes.DUP);
-                mv.visitTypeInsn(Opcodes.INSTANCEOF, BICONSUMER_OWNER);
-                mv.visitJumpInsn(Opcodes.IFEQ, fallback);
-                mv.visitTypeInsn(Opcodes.CHECKCAST, BICONSUMER_OWNER);
-                mv.visitInsn(Opcodes.SWAP);
-                mv.visitVarInsn(Opcodes.ALOAD, SLOT_RENDER_VALUE_ARG);
-                mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, BICONSUMER_OWNER, BICONSUMER_ACCEPT, BICONSUMER_DESC, true);
-                mv.visitJumpInsn(Opcodes.GOTO, done);
-                mv.visitLabel(fallback);
-                mv.visitInsn(Opcodes.POP);
-                mv.visitInsn(Opcodes.POP);
-                mv.visitLabel(done);
-            }
-            super.visitInsn(opcode);
-        }
     }
 }
