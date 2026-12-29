@@ -307,7 +307,9 @@ val generateCallSiteBundles by
             rootProject.file("scripts/turboism_dev/json_io.py"),
             rootProject.file("scripts/preview/reviewed_host_artifacts.py"),
             rootProject.file("compatibility/cubism/reviewed-releases.json"),
-            rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-class-catalog.json"),
+            rootProject.file(
+                "runtime/src/main/resources/dev/turboism/mapping/host-class-catalog.json"
+            ),
             rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"),
             fileTree(
                 rootProject.file(
@@ -593,7 +595,9 @@ val hostTableArtifactTest by
             rootProject.fileTree("runtime/src/main/resources/dev/turboism/mapping/host-bindings") {
                 include("*.json")
             },
-            rootProject.fileTree("runtime/src/main/resources/dev/turboism/mapping/call-site-bundles") {
+            rootProject.fileTree(
+                "runtime/src/main/resources/dev/turboism/mapping/call-site-bundles"
+            ) {
                 include("*.json")
             },
         )
@@ -607,7 +611,9 @@ val hostTableArtifactTest by
         }
         filter {
             includeTestsMatching("dev.turboism.mapping.verification.HostTableReviewedArtifactsTest")
-            includeTestsMatching("dev.turboism.mapping.verification.GeneratedCallSiteBundleReviewedArtifactsTest")
+            includeTestsMatching(
+                "dev.turboism.mapping.verification.GeneratedCallSiteBundleReviewedArtifactsTest"
+            )
             isFailOnNoMatchingTests = true
         }
     }

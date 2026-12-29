@@ -5,11 +5,6 @@
       "category": "architecture-boundary",
       "maxOccurrences": 1,
       "rationale": "Plugin classloader isolation boundary that must extend ClassLoader to enforce parent-delegation namespace filtering between plugins and runtime internals."
-    },
-    "runtime/src/main/java/dev/turboism/permissions/ServiceGateInstaller.java": {
-      "category": "architecture-boundary",
-      "maxOccurrences": 1,
-      "rationale": "JDK InvocationHandler proxy in dev.turboism.permissions forwarding SDK interface calls via Method.invoke; cannot depend on dev.turboism.core.reflect without introducing a core<->permissions package cycle."
     }
   }
 }

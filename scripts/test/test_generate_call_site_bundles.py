@@ -62,7 +62,9 @@ class GenerateCallSiteBundlesTest(unittest.TestCase):
             first = gen.render_bundle_java(spec)
             second = gen.render_bundle_java(spec)
             self.assertEqual(first, second)
-            self.assertIn("public final class GeneratedSampleCallSites implements AutoCloseable", first)
+            self.assertIn(
+                "public final class GeneratedSampleCallSites implements AutoCloseable", first
+            )
             self.assertIn('bundle.bindStatic("cubism.sample.app.instance")', first)
             self.assertIn('bundle.bind("cubism.sample.node.name")', first)
             self.assertIn('bundle.bindConstructorOptional("cubism.sample.node.ctor")', first)
@@ -78,7 +80,9 @@ class GenerateCallSiteBundlesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             dup = root / "dup.json"
-            dup.write_text('{"format":"turboism.call-site-bundle/v1","format":"x"}', encoding="utf-8")
+            dup.write_text(
+                '{"format":"turboism.call-site-bundle/v1","format":"x"}', encoding="utf-8"
+            )
             with self.assertRaises(gen.CallSiteBundleError):
                 gen.parse_bundle_manifest(dup, "dup.json")
 
@@ -117,7 +121,14 @@ class GenerateCallSiteBundlesTest(unittest.TestCase):
             spec = gen.parse_bundle_manifest(manifest, "mismatch.json")
             selector_index = {
                 "cubism.sample.static": [
-                    ("5.3.05", {"alias": "cubism.sample.static", "kind": "method", "requiredAccessFlags": 9})
+                    (
+                        "5.3.05",
+                        {
+                            "alias": "cubism.sample.static",
+                            "kind": "method",
+                            "requiredAccessFlags": 9,
+                        },
+                    )
                 ]
             }
             with self.assertRaises(gen.CallSiteBundleError) as ctx:

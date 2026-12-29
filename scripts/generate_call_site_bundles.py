@@ -389,7 +389,8 @@ def validate_bundles_against_records(
                     )
                     break
                 if entry.kind.expect_static is not None:
-                    req_flags = int(selector.get("requiredAccessFlags", 0))
+                    raw_flags = selector.get("requiredAccessFlags", 0)
+                    req_flags = raw_flags if isinstance(raw_flags, int) else 0
                     is_static = (req_flags & ACC_STATIC) != 0
                     if is_static != entry.kind.expect_static:
                         expected_label = "static" if entry.kind.expect_static else "instance"
@@ -424,7 +425,10 @@ def render_bundle_java(bundle: BundleSpec) -> str:
         "",
     ]
     for imp in imports:
-        if not imp.startswith(bundle.package_name + ".") or "." in imp[len(bundle.package_name) + 1 :]:
+        if (
+            not imp.startswith(bundle.package_name + ".")
+            or "." in imp[len(bundle.package_name) + 1 :]
+        ):
             lines.append(f"import {imp};")
     lines.extend(
         [
@@ -476,7 +480,11 @@ def render_bundle_java(bundle: BundleSpec) -> str:
     )
 
     for entry in bundle.entries:
-        optional_note = " (may be {@code null} when absent on the active Cubism version)" if entry.optional else ""
+        optional_note = (
+            " (may be {@code null} when absent on the active Cubism version)"
+            if entry.optional
+            else ""
+        )
         lines.extend(
             [
                 f"    /** @return prebound handle for {{@code {_escape_javadoc(entry.alias)}}}{optional_note} */",
