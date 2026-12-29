@@ -9,7 +9,7 @@ category: workflow
 tags: backup, webdav, automation
 turboismApi: "[0.70.19,)"
 requiresCubism: true
-interface: none
+interface: swing
 ---
 
 # WebDAV 自動バックアップ同期プラグイン
@@ -25,7 +25,7 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 | カテゴリ | `workflow` |
 | タグ | backup, webdav, automation |
 | Cubism が必要 | はい |
-| インターフェース | `none` |
+| インターフェース | `swing` |
 | ライセンス | プロジェクトライセンス |
 
 ## 機能概要
@@ -38,7 +38,7 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 
 - **SDK API 範囲:** `[0.70.19,)`。
 - **Cubism:** Cubism が必要です。Turboism は現在、下記の互換性ブロックに記載されたレビュー済みの正確な Editor アーティファクト を受け入れます。このプラグインは、宣言されたサービスと機能が利用可能な場合にのみ、各ホスト向け機能を公開します。
-- **インターフェースモード:** `none`（設定項目は共有のプラグイン設定ウィンドウが描画します）。
+- **インターフェースモード:** `swing`（プラグイン独自の WebDAV バックアップウィンドウ）。
 - **プラグインの依存関係:** 宣言されていません。
 
 <!-- compatibility:begin -->

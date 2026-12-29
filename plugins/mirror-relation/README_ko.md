@@ -78,6 +78,8 @@ Mirror Relation은 표준 Turboism 릴리스 패키지에 기본 포함되며 �
 - `turboism.cubism.project.read`: 활성 문서를 식별하는 프로젝트 문서 생명주기 상태를 수신합니다.
 - `turboism.file.read`: 플러그인 저장소에서 모델별 미러 관계 설정을 불러옵니다.
 - `turboism.file.write`: 플러그인 저장소에 모델별 미러 관계 설정을 원자적으로 저장합니다.
+- `turboism.cubism.archive.read`: 프로젝트 아카이브에 포함된 `turboism/mirror-relation.json` 항목이 있을 때 이를 읽습니다.
+- `turboism.cubism.archive.write`: Turboism 설정에 따라 프로젝트 아카이브의 `turboism/mirror-relation.json` 항목을 쓰거나 제거합니다.
 
 ## 개인정보 및 데이터
 

@@ -7,3 +7,4 @@ invalid:
   - 'class A { void f(Method method) { method.setAccessible(true); } }'
   - 'class A { void f(Constructor<?> ctor) { ctor.setAccessible(true); } }'
   - 'class A { void f(Field[] fields) { AccessibleObject.setAccessible(fields, true); } }'
+  - 'class A { void f(Field[] fields) { java.lang.reflect.AccessibleObject.setAccessible(fields, true); } }'

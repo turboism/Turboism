@@ -161,6 +161,7 @@ val checkOfficialPluginReadmesSelfTest by
         description = "Tests the README documented-version contract."
         inputs.files(
             "compatibility/cubism/reviewed-releases.json",
+            "sdk/src/main/resources/dev/turboism/sdk/permission/permission-ids.txt",
             "scripts/test/check_official_plugin_readmes.py",
             "scripts/test/test_check_official_plugin_readmes.py",
         )
@@ -176,6 +177,7 @@ val checkOfficialPluginReadmes by
             "Verifies every first-party plugin has a README matching its descriptor and delivery role."
         workingDir(rootDir)
         inputs.file("compatibility/cubism/reviewed-releases.json")
+        inputs.file("sdk/src/main/resources/dev/turboism/sdk/permission/permission-ids.txt")
         inputs.file("packaging/release-plugins.txt")
         inputs.file("packaging/market-plugins.txt")
         inputs.file("scripts/test/check_official_plugin_readmes.py")
