@@ -25,6 +25,7 @@ import sys
 import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
+from typing import Any
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
@@ -115,7 +116,7 @@ def ranges(selected: list[str], versions: list[str]) -> str:
     the sources of every family that still supports the newest host.
     """
     indices = sorted(versions.index(v) for v in selected)
-    groups = []
+    groups: list[list[int]] = []
     for index in indices:
         if groups and index == groups[-1][-1] + 1:
             groups[-1].append(index)
@@ -290,7 +291,8 @@ def import_family(family: str, inputs: dict[str, bytes], releases: dict) -> dict
     keys = set(next(iter(documents.values())))
     if any(set(d) != keys for d in documents.values()):
         raise ValueError("unrepresentable changing top-level field set")
-    base, overrides = {}, []
+    base: dict[str, Any] = {}
+    overrides: list[dict[str, Any]] = []
     for key in next(iter(documents.values())):
         if key in SPECIAL:
             continue
@@ -310,7 +312,11 @@ def import_family(family: str, inputs: dict[str, bytes], releases: dict) -> dict
         or any(a["name"] != "Live2DCubismCore.jar" for a in artifacts.values())
     ):
         raise ValueError("record artifact differs from authoritative Java Editor identity")
-    table, indices, orders, mappings, applicable = [], {}, {}, defaultdict(dict), defaultdict(list)
+    table: list[dict[str, Any]] = []
+    indices: dict[str, int] = {}
+    orders: dict[str, list[int]] = {}
+    mappings: defaultdict[int, dict[str, str]] = defaultdict(dict)
+    applicable: defaultdict[int, list[str]] = defaultdict(list)
     for version, document in documents.items():
         order = []
         for selector in document["selectors"]:
@@ -331,7 +337,7 @@ def import_family(family: str, inputs: dict[str, bytes], releases: dict) -> dict
     for index, entry in enumerate(table):
         entry["versions"] = ranges(applicable[index], versions)
         entry["mappingId"] = fold_values(mappings[index], versions, "id")
-    source = dict(
+    source: dict[str, Any] = dict(
         format="turboism.verification-family/v1",
         family=family,
         base=base,
@@ -429,7 +435,7 @@ def materialize_family(source: dict, releases: dict) -> dict[str, bytes]:
 
 
 def import_records(directory: Path, releases: dict) -> dict[str, dict]:
-    families = defaultdict(dict)
+    families: defaultdict[str, dict[str, bytes]] = defaultdict(dict)
     for path in sorted(directory.glob("*.json")):
         match = re.fullmatch(r"cubism-([\d.]+)-([a-z][a-z0-9-]*)\.json", path.name)
         if not match:
@@ -458,7 +464,7 @@ def check_records(rendered: dict[str, bytes], directory: Path) -> None:
 def render_records(root: Path) -> dict[str, bytes]:
     """Expand the canonical table and family sources without writing any files."""
     releases = {r["version"]: r for r in load_releases(root / RELEASES)}
-    rendered = {}
+    rendered: dict[str, bytes] = {}
     paths = sorted((root / SOURCES).glob("*.json"))
     if not paths:
         raise ValueError("empty family source directory")
