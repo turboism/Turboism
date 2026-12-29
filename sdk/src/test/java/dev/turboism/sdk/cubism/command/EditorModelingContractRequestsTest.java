@@ -232,4 +232,172 @@ final class EditorModelingContractRequestsTest {
                 IllegalArgumentException.class,
                 () -> new EditorInversionOfMovementRequest(List.of("ParamAngleX"), false, false));
     }
+
+    @Test
+    void editMultiKeySupportsLegacyExpandedModesColorsKeyFiltersAndValidation() {
+        var legacy = new EditorEditMultiKeyRequest(Optional.of(0.75f), Optional.of(420));
+        assertEquals(Optional.of(0.75f), legacy.opacity());
+        assertEquals(Optional.of(420), legacy.drawOrder());
+        assertEquals(EditorEditMultiKeyRequest.MultiKeyValueMode.ABSOLUTE, legacy.opacityMode());
+        assertEquals(EditorEditMultiKeyRequest.MultiKeyValueMode.ABSOLUTE, legacy.drawOrderMode());
+        assertEquals(Optional.empty(), legacy.multiplyColor());
+        assertEquals(EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE, legacy.multiplyColorMode());
+        assertEquals(Optional.empty(), legacy.screenColor());
+        assertEquals(EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE, legacy.screenColorMode());
+        assertTrue(legacy.normalParameterKeys().isEmpty());
+        assertTrue(legacy.blendShapeParameterKeys().isEmpty());
+        assertEquals(EditorEditMultiKeyRequest.UnfilteredKeyScope.ALL_KEYFORMS, legacy.unfilteredKeyScope());
+        assertEquals(EditorParameterizedCommand.EDIT_MULTIKEY, legacy.command());
+
+        var colorMul = new EditorEditMultiKeyRequest.MultiKeyColor(0.5f, 0.25f, 1.0f);
+        var colorScr = new EditorEditMultiKeyRequest.MultiKeyColor(0.1f, 0.2f, 0.3f);
+        var normalSel = new EditorEditMultiKeyRequest.ParameterKeySelection(" ParamAngleX ", List.of(-30.0f, 30.0f));
+        assertEquals("ParamAngleX", normalSel.parameterId());
+        var morphSel = new EditorEditMultiKeyRequest.ParameterKeySelection("ParamBlendA", List.of(0.0f, 1.0f));
+
+        var relativeAndColors = new EditorEditMultiKeyRequest(
+                Optional.of(-0.25f),
+                Optional.of(-150),
+                EditorEditMultiKeyRequest.MultiKeyValueMode.RELATIVE,
+                EditorEditMultiKeyRequest.MultiKeyValueMode.RELATIVE,
+                Optional.of(colorMul),
+                EditorEditMultiKeyRequest.MultiKeyColorBlendMode.MULTIPLY,
+                Optional.of(colorScr),
+                EditorEditMultiKeyRequest.MultiKeyColorBlendMode.SCREEN,
+                List.of(normalSel),
+                List.of(morphSel),
+                EditorEditMultiKeyRequest.UnfilteredKeyScope.CURRENT_KEYFORM);
+        assertEquals(Optional.of(-0.25f), relativeAndColors.opacity());
+        assertEquals(Optional.of(-150), relativeAndColors.drawOrder());
+        assertEquals(EditorEditMultiKeyRequest.MultiKeyValueMode.RELATIVE, relativeAndColors.opacityMode());
+        assertEquals(EditorEditMultiKeyRequest.MultiKeyValueMode.RELATIVE, relativeAndColors.drawOrderMode());
+        assertEquals(Optional.of(colorMul), relativeAndColors.multiplyColor());
+        assertEquals(EditorEditMultiKeyRequest.MultiKeyColorBlendMode.MULTIPLY, relativeAndColors.multiplyColorMode());
+        assertEquals(Optional.of(colorScr), relativeAndColors.screenColor());
+        assertEquals(EditorEditMultiKeyRequest.MultiKeyColorBlendMode.SCREEN, relativeAndColors.screenColorMode());
+        assertEquals(1, relativeAndColors.normalParameterKeys().size());
+        assertEquals(1, relativeAndColors.blendShapeParameterKeys().size());
+        assertEquals(
+                EditorEditMultiKeyRequest.UnfilteredKeyScope.CURRENT_KEYFORM, relativeAndColors.unfilteredKeyScope());
+
+        // Color-only request is valid even when opacity and drawOrder are empty.
+        var colorOnly = new EditorEditMultiKeyRequest(
+                Optional.empty(),
+                Optional.empty(),
+                EditorEditMultiKeyRequest.MultiKeyValueMode.ABSOLUTE,
+                EditorEditMultiKeyRequest.MultiKeyValueMode.ABSOLUTE,
+                Optional.of(colorMul),
+                EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE,
+                Optional.empty(),
+                EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE,
+                List.of(),
+                List.of(),
+                EditorEditMultiKeyRequest.UnfilteredKeyScope.ALL_KEYFORMS);
+        assertEquals(Optional.of(colorMul), colorOnly.multiplyColor());
+
+        // Validation failures.
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorEditMultiKeyRequest(Optional.empty(), Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorEditMultiKeyRequest(Optional.of(-0.1f), Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorEditMultiKeyRequest(Optional.of(1.1f), Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class, () -> new EditorEditMultiKeyRequest(Optional.empty(), Optional.of(-1)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorEditMultiKeyRequest(Optional.empty(), Optional.of(1001)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorEditMultiKeyRequest(
+                        Optional.of(-1.1f),
+                        Optional.empty(),
+                        EditorEditMultiKeyRequest.MultiKeyValueMode.RELATIVE,
+                        EditorEditMultiKeyRequest.MultiKeyValueMode.ABSOLUTE,
+                        Optional.empty(),
+                        EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE,
+                        Optional.empty(),
+                        EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE,
+                        List.of(),
+                        List.of(),
+                        EditorEditMultiKeyRequest.UnfilteredKeyScope.ALL_KEYFORMS));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorEditMultiKeyRequest(
+                        Optional.empty(),
+                        Optional.of(1001),
+                        EditorEditMultiKeyRequest.MultiKeyValueMode.ABSOLUTE,
+                        EditorEditMultiKeyRequest.MultiKeyValueMode.RELATIVE,
+                        Optional.empty(),
+                        EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE,
+                        Optional.empty(),
+                        EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE,
+                        List.of(),
+                        List.of(),
+                        EditorEditMultiKeyRequest.UnfilteredKeyScope.ALL_KEYFORMS));
+        assertThrows(
+                IllegalArgumentException.class, () -> new EditorEditMultiKeyRequest.MultiKeyColor(-0.01f, 0.5f, 0.5f));
+        assertThrows(
+                IllegalArgumentException.class, () -> new EditorEditMultiKeyRequest.MultiKeyColor(0.5f, 1.01f, 0.5f));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorEditMultiKeyRequest.ParameterKeySelection("  ", List.of(0.0f)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorEditMultiKeyRequest.ParameterKeySelection("ParamAngleX", List.of()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorEditMultiKeyRequest.ParameterKeySelection("ParamAngleX", List.of(Float.NaN)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorEditMultiKeyRequest(
+                        Optional.of(0.5f),
+                        Optional.empty(),
+                        EditorEditMultiKeyRequest.MultiKeyValueMode.ABSOLUTE,
+                        EditorEditMultiKeyRequest.MultiKeyValueMode.ABSOLUTE,
+                        Optional.empty(),
+                        EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE,
+                        Optional.empty(),
+                        EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE,
+                        List.of(
+                                new EditorEditMultiKeyRequest.ParameterKeySelection("ParamAngleX", List.of(0.0f)),
+                                new EditorEditMultiKeyRequest.ParameterKeySelection("ParamAngleX", List.of(1.0f))),
+                        List.of(),
+                        EditorEditMultiKeyRequest.UnfilteredKeyScope.ALL_KEYFORMS));
+    }
+
+    @Test
+    void editMultiKeyForArtPathSupportsProjectionOptionsAndRejectsLegacyOpacityDrawOrder() {
+        var normalSel = new EditorEditMultiKeyRequest.ParameterKeySelection("ParamAngleX", List.of(-30.0f, 30.0f));
+        var morphSel = new EditorEditMultiKeyRequest.ParameterKeySelection("ParamBlendA", List.of(1.0f));
+
+        var defaults = new EditorEditMultiKeyForArtPathRequest(List.of(normalSel), List.of());
+        assertEquals(Optional.empty(), defaults.opacity());
+        assertEquals(Optional.empty(), defaults.drawOrder());
+        assertEquals(List.of(normalSel), defaults.normalParameterKeys());
+        assertTrue(defaults.blendShapeParameterKeys().isEmpty());
+        assertTrue(defaults.addMissingKeys());
+        assertTrue(defaults.projectSelectedControlPointsOnly());
+        assertEquals(EditorParameterizedCommand.EDIT_MULTIKEY_FOR_ARTPATH, defaults.command());
+
+        var explicit = new EditorEditMultiKeyForArtPathRequest(List.of(normalSel), List.of(morphSel), false, false);
+        assertEquals(List.of(normalSel), explicit.normalParameterKeys());
+        assertEquals(List.of(morphSel), explicit.blendShapeParameterKeys());
+        assertFalse(explicit.addMissingKeys());
+        assertFalse(explicit.projectSelectedControlPointsOnly());
+
+        assertThrows(
+                IllegalArgumentException.class, () -> new EditorEditMultiKeyForArtPathRequest(List.of(), List.of()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorEditMultiKeyForArtPathRequest(
+                        Optional.of(0.5f), Optional.empty(), List.of(normalSel), List.of(), true, true));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorEditMultiKeyForArtPathRequest(
+                        Optional.empty(), Optional.of(500), List.of(normalSel), List.of(), true, true));
+    }
 }

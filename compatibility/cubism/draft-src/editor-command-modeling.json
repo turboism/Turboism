@@ -68,6 +68,18 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.modeling.art-mesh-source.indices": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.art-mesh.all-point-ref-ex": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.art-mesh.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -80,10 +92,46 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.art-path-form.all-point-ref": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.art-path-point-ref-ex.pos": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.art-path-point-ref.source-point": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.art-path-point.curve-position": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.art-path-source.class": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
+      }
+    ],
+    "cubism.editor-command.modeling.art-path-source.selection": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.art-path.all-point-ref-ex": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.editor-command.modeling.auto-blend.apply-4-corner": [
@@ -242,7 +290,31 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.controllable-handler.change-target-deformer": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.controllable-handler.create-undo-grid-edit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.controllable-handler.create-undo-keyform-edit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.controllable-handler.create-undo-morph-edit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.controllable-selection.point-selector": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -314,6 +386,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.controllable.morph-target-set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.controllable.set-local-name": [
       {
         "versions": "5.1.00-5.3.05",
@@ -323,6 +401,48 @@
     "cubism.editor-command.modeling.controllable.set-target-deformer-guid": [
       {
         "versions": "5.1.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.deformer-form.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.deformer-form.get-multiply-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.deformer-form.get-opacity": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.deformer-form.get-screen-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.deformer-form.set-opacity": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.deformer-guid.companion": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.deformer-guid.root": [
+      {
+        "versions": "5.0.00-5.3.05",
         "template": 0
       }
     ],
@@ -338,13 +458,31 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.drawable-form.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.drawable-form.get-draw-order": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.drawable-form.get-multiply-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.drawable-form.get-opacity": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.drawable-form.get-screen-color": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -366,6 +504,12 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
+      }
+    ],
+    "cubism.editor-command.modeling.drawable-source.target-deformer-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.editor-command.modeling.edit-mode": [
@@ -458,6 +602,66 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.float-color.clamp": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.float-color.get-b": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.float-color.get-g": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.float-color.get-r": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.float-color.set-a": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.float-color.set-b": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.float-color.set-g": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.float-color.set-r": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.gvector2.get-x": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.gvector2.get-y": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.id.string": [
       {
         "versions": "5.0.00-5.3.05",
@@ -482,7 +686,19 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.keyform-grid.add-key": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.keyform-grid.contains-parameter": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.keyform-grid.find-keyform": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -554,6 +770,24 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.mesh-point-ref-ex.pos": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.mesh-projector.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.mesh-projector.transform-points": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.model-source.add-controllable": [
       {
         "versions": "5.1.00-5.3.05",
@@ -584,7 +818,67 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.model-update-context.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.model.get-art-mesh": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.model.get-art-path": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.model.get-rotation-deformer": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.model.parameter-set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.morph-target-set.list-for-parameter": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.morph-target-utils.active-list": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.morph-target-utils.add-key": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.morph-target-utils.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.morph-target.key-value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.morph-target.keyform-guid": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -608,6 +902,30 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.modeling.parameter-set.deep-copy": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.parameter-set.set-default-values": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.parameter-set.set-value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.parameter-set.set-values-by-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.parameter.default-value": [
       {
         "versions": "5.0.00-5.3.05",
@@ -626,6 +944,18 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.parameter.is-morph-target": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.parameter.is-normal": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.parameter.is-repeat": [
       {
         "versions": "5.0.00-5.3.05",
@@ -639,6 +969,66 @@
       }
     ],
     "cubism.editor-command.modeling.parameter.min-value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.part-form.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.part-form.get-draw-order": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.part-form.get-multiply-color": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.part-form.get-opacity": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.part-form.get-screen-color": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.part-form.set-draw-order": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.part-form.set-opacity": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.part-source.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.part-source.use-offscreen": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.point-selector.selected-points": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -758,6 +1148,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.spline-curve-point.set-point": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.ui-event.updated-directly": [
       {
         "versions": "5.0.00-5.3.05",
@@ -771,6 +1167,24 @@
       }
     ],
     "cubism.editor-command.modeling.update-manager": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.view-updater.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.view-updater.update-model": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.warp-deformer-source.class": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0

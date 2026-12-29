@@ -12690,16 +12690,40 @@
             "slots": false
           },
           "fields": {
+            "add_missing_keys": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "blend_shape_parameter_keys": {
+              "annotation": "list[EditorEditMultiKeyRequest.ParameterKeySelection]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
             "draw_order": {
               "annotation": "int | None",
               "has_default": true,
               "order": 1,
               "value": null
             },
+            "normal_parameter_keys": {
+              "annotation": "list[EditorEditMultiKeyRequest.ParameterKeySelection]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 0,
+              "value": null
+            },
+            "project_selected_control_points_only": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
               "value": null
             }
           },
@@ -12737,16 +12761,70 @@
             "slots": false
           },
           "fields": {
+            "blend_shape_parameter_keys": {
+              "annotation": "list[EditorEditMultiKeyRequest.ParameterKeySelection]",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
             "draw_order": {
               "annotation": "int | None",
               "has_default": true,
               "order": 1,
               "value": null
             },
+            "draw_order_mode": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyValueMode",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "multiply_color": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyColor | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "multiply_color_mode": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyColorBlendMode",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "normal_parameter_keys": {
+              "annotation": "list[EditorEditMultiKeyRequest.ParameterKeySelection]",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 0,
+              "value": null
+            },
+            "opacity_mode": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyValueMode",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "screen_color": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyColor | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "screen_color_mode": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyColorBlendMode",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "unfiltered_key_scope": {
+              "annotation": "EditorEditMultiKeyRequest.UnfilteredKeyScope",
+              "has_default": true,
+              "order": 10,
               "value": null
             }
           },
@@ -12769,6 +12847,160 @@
               }
             ]
           }
+        },
+        "EditorEditMultiKeyRequest.MultiKeyColor": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "blue": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "green": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "red": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "EditorEditMultiKeyRequest.MultiKeyColorBlendMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "MULTIPLY": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyColorBlendMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest$MultiKeyColorBlendMode",
+                "MULTIPLY"
+              ]
+            },
+            "REPLACE": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyColorBlendMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest$MultiKeyColorBlendMode",
+                "REPLACE"
+              ]
+            },
+            "SCREEN": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyColorBlendMode",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest$MultiKeyColorBlendMode",
+                "SCREEN"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "EditorEditMultiKeyRequest.MultiKeyValueMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ABSOLUTE": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyValueMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest$MultiKeyValueMode",
+                "ABSOLUTE"
+              ]
+            },
+            "RELATIVE": {
+              "annotation": "EditorEditMultiKeyRequest.MultiKeyValueMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest$MultiKeyValueMode",
+                "RELATIVE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "EditorEditMultiKeyRequest.ParameterKeySelection": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "key_values": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "EditorEditMultiKeyRequest.UnfilteredKeyScope": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALL_KEYFORMS": {
+              "annotation": "EditorEditMultiKeyRequest.UnfilteredKeyScope",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest$UnfilteredKeyScope",
+                "ALL_KEYFORMS"
+              ]
+            },
+            "CURRENT_KEYFORM": {
+              "annotation": "EditorEditMultiKeyRequest.UnfilteredKeyScope",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest$UnfilteredKeyScope",
+                "CURRENT_KEYFORM"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "EditorEditReverseAllKeysRequest": {
           "bases": [
@@ -16736,7 +16968,19 @@
         "Mode": {
           "annotation": null
         },
+        "MultiKeyColor": {
+          "annotation": null
+        },
+        "MultiKeyColorBlendMode": {
+          "annotation": null
+        },
+        "MultiKeyValueMode": {
+          "annotation": null
+        },
         "NormalizedMotion": {
+          "annotation": null
+        },
+        "ParameterKeySelection": {
           "annotation": null
         },
         "Property": {
@@ -16752,6 +16996,9 @@
           "annotation": null
         },
         "TargetType": {
+          "annotation": null
+        },
+        "UnfilteredKeyScope": {
           "annotation": null
         },
         "VersionMismatchPolicy": {
@@ -16839,7 +17086,11 @@
         "InterpolationType",
         "Mode",
         "MtnMotionNormalizer",
+        "MultiKeyColor",
+        "MultiKeyColorBlendMode",
+        "MultiKeyValueMode",
         "NormalizedMotion",
+        "ParameterKeySelection",
         "Property",
         "PsdBlendModePolicy",
         "SdkEnum",
@@ -16850,6 +17101,7 @@
         "Status",
         "TargetScope",
         "TargetType",
+        "UnfilteredKeyScope",
         "VersionMismatchPolicy",
         "VideoFormat"
       ],

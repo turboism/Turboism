@@ -608,6 +608,89 @@ final class McpHistoryCommandDomainTest {
     }
 
     @Test
+    void dispatchesEditMultiKeyAndEditMultiKeyForArtPathWithExpandedContracts() {
+        final FakeCommands commands = new FakeCommands(Set.of());
+        final McpHistoryCommandDomain domain = new McpHistoryCommandDomain(CubismHistory.unavailable(), commands);
+
+        final Map<String, Object> multiKeyArgs = new java.util.LinkedHashMap<>();
+        multiKeyArgs.put("kind", "edit_multikey");
+        multiKeyArgs.put("opacity", -0.2);
+        multiKeyArgs.put("opacityMode", "RELATIVE");
+        multiKeyArgs.put("drawOrder", 100);
+        multiKeyArgs.put("drawOrderMode", "RELATIVE");
+        multiKeyArgs.put("multiplyColor", Map.of("red", 0.5, "green", 0.4, "blue", 0.3));
+        multiKeyArgs.put("multiplyColorMode", "MULTIPLY");
+        multiKeyArgs.put("screenColor", Map.of("red", 0.1, "green", 0.2, "blue", 0.3));
+        multiKeyArgs.put("screenColorMode", "SCREEN");
+        multiKeyArgs.put(
+                "normalParameterKeys",
+                List.of(Map.of("parameterId", "ParamAngleX", "keyValues", List.of(-30.0, 30.0))));
+        multiKeyArgs.put(
+                "blendShapeParameterKeys", List.of(Map.of("parameterId", "ParamBlendA", "keyValues", List.of(1.0))));
+        multiKeyArgs.put("unfilteredKeyScope", "CURRENT_KEYFORM");
+
+        final var multiKeyRes = domain.call(McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE, multiKeyArgs);
+        assertFalse(multiKeyRes.isError());
+        final var multiKeyReq = org.junit.jupiter.api.Assertions.assertInstanceOf(
+                dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest.class, commands.lastParameterized);
+        assertEquals(Optional.of(-0.2f), multiKeyReq.opacity());
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest.MultiKeyValueMode.RELATIVE,
+                multiKeyReq.opacityMode());
+        assertEquals(Optional.of(100), multiKeyReq.drawOrder());
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest.MultiKeyValueMode.RELATIVE,
+                multiKeyReq.drawOrderMode());
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest.MultiKeyColorBlendMode.MULTIPLY,
+                multiKeyReq.multiplyColorMode());
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest.MultiKeyColorBlendMode.SCREEN,
+                multiKeyReq.screenColorMode());
+        assertEquals(1, multiKeyReq.normalParameterKeys().size());
+        assertEquals(1, multiKeyReq.blendShapeParameterKeys().size());
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest.UnfilteredKeyScope.CURRENT_KEYFORM,
+                multiKeyReq.unfilteredKeyScope());
+
+        final var artPathRes = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "edit_multikey_for_artpath",
+                        "normalParameterKeys",
+                        List.of(Map.of("parameterId", "ParamAngleX", "keyValues", List.of(30.0))),
+                        "blendShapeParameterKeys",
+                        List.of(Map.of("parameterId", "ParamBlendA", "keyValues", List.of(1.0))),
+                        "addMissingKeys",
+                        false,
+                        "projectSelectedControlPointsOnly",
+                        false));
+        assertFalse(artPathRes.isError());
+        final var artPathReq = org.junit.jupiter.api.Assertions.assertInstanceOf(
+                dev.turboism.sdk.cubism.command.EditorEditMultiKeyForArtPathRequest.class, commands.lastParameterized);
+        assertEquals(Optional.empty(), artPathReq.opacity());
+        assertEquals(Optional.empty(), artPathReq.drawOrder());
+        assertEquals(1, artPathReq.normalParameterKeys().size());
+        assertEquals(1, artPathReq.blendShapeParameterKeys().size());
+        assertFalse(artPathReq.addMissingKeys());
+        assertFalse(artPathReq.projectSelectedControlPointsOnly());
+
+        // Legacy opacity/drawOrder arguments on edit_multikey_for_artpath must be rejected as INVALID_ARGUMENT.
+        final var legacyArtPathErr = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "edit_multikey_for_artpath",
+                        "opacity",
+                        0.5,
+                        "normalParameterKeys",
+                        List.of(Map.of("parameterId", "ParamAngleX", "keyValues", List.of(30.0)))));
+        assertTrue(legacyArtPathErr.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(legacyArtPathErr));
+    }
+
+    @Test
     void dispatchesAllFourteenWave2Wave3AndResolvedCommandsAndKeepsNonHeadlessUiFailClosed() {
         final FakeCommands commands = new FakeCommands(Set.of());
         final McpHistoryCommandDomain domain = new McpHistoryCommandDomain(CubismHistory.unavailable(), commands);

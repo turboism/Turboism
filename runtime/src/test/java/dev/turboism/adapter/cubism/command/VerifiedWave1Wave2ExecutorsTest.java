@@ -585,13 +585,15 @@ class VerifiedWave1Wave2ExecutorsTest {
         assertEquals(0.75f, host.form.opacity, 1e-4f);
         assertEquals(420, host.form.drawOrder);
 
-        host.selector.setItems(List.of(host.artPath));
+        host.selector.setItems(List.of(host.selectable, host.artPath));
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
-                        .execute(new EditorEditMultiKeyForArtPathRequest(Optional.of(0.5f), Optional.empty()))
+                        .execute(new EditorEditMultiKeyForArtPathRequest(
+                                List.of(new EditorEditMultiKeyRequest.ParameterKeySelection(
+                                        "ParamAngleX", List.of(30.0f))),
+                                List.of()))
                         .status());
-        assertEquals(0.5f, host.artPathForm.opacity, 1e-4f);
         host.selector.setItems(List.of(host.selectable));
 
         // AUTO_CREATE_DEFORMERS: version-gated to 5.1.00+; delegates to NativeDeformerLifecycleBridge.autoCreate.
@@ -1057,83 +1059,197 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     @Test
-    void editMultiKeyAndArtPathFilterTargetsRecordSimpleUndoSupportUndoRedoAndRollBackOnMidBatchFailure() {
+    void editMultiKeySupportsAllFiveTargetTypesModesColorsKeyFiltersAndRollback() {
         FakeModelingHost host = new FakeModelingHost();
         VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+        VerifiedEditorCommandAdapter adapter52 = host.adapter("5.2.03");
         FakeWarpDeformer warpDeformer = new FakeWarpDeformer(host.document);
+        FakeOffscreenPartSource offscreenPart = new FakeOffscreenPartSource("part-offscreen", true);
+        FakeOffscreenPartSource normalPart = new FakeOffscreenPartSource("part-normal", false);
+        FakeGlueSource glue = new FakeGlueSource("glue-1");
 
-        // EDIT_MULTIKEY with only deformers selected returns INVALID_STATE without opening a transaction.
-        host.selector.setItems(List.of(warpDeformer, host.rotationDeformerSource));
+        // Unsupported targets only (non-offscreen part + glue) return INVALID_STATE without opening a transaction.
+        host.selector.setItems(List.of(normalPart, glue));
         int beginCallsBefore = host.editMode.beginEditCalls;
         assertEquals(
                 EditorCommandResult.Status.INVALID_STATE,
                 adapter53
                         .execute(new EditorEditMultiKeyRequest(Optional.of(0.4f), Optional.of(300)))
                         .status());
-        assertEquals(beginCallsBefore, host.editMode.beginEditCalls, "deformer-only selection must not beginEdit");
+        assertEquals(beginCallsBefore, host.editMode.beginEditCalls, "unsupported-only selection must not beginEdit");
 
-        // EDIT_MULTIKEY with mixed ArtMesh + ArtPath + WarpDeformer + RotationDeformer skips deformers.
+        // On 5.2.03 (pre-5.3.00), offscreenPart is not supported when offscreen part selectors are absent.
+        host.selector.setItems(List.of(offscreenPart));
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter52
+                        .execute(new EditorEditMultiKeyRequest(Optional.of(0.4f), Optional.of(300)))
+                        .status());
+
+        // On 5.3.05, all 5 native target types (ArtMesh, ArtPath, WarpDeformer, RotationDeformer, offscreen Part)
+        // are edited, while non-offscreen Part and Glue are skipped.
         host.form.opacity = 1.0f;
         host.form.drawOrder = 500;
         host.artPathForm.opacity = 0.9f;
         host.artPathForm.drawOrder = 510;
-        host.selector.setItems(List.of(host.selectable, warpDeformer, host.artPath, host.rotationDeformerSource));
+        warpDeformer.deformerForm.opacity = 0.8f;
+        host.rotationDeformerSource.deformerForm.opacity = 0.7f;
+        offscreenPart.partForm.opacity = 0.6f;
+        offscreenPart.partForm.drawOrder = 520;
+        normalPart.partForm.opacity = 0.5f;
+        normalPart.partForm.drawOrder = 530;
+
+        host.selector.setItems(List.of(
+                host.selectable,
+                host.artPath,
+                warpDeformer,
+                host.rotationDeformerSource,
+                offscreenPart,
+                normalPart,
+                glue));
         int dirtyBefore = host.document.dirtyCount;
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
-                        .execute(new EditorEditMultiKeyRequest(Optional.of(0.6f), Optional.of(410)))
+                        .execute(new EditorEditMultiKeyRequest(
+                                Optional.of(0.6f),
+                                Optional.of(410),
+                                EditorEditMultiKeyRequest.MultiKeyValueMode.ABSOLUTE,
+                                EditorEditMultiKeyRequest.MultiKeyValueMode.ABSOLUTE,
+                                Optional.of(new EditorEditMultiKeyRequest.MultiKeyColor(0.5f, 0.25f, 0.75f)),
+                                EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE,
+                                Optional.of(new EditorEditMultiKeyRequest.MultiKeyColor(0.1f, 0.2f, 0.3f)),
+                                EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE,
+                                List.of(),
+                                List.of(),
+                                EditorEditMultiKeyRequest.UnfilteredKeyScope.ALL_KEYFORMS))
                         .status());
         assertEquals(0.6f, host.form.opacity, 1e-4f);
         assertEquals(410, host.form.drawOrder);
+        assertEquals(0.5f, host.form.multiplyColor.r, 1e-4f);
+        assertEquals(0.2f, host.form.screenColor.g, 1e-4f);
         assertEquals(0.6f, host.artPathForm.opacity, 1e-4f);
         assertEquals(410, host.artPathForm.drawOrder);
+        assertEquals(0.6f, warpDeformer.deformerForm.opacity, 1e-4f);
+        assertEquals(0.5f, warpDeformer.deformerForm.multiplyColor.r, 1e-4f);
+        assertEquals(0.6f, host.rotationDeformerSource.deformerForm.opacity, 1e-4f);
+        assertEquals(0.6f, offscreenPart.partForm.opacity, 1e-4f);
+        assertEquals(410, offscreenPart.partForm.drawOrder);
+        assertEquals(0.5f, offscreenPart.partForm.multiplyColor.r, 1e-4f);
+        // Non-offscreen part must remain untouched.
+        assertEquals(0.5f, normalPart.partForm.opacity, 1e-4f);
+        assertEquals(530, normalPart.partForm.drawOrder);
         assertEquals(dirtyBefore + 1, host.document.dirtyCount);
 
-        // Undo/Redo round-trip on EDIT_MULTIKEY.
+        // Undo/Redo round-trip restores all 5 target types.
         host.undoManager.undo();
         assertEquals(1.0f, host.form.opacity, 1e-4f);
         assertEquals(500, host.form.drawOrder);
-        assertEquals(0.9f, host.artPathForm.opacity, 1e-4f);
-        assertEquals(510, host.artPathForm.drawOrder);
+        assertEquals(1.0f, host.form.multiplyColor.r, 1e-4f);
+        assertEquals(0.8f, warpDeformer.deformerForm.opacity, 1e-4f);
+        assertEquals(0.7f, host.rotationDeformerSource.deformerForm.opacity, 1e-4f);
+        assertEquals(0.6f, offscreenPart.partForm.opacity, 1e-4f);
+        assertEquals(520, offscreenPart.partForm.drawOrder);
         host.undoManager.redo();
         assertEquals(0.6f, host.form.opacity, 1e-4f);
         assertEquals(410, host.form.drawOrder);
-        assertEquals(0.6f, host.artPathForm.opacity, 1e-4f);
-        assertEquals(410, host.artPathForm.drawOrder);
+        assertEquals(0.6f, warpDeformer.deformerForm.opacity, 1e-4f);
+        assertEquals(0.6f, offscreenPart.partForm.opacity, 1e-4f);
 
-        // EDIT_MULTIKEY_FOR_ARTPATH with ArtMesh-only returns INVALID_STATE without opening a transaction.
+        // Relative opacity/drawOrder clamping + MULTIPLY & SCREEN color blending.
+        host.form.opacity = 0.8f;
+        host.form.drawOrder = 950;
+        host.form.multiplyColor.set(0.5f, 0.4f, 0.8f);
+        host.form.screenColor.set(0.5f, 0.2f, 0.0f);
         host.selector.setItems(List.of(host.selectable));
-        int beginBeforeArtPathEmpty = host.editMode.beginEditCalls;
-        assertEquals(
-                EditorCommandResult.Status.INVALID_STATE,
-                adapter53
-                        .execute(new EditorEditMultiKeyForArtPathRequest(Optional.of(0.3f), Optional.of(220)))
-                        .status());
-        assertEquals(
-                beginBeforeArtPathEmpty, host.editMode.beginEditCalls, "ArtMesh-only selection must not beginEdit");
-
-        // EDIT_MULTIKEY_FOR_ARTPATH with mixed ArtMesh + ArtPath modifies ONLY ArtPath.
-        host.selector.setItems(List.of(host.selectable, host.artPath));
-        int dirtyBeforeArtPath = host.document.dirtyCount;
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
-                        .execute(new EditorEditMultiKeyForArtPathRequest(Optional.of(0.25f), Optional.of(330)))
+                        .execute(new EditorEditMultiKeyRequest(
+                                Optional.of(0.5f),
+                                Optional.of(100),
+                                EditorEditMultiKeyRequest.MultiKeyValueMode.RELATIVE,
+                                EditorEditMultiKeyRequest.MultiKeyValueMode.RELATIVE,
+                                Optional.of(new EditorEditMultiKeyRequest.MultiKeyColor(0.5f, 0.5f, 0.5f)),
+                                EditorEditMultiKeyRequest.MultiKeyColorBlendMode.MULTIPLY,
+                                Optional.of(new EditorEditMultiKeyRequest.MultiKeyColor(0.5f, 0.5f, 0.25f)),
+                                EditorEditMultiKeyRequest.MultiKeyColorBlendMode.SCREEN,
+                                List.of(),
+                                List.of(),
+                                EditorEditMultiKeyRequest.UnfilteredKeyScope.ALL_KEYFORMS))
                         .status());
-        assertEquals(0.6f, host.form.opacity, 1e-4f, "ArtMesh opacity must remain untouched");
-        assertEquals(410, host.form.drawOrder, "ArtMesh drawOrder must remain untouched");
-        assertEquals(0.25f, host.artPathForm.opacity, 1e-4f);
-        assertEquals(330, host.artPathForm.drawOrder);
-        assertEquals(dirtyBeforeArtPath + 1, host.document.dirtyCount);
+        assertEquals(1.0f, host.form.opacity, 1e-4f, "relative opacity must clamp to 1.0");
+        assertEquals(1000, host.form.drawOrder, "relative drawOrder must clamp to 1000");
+        assertEquals(0.25f, host.form.multiplyColor.r, 1e-4f);
+        assertEquals(0.20f, host.form.multiplyColor.g, 1e-4f);
+        assertEquals(0.40f, host.form.multiplyColor.b, 1e-4f);
+        assertEquals(0.75f, host.form.screenColor.r, 1e-4f);
+        assertEquals(0.60f, host.form.screenColor.g, 1e-4f);
+        assertEquals(0.25f, host.form.screenColor.b, 1e-4f);
 
-        // Undo/Redo round-trip on EDIT_MULTIKEY_FOR_ARTPATH.
-        host.undoManager.undo();
-        assertEquals(0.6f, host.artPathForm.opacity, 1e-4f);
-        assertEquals(410, host.artPathForm.drawOrder);
-        host.undoManager.redo();
-        assertEquals(0.25f, host.artPathForm.opacity, 1e-4f);
-        assertEquals(330, host.artPathForm.drawOrder);
+        // Parameter key filtering (normal + blendshape) and UnfilteredKeyScope.CURRENT_KEYFORM.
+        FakeForm kfNeg = new FakeForm();
+        kfNeg.opacity = 1.0f;
+        FakeForm kfPos = new FakeForm();
+        kfPos.opacity = 1.0f;
+        FakeForm kfMorph = new FakeForm();
+        kfMorph.opacity = 1.0f;
+        FakeGrid multiGrid = new FakeGrid(Set.of(host.paramAngleX.guid));
+        multiGrid.keyformsOnGrid.add(new FakeKeyformOnGrid(
+                "kf-neg", new FakeKeyformGridAccessKey(List.of(new FakeKeyOnParameter(host.paramAngleX.guid, -30f)))));
+        multiGrid.keyformsOnGrid.add(new FakeKeyformOnGrid(
+                "kf-pos", new FakeKeyformGridAccessKey(List.of(new FakeKeyOnParameter(host.paramAngleX.guid, 30f)))));
+        host.selectable.keyformsByGuid.put("kf-neg", kfNeg);
+        host.selectable.keyformsByGuid.put("kf-pos", kfPos);
+        host.selectable.keyformsByGuid.put("kf-morph", kfMorph);
+        host.selectable.customGrid = multiGrid;
+        host.selectable.customForms = List.of(kfNeg, kfPos, kfMorph);
+        host.selectable.morphTargetSet.add(host.paramBlendA.guid, new FakeMorphTarget(1.0f, "kf-morph"));
+
+        // Filtered edit targeting ParamAngleX=30 + ParamBlendA=1.0 touches kfPos and kfMorph, NOT kfNeg.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditMultiKeyRequest(
+                                Optional.of(0.35f),
+                                Optional.empty(),
+                                EditorEditMultiKeyRequest.MultiKeyValueMode.ABSOLUTE,
+                                EditorEditMultiKeyRequest.MultiKeyValueMode.ABSOLUTE,
+                                Optional.empty(),
+                                EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE,
+                                Optional.empty(),
+                                EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE,
+                                List.of(new EditorEditMultiKeyRequest.ParameterKeySelection(
+                                        "ParamAngleX", List.of(30.0f))),
+                                List.of(new EditorEditMultiKeyRequest.ParameterKeySelection(
+                                        "ParamBlendA", List.of(1.0f))),
+                                EditorEditMultiKeyRequest.UnfilteredKeyScope.ALL_KEYFORMS))
+                        .status());
+        assertEquals(1.0f, kfNeg.opacity, 1e-4f, "unmatched normal keyform must remain untouched");
+        assertEquals(0.35f, kfPos.opacity, 1e-4f, "matched normal keyform must be updated");
+        assertEquals(0.35f, kfMorph.opacity, 1e-4f, "matched blendshape keyform must be updated");
+
+        // UnfilteredKeyScope.CURRENT_KEYFORM updates only the currently active keyform(s).
+        host.model.parameterSet.setValue(host.paramAngleX.guid, -30.0f);
+        host.model.parameterSet.setValue(host.paramBlendA.guid, 0.0f);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditMultiKeyRequest(
+                                Optional.of(0.25f),
+                                Optional.empty(),
+                                EditorEditMultiKeyRequest.MultiKeyValueMode.ABSOLUTE,
+                                EditorEditMultiKeyRequest.MultiKeyValueMode.ABSOLUTE,
+                                Optional.empty(),
+                                EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE,
+                                Optional.empty(),
+                                EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE,
+                                List.of(),
+                                List.of(),
+                                EditorEditMultiKeyRequest.UnfilteredKeyScope.CURRENT_KEYFORM))
+                        .status());
+        assertEquals(0.25f, kfNeg.opacity, 1e-4f, "current keyform must be updated");
+        assertEquals(0.35f, kfPos.opacity, 1e-4f, "inactive keyform must remain untouched");
 
         // Mid-batch readback failure on 2nd keyform rolls back groupUndo and restores 1st keyform.
         FakeForm firstForm = new FakeForm();
@@ -1158,6 +1274,99 @@ class VerifiedWave1Wave2ExecutorsTest {
         assertEquals(610, firstForm.drawOrder, "1st keyform drawOrder must be restored on rollback");
         assertEquals(0.95f, secondForm.opacity, 1e-4f, "2nd keyform opacity must be restored on rollback");
         assertEquals(620, secondForm.drawOrder, "2nd keyform drawOrder must be restored on rollback");
+    }
+
+    @Test
+    void editMultiKeyForArtPathProjectsControlPointsAcrossKeysWithSingleUndo() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+        var normalSel = List.of(new EditorEditMultiKeyRequest.ParameterKeySelection("ParamAngleX", List.of(30.0f)));
+        var morphSel = List.of(new EditorEditMultiKeyRequest.ParameterKeySelection("ParamBlendA", List.of(1.0f)));
+
+        // ArtMesh-only or ArtPath-only selection returns INVALID_STATE without opening a transaction.
+        int beginBefore = host.editMode.beginEditCalls;
+        host.selector.setItems(List.of(host.selectable));
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorEditMultiKeyForArtPathRequest(normalSel, List.of()))
+                        .status());
+        host.selector.setItems(List.of(host.artPath));
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorEditMultiKeyForArtPathRequest(normalSel, List.of()))
+                        .status());
+        assertEquals(beginBefore, host.editMode.beginEditCalls, "invalid selection must not beginEdit");
+
+        // Configure ArtPath with original target deformer and two control points (only point 0 selected).
+        FakeDeformerGuid originalDeformer = new FakeDeformerGuid("orig-deformer-1");
+        host.artPath.drawableTargetDeformerGuid = originalDeformer;
+        FakeArtPathPoint srcPt0 = host.artPath.sourcePoints.get(0);
+        FakeArtPathPoint srcPt1 = host.artPath.sourcePoints.get(1);
+        host.artPath.selection.pointSelector.selectedPoints.clear();
+        host.artPath.selection.pointSelector.selectedPoints.add(srcPt0);
+
+        // Remember current parameter values to verify they are restored after projection.
+        host.model.parameterSet.setValue(host.paramAngleX.guid, -15.0f);
+        host.model.parameterSet.setValue(host.paramBlendA.guid, 0.25f);
+        host.selector.setItems(List.of(host.selectable, host.artPath));
+
+        int undoPosBefore = host.undoManager.pos;
+        int dirtyBefore = host.document.dirtyCount;
+        // addMissingKeys=true, projectSelectedControlPointsOnly=true
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditMultiKeyForArtPathRequest(normalSel, morphSel, true, true))
+                        .status());
+
+        assertEquals(undoPosBefore + 1, host.undoManager.pos, "ArtPath projection must record a single Undo step");
+        assertEquals(dirtyBefore + 1, host.document.dirtyCount);
+        // Target deformer must be restored to originalDeformer after temporary detach to ROOT.
+        assertEquals(originalDeformer, host.artPath.drawableTargetDeformerGuid);
+        assertTrue(
+                host.artPath.detachedToRootCount >= 1,
+                "ArtPath target deformer must be detached to ROOT during projection");
+        // Parameter values must be restored.
+        assertEquals(-15.0f, host.model.parameterSet.getValue(host.paramAngleX.guid), 1e-4f);
+        assertEquals(0.25f, host.model.parameterSet.getValue(host.paramBlendA.guid), 1e-4f);
+
+        // Verify projected normal keyform (saved ParamAngleX=-15 -> target 30 => dx = +45 on selected pt0, untouched
+        // pt1).
+        FakeForm projectedNormalForm = host.artPath.findNormalKeyform(host.paramAngleX.guid, 30.0f);
+        assertNotNull(projectedNormalForm, "missing normal key must have been created");
+        assertEquals(45.0f, projectedNormalForm.artPathPoints.get(0).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(10.0f, projectedNormalForm.artPathPoints.get(1).sourcePoint.curvePosition.x, 1e-4f);
+
+        // Verify projected blendshape keyform (saved ParamBlendA=0.25 -> target 1.0 => dy = +3.75 on selected pt0,
+        // untouched pt1).
+        FakeForm projectedMorphForm = host.artPath.findMorphKeyform(host.paramBlendA.guid, 1.0f);
+        assertNotNull(projectedMorphForm, "missing blendshape key must have been created");
+        assertEquals(3.75f, projectedMorphForm.artPathPoints.get(0).sourcePoint.curvePosition.y, 1e-4f);
+        assertEquals(0.0f, projectedMorphForm.artPathPoints.get(1).sourcePoint.curvePosition.y, 1e-4f);
+
+        // Single Undo restores original ArtPath grid, morph targets, and deformer.
+        host.undoManager.undo();
+        assertEquals(originalDeformer, host.artPath.drawableTargetDeformerGuid);
+        assertEquals(1, host.artPath.keyformGrid().keyformsOnGrid.size(), "Undo must revert newly added normal keys");
+        assertTrue(
+                host.artPath
+                        .morphTargetSet
+                        .getMorphTargetListForParameter(host.paramBlendA.guid)
+                        .isEmpty(),
+                "Undo must revert newly added morph keys");
+
+        // Now test projectSelectedControlPointsOnly=false: both control points must be projected (+45).
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditMultiKeyForArtPathRequest(normalSel, List.of(), true, false))
+                        .status());
+        FakeForm allPtsForm = host.artPath.findNormalKeyform(host.paramAngleX.guid, 30.0f);
+        assertNotNull(allPtsForm);
+        assertEquals(45.0f, allPtsForm.artPathPoints.get(0).sourcePoint.curvePosition.x, 1e-4f);
+        assertEquals(55.0f, allPtsForm.artPathPoints.get(1).sourcePoint.curvePosition.x, 1e-4f);
     }
 
     @Test
@@ -1501,6 +1710,8 @@ class VerifiedWave1Wave2ExecutorsTest {
                 new FakeParameter("ParamAngleX", new FakeParameterGuid("guid-angle-x"), -30f, 30f, 0f);
         final FakeParameter paramAngleY =
                 new FakeParameter("ParamAngleY", new FakeParameterGuid("guid-angle-y"), -30f, 30f, 0f);
+        final FakeParameter paramBlendA =
+                new FakeParameter("ParamBlendA", new FakeParameterGuid("guid-blend-a"), 0f, 1f, 0f, true);
         final FakeForm form = new FakeForm();
         final FakeForm unselectedForm = new FakeForm();
         final FakeForm artPathForm = new FakeForm();
@@ -1508,14 +1719,14 @@ class VerifiedWave1Wave2ExecutorsTest {
         final FakeArtMeshSource selectable = new FakeArtMeshSource(this, "sel-guid-1", "ArtMesh_0", form);
         final FakeArtMeshSource unselectedMesh =
                 new FakeArtMeshSource(this, "unsel-guid-2", "ArtMesh_1", unselectedForm);
-        final FakeArtPathSource artPath = new FakeArtPathSource("artpath-guid-1", List.of(artPathForm));
+        final FakeArtPathSource artPath = new FakeArtPathSource(this, "artpath-guid-1", artPathForm);
         final FakeRotationDeformerSource rotationDeformerSource = new FakeRotationDeformerSource("rot-deformer-1");
         final FakeRotationDeformer rotationDeformerInstance = new FakeRotationDeformer("rot-deformer-1");
         final FakeMeshEditorEditMode meshEditorEditMode =
                 new FakeMeshEditorEditMode(meshEditorUndoManager, List.of(new FakeMeshEditData(selectable)));
-        final FakeDocument document =
-                new FakeDocument(editMode, List.of(paramAngleX, paramAngleY), List.of(selectable, unselectedMesh));
-        final FakeModel model = new FakeModel();
+        final FakeDocument document = new FakeDocument(
+                editMode, List.of(paramAngleX, paramAngleY, paramBlendA), List.of(selectable, unselectedMesh));
+        final FakeModel model = new FakeModel(this);
         final FakeViewContext viewContext = new FakeViewContext(document, model);
         final FakeApp app = new FakeApp(viewContext);
         final FakeSelector selector = new FakeSelector(List.of(selectable));
@@ -1523,6 +1734,9 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         {
             model.registerRotationDeformer(rotationDeformerSource.deformerGuid, rotationDeformerInstance);
+            model.parameterSet.setDefault(paramAngleX.guid, 0f);
+            model.parameterSet.setDefault(paramAngleY.guid, 0f);
+            model.parameterSet.setDefault(paramBlendA.guid, 0f);
         }
 
         int inspectorUpdates;
@@ -1907,7 +2121,7 @@ class VerifiedWave1Wave2ExecutorsTest {
                     StaticSelector.method(Aliases.MODELING_DRAWABLE_FORM_GET_OPACITY, formC, "getOpacity", "()F", PUB),
                     StaticSelector.method(Aliases.MODELING_DRAWABLE_FORM_SET_OPACITY, formC, "setOpacity", "(F)V", PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID, meshC, "keyformGrid", "()L" + gridC + ";", PUB),
+                            Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID, ctrlC, "keyformGrid", "()L" + gridC + ";", PUB),
                     StaticSelector.method(
                             Aliases.MODELING_CONTROLLABLE_KEYFORMS, ctrlC, "keyforms", "()Ljava/util/List;", PUB),
                     StaticSelector.method(
@@ -1944,7 +2158,7 @@ class VerifiedWave1Wave2ExecutorsTest {
                             Aliases.MODELING_CONTROLLABLE_KEYFORM,
                             ctrlC,
                             "getKeyform",
-                            "(Ljava/lang/Object;)L" + formC + ";",
+                            "(Ljava/lang/Object;)Ljava/lang/Object;",
                             PUB),
                     StaticSelector.method(
                             Aliases.MODELING_KEYFORM_GRID_KEYFORMS_ON_GRID,
@@ -2324,7 +2538,312 @@ class VerifiedWave1Wave2ExecutorsTest {
                         PUB));
             }
 
+            String defFormC = internalName(FakeDeformerForm.class);
+            String partSrcC = internalName(FakeOffscreenPartSource.class);
+            String partFormC = internalName(FakePartForm.class);
+            String floatColorC = internalName(FakeFloatColor.class);
+            String paramSetC = internalName(FakeParameterSet.class);
+            String morphSetC = internalName(FakeMorphTargetSet.class);
+            String morphTargetC = internalName(FakeMorphTarget.class);
+            String morphUtilsC = internalName(FakeMorphTargetUtils.class);
+            String defGuidCompC = internalName(FakeDeformerGuid.CompanionClass.class);
+            String artMeshInstC = internalName(FakeArtMeshInstance.class);
+            String artPathInstC = internalName(FakeArtPathInstance.class);
+            String meshPtExC = internalName(FakeMeshPointRefEx.class);
+            String artPathPtExC = internalName(FakeArtPathPointRefEx.class);
+            String gvec2C = internalName(FakeGVector2.class);
+            String ctrlSelC = internalName(FakeControllableSelection.class);
+            String ptSelC = internalName(FakePointSelector.class);
+            String artPathPtRefC = internalName(FakeArtPathPointRef.class);
+            String artPathPtC = internalName(FakeArtPathPoint.class);
+            String splinePtC = internalName(FakeSplineCurvePoint.class);
+            String projectorC = internalName(FakeMeshProjector.class);
+            String viewUpdaterC = internalName(FakeViewUpdater.class);
+            String modelUpdateCtxC = internalName(FakeModelUpdateContext.class);
+
+            selectors.addAll(List.of(
+                    StaticSelector.classSelector(Aliases.MODELING_WARP_DEFORMER_SOURCE_CLASS, wdC),
+                    StaticSelector.classSelector(Aliases.MODELING_PART_SOURCE_CLASS, partSrcC),
+                    StaticSelector.classSelector(Aliases.MODELING_DRAWABLE_FORM_CLASS, formC),
+                    StaticSelector.classSelector(Aliases.MODELING_DEFORMER_FORM_CLASS, defFormC),
+                    StaticSelector.classSelector(Aliases.MODELING_PART_FORM_CLASS, partFormC),
+                    StaticSelector.method(Aliases.MODELING_PARAMETER_IS_NORMAL, pC, "isNormal", "()Z", PUB),
+                    StaticSelector.method(Aliases.MODELING_PARAMETER_IS_MORPH_TARGET, pC, "isMorphTarget", "()Z", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_CONTROLLABLE_MORPH_TARGET_SET,
+                            ctrlC,
+                            "getMorphTargetSet",
+                            "()L" + morphSetC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_KEYFORM_GRID_FIND_KEYFORM,
+                            gridC,
+                            "findKeyform",
+                            "(L" + paramSetC + ";)L" + kfogC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_KEYFORM_GRID_ADD_KEY, gridC, "addKey", "(FL" + pGuidC + ";)V", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_MORPH_TARGET_SET_LIST_FOR_PARAMETER,
+                            morphSetC,
+                            "getMorphTargetListForParameter",
+                            "(L" + pGuidC + ";)Ljava/util/List;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_MORPH_TARGET_KEY_VALUE,
+                            morphTargetC,
+                            "getKeyValue",
+                            "()Ljava/lang/Float;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_MORPH_TARGET_KEYFORM_GUID,
+                            morphTargetC,
+                            "getKeyformGuid",
+                            "()Ljava/lang/Object;",
+                            PUB),
+                    StaticSelector.field(
+                            Aliases.MODELING_MORPH_TARGET_UTILS_INSTANCE,
+                            morphUtilsC,
+                            "INSTANCE",
+                            "L" + morphUtilsC + ";",
+                            PUB_STATIC),
+                    StaticSelector.method(
+                            Aliases.MODELING_MORPH_TARGET_UTILS_ACTIVE_LIST,
+                            morphUtilsC,
+                            "getActiveList",
+                            "(L" + ctrlC + ";L" + paramSetC + ";)Ljava/util/List;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_MORPH_TARGET_UTILS_ADD_KEY,
+                            morphUtilsC,
+                            "addKey",
+                            "(L" + modelC + ";L" + ctrlC + ";FL" + pGuidC + ";L" + groupC + ";)V",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_MODEL_PARAMETER_SET,
+                            modelC,
+                            "getParameterSet",
+                            "()L" + paramSetC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_PARAMETER_SET_DEEP_COPY,
+                            paramSetC,
+                            "deepCopy",
+                            "(L" + paramSetC + ";)L" + paramSetC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_PARAMETER_SET_SET_DEFAULT_VALUES,
+                            paramSetC,
+                            "setDefaultValues",
+                            "()V",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_PARAMETER_SET_SET_VALUE,
+                            paramSetC,
+                            "setValue",
+                            "(L" + pGuidC + ";F)V",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_PARAMETER_SET_SET_VALUES_BY_ID,
+                            paramSetC,
+                            "setValuesById",
+                            "(L" + paramSetC + ";)V",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_DRAWABLE_FORM_GET_MULTIPLY_COLOR,
+                            formC,
+                            "getMultiplyColor",
+                            "()L" + floatColorC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_DRAWABLE_FORM_GET_SCREEN_COLOR,
+                            formC,
+                            "getScreenColor",
+                            "()L" + floatColorC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_DEFORMER_FORM_GET_OPACITY, defFormC, "getOpacity", "()F", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_DEFORMER_FORM_SET_OPACITY, defFormC, "setOpacity", "(F)V", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_DEFORMER_FORM_GET_MULTIPLY_COLOR,
+                            defFormC,
+                            "getMultiplyColor",
+                            "()L" + floatColorC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_DEFORMER_FORM_GET_SCREEN_COLOR,
+                            defFormC,
+                            "getScreenColor",
+                            "()L" + floatColorC + ";",
+                            PUB),
+                    StaticSelector.method(Aliases.MODELING_FLOAT_COLOR_GET_R, floatColorC, "getR", "()F", PUB),
+                    StaticSelector.method(Aliases.MODELING_FLOAT_COLOR_GET_G, floatColorC, "getG", "()F", PUB),
+                    StaticSelector.method(Aliases.MODELING_FLOAT_COLOR_GET_B, floatColorC, "getB", "()F", PUB),
+                    StaticSelector.method(Aliases.MODELING_FLOAT_COLOR_SET_R, floatColorC, "setR", "(F)V", PUB),
+                    StaticSelector.method(Aliases.MODELING_FLOAT_COLOR_SET_G, floatColorC, "setG", "(F)V", PUB),
+                    StaticSelector.method(Aliases.MODELING_FLOAT_COLOR_SET_B, floatColorC, "setB", "(F)V", PUB),
+                    StaticSelector.method(Aliases.MODELING_FLOAT_COLOR_SET_A, floatColorC, "setA", "(F)V", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_FLOAT_COLOR_CLAMP, floatColorC, "clamp", "()L" + floatColorC + ";", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_GRID_EDIT,
+                            ctrlHandlerC,
+                            "createUndo_forKeyformGridSourceEdit",
+                            "(Ljava/lang/String;)L" + simpleUndoC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_MORPH_EDIT,
+                            ctrlHandlerC,
+                            "createUndo_forKeyformMorphTargetSetEdit",
+                            "(Ljava/lang/String;)L" + simpleUndoC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_CONTROLLABLE_HANDLER_CHANGE_TARGET_DEFORMER,
+                            ctrlHandlerC,
+                            "changeTargetDeformer",
+                            "(L" + modelC + ";L" + defGuidC + ";Z)L" + simpleUndoC + ";",
+                            PUB),
+                    StaticSelector.field(
+                            Aliases.MODELING_DEFORMER_GUID_COMPANION,
+                            defGuidC,
+                            "Companion",
+                            "L" + defGuidCompC + ";",
+                            PUB_STATIC),
+                    StaticSelector.method(
+                            Aliases.MODELING_DEFORMER_GUID_ROOT, defGuidCompC, "getRoot", "()L" + defGuidC + ";", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_DRAWABLE_SOURCE_TARGET_DEFORMER_GUID,
+                            drawableC,
+                            "getDrawableTargetDeformerGuid",
+                            "()L" + defGuidC + ";",
+                            PUB),
+                    StaticSelector.method(Aliases.MODELING_ART_MESH_SOURCE_INDICES, meshC, "getIndices", "()[I", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_MODEL_GET_ART_MESH,
+                            modelC,
+                            "getArtMesh",
+                            "(Ljava/lang/String;)L" + artMeshInstC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_MODEL_GET_ART_PATH,
+                            modelC,
+                            "getArtPath",
+                            "(Ljava/lang/String;)L" + artPathInstC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_ART_MESH_ALL_POINT_REF_EX,
+                            artMeshInstC,
+                            "getAllPointRefEx",
+                            "()Ljava/util/List;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_MESH_POINT_REF_EX_POS, meshPtExC, "getPos", "()L" + gvec2C + ";", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_ART_PATH_ALL_POINT_REF_EX,
+                            artPathInstC,
+                            "getAllPointRefEx",
+                            "()Ljava/util/List;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_ART_PATH_POINT_REF_EX_POS,
+                            artPathPtExC,
+                            "getPos",
+                            "()L" + gvec2C + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_ART_PATH_SOURCE_SELECTION,
+                            artPathC,
+                            "getSelection",
+                            "()L" + ctrlSelC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_CONTROLLABLE_SELECTION_POINT_SELECTOR,
+                            ctrlSelC,
+                            "getPointSelector",
+                            "()L" + ptSelC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_POINT_SELECTOR_SELECTED_POINTS,
+                            ptSelC,
+                            "getSelectedPoints",
+                            "()Ljava/util/List;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_ART_PATH_FORM_ALL_POINT_REF,
+                            formC,
+                            "getAllPointRef",
+                            "()Ljava/util/List;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_ART_PATH_POINT_REF_SOURCE_POINT,
+                            artPathPtRefC,
+                            "getSourcePoint",
+                            "()L" + artPathPtC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_ART_PATH_POINT_CURVE_POSITION,
+                            artPathPtC,
+                            "getCurvePosition",
+                            "()L" + splinePtC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_SPLINE_CURVE_POINT_SET_POINT,
+                            splinePtC,
+                            "setPoint",
+                            "(L" + gvec2C + ";)V",
+                            PUB),
+                    StaticSelector.method(Aliases.MODELING_GVECTOR2_GET_X, gvec2C, "getX", "()F", PUB),
+                    StaticSelector.method(Aliases.MODELING_GVECTOR2_GET_Y, gvec2C, "getY", "()F", PUB),
+                    StaticSelector.constructor(Aliases.MODELING_MESH_PROJECTOR_CTOR, projectorC, "([F[F[II)V", PUB),
+                    StaticSelector.staticMethod(
+                            Aliases.MODELING_MESH_PROJECTOR_TRANSFORM_POINTS,
+                            projectorC,
+                            "transformPoints",
+                            "(L" + projectorC + ";Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Ljava/util/List;",
+                            PUB_STATIC),
+                    StaticSelector.field(
+                            Aliases.MODELING_VIEW_UPDATER_INSTANCE,
+                            viewUpdaterC,
+                            "INSTANCE",
+                            "L" + viewUpdaterC + ";",
+                            PUB_STATIC),
+                    StaticSelector.method(
+                            Aliases.MODELING_VIEW_UPDATER_UPDATE_MODEL,
+                            viewUpdaterC,
+                            "updateModel",
+                            "(L" + modelC + ";L" + modelUpdateCtxC
+                                    + ";Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
+                            PUB),
+                    StaticSelector.constructor(
+                            Aliases.MODELING_MODEL_UPDATE_CONTEXT_CTOR,
+                            modelUpdateCtxC,
+                            "(Ljava/lang/Object;)V",
+                            PUB)));
+
             if (is53) {
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_PART_SOURCE_USE_OFFSCREEN, partSrcC, "getUseOffscreen", "()Z", PUB));
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_PART_FORM_GET_OPACITY, partFormC, "getOpacity", "()F", PUB));
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_PART_FORM_SET_OPACITY, partFormC, "setOpacity", "(F)V", PUB));
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_PART_FORM_GET_DRAW_ORDER, partFormC, "getDrawOrder", "()I", PUB));
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_PART_FORM_SET_DRAW_ORDER, partFormC, "setDrawOrder", "(I)V", PUB));
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_PART_FORM_GET_MULTIPLY_COLOR,
+                        partFormC,
+                        "getMultiplyColor",
+                        "()L" + floatColorC + ";",
+                        PUB));
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_PART_FORM_GET_SCREEN_COLOR,
+                        partFormC,
+                        "getScreenColor",
+                        "()L" + floatColorC + ";",
+                        PUB));
                 selectors.add(StaticSelector.method(
                         Aliases.MODELING_REFLECTION_OPTION_SETTING_SET_REFLECT_ROT_DEFORMER_POSITION,
                         refOptC,
@@ -2393,8 +2912,14 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     public static final class FakeModel {
+        private final FakeModelingHost host;
+        final FakeParameterSet parameterSet = new FakeParameterSet();
         private final java.util.Map<FakeDeformerGuid, FakeRotationDeformer> rotationDeformers =
                 new java.util.LinkedHashMap<>();
+
+        FakeModel(final FakeModelingHost host) {
+            this.host = host;
+        }
 
         void registerRotationDeformer(final FakeDeformerGuid guid, final FakeRotationDeformer deformer) {
             rotationDeformers.put(guid, deformer);
@@ -2402,6 +2927,26 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public FakeRotationDeformer getRotationDeformer(final FakeDeformerGuid guid) {
             return rotationDeformers.get(guid);
+        }
+
+        public FakeParameterSet getParameterSet() {
+            return parameterSet;
+        }
+
+        public FakeArtMeshInstance getArtMesh(final String guid) {
+            for (FakeArtMeshSource mesh : host.document.artMeshes) {
+                if (mesh.guid.equals(guid)) {
+                    return new FakeArtMeshInstance(host, mesh);
+                }
+            }
+            return null;
+        }
+
+        public FakeArtPathInstance getArtPath(final String guid) {
+            if (host.artPath.guid.equals(guid)) {
+                return new FakeArtPathInstance(host.artPath);
+            }
+            return null;
         }
     }
 
@@ -2468,47 +3013,112 @@ class VerifiedWave1Wave2ExecutorsTest {
         private final int undoDrawOrder;
         private final float undoOpacity;
         private final float[] undoPositions;
+        private final float[] undoMulColor;
+        private final float[] undoScrColor;
         private final List<Object> undoExtensions;
         private final List<int[]> undoExtensionSettings;
         private final int undoGeometryBlendGeneration;
+        private final FakeDeformerGuid undoDrawableDeformerGuid;
+        private final List<FakeKeyformOnGrid> undoGridKeyforms;
+        private final Map<FakeParameterGuid, List<FakeMorphTarget>> undoMorphTargets;
+        private final Runnable customUndo;
+        private final Runnable customRedo;
         private int redoDrawOrder;
         private float redoOpacity;
         private float[] redoPositions;
+        private float[] redoMulColor;
+        private float[] redoScrColor;
         private List<Object> redoExtensions;
         private List<int[]> redoExtensionSettings;
         private int redoGeometryBlendGeneration;
+        private FakeDeformerGuid redoDrawableDeformerGuid;
+        private List<FakeKeyformOnGrid> redoGridKeyforms;
+        private Map<FakeParameterGuid, List<FakeMorphTarget>> redoMorphTargets;
 
         public FakeSimpleUndo(final String label, final Object target, final Object unused) {
+            this(label, target, null, null);
+        }
+
+        FakeSimpleUndo(final String label, final Object target, final Runnable customUndo, final Runnable customRedo) {
             this.label = Objects.requireNonNull(label, "label");
             this.target = Objects.requireNonNull(target, "target");
+            this.customUndo = customUndo;
+            this.customRedo = customRedo;
             if (target instanceof FakeForm form) {
                 this.undoDrawOrder = form.drawOrder;
                 this.undoOpacity = form.opacity;
                 this.undoPositions = form.positions.clone();
+                this.undoMulColor = form.multiplyColor.snapshot();
+                this.undoScrColor = form.screenColor.snapshot();
                 this.undoExtensions = null;
                 this.undoExtensionSettings = null;
                 this.undoGeometryBlendGeneration = 0;
+                this.undoDrawableDeformerGuid = null;
+                this.undoGridKeyforms = null;
+                this.undoMorphTargets = null;
+            } else if (target instanceof FakeDeformerForm df) {
+                this.undoDrawOrder = 0;
+                this.undoOpacity = df.opacity;
+                this.undoPositions = null;
+                this.undoMulColor = df.multiplyColor.snapshot();
+                this.undoScrColor = df.screenColor.snapshot();
+                this.undoExtensions = null;
+                this.undoExtensionSettings = null;
+                this.undoGeometryBlendGeneration = 0;
+                this.undoDrawableDeformerGuid = null;
+                this.undoGridKeyforms = null;
+                this.undoMorphTargets = null;
+            } else if (target instanceof FakePartForm pf) {
+                this.undoDrawOrder = pf.drawOrder;
+                this.undoOpacity = pf.opacity;
+                this.undoPositions = null;
+                this.undoMulColor = pf.multiplyColor.snapshot();
+                this.undoScrColor = pf.screenColor.snapshot();
+                this.undoExtensions = null;
+                this.undoExtensionSettings = null;
+                this.undoGeometryBlendGeneration = 0;
+                this.undoDrawableDeformerGuid = null;
+                this.undoGridKeyforms = null;
+                this.undoMorphTargets = null;
             } else if (target instanceof FakeArtMeshSource mesh) {
                 this.undoDrawOrder = 0;
                 this.undoOpacity = 0f;
                 this.undoPositions = null;
+                this.undoMulColor = null;
+                this.undoScrColor = null;
                 this.undoExtensions = new ArrayList<>(mesh.extensions);
                 this.undoExtensionSettings = snapshotExtensionSettings(mesh.extensions);
                 this.undoGeometryBlendGeneration = mesh.geometryBlendGeneration;
+                this.undoDrawableDeformerGuid = mesh.drawableTargetDeformerGuid;
+                this.undoGridKeyforms = new ArrayList<>(mesh.keyformGrid().keyformsOnGrid);
+                this.undoMorphTargets = mesh.morphTargetSet.snapshot();
             } else if (target instanceof FakeControllable controllable) {
                 this.undoDrawOrder = 0;
                 this.undoOpacity = 0f;
                 this.undoPositions = null;
+                this.undoMulColor = null;
+                this.undoScrColor = null;
                 this.undoExtensions = null;
                 this.undoExtensionSettings = null;
                 this.undoGeometryBlendGeneration = controllable.geometryBlendGeneration;
+                this.undoDrawableDeformerGuid =
+                        controllable instanceof FakeDrawableSource ds ? ds.drawableTargetDeformerGuid : null;
+                this.undoGridKeyforms = controllable.keyformGrid() != null
+                        ? new ArrayList<>(controllable.keyformGrid().keyformsOnGrid)
+                        : null;
+                this.undoMorphTargets = controllable.morphTargetSet.snapshot();
             } else {
                 this.undoDrawOrder = 0;
                 this.undoOpacity = 0f;
                 this.undoPositions = null;
+                this.undoMulColor = null;
+                this.undoScrColor = null;
                 this.undoExtensions = null;
                 this.undoExtensionSettings = null;
                 this.undoGeometryBlendGeneration = 0;
+                this.undoDrawableDeformerGuid = null;
+                this.undoGridKeyforms = null;
+                this.undoMorphTargets = null;
             }
         }
 
@@ -2536,39 +3146,112 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         void undo() {
+            if (customUndo != null) {
+                customUndo.run();
+                return;
+            }
             if (target instanceof FakeForm form) {
                 this.redoDrawOrder = form.drawOrder;
                 this.redoOpacity = form.opacity;
                 this.redoPositions = form.positions.clone();
+                this.redoMulColor = form.multiplyColor.snapshot();
+                this.redoScrColor = form.screenColor.snapshot();
                 form.drawOrder = undoDrawOrder;
                 form.opacity = undoOpacity;
                 form.positions = undoPositions.clone();
+                form.multiplyColor.restore(undoMulColor);
+                form.screenColor.restore(undoScrColor);
+            } else if (target instanceof FakeDeformerForm df) {
+                this.redoOpacity = df.opacity;
+                this.redoMulColor = df.multiplyColor.snapshot();
+                this.redoScrColor = df.screenColor.snapshot();
+                df.opacity = undoOpacity;
+                df.multiplyColor.restore(undoMulColor);
+                df.screenColor.restore(undoScrColor);
+            } else if (target instanceof FakePartForm pf) {
+                this.redoDrawOrder = pf.drawOrder;
+                this.redoOpacity = pf.opacity;
+                this.redoMulColor = pf.multiplyColor.snapshot();
+                this.redoScrColor = pf.screenColor.snapshot();
+                pf.drawOrder = undoDrawOrder;
+                pf.opacity = undoOpacity;
+                pf.multiplyColor.restore(undoMulColor);
+                pf.screenColor.restore(undoScrColor);
             } else if (target instanceof FakeArtMeshSource mesh) {
                 this.redoExtensions = new ArrayList<>(mesh.extensions);
                 this.redoExtensionSettings = snapshotExtensionSettings(mesh.extensions);
                 this.redoGeometryBlendGeneration = mesh.geometryBlendGeneration;
+                this.redoDrawableDeformerGuid = mesh.drawableTargetDeformerGuid;
+                this.redoGridKeyforms = new ArrayList<>(mesh.keyformGrid().keyformsOnGrid);
+                this.redoMorphTargets = mesh.morphTargetSet.snapshot();
                 mesh.extensions.clear();
                 mesh.extensions.addAll(undoExtensions);
                 restoreExtensionSettings(mesh.extensions, undoExtensionSettings);
                 mesh.geometryBlendGeneration = undoGeometryBlendGeneration;
+                mesh.drawableTargetDeformerGuid = undoDrawableDeformerGuid;
+                mesh.keyformGrid().keyformsOnGrid.clear();
+                mesh.keyformGrid().keyformsOnGrid.addAll(undoGridKeyforms);
+                mesh.morphTargetSet.restore(undoMorphTargets);
             } else if (target instanceof FakeControllable controllable) {
                 this.redoGeometryBlendGeneration = controllable.geometryBlendGeneration;
                 controllable.geometryBlendGeneration = undoGeometryBlendGeneration;
+                if (controllable instanceof FakeDrawableSource ds) {
+                    this.redoDrawableDeformerGuid = ds.drawableTargetDeformerGuid;
+                    ds.drawableTargetDeformerGuid = undoDrawableDeformerGuid;
+                }
+                if (undoGridKeyforms != null && controllable.keyformGrid() != null) {
+                    this.redoGridKeyforms = new ArrayList<>(controllable.keyformGrid().keyformsOnGrid);
+                    controllable.keyformGrid().keyformsOnGrid.clear();
+                    controllable.keyformGrid().keyformsOnGrid.addAll(undoGridKeyforms);
+                }
+                if (undoMorphTargets != null) {
+                    this.redoMorphTargets = controllable.morphTargetSet.snapshot();
+                    controllable.morphTargetSet.restore(undoMorphTargets);
+                }
             }
         }
 
         void redo() {
+            if (customRedo != null) {
+                customRedo.run();
+                return;
+            }
             if (target instanceof FakeForm form) {
                 form.drawOrder = redoDrawOrder;
                 form.opacity = redoOpacity;
                 form.positions = redoPositions.clone();
+                form.multiplyColor.restore(redoMulColor);
+                form.screenColor.restore(redoScrColor);
+            } else if (target instanceof FakeDeformerForm df) {
+                df.opacity = redoOpacity;
+                df.multiplyColor.restore(redoMulColor);
+                df.screenColor.restore(redoScrColor);
+            } else if (target instanceof FakePartForm pf) {
+                pf.drawOrder = redoDrawOrder;
+                pf.opacity = redoOpacity;
+                pf.multiplyColor.restore(redoMulColor);
+                pf.screenColor.restore(redoScrColor);
             } else if (target instanceof FakeArtMeshSource mesh) {
                 mesh.extensions.clear();
                 mesh.extensions.addAll(redoExtensions);
                 restoreExtensionSettings(mesh.extensions, redoExtensionSettings);
                 mesh.geometryBlendGeneration = redoGeometryBlendGeneration;
+                mesh.drawableTargetDeformerGuid = redoDrawableDeformerGuid;
+                mesh.keyformGrid().keyformsOnGrid.clear();
+                mesh.keyformGrid().keyformsOnGrid.addAll(redoGridKeyforms);
+                mesh.morphTargetSet.restore(redoMorphTargets);
             } else if (target instanceof FakeControllable controllable) {
                 controllable.geometryBlendGeneration = redoGeometryBlendGeneration;
+                if (controllable instanceof FakeDrawableSource ds) {
+                    ds.drawableTargetDeformerGuid = redoDrawableDeformerGuid;
+                }
+                if (redoGridKeyforms != null && controllable.keyformGrid() != null) {
+                    controllable.keyformGrid().keyformsOnGrid.clear();
+                    controllable.keyformGrid().keyformsOnGrid.addAll(redoGridKeyforms);
+                }
+                if (redoMorphTargets != null) {
+                    controllable.morphTargetSet.restore(redoMorphTargets);
+                }
             }
         }
     }
@@ -2777,10 +3460,82 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
+    public static final class FakeFloatColor {
+        float r;
+        float g;
+        float b;
+        float a;
+
+        FakeFloatColor(final float r, final float g, final float b, final float a) {
+            this.r = r;
+            this.g = g;
+            this.b = b;
+            this.a = a;
+        }
+
+        void set(final float r, final float g, final float b) {
+            this.r = r;
+            this.g = g;
+            this.b = b;
+        }
+
+        float[] snapshot() {
+            return new float[] {r, g, b, a};
+        }
+
+        void restore(final float[] s) {
+            if (s != null) {
+                r = s[0];
+                g = s[1];
+                b = s[2];
+                a = s[3];
+            }
+        }
+
+        public float getR() {
+            return r;
+        }
+
+        public float getG() {
+            return g;
+        }
+
+        public float getB() {
+            return b;
+        }
+
+        public void setR(final float v) {
+            r = v;
+        }
+
+        public void setG(final float v) {
+            g = v;
+        }
+
+        public void setB(final float v) {
+            b = v;
+        }
+
+        public void setA(final float v) {
+            a = v;
+        }
+
+        public FakeFloatColor clamp() {
+            r = Math.max(0f, Math.min(1f, r));
+            g = Math.max(0f, Math.min(1f, g));
+            b = Math.max(0f, Math.min(1f, b));
+            a = Math.max(0f, Math.min(1f, a));
+            return this;
+        }
+    }
+
     public static final class FakeForm {
         int drawOrder = 500;
         float opacity = 1.0f;
         float[] positions = new float[] {0f, 0f, 10f, 0f, 10f, 20f, 0f, 20f};
+        final FakeFloatColor multiplyColor = new FakeFloatColor(1f, 1f, 1f, 1f);
+        final FakeFloatColor screenColor = new FakeFloatColor(0f, 0f, 0f, 1f);
+        final List<FakeArtPathPointRef> artPathPoints = new ArrayList<>();
         boolean corruptOpacityReadback;
 
         public float[] getPositions() {
@@ -2817,6 +3572,18 @@ class VerifiedWave1Wave2ExecutorsTest {
             opacity = v;
         }
 
+        public FakeFloatColor getMultiplyColor() {
+            return multiplyColor;
+        }
+
+        public FakeFloatColor getScreenColor() {
+            return screenColor;
+        }
+
+        public List<FakeArtPathPointRef> getAllPointRef() {
+            return artPathPoints;
+        }
+
         public String guid() {
             return "guid-1";
         }
@@ -2826,13 +3593,72 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
-    public static final class FakeDeformerForm {}
+    public static final class FakeDeformerForm {
+        float opacity = 1.0f;
+        final FakeFloatColor multiplyColor = new FakeFloatColor(1f, 1f, 1f, 1f);
+        final FakeFloatColor screenColor = new FakeFloatColor(0f, 0f, 0f, 1f);
+
+        public float getOpacity() {
+            return opacity;
+        }
+
+        public void setOpacity(final float v) {
+            opacity = v;
+        }
+
+        public FakeFloatColor getMultiplyColor() {
+            return multiplyColor;
+        }
+
+        public FakeFloatColor getScreenColor() {
+            return screenColor;
+        }
+    }
+
+    public static final class FakePartForm {
+        float opacity = 1.0f;
+        int drawOrder = 500;
+        final FakeFloatColor multiplyColor = new FakeFloatColor(1f, 1f, 1f, 1f);
+        final FakeFloatColor screenColor = new FakeFloatColor(0f, 0f, 0f, 1f);
+
+        public float getOpacity() {
+            return opacity;
+        }
+
+        public void setOpacity(final float v) {
+            opacity = v;
+        }
+
+        public int getDrawOrder() {
+            return drawOrder;
+        }
+
+        public void setDrawOrder(final int v) {
+            drawOrder = v;
+        }
+
+        public FakeFloatColor getMultiplyColor() {
+            return multiplyColor;
+        }
+
+        public FakeFloatColor getScreenColor() {
+            return screenColor;
+        }
+    }
 
     public static final class FakeDeformerGuid {
+        static final FakeDeformerGuid ROOT = new FakeDeformerGuid("ROOT");
+        public static final CompanionClass Companion = new CompanionClass();
         final String value;
 
         FakeDeformerGuid(final String value) {
             this.value = value;
+        }
+
+        public static final class CompanionClass {
+            public FakeDeformerGuid getRoot() {
+                return ROOT;
+            }
         }
     }
 
@@ -2870,6 +3696,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         final float minValue;
         final float maxValue;
         final float defaultValue;
+        final boolean morphTarget;
 
         FakeParameter(
                 final String id,
@@ -2877,11 +3704,22 @@ class VerifiedWave1Wave2ExecutorsTest {
                 final float minValue,
                 final float maxValue,
                 final float defaultValue) {
+            this(id, guid, minValue, maxValue, defaultValue, false);
+        }
+
+        FakeParameter(
+                final String id,
+                final FakeParameterGuid guid,
+                final float minValue,
+                final float maxValue,
+                final float defaultValue,
+                final boolean morphTarget) {
             this.id = new FakeId(id);
             this.guid = guid;
             this.minValue = minValue;
             this.maxValue = maxValue;
             this.defaultValue = defaultValue;
+            this.morphTarget = morphTarget;
         }
 
         public FakeId getId() {
@@ -2903,6 +3741,125 @@ class VerifiedWave1Wave2ExecutorsTest {
         public float getDefaultValue() {
             return defaultValue;
         }
+
+        public boolean isNormal() {
+            return !morphTarget;
+        }
+
+        public boolean isMorphTarget() {
+            return morphTarget;
+        }
+    }
+
+    public static final class FakeParameterSet {
+        final Map<FakeParameterGuid, Float> values = new LinkedHashMap<>();
+        final Map<FakeParameterGuid, Float> defaults = new LinkedHashMap<>();
+
+        void setDefault(final FakeParameterGuid guid, final float val) {
+            defaults.put(guid, val);
+            values.putIfAbsent(guid, val);
+        }
+
+        float getValue(final FakeParameterGuid guid) {
+            return values.getOrDefault(guid, defaults.getOrDefault(guid, 0f));
+        }
+
+        public FakeParameterSet deepCopy(final FakeParameterSet ignored) {
+            FakeParameterSet copy = new FakeParameterSet();
+            copy.defaults.putAll(defaults);
+            copy.values.putAll(values);
+            return copy;
+        }
+
+        public void setDefaultValues() {
+            values.clear();
+            values.putAll(defaults);
+        }
+
+        public void setValue(final FakeParameterGuid guid, final float val) {
+            values.put(guid, val);
+        }
+
+        public void setValuesById(final FakeParameterSet other) {
+            values.clear();
+            values.putAll(other.values);
+        }
+    }
+
+    public static final class FakeMorphTarget {
+        final float keyValue;
+        final Object keyformGuid;
+
+        FakeMorphTarget(final float keyValue, final Object keyformGuid) {
+            this.keyValue = keyValue;
+            this.keyformGuid = keyformGuid;
+        }
+
+        public Float getKeyValue() {
+            return keyValue;
+        }
+
+        public Object getKeyformGuid() {
+            return keyformGuid;
+        }
+    }
+
+    public static final class FakeMorphTargetSet {
+        final Map<FakeParameterGuid, List<FakeMorphTarget>> byParam = new LinkedHashMap<>();
+
+        void add(final FakeParameterGuid guid, final FakeMorphTarget target) {
+            byParam.computeIfAbsent(guid, ignored -> new ArrayList<>()).add(target);
+        }
+
+        Map<FakeParameterGuid, List<FakeMorphTarget>> snapshot() {
+            Map<FakeParameterGuid, List<FakeMorphTarget>> snap = new LinkedHashMap<>();
+            for (var e : byParam.entrySet()) {
+                snap.put(e.getKey(), new ArrayList<>(e.getValue()));
+            }
+            return snap;
+        }
+
+        void restore(final Map<FakeParameterGuid, List<FakeMorphTarget>> snap) {
+            byParam.clear();
+            for (var e : snap.entrySet()) {
+                byParam.put(e.getKey(), new ArrayList<>(e.getValue()));
+            }
+        }
+
+        public List<FakeMorphTarget> getMorphTargetListForParameter(final FakeParameterGuid guid) {
+            return byParam.getOrDefault(guid, List.of());
+        }
+    }
+
+    public static final class FakeMorphTargetUtils {
+        public static final FakeMorphTargetUtils INSTANCE = new FakeMorphTargetUtils();
+
+        public List<FakeMorphTarget> getActiveList(
+                final FakeControllable controllable, final FakeParameterSet paramSet) {
+            List<FakeMorphTarget> active = new ArrayList<>();
+            for (var entry : controllable.morphTargetSet.byParam.entrySet()) {
+                float cur = paramSet.getValue(entry.getKey());
+                for (FakeMorphTarget mt : entry.getValue()) {
+                    if (Math.abs(mt.keyValue - cur) <= 1e-4f) {
+                        active.add(mt);
+                    }
+                }
+            }
+            return active;
+        }
+
+        public void addKey(
+                final FakeModel model,
+                final FakeControllable controllable,
+                final float keyValue,
+                final FakeParameterGuid paramGuid,
+                final FakeGroupUndo groupUndo) {
+            String kfGuid = "morph-kf-" + paramGuid.value + "-" + keyValue;
+            FakeForm kf =
+                    controllable instanceof FakeArtPathSource ap ? ap.createDefaultArtPathKeyform() : new FakeForm();
+            controllable.keyformsByGuid.put(kfGuid, kf);
+            controllable.morphTargetSet.add(paramGuid, new FakeMorphTarget(keyValue, kfGuid));
+        }
     }
 
     public static final class FakePartSource {
@@ -2910,6 +3867,31 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         FakePartSource(final String id) {
             this.id = id;
+        }
+    }
+
+    public static final class FakeOffscreenPartSource extends FakeControllable {
+        final boolean useOffscreen;
+        final FakePartForm partForm = new FakePartForm();
+
+        FakeOffscreenPartSource(final String id, final boolean useOffscreen) {
+            super(id, id);
+            this.useOffscreen = useOffscreen;
+        }
+
+        public boolean getUseOffscreen() {
+            return useOffscreen;
+        }
+
+        @Override
+        public List<?> keyforms() {
+            return List.of(partForm);
+        }
+    }
+
+    public static final class FakeGlueSource extends FakeControllable {
+        FakeGlueSource(final String guid) {
+            super(guid);
         }
     }
 
@@ -2971,6 +3953,31 @@ class VerifiedWave1Wave2ExecutorsTest {
         public FakeSimpleUndo createUndo_forKeyformEdit(final String label) {
             return new FakeSimpleUndo(label, owner, null);
         }
+
+        public FakeSimpleUndo createUndo_forKeyformGridSourceEdit(final String label) {
+            return new FakeSimpleUndo(label, owner, null);
+        }
+
+        public FakeSimpleUndo createUndo_forKeyformMorphTargetSetEdit(final String label) {
+            return new FakeSimpleUndo(label, owner, null);
+        }
+
+        public FakeSimpleUndo changeTargetDeformer(
+                final FakeModel model, final FakeDeformerGuid nextDeformer, final boolean keepForm) {
+            if (owner instanceof FakeDrawableSource ds) {
+                FakeDeformerGuid prev = ds.drawableTargetDeformerGuid;
+                ds.drawableTargetDeformerGuid = nextDeformer;
+                if (nextDeformer == FakeDeformerGuid.ROOT && owner instanceof FakeArtPathSource ap) {
+                    ap.detachedToRootCount++;
+                }
+                return new FakeSimpleUndo(
+                        "ChangeTargetDeformer",
+                        owner,
+                        () -> ds.drawableTargetDeformerGuid = prev,
+                        () -> ds.drawableTargetDeformerGuid = nextDeformer);
+            }
+            return new FakeSimpleUndo("ChangeTargetDeformer", owner, null);
+        }
     }
 
     public abstract static class FakeControllable {
@@ -2979,6 +3986,8 @@ class VerifiedWave1Wave2ExecutorsTest {
         final Map<Object, FakeForm> keyformsByGuid = new LinkedHashMap<>();
         final List<Object> extensions = new ArrayList<>();
         final FakeControllableHandler handler = new FakeControllableHandler(this);
+        final FakeMorphTargetSet morphTargetSet = new FakeMorphTargetSet();
+        FakeGrid customGrid;
         String localName = "";
         boolean visible = true;
         boolean locked = false;
@@ -3006,8 +4015,20 @@ class VerifiedWave1Wave2ExecutorsTest {
             return id;
         }
 
-        public FakeForm getKeyform(final Object formGuid) {
+        public Object getKeyform(final Object formGuid) {
             return keyformsByGuid.get(formGuid);
+        }
+
+        public FakeGrid keyformGrid() {
+            if (customGrid == null) {
+                customGrid = new FakeGrid(Set.of());
+                customGrid.owner = this;
+            }
+            return customGrid;
+        }
+
+        public FakeMorphTargetSet getMorphTargetSet() {
+            return morphTargetSet;
         }
 
         public List<Object> getExtensions() {
@@ -3045,6 +4066,8 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     public abstract static class FakeDrawableSource extends FakeControllable {
+        FakeDeformerGuid drawableTargetDeformerGuid = FakeDeformerGuid.ROOT;
+
         FakeDrawableSource(final String guid) {
             super(guid);
         }
@@ -3052,14 +4075,252 @@ class VerifiedWave1Wave2ExecutorsTest {
         FakeDrawableSource(final String guid, final String id) {
             super(guid, id);
         }
+
+        public FakeDeformerGuid getDrawableTargetDeformerGuid() {
+            return drawableTargetDeformerGuid;
+        }
+    }
+
+    public static final class FakeGVector2 {
+        final float x;
+        final float y;
+
+        FakeGVector2(final float x, final float y) {
+            this.x = x;
+            this.y = y;
+        }
+
+        public float getX() {
+            return x;
+        }
+
+        public float getY() {
+            return y;
+        }
+    }
+
+    public static final class FakeSplineCurvePoint {
+        float x;
+        float y;
+
+        FakeSplineCurvePoint(final float x, final float y) {
+            this.x = x;
+            this.y = y;
+        }
+
+        public void setPoint(final FakeGVector2 pt) {
+            this.x = pt.x;
+            this.y = pt.y;
+        }
+    }
+
+    public static final class FakeArtPathPoint {
+        final int index;
+        final FakeSplineCurvePoint curvePosition;
+
+        FakeArtPathPoint(final int index, final float x, final float y) {
+            this.index = index;
+            this.curvePosition = new FakeSplineCurvePoint(x, y);
+        }
+
+        public FakeSplineCurvePoint getCurvePosition() {
+            return curvePosition;
+        }
+
+        @Override
+        public boolean equals(final Object o) {
+            return o instanceof FakeArtPathPoint other && other.index == index;
+        }
+
+        @Override
+        public int hashCode() {
+            return Integer.hashCode(index);
+        }
+    }
+
+    public static final class FakeArtPathPointRef {
+        final FakeArtPathPoint sourcePoint;
+
+        FakeArtPathPointRef(final FakeArtPathPoint sourcePoint) {
+            this.sourcePoint = sourcePoint;
+        }
+
+        public FakeArtPathPoint getSourcePoint() {
+            return sourcePoint;
+        }
+    }
+
+    public static final class FakeArtPathPointRefEx {
+        final FakeGVector2 pos;
+
+        FakeArtPathPointRefEx(final float x, final float y) {
+            this.pos = new FakeGVector2(x, y);
+        }
+
+        public FakeGVector2 getPos() {
+            return pos;
+        }
+    }
+
+    public static final class FakeMeshPointRefEx {
+        final FakeGVector2 pos;
+
+        FakeMeshPointRefEx(final float x, final float y) {
+            this.pos = new FakeGVector2(x, y);
+        }
+
+        public FakeGVector2 getPos() {
+            return pos;
+        }
+    }
+
+    public static final class FakePointSelector {
+        final List<FakeArtPathPoint> selectedPoints = new ArrayList<>();
+
+        public List<FakeArtPathPoint> getSelectedPoints() {
+            return selectedPoints;
+        }
+    }
+
+    public static final class FakeControllableSelection {
+        final FakePointSelector pointSelector = new FakePointSelector();
+
+        public FakePointSelector getPointSelector() {
+            return pointSelector;
+        }
+    }
+
+    public static final class FakeArtMeshInstance {
+        private final FakeModelingHost host;
+        private final FakeArtMeshSource source;
+
+        FakeArtMeshInstance(final FakeModelingHost host, final FakeArtMeshSource source) {
+            this.host = host;
+            this.source = source;
+        }
+
+        public List<FakeMeshPointRefEx> getAllPointRefEx() {
+            float dx = host.model.parameterSet.getValue(host.paramAngleX.guid);
+            float dy = host.model.parameterSet.getValue(host.paramBlendA.guid) * 5.0f;
+            return List.of(
+                    new FakeMeshPointRefEx(0f + dx, 0f + dy),
+                    new FakeMeshPointRefEx(10f + dx, 0f + dy),
+                    new FakeMeshPointRefEx(10f + dx, 10f + dy));
+        }
+    }
+
+    public static final class FakeArtPathInstance {
+        private final FakeArtPathSource source;
+
+        FakeArtPathInstance(final FakeArtPathSource source) {
+            this.source = source;
+        }
+
+        public List<FakeArtPathPointRefEx> getAllPointRefEx() {
+            List<FakeArtPathPointRefEx> result = new ArrayList<>();
+            for (FakeArtPathPoint pt : source.sourcePoints) {
+                result.add(new FakeArtPathPointRefEx(pt.curvePosition.x, pt.curvePosition.y));
+            }
+            return result;
+        }
+    }
+
+    public static final class FakeMeshProjector {
+        private final float dx;
+        private final float dy;
+
+        public FakeMeshProjector(
+                final float[] baseVerts, final float[] targetVerts, final int[] indices, final int flag) {
+            this.dx = targetVerts[0] - baseVerts[0];
+            this.dy = targetVerts[1] - baseVerts[1];
+        }
+
+        public static List<FakeGVector2> transformPoints(
+                final FakeMeshProjector projector,
+                final List<?> initialPoints,
+                final List<?> ignored,
+                final int flag,
+                final Object defaultMarker) {
+            List<FakeGVector2> result = new ArrayList<>(initialPoints.size());
+            for (Object obj : initialPoints) {
+                FakeGVector2 p = (FakeGVector2) obj;
+                result.add(new FakeGVector2(p.x + projector.dx, p.y + projector.dy));
+            }
+            return result;
+        }
+    }
+
+    public static final class FakeModelUpdateContext {
+        public FakeModelUpdateContext(final Object unused) {}
+    }
+
+    public static final class FakeViewUpdater {
+        public static final FakeViewUpdater INSTANCE = new FakeViewUpdater();
+
+        public void updateModel(
+                final FakeModel model,
+                final FakeModelUpdateContext ctx,
+                final Object a,
+                final Object b,
+                final Object c) {
+            // No-op in fake host; FakeArtMeshInstance computes positions directly from model.parameterSet.
+        }
     }
 
     public static final class FakeArtPathSource extends FakeDrawableSource {
         private final List<FakeForm> forms;
+        final List<FakeArtPathPoint> sourcePoints =
+                List.of(new FakeArtPathPoint(0, 0f, 0f), new FakeArtPathPoint(1, 10f, 0f));
+        final FakeControllableSelection selection = new FakeControllableSelection();
+        int detachedToRootCount;
 
-        FakeArtPathSource(final String guid, final List<FakeForm> forms) {
+        FakeArtPathSource(final FakeModelingHost host, final String guid, final FakeForm defaultForm) {
             super(guid);
-            this.forms = forms;
+            this.forms = List.of(defaultForm);
+            for (FakeArtPathPoint pt : sourcePoints) {
+                defaultForm.artPathPoints.add(new FakeArtPathPointRef(
+                        new FakeArtPathPoint(pt.index, pt.curvePosition.x, pt.curvePosition.y)));
+            }
+            FakeGrid apGrid = new FakeGrid(Set.of(host.paramAngleX.guid));
+            apGrid.owner = this;
+            apGrid.keyformsOnGrid.add(new FakeKeyformOnGrid(
+                    "ap-kf-default",
+                    new FakeKeyformGridAccessKey(List.of(new FakeKeyOnParameter(host.paramAngleX.guid, 0f)))));
+            this.keyformsByGuid.put("ap-kf-default", defaultForm);
+            this.customGrid = apGrid;
+        }
+
+        FakeForm createDefaultArtPathKeyform() {
+            FakeForm f = new FakeForm();
+            for (FakeArtPathPoint pt : sourcePoints) {
+                f.artPathPoints.add(new FakeArtPathPointRef(
+                        new FakeArtPathPoint(pt.index, pt.curvePosition.x, pt.curvePosition.y)));
+            }
+            return f;
+        }
+
+        FakeForm findNormalKeyform(final FakeParameterGuid paramGuid, final float value) {
+            for (FakeKeyformOnGrid kfog : keyformGrid().keyformsOnGrid) {
+                for (FakeKeyOnParameter kop : kfog.getAccessKey().getKeys()) {
+                    if (kop.getParameterGuid().equals(paramGuid) && Math.abs(kop.getValue() - value) <= 1e-4f) {
+                        return (FakeForm) keyformsByGuid.get(kfog.getFormGuid());
+                    }
+                }
+            }
+            return null;
+        }
+
+        FakeForm findMorphKeyform(final FakeParameterGuid paramGuid, final float value) {
+            for (FakeMorphTarget mt : morphTargetSet.getMorphTargetListForParameter(paramGuid)) {
+                if (Math.abs(mt.keyValue - value) <= 1e-4f) {
+                    return (FakeForm) keyformsByGuid.get(mt.keyformGuid);
+                }
+            }
+            return null;
+        }
+
+        public FakeControllableSelection getSelection() {
+            return selection;
         }
 
         @Override
@@ -3070,6 +4331,7 @@ class VerifiedWave1Wave2ExecutorsTest {
 
     public abstract static class FakeDeformerSource extends FakeControllable {
         final FakeDeformerGuid deformerGuid;
+        final FakeDeformerForm deformerForm = new FakeDeformerForm();
 
         FakeDeformerSource(final String guid) {
             super(guid);
@@ -3082,7 +4344,7 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         @Override
         public List<?> keyforms() {
-            return List.of(new FakeDeformerForm());
+            return List.of(deformerForm);
         }
     }
 
@@ -3105,6 +4367,7 @@ class VerifiedWave1Wave2ExecutorsTest {
     public static final class FakeGrid {
         final Set<FakeParameterGuid> boundParameters;
         final List<FakeKeyformOnGrid> keyformsOnGrid = new ArrayList<>();
+        FakeControllable owner;
 
         FakeGrid(final Set<FakeParameterGuid> boundParameters) {
             this.boundParameters = new HashSet<>(boundParameters);
@@ -3112,6 +4375,33 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public List<FakeKeyformOnGrid> getKeyformsOnGrid() {
             return keyformsOnGrid;
+        }
+
+        public FakeKeyformOnGrid findKeyform(final FakeParameterSet paramSet) {
+            for (FakeKeyformOnGrid kfog : keyformsOnGrid) {
+                boolean match = true;
+                for (FakeKeyOnParameter kop : kfog.getAccessKey().getKeys()) {
+                    if (Math.abs(paramSet.getValue(kop.getParameterGuid()) - kop.getValue()) > 1e-4f) {
+                        match = false;
+                        break;
+                    }
+                }
+                if (match) {
+                    return kfog;
+                }
+            }
+            return null;
+        }
+
+        public void addKey(final float keyValue, final FakeParameterGuid paramGuid) {
+            boundParameters.add(paramGuid);
+            String kfGuid = "grid-kf-" + paramGuid.value + "-" + keyValue;
+            FakeForm kf = owner instanceof FakeArtPathSource ap ? ap.createDefaultArtPathKeyform() : new FakeForm();
+            if (owner != null) {
+                owner.keyformsByGuid.put(kfGuid, kf);
+            }
+            keyformsOnGrid.add(new FakeKeyformOnGrid(
+                    kfGuid, new FakeKeyformGridAccessKey(List.of(new FakeKeyOnParameter(paramGuid, keyValue)))));
         }
 
         public void reverseOnParameter(final FakeParameterGuid param) {
@@ -3134,7 +4424,6 @@ class VerifiedWave1Wave2ExecutorsTest {
         private final FakeModelingHost host;
         private final FakeForm form;
         List<FakeForm> customForms;
-        FakeGrid customGrid;
 
         FakeArtMeshSource(final FakeModelingHost host, final String guid, final FakeForm form) {
             this(host, guid, guid, form);
@@ -3146,11 +4435,16 @@ class VerifiedWave1Wave2ExecutorsTest {
             this.form = form;
         }
 
+        public int[] getIndices() {
+            return new int[] {0, 1, 2};
+        }
+
         @Override
         public List<FakeForm> keyforms() {
             return customForms != null ? customForms : List.of(form);
         }
 
+        @Override
         public FakeGrid keyformGrid() {
             return customGrid != null ? customGrid : host.grid;
         }
