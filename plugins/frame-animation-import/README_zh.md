@@ -76,6 +76,8 @@ interface: swing
 
 | 权限 | 范围 | 请求原因 |
 |---|---|---|
+| `turboism.config.plugin.read` | `application` | 在启动时恢复导入选项。 |
+| `turboism.config.plugin.write` | `application` | 保存对导入选项的修改。 |
 | `turboism.cubism.model.read` | `application` | 读取模型部件、网格和参数定义。 |
 | `turboism.cubism.model.write` | `application` | 创建部件、网格、参数并绑定关键点不透明度。 |
 | `turboism.file.read` | `application` | 读取选中的帧图片与精灵表文件。 |

@@ -121,7 +121,7 @@ final class McpPoseSnapshotCapture {
         }
     }
 
-    private static CubismModel.ReadScope openReadScope(final CubismModel model) {
+    static CubismModel.ReadScope openReadScope(final CubismModel model) {
         try {
             final CubismModel.ReadScope scope = model.openReadScope();
             return scope != null ? scope : CubismModel.ReadScope.NOOP;
@@ -590,7 +590,7 @@ final class McpPoseSnapshotCapture {
 
     // ---- Helpers ----
 
-    private static Map<String, ParameterInterpolation> captureAxisInterpolations(
+    static Map<String, ParameterInterpolation> captureAxisInterpolations(
             final CubismModel model, final ParameterBindingTarget target, final List<ParameterId> axisParamIds) {
         if (axisParamIds == null || axisParamIds.isEmpty()) {
             return Map.of();
@@ -709,7 +709,7 @@ final class McpPoseSnapshotCapture {
         return out;
     }
 
-    private static <T> T safeCall(final Supplier<T> supplier, final T fallback) {
+    static <T> T safeCall(final Supplier<T> supplier, final T fallback) {
         try {
             final T value = supplier.get();
             return value != null ? value : fallback;
@@ -718,7 +718,7 @@ final class McpPoseSnapshotCapture {
         }
     }
 
-    private static float[] safeFloatArray(final Supplier<FloatSequence> supplier) {
+    static float[] safeFloatArray(final Supplier<FloatSequence> supplier) {
         try {
             final FloatSequence seq = supplier.get();
             final float[] out = new float[seq.size()];
@@ -731,7 +731,7 @@ final class McpPoseSnapshotCapture {
         }
     }
 
-    private static int[] safeIntArray(final Supplier<IntSequence> supplier) {
+    static int[] safeIntArray(final Supplier<IntSequence> supplier) {
         try {
             final IntSequence seq = supplier.get();
             final int[] out = new int[seq.size()];

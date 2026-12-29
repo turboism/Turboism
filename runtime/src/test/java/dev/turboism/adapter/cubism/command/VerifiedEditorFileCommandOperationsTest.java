@@ -2251,14 +2251,14 @@ class VerifiedEditorFileCommandOperationsTest {
 
         final VerifiedTypedEditorCommandOperations ops = host.ops("5.1.03", false);
         final Path gifFile = tempDir.resolve("out-19.gif");
-        final EditorAnimatedGifExportOptions options =
+        final EditorAnimatedGifExportOptions legacyOptions =
                 new EditorAnimatedGifExportOptions(320, 240, 24.0, 4, 18, true, true, 85);
         final ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
                 EditorFileCommand.EXPORT_ANIMATED_GIF,
                 gifFile,
                 EditorOverwritePolicy.REPLACE_EXISTING,
                 false,
-                Optional.of(options));
+                Optional.of(legacyOptions));
 
         final EditorCommandResult result = ops.execute(command);
         assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
@@ -2269,10 +2269,49 @@ class VerifiedEditorFileCommandOperationsTest {
         assertEquals(18, call.endFrame);
         assertEquals(320, call.width);
         assertEquals(240, call.height);
-        assertFalse(call.arg10Bool);
+        assertEquals(218, call.colorCount);
+        assertFalse(call.dither);
+        assertEquals(0, call.loopCount);
+        assertFalse(call.supersampling);
+        assertFalse(call.frameOptimization);
+        assertFalse(call.applyPhysicsAndMotionSync);
         assertTrue(call.transparentBackground);
         assertNotNull(call.progressMonitor, "Progress monitor must be non-null");
         assertEquals(gifFile.toAbsolutePath().normalize().toFile(), call.outputFile);
+
+        // Explicit 13-arg options on 19-arg host (with applyPhysicsAndMotionSync=false)
+        VideoExportFakeHost.resetMediaRecorders();
+        final EditorAnimatedGifExportOptions explicit19 = new EditorAnimatedGifExportOptions(
+                320, 240, 24.0, 4, 18, false, false, 80, 64, true, true, true, false);
+        final EditorCommandResult explicitResult = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_ANIMATED_GIF,
+                gifFile,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(explicit19)));
+        assertEquals(EditorCommandResult.Status.EXECUTED, explicitResult.status());
+        final VideoExportFakeHost.GifInvocation explicitCall =
+                VideoExportFakeHost.FakeMediaAppCtrl.INSTANCE.lastGifCall;
+        assertNotNull(explicitCall);
+        assertEquals(64, explicitCall.colorCount);
+        assertTrue(explicitCall.dither);
+        assertEquals(1, explicitCall.loopCount);
+        assertTrue(explicitCall.supersampling);
+        assertTrue(explicitCall.frameOptimization);
+        assertFalse(explicitCall.transparentBackground);
+
+        // Enabling applyPhysicsAndMotionSync on 19-arg (5.0-5.1) host must fail closed with UNAVAILABLE
+        VideoExportFakeHost.resetMediaRecorders();
+        final EditorAnimatedGifExportOptions unsupportedPhysics = new EditorAnimatedGifExportOptions(
+                320, 240, 24.0, 4, 18, false, true, 80, 256, false, false, false, true);
+        final EditorCommandResult physicsResult = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_ANIMATED_GIF,
+                gifFile,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(unsupportedPhysics)));
+        assertEquals(EditorCommandResult.Status.UNAVAILABLE, physicsResult.status());
+        assertNull(VideoExportFakeHost.FakeMediaAppCtrl.INSTANCE.lastGifCall);
     }
 
     @Test
@@ -2282,8 +2321,8 @@ class VerifiedEditorFileCommandOperationsTest {
 
         final VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", false);
         final Path gifFile = tempDir.resolve("out-20.gif");
-        final EditorAnimatedGifExportOptions options =
-                new EditorAnimatedGifExportOptions(640, 480, 30.0, 10, 25, true, false, 75);
+        final EditorAnimatedGifExportOptions options = new EditorAnimatedGifExportOptions(
+                640, 480, 30.0, 10, 25, true, false, 75, 192, true, true, true, true);
         final ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
                 EditorFileCommand.EXPORT_ANIMATED_GIF,
                 gifFile,
@@ -2300,8 +2339,12 @@ class VerifiedEditorFileCommandOperationsTest {
         assertEquals(25, call.endFrame);
         assertEquals(640, call.width);
         assertEquals(480, call.height);
-        assertFalse(call.arg10Bool);
-        assertFalse(call.extraArg14Bool);
+        assertEquals(192, call.colorCount);
+        assertTrue(call.dither);
+        assertEquals(1, call.loopCount);
+        assertTrue(call.supersampling);
+        assertTrue(call.frameOptimization);
+        assertTrue(call.applyPhysicsAndMotionSync);
         assertTrue(call.transparentBackground);
         assertNotNull(call.progressMonitor, "Progress monitor must be non-null");
         assertEquals(gifFile.toAbsolutePath().normalize().toFile(), call.outputFile);
@@ -3062,8 +3105,12 @@ class VerifiedEditorFileCommandOperationsTest {
             final int width;
             final int height;
             final File outputFile;
-            final boolean arg10Bool;
-            final boolean extraArg14Bool;
+            final int colorCount;
+            final boolean dither;
+            final int loopCount;
+            final boolean supersampling;
+            final boolean frameOptimization;
+            final boolean applyPhysicsAndMotionSync;
             final boolean transparentBackground;
             final double fps;
             final FakeProgressMonitor progressMonitor;
@@ -3075,8 +3122,12 @@ class VerifiedEditorFileCommandOperationsTest {
                     final int width,
                     final int height,
                     final File outputFile,
-                    final boolean arg10Bool,
-                    final boolean extraArg14Bool,
+                    final int colorCount,
+                    final boolean dither,
+                    final int loopCount,
+                    final boolean supersampling,
+                    final boolean frameOptimization,
+                    final boolean applyPhysicsAndMotionSync,
                     final boolean transparentBackground,
                     final double fps,
                     final FakeProgressMonitor progressMonitor) {
@@ -3086,8 +3137,12 @@ class VerifiedEditorFileCommandOperationsTest {
                 this.width = width;
                 this.height = height;
                 this.outputFile = outputFile;
-                this.arg10Bool = arg10Bool;
-                this.extraArg14Bool = extraArg14Bool;
+                this.colorCount = colorCount;
+                this.dither = dither;
+                this.loopCount = loopCount;
+                this.supersampling = supersampling;
+                this.frameOptimization = frameOptimization;
+                this.applyPhysicsAndMotionSync = applyPhysicsAndMotionSync;
                 this.transparentBackground = transparentBackground;
                 this.fps = fps;
                 this.progressMonitor = progressMonitor;
@@ -3108,11 +3163,11 @@ class VerifiedEditorFileCommandOperationsTest {
                     final int height,
                     final int fpsInt,
                     final File output,
-                    final int loopFlag,
-                    final boolean arg10Bool,
-                    final int quality,
-                    final boolean arg12Bool,
-                    final boolean arg13Bool,
+                    final int colorCount,
+                    final boolean dither,
+                    final int loopCount,
+                    final boolean supersampling,
+                    final boolean frameOptimization,
                     final boolean transparentBackground,
                     final double fps,
                     final FakeProgressMonitor progressMonitor,
@@ -3126,7 +3181,11 @@ class VerifiedEditorFileCommandOperationsTest {
                         width,
                         height,
                         output,
-                        arg10Bool,
+                        colorCount,
+                        dither,
+                        loopCount,
+                        supersampling,
+                        frameOptimization,
                         false,
                         transparentBackground,
                         fps,
@@ -3144,12 +3203,12 @@ class VerifiedEditorFileCommandOperationsTest {
                     final int height,
                     final int fpsInt,
                     final File output,
-                    final int loopFlag,
-                    final boolean arg10Bool,
-                    final int quality,
-                    final boolean arg12Bool,
-                    final boolean arg13Bool,
-                    final boolean extraArg14Bool,
+                    final int colorCount,
+                    final boolean dither,
+                    final int loopCount,
+                    final boolean supersampling,
+                    final boolean frameOptimization,
+                    final boolean applyPhysicsAndMotionSync,
                     final boolean transparentBackground,
                     final double fps,
                     final FakeProgressMonitor progressMonitor,
@@ -3163,8 +3222,12 @@ class VerifiedEditorFileCommandOperationsTest {
                         width,
                         height,
                         output,
-                        arg10Bool,
-                        extraArg14Bool,
+                        colorCount,
+                        dither,
+                        loopCount,
+                        supersampling,
+                        frameOptimization,
+                        applyPhysicsAndMotionSync,
                         transparentBackground,
                         fps,
                         progressMonitor);

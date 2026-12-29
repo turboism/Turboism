@@ -247,26 +247,27 @@ public final class ArtifactJarSession implements AutoCloseable {
     }
 
     /**
-     * Explicitly re-verifies {@code artifact} through {@link HostArtifactDigestCache} (including
-     * edge-byte {@code FileStamp} sampling) and refreshes the active session snapshot if any.
+     * Returns the verified digest for {@code artifact}, reusing the active session's bound
+     * {@link BoundDigest} snapshot while {@link ArchiveStamp} is unchanged.
+     *
+     * <p>When no session is active on the calling thread, this delegates directly to
+     * {@link HostArtifactDigestCache#digestEntry(Path)} so every outside-session call performs
+     * full symlink, attribute, and edge-byte {@code FileStamp} verification.</p>
      */
     static HostArtifactDigest verifyCachedDigest(final Path artifact) throws IOException {
         return verifyCachedDigest(artifact, HostArtifactDigestCache.shared());
     }
 
-    /** Test seam for explicit strong verification against an injected {@link HostArtifactDigestCache}. */
+    /** Test seam for session-aware verification against an injected {@link HostArtifactDigestCache}. */
     static HostArtifactDigest verifyCachedDigest(final Path artifact, final HostArtifactDigestCache cache)
             throws IOException {
         Objects.requireNonNull(artifact, "artifact");
         Objects.requireNonNull(cache, "cache");
-        final HostArtifactDigestCache.Entry measured = cache.digestEntry(artifact);
         final Binding active = CURRENT.get();
         if (active != null) {
-            final ArchiveStamp archiveStamp = ArchiveStamp.from(measured.realPath());
-            active.state.bindDigestSnapshot(
-                    measured.realPath(), new BoundDigest(archiveStamp, measured.stamp(), measured.digest()));
+            return active.state.cachedDigest(artifact, cache);
         }
-        return measured.digest();
+        return cache.digestEntry(artifact).digest();
     }
 
     /**
@@ -469,8 +470,9 @@ public final class ArtifactJarSession implements AutoCloseable {
                         return existing;
                     }
                     final HostArtifactDigestCache.Entry measured = cache.digestEntry(realPath);
-                    final BoundDigest snapshot = new BoundDigest(stamp, measured.stamp(), measured.digest());
-                    bindDigestSnapshot(realPath, snapshot);
+                    final ArchiveStamp boundStamp = ArchiveStamp.from(measured.stamp());
+                    final BoundDigest snapshot = new BoundDigest(boundStamp, measured.stamp(), measured.digest());
+                    bindDigestSnapshot(measured.realPath(), snapshot);
                     return measured.digest();
                 }
             } finally {
@@ -748,6 +750,10 @@ public final class ArtifactJarSession implements AutoCloseable {
         private static ArchiveStamp from(final Path path) throws IOException {
             final BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class);
             return new ArchiveStamp(attributes.size(), attributes.lastModifiedTime(), attributes.fileKey());
+        }
+
+        private static ArchiveStamp from(final HostArtifactDigestCache.FileStamp fileStamp) {
+            return new ArchiveStamp(fileStamp.size(), fileStamp.modified(), fileStamp.fileKey());
         }
     }
 }
