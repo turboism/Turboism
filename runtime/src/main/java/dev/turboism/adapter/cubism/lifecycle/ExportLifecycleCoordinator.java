@@ -3,11 +3,15 @@ package dev.turboism.adapter.cubism.lifecycle;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
+import dev.turboism.sdk.plugin.Registration;
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -23,6 +27,91 @@ public final class ExportLifecycleCoordinator {
     private static final ThreadLocal<Integer> ACTIVE_DEPTH = ThreadLocal.withInitial(() -> 0);
 
     private volatile RuntimeEventBroker eventBroker;
+    private final AtomicReference<InternalRuntimeExportArchiveHook> internalArchiveHook = new AtomicReference<>();
+
+    /**
+     * Internal runtime-only hook allowing the document archive service to resolve standalone
+     * {@code .tmoc3} export paths and write Form A runtime packages without exposing paths on
+     * public SDK export events.
+     */
+    public interface InternalRuntimeExportArchiveHook {
+        /**
+         * Resolves the effective export path according to the active standalone format setting.
+         *
+         * @param requestedPath requested export path
+         * @return effective output path
+         */
+        Path resolveTargetSavePath(Path requestedPath);
+
+        /**
+         * Exports a runtime model payload using the active archive settings.
+         *
+         * @param documentId active document identifier
+         * @param requestedMoc3Path requested {@code .moc3} output path
+         * @param moc3Payload raw {@code .moc3} bytes
+         * @return actual output path written
+         * @throws IOException when writing the export output fails
+         */
+        Path exportRuntimeModel(String documentId, Path requestedMoc3Path, byte[] moc3Payload) throws IOException;
+    }
+
+    /**
+     * Binds the internal runtime-only document archive hook for runtime model exports.
+     *
+     * @param hook internal archive export hook
+     * @return registration handle that detaches this hook when closed
+     */
+    public Registration bindInternalArchiveHook(final InternalRuntimeExportArchiveHook hook) {
+        final InternalRuntimeExportArchiveHook target = Objects.requireNonNull(hook, "hook");
+        internalArchiveHook.set(target);
+        final AtomicBoolean closed = new AtomicBoolean(false);
+        return () -> {
+            if (closed.compareAndSet(false, true)) {
+                internalArchiveHook.compareAndSet(target, null);
+            }
+        };
+    }
+
+    /**
+     * Resolves the effective runtime export path via the bound archive hook, or returns
+     * {@code requestedPath} unchanged when no hook is bound.
+     *
+     * @param requestedPath requested export path
+     * @return effective export path
+     */
+    public Path resolveRuntimeExportPath(final Path requestedPath) {
+        Objects.requireNonNull(requestedPath, "requestedPath");
+        final InternalRuntimeExportArchiveHook hook = internalArchiveHook.get();
+        return hook == null ? requestedPath : hook.resolveTargetSavePath(requestedPath);
+    }
+
+    /**
+     * Writes a runtime model payload through the bound archive hook (emitting {@code .tmoc3} when
+     * standalone format is enabled), or writes the raw {@code .moc3} bytes directly when unbound.
+     *
+     * @param documentId active document identifier
+     * @param requestedMoc3Path requested {@code .moc3} output path
+     * @param moc3Payload raw {@code .moc3} bytes
+     * @return actual output path written
+     * @throws IOException when writing fails
+     */
+    public Path exportRuntimeModel(final String documentId, final Path requestedMoc3Path, final byte[] moc3Payload)
+            throws IOException {
+        Objects.requireNonNull(documentId, "documentId");
+        Objects.requireNonNull(requestedMoc3Path, "requestedMoc3Path");
+        Objects.requireNonNull(moc3Payload, "moc3Payload");
+        final InternalRuntimeExportArchiveHook hook = internalArchiveHook.get();
+        if (hook != null) {
+            return hook.exportRuntimeModel(documentId, requestedMoc3Path, moc3Payload);
+        }
+        final Path normalized = requestedMoc3Path.toAbsolutePath().normalize();
+        final Path parent = normalized.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        Files.write(normalized, moc3Payload);
+        return normalized;
+    }
 
     /** Creates a coordinator detached from any event broker until {@link #attachEventBroker} is called. */
     public ExportLifecycleCoordinator() {}

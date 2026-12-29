@@ -711,6 +711,51 @@ final class McpPhysicsDomainTest {
     }
 
     @Test
+    void auditTransientUsesStageExecutionAndPropagatesCancellation() throws Exception {
+        final FakeSimulatorState state = emptyState();
+        final CompletableFuture<PhysicsSimulatorService.TransientSimulationResult> pending = new CompletableFuture<>();
+        final java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+        state.transientAsyncHandler = req -> {
+            started.countDown();
+            return pending;
+        };
+        final Fixture fixture = fixture(state);
+        final dev.turboism.plugin.mcp.transport.McpRequestRegistry registry =
+                new dev.turboism.plugin.mcp.transport.McpRequestRegistry();
+        final java.util.concurrent.atomic.AtomicReference<Map<String, Object>> responseRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final java.util.concurrent.atomic.AtomicReference<Throwable> thrown =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final Thread worker = new Thread(() -> {
+            try (dev.turboism.plugin.mcp.transport.McpRequestRegistry.Scope ignored =
+                    registry.enter("session-cancel", "req-transient-1")) {
+                responseRef.set(call(
+                        fixture.tools(),
+                        McpPhysicsSimulatorTools.SIMULATE,
+                        Map.of("action", "audit_transient", "scenarios", List.of("sweep_1.0hz"))));
+            } catch (Throwable failure) {
+                thrown.set(failure);
+            }
+        });
+        worker.start();
+        assertTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS), "simulateTransientAsync started");
+        assertFalse(pending.isDone(), "stage future is still pending");
+        registry.cancel("session-cancel", "req-transient-1");
+        worker.join(5000);
+        assertFalse(worker.isAlive(), "worker exited promptly on cancellation");
+        assertTrue(pending.isCancelled(), "McpRequestRegistry cancellation cancelled the async stage future");
+        assertTrue(
+                thrown.get() instanceof java.util.concurrent.CancellationException
+                        || (responseRef.get() != null
+                                && Boolean.FALSE.equals(responseRef.get().get("ok"))),
+                "cancellation resulted in CancellationException or failed MCP response (thrown="
+                        + thrown.get()
+                        + ", response="
+                        + responseRef.get()
+                        + ")");
+    }
+
+    @Test
     void controlsSimulatorWindowTrackingAndPlaylists() {
         final FakeSimulatorState state = emptyState();
         state.window = new SimulatorWindowState(
@@ -1144,6 +1189,14 @@ final class McpPhysicsDomainTest {
                         state.captured.put("simulateTransient", arguments[0]);
                         yield state.transientResult;
                     }
+                    case "simulateTransientAsync" -> {
+                        state.captured.put("simulateTransient", arguments[0]);
+                        if (state.transientAsyncHandler != null) {
+                            yield state.transientAsyncHandler.apply(
+                                    (PhysicsSimulatorService.TransientSimulationRequest) arguments[0]);
+                        }
+                        yield java.util.concurrent.CompletableFuture.completedFuture(state.transientResult);
+                    }
                     case "adjustOutputScale" -> {
                         state.captured.put("adjustOutputScale", arguments[0]);
                         yield state.adjustment;
@@ -1444,6 +1497,10 @@ final class McpPhysicsDomainTest {
         int cleanInvalidCalls;
         int resetFpsCalls;
         int resetParametersCalls;
+        java.util.function.Function<
+                        PhysicsSimulatorService.TransientSimulationRequest,
+                        CompletionStage<PhysicsSimulatorService.TransientSimulationResult>>
+                transientAsyncHandler;
     }
 
     private static final class FakeFiles implements UserFileAccessService {
