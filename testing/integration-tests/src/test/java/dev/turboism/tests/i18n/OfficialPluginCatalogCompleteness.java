@@ -105,7 +105,12 @@ final class OfficialPluginCatalogCompleteness {
             "plugins.startup-time.ms",
             // Reset icon glyph ("↺") and match counter format ("{0} / {1}") are locale-invariant.
             "settings.reset-control",
-            "settings.search.count");
+            "settings.search.count",
+            // MCP client tab titles name proper products and transport protocols kept verbatim across locales.
+            "tab.client.claude-code",
+            "tab.client.codex",
+            "tab.client.http-json",
+            "tab.client.stdio");
 
     private OfficialPluginCatalogCompleteness() {}
 
