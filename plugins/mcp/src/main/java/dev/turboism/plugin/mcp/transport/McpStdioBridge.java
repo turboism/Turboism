@@ -34,7 +34,10 @@ public final class McpStdioBridge {
 
     static final String FILE_NAME = "TurboismMcpBridge.java";
     static final String HELP_CATALOG_FILE_NAME = "help-catalog.json";
+    static final String CALL_LAUNCHER_POSIX_FILE_NAME = "turboism-mcp-call";
+    static final String CALL_LAUNCHER_WINDOWS_FILE_NAME = "turboism-mcp-call.cmd";
     static final String MAIN_CLASS = "dev.turboism.plugin.mcp.TurboismMcpBridge";
+    static final String CALL_CLI_MAIN_CLASS = "dev.turboism.plugin.mcp.support.McpCallCli";
     private static final String RESOURCE = "/META-INF/turboism/mcp/TurboismMcpBridge.java";
     private static final String STATE_DIR_PLACEHOLDER = "__TURBOISM_STATE_DIR__";
     /** Lowest code unit that stays verbatim in the published literal. */
@@ -48,6 +51,17 @@ public final class McpStdioBridge {
     private static final int FIRST_ESCAPED_CODE_UNIT = 0x7F;
 
     private McpStdioBridge() {}
+
+    /**
+     * Atomically publishes the standalone bridge source, bundled help catalog, and cross-platform
+     * CLI call launchers into {@code stateDir}, returning the published bridge source path.
+     */
+    static Path publishAll(final Path stateDir, final java.util.function.Consumer<String> warning) throws IOException {
+        final Path bridgeFile = publish(stateDir, warning);
+        publishHelpCatalog(stateDir, warning);
+        publishCallLaunchers(stateDir, warning);
+        return bridgeFile;
+    }
 
     /**
      * Writes the bridge source unless an identical file is already present.
@@ -88,6 +102,112 @@ public final class McpStdioBridge {
         }
         McpStateFiles.publish(file, ".mcp-help-catalog-", content, warning);
         return file;
+    }
+
+    /**
+     * Atomically publishes thin cross-platform launcher scripts ({@code turboism-mcp-call} and
+     * {@code turboism-mcp-call.cmd}) pointing at the installed plugin JAR and running JRE so
+     * terminal agents can invoke {@code McpCallCli} without extra host tools.
+     *
+     * <p>Fails closed with a single warning when the JVM launcher or plugin code source cannot be
+     * resolved.</p>
+     */
+    static Optional<List<Path>> publishCallLaunchers(
+            final Path stateDir, final java.util.function.Consumer<String> warning) throws IOException {
+        return publishCallLaunchers(stateDir, javaLauncher(), codeSource(), warning);
+    }
+
+    static Optional<List<Path>> publishCallLaunchers(
+            final Path stateDir,
+            final Path launcher,
+            final Path codeSource,
+            final java.util.function.Consumer<String> warning)
+            throws IOException {
+        Objects.requireNonNull(stateDir, "stateDir");
+        Objects.requireNonNull(warning, "warning");
+        if (launcher == null
+                || codeSource == null
+                || !Files.isRegularFile(launcher, LinkOption.NOFOLLOW_LINKS)
+                || (!Files.isRegularFile(codeSource, LinkOption.NOFOLLOW_LINKS)
+                        && !Files.isDirectory(codeSource, LinkOption.NOFOLLOW_LINKS))) {
+            warning.accept("MCP call CLI launcher scripts unavailable");
+            return Optional.empty();
+        }
+        final String normalizedJava = launcher.toAbsolutePath().normalize().toString();
+        final String normalizedCodeSource =
+                codeSource.toAbsolutePath().normalize().toString();
+        final String normalizedStateDir = stateDir.toAbsolutePath().normalize().toString();
+        if (containsUnsafeLauncherChars(normalizedJava)
+                || containsUnsafeLauncherChars(normalizedCodeSource)
+                || containsUnsafeLauncherChars(normalizedStateDir)) {
+            warning.accept("MCP call CLI launcher scripts skipped due to unsupported control characters in path");
+            return Optional.empty();
+        }
+
+        final Path posixFile = stateDir.resolve(CALL_LAUNCHER_POSIX_FILE_NAME);
+        final byte[] posixContent = posixCallLauncherScript(normalizedJava, normalizedCodeSource, normalizedStateDir)
+                .getBytes(StandardCharsets.UTF_8);
+        if (!Files.isRegularFile(posixFile, LinkOption.NOFOLLOW_LINKS)
+                || !Arrays.equals(Files.readAllBytes(posixFile), posixContent)) {
+            McpStateFiles.publishExecutable(posixFile, ".mcp-call-sh-", posixContent, warning);
+        }
+
+        final Path windowsFile = stateDir.resolve(CALL_LAUNCHER_WINDOWS_FILE_NAME);
+        final byte[] windowsContent = windowsCallLauncherScript(
+                        normalizedJava, normalizedCodeSource, normalizedStateDir)
+                .getBytes(StandardCharsets.UTF_8);
+        if (!Files.isRegularFile(windowsFile, LinkOption.NOFOLLOW_LINKS)
+                || !Arrays.equals(Files.readAllBytes(windowsFile), windowsContent)) {
+            McpStateFiles.publish(windowsFile, ".mcp-call-cmd-", windowsContent, warning);
+        }
+        return Optional.of(List.of(posixFile, windowsFile));
+    }
+
+    private static boolean containsUnsafeLauncherChars(final String path) {
+        for (int i = 0; i < path.length(); i++) {
+            final char c = path.charAt(i);
+            if (c == '\r' || c == '\n' || c == '\0' || c == '"') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String posixCallLauncherScript(
+            final String javaPath, final String codeSourcePath, final String stateDirPath) {
+        return "#!/usr/bin/env sh\n"
+                + "set -eu\n"
+                + "exec "
+                + posixSingleQuote(javaPath)
+                + " -cp "
+                + posixSingleQuote(codeSourcePath)
+                + " "
+                + CALL_CLI_MAIN_CLASS
+                + " --state-dir "
+                + posixSingleQuote(stateDirPath)
+                + " \"$@\"\n";
+    }
+
+    private static String windowsCallLauncherScript(
+            final String javaPath, final String codeSourcePath, final String stateDirPath) {
+        return "@echo off\r\n"
+                + "\""
+                + windowsBatchQuoteContent(javaPath)
+                + "\" -cp \""
+                + windowsBatchQuoteContent(codeSourcePath)
+                + "\" "
+                + CALL_CLI_MAIN_CLASS
+                + " --state-dir \""
+                + windowsBatchQuoteContent(stateDirPath)
+                + "\" %*\r\n";
+    }
+
+    private static String posixSingleQuote(final String value) {
+        return "'" + value.replace("'", "'\\''") + "'";
+    }
+
+    private static String windowsBatchQuoteContent(final String value) {
+        return value.replace("%", "%%");
     }
 
     private static byte[] helpCatalogBytes() throws IOException {

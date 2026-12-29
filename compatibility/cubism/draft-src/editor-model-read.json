@@ -11641,6 +11641,24 @@
         "template": 5
       }
     ],
+    "cubism.editor-history.semantic.auto-face-slider.obj": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-face-slider.slider": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.auto-face-slider.slider-value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
     "cubism.editor-history.semantic.auto-yure-manager.class": [
       {
         "versions": "5.1.00,5.2.00-5.3.05",
@@ -11684,6 +11702,18 @@
       }
     ],
     "cubism.editor-history.semantic.deformer-original-shape.deformer": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.deformer-original-shape.extension-class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.semantic.deformer-original-shape.extension-original-shape": [
       {
         "versions": "5.2.00-5.3.05",
         "template": 6
