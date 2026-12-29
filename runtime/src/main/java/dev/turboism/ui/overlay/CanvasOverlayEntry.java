@@ -19,6 +19,7 @@ public final class CanvasOverlayEntry {
     private final AtomicReference<CanvasOverlayPointerListener> pointerListener = new AtomicReference<>();
     private final AtomicReference<Runnable> repaintCallback = new AtomicReference<>();
     private final AtomicReference<Runnable> cancelActiveDragCallback = new AtomicReference<>();
+    private final AtomicReference<Runnable> pointerListenerChangedCallback = new AtomicReference<>();
 
     /**
      * Creates a new live overlay entry for {@code contribution}.
@@ -111,16 +112,19 @@ public final class CanvasOverlayEntry {
                 cancelActiveDrag();
             } finally {
                 pointerListener.compareAndSet(previous, nextListener);
+                notifyPointerListenerChanged();
             }
             return;
         }
         pointerListener.set(nextListener);
+        notifyPointerListenerChanged();
     }
 
     /** Clears scene and pointer listener on surface close and triggers a repaint. */
     public void clear() {
         cancelActiveDrag();
         pointerListener.set(null);
+        notifyPointerListenerChanged();
         scene.set(CanvasOverlayScene.EMPTY);
         sceneRevision.incrementAndGet();
         requestRepaint();
@@ -138,9 +142,26 @@ public final class CanvasOverlayEntry {
         cancelActiveDragCallback.set(null);
     }
 
+    /** Binds an event-driven listener-change hook owned by the active dispatcher. */
+    void bindPointerListenerChangedCallback(final Runnable callback) {
+        pointerListenerChangedCallback.set(callback);
+    }
+
+    /** Unbinds the dispatcher listener-change hook if it still matches {@code expected}. */
+    void unbindPointerListenerChangedCallback(final Runnable expected) {
+        pointerListenerChangedCallback.compareAndSet(expected, null);
+    }
+
     /** Requests an event-driven canvas repaint if currently attached to a host. */
     public void requestRepaint() {
         final Runnable callback = repaintCallback.get();
+        if (callback != null) {
+            callback.run();
+        }
+    }
+
+    private void notifyPointerListenerChanged() {
+        final Runnable callback = pointerListenerChangedCallback.get();
         if (callback != null) {
             callback.run();
         }

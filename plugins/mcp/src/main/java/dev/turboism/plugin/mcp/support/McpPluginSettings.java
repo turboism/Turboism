@@ -10,9 +10,11 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.settings.SettingsBinding;
 import dev.turboism.sdk.ui.settings.SettingsContribution;
+import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.settings.SettingsTab;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -29,6 +31,9 @@ public final class McpPluginSettings {
     static final String KEY_REQUIRE_AUTH_FOR_READ = "requireAuthForRead";
     static final String KEY_PORT = "port";
     static final String KEY_AUTO_PORT_FALLBACK = "autoPortFallback";
+    static final String KEY_DEFAULT_TOOL_SHAPE = "defaultToolShape";
+    static final String KEY_DEFAULT_TOOL_SCOPE = "defaultToolScope";
+    static final String KEY_DEFAULT_STRICT_SCOPE = "defaultStrictScope";
 
     private static final String SETTINGS_TAB_ID = "mcp";
     private static final String CONTROL_NOTE_ID = "mcp.note";
@@ -37,6 +42,9 @@ public final class McpPluginSettings {
     private static final String CONTROL_REQUIRE_AUTH_FOR_READ_ID = "mcp.requireAuthForRead";
     private static final String CONTROL_PORT_ID = "mcp.port";
     private static final String CONTROL_AUTO_PORT_FALLBACK_ID = "mcp.autoPortFallback";
+    private static final String CONTROL_DEFAULT_TOOL_SHAPE_ID = "mcp.defaultToolShape";
+    private static final String CONTROL_DEFAULT_TOOL_SCOPE_ID = "mcp.defaultToolScope";
+    private static final String CONTROL_DEFAULT_STRICT_SCOPE_ID = "mcp.defaultStrictScope";
 
     private static final int ORDER_NOTE = 10;
     private static final int ORDER_REQUESTS_PER_MINUTE = 20;
@@ -44,6 +52,9 @@ public final class McpPluginSettings {
     private static final int ORDER_REQUIRE_AUTH_FOR_READ = 40;
     private static final int ORDER_PORT = 50;
     private static final int ORDER_AUTO_PORT_FALLBACK = 60;
+    private static final int ORDER_DEFAULT_TOOL_SHAPE = 70;
+    private static final int ORDER_DEFAULT_TOOL_SCOPE = 80;
+    private static final int ORDER_DEFAULT_STRICT_SCOPE = 90;
     private static final int NUMERIC_FIELD_COLUMNS = 8;
 
     private static final String I18N_TITLE = "settings.title";
@@ -53,6 +64,9 @@ public final class McpPluginSettings {
     private static final String I18N_REQUIRE_AUTH_FOR_READ = "settings.require-auth-for-read";
     private static final String I18N_PORT = "settings.port";
     private static final String I18N_AUTO_PORT_FALLBACK = "settings.auto-port-fallback";
+    private static final String I18N_DEFAULT_TOOL_SHAPE = "settings.default-tool-shape";
+    private static final String I18N_DEFAULT_TOOL_SCOPE = "settings.default-tool-scope";
+    private static final String I18N_DEFAULT_STRICT_SCOPE = "settings.default-strict-scope";
     private static final String I18N_INVALID_TITLE = "settings.invalid.title";
     private static final String I18N_INVALID_REQUESTS_PER_MINUTE = "settings.invalid.requests-per-minute";
     private static final String I18N_INVALID_SESSION_IDLE_TIMEOUT = "settings.invalid.session-idle-timeout-minutes";
@@ -144,11 +158,55 @@ public final class McpPluginSettings {
         return readBoolean(KEY_AUTO_PORT_FALLBACK, McpServerDefaults.DEFAULT_AUTO_PORT_FALLBACK);
     }
 
+    /**
+     * Returns the persisted default MCP tool exposure shape wire name ({@code flat}, {@code grouped}, or
+     * {@code minimal}), falling back to {@link McpServerDefaults#DEFAULT_TOOL_SHAPE} when absent or invalid.
+     *
+     * @return validated tool shape wire name
+     */
+    public String defaultToolShape() {
+        return readAllowedString(
+                KEY_DEFAULT_TOOL_SHAPE, McpServerDefaults.TOOL_SHAPES, McpServerDefaults.DEFAULT_TOOL_SHAPE);
+    }
+
+    /**
+     * Returns the persisted default MCP capability scope wire name ({@code all}, {@code read_only},
+     * {@code modeling}, {@code animation}, or {@code authoring}), falling back to
+     * {@link McpServerDefaults#DEFAULT_TOOL_SCOPE} when absent or invalid.
+     *
+     * @return validated capability scope wire name
+     */
+    public String defaultToolScope() {
+        return readAllowedString(
+                KEY_DEFAULT_TOOL_SCOPE, McpServerDefaults.TOOL_SCOPES, McpServerDefaults.DEFAULT_TOOL_SCOPE);
+    }
+
+    /**
+     * Reports whether strict capability-scope enforcement is enabled by default for generated client configs.
+     *
+     * @return {@code true} if strict scope is enabled by default
+     */
+    public boolean defaultStrictScope() {
+        return readBoolean(KEY_DEFAULT_STRICT_SCOPE, McpServerDefaults.DEFAULT_STRICT_SCOPE);
+    }
+
     /** Builds the Plugin Settings contributions for this plugin. */
     List<SettingsContribution> buildContributions(final PluginLocalization localization) {
         final SettingsTab tab = new SettingsTab(SETTINGS_TAB_ID, localization.text(I18N_TITLE, "MCP Server"));
         final SettingsContributionSupport support = new SettingsContributionSupport(tab, SETTINGS_TAB_ID + ".");
         final String invalidTitle = localization.text(I18N_INVALID_TITLE, "Invalid MCP Setting");
+        final List<SettingsControl.Option> toolShapeOptions = List.of(
+                new SettingsControl.Option("flat", localization.text("policy.shape.flat", "Flat (full catalog)")),
+                new SettingsControl.Option(
+                        "grouped", localization.text("policy.shape.grouped", "Grouped (domain families)")),
+                new SettingsControl.Option(
+                        "minimal", localization.text("policy.shape.minimal", "Minimal (discovery + dispatch)")));
+        final List<SettingsControl.Option> toolScopeOptions = List.of(
+                new SettingsControl.Option("all", localization.text("policy.scope.all", "All capabilities")),
+                new SettingsControl.Option("read_only", localization.text("policy.scope.read-only", "Read-only")),
+                new SettingsControl.Option("modeling", localization.text("policy.scope.modeling", "Modeling")),
+                new SettingsControl.Option("animation", localization.text("policy.scope.animation", "Animation")),
+                new SettingsControl.Option("authoring", localization.text("policy.scope.authoring", "Authoring")));
         return List.of(
                 support.note(
                         ORDER_NOTE,
@@ -203,7 +261,25 @@ public final class McpPluginSettings {
                         localization.text(
                                 I18N_AUTO_PORT_FALLBACK,
                                 "Automatically fall back to the next available port when occupied (restart required)"),
-                        SettingsBinding.of(this::autoPortFallback, this::saveAutoPortFallback)));
+                        SettingsBinding.of(this::autoPortFallback, this::saveAutoPortFallback)),
+                support.choice(
+                        ORDER_DEFAULT_TOOL_SHAPE,
+                        CONTROL_DEFAULT_TOOL_SHAPE_ID,
+                        localization.text(I18N_DEFAULT_TOOL_SHAPE, "Default client tool shape"),
+                        toolShapeOptions,
+                        SettingsBinding.of(this::defaultToolShape, this::saveDefaultToolShape)),
+                support.choice(
+                        ORDER_DEFAULT_TOOL_SCOPE,
+                        CONTROL_DEFAULT_TOOL_SCOPE_ID,
+                        localization.text(I18N_DEFAULT_TOOL_SCOPE, "Default client capability scope"),
+                        toolScopeOptions,
+                        SettingsBinding.of(this::defaultToolScope, this::saveDefaultToolScope)),
+                support.toggle(
+                        ORDER_DEFAULT_STRICT_SCOPE,
+                        CONTROL_DEFAULT_STRICT_SCOPE_ID,
+                        localization.text(
+                                I18N_DEFAULT_STRICT_SCOPE, "Reject out-of-scope tool calls by default (strict scope)"),
+                        SettingsBinding.of(this::defaultStrictScope, this::saveDefaultStrictScope)));
     }
 
     private void openConfigScopes() {
@@ -257,6 +333,23 @@ public final class McpPluginSettings {
         writeString(KEY_AUTO_PORT_FALLBACK, Boolean.toString(enabled));
     }
 
+    private void saveDefaultToolShape(final String value) {
+        writeString(
+                KEY_DEFAULT_TOOL_SHAPE,
+                normalizeAllowedString(value, McpServerDefaults.TOOL_SHAPES, McpServerDefaults.DEFAULT_TOOL_SHAPE));
+    }
+
+    private void saveDefaultToolScope(final String value) {
+        writeString(
+                KEY_DEFAULT_TOOL_SCOPE,
+                normalizeAllowedString(value, McpServerDefaults.TOOL_SCOPES, McpServerDefaults.DEFAULT_TOOL_SCOPE));
+    }
+
+    private void saveDefaultStrictScope(final Boolean value) {
+        final boolean enabled = value != null ? value : McpServerDefaults.DEFAULT_STRICT_SCOPE;
+        writeString(KEY_DEFAULT_STRICT_SCOPE, Boolean.toString(enabled));
+    }
+
     private void writeString(final String key, final String value) {
         if (!configReady) {
             return;
@@ -305,6 +398,32 @@ public final class McpPluginSettings {
         } catch (RuntimeException failure) {
             return defaultValue;
         }
+    }
+
+    private String readAllowedString(final String key, final List<String> allowedValues, final String defaultValue) {
+        if (!configReady) {
+            return defaultValue;
+        }
+        try {
+            final PluginConfigRegistry config = context.config();
+            if (config == null) {
+                return defaultValue;
+            }
+            return config.readString(CONFIG_FILE, key)
+                    .map(raw -> normalizeAllowedString(raw, allowedValues, defaultValue))
+                    .orElse(defaultValue);
+        } catch (RuntimeException failure) {
+            return defaultValue;
+        }
+    }
+
+    private static String normalizeAllowedString(
+            final String raw, final List<String> allowedValues, final String defaultValue) {
+        if (raw == null || raw.isBlank()) {
+            return defaultValue;
+        }
+        final String normalized = raw.strip().toLowerCase(Locale.ROOT);
+        return allowedValues.contains(normalized) ? normalized : defaultValue;
     }
 
     static Integer parseBoundedIntOrNull(final String raw, final int min, final int max) {

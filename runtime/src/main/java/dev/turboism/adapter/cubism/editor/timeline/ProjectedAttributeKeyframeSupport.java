@@ -246,8 +246,9 @@ final class ProjectedAttributeKeyframeSupport {
                     expectedCorners.put(key.frame(), key.pointCorner());
                 }
             }
+            final Map<Integer, Object> pointTnsByFrame = EditorTimelinePointSupport.pointTnsByFrame(core, sequence);
             for (final Map.Entry<Integer, Boolean> entry : expectedCorners.entrySet()) {
-                if (!matchesPointCorner(sequence, entry.getKey(), entry.getValue())) {
+                if (!matchesPointCorner(pointTnsByFrame, entry.getKey(), entry.getValue())) {
                     return false;
                 }
             }
@@ -306,6 +307,10 @@ final class ProjectedAttributeKeyframeSupport {
                         core.handles().pointCurve().ptTnsCorner().invoke(point),
                         "Editor animation point keyframe corner")
                 == expected;
+    }
+
+    boolean matchesPointCorner(final Map<Integer, Object> pointTnsByFrame, final int frame, final boolean expected) {
+        return EditorTimelinePointSupport.matchesPointCorner(core, pointTnsByFrame, frame, expected);
     }
 
     private static boolean matchesHandle(final HandleData actual, final AnimationBezierHandle expected) {
@@ -396,15 +401,22 @@ final class ProjectedAttributeKeyframeSupport {
 
     /** Re-applies stored spatial corner flags onto freshly inserted point keys. */
     void restorePointCorners(final List<KeyData> keys) {
+        if (keys.isEmpty()) {
+            return;
+        }
         final Object sequence = EditorTimelinePointSupport.pointSequence(core, attribute);
         if (sequence == null) {
             return;
         }
+        Map<Integer, Object> pointTnsByFrame = null;
         for (final KeyData key : keys) {
             if (!key.hasPointCorner()) {
                 continue;
             }
-            final Object point = EditorTimelinePointSupport.findPointTns(core, sequence, key.frame());
+            if (pointTnsByFrame == null) {
+                pointTnsByFrame = EditorTimelinePointSupport.pointTnsByFrame(core, sequence);
+            }
+            final Object point = pointTnsByFrame.get(key.frame());
             if (point == null) {
                 continue;
             }

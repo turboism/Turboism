@@ -279,6 +279,24 @@ final class McpMultiKeyCommandContracts {
                 List.of("red", "green", "blue"));
     }
 
+    static List<String> resolveParameterIds(final Map<String, Object> arguments) {
+        final boolean hasSingle = arguments.containsKey("parameterId") && arguments.get("parameterId") != null;
+        final boolean hasList = arguments.containsKey("parameterIds") && arguments.get("parameterIds") != null;
+        if (hasSingle && hasList) {
+            throw new McpHistoryCommandDomain.InputException("provide either parameterId or parameterIds, not both");
+        }
+        if (!hasSingle && !hasList) {
+            throw new McpHistoryCommandDomain.InputException("either parameterId or parameterIds must be provided");
+        }
+        final List<String> parameterIds = hasSingle
+                ? List.of(McpHistoryCommandDomain.requiredString(arguments, "parameterId"))
+                : McpParameterizedCommandRegistry.optionalStringList(arguments, "parameterIds");
+        if (parameterIds.isEmpty()) {
+            throw new McpHistoryCommandDomain.InputException("parameterIds must not be empty");
+        }
+        return parameterIds;
+    }
+
     private static Map<String, Object> parameterKeySelectionsSchema(final String description) {
         return immutableMap(
                 entry("type", "array"),
