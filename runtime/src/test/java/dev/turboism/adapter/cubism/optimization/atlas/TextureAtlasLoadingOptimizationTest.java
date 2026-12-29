@@ -474,10 +474,11 @@ class TextureAtlasLoadingOptimizationTest {
                 "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages.class",
                 "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages$Host.class",
                 "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages$UiAccessor.class",
-                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages$FilteredImageHost.class",
-                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages$ModelSourceTraversal.class",
                 "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages$PendingPreview.class",
-                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages$FilteredImageTask.class",
+                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasFilteredImagePreloader.class",
+                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasFilteredImagePreloader$FilteredImageHost.class",
+                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasFilteredImagePreloader$ModelSourceTraversal.class",
+                "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasFilteredImagePreloader$FilteredImageTask.class",
                 "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasParallelMeshes.class")) {
             try (InputStream in =
                     TextureAtlasPreviewImages.class.getClassLoader().getResourceAsStream(classResource)) {
