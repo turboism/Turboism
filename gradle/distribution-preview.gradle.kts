@@ -355,10 +355,10 @@ private fun verifyPreviewAgentJar(agentJar: File) {
                 "dev/turboism/adapter/cubism/performance/NativePerformanceProbeBridge.class",
                 "dev/turboism/adapter/cubism/performance/PerformanceFpsHook.class",
                 "dev/turboism/adapter/cubism/performance/PerformanceFpsHookRegistry.class",
-                "dev/turboism/bootstrap/PerformanceFpsHookInstaller.class",
+                "dev/turboism/bootstrap/installer/PerformanceFpsHookInstaller.class",
                 "dev/turboism/bootstrap/carrier/PerformanceProbeCarrier.class",
                 "dev/turboism/bootstrap/carrier/PerformanceProbeCallback.class",
-                "dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.class",
+                "dev/turboism/bootstrap/installer/VerifiedPerformanceProbeInstaller.class",
             )
         val missing = required.filterNot { jar.getJarEntry(it) != null }
         if (missing.isNotEmpty()) {
@@ -383,7 +383,7 @@ private fun verifyPerformanceProbeValidationBundle(root: File) {
                 "dev/turboism/adapter/cubism/performance/PerformanceProbeTargets.class",
                 "dev/turboism/adapter/cubism/performance/PerformanceProbeRollbackWriter.class",
                 "dev/turboism/adapter/cubism/performance/NativePerformanceProbeBridge.class",
-                "dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.class",
+                "dev/turboism/bootstrap/installer/VerifiedPerformanceProbeInstaller.class",
                 "dev/turboism/bootstrap/carrier/PerformanceProbeCarrier.class",
             )
         val missing = required.filterNot { jar.getJarEntry(it) != null }

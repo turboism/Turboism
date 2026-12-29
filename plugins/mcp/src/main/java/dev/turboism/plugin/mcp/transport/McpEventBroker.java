@@ -206,11 +206,6 @@ public final class McpEventBroker implements AutoCloseable {
         return activeStreamCount;
     }
 
-    synchronized int activeSessionStreamCount(final String sessionId) {
-        final SessionState state = sessions.get(sessionId);
-        return state == null ? 0 : state.streams.size();
-    }
-
     /**
      * Handles drop session.
      *

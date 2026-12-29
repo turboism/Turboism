@@ -8,15 +8,19 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.CRC32C;
 
 /** Reuses measured host fingerprints only while their canonical file identity is unchanged. */
 public final class HostArtifactDigestCache {
     private static final HostArtifactDigestCache SHARED = new HostArtifactDigestCache();
 
-    private final Map<Path, Entry> entries = new HashMap<>();
+    private final ConcurrentHashMap<Path, Entry> entries = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Path, Path> realPathByNormalized = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Path, PathLock> pathLocks = new ConcurrentHashMap<>();
+    private final AtomicLong contentSampleCount = new AtomicLong();
     private final DigestReader reader;
 
     /** Creates an independent cache that measures artifacts with {@link HostArtifactDigest#from}. */
@@ -30,7 +34,7 @@ public final class HostArtifactDigestCache {
      * @param reader measurement strategy, such as a counting or delaying test double
      */
     public HostArtifactDigestCache(final DigestReader reader) {
-        this.reader = reader;
+        this.reader = Objects.requireNonNull(reader, "reader");
     }
 
     /**
@@ -49,20 +53,128 @@ public final class HostArtifactDigestCache {
      * @return its byte length and lowercase hex SHA-256
      * @throws IOException if the file cannot be read, or if it changes during the measurement
      */
-    public synchronized HostArtifactDigest digest(final Path artifact) throws IOException {
-        final Path path = artifact.toRealPath();
-        final FileStamp before = FileStamp.from(path);
-        final Entry cached = entries.get(path);
-        if (cached != null && cached.stamp().equals(before)) {
-            return cached.digest();
+    public HostArtifactDigest digest(final Path artifact) throws IOException {
+        return digestEntry(artifact).digest();
+    }
+
+    /**
+     * Returns the canonical path, verified {@link FileStamp}, and {@link HostArtifactDigest} for
+     * {@code artifact}, using lock-free reads on cache hits and per-canonical-path single-flight
+     * computation on misses.
+     */
+    Entry digestEntry(final Path artifact) throws IOException {
+        Objects.requireNonNull(artifact, "artifact");
+        final Path normalized = artifact.toAbsolutePath().normalize();
+        final boolean symlink = Files.isSymbolicLink(normalized);
+        final Path cachedReal = symlink ? null : realPathByNormalized.get(normalized);
+        final Path realPath;
+        final FileStamp before;
+        if (cachedReal == null) {
+            realPath = resolveRealPath(artifact, normalized, symlink);
+            final Entry fast = entries.get(realPath);
+            if (fast != null) {
+                before = readStamp(realPath);
+                if (fast.stamp().equals(before)) {
+                    return fast;
+                }
+            } else {
+                before = null;
+            }
+        } else {
+            FileStamp candidateStamp = null;
+            try {
+                candidateStamp = readStamp(normalized);
+            } catch (IOException stalePath) {
+                // Path may have been deleted or a parent directory symlink retargeted.
+            }
+            if (candidateStamp != null) {
+                final Entry fast = entries.get(cachedReal);
+                if (fast != null && fast.stamp().equals(candidateStamp)) {
+                    return fast;
+                }
+            }
+            // Stamp changed, path disappeared, or entry absent: re-resolve in case a parent symlink moved.
+            realPath = resolveRealPath(artifact, normalized, Files.isSymbolicLink(normalized));
+            if (candidateStamp != null && realPath.equals(cachedReal)) {
+                before = candidateStamp;
+            } else {
+                final Entry fast = entries.get(realPath);
+                if (fast != null) {
+                    before = readStamp(realPath);
+                    if (fast.stamp().equals(before)) {
+                        return fast;
+                    }
+                } else {
+                    before = null;
+                }
+            }
         }
-        entries.remove(path);
-        final HostArtifactDigest digest = reader.read(path);
-        if (digest.size() != before.size() || !before.equals(FileStamp.from(path))) {
-            throw new IOException("host artifact changed during fingerprinting");
+
+        final PathLock lock = acquirePathLock(realPath);
+        try {
+            synchronized (lock) {
+                final FileStamp currentBefore = before != null ? before : readStamp(realPath);
+                final Entry existing = entries.get(realPath);
+                if (existing != null && existing.stamp().equals(currentBefore)) {
+                    return existing;
+                }
+                entries.remove(realPath);
+                final HostArtifactDigest digest = reader.read(realPath);
+                if (digest.size() != currentBefore.size() || !currentBefore.equals(readStamp(realPath))) {
+                    throw new IOException("host artifact changed during fingerprinting");
+                }
+                final Entry measured = new Entry(realPath, currentBefore, digest);
+                entries.put(realPath, measured);
+                return measured;
+            }
+        } finally {
+            releasePathLock(realPath, lock);
         }
-        entries.put(path, new Entry(before, digest));
-        return digest;
+    }
+
+    /** Package-private diagnostic counter returning the number of content-sample disk reads performed. */
+    long contentSampleCount() {
+        return contentSampleCount.get();
+    }
+
+    private Path resolveRealPath(final Path artifact, final Path normalized, final boolean symlink) throws IOException {
+        final Path resolved;
+        try {
+            resolved = artifact.toRealPath();
+        } catch (IOException missing) {
+            realPathByNormalized.remove(normalized);
+            throw missing;
+        }
+        if (!symlink) {
+            realPathByNormalized.put(normalized, resolved);
+        } else {
+            realPathByNormalized.remove(normalized);
+        }
+        return resolved;
+    }
+
+    private FileStamp readStamp(final Path path) throws IOException {
+        final FileStamp stamp = FileStamp.from(path);
+        contentSampleCount.incrementAndGet();
+        return stamp;
+    }
+
+    private PathLock acquirePathLock(final Path realPath) {
+        return pathLocks.compute(realPath, (ignored, existing) -> {
+            final PathLock lock = existing != null ? existing : new PathLock();
+            lock.waiters++;
+            return lock;
+        });
+    }
+
+    private void releasePathLock(final Path realPath, final PathLock lock) {
+        pathLocks.computeIfPresent(realPath, (ignored, existing) -> {
+            if (existing != lock) {
+                return existing;
+            }
+            existing.waiters--;
+            return existing.waiters == 0 ? null : existing;
+        });
     }
 
     /** Measures one artifact; tests replace it to count or delay measurements. */
@@ -78,9 +190,13 @@ public final class HostArtifactDigestCache {
         HostArtifactDigest read(Path artifact) throws IOException;
     }
 
-    private record Entry(FileStamp stamp, HostArtifactDigest digest) {}
+    private static final class PathLock {
+        private int waiters;
+    }
 
-    private record FileStamp(
+    record Entry(Path realPath, FileStamp stamp, HostArtifactDigest digest) {}
+
+    record FileStamp(
             long size, FileTime modified, FileTime created, Object fileKey, FileTime changed, long contentSample) {
         private static final String UNIX_ATTRIBUTE_VIEW = "unix";
         private static final String UNIX_CTIME_ATTRIBUTE = "unix:ctime";

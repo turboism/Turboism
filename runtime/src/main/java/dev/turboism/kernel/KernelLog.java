@@ -1,5 +1,6 @@
 package dev.turboism.kernel;
 
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.runtime.log.SubscribableRuntimeLogReader;
@@ -204,7 +205,7 @@ public final class KernelLog implements AutoCloseable, SubscribableRuntimeLogRea
         final Instant startedAt = Instant.now(Objects.requireNonNull(clock, "clock"));
         final Path dateDirectory = directory.resolve(SESSION_DATE.format(startedAt));
         Files.createDirectories(dateDirectory);
-        final Path file = Files.createTempFile(
+        final Path file = TempFiles.createPathIn(
                 dateDirectory, "turboism-" + SESSION_TIME.format(startedAt) + "-p" + processId + "-", ".log");
         return new KernelLog(directory, file, clock, sink);
     }

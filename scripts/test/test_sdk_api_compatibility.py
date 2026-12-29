@@ -4943,6 +4943,176 @@ class EventBefore(SdkRecord, Event):
             ],
         )
 
+    def test_python_param_narrowing_exceptions_and_validation(self) -> None:
+        base_surface = {
+            "schema_version": 1,
+            "modules": {
+                "turboism.demo": {
+                    "exports": ["Exporter"],
+                    "constants": {},
+                    "functions": {},
+                    "classes": {
+                        "Exporter": {
+                            "bases": ["SdkObject"],
+                            "is_dataclass": False,
+                            "fields": {},
+                            "methods": {
+                                "write_png": [
+                                    {
+                                        "kind": "method",
+                                        "is_async": False,
+                                        "params": [
+                                            {
+                                                "name": "output",
+                                                "kind": "pos_or_kw",
+                                                "annotation": "Any",
+                                                "has_default": False,
+                                            }
+                                        ],
+                                        "return_annotation": "None",
+                                    }
+                                ],
+                                "strict_op": [
+                                    {
+                                        "kind": "method",
+                                        "is_async": False,
+                                        "params": [
+                                            {
+                                                "name": "value",
+                                                "kind": "pos_or_kw",
+                                                "annotation": "int",
+                                                "has_default": False,
+                                            }
+                                        ],
+                                        "return_annotation": "None",
+                                    }
+                                ],
+                            },
+                        }
+                    },
+                }
+            },
+            "stub_divergences": [],
+        }
+        narrowed_surface = {
+            "schema_version": 1,
+            "modules": {
+                "turboism.demo": {
+                    "exports": ["Exporter"],
+                    "constants": {},
+                    "functions": {},
+                    "classes": {
+                        "Exporter": {
+                            "bases": ["SdkObject"],
+                            "is_dataclass": False,
+                            "fields": {},
+                            "methods": {
+                                "write_png": [
+                                    {
+                                        "kind": "method",
+                                        "is_async": False,
+                                        "params": [
+                                            {
+                                                "name": "output",
+                                                "kind": "pos_or_kw",
+                                                "annotation": "SdkWritableStream",
+                                                "has_default": False,
+                                            }
+                                        ],
+                                        "return_annotation": "None",
+                                    }
+                                ],
+                                "strict_op": [
+                                    {
+                                        "kind": "method",
+                                        "is_async": False,
+                                        "params": [
+                                            {
+                                                "name": "value",
+                                                "kind": "pos_or_kw",
+                                                "annotation": "int",
+                                                "has_default": False,
+                                            }
+                                        ],
+                                        "return_annotation": "None",
+                                    }
+                                ],
+                            },
+                        }
+                    },
+                }
+            },
+            "stub_divergences": [],
+        }
+
+        # Without policy: Any -> SdkWritableStream fails.
+        self.assertEqual(
+            [
+                (v.code, v.symbol)
+                for v in check_python_compatibility(base_surface, narrowed_surface)
+            ],
+            [("PY_METHOD_SIGNATURE_CHANGED", "turboism.demo.Exporter.write_png")],
+        )
+
+        # With audited policy: Any -> SdkWritableStream passes and validates cleanly.
+        policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_param_narrowing_exceptions": [
+                    {
+                        "symbol": "turboism.demo.Exporter.write_png",
+                        "rationale": "Mapped OutputStream from Any to SdkWritableStream.",
+                    },
+                    {
+                        "symbol": "turboism.demo.Exporter.strict_op",
+                        "rationale": "Test non-Any narrowing rejection.",
+                    },
+                ],
+            }
+        )
+        self.assertEqual(
+            check_python_compatibility(base_surface, narrowed_surface, compat_policy=policy),
+            [],
+        )
+        self.assertEqual(validate_python_compat_policy(policy, narrowed_surface), [])
+
+        # Non-Any parameter change (int -> str) is STILL rejected even when listed.
+        bad_surface = json.loads(json.dumps(narrowed_surface))
+        bad_surface["modules"]["turboism.demo"]["classes"]["Exporter"]["methods"]["strict_op"][0][
+            "params"
+        ][0]["annotation"] = "str"
+        self.assertEqual(
+            [
+                (v.code, v.symbol)
+                for v in check_python_compatibility(base_surface, bad_surface, compat_policy=policy)
+            ],
+            [("PY_METHOD_SIGNATURE_CHANGED", "turboism.demo.Exporter.strict_op")],
+        )
+
+        # Stale entry referring to non-existent callable is rejected.
+        stale_policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "cubism_narrowing_exceptions": [],
+                "python_param_narrowing_exceptions": [
+                    {
+                        "symbol": "turboism.demo.Exporter.missing_method",
+                        "rationale": "Stale entry.",
+                    }
+                ],
+            }
+        )
+        self.assertEqual(
+            [
+                (v.code, v.symbol)
+                for v in validate_python_compat_policy(stale_policy, narrowed_surface)
+            ],
+            [("PY_COMPAT_POLICY_INVALID", "turboism.demo.Exporter.missing_method")],
+        )
+
     def test_python_runtime_submodule_loader_fails_closed_on_missing_or_unexpected_submodule(
         self,
     ) -> None:

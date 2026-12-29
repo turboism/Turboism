@@ -9,33 +9,55 @@ import java.util.Set;
  * Native data remains inside the runtime adapter.
  */
 public final class EditorMocExportSelectorContract {
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "adapter.editor-model.readwrite";
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-model.moc-export.read";
+    /** Capability identifier constant {@code DISPLAY_INFO_CAPABILITY_ID}. */
     public static final String DISPLAY_INFO_CAPABILITY_ID = "cubism.editor-model.moc-export.display-info";
 
+    /** Selector alias constant {@code FORMAT_300_ALIAS}. */
     public static final String FORMAT_300_ALIAS = "cubism.editor-model.official-export.format-300";
+    /** Selector alias constant {@code FORMAT_330_ALIAS}. */
     public static final String FORMAT_330_ALIAS = "cubism.editor-model.official-export.format-330";
+    /** Selector alias constant {@code FORMAT_400_ALIAS}. */
     public static final String FORMAT_400_ALIAS = "cubism.editor-model.official-export.format-400";
+    /** Selector alias constant {@code FORMAT_420_ALIAS}. */
     public static final String FORMAT_420_ALIAS = "cubism.editor-model.official-export.format-420";
+    /** Selector alias constant {@code FORMAT_500_ALIAS}. */
     public static final String FORMAT_500_ALIAS = "cubism.editor-model.official-export.format-500";
+    /** Selector alias constant {@code FORMAT_530_ALIAS}. */
     public static final String FORMAT_530_ALIAS = "cubism.editor-model.official-export.format-530";
+    /** Selector alias constant {@code SET_INVISIBLE_ALIAS_ALIAS}. */
     public static final String SET_INVISIBLE_ALIAS_ALIAS = "cubism.editor-model.official-export.set-invisible-alias";
+    /** Selector alias constant {@code SET_EXTEND_EDGE_ALIAS}. */
     public static final String SET_EXTEND_EDGE_ALIAS = "cubism.editor-model.official-export.set-extend-edge";
 
+    /** Selector alias constant {@code EXPORTED_MODEL_ALIAS}. */
     public static final String EXPORTED_MODEL_ALIAS = "cubism.editor-model.official-export.exported-model";
+    /** Selector alias constant {@code DISPLAY_INFO_CREATE_ALIAS}. */
     public static final String DISPLAY_INFO_CREATE_ALIAS = "cubism.editor-model.official-export.display-info-create";
+    /** Selector alias constant {@code DISPLAY_INFO_FORMAT_ALIAS}. */
     public static final String DISPLAY_INFO_FORMAT_ALIAS = "cubism.editor-model.official-export.display-info-format";
+    /** Selector alias set {@code DISPLAY_INFO_ALIASES}. */
     public static final Set<String> DISPLAY_INFO_ALIASES =
             Set.of(EXPORTED_MODEL_ALIAS, DISPLAY_INFO_CREATE_ALIAS, DISPLAY_INFO_FORMAT_ALIAS);
 
+    /** Selector alias constant {@code MODEL_JSON_CREATE_ALIAS}. */
     public static final String MODEL_JSON_CREATE_ALIAS = "cubism.editor-model.official-export.model-json-create";
+    /** Selector alias constant {@code MODEL_JSON_FORMAT_V3_ALIAS}. */
     public static final String MODEL_JSON_FORMAT_V3_ALIAS = "cubism.editor-model.official-export.model-json-format-v3";
+    /** Selector alias constant {@code MODEL_JSON_SET_FORMAT_ALIAS}. */
     public static final String MODEL_JSON_SET_FORMAT_ALIAS =
             "cubism.editor-model.official-export.model-json-set-format";
+    /** Selector alias constant {@code MODEL_JSON_SET_MOC_ALIAS}. */
     public static final String MODEL_JSON_SET_MOC_ALIAS = "cubism.editor-model.official-export.model-json-set-moc";
+    /** Selector alias constant {@code MODEL_JSON_TEXTURES_ALIAS}. */
     public static final String MODEL_JSON_TEXTURES_ALIAS = "cubism.editor-model.official-export.model-json-textures";
+    /** Selector alias constant {@code MODEL_JSON_SET_PHYSICS_ALIAS}. */
     public static final String MODEL_JSON_SET_PHYSICS_ALIAS =
             "cubism.editor-model.official-export.model-json-set-physics";
+    /** Selector alias constant {@code MODEL_JSON_SET_DISPLAY_INFO_ALIAS}. */
     public static final String MODEL_JSON_SET_DISPLAY_INFO_ALIAS =
             "cubism.editor-model.official-export.model-json-set-display-info";
     /** Selector alias for setting {@code FileReferences.UserData} on the native {@code .model3.json} builder. */
@@ -48,7 +70,9 @@ public final class EditorMocExportSelectorContract {
     public static final String MODEL_JSON_SET_MOTION_SYNC_ALIAS =
             "cubism.editor-model.official-export.model-json-set-motion-sync";
 
+    /** Selector alias constant {@code MODEL_JSON_FORMAT_ALIAS}. */
     public static final String MODEL_JSON_FORMAT_ALIAS = "cubism.editor-model.official-export.model-json-format";
+    /** Selector alias set {@code MODEL_JSON_ALIASES}. */
     public static final Set<String> MODEL_JSON_ALIASES = Set.of(
             MODEL_JSON_CREATE_ALIAS,
             MODEL_JSON_FORMAT_V3_ALIAS,
@@ -99,10 +123,15 @@ public final class EditorMocExportSelectorContract {
             "cubism.editor-model.model-source.motion-sync-setting-source-set",
             "cubism.editor-model.motion-sync-set.verified-sources-for-sdk");
 
+    /** Selector alias constant {@code PHYSICS_SETTINGS_SET_ALIAS}. */
     public static final String PHYSICS_SETTINGS_SET_ALIAS = "cubism.editor-model.official-export.physics-settings-set";
+    /** Selector alias constant {@code PHYSICS_VERIFIED_SET_ALIAS}. */
     public static final String PHYSICS_VERIFIED_SET_ALIAS = "cubism.editor-model.official-export.physics-verified-set";
+    /** Selector alias constant {@code PHYSICS_JSON_CREATE_ALIAS}. */
     public static final String PHYSICS_JSON_CREATE_ALIAS = "cubism.editor-model.official-export.physics-json-create";
+    /** Selector alias constant {@code PHYSICS_JSON_FORMAT_ALIAS}. */
     public static final String PHYSICS_JSON_FORMAT_ALIAS = "cubism.editor-model.official-export.physics-json-format";
+    /** Selector alias set {@code PHYSICS_JSON_ALIASES}. */
     public static final Set<String> PHYSICS_JSON_ALIASES = Set.of(
             PHYSICS_SETTINGS_SET_ALIAS,
             PHYSICS_VERIFIED_SET_ALIAS,

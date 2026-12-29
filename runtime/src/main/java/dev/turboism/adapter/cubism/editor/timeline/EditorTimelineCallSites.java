@@ -16,6 +16,7 @@ public final class EditorTimelineCallSites implements AutoCloseable {
     private final EditorTimelineDynamicCallSites dynamic;
     private final TimelineSceneMovieCallSites sceneMovie;
     private final TimelineTrackCurveCallSites trackCurve;
+    private final TimelinePasteParameterCallSites pasteParameter;
     private final TimelineEditLifecycleCallSites editLifecycle;
 
     private EditorTimelineCallSites(final VerifiedCallSiteBundle bundle, final VerifiedMemberResolver resolver) {
@@ -23,6 +24,7 @@ public final class EditorTimelineCallSites implements AutoCloseable {
         this.dynamic = bundle.register(EditorTimelineDynamicCallSites.bind(resolver));
         this.sceneMovie = new TimelineSceneMovieCallSites(bundle);
         this.trackCurve = new TimelineTrackCurveCallSites(bundle);
+        this.pasteParameter = new TimelinePasteParameterCallSites(bundle);
         this.editLifecycle = new TimelineEditLifecycleCallSites(bundle);
     }
 
@@ -42,6 +44,10 @@ public final class EditorTimelineCallSites implements AutoCloseable {
 
     TimelineTrackCurveCallSites trackCurve() {
         return trackCurve;
+    }
+
+    TimelinePasteParameterCallSites pasteParameter() {
+        return pasteParameter;
     }
 
     TimelineEditLifecycleCallSites editLifecycle() {

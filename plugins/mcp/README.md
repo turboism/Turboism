@@ -213,15 +213,15 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.grant_status` | Poll authorization without waiting for the native chooser. |
 | `turboism.files.revoke_grant` | Withdraw a grant and discard any late native authorization. |
 | `turboism.documents.open` | Open a `.cmo3`, `.can3`, or `.psd` file with a one-use READ grant. |
-| `turboism.documents.import_psd` | Import a PSD into a new modeling document. |
-| `turboism.documents.reimport_psd` | Re-import an authorized PSD into the active modeling document (`REPLACE_RAW_IMAGES` or `ADD_AS_NEW_LAYERED_IMAGE`) under Undo. |
+| `turboism.documents.import_psd` | Import an authorized PSD into a new modeling document (optional `blendModePolicy`: `FOLLOW_TARGET_VERSION` default or `FORCE_5_2_EARLIER` on Cubism `5.3.01+`; optional `previewReductionRatio`: `1`, `2`, `4`, or `8`). |
+| `turboism.documents.reimport_psd` | Re-import an authorized PSD into the active modeling document (`REPLACE_RAW_IMAGES` or `ADD_AS_NEW_LAYERED_IMAGE`; optional `blendModePolicy`: `FOLLOW_TARGET_VERSION` or `FORCE_5_2_EARLIER` for `ADD_AS_NEW_LAYERED_IMAGE` on Cubism `5.3.01+`) under Undo. |
 | `turboism.documents.save` | Save the expected active model in place with CAS verification. |
 | `turboism.documents.save_as` | Save the expected active model to a user-authorized destination (`REJECT_EXISTING` or `REPLACE_EXISTING`). |
 | `turboism.documents.csv_import_model_ids` | Import model object IDs from CSV through an authorized READ grant. |
 | `turboism.documents.csv_import_parameters` | Import parameter definitions from CSV through an authorized READ grant. |
 | `turboism.documents.csv_export_model_ids` | Export model object IDs to CSV through an authorized WRITE grant. |
 | `turboism.documents.csv_export_parameters` | Export parameter definitions to CSV through an authorized WRITE grant. |
-| `turboism.documents.import_scene_from_animation` | Import a scene from an animation file through an authorized READ grant. |
+| `turboism.documents.import_scene_from_animation` | Import scenes from an authorized `.can3` animation file through a `READ` grant (optional `sceneNames`, `sceneGuids`, `tagSuffix`, `openImportedScenes`) wrapped in a single animation-document Undo group. |
 | `turboism.documents.export_as_template` | Export the active model as a `.cmo3` template through an authorized WRITE grant. |
 | `turboism.documents.export_embedded_model` | Export embedded MOC3 model artifacts through a bundle-scoped WRITE grant with typed export options. |
 | `turboism.documents.export_motion` | Export `.motion3.json` motion files through an authorized WRITE grant with typed export options. |
@@ -282,7 +282,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.plugins.list` | Lists installed plugins with runtime state, active generation, `hotReloadSafe` flag, and sanitized diagnostics (no host paths). |
 | `turboism.plugins.details` | Reads full metadata, permissions, capabilities, dependencies, and sanitized diagnostics for a specific `pluginId`. |
 | `turboism.plugins.dev_contract` | Returns the machine-readable host plugin development contract (SDK API/build info, Cubism version, permission IDs, service types, hot-reload preconditions). |
-| `turboism.plugins.inspect_package` | Performs zero-execution offline JAR/ZIP package preflight via a `READ` `grantId` from `turboism.files.grant` (manifest, hooks/capabilities, `hotReloadSafe`, no extraction to disk). |
+| `turboism.plugins.inspect_package` | Performs zero-execution offline JAR/ZIP package preflight via a `READ` `grantId` from `turboism.files.request_grant` (manifest, hooks/capabilities, `hotReloadSafe`, no extraction to disk). |
 | `turboism.plugins.hot_reload` | Performs controlled hot-reload of a user-granted `.jar`/`.zip` package (`EXTERNAL_SIDE_EFFECT`, Bearer-gated, blocked in read-only mode; rejects core/self/unsafe plugins). |
 | `turboism.plugins.set_enabled` | Toggles a non-core, non-self plugin's enabled state at runtime (`EXTERNAL_SIDE_EFFECT`, Bearer-gated, blocked in read-only mode). |
 | `turboism.ow.hit_areas` | Lists, inspects, creates, renames, rebinds, and deletes native Cubism Original Workflow (OWViewer) HitArea entries bound to model Drawable IDs. |
@@ -650,7 +650,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 - The stable default port is `43123`. Set `turboism.mcp.port=0` explicitly for an ephemeral port. `turboism.mcp.requestsPerMinute` is the advanced rate-limit system-property override. `turboism.mcp.requireAuthForRead` (`true`/`false`, default `false`) gates read-effect `tools/call`, `resources/read`, and discovery methods (`resources/list`, `resources/templates/list`, `tools/list`, `prompts/list`, and `prompts/get`) behind the bearer token as well.
 - `GET /mcp` SSE streams, `resources/subscribe` / `resources/unsubscribe`, `notifications/resources/updated`, `notifications/resources/list_changed`, `Last-Event-ID` replay (`EVENT_GAP`), and async `notifications/turboism/job_completed` / `awaitTimeoutMs` are supported; progress notifications, `tools`/`prompts` list-changed notifications, and MCP Tasks are not implemented.
 - Workspace switching and default-layout mutation are intentionally unavailable because the runtime currently gates them with `turboism.host.unsafe`.
-- Handle-based `EditorFileCommandRequest` workflows (open `.cmo3`/`.can3`, import PSD, save-as, CSV transfer, template import/export, physics export, embedded MOC3 export via bundle-scoped write grants, animation scene import, motion export, and model replacement) are exposed through dedicated `turboism.documents.*` tools using one-use `UserFileHandle` grants from `turboism.files.request_grant` without accepting raw filesystem paths; external file side effects are not Undoable and native `EXECUTED` is not disk persistence or reopen proof.
+- Handle-based `EditorFileCommandRequest` workflows (open `.cmo3`/`.can3`, import PSD, save-as, CSV transfer, template import/export, physics export, embedded MOC3 export via bundle-scoped write grants, animation scene import, motion export, and model replacement) are exposed through dedicated `turboism.documents.*` tools using one-use `UserFileHandle` grants from `turboism.files.request_grant` without accepting raw filesystem paths; `turboism.documents.import_scene_from_animation` is wrapped in a single animation-document Undo group, whereas external file side effects are not Undoable and native `EXECUTED` is not disk persistence or reopen proof.
 - Generic SDK invocation, reflection, arbitrary native members, shell execution, raw paths, dialog automation, and lifecycle-registration APIs are not exposed.
 - Performance sampling, canvas/profile, texture pixel ingestion, screenshots, and binary resources remain separate future capabilities. Texture-library CRUD, physics simulation/presets, animation authoring/export, and atlas layout planning/application are provided by the typed tools above.
 - Delete is destructive. The default rejects referenced objects; cascade must be requested explicitly.
@@ -682,7 +682,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ### 0.68.39
 
-- Extend `turboism.parameter_controller.read` and `turboism.parameter_controller.write` with all four assessor modes (`SINGLE_POINT_POSITION`, `DIRECTION`, `AIM`, `AREA_POSITION`), contact clamping flags (`enablePreStartContact`, `enablePostEndContact`), cross-track `targetTrackGuid`, marker `pointColor`, and Cubism 5.3+ `selectLock`.
+- Extend `turboism.parameter_controller.read` and `turboism.parameter_controller.apply` with all four assessor modes (`SINGLE_POINT_POSITION`, `DIRECTION`, `AIM`, `AREA_POSITION`), contact clamping flags (`enablePreStartContact`, `enablePostEndContact`), cross-track `targetTrackGuid`, marker `pointColor`, and Cubism 5.3+ `selectLock`.
 
 ### 0.68.38
 

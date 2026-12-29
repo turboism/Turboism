@@ -404,7 +404,7 @@ final class ThemeManagerServiceTest {
 
         harness.manager.open();
         Await.condition(() -> harness.manager.activeDialog() != null, Duration.ofSeconds(5));
-        final ThemeManagerDialog dialog = harness.manager.activeDialog();
+        final ThemeManagerDialog dialog = (ThemeManagerDialog) harness.manager.activeDialog();
         try {
             // Initially Native is active
             SwingUtilities.invokeAndWait(() -> {
@@ -509,7 +509,7 @@ final class ThemeManagerServiceTest {
 
         harness.manager.open();
         Await.condition(() -> harness.manager.activeDialog() != null, Duration.ofSeconds(5));
-        final ThemeManagerDialog dialog = harness.manager.activeDialog();
+        final ThemeManagerDialog dialog = (ThemeManagerDialog) harness.manager.activeDialog();
         assertNotNull(dialog);
         assertNull(harness.uiHost.lastChoiceRequest());
 
@@ -647,7 +647,8 @@ final class ThemeManagerServiceTest {
                     logger,
                     localization,
                     editor,
-                    dialogFactory);
+                    (owner, loc, colorMode, actions) ->
+                            ThemeManagerDialog.create(dialogFactory, owner, loc, colorMode, actions));
         }
     }
 

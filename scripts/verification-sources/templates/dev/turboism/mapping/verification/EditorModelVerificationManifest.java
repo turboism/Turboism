@@ -174,6 +174,7 @@ public final class EditorModelVerificationManifest {
     /** Cubism version reported for the reviewed 5.3.04 artifact. */
     public static final String CUBISM_VERSION_5_3_04 = "${record:cubism-5.3.04-editor-model.json:cubismVersion}";
 
+    /** Reviewed Cubism version string for 5.3.05. */
     public static final String CUBISM_VERSION_5_3_05 = "${record:cubism-5.3.05-editor-model.json:cubismVersion}";
     /** Reviewed Editor-model record admitted for exact Cubism 5.0.00. */
     public static final ReviewedSliceRecord RECORD_5_0_00 = new ReviewedSliceRecord(
@@ -278,6 +279,7 @@ public final class EditorModelVerificationManifest {
             CUBISM_VERSION_5_3_04,
             "${record:cubism-5.3.04-editor-model.json:profileId}");
 
+    /** Verification contract constant {@code RECORD_5_3_05}. */
     public static final ReviewedSliceRecord RECORD_5_3_05 = new ReviewedSliceRecord(
             ReviewedHostArtifacts.CUBISM_5_3_05,
             "${record:cubism-5.3.05-editor-model.json:verificationId}",
@@ -308,7 +310,9 @@ public final class EditorModelVerificationManifest {
             RECORD_5_3_04,
             RECORD_5_3_05);
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
+    /** Capability identifiers governed by this verification contract. */
     public static final Set<String> CAPABILITY_IDS = Set.of(
             dev.turboism.mapping.selector.ModelingSelectionSelectorContract.CAPABILITY_ID,
             dev.turboism.mapping.selector.MeshToolSessionSelectorContract.CAPABILITY_ID,
@@ -449,6 +453,7 @@ public final class EditorModelVerificationManifest {
             EditorEditDeformerSelectorContract.EDIT_WARP_DEFORMER_CAPABILITY_ID,
             EditorIntegrationWebSocketSelectorContract.DISPATCH_CAPABILITY_ID,
             EditorIntegrationSettingsDialogSelectorContract.EDIT_TOGGLE_CAPABILITY_ID);
+
     private static final Set<String> STRUCTURE_ALIASES = Set.of(
             "cubism.editor-model.copy-helper.copy",
             "cubism.editor-model.form-guid.value",
@@ -626,6 +631,7 @@ public final class EditorModelVerificationManifest {
                     "cubism.editor-model.model-image.reset",
                     "cubism.editor-model.model-image.set-memo"));
 
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = union(
             union(SIMPLE_UNDO_50_ALIASES, EditorArtMeshExtensionsSelectorContract.REQUIRED_ALIASES),
             union(
@@ -3936,7 +3942,11 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.undo.local-simple-factory-create",
             "cubism.editor-model.undo.local-simple-factory-instance");
 
-    /** Exact selector roster carried by the reviewed 5.3.02 static record. */
+    /**
+     * Exact selector roster carried by the reviewed 5.3.02 static record.
+     *
+     * @return unmodifiable set of selector aliases verified for Cubism 5.3.02
+     */
     public static Set<String> cubism5302Aliases() {
         final java.util.HashSet<String> values = new java.util.HashSet<>(REQUIRED_ALIASES);
         values.addAll(dev.turboism.mapping.verification.selector.TextureAtlasSelectorContract.SCALE_LOCK_ALIASES);
@@ -3984,7 +3994,11 @@ public final class EditorModelVerificationManifest {
         return Set.copyOf(values);
     }
 
-    /** Exact PSD export/parse/replace capabilities admitted by the reviewed Cubism 5.3.02 record. */
+    /**
+     * Exact PSD export/parse/replace capabilities admitted by the reviewed Cubism 5.3.02 record.
+     *
+     * @return unmodifiable set of capability identifiers admitted for Cubism 5.3.02
+     */
     public static Set<String> cubism5302Capabilities() {
         return union(
                 cubism5303Capabilities(),
@@ -3998,6 +4012,8 @@ public final class EditorModelVerificationManifest {
     /**
      * Exact selector roster carried by the reviewed 5.3.03 static record.
      * Every selector verifies statically against the exact artifact.
+     *
+     * @return unmodifiable set of selector aliases verified for Cubism 5.3.03
      */
     public static Set<String> cubism5303Aliases() {
         final java.util.HashSet<String> values = new java.util.HashSet<>(REQUIRED_ALIASES);
@@ -4048,6 +4064,8 @@ public final class EditorModelVerificationManifest {
     /**
      * Compatibility alias for {@link #cubism5303Aliases()}; older tests reference the
      * selector roster under its former name.
+     *
+     * @return unmodifiable set of selector aliases verified for Cubism 5.3.03
      */
     public static Set<String> cubism5303StaticAliases() {
         return cubism5303Aliases();
@@ -4149,7 +4167,11 @@ public final class EditorModelVerificationManifest {
                         EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES));
     }
 
-    /** Returns the capability-scoped exact 5.3.03 read set; no write capability is included. */
+    /**
+     * Returns the capability-scoped exact 5.3.03 read set; no write capability is included.
+     *
+     * @return unmodifiable set of read-only capability identifiers for Cubism 5.3.03
+     */
     public static Set<String> cubism5303ReadCapabilities() {
         return Set.of(
                 "cubism.editor-model.read",
@@ -4176,14 +4198,22 @@ public final class EditorModelVerificationManifest {
                 EditorHistoryReadSelectorContract.CAPABILITY_ID);
     }
 
-    /** Exact aliases required by the 5.3.03 model-statistics projection. */
+    /**
+     * Exact aliases required by the 5.3.03 model-statistics projection.
+     *
+     * @return unmodifiable set of selector aliases for model statistics
+     */
     public static Set<String> cubism5303StatisticsReadAliases() {
         return union(
                 EditorObjectReadSelectorContract.STATISTICS_ALIASES,
                 EditorObjectReadSelectorContract.OFFSCREEN_STATISTICS_ALIASES);
     }
 
-    /** Returns the exact 5.3.03 static read alias subset admitted by this manifest. */
+    /**
+     * Returns the exact 5.3.03 static read alias subset admitted by this manifest.
+     *
+     * @return unmodifiable set of read-only selector aliases for Cubism 5.3.03
+     */
     public static Set<String> cubism5303ReadAliases() {
         final Set<String> baseAliases = Set.of(
                 "cubism.editor-model.app-controller.class",

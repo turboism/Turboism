@@ -6,7 +6,7 @@ import dev.turboism.adapter.cubism.optimization.atlas.DirectEdgeFillOp;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -402,7 +402,7 @@ public final class AtlasTileBboxDelegate {
             throw new IllegalStateException(BOOTSTRAP_UNREACHABLE);
         }
         try {
-            final HostHandleBinder binder = HostHandleBinder.forLoader("atlas-tile-bbox", loader);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader("atlas-tile-bbox", loader);
             final MethodType hintShape = MethodType.methodType(void.class, Graphics.class);
             return new Helpers(
                     loader,

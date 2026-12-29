@@ -197,15 +197,15 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.grant_status` | ネイティブ選択画面を待たずに承認状態を照会します。 |
 | `turboism.files.revoke_grant` | グラントを失効させ、遅れて届いたネイティブ許可も破棄します。 |
 | `turboism.documents.open` | 1 回限りの READ グラントで `.cmo3`・`.can3`・`.psd` ファイルを開きます。 |
-| `turboism.documents.import_psd` | PSD を新しいモデリングドキュメントとしてインポートします。 |
-| `turboism.documents.reimport_psd` | 承認済み PSD をアクティブなモデリングドキュメントへ Undo 対応で再インポートします（`REPLACE_RAW_IMAGES` または `ADD_AS_NEW_LAYERED_IMAGE`）。 |
+| `turboism.documents.import_psd` | 承認済み PSD を新しいモデリングドキュメントとしてインポートします（任意の `blendModePolicy` は既定 `FOLLOW_TARGET_VERSION` または Cubism `5.3.01+` 向け `FORCE_5_2_EARLIER`、任意の `previewReductionRatio` は `1`・`2`・`4`・`8`）。 |
+| `turboism.documents.reimport_psd` | 承認済み PSD をアクティブなモデリングドキュメントへ Undo 対応で再インポートします（`REPLACE_RAW_IMAGES` または `ADD_AS_NEW_LAYERED_IMAGE`；任意の `blendModePolicy` は `FOLLOW_TARGET_VERSION`、または Cubism `5.3.01+` の `ADD_AS_NEW_LAYERED_IMAGE` 向け `FORCE_5_2_EARLIER`）。 |
 | `turboism.documents.save` | CAS 検証付きで期待されるアクティブモデルを上書き保存します。 |
 | `turboism.documents.save_as` | 期待されるアクティブモデルをユーザー承認済みの保存先へ保存します（`REJECT_EXISTING` または `REPLACE_EXISTING`）。 |
 | `turboism.documents.csv_import_model_ids` | 承認済み READ グラント経由で CSV からモデルオブジェクト ID をインポートします。 |
 | `turboism.documents.csv_import_parameters` | 承認済み READ グラント経由で CSV からパラメーター定義をインポートします。 |
 | `turboism.documents.csv_export_model_ids` | 承認済み WRITE グラント経由でモデルオブジェクト ID を CSV へエクスポートします。 |
 | `turboism.documents.csv_export_parameters` | 承認済み WRITE グラント経由でパラメーター定義を CSV へエクスポートします。 |
-| `turboism.documents.import_scene_from_animation` | 承認済み READ グラント経由でアニメーションファイルからシーンをインポートします。 |
+| `turboism.documents.import_scene_from_animation` | 承認済み `READ` グラント経由で `.can3` アニメーションファイルからシーンをインポートします（任意の `sceneNames`・`sceneGuids`・`tagSuffix`・`openImportedScenes` に対応、単一のアニメーションドキュメント Undo グループにまとめられます）。 |
 | `turboism.documents.export_as_template` | 承認済み WRITE グラント経由でアクティブモデルを `.cmo3` テンプレートとしてエクスポートします。 |
 | `turboism.documents.export_embedded_model` | バンドルスコープ WRITE グラントと型付きエクスポートオプションで組み込み MOC3 モデルアーティファクトをエクスポートします。 |
 | `turboism.documents.export_motion` | 承認済み WRITE グラントと型付きエクスポートオプションで `.motion3.json` モーションファイルをエクスポートします。 |
@@ -266,7 +266,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.plugins.list` | インストール済みプラグインの実行状態、アクティブ世代、`hotReloadSafe` フラグ、パス秘匿済み診断一覧を取得します。 |
 | `turboism.plugins.details` | 指定 `pluginId` の詳細メタデータ、権限、機能、依存関係、パス秘匿済み診断を取得します。 |
 | `turboism.plugins.dev_contract` | 機械可読なホストプラグイン開発契約（SDK/ホストバージョン、権限 ID、サービス型、ホットリロード前提条件）を返します。 |
-| `turboism.plugins.inspect_package` | `turboism.files.grant` の `READ` `grantId` を用いて JAR/ZIP パッケージをゼロ実行・非展開でオフライン事前検査します。 |
+| `turboism.plugins.inspect_package` | `turboism.files.request_grant` の `READ` `grantId` を用いて JAR/ZIP パッケージをゼロ実行・非展開でオフライン事前検査します。 |
 | `turboism.plugins.hot_reload` | ユーザー認可済み `.jar`/`.zip` パッケージの制御付きホットリロードを実行します（`EXTERNAL_SIDE_EFFECT`、Bearer 必須・読み取り専用モード拒否、コア/自身/非対応プラグイン拒否）。 |
 | `turboism.plugins.set_enabled` | コアおよび自身以外のプラグインの有効状態をランタイムで切り替えます（`EXTERNAL_SIDE_EFFECT`、Bearer 必須・読み取り専用モード拒否）。 |
 | `turboism.ow.hit_areas` | OWViewer のネイティブ HitArea エントリを一覧・検査・作成・名前変更・再バインド・削除します。 |
@@ -361,6 +361,37 @@ url = "http://127.0.0.1:43123/mcp"
 
 最初の書き込み前にバッチ全体の入力 Schema を検証します。後続要素の形式が不正な場合、先行要素も実行しません。形式が正しいバッチでも実行時エラーによって部分成功することはありますが、完了済みの結果は保持し、`stopOnError` に従って後続処理を止めます。単一のネイティブ操作がアトミックでも、MCP バッチ全体がトランザクションになるわけではありません。
 
+##### バッチヘルプとパラメーター作成
+
+モデルへアクセスせずに操作シグネチャとサンプルを取得するには、`{"operations":[{"operation":"help"}]}` のみを送信します。
+モデルオブジェクト、パラメーター、バインディング、ブレンドシェイプ、およびキーフォームの各バッチツールがこのリクエストをサポートしています。
+
+次の例では、`expectedState`、グループエイリアス、フラットな定義を指定して `turboism.parameters.write` を呼び出します。
+
+```json
+{
+  "expectedState": {
+    "documentId": "...",
+    "modelId": "...",
+    "historyGeneration": 1,
+    "historyRevision": 0
+  },
+  "operations": [
+    {"operation":"create_group","groupId":"RigHead","name":"Head","labelColor":"#697CE4"},
+    {"operation":"create","groupId":"RigHead","parameterId":"ParamPendant","name":"Pendant","minimumValue":-1,"defaultValue":0,"maximumValue":1}
+  ],
+  "stopOnError": true
+}
+```
+
+グループ ID は Cubism が割り当てます。同一バッチの後続操作から参照する一意のエイリアスを宣言するには、`create_group` で `tempId` または `groupId` を指定します。
+後続リクエストでは返却された `results[0].result.groupId` を使用してください。
+
+作成フィールドはトップレベルまたは `definition` の下に指定できます。識別子フィールドは `id` または `parameterId` のいずれか一方を選択します。
+`create_many` では、これらの定義の配列を `definitions` に渡します。
+作成時の既定値は `type: "normal"` および `repeat: false` です。`update_definition` ではすべてのフィールドを指定してください。
+サーバーは書き込み前に作成範囲を検証します。実行時エラーでは先行する変更が残る場合があるため、再試行前にレシートを確認してください。
+
 ##### 書き込み結果と反転操作の移行
 
 確定したパラメーター書き込みの `outcome`、`retryable: false`、識別子は後続の読み戻し失敗でも保持されます。詳細の読み戻し失敗は `APPLIED_WITH_READBACK_WARNING` です。最後の任意スナップショットが取得できない場合、`parameters` は `null` となり、`parameterSnapshotWarning` が理由を示します。完了済みの `results` は失われません。読み戻しだけが失敗した確定済みの書き込みを再試行しないでください。
@@ -399,6 +430,47 @@ url = "http://127.0.0.1:43123/mcp"
 これらの操作はネイティブ Undo に対応し、`transactionEligible` は `true`（`MCP_WRITE_UNDOABLE`）として `turboism.transaction.execute` のグループ化トランザクションへ参加できます。生画像の削除は指定された画像とその入力接続のみを処理し、モデル画像、ArtMesh、アトラスを保持します。5.2 ではネイティブ Undo 操作を組み合わせ、削除ダイアログは呼び出しません。
 
 これはライブラリの追加・削除機能であり、ピクセルのアップロード、任意ファイルの入出力、MCP 経由のアトラス配置ではありません。バージョンメタデータはアダプターとテストの対象を示します。実機検証は別に記録され、注釈や単体テストから実機での成功を推測することはできません。
+
+### パラメーター補間の検査
+
+パラメーター ID を指定して `turboism.render.interpolation` を呼び出します。UI スレッド上で不変モデルスナップショットを 1 回取得し、オフスレッドの `software.pose_evaluator` でポーズを評価するため、ライブパラメーターを変更したり Undo エントリを作成したりしません。
+読み取り専用であり、`X-Turboism-Read-Only` クライアントで利用できます。スキャンごとに新しい操作 ID を使用してください。
+ツールはプレビューピクセル返却後に画像を解放するため、操作 ID のリプレイで解放済み画像を再生成することはできません。
+レスポンスの `outcome`、`renderer`、`diagnostics`、`evidence` を確認してください。
+
+```json
+{
+  "parameterId": "ParamMouthForm",
+  "secondaryParameterId": "ParamMouthOpenY",
+  "sampling": {"mode": "matrix", "count": 5},
+  "fixedParameters": {"ParamAngleX": -30},
+  "output": ["contact_sheet"]
+}
+```
+
+| サンプリングモード | 入力 |
+|---|---|
+| `between_keys`（既定） | バインディングキーを昇順に統合します。バインディングにキーがない場合は宣言キーを使用します。両端を含み、共通端点を共有します。`samplesPerInterval` は 3–49（既定 5）。`from` と `to` は実在するキーに制限されます。 |
+| `uniform` | `count` に 2–49 を指定します。`from` と `to` を省略するとパラメーター全範囲を対象にします。 |
+| `matrix` | `secondaryParameterId` を指定します。各辺 2–7 サンプルを使用し、第 1 軸が列、第 2 軸が行に展開されます。 |
+| `path` | `secondaryParameterId` を指定して両軸を同時に移動します。2 軸モードはいずれも `secondaryFrom` と `secondaryTo` を受け付けます。 |
+
+サンプル数の既定値は 5 です。`sampling.refine` を指定すると、変化が最も大きい区間へ最大 8 個の中間点を追加できます（元の 1 区間につき最大 1 個、`matrix` スキャンでは非対応）。
+`samples` は表示順で返されます。`intervals` は隣接サンプル間の変化ピクセル数を報告しますが、遮蔽や品質の証明にはなりません。
+`fixedParameters` を含め最大 24 軸を保持でき、未指定の軸はベースライン値を維持します。
+
+既定の `region.mode` は `affected_region`（別名 `affected_objects`）で、すべての可視ピクセル変化を各辺 15% の余白付きで囲みます。
+`region.paddingRatio` には 0〜1 を指定します。可視変化がない場合は全体画像を返します。
+ネイティブ文脈を見るには `full_model`、ソースピクセル単位の固定切り抜きには `crop` を使用します（切り抜きはネイティブ解像度を維持します）。
+`changed_pixels` は全フレームで静的ピクセルを透明化し、変化箇所ごとにネイティブ合成を保持します。
+変化のないシーケンスでは透明な PNG フレームを生成し、完全に非表示のオブジェクトは可視ピクセルに寄与しません。
+
+`output` には `contact_sheet`、`frames`、`gif` の任意の組み合わせを指定でき、既定はコンタクトシートです。
+PNG フレームはアルファを保持します。シートと GIF は暗色背景を使用し、GIF は物理演算なしで 120 ms ごとに進みます。
+各画像は `attachments[].imageContentIndex` で参照します。ラベル領域が不足すると軸値からサンプル番号へフォールバックします。
+上限は 49 サンプル、個別 PNG 9 枚、各辺 1024 ピクセル、合計 4,194,304 ソースピクセルです。
+明示的なサイズ指定には細分化予算が含まれ、高密度グリッドではより小さな既定サイズが自動選択されます。
+添付ファイルの合計予算は 3 MiB です。超過時はサイズや出力形式を縮小して再スキャンしてください。
 
 ### リソース
 
@@ -450,12 +522,13 @@ url = "http://127.0.0.1:43123/mcp"
 - `run_editor_command`
 - `diagnose_environment`
 - `inspect_model_diagnostics`
+- `rig_live2d_model`
+- `animate_live2d_model`
+- `develop_turboism_plugin`
 
 プロンプトは引数を受け付けません。2 つの診断プロンプトは、変更操作を明示的に禁止します。
 
 ## 機能
-
-### 宣言された機能
 
 | 機能 | ユーザーへの効果 |
 |---|---|
@@ -530,7 +603,7 @@ url = "http://127.0.0.1:43123/mcp"
 - 安定したデフォルトポートは `43123` です。`turboism.mcp.port=0` を明示的に設定した場合のみエフェメラルポートを選択します。`turboism.mcp.requestsPerMinute` は高度なレート制限システムプロパティです。`turboism.mcp.requireAuthForRead`（`true`/`false`、デフォルト `false`）を設定すると、読み取り系 `tools/call`、`resources/read`、およびディスカバリーメソッド（`resources/list`、`resources/templates/list`、`tools/list`、`prompts/list`、`prompts/get`）にも Bearer トークンが必須になります。
 - `GET /mcp` SSE ストリーム、`resources/subscribe` / `resources/unsubscribe`、`notifications/resources/updated`、`notifications/resources/list_changed`、`Last-Event-ID` リプレイ（`EVENT_GAP`）、非同期ジョブの `notifications/turboism/job_completed` / `awaitTimeoutMs` をサポートしています。進行状況通知、`tools`/`prompts` のリスト変更通知、および MCP Tasks は未実装です。
 - ワークスペース切り替えおよびデフォルトレイアウトの変更は、ランタイムが現在 `turboism.host.unsafe` でそれらをゲートしているため、意図的に利用不可です。
-- ハンドルベースの `EditorFileCommandRequest` ワークフロー（`.cmo3`/`.can3` を開く、PSD インポート、別名保存、CSV 入出力、テンプレート入出力、物理演算エクスポート、バンドルスコープ書き込み付与による組み込み MOC3 エクスポート、アニメーションシーンインポート、モーションエクスポート、モデル置換）は、生のファイルパスを受け取らずに `turboism.files.request_grant` からの 1 回限り `UserFileHandle` 認可を使用する専用の `turboism.documents.*` ツールとして公開されています。外部ファイルへの副作用は Undo 不可であり、ネイティブ `EXECUTED` はディスク永続化や再オープン確認の証明ではありません。
+- ハンドルベースの `EditorFileCommandRequest` ワークフロー（`.cmo3`/`.can3` を開く、PSD インポート、別名保存、CSV 入出力、テンプレート入出力、物理演算エクスポート、バンドルスコープ書き込み付与による組み込み MOC3 エクスポート、アニメーションシーンインポート、モーションエクスポート、モデル置換）は、生のファイルパスを受け取らずに `turboism.files.request_grant` からの 1 回限り `UserFileHandle` 認可を使用する専用の `turboism.documents.*` ツールとして公開されています。このうち `turboism.documents.import_scene_from_animation` は単一のアニメーションドキュメント Undo グループにまとめられますが、外部ファイルへの副作用は Undo 不可であり、ネイティブ `EXECUTED` はディスク永続化や再オープン確認の証明ではありません。
 - 汎用 SDK 呼び出し、リフレクション、任意のネイティブメンバー、シェル実行、生のパス、ダイアログ自動化、ライフサイクル登録 API は公開されません。
 - パフォーマンスサンプリング、キャンバス/プロファイル、テクスチャのピクセル入力、スクリーンショット、バイナリリソースは、独自の権限および正確なホスト証跡要件を持つ独立した将来の機能のままです。テクスチャライブラリの追加・削除、物理演算プリセット/シミュレーション、アニメーション編集/エクスポート、アトラス配置計画・適用は上記の型付きツールで提供されます。
 - 削除は破壊的です。デフォルトでは参照されているオブジェクトを拒否します。カスケードは明示的に要求する必要があります。
@@ -562,7 +635,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 0.68.39
 
-- `turboism.parameter_controller.read` および `turboism.parameter_controller.write` を拡張し、全 4 種の評価モード（`SINGLE_POINT_POSITION`、`DIRECTION`、`AIM`、`AREA_POSITION`）、接触クランプフラグ（`enablePreStartContact`、`enablePostEndContact`）、トラック横断の `targetTrackGuid`、マーカーの `pointColor`、および Cubism 5.3+ の `selectLock` に対応しました。
+- `turboism.parameter_controller.read` および `turboism.parameter_controller.apply` を拡張し、全 4 種の評価モード（`SINGLE_POINT_POSITION`、`DIRECTION`、`AIM`、`AREA_POSITION`）、接触クランプフラグ（`enablePreStartContact`、`enablePostEndContact`）、トラック横断の `targetTrackGuid`、マーカーの `pointColor`、および Cubism 5.3+ の `selectLock` に対応しました。
 
 ### 0.68.38
 
@@ -614,6 +687,122 @@ url = "http://127.0.0.1:43123/mcp"
 - 12 個のハンドルベース `turboism.documents.*` ワークフローツール（CSV 入出力、テンプレート、物理/モーション/組み込み MOC3 エクスポート、アニメーションシーンインポート、モデル置換）、`turboism.documents.open` の `.can3` 対応、`turboism.files.request_grant` の `bundleScoped` 付与を追加しました。
 - `turboism.animation.*` と `turboism.export.animation.*` のゲートを Cubism 5.0.00–5.3.05 に揃え、`RuntimeAnimationExporter` 整合性と新しいタイムライン操作（`addTrack`、`addChildTrack`、`setTrackUserDataEvent`、`removeTrackUserDataEvent`、`setAttributeProperties`）を追加しました。
 
+### 0.68.28
+
+- Cubism Editor 5.1.00–5.3.05 向けにネイティブの揺れ自動生成（`AutoYure`）検査ツール（`turboism.auto_yure.read`）と独立ネイティブ Undo 対応オーサリングツール（`turboism.auto_yure.apply`）を追加しました。
+- 検証済み Glue 作成および Cubism 5.3 Part 合成セッター（`useOffscreen`、`invertClippingMask`、`enableDrawOrderGroup`）を各 MCP ドメインへ追加し、SDK API 下限を `[0.70.20,)` に引き上げました。
+- `turboism.authoring.interpolation.read`/`.apply` により ArtMesh/Warp/Rotation 全体のパラメーター補間（`LINEAR`、`ELLIPSE`、`SNS_CURVE`）を一般化し、旧 `.apply` エンドポイントを CAS 保護・トランザクション適格な `.write` ツール（`model_objects.write`、`parameters.write`、`parameter_bindings.write`、`parameters.update_definition`）へ置き換え、`drawables.*` と `textures.psd.*` ドメインを追加しました。
+
+### 0.68.27
+
+- Cubism 5 の ArtPath 検査・編集ツール（`turboism.art_paths.read`、`turboism.art_paths.write`）を追加し、各 MCP モデルツールで `art_path` オブジェクト種別に対応しました。
+- MCP の ArtMesh テクスチャ輪郭抽出を共通の `ContourTracer`（自己交差フォールバック保護付き）へ委譲しました。
+- ワイヤー契約やランタイム動作を変更せずに、共通の MCP ドメインエラーコード変換、`parent_space` スナップショット検証、およびランドマークリグ入力解析ヘルパーを統合しました。
+
+### 0.68.26
+
+- `requireAuthForRead` 有効時に読み取りおよびディスカバリーメソッドへ Bearer 認証を強制しました。
+- `McpConnectionWindow` にインラインフィードバック、空状態表示、および更新ステータスを追加しました。
+- ArtMesh・Warp・Rotation デフォーマにおける既定・非既定軸・共有フォーム・不透明度キーフォームの書き込みを解放しました。
+
+### 0.68.25
+
+- 同梱の Live2D アニメーション、Cubism 5 高度な機能、顔・頭部仕上げガイドリソースを公開し、`animate_live2d_model` ワークフロープロンプトを追加して `rig_live2d_model` から誘導するようにしました。
+- 選択・バッチ・モデル全体および Undo 対応トランザクションをサポートする宣言的 ArtMesh ツール（`inspect_silhouette`、`apply_declarative`）を公開しました。
+- ArtMesh ジオメトリツールを 0.70.17 のソースベース自動メッシュ契約へ揃え、プラグイン開発ガイドに Python スクリプトプラグインの説明を追加しました。
+
+### 0.68.24
+
+- 同梱の上級リギングおよび Live2D 概念ガイドリソースを公開し、`rig_live2d_model` プロンプトから誘導するようにしました。
+- 同梱のプラグイン開発ガイドリソースを公開し、公式ドキュメントおよび公開 SDK リンクを備えた `develop_turboism_plugin` ワークフロープロンプトを追加しました。
+- プラグイン開発ガイドとプロンプトに Python SDK、Python プラグイン、Python スクリプト、パッケージング、Manage Plugins 有効化、および Plugin Directory 申請ワークフローを追加しました。
+
+### 0.68.23
+
+- バッチの `operations` を標準配列スキーマとして公開し、任意のネストフィールドを明記して MCP クライアントがネストプロパティスキーマを保持できるようにしました。
+- すべてのスキーマ問題を 1 回の応答で報告し、`translate.x`/`translate.y`、`scale.x`/`scale.y`、`bounds` エイリアスを競合重複なしで受け入れるようにしました。
+- ネイティブ Cubism デフォームパス向けの `turboism.authoring.deform_paths.inspect` と `turboism.authoring.deform_paths.apply` を追加しました。
+- `turboism://active/canvas/hints` とアクティブドキュメントリソース経由でキャンバスヒント警告を公開しました。
+- 同梱の Live2D モデリングリファレンスに連結性、髪、まつげ、口、パラメーター、アトラスのルールを追加しました。
+
+### 0.68.22
+
+- 同梱のモデリングリファレンスで Live2D のまばたき・笑顔・呼吸の物理演算ガイダンスを明確化しました。
+
+### 0.68.21
+
+- プラグイン設定からサーバー上限を構成できるようにし、各セッションが独自の結果を保持するようにしました。
+
+### 0.68.20
+
+- 画像グループと進行状況ダイアログの SDK カバレッジを更新しました。
+
+### 0.68.19
+
+- 同梱の `turboism://guides/modeling-reference` リソースを拡張し、白目マスクによるまばたき/笑顔連動、口のレイヤー/クリッピングと口腔パース、4 パラメーター眉分離、目/胸/衣装のブレンドシェイプ物理、呼吸スケーリング、着脱衣装トグルを追加しました。
+
+### 0.68.18
+
+- Antigravity からのツールアクセスを改善し、Cubism の Undo 操作を検証しました。
+
+### 0.68.17
+
+- ネイティブのリグ補間検査と、より少ないリクエストでのモデリングデータ読み取りに対応しました。
+
+### 0.68.16
+
+- モデルタブの切り替え、参照モデルの保護、パラメーターとデフォーマの転送、および Warp / Rotation インスペクター属性の編集に対応しました。
+
+### 0.68.15
+
+- サーバー指示文にリソース探索とリビジョン確認の説明を追加しました。
+
+### 0.68.14
+
+- テクスチャアトラスウィンドウ制御、占有率メトリクス、および 16384px テクスチャ対応を強化しました（`#513`）。
+
+### 0.68.13
+
+- ArtMesh テクスチャ検査および制約エッジ/リングメッシングを追加しました（`#499`）。
+- ArtMesh・テクスチャアトラス・デフォーマの視覚検査とインスペクター名/ID 編集を追加しました（`#501`）。
+- プロジェクト保存、ランタイムエクスポートバンドル、およびテクスチャアトラス編集/アルゴリズム制御を拡充しました（`#500`）。
+
+### 0.68.12
+
+- API 下限を `0.70.7` に引き上げ、Cubism ネイティブのモデルテンプレート管理・適用を公開し、MCP モデリング面を整理しました。
+- 3D アニメ頭部 9 軸参照ソルバー、`pose_grid` オーバーレイ、2.5D スカルプト変換、ネストワープ補正、波動物理キャリブレーション、ロスレスワープ細分化、および 3D 髪ドーム運動学を追加しました。
+- 振り子セグメント長、出力スケールとウェイト、プリセット優先の物理演算オーサリング、出力スケール調整、`.physics3.json` 交換、カーソル追従、プレイリスト、およびライブ物理演算シミュレーターウィンドウ制御を公開しました。
+- ParameterGroup・Parameter・Part・Deformer・ArtMesh 向けにネイティブ `labelColor` と任意のパレット `labelTextColor` スタイリングを公開しました。
+- スタンドアロン MCP クライアント向けに同梱の読み取り専用 Live2D モデリングガイドリソース（`turboism://guides/modeling-reference`）と `rig_live2d_model` ワークフロープロンプトを公開しました。
+
+### 0.68.11
+
+- API 下限を 0.70.6 に引き上げ、自動メッシュをネイティブトポロジー書き込みへ切り替え、トポロジー同期を修正し、片側パラメーター軸・部分キーフォーム書き込みと 503 猶予待機に対応しました。
+
+### 0.68.10
+
+- API 下限を 0.70.5 に引き上げ、キャンバス空間評価済み Warp デフォーマの読み書きツールを追加し、管理者所有の Windows プライベート状態 ACL 上でアクティブユーザーアクセスを保持しました。
+
+### 0.68.9
+
+- プラグインが 0.70.4 で初導入された SDK スキニングおよびブレンドシェイプ型をリンクするため、API 下限を 0.70.4 に引き上げました。
+
+### 0.68.8
+
+- PSD インポート、クリッピングマスク、自動メッシュ、ブレンドシェイプ、およびスキニング向けツールを追加しました。
+
+### 0.68.7
+
+- DeepSeek などの外部ハーネスが円滑に接続できるよう、ツールスキーマにオブジェクトルート型を強制しました。
+
+### 0.68.6
+
+- エージェントプロンプト全文を 3 行フィールドに表示し、SHA-256 処理を統合しました。
+
+### 0.68.5
+
+- Cubism 5.3.05 対応を拡張し、SDK カバレッジインベントリを更新しました。
+
 ### 0.68.2
 
 - フレームワークのスケジューラーでウィンドウを破棄し、無効化や再有効化後の古い表示タスクを拒否します。
@@ -649,10 +838,98 @@ ArtMesh の `mesh_form` 行は `opacity` も返します。独立した selector
 
 座標は SDK の保存値です。画布・ピクセル変換を合成しません。スナップショットは MCP セッションに属し、5 分で期限切れになります。上限：16 件、各 4MiB、合計 16MiB のシリアライズ行、100,000 行、各ページ 512 行/240KiB。文書・履歴が変わった場合は再取得します。完全な SDK 状態を将来の CAS 用に保持しますが、token は書込権限を与えません。通常キーフォームの管理には `turboism.authoring.keyforms.manage` を使用します。実機受入は未完了です。
 
-### オーサリング、ファイル許可、アトラス、およびエクスポートの補足
+### 復元必須のポーズスキャン
 
-- **姿勢スキャンと補間検査:** `turboism.render.pose_grid` と `turboism.render.interpolation` は分離された不変モデルスナップショット上で複数姿勢を描画するため、ライブパラメーターを変更せず Undo エントリも追加しません。`turboism.render.capture` および `turboism.render.pose_grid` は、ネイティブラスター座標（左上原点）での任意 `crop:{x,y,width,height}` 指定に対応しています。
-- **クリッピングマスクとソース属性:** `turboism.authoring.masks.read` / `turboism.authoring.masks.write` および `turboism.authoring.properties.read` / `turboism.authoring.properties.write` は、アクティブモデルの ArtMesh・デフォーマ・Cubism 5.3 Part に対する検証済みの読み書きと単一 SDK トランザクションを提供します。
-- **セッションファイル許可とドキュメント操作:** `turboism.files.request_grant`（`READ`/`WRITE`、複数ファイル出力向け `bundleScoped: true`）、`turboism.files.grant_status`、`turboism.files.revoke_grant` により、生のファイルパスを公開せずに 1 回限りのユーザー承認済みハンドルを発行します。`turboism.documents.open`、`turboism.documents.save`、`turboism.documents.save_as`、`turboism.documents.file_result`、および各種インポート/エクスポートツールは、このセッショングラントモデルを使用してネイティブファイル操作を実行します。
-- **テクスチャアトラスと MOC3 エクスポート:** `turboism.atlas.read` / `turboism.atlas.plan` / `turboism.atlas.apply` / `turboism.atlas.result` / `turboism.atlas.cancel` / `turboism.atlas.window` は有界スナップショットとネイティブ Undo 対応の完全アトラス配置（`transactionEligible: true`）を提供し、`turboism.export.moc.plan` / `turboism.export.moc.execute` / `turboism.export.moc.result` / `turboism.export.moc.cancel` は公式 MOC/Core 検証と承認済みアトミック書き込みによるパッケージ出力を提供します。
-- **カタログページネーション:** `tools/list` は 1 ページあたり 50 件ずつ返すため、`nextCursor` を辿って全 235 ツールを取得してください。
+任意の `expectedState`、`operationId`、`width`/`height`、`poses`、`timeBudgetMs`、および `restorePolicy:"always"` を `render.pose_grid` に渡します。各ポーズは一意な `label` と、`{parameterId: value}` または `[{parameterId,value}]` 形式の `values` を持ちます。部分ポーズは前のポーズではなく元のベースラインに対する差分です。このツールは読み取り専用（`software.pose_evaluator`）であり、UI スレッドで不変スナップショットを 1 回取得してオフスレッドで評価・ラスタライズするため、ライブパラメーターを変更せず、オーサリングトランザクションも開かず、Undo エントリも作成しません（`receipt` と `transactionOutcome` は `null`）。
+
+上限は 9 ポーズ、6 対象パラメーター、合計 1,048,576 ピクセル、PNG 合計 3 MiB、結果メタデータ 240 KiB、計画/ベースラインメタデータ 128 KiB です。`render.capture` と `render.pose_grid` は、ネイティブラスターピクセル座標（左上原点、右が x、下が y）で任意の `crop:{x,y,width,height}` を受け付けます。入力の `width`/`height` は最大 1024 のフルラスター寸法のままであり、`crop` はラスター内に完全に収まる正の矩形でなければなりません。`renderWidth`/`renderHeight` が元のラスターを表し、元ピクセル = 出力ピクセル + crop 原点となります。`modelToPixelTransform` は `null` のままです。
+
+## ArtMesh クリッピングマスク
+
+ネイティブ PSD オープンはインポートバージョンの確認ダイアログを出す場合があるため、アクティブモデルを確認する前に完了させてください。
+`turboism.documents.read` を更新して `turboism.documents.wait_ready` を確認し、対象の `documentId` と `modelId` を一貫して使用します。
+`turboism.authoring.masks.import_psd` を `dryRun:true`、`overwritePolicy:"SKIP_EXISTING"` でプレビューし、`plannedCount`、`conflictCount`、`skippedCount` および最大 64 件の提案割り当てと PSD レイヤーバインディングを確認します。後続ページでは `nextLayerOffset` を `layerOffset` に渡し、モデル全体へ適用する際は `dryRun:false` でオフセットを省略します。手動マスクを意図的に置き換える場合のみ `OVERWRITE_EXISTING` を使用します。
+
+`turboism.authoring.masks.read` は最大 64 個の対象 ID を読み取ります（既定の探索は最大 256 個の固有 ArtMesh、直接検査は `includeDependencies:false`）。個別の修正には `turboism.authoring.masks.write` へ `replacements:[{objectId,maskIds,inverted}]` を送信し、空の `maskIds` でマスクを解除します。確認済みの影レイヤーには `turboism.authoring.properties.write` で `colorComposition` を `MULTIPLY`、発光ハイライトには `ADD` を設定できます。
+
+## ソースレベルのオブジェクトプロパティ
+
+`authoring.properties.read` は `kind` と `objectId`、または `targets` 配列を受け付けます。古いスコープを拒否するため `documentId` と `modelId` を渡してください。`authoring.properties.write` は最大 64 対象を受け付け、各対象には `kind`、`objectId`、および空でない `properties` パッチが必要です。
+
+両デフォーマ種別とも `name`、`id`、`partId`、`parentDeformerId`、`opacity`、`multiplyColor`、`screenColor` に対応しています。親デフォーマを切り離すには `parentDeformerId` に `[Root]` を指定します。
+
+| 種別 | インスペクターフィールド |
+|---|---|
+| `rotation_deformer` | `angle` と `baseAngle` は度数法です。正の `scale` は現在のフォームを変更し、ピボット座標と反転は維持します。 |
+| `warp_deformer` | `columns` と `rows` は変換の分割数を変更します。再サンプリングにより保存形状が変化する場合があります。 |
+| `warp_deformer` | `bezierColumns` と `bezierRows` は既存のハンドルグリッドを変更します。`bezierEditLevel` は 2（既定）または 3 を指定し、事前に `bezierLevels` を確認します。 |
+
+`bezierEditType` は Cubism ドキュメント間で共有されるグローバル設定であるため、変更前にユーザーへ確認し、単一の Warp に対してこのフィールドのみとトップレベルの `confirmGlobalSetting: true` を送信してください（ドキュメント Undo では復元不可）。
+
+## セッションファイル許可
+
+`files.request_grant({operationId,mode,purpose,allowedExtensions})` には認証済み変更リクエストが必要です。`mode` は `READ` または `WRITE`、`purpose` は 200 文字以内の表示可能テキスト、拡張子フィルターは 1–8 件必須です（複数ファイル組み込みエクスポート向けに `bundleScoped: true` に対応）。SDK がネイティブファイル選択画面と権限チェックを管理し、生のパス・ネイティブハンドル・ファイル内容は一切受け渡ししません。`files.grant_status({operationId})` をポーリングして、セッション/プロセス限定の不透明な `grantId` を取得します。
+
+リクエストとグラントは受理から 5 分で更新なしに失効します。`files.revoke_grant({operationId})`、セッション削除、サーバー停止によりブリッジ権限は無効化されハンドルが解放されます。待機可能なネイティブ選択画面はサーバー全体で同時に 1 件のみ、最大 128 件のリクエスト ID が退去なしで保持されます。
+
+## 承認済みモデルの別名保存
+
+`documents.save_as` は `operationId`、`allowedExtensions=["cmo3"]` に限定された同一セッションの `WRITE` `grantId`、`expectedState`（保存オーサリング読み取りの 6 フィールド状態）、および `overwritePolicy`（`REJECT_EXISTING` または `REPLACE_EXISTING`）を受け付けます。グラント消費前とネイティブディスパッチ直前にドキュメント/モデル/履歴を二重検証します。外部ファイルシステムへの副作用であるため Undo 不可であり、`transaction.execute` 内では実行できません。応答喪失時は `documents.file_result({operationId})` を照会してください（最大 128 件保持）。`EXECUTED` はネイティブ `SAVE_AS` の成功復帰のみを記録し、`persistenceVerified` と `reopenVerified` は `false` のままです。
+
+## 完全矩形アトラスジョブ
+
+`turboism.atlas.read` は発見済みの `documentId`/`modelId` と明示的な `maxTotalPixels`（1..67108864）を受け付け、不透明なネイティブターゲットをセッションおよび完全なドキュメント/モデル/履歴/計画状態に紐づけて 5 分間（最大 16 スナップショット）保持します。
+
+`turboism.atlas.plan` は `snapshotId`、`operationId`、ポリシー（`SHELF_HEIGHT_DESCENDING`、`ALGORITHM`、または `EDIT`）を受け取り、書き込みや `operationId` 予約を行わずに `applyRequest` を返します。`turboism.atlas.apply` は任意の `rotationDegrees`・`scale` を含む完全レイアウトを受け付け、`turboism.transaction.execute` 内では同期実行（`transactionEligible: true`）、単独呼び出し時は非同期ジョブとして `turboism.atlas.result` / `turboism.atlas.cancel` で管理されます。`turboism.atlas.window` は対話的な `add_page`、`delete_page`、`resize_page` にも対応します。上限は 512 画像、32 ページ、各辺 8192、総輪郭頂点 8192、投影/リクエスト 240 KiB です。
+
+## 承認済み MOC パッケージ
+
+`turboism.export.moc.plan` は `documentId`/`modelId`、`operationId`、`["zip"]` フィルター限定の同一セッション `WRITE` `grantId`、`writePolicy=REPLACE_AUTHORIZED_FILE`、ネイティブエクスポート設定、および予算（`maxMocBytes` 64..67108864、`maxArchiveBytes` 1..134217728、`maxTotalPixels` 1..33554432）を検証し、不変の `executeRequest` を返します（5 分有効、最大 16 件）。
+
+発行された `executeRequest` をそのまま `turboism.export.moc.execute` へ送信し、`turboism.export.moc.result` でポーリング、ファイル書き込み投入前のキャンセルには `turboism.export.moc.cancel` を使用します。非同期ジョブは Cubism 5.0.00–5.3.05 全般で公式 MOC エクスポートと Core 検査を実行し、`model.moc3`、`textures/texture_NN.png`、正規化 `model.model3.json`（任意の `.cdi3.json`、`.physics3.json`、`.userdata3.json`、`.pose3.json`、`expressions/<name>.exp3.json`、`HitAreas` を含む）、および `export-manifest.json` を含む ZIP をアトミックに書き込みます。Undo や自動再試行はなく、結果にはハッシュとメタデータのみが含まれます。
+
+### パラメーター構造の読み取り
+
+`parameters.structure.read` は `documentId`/`modelId` を要求し、有界フォルダー（最大 128 フォルダー、512 パラメーター、192 KiB）、実際のフォルダー/パラメーター混在子順、定義、不透明なネイティブ `guid`、および Combined メタデータを読み取ります。現在値・バインディング・ジオメトリ・ポーズ・選択は変更せず、重複表示 ID や不整合なツリーはフェイルクローズします。
+
+### タブ間リファレンスモデリング
+
+以下の各ツールには `turboism.` プレフィックスを付けてください。タスク全体を通して同じ認証済み MCP セッションを維持します。
+
+1. 参照元モデルを開き、`documents.read({})` を呼び出してユーザーと識別情報を確認します。
+2. ネイティブリグ転送を行う場合、`templates.create` で永続的なローカルテンプレートを作成する前にユーザーへ確認し、既存テンプレートを上書きしないでください。
+3. 現在の参照元識別情報で `documents.set_reference({documentId,modelId,snapshotId})` を呼び出し、返された `referenceId` を保持します。
+4. `allowedExtensions:["psd"]` の `READ` グラントを要求し、ユーザーに対象 PSD を選択してもらいます。
+5. `files.grant_status` をポーリングし、グラントと最新のインベントリスナップショットを `documents.import_psd({operationId,grantId,documentSnapshotId})` に渡します。
+6. 新しいドキュメント ID とモデル ID を再発見し、`documents.wait_ready({documentId,modelId})` が `ready:true` になるまで有界タイムアウト内でポーリングします。
+7. `reference.analyze({referenceId})` を確認し、アクティブ対象に対して `reference.match_parts` または `reference.compare`（`referenceId`、`documentId`、`modelId`）を呼び出します。
+8. 候補を確認し、ネイティブテンプレート転送または個別の構造編集を選択します。各変更後に対象を検査してください。
+9. 対象を別ファイルとして保存し、検証後に `documents.clear_reference({referenceId})` を呼び出します。
+
+各転送には `referenceId`、対象 `documentId`、対象 `modelId`、および最新の対象 `documents.read` `snapshotId` が必要です。
+
+| 転送ツール | 追加引数 | 上限 |
+| --- | --- | --- |
+| `reference.transfer_parameters` | `parameterIds` | 一意で未存在の通常パラメーター最大 128 件。フォルダーやペアは移行しません。 |
+| `reference.transfer_deformers` | `sourceDeformerId`, `targetPartId` | デフォーマを 1 つ作成。キーフォーム複製・メッシュ再親子付け・ツリー再構築は行いません。 |
+| `reference.transfer_rigging` | `templateId`, `artMeshMappings:[{templateArtMeshId,targetArtMeshId}]` | 事前にテンプレートをプレビュー。明示的な 1 対 1 ペア最大 128 件。 |
+
+各セッションは 1 つの参照元をピン留めでき、サーバー全体で最大 8 件（各 2 MiB）の参照を受け付けます。ピン留めされたドキュメントへの MCP セッション横断のモデル書き込みはブロックされます。タブ切り替えには `documents.activate({snapshotId,expectedActiveDocumentId,documentId})`、クローズには `documents.close` を使用し、切り替えのたびにインベントリを更新してください。
+
+### ドキュメント識別情報
+
+`documents.read({})` はドキュメントが開かれていないセッションでも動作し、パスを含まない有界のプロジェクト/ドキュメント/コンテンツ識別メタデータとアクティブドキュメントを返します（モデル/履歴バインディングが利用不可のときは `null`）。上限は 128 ドキュメント、128 コンテンツ、256 関連付け、192 KiB、セッションあたり 16 スナップショット（TTL 5 分）です。
+
+### 承認済み CMO3 および PSD の OPEN
+
+`documents.open({operationId,grantId,documentSnapshotId})` は、`["cmo3"]`、`["can3"]`、または `["psd"]` に限定された同一セッションの 1 回限り `READ` グラントと最新の `documents.read` スナップショットを消費します。`EXECUTED` / `NATIVE_OPEN_DISPATCHED_REDISCOVER_DOCUMENTS` はネイティブディスパッチからの復帰のみを意味するため、続けて `documents.read` で再発見し、結果が不明確な場合は `documents.file_result` を照会してください。
+
+`documents.read.state.hostObserved=false` は観測済みプロジェクト/ドキュメントがない状態を示す場合があり、Editor コマンドサービスが利用可能であればそれ自体で承認済み OPEN を拒否しません。
+
+### Server-Sent Events (SSE)、リソース購読、およびジョブ待機
+
+- **SSE ストリーム（`GET /mcp`）**: `initialize` と `notifications/initialized` の完了後、`Accept: text/event-stream`、`MCP-Session-Id`、`MCP-Protocol-Version`（`requireAuthForRead` 有効時は `Authorization: Bearer <token>` も必要）を付与して `GET /mcp` ストリームを開けます。ストリームは 4 スレッドの POST リクエストプールから分離された専用の有界エグゼキューターで実行されるため、ツール呼び出しやリソース読み取りを枯渇させません。
+- **リソース購読**: `initialize` は `resources.subscribe: true` と `resources.listChanged: true` を通知します。対応するリソース URI で `resources/subscribe` および `resources/unsubscribe` を呼び出せます（未知の URI は JSON-RPC `-32002`）。サーバーは Turboism SDK `EventBus`（`ProjectDocumentLifecycleEvent.After`、`HistoryLifecycleEvent.After`、`ModelUpdateEvent.After`、`SelectionChangedEvent`、`TextureAtlasLifecycleEvent`、`PluginLifecycleEvent`）を直接購読し、ポーリングなしで `notifications/resources/updated` と `notifications/resources/list_changed` をプッシュします。
+- **リプレイカーソルと `EVENT_GAP`**: 各セッションは単調増加シーケンス ID 付きの有界リングバッファーを保持します。`Last-Event-ID: <seq>` で再接続すると欠落イベントを順序通りリプレイし、`<seq>` が保持下限より古い場合は HTTP `409 Conflict` と `code: "EVENT_GAP"` を返して最新スナップショットからの再同期を促します。
+- **非同期ジョブ完了と `awaitTimeoutMs`**: すべての非同期ジョブドメインは終了遷移時に `notifications/turboism/job_completed` をプッシュし、Cubism UI スレッドや `McpHostWorkLane` をブロックせずに `CompletableFuture` またはリクエストキャンセルで即座に復帰する有界 `awaitTimeoutMs`（`0..60000`）を受け付けます。
+- **Stdio ブリッジ**: `TurboismMcpBridge` は `notifications/initialized` 成功後に自動的にコンパニオン `GET /mcp` SSE リーダーを開き、プッシュされた JSON-RPC 通知を POST レスポンスと並べて stdout へ転送します（`-Dturboism.mcp.bridge.sse=false` で無効化可能）。セッション終了（`DELETE /mcp` またはアイドル期限切れ）時には購読・リングバッファー・開いている SSE ストリームがすべて解放されます。

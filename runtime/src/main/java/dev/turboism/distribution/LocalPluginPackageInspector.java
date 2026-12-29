@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.core.archive.ArchiveStructureException;
 import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.io.Sha256;
+import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.version.VersionRange;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.io.IOException;
@@ -12,7 +13,6 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.util.List;
 import java.util.Objects;
@@ -194,14 +194,7 @@ public final class LocalPluginPackageInspector implements PluginPackageInspector
     }
 
     private static Path privateSnapshot() throws IOException {
-        try {
-            return Files.createTempFile(
-                    "turboism-plugin-inspection-",
-                    ".zip",
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-        } catch (UnsupportedOperationException exception) {
-            return Files.createTempFile("turboism-plugin-inspection-", ".zip");
-        }
+        return TempFiles.createPrivatePath("turboism-plugin-inspection-", ".zip");
     }
 
     private static Path stagePluginJar(final Path snapshot, final Path requestedDirectory, final PluginInstallPlan plan)

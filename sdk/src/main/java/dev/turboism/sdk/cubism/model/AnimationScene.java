@@ -877,8 +877,7 @@ public interface AnimationScene {
     }
 
     /**
-     * Computes a side-effect-free selection retiming plan against this scene's current state without
-     * opening a native edit transaction.
+     * Computes a side-effect-free selection retiming plan against this scene without opening a write transaction.
      *
      * @param request non-null selection retime request
      * @return deterministic retime plan including any preflight validation issues
@@ -889,14 +888,8 @@ public interface AnimationScene {
     }
 
     /**
-     * Atomically retimes an explicit multi-track selection of keyframes, scene markers, and track
-     * user-data events around {@code request.fixedEnd()} inside a single native Undo transaction.
-     *
-     * <p>Runs full deterministic preflight validation via
-     * {@link AnimationCurveTools#planSelectionRetime(AnimationSelectionRetimePlanRequest)} before
-     * opening the native edit mode. Any boundary, lock, collision, or non-monotonic Bezier handle
-     * violation throws {@link AnimationTimelineEditException} without dirtying the document or
-     * polluting the Undo stack.</p>
+     * Atomically retimes an explicit multi-track selection of keyframes, markers, and user-data events
+     * around {@code request.fixedEnd()} in one Undo transaction after full preflight validation.
      *
      * @param request non-null selection retime request
      * @return summary of affected attributes, moved keyframes, markers, and user-data events
@@ -911,8 +904,7 @@ public interface AnimationScene {
     }
 
     /**
-     * Computes a side-effect-free offset paste plan for keyframes carrying incoming Bezier curve
-     * segments or easing presets without opening a native edit transaction.
+     * Computes a side-effect-free offset paste plan for keyframes with incoming Bezier segments or easing presets.
      *
      * @param request non-null Bezier key paste request
      * @return deterministic paste plan including auto-creation flags, unmatched parameters, and any issues
@@ -923,15 +915,9 @@ public interface AnimationScene {
     }
 
     /**
-     * Atomically pastes keyframes with incoming Bezier curve segments or {@link AnimationEasingPreset}
-     * metadata across one or more tracks at {@code request.offsetFrame()} inside a single native
-     * Undo transaction.
-     *
-     * <p>When a target {@link AnimationTrackKind#LIVE2D_MODEL} track is missing a requested
-     * {@code live2dParam_} attribute (or the attribute is inactive) and the linked model defines
-     * that parameter, the attribute is created or activated according to
-     * {@code request.missingParameterPolicy()} inside the same Undo transaction and curve sequences
-     * are force-updated.</p>
+     * Atomically pastes keyframes with incoming Bezier segments or {@link AnimationEasingPreset} metadata at
+     * {@code request.offsetFrame()} in one Undo transaction, creating/activating missing {@code live2dParam_}
+     * attributes per {@code request.missingParameterPolicy()}.
      *
      * @param request non-null Bezier key paste request
      * @return summary of affected attributes, written keyframes, created/activated attributes, and unmatched parameters

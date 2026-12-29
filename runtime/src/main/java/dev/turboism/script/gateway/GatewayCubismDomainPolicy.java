@@ -20,6 +20,7 @@ import dev.turboism.sdk.cubism.mesh.MeshToolRegistry;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
 import dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService;
 import dev.turboism.sdk.cubism.model.ModelObjectService;
+import dev.turboism.sdk.cubism.model.ModelSelectionService;
 import dev.turboism.sdk.cubism.modeling.ModelingToolRegistry;
 import dev.turboism.sdk.cubism.owproject.OwProjectService;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
@@ -352,6 +353,7 @@ final class GatewayCubismDomainPolicy {
                 || serviceType == WarpAltMirrorParticipation.class
                 || serviceType == ObjectMirrorRelationService.class
                 || serviceType == ModelObjectService.class
+                || serviceType == ModelSelectionService.class
                 || serviceType == EditorCommandService.class) {
             return GatewayPermissionPrimitives.hasAnyPermission(
                     granted, PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);

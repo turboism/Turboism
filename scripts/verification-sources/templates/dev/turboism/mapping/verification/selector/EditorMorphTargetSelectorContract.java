@@ -6,10 +6,14 @@ import java.util.Set;
 /** Exact additive selector contract for Editor keyform Morph Target read and binding write. */
 public final class EditorMorphTargetSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
+    /** Capability identifier constant {@code READ_CAPABILITY_ID}. */
     public static final String READ_CAPABILITY_ID = "cubism.editor-model.morph-target.read";
+    /** Capability identifier constant {@code WRITE_CAPABILITY_ID}. */
     public static final String WRITE_CAPABILITY_ID = "cubism.editor-model.morph-target.write";
 
+    /** Required selector aliases for {@code READ_REQUIRED_ALIASES}. */
     public static final Set<String> READ_REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.parameter-controllable.morph-target-set",
             "cubism.editor-model.morph-target-set.class",
@@ -29,6 +33,7 @@ public final class EditorMorphTargetSelectorContract {
             "cubism.editor-model.guid.value",
             "cubism.editor-model.form-guid.value");
 
+    /** Required selector aliases for {@code WRITE_REQUIRED_ALIASES}. */
     public static final Set<String> WRITE_REQUIRED_ALIASES = writeAliases();
 
     private static Set<String> writeAliases() {

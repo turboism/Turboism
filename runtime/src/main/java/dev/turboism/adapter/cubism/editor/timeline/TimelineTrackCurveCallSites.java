@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
-import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
 import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 
@@ -224,17 +223,6 @@ final class TimelineTrackCurveCallSites {
     final VerifiedMethodCallSite effectId;
     final VerifiedMethodCallSite effectAttrs;
     final VerifiedMethodCallSite attrId;
-    final VerifiedMethodCallSite attrFRangeMin;
-    final VerifiedMethodCallSite attrFRangeMax;
-    final VerifiedClassCheck effectParameterClass;
-    final VerifiedMethodCallSite effectParameterAddAttr;
-    final VerifiedMethodCallSite effectParameterAttrByParamId;
-    final VerifiedMethodCallSite modelSourceParameterSourceSet;
-    final VerifiedMethodCallSite parameterSourceSetGetById;
-    final VerifiedMethodCallSite parameterSourceMinimum;
-    final VerifiedMethodCallSite parameterSourceMaximum;
-    final VerifiedMethodCallSite effectManagerEffects;
-    final VerifiedConstructorCallSite parameterIdCreate;
 
     TimelineTrackCurveCallSites(final VerifiedCallSiteBundle bundle) {
         this.attrFSetValueCurve = bundle.bindOptional("cubism.editor-model.attr-f.set-value-curve");
@@ -478,23 +466,6 @@ final class TimelineTrackCurveCallSites {
         this.effectId = bundle.bindOptional("cubism.editor-model.effect.id");
         this.effectAttrs = bundle.bindOptional("cubism.editor-model.effect.attrs");
         this.attrId = bundle.bindOptional("cubism.editor-model.attr.id");
-        this.attrFRangeMin = bundle.bindOptional("cubism.editor-model.attr-f.range-min");
-        this.attrFRangeMax = bundle.bindOptional("cubism.editor-model.attr-f.range-max");
-        this.effectParameterClass = bundle.bindClassOptional("cubism.editor-model.effect-parameter.class");
-        this.effectParameterAddAttr = bundle.bindOptional("cubism.editor-model.effect-parameter.add-attr");
-        this.effectParameterAttrByParamId =
-                bundle.bindOptional("cubism.editor-model.effect-parameter.attr-by-param-id");
-        this.modelSourceParameterSourceSet =
-                bundle.bindOptional("cubism.editor-model.model-source.parameter-source-set");
-        this.parameterSourceSetGetById = bundle.bindOptional("cubism.editor-model.parameter-source-set.get-by-id");
-        this.parameterSourceMinimum = bundle.bindOptional("cubism.editor-model.parameter-source.minimum");
-        this.parameterSourceMaximum = bundle.bindOptional("cubism.editor-model.parameter-source.maximum");
-        this.effectManagerEffects = bundle.bindOptional("cubism.editor-model.effect-manager.effects");
-        this.parameterIdCreate = bundle.bindConstructorOptional("cubism.editor-model.parameter-id.create");
-    }
-
-    VerifiedConstructorCallSite parameterIdCreate() {
-        return EditorTimelineCallSites.require(parameterIdCreate, "cubism.editor-model.parameter-id.create");
     }
 
     VerifiedMethodCallSite attrFSetValueCurve() {
@@ -1418,48 +1389,5 @@ final class TimelineTrackCurveCallSites {
 
     VerifiedMethodCallSite attrId() {
         return EditorTimelineCallSites.require(attrId, "cubism.editor-model.attr.id");
-    }
-
-    VerifiedMethodCallSite attrFRangeMin() {
-        return EditorTimelineCallSites.require(attrFRangeMin, "cubism.editor-model.attr-f.range-min");
-    }
-
-    VerifiedMethodCallSite attrFRangeMax() {
-        return EditorTimelineCallSites.require(attrFRangeMax, "cubism.editor-model.attr-f.range-max");
-    }
-
-    VerifiedClassCheck effectParameterClass() {
-        return EditorTimelineCallSites.require(effectParameterClass, "cubism.editor-model.effect-parameter.class");
-    }
-
-    VerifiedMethodCallSite effectParameterAddAttr() {
-        return EditorTimelineCallSites.require(effectParameterAddAttr, "cubism.editor-model.effect-parameter.add-attr");
-    }
-
-    VerifiedMethodCallSite effectParameterAttrByParamId() {
-        return EditorTimelineCallSites.require(
-                effectParameterAttrByParamId, "cubism.editor-model.effect-parameter.attr-by-param-id");
-    }
-
-    VerifiedMethodCallSite modelSourceParameterSourceSet() {
-        return EditorTimelineCallSites.require(
-                modelSourceParameterSourceSet, "cubism.editor-model.model-source.parameter-source-set");
-    }
-
-    VerifiedMethodCallSite parameterSourceSetGetById() {
-        return EditorTimelineCallSites.require(
-                parameterSourceSetGetById, "cubism.editor-model.parameter-source-set.get-by-id");
-    }
-
-    VerifiedMethodCallSite parameterSourceMinimum() {
-        return EditorTimelineCallSites.require(parameterSourceMinimum, "cubism.editor-model.parameter-source.minimum");
-    }
-
-    VerifiedMethodCallSite parameterSourceMaximum() {
-        return EditorTimelineCallSites.require(parameterSourceMaximum, "cubism.editor-model.parameter-source.maximum");
-    }
-
-    VerifiedMethodCallSite effectManagerEffects() {
-        return EditorTimelineCallSites.require(effectManagerEffects, "cubism.editor-model.effect-manager.effects");
     }
 }

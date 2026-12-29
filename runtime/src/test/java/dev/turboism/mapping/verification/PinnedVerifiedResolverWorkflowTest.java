@@ -216,6 +216,41 @@ class PinnedVerifiedResolverWorkflowTest {
         }
     }
 
+    @Test
+    void rejectsSameSizeSameMtimeOverwriteDuringAttestationInsideActiveSession() throws Exception {
+        final Fixture fixture = fixture("session-toctou");
+        final java.util.concurrent.atomic.AtomicBoolean tampered = new java.util.concurrent.atomic.AtomicBoolean();
+        try (ArtifactJarSession ignored = ArtifactJarSession.open();
+                URLClassLoader tamperingLoader =
+                        new URLClassLoader(
+                                new URL[] {fixture.artifact().toUri().toURL()}, ClassLoader.getPlatformClassLoader()) {
+                            @Override
+                            public java.io.InputStream getResourceAsStream(final String name) {
+                                final java.io.InputStream stream = super.getResourceAsStream(name);
+                                if (name.endsWith(".class") && tampered.compareAndSet(false, true)) {
+                                    try {
+                                        final long size = Files.size(fixture.artifact());
+                                        final var mtime = Files.getLastModifiedTime(fixture.artifact());
+                                        final byte[] bytes = Files.readAllBytes(fixture.artifact());
+                                        bytes[bytes.length - 1] ^= 0x55;
+                                        Files.write(fixture.artifact(), bytes);
+                                        assertEquals(size, Files.size(fixture.artifact()));
+                                        Files.setLastModifiedTime(fixture.artifact(), mtime);
+                                    } catch (java.io.IOException failure) {
+                                        throw new java.io.UncheckedIOException(failure);
+                                    }
+                                }
+                                return stream;
+                            }
+                        }) {
+            final var failure = assertThrows(
+                    IllegalArgumentException.class,
+                    () -> workflow.create(fixture.record(), fixture.artifact(), tamperingLoader, fixture.manifest()));
+            assertEquals("verified artifact changed during runtime attestation", failure.getMessage());
+            assertTrue(tampered.get(), "tampering hook must have executed during attestation");
+        }
+    }
+
     private Fixture fixture(final String value) throws Exception {
         Path root = Files.createDirectory(tempDir.resolve("fixture-" + value));
         Path sources = Files.createDirectories(root.resolve("src/synthetic/host"));

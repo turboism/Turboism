@@ -982,27 +982,8 @@ final class ProjectedScene implements AnimationScene {
         return EditorHostThread.dispatch("Cubism animation track creation", () -> {
             core.requireWriteAuthorization();
             core.requireCurrent();
-            requireBindableSceneReference(core, fileContent, sceneSource, kind, binding);
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            final Object rootTrack = rootTrack();
-            final Object created = createTrack(core, sceneSource, kind, trackName, true);
-            final int insertIndex = core.list(
-                            core.handles().trackCurve().trackGroupChildren().invoke(rootTrack),
-                            "Editor animation root track children")
-                    .size();
-            core.write(
-                    sceneDocument,
-                    rootTrack,
-                    "Turboism: Add Bound Animation Track",
-                    () -> {
-                        applyTrackAssetBinding(core, sceneSource, created, kind, binding, resolvedFile, true);
-                        core.handles()
-                                .trackCurve()
-                                .trackGroupAddChild()
-                                .invoke(rootTrack, created, insertIndex, Boolean.TRUE);
-                    },
-                    () -> containsTrack(core, rootTrack, created)
-                            && verifyTrackAssetBinding(core, created, kind, binding));
+            final Object created = addBoundTrackToScene(
+                    core, fileContent, sceneSource, rootTrack(), kind, trackName, binding, resolvedFile);
             return projector.track(created, sceneSource, fileContent, 1);
         });
     }
@@ -1015,23 +996,7 @@ final class ProjectedScene implements AnimationScene {
         EditorHostThread.dispatch("Cubism animation track removal", () -> {
             core.requireWriteAuthorization();
             core.requireCurrent();
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            final Object rootTrack = rootTrack();
-            final Object target = findTrackByGuid(core, rootTrack, trackGuid);
-            if (target == null) {
-                throw new IllegalArgumentException("Animation track not found: " + trackGuid);
-            }
-            final Object parent =
-                    core.handles().trackCurve().trackSourceParent().invoke(target);
-            final Object ownerGroup = parent != null ? parent : rootTrack;
-            core.requireInstance(
-                    "cubism.editor-model.track-group.class", ownerGroup, "Editor animation parent track is invalid.");
-            core.write(
-                    sceneDocument,
-                    ownerGroup,
-                    "Turboism: Remove Track",
-                    () -> core.handles().trackCurve().trackGroupRemoveChild().invoke(ownerGroup, target, Boolean.TRUE),
-                    () -> !containsTrack(core, ownerGroup, target));
+            removeTrackFromScene(core, fileContent, sceneSource, rootTrack(), trackGuid);
             return null;
         });
     }
