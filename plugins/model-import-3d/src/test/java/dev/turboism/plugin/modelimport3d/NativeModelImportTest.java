@@ -2,6 +2,11 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.NativeModelImport;
+import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceBaseColorPlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceImportPlan;
 import dev.turboism.plugin.modelimport3d.viewer.GlbViewerLoader;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.nio.file.*;
@@ -14,7 +19,7 @@ import org.junit.jupiter.api.Test;
 class NativeModelImportTest {
     @Test
     void selectedFilenameScopesParameterIdsAndRepeatedImportsStayDistinct() {
-        var base = new SurfaceImport.Request(
+        var base = new SurfaceImportRequest(
                 "Original",
                 new ParameterId("Yaw"),
                 new ParameterId("Pitch"),
@@ -77,7 +82,7 @@ class NativeModelImportTest {
                 .put(raw);
         while (glb.position() < 20 + padded) glb.put((byte) ' ');
         glb.putInt(bin.length).putInt(0x004e4942).put(bin);
-        var request = new SurfaceImport.Request(
+        var request = new SurfaceImportRequest(
                 "Generic",
                 new ParameterId("Yaw"),
                 new ParameterId("Pitch"),
@@ -133,7 +138,7 @@ class NativeModelImportTest {
         byte[] bytes = Files.readAllBytes(path);
         byte[] before = MessageDigest.getInstance("SHA-256").digest(bytes);
         var source = GlbViewerLoader.load(bytes, () -> false);
-        var request = new SurfaceImport.Request(
+        var request = new SurfaceImportRequest(
                 "Character",
                 new ParameterId("Param3DYawTest"),
                 new ParameterId("Param3DPitchTest"),

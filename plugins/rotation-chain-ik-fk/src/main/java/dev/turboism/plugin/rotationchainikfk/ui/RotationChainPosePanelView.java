@@ -5,6 +5,7 @@ import dev.turboism.plugin.rotationchainikfk.chain.DiscoveredChainState.ChainNod
 import dev.turboism.plugin.rotationchainikfk.storage.RotationChainPreferences;
 import dev.turboism.plugin.rotationchainikfk.storage.RotationChainPreferences.ChainBookmark;
 import dev.turboism.plugin.rotationchainikfk.storage.RotationChainPreferences.StorageBackend;
+import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.RotationChainPoseService.CoordinateSpace;
 import dev.turboism.sdk.cubism.model.RotationChainPoseService.PoseSolveResult;
 import dev.turboism.sdk.cubism.model.RotationChainPoseService.ValidationIssue;
@@ -71,6 +72,12 @@ public final class RotationChainPosePanelView {
     /** Action ID for bookmarking the active discovered rotation chain. */
     public static final String ACTION_BOOKMARK_SAVE = "rotation-chain-ik-fk.bookmark.save";
 
+    /** Action ID for loading a saved rotation chain bookmark. */
+    public static final String ACTION_BOOKMARK_LOAD = "rotation-chain-ik-fk.bookmark.load";
+
+    /** Action ID for deleting a saved rotation chain bookmark. */
+    public static final String ACTION_BOOKMARK_DELETE = "rotation-chain-ik-fk.bookmark.delete";
+
     /** Control source ID prefix for FK node angle inputs. */
     public static final String SOURCE_PREFIX_FK_ANGLE = "fk.angle.";
 
@@ -79,6 +86,12 @@ public final class RotationChainPosePanelView {
 
     /** Control source ID prefix for FK node +5 deg nudge buttons. */
     public static final String SOURCE_PREFIX_FK_PLUS = "fk.plus.";
+
+    /** Control source ID prefix for saved bookmark load buttons. */
+    public static final String SOURCE_PREFIX_BOOKMARK_LOAD = "persistence.bookmark.load.";
+
+    /** Control source ID prefix for saved bookmark delete buttons. */
+    public static final String SOURCE_PREFIX_BOOKMARK_DELETE = "persistence.bookmark.delete.";
 
     /** Option value for positive (CCW) bend direction. */
     public static final String BEND_OPTION_POSITIVE = "POSITIVE";
@@ -96,7 +109,7 @@ public final class RotationChainPosePanelView {
      * @param preferences active per-model preferences
      * @param stagedFkAngles staged per-deformer-ID FK angles in the active {@code fkSpace}
      * @param lastSolveResult optional latest IK/FK solve result for telemetry
-     * @param archiveExtensionAvailable whether PR #1668 archive extension storage is available
+     * @param archiveExtensionAvailable whether project file embedded extension storage is available
      * @return immutable panel view tree
      */
     public static PanelView build(
@@ -128,7 +141,11 @@ public final class RotationChainPosePanelView {
         sections.add(buildFkSection(i18n, chainState, preferences, stagedFkAngles));
 
         sections.add(PanelView.separator());
-        sections.add(buildPersistenceSection(i18n, preferences, archiveExtensionAvailable));
+        sections.add(buildPersistenceSection(
+                i18n,
+                preferences,
+                archiveExtensionAvailable,
+                !chainState.fkNodes().isEmpty()));
 
         return PanelView.scroll(new PanelView.Column(sections));
     }
@@ -176,10 +193,154 @@ public final class RotationChainPosePanelView {
             final PluginLocalization i18n, final List<ValidationIssue> issues) {
         final List<PanelView> rows = new ArrayList<>();
         for (final ValidationIssue issue : issues) {
-            rows.add(PanelView.text("[" + issue.code().name() + "] " + issue.detail()));
+            rows.add(PanelView.text(formatDiagnosticIssue(i18n, issue)));
         }
         return new PanelView.CollapsibleSection(
                 txt(i18n, "panel.section.diagnostics", "Validation Diagnostics"), true, rows);
+    }
+
+    private static String formatDiagnosticIssue(final PluginLocalization i18n, final ValidationIssue issue) {
+        final String targetId = issue.deformerId().map(DeformerId::value).orElse("");
+        final String relatedId =
+                issue.relatedDeformerId().map(DeformerId::value).orElse("");
+        return switch (issue.code()) {
+            case EMPTY_CHAIN ->
+                txt(
+                        i18n,
+                        "diagnostics.issue.empty_chain",
+                        "No rotation deformer chain is selected. Select a native Rotation Deformer to pose.");
+            case DUPLICATE_NODE ->
+                targetId.isEmpty()
+                        ? txt(
+                                i18n,
+                                "diagnostics.issue.duplicate_node",
+                                "A rotation deformer appears more than once in this chain. Select a clean parent-to-child chain.")
+                        : fmt(
+                                i18n,
+                                "diagnostics.issue.duplicate_node.named",
+                                "Rotation deformer " + targetId
+                                        + " appears more than once in this chain. Select a clean parent-to-child chain.",
+                                targetId);
+            case NODE_NOT_FOUND ->
+                targetId.isEmpty()
+                        ? txt(
+                                i18n,
+                                "diagnostics.issue.node_not_found",
+                                "A deformer in this chain no longer exists in the active model. Re-select a valid deformer.")
+                        : fmt(
+                                i18n,
+                                "diagnostics.issue.node_not_found.named",
+                                "Deformer " + targetId
+                                        + " no longer exists in the active model. Re-select a valid deformer.",
+                                targetId);
+            case NOT_ROTATION_DEFORMER ->
+                targetId.isEmpty()
+                        ? txt(
+                                i18n,
+                                "diagnostics.issue.not_rotation_deformer",
+                                "A node in this chain is not a Rotation Deformer. Select native Rotation Deformers only.")
+                        : fmt(
+                                i18n,
+                                "diagnostics.issue.not_rotation_deformer.named",
+                                "Deformer " + targetId
+                                        + " is not a Rotation Deformer. Select native Rotation Deformers only.",
+                                targetId);
+            case BROKEN_PARENT_LINK ->
+                !targetId.isEmpty() && !relatedId.isEmpty()
+                        ? fmt(
+                                i18n,
+                                "diagnostics.issue.broken_parent_link.named",
+                                "Rotation deformer " + targetId + " is not a direct child of " + relatedId
+                                        + ". Ensure nodes form a contiguous parent-child hierarchy.",
+                                targetId,
+                                relatedId)
+                        : txt(
+                                i18n,
+                                "diagnostics.issue.broken_parent_link",
+                                "Chain nodes are not linked in a contiguous parent-child hierarchy. Check deformer nesting.");
+            case MISSING_PARENT ->
+                targetId.isEmpty()
+                        ? txt(
+                                i18n,
+                                "diagnostics.issue.missing_parent",
+                                "A deformer references a missing parent in the hierarchy. Repair the deformer parent link.")
+                        : fmt(
+                                i18n,
+                                "diagnostics.issue.missing_parent.named",
+                                "Deformer " + targetId
+                                        + " references a missing parent in the hierarchy. Repair the deformer parent link.",
+                                targetId);
+            case PARENT_CYCLE ->
+                targetId.isEmpty()
+                        ? txt(
+                                i18n,
+                                "diagnostics.issue.parent_cycle",
+                                "A circular parent-child loop was detected in the deformer hierarchy. Break the cycle before posing.")
+                        : fmt(
+                                i18n,
+                                "diagnostics.issue.parent_cycle.named",
+                                "A circular parent-child loop was detected at " + targetId
+                                        + ". Break the hierarchy cycle before posing.",
+                                targetId);
+            case NODE_LOCKED ->
+                targetId.isEmpty()
+                        ? txt(
+                                i18n,
+                                "diagnostics.issue.node_locked",
+                                "A rotation deformer in this chain is locked. Unlock it in the Inspector to pose.")
+                        : fmt(
+                                i18n,
+                                "diagnostics.issue.node_locked.named",
+                                "Rotation deformer " + targetId + " is locked. Unlock it in the Inspector to pose.",
+                                targetId);
+            case ANCESTOR_LOCKED ->
+                !targetId.isEmpty() && !relatedId.isEmpty()
+                        ? fmt(
+                                i18n,
+                                "diagnostics.issue.ancestor_locked.named",
+                                "Rotation deformer " + targetId + " is locked by ancestor " + relatedId
+                                        + ". Unlock the ancestor deformer in the Inspector to pose.",
+                                targetId,
+                                relatedId)
+                        : txt(
+                                i18n,
+                                "diagnostics.issue.ancestor_locked",
+                                "An ancestor deformer of this chain is locked. Unlock the parent deformer in the Inspector to pose.");
+            case DEFAULT_KEYFORM_LOCKED ->
+                targetId.isEmpty()
+                        ? txt(
+                                i18n,
+                                "diagnostics.issue.default_keyform_locked",
+                                "The default keyform is locked. Unlock default keyform editing or switch to another keyform.")
+                        : fmt(
+                                i18n,
+                                "diagnostics.issue.default_keyform_locked.named",
+                                "The default keyform of " + targetId
+                                        + " is locked. Unlock default keyform editing or switch to another keyform.",
+                                targetId);
+            case KEYFORM_NOT_FOUND ->
+                targetId.isEmpty()
+                        ? txt(
+                                i18n,
+                                "diagnostics.issue.keyform_not_found",
+                                "No matching parameter keyform exists at the current parameter values. Add a keyform or switch Write Target to Current Pose.")
+                        : fmt(
+                                i18n,
+                                "diagnostics.issue.keyform_not_found.named",
+                                "No matching parameter keyform exists on " + targetId
+                                        + " at the current parameter values. Add a keyform or switch Write Target to Current Pose.",
+                                targetId);
+            case UNSUPPORTED_CHAIN_LENGTH ->
+                txt(
+                        i18n,
+                        "diagnostics.issue.unsupported_chain_length",
+                        "2D IK supports 1-bone or 2-bone chains only. Select a 1- or 2-node segment for IK, or use FK for longer chains.");
+            case MISSING_EFFECTOR ->
+                txt(
+                        i18n,
+                        "diagnostics.issue.missing_effector",
+                        "2-bone IK requires a child effector or non-zero tip offset. Add a child deformer or adjust the end bone.");
+        };
     }
 
     private static PanelView buildIkSection(
@@ -275,9 +436,11 @@ public final class RotationChainPosePanelView {
         final String plusLabel = txt(i18n, "fk.action.nudge_plus", "+5 deg");
         final String lockedBadge = txt(i18n, "fk.node.locked_badge", "[Locked]");
 
+        final boolean hasNodes = !chainState.fkNodes().isEmpty();
         for (final ChainNodeSnapshot node : chainState.fkNodes()) {
             final String idStr = node.deformerId().value();
             final float displayAngle = stagedFkAngles.getOrDefault(idStr, node.angleIn(preferences.fkSpace()));
+            final boolean editable = !node.locked();
             final String header = node.locked() ? node.name() + " " + lockedBadge : node.name();
             controls.add(PanelView.text(header, node.locked()));
             controls.add(PanelView.row(
@@ -285,16 +448,21 @@ public final class RotationChainPosePanelView {
                             SOURCE_PREFIX_FK_ANGLE + idStr,
                             angleLabel,
                             formatFloat(displayAngle),
-                            ACTION_FK_NODE_ANGLE),
-                    PanelView.button(SOURCE_PREFIX_FK_MINUS + idStr, minusLabel, ACTION_FK_NODE_NUDGE_MINUS),
-                    PanelView.button(SOURCE_PREFIX_FK_PLUS + idStr, plusLabel, ACTION_FK_NODE_NUDGE_PLUS)));
+                            ACTION_FK_NODE_ANGLE,
+                            editable),
+                    PanelView.button(SOURCE_PREFIX_FK_MINUS + idStr, minusLabel, ACTION_FK_NODE_NUDGE_MINUS, editable),
+                    PanelView.button(SOURCE_PREFIX_FK_PLUS + idStr, plusLabel, ACTION_FK_NODE_NUDGE_PLUS, editable)));
         }
 
         controls.add(PanelView.row(
                 PanelView.button(
-                        "fk.preview", txt(i18n, "fk.action.preview", "Preview FK (Dry Run)"), ACTION_FK_PREVIEW),
-                PanelView.button("fk.apply", txt(i18n, "fk.action.apply", "Apply FK (Commit)"), ACTION_FK_APPLY),
-                PanelView.button("fk.reset", txt(i18n, "fk.action.reset", "Reset Chain"), ACTION_FK_RESET)));
+                        "fk.preview",
+                        txt(i18n, "fk.action.preview", "Preview FK (Dry Run)"),
+                        ACTION_FK_PREVIEW,
+                        hasNodes),
+                PanelView.button(
+                        "fk.apply", txt(i18n, "fk.action.apply", "Apply FK (Commit)"), ACTION_FK_APPLY, hasNodes),
+                PanelView.button("fk.reset", txt(i18n, "fk.action.reset", "Reset Chain"), ACTION_FK_RESET, hasNodes)));
 
         return new PanelView.CollapsibleSection(txt(i18n, "fk.section.title", "FK Chain Posing"), true, controls);
     }
@@ -302,7 +470,8 @@ public final class RotationChainPosePanelView {
     private static PanelView buildPersistenceSection(
             final PluginLocalization i18n,
             final RotationChainPreferences preferences,
-            final boolean archiveExtensionAvailable) {
+            final boolean archiveExtensionAvailable,
+            final boolean hasActiveChain) {
         final List<PanelView> controls = new ArrayList<>();
         controls.add(PanelView.select(
                 "persistence.backend",
@@ -310,13 +479,10 @@ public final class RotationChainPosePanelView {
                 List.of(
                         PanelView.option(
                                 StorageBackend.EXTERNAL_DATA.name(),
-                                txt(i18n, "persistence.backend.external_data", "External Data (StorageRoot.DATA)")),
+                                txt(i18n, "persistence.backend.external_data", "Plugin Data Folder")),
                         PanelView.option(
                                 StorageBackend.ARCHIVE_EXTENSION.name(),
-                                txt(
-                                        i18n,
-                                        "persistence.backend.archive_extension",
-                                        "Project Archive Extension (PR #1668)"))),
+                                txt(i18n, "persistence.backend.archive_extension", "Project File Embedded Extension"))),
                 preferences.storageBackend().name(),
                 ACTION_STORAGE_BACKEND));
         if (!archiveExtensionAvailable) {
@@ -324,20 +490,34 @@ public final class RotationChainPosePanelView {
                     txt(
                             i18n,
                             "persistence.backend.archive_unavailable",
-                            "Archive Extension Unavailable (using External Data)"),
+                            "Project file embedded extension unavailable (using Plugin Data Folder)"),
                     true));
         }
         controls.add(PanelView.button(
                 "persistence.bookmark.save",
                 txt(i18n, "persistence.action.save_bookmark", "Bookmark Current Chain"),
-                ACTION_BOOKMARK_SAVE));
+                ACTION_BOOKMARK_SAVE,
+                hasActiveChain));
         if (preferences.bookmarks().isEmpty()) {
             controls.add(
                     PanelView.text(txt(i18n, "persistence.field.bookmarks_empty", "No saved chain bookmarks."), true));
         } else {
+            final String loadLabel = txt(i18n, "persistence.action.load_bookmark", "Load");
+            final String deleteLabel = txt(i18n, "persistence.action.delete_bookmark", "Delete");
             for (final ChainBookmark bookmark : preferences.bookmarks()) {
-                controls.add(PanelView.text(
-                        bookmark.name() + " (" + bookmark.chainDeformerIds().size() + ")"));
+                final int nodeCount = bookmark.chainDeformerIds().size();
+                final String itemLabel = fmt(
+                        i18n,
+                        "persistence.bookmark.item_label",
+                        bookmark.name() + " (" + nodeCount + ")",
+                        bookmark.name(),
+                        nodeCount);
+                controls.add(PanelView.row(
+                        PanelView.text(itemLabel),
+                        PanelView.button(
+                                SOURCE_PREFIX_BOOKMARK_LOAD + bookmark.name(), loadLabel, ACTION_BOOKMARK_LOAD),
+                        PanelView.button(
+                                SOURCE_PREFIX_BOOKMARK_DELETE + bookmark.name(), deleteLabel, ACTION_BOOKMARK_DELETE)));
             }
         }
         return new PanelView.CollapsibleSection(

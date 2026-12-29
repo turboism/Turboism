@@ -25,12 +25,12 @@ fail() {
 cd "${REPO_ROOT}"
 
 # Test 1: an unrelated devCheck Exec gate task succeeds under a forbidden id.
-TURBOISM_WORKTREE_ID=test env -u WAYLAND_DISPLAY xvfb-run -a ./gradlew --project-cache-dir "${TEMP_ROOT}/gradle-cache" --no-daemon --max-workers=2 -q checkPackageLayout \
+TURBOISM_WORKTREE_ID="test" env -u WAYLAND_DISPLAY xvfb-run -a ./gradlew --project-cache-dir "${TEMP_ROOT}/gradle-cache" --no-daemon --max-workers=2 -q checkPackageLayout \
   > "${TEMP_ROOT}/unrelated.log" 2>&1 \
   || { cat "${TEMP_ROOT}/unrelated.log"; fail "unrelated Exec task must not consume the worktree id"; }
 
 # Test 2: a host-validation package task fails closed before running its script.
-if TURBOISM_WORKTREE_ID=test env -u WAYLAND_DISPLAY xvfb-run -a ./gradlew --project-cache-dir "${TEMP_ROOT}/gradle-cache" --no-daemon --max-workers=2 packageThemeHostValidation \
+if TURBOISM_WORKTREE_ID="test" env -u WAYLAND_DISPLAY xvfb-run -a ./gradlew --project-cache-dir "${TEMP_ROOT}/gradle-cache" --no-daemon --max-workers=2 packageThemeHostValidation \
     -x previewBundle -x :plugins:ui-theme:jar \
     > "${TEMP_ROOT}/host.log" 2>&1; then
   cat "${TEMP_ROOT}/host.log"

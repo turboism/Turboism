@@ -9,7 +9,6 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import dev.turboism.plugin.mcp.domain.common.McpListQuery;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
-import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
@@ -74,14 +73,14 @@ public final class McpArtPathDomain {
     public static final List<String> SUPPORTED_VERSIONS =
             ReviewedVersions.since("5.0.00").stream().sorted().toList();
 
-    private static final int DEFAULT_LIMIT = 100;
-    private static final int MAX_LIMIT = 200;
-    private static final int MAX_CONTROL_POINTS = 4096;
-    private static final int MAX_CLIPPING_MASKS = 256;
-    private static final int MAX_USER_DATA_LENGTH = 4096;
-    private static final String BRUSH_TARGET_KIND = "art_path_brush";
-    private static final String DEFAULT_BRUSH_TARGET_KIND = "art_path_default_brush";
-    private static final List<String> ART_PATH_WRITE_OPERATIONS = List.of(
+    static final int DEFAULT_LIMIT = 100;
+    static final int MAX_LIMIT = 200;
+    static final int MAX_CONTROL_POINTS = 4096;
+    static final int MAX_CLIPPING_MASKS = 256;
+    static final int MAX_USER_DATA_LENGTH = 4096;
+    static final String BRUSH_TARGET_KIND = "art_path_brush";
+    static final String DEFAULT_BRUSH_TARGET_KIND = "art_path_default_brush";
+    static final List<String> ART_PATH_WRITE_OPERATIONS = List.of(
             "create",
             "rename",
             "set_id",
@@ -92,9 +91,9 @@ public final class McpArtPathDomain {
             "bind_point",
             "unbind_point",
             "unbind_all_points");
-    private static final List<String> BRUSH_WRITE_OPERATIONS = List.of("create_brush", "update_brush", "delete_brush");
-    private static final List<String> DEFAULT_BRUSH_WRITE_OPERATIONS = List.of("set_default_brush");
-    private static final List<String> WRITE_OPERATIONS = List.of(
+    static final List<String> BRUSH_WRITE_OPERATIONS = List.of("create_brush", "update_brush", "delete_brush");
+    static final List<String> DEFAULT_BRUSH_WRITE_OPERATIONS = List.of("set_default_brush");
+    static final List<String> WRITE_OPERATIONS = List.of(
             "create",
             "rename",
             "set_id",
@@ -109,15 +108,15 @@ public final class McpArtPathDomain {
             "update_brush",
             "delete_brush",
             "set_default_brush");
-    private static final List<String> COLOR_COMPOSITION_NAMES = java.util.Arrays.stream(ColorComposition.values())
+    static final List<String> COLOR_COMPOSITION_NAMES = java.util.Arrays.stream(ColorComposition.values())
             .filter(value -> value != ColorComposition.UNKNOWN)
             .map(Enum::name)
             .toList();
-    private static final List<String> LINE_ALIGNMENT_NAMES = java.util.Arrays.stream(ArtPathLineAlignment.values())
+    static final List<String> LINE_ALIGNMENT_NAMES = java.util.Arrays.stream(ArtPathLineAlignment.values())
             .map(Enum::name)
             .toList();
-    private static final McpArtPathGlueSupport SUPPORT = new McpArtPathGlueSupport(
-            ART_PATH_CAPABILITY_ID, SUPPORTED_VERSIONS, "art_path", artPathSchema(), MAX_LIMIT);
+    static final McpArtPathGlueSupport SUPPORT = new McpArtPathGlueSupport(
+            ART_PATH_CAPABILITY_ID, SUPPORTED_VERSIONS, "art_path", McpArtPathSchemas.artPathSchema(), MAX_LIMIT);
 
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
@@ -141,7 +140,7 @@ public final class McpArtPathDomain {
     public McpToolCatalog tools() {
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
-                        readDefinition(),
+                        McpArtPathSchemas.readDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
                         true,
@@ -149,7 +148,7 @@ public final class McpArtPathDomain {
                         execution,
                         this::read),
                 McpRegisteredTool.typed(
-                        writeDefinition(),
+                        McpArtPathSchemas.writeDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
                         true,
@@ -158,7 +157,7 @@ public final class McpArtPathDomain {
                         this::write)));
     }
 
-    private static McpVersionSupport readVersionSupport() {
+    static McpVersionSupport readVersionSupport() {
         return SUPPORT.readVersionSupport(
                 "Exact-version Cubism 5.0+ Editor ArtPath collection projection.",
                 "Exact-version Cubism 5.0+ Editor ArtPath lookup and inspection projection.",
@@ -180,7 +179,7 @@ public final class McpArtPathDomain {
                                 "Exact-version Cubism 5.0+ headless ArtMesh line-width and line-center sampling.")));
     }
 
-    private static McpVersionSupport writeVersionSupport() {
+    static McpVersionSupport writeVersionSupport() {
         return SUPPORT.writeVersionSupport(
                 WRITE_OPERATIONS, "Verified Cubism 5.0+ ArtPath selector contracts plus Runtime native Undo envelope.");
     }
@@ -327,7 +326,7 @@ public final class McpArtPathDomain {
                                         .toList())));
     }
 
-    private static List<ArtPathAuthoringSnapshot.Coordinate> parseCoordinates(final Object raw) {
+    static List<ArtPathAuthoringSnapshot.Coordinate> parseCoordinates(final Object raw) {
         if (!(raw instanceof List<?> items) || items.isEmpty()) {
             throw new IllegalArgumentException("coordinates must be a non-empty array");
         }
@@ -350,7 +349,7 @@ public final class McpArtPathDomain {
         return List.copyOf(out);
     }
 
-    private static Map<String, Object> brushPreset(final ArtPathBrushPreset preset) {
+    static Map<String, Object> brushPreset(final ArtPathBrushPreset preset) {
         return linked(
                 entry("guid", preset.guid()),
                 entry("name", preset.name()),
@@ -377,7 +376,7 @@ public final class McpArtPathDomain {
                         preset.spriteData().map(McpArtPathDomain::spriteDataMap).orElse(null)));
     }
 
-    private static Map<String, Object> spriteDataMap(final ArtPathBrushPreset.SpriteData sd) {
+    static Map<String, Object> spriteDataMap(final ArtPathBrushPreset.SpriteData sd) {
         return linked(
                 entry("density", sd.density()),
                 entry("atlasSizeInfo", sd.atlasSizeInfo()),
@@ -385,7 +384,7 @@ public final class McpArtPathDomain {
                 entry("useTextureMagnification", sd.useTextureMagnification()));
     }
 
-    private static Map<String, Object> defaultBrushSettingMap(final ArtPathDefaultBrushSetting setting) {
+    static Map<String, Object> defaultBrushSettingMap(final ArtPathDefaultBrushSetting setting) {
         return linked(
                 entry("width", setting.width()),
                 entry("opacity", setting.opacity()),
@@ -393,7 +392,7 @@ public final class McpArtPathDomain {
                 entry("brushGuid", setting.brushGuid().orElse(null)));
     }
 
-    private static Map<String, Object> lineInfoPickResultMap(final ArtPathLineInfoPickResult result) {
+    static Map<String, Object> lineInfoPickResultMap(final ArtPathLineInfoPickResult result) {
         return linked(
                 entry("lineWidth", result.lineWidth().orElse(null)),
                 entry(
@@ -403,7 +402,7 @@ public final class McpArtPathDomain {
                                 .orElse(null)));
     }
 
-    private static Map<String, Object> textureUvDataMap(final ArtPathBrushPreset.TextureUvData uv) {
+    static Map<String, Object> textureUvDataMap(final ArtPathBrushPreset.TextureUvData uv) {
         return linked(
                 entry("up", uv.up()),
                 entry("upInter", uv.upInter()),
@@ -416,15 +415,15 @@ public final class McpArtPathDomain {
                 entry("outEnd", uv.outEnd()));
     }
 
-    private static Map<String, Object> fixWidthDataMap(final ArtPathBrushPreset.FixWidthData fw) {
+    static Map<String, Object> fixWidthDataMap(final ArtPathBrushPreset.FixWidthData fw) {
         return linked(entry("upFixedWidth", fw.upFixedWidth()), entry("downFixedWidth", fw.downFixedWidth()));
     }
 
-    private static Map<String, Object> textureInputMap(final ArtPathBrushPreset.TextureInput ti) {
+    static Map<String, Object> textureInputMap(final ArtPathBrushPreset.TextureInput ti) {
         return linked(entry("kind", ti.kind()), entry("resourceGuid", ti.resourceGuid()));
     }
 
-    private static Map<String, Object> colorMap(final Color color) {
+    static Map<String, Object> colorMap(final Color color) {
         return linked(
                 entry("red", color.red()),
                 entry("green", color.green()),
@@ -935,13 +934,13 @@ public final class McpArtPathDomain {
                 afterContext);
     }
 
-    private static Optional<ArtPathBrushPreset> findBrush(final ArtPaths artPaths, final String brushGuid) {
+    static Optional<ArtPathBrushPreset> findBrush(final ArtPaths artPaths, final String brushGuid) {
         return artPaths.brushes().stream()
                 .filter(b -> brushGuid.equals(b.guid()))
                 .findFirst();
     }
 
-    private static ArtPathBrushSpec parseBrushSpec(
+    static ArtPathBrushSpec parseBrushSpec(
             final Map<String, Object> arguments, final Optional<String> name, final boolean clearTextureInput) {
         final Optional<String> brushId = McpToolArgParsers.optionalBoundedString(arguments, "brushId", 1, 256);
         final Optional<String> curveType = McpToolArgParsers.optionalBoundedString(arguments, "curveType", 1, 64);
@@ -977,7 +976,7 @@ public final class McpArtPathDomain {
                 spriteData);
     }
 
-    private static ArtPathBrushPreset.TextureUvData parseTextureUvData(final Object raw) {
+    static ArtPathBrushPreset.TextureUvData parseTextureUvData(final Object raw) {
         final Map<String, Object> map = copyObject(raw, "textureUvData");
         only(map, "up", "upInter", "center", "downInter", "down", "inStart", "repeatStart", "repeatEnd", "outEnd");
         return new ArtPathBrushPreset.TextureUvData(
@@ -992,7 +991,7 @@ public final class McpArtPathDomain {
                 McpToolArgParsers.requiredFloat(map, "outEnd"));
     }
 
-    private static ArtPathBrushPreset.FixWidthData parseFixWidthData(final Object raw) {
+    static ArtPathBrushPreset.FixWidthData parseFixWidthData(final Object raw) {
         final Map<String, Object> map = copyObject(raw, "fixWidthData");
         only(map, "upFixedWidth", "downFixedWidth");
         return new ArtPathBrushPreset.FixWidthData(
@@ -1000,7 +999,7 @@ public final class McpArtPathDomain {
                 McpToolArgParsers.requiredFloat(map, "downFixedWidth"));
     }
 
-    private static ArtPathBrushPreset.TextureInput parseTextureInput(final Object raw) {
+    static ArtPathBrushPreset.TextureInput parseTextureInput(final Object raw) {
         final Map<String, Object> map = copyObject(raw, "textureInput");
         only(map, "kind", "resourceGuid");
         final String kind = McpToolArgParsers.requiredBoundedString(map, "kind", 1, 64);
@@ -1008,7 +1007,7 @@ public final class McpArtPathDomain {
         return new ArtPathBrushPreset.TextureInput(kind, resourceGuid);
     }
 
-    private static ArtPathBrushPreset.SpriteData parseSpriteData(final Object raw) {
+    static ArtPathBrushPreset.SpriteData parseSpriteData(final Object raw) {
         final Map<String, Object> map = copyObject(raw, "spriteData");
         only(map, "density", "atlasSizeInfo", "atlasUvInfo", "useTextureMagnification");
         final float density = McpToolArgParsers.requiredFloat(map, "density", 0.0F, Float.MAX_VALUE);
@@ -1051,14 +1050,14 @@ public final class McpArtPathDomain {
         return Optional.of(McpToolArgParsers.requiredInt(arguments, "divNum", 1, 200));
     }
 
-    private static Optional<ArtPathLineAlignment> parseOptionalLineAlignment(final Map<String, Object> arguments) {
+    static Optional<ArtPathLineAlignment> parseOptionalLineAlignment(final Map<String, Object> arguments) {
         if (!arguments.containsKey("lineAlignment") || arguments.get("lineAlignment") == null) {
             return Optional.empty();
         }
         return Optional.of(parseLineAlignment(arguments.get("lineAlignment")));
     }
 
-    private static ArtPathLineAlignment parseLineAlignment(final Object raw) {
+    static ArtPathLineAlignment parseLineAlignment(final Object raw) {
         if (!(raw instanceof String text) || text.isBlank()) {
             throw new IllegalArgumentException("lineAlignment must be a non-blank string");
         }
@@ -1069,13 +1068,13 @@ public final class McpArtPathDomain {
         }
     }
 
-    private static Point2 parsePoint2(final Object raw, final String label) {
+    static Point2 parsePoint2(final Object raw, final String label) {
         final Map<String, Object> map = copyObject(raw, label);
         only(map, "x", "y");
         return new Point2(McpToolArgParsers.requiredFloat(map, "x"), McpToolArgParsers.requiredFloat(map, "y"));
     }
 
-    private static ArtPathLineInfoPickParam parseLineInfoPickParam(final Object raw) {
+    static ArtPathLineInfoPickParam parseLineInfoPickParam(final Object raw) {
         final Map<String, Object> map = copyObject(raw, "param");
         only(
                 map,
@@ -1108,7 +1107,7 @@ public final class McpArtPathDomain {
                 colorDiffThreshold, maxLineWidth, lineStep, alphaThreshold, searchRange, ignoreInvisiblePoint);
     }
 
-    private static ColorComposition parseColorComposition(final Object raw) {
+    static ColorComposition parseColorComposition(final Object raw) {
         if (!(raw instanceof String text) || text.isBlank()) {
             throw new IllegalArgumentException("colorComposition must be a non-blank string");
         }
@@ -1123,7 +1122,7 @@ public final class McpArtPathDomain {
         }
     }
 
-    private static String parseNullableUserData(final Object raw) {
+    static String parseNullableUserData(final Object raw) {
         if (raw == null) {
             return "";
         }
@@ -1212,7 +1211,7 @@ public final class McpArtPathDomain {
         }
     }
 
-    private static ArtPath findAfterFailure(final ArtPaths artPaths, final String originalId, final String readbackId) {
+    static ArtPath findAfterFailure(final ArtPaths artPaths, final String originalId, final String readbackId) {
         try {
             return artPaths.find(new ArtPathId(readbackId));
         } catch (NoSuchElementException absentAtReadbackId) {
@@ -1257,7 +1256,7 @@ public final class McpArtPathDomain {
                 optionalAttribute(checked::divNum));
     }
 
-    private static <T> Optional<T> optionalAttribute(final java.util.function.Supplier<T> supplier) {
+    static <T> Optional<T> optionalAttribute(final java.util.function.Supplier<T> supplier) {
         try {
             return Optional.ofNullable(supplier.get());
         } catch (UnsupportedOperationException unavailable) {
@@ -1265,7 +1264,7 @@ public final class McpArtPathDomain {
         }
     }
 
-    private static Map<String, Object> artPath(final ArtPath value) {
+    static Map<String, Object> artPath(final ArtPath value) {
         final ArtPath checked = Objects.requireNonNull(value, "artPath");
         final EditArtPathData data = toEditData(checked);
         final List<Map<String, Object>> controlPoints = checked.controlPoints().stream()
@@ -1312,7 +1311,7 @@ public final class McpArtPathDomain {
                 entry("availability", "AVAILABLE"));
     }
 
-    private static Map<String, Object> pointBindingMap(final ArtPathPointBinding binding) {
+    static Map<String, Object> pointBindingMap(final ArtPathPointBinding binding) {
         final TriangleSurfacePoint surface = binding.surfacePoint();
         return linked(
                 entry("pointIndex", binding.pointIndex()),
@@ -1329,7 +1328,7 @@ public final class McpArtPathDomain {
                                 entry("weight3", surface.weight3()))));
     }
 
-    private static Map<String, Object> controlPoint(final ArtPathPoint point) {
+    static Map<String, Object> controlPoint(final ArtPathPoint point) {
         return linked(
                 entry("pointId", point.pointId().orElse(null)),
                 entry("x", point.position().x()),
@@ -1346,620 +1345,7 @@ public final class McpArtPathDomain {
                 entry("corner", point.corner()));
     }
 
-    private static Map<String, Object> readDefinition() {
-        return linked(
-                entry("name", ART_PATHS_READ),
-                entry("title", "Read Cubism ArtPaths"),
-                entry(
-                        "description",
-                        "Reads Cubism 5.0+ ArtPath objects, brush presets, stored keyforms, control-point-to-ArtMesh "
-                                + "surface bindings, default brush settings, and headless ArtMesh line-info sampling "
-                                + "from the active modeling document (operation: list, get, brushes, keyform, "
-                                + "point_bindings, default_brush, or pick_line_info). Exposes ID, name, parent "
-                                + "part/deformer, visibility/lock flags, opacity, draw order, brush GUID, curve type, "
-                                + "line alignment, control points, closed flag, clipping mask metadata, point bindings, "
-                                + "brush catalog presets (including spriteData), default brush settings, and headless "
-                                + "line-width/center picks."),
-                entry(
-                        "inputSchema",
-                        object(
-                                properties(
-                                        entry(
-                                                "operation",
-                                                enumSchema(
-                                                        "Read operation.",
-                                                        List.of(
-                                                                "list",
-                                                                "get",
-                                                                "brushes",
-                                                                "keyform",
-                                                                "point_bindings",
-                                                                "default_brush",
-                                                                "pick_line_info"))),
-                                        entry(
-                                                "id",
-                                                stringSchema(
-                                                        "ArtPath ID (required for get, keyform, and point_bindings).",
-                                                        1,
-                                                        256)),
-                                        entry(
-                                                "pointIndex",
-                                                integerSchema(
-                                                        "Optional zero-based control point index filter (point_bindings only).",
-                                                        0,
-                                                        MAX_CONTROL_POINTS - 1)),
-                                        entry(
-                                                "artMeshId",
-                                                stringSchema(
-                                                        "Target ArtMesh ID (required for pick_line_info).", 1, 256)),
-                                        entry(
-                                                "startPoint",
-                                                point2Schema("Sampling segment start point (pick_line_info).")),
-                                        entry("endPoint", point2Schema("Sampling segment end point (pick_line_info).")),
-                                        entry("param", lineInfoPickParamSchema()),
-                                        entry(
-                                                "coordinates",
-                                                linked(
-                                                        entry("type", "array"),
-                                                        entry(
-                                                                "description",
-                                                                "Complete parameter-GUID coordinate tuple (required for keyform)."),
-                                                        entry("minItems", 1),
-                                                        entry("maxItems", 32),
-                                                        entry(
-                                                                "items",
-                                                                object(
-                                                                        properties(
-                                                                                entry(
-                                                                                        "parameterGuid",
-                                                                                        stringSchema(
-                                                                                                "Parameter GUID.",
-                                                                                                1,
-                                                                                                256)),
-                                                                                entry(
-                                                                                        "value",
-                                                                                        Map.of("type", "number"))),
-                                                                        List.of("parameterGuid", "value"))))),
-                                        entry(
-                                                "offset",
-                                                integerSchema(
-                                                        "Zero-based list offset (list or brushes).",
-                                                        0,
-                                                        Integer.MAX_VALUE)),
-                                        entry(
-                                                "limit",
-                                                integerSchema(
-                                                        "Maximum items to return (list or brushes, 1..200).",
-                                                        1,
-                                                        MAX_LIMIT)),
-                                        entry(
-                                                McpListQuery.EXPECTED_STATE,
-                                                oneOf(McpExpectedState.schema(), SUPPORT.stateTokenSchema()))),
-                                List.of("operation"))),
-                entry(
-                        "outputSchema",
-                        SUPPORT.readOutputSchema(List.of(
-                                Map.entry("brushes", brushPageSchema()),
-                                Map.entry("keyform", keyformResultSchema()),
-                                Map.entry("point_bindings", pointBindingsResultSchema()),
-                                Map.entry("default_brush", defaultBrushSettingSchema()),
-                                Map.entry("pick_line_info", lineInfoPickResultSchema())))),
-                entry(
-                        "annotations",
-                        linked(
-                                entry("readOnlyHint", true),
-                                entry("destructiveHint", false),
-                                entry("idempotentHint", true))));
-    }
-
-    private static Map<String, Object> writeDefinition() {
-        return linked(
-                entry("name", ART_PATHS_WRITE),
-                entry("title", "Edit Cubism ArtPaths"),
-                entry(
-                        "description",
-                        "Performs undoable Cubism 5.0+ ArtPath authoring, draw-attribute, control-point-to-ArtMesh "
-                                + "surface binding, custom brush lifecycle, and default brush setting edits (operation: "
-                                + "create, rename, set_id, edit, set_geometry, set_brush, delete, bind_point, "
-                                + "unbind_point, unbind_all_points, create_brush, update_brush, delete_brush, or "
-                                + "set_default_brush). "
-                                + "All mutations run inside the native Editor Undo envelope with palette refresh."),
-                entry(
-                        "inputSchema",
-                        object(
-                                properties(
-                                        entry("operation", enumSchema("Write operation.", WRITE_OPERATIONS)),
-                                        entry(
-                                                "id",
-                                                stringSchema(
-                                                        "Target ArtPath ID (required for ArtPath mutations except create).",
-                                                        1,
-                                                        256)),
-                                        entry(
-                                                "name",
-                                                stringSchema(
-                                                        "Display name (create, rename, create_brush, or update_brush).",
-                                                        1,
-                                                        1024)),
-                                        entry("newId", stringSchema("New Cubism ID (set_id only).", 1, 256)),
-                                        entry(
-                                                "brushId",
-                                                stringSchema(
-                                                        "Custom brush Cubism ID (create_brush or update_brush).",
-                                                        1,
-                                                        256)),
-                                        entry(
-                                                "opacity",
-                                                linked(
-                                                        entry("type", "number"),
-                                                        entry(
-                                                                "description",
-                                                                "Opacity within [0, 1] (edit or set_default_brush)."),
-                                                        entry("minimum", 0.0),
-                                                        entry("maximum", 1.0))),
-                                        entry(
-                                                "width",
-                                                linked(
-                                                        entry("type", "number"),
-                                                        entry(
-                                                                "description",
-                                                                "Default brush width >= 0 (set_default_brush only)."),
-                                                        entry("minimum", 0.0))),
-                                        entry("color", colorSchema()),
-                                        entry(
-                                                "drawOrder",
-                                                integerSchema("Draw order within [0, 1000] (edit only).", 0, 1000)),
-                                        entry(
-                                                "visible",
-                                                linked(
-                                                        entry("type", "boolean"),
-                                                        entry("description", "Visibility flag (edit only)."))),
-                                        entry(
-                                                "locked",
-                                                linked(
-                                                        entry("type", "boolean"),
-                                                        entry("description", "Lock flag (edit only)."))),
-                                        entry(
-                                                "colorComposition",
-                                                enumSchema(
-                                                        "Color composition / blend mode (edit only).",
-                                                        COLOR_COMPOSITION_NAMES)),
-                                        entry("multiplyColor", colorSchema()),
-                                        entry("screenColor", colorSchema()),
-                                        entry(
-                                                "userData",
-                                                linked(
-                                                        entry("type", List.of("string", "null")),
-                                                        entry("maxLength", MAX_USER_DATA_LENGTH),
-                                                        entry(
-                                                                "description",
-                                                                "ArtPath user data string, or null/empty to clear (edit only)."))),
-                                        entry(
-                                                "controlPoints",
-                                                linked(
-                                                        entry("type", "array"),
-                                                        entry(
-                                                                "description",
-                                                                "Ordered ArtPath control points (create or set_geometry; >= 2 points)."),
-                                                        entry("minItems", 2),
-                                                        entry("maxItems", MAX_CONTROL_POINTS),
-                                                        entry("items", controlPointInputSchema()))),
-                                        entry(
-                                                "closed",
-                                                linked(
-                                                        entry("type", "boolean"),
-                                                        entry(
-                                                                "description",
-                                                                "Whether the ArtPath curve is closed (create or set_geometry)."))),
-                                        entry(
-                                                "brushGuid",
-                                                linked(
-                                                        entry("type", List.of("string", "null")),
-                                                        entry(
-                                                                "description",
-                                                                "Brush GUID (create, set_brush, update_brush, or delete_brush)."))),
-                                        entry(
-                                                "curveType",
-                                                stringSchema(
-                                                        "Line algorithm / curve type (create, set_geometry, create_brush, or update_brush).",
-                                                        1,
-                                                        64)),
-                                        entry(
-                                                "lineAlignment",
-                                                enumSchema(
-                                                        "ArtPath line alignment (create, set_geometry, or edit).",
-                                                        LINE_ALIGNMENT_NAMES)),
-                                        entry(
-                                                "divNum",
-                                                linked(
-                                                        entry("type", "integer"),
-                                                        entry("minimum", 1),
-                                                        entry("maximum", 200),
-                                                        entry(
-                                                                "description",
-                                                                "ArtPath curve subdivision density in [1, 200] (create, set_geometry, or edit)."))),
-                                        entry(
-                                                "widthCoefficient",
-                                                linked(
-                                                        entry("type", "number"),
-                                                        entry("minimum", 0.0),
-                                                        entry(
-                                                                "description",
-                                                                "Non-negative brush stroke width coefficient (create_brush or update_brush)."))),
-                                        entry("textureUvData", textureUvDataSchema()),
-                                        entry("fixWidthData", fixWidthDataSchema()),
-                                        entry("textureInput", textureInputSchema()),
-                                        entry("spriteData", spriteDataSchema()),
-                                        entry(
-                                                "clearTextureInput",
-                                                linked(
-                                                        entry("type", "boolean"),
-                                                        entry(
-                                                                "description",
-                                                                "Clear active texture input on update_brush."))),
-                                        entry(
-                                                "clippingMaskIds",
-                                                linked(
-                                                        entry("type", "array"),
-                                                        entry(
-                                                                "description",
-                                                                "Clipping mask ArtMesh IDs (set_geometry only)."),
-                                                        entry("maxItems", MAX_CLIPPING_MASKS),
-                                                        entry("items", stringSchema()))),
-                                        entry(
-                                                "invertClippingMask",
-                                                linked(
-                                                        entry("type", "boolean"),
-                                                        entry(
-                                                                "description",
-                                                                "Invert clipping mask flag (set_geometry only)."))),
-                                        entry(
-                                                "parent",
-                                                object(
-                                                        properties(
-                                                                entry(
-                                                                        "kind",
-                                                                        enumSchema(
-                                                                                "Parent kind.",
-                                                                                List.of(
-                                                                                        "part",
-                                                                                        "warp_deformer",
-                                                                                        "rotation_deformer",
-                                                                                        "deformer"))),
-                                                                entry("id", stringSchema("Parent object ID.", 1, 256))),
-                                                        List.of("kind", "id"))),
-                                        entry(
-                                                "parentIndex",
-                                                integerSchema(
-                                                        "Sibling index under parent; -1 appends (edit only).",
-                                                        -1,
-                                                        Integer.MAX_VALUE)),
-                                        entry(
-                                                "pointIndex",
-                                                integerSchema(
-                                                        "Zero-based control point index (bind_point or unbind_point).",
-                                                        0,
-                                                        MAX_CONTROL_POINTS - 1)),
-                                        entry(
-                                                "targetArtMeshId",
-                                                stringSchema(
-                                                        "Target ArtMesh ID to bind the control point to (bind_point only).",
-                                                        1,
-                                                        256)),
-                                        entry("surfacePoint", triangleSurfacePointSchema()),
-                                        entry(
-                                                "expectedState",
-                                                object(
-                                                        properties(
-                                                                entry("documentId", Map.of("type", "string")),
-                                                                entry("modelId", Map.of("type", "string")),
-                                                                entry("historyAvailability", Map.of("type", "string")),
-                                                                entry("historyGeneration", Map.of("type", "integer")),
-                                                                entry("historyRevision", Map.of("type", "integer")),
-                                                                entry("providerVersion", Map.of("type", "string"))),
-                                                        List.of()))),
-                                List.of("operation"))),
-                entry(
-                        "outputSchema",
-                        SUPPORT.writeOutputSchema(
-                                ART_PATH_WRITE_OPERATIONS,
-                                List.of(
-                                        new McpArtPathGlueSupport.ExtraWriteBranch(
-                                                BRUSH_WRITE_OPERATIONS, BRUSH_TARGET_KIND, brushPresetSchema()),
-                                        new McpArtPathGlueSupport.ExtraWriteBranch(
-                                                DEFAULT_BRUSH_WRITE_OPERATIONS,
-                                                DEFAULT_BRUSH_TARGET_KIND,
-                                                defaultBrushSettingSchema())))),
-                entry(
-                        "annotations",
-                        linked(
-                                entry("readOnlyHint", false),
-                                entry("destructiveHint", true),
-                                entry("idempotentHint", false))));
-    }
-
-    private static Map<String, Object> keyformResultSchema() {
-        return object(
-                linked(
-                        entry(
-                                "coordinates",
-                                linked(
-                                        entry("type", "array"),
-                                        entry(
-                                                "items",
-                                                object(
-                                                        linked(
-                                                                entry("parameterGuid", Map.of("type", "string")),
-                                                                entry("value", Map.of("type", "number"))),
-                                                        List.of("parameterGuid", "value"))))),
-                        entry("defaultKeyform", Map.of("type", "boolean")),
-                        entry("formGuid", Map.of("type", "string")),
-                        entry("drawOrder", Map.of("type", "integer")),
-                        entry("opacity", Map.of("type", "number")),
-                        entry("multiplyColor", nullable(colorSchema())),
-                        entry("screenColor", nullable(colorSchema())),
-                        entry("controlPoints", linked(entry("type", "array"), entry("items", controlPointSchema())))),
-                List.of(
-                        "coordinates",
-                        "defaultKeyform",
-                        "formGuid",
-                        "drawOrder",
-                        "opacity",
-                        "multiplyColor",
-                        "screenColor",
-                        "controlPoints"));
-    }
-
-    private static Map<String, Object> pointBindingsResultSchema() {
-        return object(
-                linked(
-                        entry("id", stringSchema()),
-                        entry("pointIndex", nullable(nonNegativeInteger())),
-                        entry("bindings", array(pointBindingSchema()))),
-                List.of("id", "pointIndex", "bindings"));
-    }
-
-    private static Map<String, Object> pointBindingSchema() {
-        return object(
-                linked(
-                        entry("pointIndex", nonNegativeInteger()),
-                        entry("pointId", nullableString()),
-                        entry("targetArtMeshId", stringSchema()),
-                        entry("surfacePoint", triangleSurfacePointSchema())),
-                List.of("pointIndex", "pointId", "targetArtMeshId", "surfacePoint"));
-    }
-
-    private static Map<String, Object> triangleSurfacePointSchema() {
-        final Map<String, Object> weight = numberSchema();
-        return object(
-                linked(
-                        entry("vertexIndex1", nonNegativeInteger()),
-                        entry("weight1", weight),
-                        entry("vertexIndex2", nonNegativeInteger()),
-                        entry("weight2", weight),
-                        entry("vertexIndex3", nonNegativeInteger()),
-                        entry("weight3", weight)),
-                List.of("vertexIndex1", "weight1", "vertexIndex2", "weight2", "vertexIndex3", "weight3"));
-    }
-
-    private static Map<String, Object> brushPageSchema() {
-        return SUPPORT.pageSchema(brushPresetSchema());
-    }
-
-    private static Map<String, Object> brushPresetSchema() {
-        return object(
-                linked(
-                        entry("guid", stringSchema()),
-                        entry("name", stringSchema()),
-                        entry("id", nullableString()),
-                        entry("curveType", nullableString()),
-                        entry("widthCoefficient", numberSchema()),
-                        entry("textureUvData", nullable(textureUvDataSchema())),
-                        entry("fixWidthData", nullable(fixWidthDataSchema())),
-                        entry("textureInput", nullable(textureInputSchema())),
-                        entry("spriteData", nullable(spriteDataSchema()))),
-                List.of(
-                        "guid",
-                        "name",
-                        "id",
-                        "curveType",
-                        "widthCoefficient",
-                        "textureUvData",
-                        "fixWidthData",
-                        "textureInput",
-                        "spriteData"));
-    }
-
-    private static Map<String, Object> spriteDataSchema() {
-        return object(
-                linked(
-                        entry("density", linked(entry("type", "number"), entry("minimum", 0.0))),
-                        entry("atlasSizeInfo", array(integerSchema())),
-                        entry("atlasUvInfo", array(numberSchema())),
-                        entry("useTextureMagnification", linked(entry("type", "number"), entry("minimum", 0.0)))),
-                List.of("density", "atlasSizeInfo", "atlasUvInfo", "useTextureMagnification"));
-    }
-
-    private static Map<String, Object> defaultBrushSettingSchema() {
-        return object(
-                linked(
-                        entry("width", numberSchema()),
-                        entry("opacity", numberSchema()),
-                        entry("color", colorSchema()),
-                        entry("brushGuid", nullableString())),
-                List.of("width", "opacity", "color", "brushGuid"));
-    }
-
-    private static Map<String, Object> point2Schema(final String description) {
-        return linked(
-                entry("type", "object"),
-                entry("description", description),
-                entry("properties", linked(entry("x", numberSchema()), entry("y", numberSchema()))),
-                entry("required", List.of("x", "y")),
-                entry("additionalProperties", false));
-    }
-
-    private static Map<String, Object> lineInfoPickParamSchema() {
-        return object(
-                linked(
-                        entry("colorDiffThreshold", linked(entry("type", "number"), entry("minimum", 0.0))),
-                        entry("maxLineWidth", linked(entry("type", "number"), entry("minimum", 0.0))),
-                        entry("lineStep", linked(entry("type", "number"), entry("exclusiveMinimum", 0.0))),
-                        entry(
-                                "alphaThreshold",
-                                linked(entry("type", "number"), entry("minimum", 0.0), entry("maximum", 1.0))),
-                        entry("searchRange", linked(entry("type", "number"), entry("minimum", 0.0))),
-                        entry("ignoreInvisiblePoint", booleanSchema())),
-                List.of());
-    }
-
-    private static Map<String, Object> lineInfoPickResultSchema() {
-        return object(
-                linked(
-                        entry("lineWidth", nullable(numberSchema())),
-                        entry(
-                                "lineCenter",
-                                nullable(object(
-                                        linked(entry("x", numberSchema()), entry("y", numberSchema())),
-                                        List.of("x", "y"))))),
-                List.of("lineWidth", "lineCenter"));
-    }
-
-    private static Map<String, Object> textureUvDataSchema() {
-        return object(
-                linked(
-                        entry("up", numberSchema()),
-                        entry("upInter", numberSchema()),
-                        entry("center", numberSchema()),
-                        entry("downInter", numberSchema()),
-                        entry("down", numberSchema()),
-                        entry("inStart", numberSchema()),
-                        entry("repeatStart", numberSchema()),
-                        entry("repeatEnd", numberSchema()),
-                        entry("outEnd", numberSchema())),
-                List.of(
-                        "up",
-                        "upInter",
-                        "center",
-                        "downInter",
-                        "down",
-                        "inStart",
-                        "repeatStart",
-                        "repeatEnd",
-                        "outEnd"));
-    }
-
-    private static Map<String, Object> fixWidthDataSchema() {
-        return object(
-                linked(entry("upFixedWidth", numberSchema()), entry("downFixedWidth", numberSchema())),
-                List.of("upFixedWidth", "downFixedWidth"));
-    }
-
-    private static Map<String, Object> textureInputSchema() {
-        return object(
-                linked(
-                        entry(
-                                "kind",
-                                enumSchema(List.of(
-                                        ArtPathBrushPreset.TextureInput.KIND_MODEL_IMAGE,
-                                        ArtPathBrushPreset.TextureInput.KIND_TEXTURE_ATLAS_REGION))),
-                        entry("resourceGuid", stringSchema())),
-                List.of("kind", "resourceGuid"));
-    }
-
-    private static Map<String, Object> artPathSchema() {
-        return object(
-                linked(
-                        entry("id", stringSchema()),
-                        entry("name", stringSchema()),
-                        entry("index", nonNegativeInteger()),
-                        entry("parentPartId", nullableString()),
-                        entry("parentDeformerId", nullableString()),
-                        entry("visible", booleanSchema()),
-                        entry("locked", booleanSchema()),
-                        entry("visibleInHierarchy", booleanSchema()),
-                        entry("lockedInHierarchy", booleanSchema()),
-                        entry("opacity", numberSchema()),
-                        entry("drawOrder", integerSchema()),
-                        entry("blendMode", nullableString()),
-                        entry("multiplyColor", nullable(colorSchema())),
-                        entry("screenColor", nullable(colorSchema())),
-                        entry("userData", nullableString()),
-                        entry("brushGuid", nullableString()),
-                        entry("curveType", nullableString()),
-                        entry("lineAlignment", nullable(enumSchema(LINE_ALIGNMENT_NAMES))),
-                        entry("divNum", nullable(integerSchema())),
-                        entry("controlPointCount", nonNegativeInteger()),
-                        entry("controlPoints", array(controlPointSchema())),
-                        entry("closed", booleanSchema()),
-                        entry("clippingMaskIds", array(stringSchema())),
-                        entry("invertClippingMask", booleanSchema()),
-                        entry("pointBindings", array(pointBindingSchema())),
-                        entry("availability", constant("AVAILABLE"))),
-                List.of(
-                        "id",
-                        "name",
-                        "index",
-                        "parentPartId",
-                        "parentDeformerId",
-                        "visible",
-                        "locked",
-                        "visibleInHierarchy",
-                        "lockedInHierarchy",
-                        "opacity",
-                        "drawOrder",
-                        "blendMode",
-                        "multiplyColor",
-                        "screenColor",
-                        "userData",
-                        "brushGuid",
-                        "curveType",
-                        "lineAlignment",
-                        "divNum",
-                        "controlPointCount",
-                        "controlPoints",
-                        "closed",
-                        "clippingMaskIds",
-                        "invertClippingMask",
-                        "pointBindings",
-                        "availability"));
-    }
-
-    private static Map<String, Object> controlPointSchema() {
-        return object(
-                linked(
-                        entry("pointId", nullableString()),
-                        entry("x", numberSchema()),
-                        entry("y", numberSchema()),
-                        entry("width", numberSchema()),
-                        entry("opacity", numberSchema()),
-                        entry("color", colorSchema()),
-                        entry("corner", booleanSchema())),
-                List.of("pointId", "x", "y", "width", "opacity", "color", "corner"));
-    }
-
-    private static Map<String, Object> controlPointInputSchema() {
-        return object(
-                linked(
-                        entry("pointId", nullableString()),
-                        entry("x", numberSchema()),
-                        entry("y", numberSchema()),
-                        entry("width", linked(entry("type", "number"), entry("minimum", 0.0))),
-                        entry("opacity", linked(entry("type", "number"), entry("minimum", 0.0), entry("maximum", 1.0))),
-                        entry("color", colorSchema()),
-                        entry("corner", booleanSchema())),
-                List.of("x", "y"));
-    }
-
-    private static Map<String, Object> colorSchema() {
-        final Map<String, Object> channel =
-                linked(entry("type", "number"), entry("minimum", 0.0), entry("maximum", 1.0));
-        return object(
-                linked(entry("red", channel), entry("green", channel), entry("blue", channel), entry("alpha", channel)),
-                List.of("red", "green", "blue", "alpha"));
-    }
-
-    private static Map<String, Object> copyObject(final Object raw, final String label) {
+    static Map<String, Object> copyObject(final Object raw, final String label) {
         if (raw == null) return Map.of();
         if (!(raw instanceof Map<?, ?> map)) {
             throw new IllegalArgumentException(label + " must be a JSON object");
@@ -1974,7 +1360,7 @@ public final class McpArtPathDomain {
         return Collections.unmodifiableMap(copy);
     }
 
-    private static void only(final Map<String, Object> arguments, final String... allowed) {
+    static void only(final Map<String, Object> arguments, final String... allowed) {
         final java.util.Set<String> valid = java.util.Set.of(allowed);
         for (String key : arguments.keySet()) {
             if (!valid.contains(key)) {
@@ -1983,11 +1369,11 @@ public final class McpArtPathDomain {
         }
     }
 
-    private static String requiredString(final Map<String, Object> arguments, final String key) {
+    static String requiredString(final Map<String, Object> arguments, final String key) {
         return McpToolArgParsers.requiredBoundedString(arguments, key, 1, 256);
     }
 
-    private static Optional<ModelObjectReference> parseOptionalParentReference(final Object rawParent) {
+    static Optional<ModelObjectReference> parseOptionalParentReference(final Object rawParent) {
         if (rawParent == null) {
             return Optional.empty();
         }
@@ -2008,7 +1394,7 @@ public final class McpArtPathDomain {
         return Optional.of(new ModelObjectReference(kind, parentId));
     }
 
-    private static List<ArtPathPoint> parseControlPoints(final Object raw) {
+    static List<ArtPathPoint> parseControlPoints(final Object raw) {
         if (!(raw instanceof List<?> list) || list.size() < 2 || list.size() > MAX_CONTROL_POINTS) {
             throw new IllegalArgumentException(
                     "controlPoints must be an array with 2.." + MAX_CONTROL_POINTS + " points");
@@ -2037,7 +1423,7 @@ public final class McpArtPathDomain {
         return List.copyOf(points);
     }
 
-    private static TriangleSurfacePoint parseTriangleSurfacePoint(final Object raw) {
+    static TriangleSurfacePoint parseTriangleSurfacePoint(final Object raw) {
         final Map<String, Object> map = copyObject(raw, "surfacePoint");
         only(map, "vertexIndex1", "weight1", "vertexIndex2", "weight2", "vertexIndex3", "weight3");
         return new TriangleSurfacePoint(
@@ -2049,7 +1435,7 @@ public final class McpArtPathDomain {
                 McpToolArgParsers.requiredFloat(map, "weight3"));
     }
 
-    private static Color parseColor(final Object raw) {
+    static Color parseColor(final Object raw) {
         final Map<String, Object> color = copyObject(raw, "color");
         only(color, "red", "green", "blue", "alpha");
         return new Color(
@@ -2059,7 +1445,7 @@ public final class McpArtPathDomain {
                 McpToolArgParsers.requiredFloat(color, "alpha", 0.0F, 1.0F));
     }
 
-    private static List<ArtMeshId> parseClippingMaskIds(final Object raw) {
+    static List<ArtMeshId> parseClippingMaskIds(final Object raw) {
         if (!(raw instanceof List<?> list) || list.size() > MAX_CLIPPING_MASKS) {
             throw new IllegalArgumentException(
                     "clippingMaskIds must be an array with at most " + MAX_CLIPPING_MASKS + " IDs");
@@ -2076,7 +1462,7 @@ public final class McpArtPathDomain {
         return List.copyOf(ids);
     }
 
-    private static String errorCode(final RuntimeException failure) {
+    static String errorCode(final RuntimeException failure) {
         final String message = safeMessage(failure).toLowerCase(Locale.ROOT);
         if (message.contains("stale")) return "STALE_REFERENCE";
         if (failure instanceof IllegalStateException && message.contains("view context")) {
@@ -2085,7 +1471,7 @@ public final class McpArtPathDomain {
         return "HOST_UNAVAILABLE";
     }
 
-    private record Context(
+    record Context(
             DocumentSnapshot document,
             ModelSnapshot modelSnapshot,
             CubismModel model,

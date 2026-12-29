@@ -1,0 +1,57 @@
+# Event-driven cross-repository trigger for downstream Python AST rules sync.
+#
+# Triggers only when scripts/python_sdk_template/python-ast-rules.json
+# changes on main (or via manual workflow_dispatch). Never uses scheduled polling.
+
+name: Notify Plugin Directory Python AST Rules Sync
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "scripts/python_sdk_template/python-ast-rules.json"
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: "Git ref in turboism/Turboism to sync downstream"
+        required: false
+        type: string
+        default: "main"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notify-python-ast-rules-sync
+  cancel-in-progress: false
+
+jobs:
+  dispatch-python-ast-rules-sync:
+    name: Dispatch Python AST rules sync to turboism-plugin-directory
+    if: github.repository == 'turboism/Turboism'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Send repository_dispatch event to turboism-plugin-directory
+        env:
+          GH_TOKEN: ${{ secrets.PLUGIN_DIRECTORY_DISPATCH_TOKEN }}
+          UPSTREAM_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.upstream_ref || github.ref_name }}
+          UPSTREAM_SHA: ${{ github.sha }}
+          SOURCE_REPO: ${{ github.repository }}
+          TARGET_REPO: turboism/turboism-plugin-directory
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::PLUGIN_DIRECTORY_DISPATCH_TOKEN is not configured; skipping repository_dispatch to ${TARGET_REPO}."
+            exit 0
+          fi
+          gh api \
+            --method POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "repos/${TARGET_REPO}/dispatches" \
+            -f event_type="upstream-python-ast-rules-updated" \
+            -f "client_payload[upstream_ref]=${UPSTREAM_REF}" \
+            -f "client_payload[upstream_sha]=${UPSTREAM_SHA}" \
+            -f "client_payload[source_repo]=${SOURCE_REPO}"
+          echo "Dispatched upstream-python-ast-rules-updated to ${TARGET_REPO} (ref=${UPSTREAM_REF}, sha=${UPSTREAM_SHA})."

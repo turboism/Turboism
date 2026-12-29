@@ -29,6 +29,7 @@ PLUGIN_SOURCE_GLOBS = (
 
 
 def verify_current(args: argparse.Namespace) -> None:
+    """Verify the generated SDK API dump matches the committed ``current.txt`` contract."""
     expected, actual = args.current.read_bytes(), args.input.read_bytes()
     if expected != actual:
         raise BaselineError(
@@ -119,6 +120,7 @@ def _committed_allow_list(allow_list: Path) -> set[str]:
 
 
 def capture(args: argparse.Namespace) -> None:
+    """Capture a canonical SDK API baseline JSON manifest for a reviewed commit."""
     if not COMMIT_RE.fullmatch(args.commit):
         raise BaselineError("commit must be exactly 40 lowercase hexadecimal characters")
     dump, artifact_sha, artifact_size = canonical_dump(args.input, args.package_prefix)
@@ -128,6 +130,7 @@ def capture(args: argparse.Namespace) -> None:
 
 
 def canonical_json(value: object) -> bytes:
+    """Encode *value* as UTF-8 canonical pretty-printed JSON with sorted keys."""
     return (json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 
@@ -147,6 +150,7 @@ def _baseline_value(args, dump, artifact_sha, artifact_size):
 
 
 def verify(args: argparse.Namespace, exact: bool) -> None:
+    """Verify the current SDK artifact against a committed baseline manifest."""
     baseline = load_baseline(args.baseline)
     _verify_expected_commit(args, baseline)
     reference_dump = _verify_reference_binding(args, baseline)

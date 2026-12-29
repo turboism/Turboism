@@ -2,6 +2,10 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceQuadChartDiscovery;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceWarpChartPlan;
+import dev.turboism.plugin.modelimport3d.reader.GlbSurfaceReader;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.*;
 import org.junit.jupiter.api.Test;

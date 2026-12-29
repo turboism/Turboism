@@ -4,7 +4,6 @@ import static dev.turboism.plugin.mcp.support.McpJsonSupport.safeMessage;
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.linked;
-import static dev.turboism.plugin.mcp.support.McpSchemas.properties;
 
 import dev.turboism.plugin.mcp.domain.common.McpDomainConstants;
 import dev.turboism.plugin.mcp.domain.common.McpListQuery;
@@ -78,34 +77,34 @@ public final class McpParameterDomain {
     /** Cross-package constant or field for parameters uri. */
     public static final String PARAMETERS_URI = McpDomainConstants.PARAMETERS_URI;
 
-    private static final String PARAMETER_URI_PREFIX = "turboism://active/model/parameters/";
+    static final String PARAMETER_URI_PREFIX = "turboism://active/model/parameters/";
     /** Constant or field for parameter uri template. */
     public static final String PARAMETER_URI_TEMPLATE = "turboism://active/model/parameters/{parameterId}";
     /** Constant or field for bindings uri template. */
     public static final String BINDINGS_URI_TEMPLATE = "turboism://active/model/parameters/{parameterId}/bindings";
 
-    private static final String PARAMETERS_CAPABILITY_ID = "cubism.editor-model.parameters.write";
-    private static final String UPDATE_DEFINITION_CAPABILITY_ID = "cubism.editor-model.parameters.update-definition";
-    private static final String BINDINGS_CAPABILITY_ID = "cubism.editor-model.parameter-bindings.write";
-    private static final List<String> SUPPORTED_VERSIONS =
+    static final String PARAMETERS_CAPABILITY_ID = "cubism.editor-model.parameters.write";
+    static final String UPDATE_DEFINITION_CAPABILITY_ID = "cubism.editor-model.parameters.update-definition";
+    static final String BINDINGS_CAPABILITY_ID = "cubism.editor-model.parameter-bindings.write";
+    static final List<String> SUPPORTED_VERSIONS =
             ReviewedVersions.since("5.0.00").stream().sorted().toList();
 
-    private static final String CREATE_GROUP = "create_group";
-    private static final String GROUP = "groupId";
-    private static final String ID = "id";
-    private static final String PARAMETER = "parameterId";
-    private static final String CREATE = "create";
-    private static final String MANY = "create_many";
-    private static final String DEFINITION = "definition";
-    private static final String DEFINITIONS = "definitions";
-    private static final String TYPE = "type";
-    private static final String NORMAL = "normal";
-    private static final String REPEAT = "repeat";
-    private static final String OP = "operation";
-    private static final String EXPECTED_STATE = "expectedState";
-    private static final String CONFIRM_DELETE = "confirmDelete";
+    static final String CREATE_GROUP = "create_group";
+    static final String GROUP = "groupId";
+    static final String ID = "id";
+    static final String PARAMETER = "parameterId";
+    static final String CREATE = "create";
+    static final String MANY = "create_many";
+    static final String DEFINITION = "definition";
+    static final String DEFINITIONS = "definitions";
+    static final String TYPE = "type";
+    static final String NORMAL = "normal";
+    static final String REPEAT = "repeat";
+    static final String OP = "operation";
+    static final String EXPECTED_STATE = "expectedState";
+    static final String CONFIRM_DELETE = "confirmDelete";
 
-    private static final List<String> PARAMETER_WRITE_OPERATIONS = List.of(
+    static final List<String> PARAMETER_WRITE_OPERATIONS = List.of(
             "set_value",
             "reset_default",
             "set_decimal_places",
@@ -125,7 +124,7 @@ public final class McpParameterDomain {
             "combine",
             "uncombine");
 
-    private static final List<String> BINDING_WRITE_OPERATIONS = List.of(
+    static final List<String> BINDING_WRITE_OPERATIONS = List.of(
             "bind",
             "create_point",
             "move_point",
@@ -165,9 +164,9 @@ public final class McpParameterDomain {
         this.cubism = Objects.requireNonNull(cubism, "cubism");
         this.execution = Objects.requireNonNull(execution, "execution");
         this.labelStyles = Objects.requireNonNull(labelStyles, "labelStyles");
-        this.parameterWriteInputSchema = parameterWriteInputSchema();
-        this.updateDefinitionInputSchema = updateDefinitionInputSchema();
-        this.bindingWriteInputSchema = bindingWriteInputSchema();
+        this.parameterWriteInputSchema = McpParameterSchemas.parameterWriteInputSchema();
+        this.updateDefinitionInputSchema = McpParameterSchemas.updateDefinitionInputSchema();
+        this.bindingWriteInputSchema = McpParameterSchemas.bindingWriteInputSchema();
     }
 
     /**
@@ -178,7 +177,7 @@ public final class McpParameterDomain {
     public McpToolCatalog toolCatalog() {
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
-                        parameterWriteDefinition(),
+                        McpParameterSchemas.parameterWriteDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
                         true,
@@ -186,7 +185,7 @@ public final class McpParameterDomain {
                         execution,
                         arguments -> toolEnvelope(writeParameterOnUi(arguments))),
                 McpRegisteredTool.typed(
-                        updateDefinitionToolDefinition(),
+                        McpParameterSchemas.updateDefinitionToolDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
                         true,
@@ -194,7 +193,7 @@ public final class McpParameterDomain {
                         execution,
                         arguments -> toolEnvelope(updateDefinitionOnUi(arguments))),
                 McpRegisteredTool.typed(
-                        bindingWriteDefinition(),
+                        McpParameterSchemas.bindingWriteDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
                         true,
@@ -271,7 +270,10 @@ public final class McpParameterDomain {
      * @return result of tools
      */
     public List<Map<String, Object>> tools() {
-        return List.of(parameterWriteDefinition(), updateDefinitionToolDefinition(), bindingWriteDefinition());
+        return List.of(
+                McpParameterSchemas.parameterWriteDefinition(),
+                McpParameterSchemas.updateDefinitionToolDefinition(),
+                McpParameterSchemas.bindingWriteDefinition());
     }
 
     Map<String, Object> call(final String name, final Map<String, Object> arguments) {
@@ -312,7 +314,7 @@ public final class McpParameterDomain {
         return parameter(activeModel(), parameterId(decodeUriSegment(suffix)));
     }
 
-    private static String decodeUriSegment(final String value) {
+    static String decodeUriSegment(final String value) {
         try {
             final String decoded =
                     java.net.URLDecoder.decode(value.replace("+", "%2B"), java.nio.charset.StandardCharsets.UTF_8);
@@ -968,7 +970,7 @@ public final class McpParameterDomain {
         return payload;
     }
 
-    private static Map<String, Object> writeFailure(
+    static Map<String, Object> writeFailure(
             final String operation, final String outcome, final String code, final String message) {
         final LinkedHashMap<String, Object> output = linked(
                 entry("ok", false),
@@ -982,13 +984,13 @@ public final class McpParameterDomain {
         return output;
     }
 
-    private static void requireConfirmDelete(final Map<String, Object> arguments) {
+    static void requireConfirmDelete(final Map<String, Object> arguments) {
         if (!Boolean.TRUE.equals(arguments.get(CONFIRM_DELETE))) {
             throw new ConfirmDeleteRequired("Deletion requires explicit confirmDelete=true");
         }
     }
 
-    private static List<Map<String, Object>> allTargetBindings(
+    static List<Map<String, Object>> allTargetBindings(
             final CubismModel model, final List<ParameterBindingTarget> targets) {
         final Map<ParameterId, Integer> parameterOrder = new LinkedHashMap<>();
         int index = 0;
@@ -1014,14 +1016,14 @@ public final class McpParameterDomain {
         return cubism.model().active();
     }
 
-    private static void rejectBlendShapeCrud(final CubismModel model, final ParameterId id) {
+    static void rejectBlendShapeCrud(final CubismModel model, final ParameterId id) {
         if (model.parameters().find(id).isBlendShape()) {
             throw new InputException(
                     "Individual blend_shape binding CRUD is not supported; use transfer_morph_clamped");
         }
     }
 
-    private static Map<String, Object> toolEnvelope(final Map<String, Object> output) {
+    static Map<String, Object> toolEnvelope(final Map<String, Object> output) {
         final Map<String, Object> safe = McpJsonSupport.encodable(output);
         final boolean error = !Boolean.TRUE.equals(safe.get("ok"));
         return linked(
@@ -1030,7 +1032,7 @@ public final class McpParameterDomain {
                 entry("isError", error));
     }
 
-    private static Map<String, Object> parameterWrite(
+    static Map<String, Object> parameterWrite(
             final java.util.function.Supplier<Map<String, Object>> write,
             final java.util.function.Function<Map<String, Object>, Map<String, Object>> readback) {
         final Map<String, Object> identity;
@@ -1056,7 +1058,7 @@ public final class McpParameterDomain {
         }
     }
 
-    private static Map<String, Object> bindingWrite(
+    static Map<String, Object> bindingWrite(
             final Runnable write,
             final java.util.function.Supplier<Map<String, Object>> readback,
             final Map<String, Object> identity) {
@@ -1072,7 +1074,7 @@ public final class McpParameterDomain {
         }
     }
 
-    private static Map<String, Object> bindingWriteResult(
+    static Map<String, Object> bindingWriteResult(
             final WriteOutcome outcome, final Map<String, Object> readback, final RuntimeException readbackFailure) {
         final LinkedHashMap<String, Object> result = new LinkedHashMap<>();
         result.put("outcome", outcome.name());
@@ -1086,13 +1088,13 @@ public final class McpParameterDomain {
         return result;
     }
 
-    private static List<String> canonicalPointIds(final Object value) {
+    static List<String> canonicalPointIds(final Object value) {
         final LinkedHashSet<String> result = new LinkedHashSet<>();
         collectCanonicalPointIds(value, result);
         return List.copyOf(result);
     }
 
-    private static void collectCanonicalPointIds(final Object value, final Set<String> result) {
+    static void collectCanonicalPointIds(final Object value, final Set<String> result) {
         if (value instanceof Map<?, ?> object) {
             final Object points = object.get("points");
             if (points instanceof List<?> list) {
@@ -1108,11 +1110,11 @@ public final class McpParameterDomain {
         }
     }
 
-    private static Map<String, Object> error(final RuntimeException failure) {
+    static Map<String, Object> error(final RuntimeException failure) {
         return linked(entry("code", errorCode(failure)), entry("message", safeMessage(failure)));
     }
 
-    private static String errorCode(final RuntimeException failure) {
+    static String errorCode(final RuntimeException failure) {
         if (failure instanceof InputException || failure instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
         if (failure instanceof java.util.NoSuchElementException) return "NOT_FOUND";
         if (failure instanceof CubismPermissionException || failure instanceof SecurityException) {
@@ -1128,12 +1130,12 @@ public final class McpParameterDomain {
 
     // ---- projections --------------------------------------------------------
 
-    private static Map<String, Object> parameter(final CubismModel model, final ParameterId id) {
+    static Map<String, Object> parameter(final CubismModel model, final ParameterId id) {
         return parameter(
                 model.parameters().find(id), model.parameterDefinitions().find(id));
     }
 
-    private static Map<String, Object> parameter(final Parameter value, final ParameterDefinition definition) {
+    static Map<String, Object> parameter(final Parameter value, final ParameterDefinition definition) {
         final LinkedHashMap<String, Object> result = linked(
                 entry(ID, value.id().value()),
                 entry("name", definition.name()),
@@ -1150,7 +1152,7 @@ public final class McpParameterDomain {
         return result;
     }
 
-    private static List<Map<String, Object>> parameters(final CubismModel model, final McpListQuery query) {
+    static List<Map<String, Object>> parameters(final CubismModel model, final McpListQuery query) {
         final List<Parameter> values = model.parameters().all();
         final Map<ParameterId, ParameterDefinition> definitions = new LinkedHashMap<>();
         for (ParameterDefinition definition : model.parameterDefinitions().all()) {
@@ -1170,13 +1172,13 @@ public final class McpParameterDomain {
         return List.copyOf(result);
     }
 
-    private static List<Map<String, Object>> bindings(final CubismModel model, final ParameterId id) {
+    static List<Map<String, Object>> bindings(final CubismModel model, final ParameterId id) {
         return model.parameters().find(id).getParameterBindings().stream()
                 .map(McpParameterDomain::binding)
                 .toList();
     }
 
-    private static List<ParameterBinding> targetBindings(final CubismModel model, final ParameterBindingTarget target) {
+    static List<ParameterBinding> targetBindings(final CubismModel model, final ParameterBindingTarget target) {
         final List<ParameterBinding> bindings =
                 switch (target.type()) {
                     case ART_MESH ->
@@ -1197,7 +1199,7 @@ public final class McpParameterDomain {
                 .toList();
     }
 
-    private static Map<ParameterBindingTarget, List<ParameterBinding>> targetBindingsSnapshot(
+    static Map<ParameterBindingTarget, List<ParameterBinding>> targetBindingsSnapshot(
             final CubismModel model, final List<ParameterBindingTarget> targets) {
         final Map<ParameterBindingTarget, List<ParameterBinding>> snapshot = new LinkedHashMap<>();
         for (ParameterBindingTarget target : targets) {
@@ -1206,12 +1208,12 @@ public final class McpParameterDomain {
         return snapshot;
     }
 
-    private static Map<String, Object> bindingResult(
+    static Map<String, Object> bindingResult(
             final CubismModel model, final ParameterId parameterId, final ParameterBindingTarget target) {
         return bindingResult(parameterId, target, targetBindings(model, target));
     }
 
-    private static Map<String, Object> bindingResult(
+    static Map<String, Object> bindingResult(
             final ParameterId parameterId, final ParameterBindingTarget target, final List<ParameterBinding> bindings) {
         final Map<String, Object> binding = bindings.stream()
                 .filter(value -> value.parameterId().equals(parameterId)
@@ -1226,7 +1228,7 @@ public final class McpParameterDomain {
                 entry("binding", binding));
     }
 
-    private static Map<String, Object> bindingResults(
+    static Map<String, Object> bindingResults(
             final ParameterId parameterId,
             final List<ParameterBindingTarget> targets,
             final Map<ParameterBindingTarget, List<ParameterBinding>> snapshot) {
@@ -1240,7 +1242,7 @@ public final class McpParameterDomain {
                                 .toList()));
     }
 
-    private static Map<String, Object> binding(final ParameterBinding value) {
+    static Map<String, Object> binding(final ParameterBinding value) {
         return linked(
                 entry(PARAMETER, value.parameterId().value()),
                 entry("target", target(value.target())),
@@ -1250,38 +1252,38 @@ public final class McpParameterDomain {
                         value.points().stream().map(McpParameterDomain::point).toList()));
     }
 
-    private static Map<String, Object> target(final ParameterBindingTarget value) {
+    static Map<String, Object> target(final ParameterBindingTarget value) {
         return linked(entry(TYPE, value.type().name().toLowerCase(Locale.ROOT)), entry(ID, value.id()));
     }
 
-    private static Map<String, Object> point(final ParameterBindingPoint value) {
+    static Map<String, Object> point(final ParameterBindingPoint value) {
         return linked(entry(ID, value.id().value()), entry("value", value.value()));
     }
 
     // ---- parsing helpers ----------------------------------------------------
 
-    private static String operationName(final Map<String, Object> operation) {
+    static String operationName(final Map<String, Object> operation) {
         return requireText(operation.get(OP), OP, 64).toLowerCase(Locale.ROOT);
     }
 
-    private static ParameterId parameterId(final Map<String, Object> values) {
+    static ParameterId parameterId(final Map<String, Object> values) {
         return parameterId(requireText(values.get(PARAMETER), PARAMETER, 256));
     }
 
-    private static ParameterId parameterId(final String value) {
+    static ParameterId parameterId(final String value) {
         return new ParameterId(requireText(value, PARAMETER, 256));
     }
 
-    private static Optional<ParameterGroupId> optionalGroupId(final Map<String, Object> values) {
+    static Optional<ParameterGroupId> optionalGroupId(final Map<String, Object> values) {
         if (!values.containsKey(GROUP) || values.get(GROUP) == null) return Optional.empty();
         return Optional.of(new ParameterGroupId(requireText(values.get(GROUP), GROUP, 256)));
     }
 
-    private static ParameterBindingPointId pointId(final Map<String, Object> values) {
+    static ParameterBindingPointId pointId(final Map<String, Object> values) {
         return new ParameterBindingPointId(requireText(values.get("pointId"), "pointId", 256));
     }
 
-    private static Map<String, Object> normalizeDefinitionFields(final Map<String, Object> raw) {
+    static Map<String, Object> normalizeDefinitionFields(final Map<String, Object> raw) {
         final LinkedHashMap<String, Object> fields = new LinkedHashMap<>(raw);
         if (fields.containsKey(PARAMETER)) fields.put(ID, fields.remove(PARAMETER));
         fields.putIfAbsent(TYPE, NORMAL);
@@ -1289,7 +1291,7 @@ public final class McpParameterDomain {
         return fields;
     }
 
-    private static List<ParameterDefinition> normalizeDefinitions(final Object value) {
+    static List<ParameterDefinition> normalizeDefinitions(final Object value) {
         final List<ParameterDefinition> result = new ArrayList<>();
         final Set<String> seen = new LinkedHashSet<>();
         for (Object item : array(value, DEFINITIONS)) {
@@ -1303,7 +1305,7 @@ public final class McpParameterDomain {
         return List.copyOf(result);
     }
 
-    private static ParameterDefinition definition(final Map<String, Object> values) {
+    static ParameterDefinition definition(final Map<String, Object> values) {
         only(values, ID, "name", "minimumValue", "defaultValue", "maximumValue", TYPE, REPEAT);
         final String type = requireText(values.get(TYPE), "definition.type", 64).toLowerCase(Locale.ROOT);
         final ParameterType parameterType =
@@ -1322,13 +1324,13 @@ public final class McpParameterDomain {
                 requiredBoolean(values, REPEAT));
     }
 
-    private static List<ParameterId> parameterIds(final Object value) {
+    static List<ParameterId> parameterIds(final Object value) {
         return array(value, "parameterIds").stream()
                 .map(item -> parameterId(requireText(item, "parameterIds[]", 256)))
                 .toList();
     }
 
-    private static ParameterBindingTarget target(final Map<String, Object> values) {
+    static ParameterBindingTarget target(final Map<String, Object> values) {
         only(values, TYPE, ID);
         final String id = requireText(values.get(ID), "target.id", 256);
         return switch (requireText(values.get(TYPE), "target.type", 64).toLowerCase(Locale.ROOT)) {
@@ -1345,13 +1347,13 @@ public final class McpParameterDomain {
         };
     }
 
-    private static List<ParameterBindingTarget> targets(final Object value) {
+    static List<ParameterBindingTarget> targets(final Object value) {
         return array(value, "targets").stream()
                 .map(item -> target(copyObject(item, "target")))
                 .toList();
     }
 
-    private static ParameterBindingPoint point(final Map<String, Object> values) {
+    static ParameterBindingPoint point(final Map<String, Object> values) {
         only(values, ID, "value");
         final String provisionalId = values.containsKey(ID)
                 ? requireText(values.get(ID), "point.id", 256)
@@ -1359,13 +1361,13 @@ public final class McpParameterDomain {
         return new ParameterBindingPoint(new ParameterBindingPointId(provisionalId), requiredFloat(values, "value"));
     }
 
-    private static List<ParameterBindingPoint> points(final Object value) {
+    static List<ParameterBindingPoint> points(final Object value) {
         return array(value, "points").stream()
                 .map(item -> point(copyObject(item, "point")))
                 .toList();
     }
 
-    private static ParameterBindingTransferPlan transferPlan(final Map<String, Object> values) {
+    static ParameterBindingTransferPlan transferPlan(final Map<String, Object> values) {
         return new ParameterBindingTransferPlan(
                 new ParameterId(requireText(values.get("sourceParameterId"), "sourceParameterId", 256)),
                 new ParameterId(requireText(values.get("targetParameterId"), "targetParameterId", 256)),
@@ -1375,7 +1377,7 @@ public final class McpParameterDomain {
 
     // ---- version support ----------------------------------------------------
 
-    private static McpVersionSupport parameterWriteVersionSupport() {
+    static McpVersionSupport parameterWriteVersionSupport() {
         return McpVersionSupport.exact(
                 PARAMETERS_CAPABILITY_ID,
                 SUPPORTED_VERSIONS,
@@ -1390,7 +1392,7 @@ public final class McpParameterDomain {
                         .toList());
     }
 
-    private static McpVersionSupport updateDefinitionVersionSupport() {
+    static McpVersionSupport updateDefinitionVersionSupport() {
         return McpVersionSupport.exact(
                 UPDATE_DEFINITION_CAPABILITY_ID,
                 SUPPORTED_VERSIONS,
@@ -1403,7 +1405,7 @@ public final class McpParameterDomain {
                         "Typed undoable Parameter#updateDefinition write eligible for turboism.transaction.execute.")));
     }
 
-    private static McpVersionSupport bindingWriteVersionSupport() {
+    static McpVersionSupport bindingWriteVersionSupport() {
         return McpVersionSupport.exact(
                 BINDINGS_CAPABILITY_ID,
                 SUPPORTED_VERSIONS,
@@ -1420,508 +1422,16 @@ public final class McpParameterDomain {
 
     // ---- tool definitions & exact schemas -----------------------------------
 
-    private static Map<String, Object> parameterWriteDefinition() {
-        return linked(
-                entry("name", PARAMETERS_WRITE),
-                entry("title", "Write model parameter"),
-                entry(
-                        "description",
-                        "Applies one typed, undoable parameter or parameter-group write against the active Cubism model. "
-                                + "Requires expectedState matching the current document, model, and history revision. "
-                                + "Destructive operations (remove, remove_many, delete_group) require confirmDelete=true. "
-                                + "Eligible for turboism.transaction.execute. Use turboism.parameters.update_definition "
-                                + "for standalone parameter-definition updates."),
-                entry("inputSchema", parameterWriteInputSchema()),
-                entry("outputSchema", parameterWriteOutputSchema()),
-                entry(
-                        "annotations",
-                        Map.of(
-                                "readOnlyHint", false,
-                                "destructiveHint", true,
-                                "idempotentHint", false)));
-    }
-
-    private static Map<String, Object> updateDefinitionToolDefinition() {
-        return linked(
-                entry("name", PARAMETERS_UPDATE_DEFINITION),
-                entry("title", "Update parameter definition"),
-                entry(
-                        "description",
-                        "Standalone undoable write that updates a parameter's definition (Parameter#updateDefinition). "
-                                + "Requires expectedState matching the current document, model, and history revision. "
-                                + "Not eligible for turboism.transaction.execute because AuthoringTransactionService "
-                                + "rejects parameter-definition updates inside ambient edits."),
-                entry("inputSchema", updateDefinitionInputSchema()),
-                entry("outputSchema", parameterWriteOutputSchema()),
-                entry(
-                        "annotations",
-                        Map.of(
-                                "readOnlyHint", false,
-                                "destructiveHint", false,
-                                "idempotentHint", true)));
-    }
-
-    private static Map<String, Object> bindingWriteDefinition() {
-        return linked(
-                entry("name", BINDINGS_WRITE),
-                entry("title", "Write parameter binding"),
-                entry(
-                        "description",
-                        "Applies one typed, undoable parameter-binding write against the active Cubism model. "
-                                + "Requires expectedState matching the current document, model, and history revision. "
-                                + "Individual blend_shape binding CRUD is rejected; batch transfer_morph_clamped remains "
-                                + "available. Eligible for turboism.transaction.execute."),
-                entry("inputSchema", bindingWriteInputSchema()),
-                entry("outputSchema", bindingWriteOutputSchema()),
-                entry(
-                        "annotations",
-                        Map.of(
-                                "readOnlyHint", false,
-                                "destructiveHint", true,
-                                "idempotentHint", false)));
-    }
-
-    private static Map<String, Object> parameterWriteInputSchema() {
-        return oneOf(
-                typedOperation(
-                        "set_value",
-                        properties(entry(PARAMETER, stringSchema()), entry("value", Map.of("type", "number"))),
-                        List.of(PARAMETER, "value")),
-                typedOperation("reset_default", properties(entry(PARAMETER, stringSchema())), List.of(PARAMETER)),
-                typedOperation(
-                        "set_decimal_places",
-                        properties(entry(PARAMETER, stringSchema()), entry("decimalPlaces", decimalPlacesSchema())),
-                        List.of(PARAMETER, "decimalPlaces")),
-                typedOperation(
-                        "set_description",
-                        properties(entry(PARAMETER, stringSchema()), entry("description", descriptionSchema())),
-                        List.of(PARAMETER, "description")),
-                typedOperation(
-                        "set_group_description",
-                        properties(entry(GROUP, stringSchema()), entry("description", descriptionSchema())),
-                        List.of(GROUP, "description")),
-                typedOperation(
-                        CREATE,
-                        properties(entry(DEFINITION, creationSchema()), entry(GROUP, stringSchema())),
-                        List.of(DEFINITION)),
-                flatCreateVariant(ID),
-                flatCreateVariant(PARAMETER),
-                typedOperation(
-                        MANY,
-                        properties(entry(DEFINITIONS, arraySchema(creationSchema(), 1)), entry(GROUP, stringSchema())),
-                        List.of(DEFINITIONS)),
-                typedOperation("copy", properties(entry(PARAMETER, stringSchema())), List.of(PARAMETER)),
-                typedOperation(
-                        "remove",
-                        properties(entry(PARAMETER, stringSchema()), entry(CONFIRM_DELETE, booleanSchema())),
-                        List.of(PARAMETER)),
-                typedOperation(
-                        "remove_many",
-                        properties(
-                                entry("parameterIds", arraySchema(stringSchema(), 1)),
-                                entry(CONFIRM_DELETE, booleanSchema())),
-                        List.of("parameterIds")),
-                typedOperation(
-                        CREATE_GROUP,
-                        properties(
-                                entry("name", stringSchema()),
-                                entry(
-                                        McpLabelStyleSupport.FIELD_LABEL_COLOR,
-                                        McpLabelStyleSupport.labelColorInputSchema()),
-                                entry(
-                                        McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR,
-                                        McpLabelStyleSupport.labelTextColorInputSchema())),
-                        List.of("name")),
-                typedOperation(
-                        "set_group_label_color",
-                        properties(
-                                entry(GROUP, stringSchema()),
-                                entry(
-                                        McpLabelStyleSupport.FIELD_LABEL_COLOR,
-                                        McpLabelStyleSupport.labelColorInputSchema()),
-                                entry(
-                                        McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR,
-                                        McpLabelStyleSupport.labelTextColorInputSchema())),
-                        List.of(GROUP)),
-                typedOperation(
-                        "set_parameter_label_text_color",
-                        properties(
-                                entry(PARAMETER, stringSchema()),
-                                entry(
-                                        McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR,
-                                        McpLabelStyleSupport.labelTextColorInputSchema())),
-                        List.of(PARAMETER, McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR)),
-                typedOperation(
-                        "rename_group",
-                        properties(entry(GROUP, stringSchema()), entry("name", stringSchema())),
-                        List.of(GROUP, "name")),
-                typedOperation(
-                        "delete_group",
-                        properties(entry(GROUP, stringSchema()), entry(CONFIRM_DELETE, booleanSchema())),
-                        List.of(GROUP)),
-                typedOperation(
-                        "move_to_group",
-                        properties(entry(PARAMETER, stringSchema()), entry(GROUP, stringSchema())),
-                        List.of(PARAMETER, GROUP)),
-                typedOperation(
-                        "combine",
-                        properties(entry("parameterIdA", stringSchema()), entry("parameterIdB", stringSchema())),
-                        List.of("parameterIdA", "parameterIdB")),
-                typedOperation("uncombine", properties(entry(PARAMETER, stringSchema())), List.of(PARAMETER)));
-    }
-
-    private static Map<String, Object> updateDefinitionInputSchema() {
-        return object(
-                properties(
-                        entry(EXPECTED_STATE, McpExpectedState.schema()),
-                        entry(PARAMETER, stringSchema()),
-                        entry(DEFINITION, definitionSchema()),
-                        entry("decimalPlaces", decimalPlacesSchema()),
-                        entry("description", descriptionSchema())),
-                List.of(EXPECTED_STATE, PARAMETER, DEFINITION));
-    }
-
-    private static Map<String, Object> bindingWriteInputSchema() {
-        return oneOf(
-                typedOperation(
-                        "bind",
-                        properties(
-                                entry(PARAMETER, stringSchema()),
-                                entry("target", targetSchema()),
-                                entry("points", arraySchema(pointSchema(), 1))),
-                        List.of(PARAMETER, "target", "points")),
-                typedOperation(
-                        "create_point",
-                        properties(
-                                entry(PARAMETER, stringSchema()),
-                                entry("target", targetSchema()),
-                                entry("point", pointSchema())),
-                        List.of(PARAMETER, "target", "point")),
-                typedOperation(
-                        "move_point",
-                        properties(
-                                entry(PARAMETER, stringSchema()),
-                                entry("target", targetSchema()),
-                                entry("pointId", canonicalPointIdSchema()),
-                                entry("value", Map.of("type", "number"))),
-                        List.of(PARAMETER, "target", "pointId", "value")),
-                typedOperation(
-                        "delete_point",
-                        properties(
-                                entry(PARAMETER, stringSchema()),
-                                entry("target", targetSchema()),
-                                entry("pointId", canonicalPointIdSchema())),
-                        List.of(PARAMETER, "target", "pointId")),
-                typedOperation(
-                        "unbind",
-                        properties(entry(PARAMETER, stringSchema()), entry("target", targetSchema())),
-                        List.of(PARAMETER, "target")),
-                typedOperation(
-                        "invert_all_bindings",
-                        properties(
-                                entry("scope", enumSchema(List.of("all_target_bindings"))),
-                                entry("targets", arraySchema(targetSchema(), 1))),
-                        List.of("scope", "targets")),
-                transferOperation("transfer"),
-                transferOperation("transfer_clamped"),
-                transferOperation("transfer_morph_clamped"));
-    }
-
-    private static Map<String, Object> parameterWriteOutputSchema() {
-        final LinkedHashMap<String, Object> commonFields = linked(
-                entry("ok", linked(entry("type", "boolean"), entry("const", true))),
-                entry(OP, stringSchema()),
-                entry("retryable", linked(entry("type", "boolean"), entry("const", false))),
-                entry(PARAMETER, stringSchema()),
-                entry("parameterIds", arraySchema(stringSchema())),
-                entry("parameter", parameterObjectSchema()),
-                entry("created", arraySchema(parameterObjectSchema())),
-                entry("removed", booleanSchema()),
-                entry(GROUP, stringSchema()),
-                entry("name", linked(entry("type", "string"))),
-                entry("description", nullableStringSchema()),
-                entry("parentGroupId", nullableStringSchema()),
-                entry(McpLabelStyleSupport.FIELD_LABEL_COLOR, nullableStringSchema()),
-                entry(McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR, nullableStringSchema()),
-                entry("parameterIdA", stringSchema()),
-                entry("parameterIdB", stringSchema()),
-                entry("combined", booleanSchema()));
-        final LinkedHashMap<String, Object> appliedProps = new LinkedHashMap<>(commonFields);
-        appliedProps.put("outcome", linked(entry("type", "string"), entry("const", "APPLIED")));
-        appliedProps.put("postState", McpExpectedState.schema());
-        final Map<String, Object> applied =
-                object(appliedProps, List.of("ok", OP, "outcome", "retryable", "postState"));
-
-        final LinkedHashMap<String, Object> warningProps = new LinkedHashMap<>(commonFields);
-        warningProps.put("outcome", linked(entry("type", "string"), entry("const", "APPLIED_WITH_READBACK_WARNING")));
-        warningProps.put("postState", linked(entry("type", "null")));
-        warningProps.put("readbackWarning", errorObjectSchema());
-        warningProps.put("diagnosticId", stringSchema());
-        final Map<String, Object> appliedWarning = object(
-                warningProps,
-                List.of("ok", OP, "outcome", "retryable", "postState", "readbackWarning", "diagnosticId"));
-
-        return linked(
-                entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
-                entry("oneOf", List.of(applied, appliedWarning, writeFailureOutputSchema())));
-    }
-
-    private static Map<String, Object> bindingWriteOutputSchema() {
-        final LinkedHashMap<String, Object> commonFields = linked(
-                entry("ok", linked(entry("type", "boolean"), entry("const", true))),
-                entry(OP, enumSchema(BINDING_WRITE_OPERATIONS)),
-                entry("retryable", linked(entry("type", "boolean"), entry("const", false))),
-                entry(
-                        "canonicalPointIds",
-                        linked(entry("oneOf", List.of(arraySchema(stringSchema()), Map.of("type", "null"))))),
-                entry(PARAMETER, stringSchema()),
-                entry("target", oneOf(targetSchema(), bindingResultsSchema())),
-                entry("bound", booleanSchema()),
-                entry("binding", oneOf(bindingObjectSchema(), Map.of("type", "null"))),
-                entry("scope", enumSchema(List.of("all_target_bindings"))),
-                entry("targets", arraySchema(targetSchema())),
-                entry("affectedParameterIds", arraySchema(stringSchema())),
-                entry("affectedBindings", arraySchema(bindingObjectSchema())),
-                entry("sourceParameterId", stringSchema()),
-                entry("targetParameterId", stringSchema()),
-                entry("source", bindingResultsSchema()));
-
-        final LinkedHashMap<String, Object> appliedProps = new LinkedHashMap<>(commonFields);
-        appliedProps.put("outcome", linked(entry("type", "string"), entry("const", "APPLIED")));
-        appliedProps.put("postState", McpExpectedState.schema());
-        final Map<String, Object> applied =
-                object(appliedProps, List.of("ok", OP, "outcome", "retryable", "postState"));
-
-        final LinkedHashMap<String, Object> warningProps = new LinkedHashMap<>(commonFields);
-        warningProps.put("outcome", linked(entry("type", "string"), entry("const", "APPLIED_WITH_READBACK_WARNING")));
-        warningProps.put("postState", linked(entry("type", "null")));
-        warningProps.put("readbackWarning", errorObjectSchema());
-        warningProps.put("diagnosticId", stringSchema());
-        final Map<String, Object> appliedWarning = object(
-                warningProps,
-                List.of("ok", OP, "outcome", "retryable", "postState", "readbackWarning", "diagnosticId"));
-
-        return linked(
-                entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
-                entry("oneOf", List.of(applied, appliedWarning, writeFailureOutputSchema())));
-    }
-
-    private static Map<String, Object> writeFailureOutputSchema() {
-        return object(
-                linked(
-                        entry("ok", linked(entry("type", "boolean"), entry("const", false))),
-                        entry(OP, stringSchema()),
-                        entry("outcome", enumSchema(List.of("NOT_APPLIED", "OUTCOME_UNKNOWN"))),
-                        entry("retryable", linked(entry("type", "boolean"), entry("const", false))),
-                        entry("diagnosticId", stringSchema()),
-                        entry("error", errorObjectSchema())),
-                List.of("ok", OP, "outcome", "retryable", "error"));
-    }
-
-    private static Map<String, Object> errorObjectSchema() {
-        return object(
-                linked(
-                        entry("code", linked(entry("type", "string"), entry("minLength", 1))),
-                        entry("message", linked(entry("type", "string"), entry("minLength", 1)))),
-                List.of("code", "message"));
-    }
-
-    private static Map<String, Object> parameterObjectSchema() {
-        return object(
-                linked(
-                        entry(ID, stringSchema()),
-                        entry("name", linked(entry("type", "string"))),
-                        entry("value", Map.of("type", "number")),
-                        entry("minimumValue", Map.of("type", "number")),
-                        entry("defaultValue", Map.of("type", "number")),
-                        entry("maximumValue", Map.of("type", "number")),
-                        entry(TYPE, enumSchema(List.of("normal", "blend_shape"))),
-                        entry(REPEAT, booleanSchema()),
-                        entry("decimalPlaces", linked(entry("type", List.of("integer", "null")))),
-                        entry("snapEpsilon", linked(entry("type", List.of("number", "null")))),
-                        entry("interpolationEpsilon", linked(entry("type", List.of("number", "null")))),
-                        entry("description", nullableStringSchema())),
-                List.of(ID, "name", "value", "minimumValue", "defaultValue", "maximumValue", TYPE, REPEAT));
-    }
-
-    private static Map<String, Object> bindingPointOutputSchema() {
-        return object(
-                linked(entry(ID, stringSchema()), entry("value", Map.of("type", "number"))), List.of(ID, "value"));
-    }
-
-    private static Map<String, Object> bindingObjectSchema() {
-        return object(
-                linked(
-                        entry(PARAMETER, stringSchema()),
-                        entry("target", targetSchema()),
-                        entry("family", linked(entry("type", "string"), entry("minLength", 1))),
-                        entry("points", arraySchema(bindingPointOutputSchema()))),
-                List.of(PARAMETER, "target", "family", "points"));
-    }
-
-    private static Map<String, Object> bindingResultEntrySchema() {
-        return object(
-                linked(
-                        entry(PARAMETER, stringSchema()),
-                        entry("target", targetSchema()),
-                        entry("bound", booleanSchema()),
-                        entry("binding", oneOf(bindingObjectSchema(), Map.of("type", "null")))),
-                List.of(PARAMETER, "target", "bound", "binding"));
-    }
-
-    private static Map<String, Object> bindingResultsSchema() {
-        return object(
-                linked(entry(PARAMETER, stringSchema()), entry("bindings", arraySchema(bindingResultEntrySchema()))),
-                List.of(PARAMETER, "bindings"));
-    }
-
-    private static Map<String, Object> typedOperation(
-            final String operation, final Map<String, Object> operationProperties, final List<String> required) {
-        final LinkedHashMap<String, Object> properties = new LinkedHashMap<>(
-                linked(entry(OP, enumSchema(List.of(operation))), entry(EXPECTED_STATE, McpExpectedState.schema())));
-        properties.putAll(operationProperties);
-        final ArrayList<String> requiredFields = new ArrayList<>();
-        requiredFields.add(OP);
-        requiredFields.add(EXPECTED_STATE);
-        requiredFields.addAll(required);
-        return object(properties, List.copyOf(requiredFields));
-    }
-
-    private static Map<String, Object> transferOperation(final String operation) {
-        return typedOperation(
-                operation,
-                properties(
-                        entry("sourceParameterId", stringSchema()),
-                        entry("targetParameterId", stringSchema()),
-                        entry("targets", arraySchema(targetSchema(), 1)),
-                        entry("invertAfterTransfer", Map.of("type", "boolean"))),
-                List.of("sourceParameterId", "targetParameterId", "targets"));
-    }
-
-    private static Map<String, Object> creationSchema() {
-        return oneOf(creationVariant(ID), creationVariant(PARAMETER));
-    }
-
-    private static Map<String, Object> creationVariant(final String key) {
-        final Map<String, Object> fields = definitionFields(key);
-        fields.put("decimalPlaces", decimalPlacesSchema());
-        fields.put("description", descriptionSchema());
-        return object(fields, List.of(key, "name", "minimumValue", "defaultValue", "maximumValue"));
-    }
-
-    private static Map<String, Object> flatCreateVariant(final String key) {
-        final Map<String, Object> fields = definitionFields(key);
-        fields.put(GROUP, stringSchema());
-        fields.put("decimalPlaces", decimalPlacesSchema());
-        fields.put("description", descriptionSchema());
-        return typedOperation(CREATE, fields, List.of(key, "name", "minimumValue", "defaultValue", "maximumValue"));
-    }
-
-    private static Map<String, Object> definitionSchema() {
-        return object(
-                definitionFields(ID),
-                List.of(ID, "name", "minimumValue", "defaultValue", "maximumValue", TYPE, REPEAT));
-    }
-
-    private static Map<String, Object> definitionFields(final String key) {
-        return new LinkedHashMap<>(properties(
-                entry(key, stringSchema()),
-                entry("name", stringSchema()),
-                entry("minimumValue", Map.of("type", "number")),
-                entry("defaultValue", Map.of("type", "number")),
-                entry("maximumValue", Map.of("type", "number")),
-                entry(TYPE, enumSchema(List.of("normal", "blend_shape"))),
-                entry(REPEAT, Map.of("type", "boolean"))));
-    }
-
-    private static Map<String, Object> targetSchema() {
-        return object(
-                properties(
-                        entry(
-                                TYPE,
-                                enumSchema(List.of(
-                                        "art_mesh",
-                                        "art_path",
-                                        "warp_deformer",
-                                        "rotation_deformer",
-                                        "part",
-                                        "alias",
-                                        "glue"))),
-                        entry(ID, stringSchema())),
-                List.of(TYPE, ID));
-    }
-
-    private static Map<String, Object> pointSchema() {
-        return object(
-                properties(
-                        entry(
-                                ID,
-                                linked(
-                                        entry("type", "string"),
-                                        entry("minLength", 1),
-                                        entry("maxLength", 256),
-                                        entry("deprecated", true),
-                                        entry(
-                                                "description",
-                                                "Optional provisional input label. Cubism may replace it; use the canonical ID returned by MCP for move/delete."))),
-                        entry("value", Map.of("type", "number"))),
-                List.of("value"));
-    }
-
-    private static Map<String, Object> canonicalPointIdSchema() {
-        return linked(
-                entry("type", "string"),
-                entry("minLength", 1),
-                entry("maxLength", 256),
-                entry("description", "Canonical binding point ID returned by the latest binding read/write response."));
-    }
-
-    private static Map<String, Object> arraySchema(final Map<String, Object> items) {
-        return linked(entry("type", "array"), entry("items", items));
-    }
-
-    private static Map<String, Object> arraySchema(final Map<String, Object> items, final int minimumItems) {
-        return linked(entry("type", "array"), entry("minItems", minimumItems), entry("items", items));
-    }
-
-    @SafeVarargs
-    private static Map<String, Object> oneOf(final Map<String, Object>... alternatives) {
-        return linked(entry("oneOf", List.of(alternatives)));
-    }
-
-    private static Map<String, Object> stringSchema() {
-        return linked(entry("type", "string"), entry("minLength", 1), entry("maxLength", 256));
-    }
-
-    private static Map<String, Object> decimalPlacesSchema() {
-        return linked(
-                entry("type", "integer"),
-                entry("minimum", ParameterMetadata.MIN_DECIMAL_PLACES),
-                entry("maximum", ParameterMetadata.MAX_DECIMAL_PLACES));
-    }
-
-    private static Map<String, Object> descriptionSchema() {
-        return linked(entry("type", "string"), entry("minLength", 0), entry("maxLength", 1024));
-    }
-
-    private static Map<String, Object> nullableStringSchema() {
-        return linked(entry("type", List.of("string", "null")));
-    }
-
-    private static Map<String, Object> enumSchema(final List<String> values) {
-        return linked(entry("type", "string"), entry("enum", values));
-    }
-
-    private static Object required(final Map<String, Object> values, final String key) {
+    static Object required(final Map<String, Object> values, final String key) {
         if (!values.containsKey(key) || values.get(key) == null) throw new InputException(key + " is required");
         return values.get(key);
     }
 
-    private static Map<String, Object> requiredObject(final Map<String, Object> values, final String key) {
+    static Map<String, Object> requiredObject(final Map<String, Object> values, final String key) {
         return copyObject(required(values, key), key);
     }
 
-    private static String requireText(final Object value, final String label, final int maximum) {
+    static String requireText(final Object value, final String label, final int maximum) {
         if (!(value instanceof String text)) throw new InputException(label + " must be a string");
         final String normalized = text.strip();
         if (normalized.isEmpty()) throw new InputException(label + " must not be blank");
@@ -1930,14 +1440,14 @@ public final class McpParameterDomain {
         return normalized;
     }
 
-    private static float requiredFloat(final Map<String, Object> values, final String key) {
+    static float requiredFloat(final Map<String, Object> values, final String key) {
         final Object value = required(values, key);
         if (!(value instanceof Number number) || !Float.isFinite(number.floatValue()))
             throw new InputException(key + " must be a finite number");
         return number.floatValue();
     }
 
-    private static int requiredInteger(final Map<String, Object> values, final String key) {
+    static int requiredInteger(final Map<String, Object> values, final String key) {
         final Object value = required(values, key);
         if (!(value instanceof Number number)) throw new InputException(key + " must be an integer");
         final double d = number.doubleValue();
@@ -1947,22 +1457,21 @@ public final class McpParameterDomain {
         return (int) d;
     }
 
-    private static String requiredAllowEmptyString(
-            final Map<String, Object> values, final String key, final int maximum) {
+    static String requiredAllowEmptyString(final Map<String, Object> values, final String key, final int maximum) {
         final Object value = required(values, key);
         if (!(value instanceof String text)) throw new InputException(key + " must be a string");
         if (text.length() > maximum) throw new InputException(key + " must not exceed " + maximum + " characters");
         return text;
     }
 
-    private static ParameterMetadata extractOptionalParameterMetadata(final Map<String, Object> fields) {
+    static ParameterMetadata extractOptionalParameterMetadata(final Map<String, Object> fields) {
         final ParameterMetadata metadata = optionalParameterMetadata(fields);
         fields.remove("decimalPlaces");
         fields.remove("description");
         return metadata;
     }
 
-    private static ParameterMetadata optionalParameterMetadata(final Map<String, Object> values) {
+    static ParameterMetadata optionalParameterMetadata(final Map<String, Object> values) {
         final java.util.OptionalInt decimalPlaces = values.containsKey("decimalPlaces")
                 ? java.util.OptionalInt.of(requiredInteger(values, "decimalPlaces"))
                 : java.util.OptionalInt.empty();
@@ -1972,23 +1481,23 @@ public final class McpParameterDomain {
         return new ParameterMetadata(decimalPlaces, description);
     }
 
-    private static boolean requiredBoolean(final Map<String, Object> values, final String key) {
+    static boolean requiredBoolean(final Map<String, Object> values, final String key) {
         final Object value = required(values, key);
         if (!(value instanceof Boolean result)) throw new InputException(key + " must be a boolean");
         return result;
     }
 
-    private static Optional<Boolean> optionalBoolean(final Map<String, Object> values, final String key) {
+    static Optional<Boolean> optionalBoolean(final Map<String, Object> values, final String key) {
         if (!values.containsKey(key) || values.get(key) == null) return Optional.empty();
         return Optional.of(requiredBoolean(values, key));
     }
 
-    private static List<Object> array(final Object value, final String label) {
+    static List<Object> array(final Object value, final String label) {
         if (!(value instanceof List<?> list)) throw new InputException(label + " must be an array");
         return new ArrayList<>(list);
     }
 
-    private static Map<String, Object> copyObject(final Object value, final String label) {
+    static Map<String, Object> copyObject(final Object value, final String label) {
         if (!(value instanceof Map<?, ?> raw)) throw new InputException(label + " must be an object");
         final LinkedHashMap<String, Object> result = new LinkedHashMap<>();
         for (Map.Entry<?, ?> entry : raw.entrySet()) {
@@ -1998,7 +1507,7 @@ public final class McpParameterDomain {
         return result;
     }
 
-    private static void only(final Map<String, Object> values, final String... names) {
+    static void only(final Map<String, Object> values, final String... names) {
         final Set<String> allowed = Set.of(names);
         for (String key : values.keySet())
             if (!allowed.contains(key)) throw new InputException("unknown argument: " + key);
@@ -2010,19 +1519,19 @@ public final class McpParameterDomain {
         OUTCOME_UNKNOWN
     }
 
-    private static final class WriteOutcomeUnknownException extends RuntimeException {
+    static final class WriteOutcomeUnknownException extends RuntimeException {
         private WriteOutcomeUnknownException(final RuntimeException cause) {
             super(cause);
         }
     }
 
-    private static final class ConfirmDeleteRequired extends RuntimeException {
+    static final class ConfirmDeleteRequired extends RuntimeException {
         private ConfirmDeleteRequired(final String message) {
             super(message);
         }
     }
 
-    private static final class InputException extends RuntimeException {
+    static final class InputException extends RuntimeException {
         private InputException(final String message) {
             super(message);
         }

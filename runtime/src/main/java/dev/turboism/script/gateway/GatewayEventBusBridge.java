@@ -200,13 +200,15 @@ final class GatewayEventBusBridge {
             final Object[] args,
             final GatewayCallbackLifecycle.LazyCallbackIds overloadCallbackIds)
             throws Exception {
-        final HandleCapabilityScope callScope = session.invocationPermissions()
+        final HandleCapabilityScope callScope = session.components()
+                .invocationPermissions
                 .checkReceiverPermissions(bus, receiverScope, "subscribe", args.length, false);
         final EventBus effectiveBus = effectiveEventBus(bus);
         final GatewayCallbackLifecycle.CallCallbackContext cbContext =
                 new GatewayCallbackLifecycle.CallCallbackContext(overloadCallbackIds, false);
         try {
-            return session.callbackLifecycle()
+            return session.components()
+                    .callbackLifecycle
                     .withCallCallbackContext(
                             cbContext,
                             () -> session.withCapabilityScope(callScope, () -> {
@@ -258,14 +260,16 @@ final class GatewayEventBusBridge {
             final boolean noFailureInterception,
             final GatewayCallbackLifecycle.LazyCallbackIds overloadCallbackIds)
             throws Exception {
-        final HandleCapabilityScope callScope = session.invocationPermissions()
+        final HandleCapabilityScope callScope = session.components()
+                .invocationPermissions
                 .checkReceiverPermissions(
                         bus, receiverScope, isCustom ? "subscribeCustom" : "subscribe", isCustom ? 5 : 4, false);
         final EventBus effectiveBus = effectiveEventBus(bus);
         final GatewayCallbackLifecycle.CallCallbackContext cbContext =
                 new GatewayCallbackLifecycle.CallCallbackContext(overloadCallbackIds, false);
         try {
-            return session.callbackLifecycle()
+            return session.components()
+                    .callbackLifecycle
                     .withCallCallbackContext(
                             cbContext,
                             () -> session.withCapabilityScope(callScope, () -> {
@@ -349,13 +353,15 @@ final class GatewayEventBusBridge {
             final Object[] args,
             final GatewayCallbackLifecycle.LazyCallbackIds overloadCallbackIds)
             throws Exception {
-        final HandleCapabilityScope callScope = session.invocationPermissions()
+        final HandleCapabilityScope callScope = session.components()
+                .invocationPermissions
                 .checkReceiverPermissions(bus, receiverScope, "subscribeCustom", args.length, false);
         final EventBus effectiveBus = effectiveEventBus(bus);
         final GatewayCallbackLifecycle.CallCallbackContext cbContext =
                 new GatewayCallbackLifecycle.CallCallbackContext(overloadCallbackIds, false);
         try {
-            return session.callbackLifecycle()
+            return session.components()
+                    .callbackLifecycle
                     .withCallCallbackContext(
                             cbContext,
                             () -> session.withCapabilityScope(callScope, () -> {

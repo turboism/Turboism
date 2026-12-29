@@ -1,12 +1,8 @@
 package dev.turboism.sdk.ui;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import javax.imageio.ImageIO;
 
 /** Immutable, toolkit-neutral panel content rendered and owned by the runtime. */
 public sealed interface PanelView
@@ -201,7 +197,20 @@ public sealed interface PanelView
      * @return the button
      */
     static Button button(final String id, final String label, final String actionId) {
-        return new Button(id, label, actionId);
+        return new Button(id, label, actionId, true);
+    }
+
+    /**
+     * Creates a push button with explicit enabled state that invokes {@code actionId} when pressed.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param actionId the action ID
+     * @param enabled whether the button accepts input
+     * @return the button
+     */
+    static Button button(final String id, final String label, final String actionId, final boolean enabled) {
+        return new Button(id, label, actionId, enabled);
     }
 
     /**
@@ -264,7 +273,22 @@ public sealed interface PanelView
      * @return the text input
      */
     static TextInput textInput(final String id, final String label, final String value, final String actionId) {
-        return new TextInput(id, label, value, actionId);
+        return new TextInput(id, label, value, actionId, true);
+    }
+
+    /**
+     * Creates a labeled text field with explicit enabled state whose edits dispatch {@code actionId}.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param value the value
+     * @param actionId the action ID
+     * @param enabled whether the text field accepts input
+     * @return the text input
+     */
+    static TextInput textInput(
+            final String id, final String label, final String value, final String actionId, final boolean enabled) {
+        return new TextInput(id, label, value, actionId, enabled);
     }
 
     /**
@@ -535,7 +559,7 @@ public sealed interface PanelView
          * @param children the children
          */
         public Column {
-            children = immutableChildren(children);
+            children = UiContracts.immutableChildren(children);
         }
     }
 
@@ -551,7 +575,7 @@ public sealed interface PanelView
          * @param children the children
          */
         public Row {
-            children = immutableChildren(children);
+            children = UiContracts.immutableChildren(children);
         }
     }
 
@@ -666,7 +690,7 @@ public sealed interface PanelView
          * @param altText the alt text
          */
         public Image {
-            pngBytes = checkedPngBytes(pngBytes);
+            pngBytes = UiContracts.checkedPngBytes(pngBytes);
             altText = Objects.requireNonNull(altText, "altText");
         }
 
@@ -723,7 +747,7 @@ public sealed interface PanelView
          * @param maxHeight the max height
          */
         public ScaledImage {
-            pngBytes = checkedPngBytes(pngBytes);
+            pngBytes = UiContracts.checkedPngBytes(pngBytes);
             altText = Objects.requireNonNull(altText, "altText");
             requireDisplayDimension(maxWidth, "maxWidth");
             requireDisplayDimension(maxHeight, "maxHeight");
@@ -804,24 +828,37 @@ public sealed interface PanelView
     }
 
     /**
-     * Push button that invokes {@code actionId} when pressed.
+     * Push button that invokes {@code actionId} when pressed; a disabled button rejects input.
      *
      * @param id the ID
      * @param label the label
      * @param actionId the action ID
+     * @param enabled whether the button accepts input
      */
-    record Button(String id, String label, String actionId) implements PanelView {
+    record Button(String id, String label, String actionId, boolean enabled) implements PanelView {
         /**
          * Creates a new {@code Button} instance.
          *
          * @param id the ID
          * @param label the label
          * @param actionId the action ID
+         * @param enabled whether the button accepts input
          */
         public Button {
             id = requireText(id, "id");
             label = requireText(label, "label");
             actionId = requireText(actionId, "actionId");
+        }
+
+        /**
+         * Creates an enabled {@code Button} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param actionId the action ID
+         */
+        public Button(final String id, final String label, final String actionId) {
+            this(id, label, actionId, true);
         }
     }
 
@@ -878,7 +915,7 @@ public sealed interface PanelView
          */
         public IconButton {
             id = requireText(id, "id");
-            pngBytes = checkedPngBytes(pngBytes);
+            pngBytes = UiContracts.checkedPngBytes(pngBytes);
             tooltip = requireText(tooltip, "tooltip");
             actionId = requireText(actionId, "actionId");
         }
@@ -916,7 +953,7 @@ public sealed interface PanelView
          */
         public ColorIconButton {
             id = requireText(id, "id");
-            pngBytes = checkedPngBytes(pngBytes);
+            pngBytes = UiContracts.checkedPngBytes(pngBytes);
             tooltip = requireText(tooltip, "tooltip");
             actionId = requireText(actionId, "actionId");
         }
@@ -933,14 +970,15 @@ public sealed interface PanelView
     }
 
     /**
-     * Labeled text field whose edits dispatch {@code actionId}.
+     * Labeled text field whose edits dispatch {@code actionId}; a disabled field rejects input.
      *
      * @param id the ID
      * @param label the label
      * @param value the value
      * @param actionId the action ID
+     * @param enabled whether the text field accepts input
      */
-    record TextInput(String id, String label, String value, String actionId) implements PanelView {
+    record TextInput(String id, String label, String value, String actionId, boolean enabled) implements PanelView {
         /**
          * Creates a new {@code TextInput} instance.
          *
@@ -948,12 +986,25 @@ public sealed interface PanelView
          * @param label the label
          * @param value the value
          * @param actionId the action ID
+         * @param enabled whether the text field accepts input
          */
         public TextInput {
             id = requireText(id, "id");
             label = requireText(label, "label");
             value = Objects.requireNonNull(value, "value");
             actionId = requireText(actionId, "actionId");
+        }
+
+        /**
+         * Creates an enabled {@code TextInput} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param value the value
+         * @param actionId the action ID
+         */
+        public TextInput(final String id, final String label, final String value, final String actionId) {
+            this(id, label, value, actionId, true);
         }
     }
 
@@ -1030,21 +1081,8 @@ public sealed interface PanelView
         public Select {
             id = requireText(id, "id");
             label = requireText(label, "label");
-            options = List.copyOf(Objects.requireNonNull(options, "options"));
-            if (options.isEmpty()) {
-                throw new IllegalArgumentException("options must not be empty");
-            }
-            final HashSet<String> values = new HashSet<>();
-            for (Option option : options) {
-                Objects.requireNonNull(option, "option");
-                if (!values.add(option.value())) {
-                    throw new IllegalArgumentException("option values must be unique");
-                }
-            }
-            selectedValue = requireText(selectedValue, "selectedValue");
-            if (!values.contains(selectedValue)) {
-                throw new IllegalArgumentException("selectedValue must identify an option");
-            }
+            options = UiContracts.checkedSelectOptions(options);
+            selectedValue = UiContracts.requireSelectedOption(options, selectedValue);
             actionId = requireText(actionId, "actionId");
         }
     }
@@ -1162,7 +1200,7 @@ public sealed interface PanelView
          */
         public CollapsibleSection {
             title = requireText(title, "title");
-            children = immutableChildren(children);
+            children = UiContracts.immutableChildren(children);
         }
     }
 
@@ -1241,11 +1279,10 @@ public sealed interface PanelView
             if (columns < 1 || columns > 12) {
                 throw new IllegalArgumentException("columns must be between 1 and 12");
             }
-            children = immutableChildren(children);
+            children = UiContracts.immutableChildren(children);
         }
     }
 
-    /** Centers one child block in the available width and height. */
     /**
      * Centers one child block inside the available space.
      *
@@ -1359,17 +1396,7 @@ public sealed interface PanelView
         public Chart {
             id = requireText(id, "id");
             title = requireText(title, "title");
-            series = List.copyOf(Objects.requireNonNull(series, "series"));
-            if (series.isEmpty()) {
-                throw new IllegalArgumentException("series must not be empty");
-            }
-            final HashSet<String> names = new HashSet<>();
-            for (SeriesSpec spec : series) {
-                Objects.requireNonNull(spec, "series entry");
-                if (!names.add(spec.name())) {
-                    throw new IllegalArgumentException("series names must be unique");
-                }
-            }
+            series = UiContracts.checkedChartSeries(series);
         }
     }
 
@@ -1398,39 +1425,6 @@ public sealed interface PanelView
             unit = Objects.requireNonNull(unit, "unit");
             format = Objects.requireNonNull(format, "format");
         }
-    }
-
-    private static List<PanelView> immutableChildren(final List<PanelView> children) {
-        final List<PanelView> snapshot = List.copyOf(Objects.requireNonNull(children, "children"));
-        if (snapshot.isEmpty()) {
-            throw new IllegalArgumentException("children must not be empty");
-        }
-        return snapshot;
-    }
-
-    private static byte[] checkedPngBytes(final byte[] value) {
-        final byte[] pngBytes = Objects.requireNonNull(value, "pngBytes").clone();
-        if (pngBytes.length == 0 || pngBytes.length > UiContracts.MAX_PNG_BYTES) {
-            throw new IllegalArgumentException(
-                    "pngBytes must contain between 1 and " + UiContracts.MAX_PNG_BYTES + " bytes");
-        }
-        if (pngBytes.length < UiContracts.PNG_SIGNATURE.length) {
-            throw new IllegalArgumentException("pngBytes must start with the PNG signature");
-        }
-        for (int index = 0; index < UiContracts.PNG_SIGNATURE.length; index++) {
-            if (pngBytes[index] != UiContracts.PNG_SIGNATURE[index]) {
-                throw new IllegalArgumentException("pngBytes must start with the PNG signature");
-            }
-        }
-        try {
-            final var decoded = ImageIO.read(new ByteArrayInputStream(pngBytes));
-            if (decoded == null || decoded.getWidth() < 1 || decoded.getHeight() < 1) {
-                throw new IllegalArgumentException("pngBytes must be a readable PNG");
-            }
-        } catch (IOException failure) {
-            throw new IllegalArgumentException("pngBytes must be a readable PNG", failure);
-        }
-        return pngBytes;
     }
 
     private static String requireText(final String value, final String name) {

@@ -2,6 +2,12 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.SurfaceWarpAuthoring;
+import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceKeyPlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceWarpChartPlan;
+import dev.turboism.plugin.modelimport3d.planner.SurfaceWarpLayerPlan;
 import dev.turboism.sdk.cubism.id.*;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.cubism.transaction.*;
@@ -56,8 +62,8 @@ class SurfaceWarpAuthoringTest {
                 3);
     }
 
-    static SurfaceImport.Request request(long budget) {
-        return new SurfaceImport.Request(
+    static SurfaceImportRequest request(long budget) {
+        return new SurfaceImportRequest(
                 "Test",
                 YAW,
                 PITCH,
@@ -170,7 +176,7 @@ class SurfaceWarpAuthoringTest {
         var state = new State(base, "normal");
         var original = SurfaceWarpAuthoring.assemble(state.model(), base, s -> {});
         var req = request(1000);
-        var rollRequest = new SurfaceImport.Request(
+        var rollRequest = new SurfaceImportRequest(
                 req.name(), req.yaw(), req.pitch(), req.camera(), 30, 30, 1000, Optional.of(new ParameterId("Roll")));
         var p = SurfaceWarpAuthoring.prepare(geometry(), rollRequest, grid(), 1);
         for (var mesh : state.meshes.values()) {
@@ -208,7 +214,7 @@ class SurfaceWarpAuthoringTest {
 
     @Test
     void attachesNormalizedChartsBeforeAddingTheTranslatedRollParent() throws Exception {
-        var request = new SurfaceImport.Request(
+        var request = new SurfaceImportRequest(
                 "Apple",
                 YAW,
                 PITCH,

@@ -64,7 +64,9 @@ public sealed interface PhysicsSettingsLifecycleEvent extends TurboismEvent
         /** Resetting the active model's physics calculation FPS to default. */
         RESET_CALCULATION_FPS,
         /** Removing physics bindings referencing missing model parameters. */
-        CLEAN_INVALID_PARAMETERS
+        CLEAN_INVALID_PARAMETERS,
+        /** Running a transient physics simulation audit that retains live output peaks. */
+        SIMULATE_TRANSIENT
     }
 
     /**
