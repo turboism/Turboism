@@ -92290,6 +92290,21 @@
                 "return_annotation": "PhysicsSimulatorService.TransientSimulationResult"
               }
             ],
+            "simulate_transient_async": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PhysicsSimulatorService.TransientSimulationRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "SdkFuture[PhysicsSimulatorService.TransientSimulationResult]"
+              }
+            ],
             "unavailable": [
               {
                 "is_async": false,
@@ -94986,6 +95001,21 @@
                   }
                 ],
                 "return_annotation": "PhysicsSimulatorService.TransientSimulationResult"
+              }
+            ],
+            "simulate_transient_async": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PhysicsSimulatorService.TransientSimulationRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "SdkFuture[PhysicsSimulatorService.TransientSimulationResult]"
               }
             ],
             "update_preset": [
