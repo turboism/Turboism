@@ -381,6 +381,19 @@ public final class NativePhysicsSimulatorBridge {
     }
 
     /**
+     * Asynchronously runs a deterministic 60Hz transient or hold-and-release physics audit on the
+     * active model using cooperative event-driven EDT slicing.
+     *
+     * @param request transient simulation request
+     * @return completion stage yielding the deterministic transient simulation result
+     */
+    public static java.util.concurrent.CompletionStage<PhysicsSimulatorService.TransientSimulationResult>
+            simulateTransientAsync(final PhysicsSimulatorService.TransientSimulationRequest request) {
+        requireHost();
+        return NativePhysicsSimulationEngine.simulateTransientAsync(request);
+    }
+
+    /**
      * Boosts, reduces, fits, or resets physics output scale factors.
      *
      * @param request the request
@@ -780,87 +793,20 @@ public final class NativePhysicsSimulatorBridge {
                     readFloat(invoke(rawVertex, GET_ACCELERATION), DEFAULT_ACCELERATION),
                     Math.max(0.0F, readFloat(invoke(rawVertex, GET_RADIUS), DEFAULT_RADIUS))));
         }
-        return new PhysicsSettingsSource() {
-            @Override
-            public String id() {
-                return id;
-            }
-
-            @Override
-            public String name() {
-                return name;
-            }
-
-            @Override
-            public boolean enabled() {
-                return enabled;
-            }
-
-            @Override
-            public float totalAngle() {
-                return totalAngle;
-            }
-
-            @Override
-            public int inputCount() {
-                return inputs.size();
-            }
-
-            @Override
-            public int outputCount() {
-                return outputs.size();
-            }
-
-            @Override
-            public int vertexCount() {
-                return vertices.size();
-            }
-
-            @Override
-            public float normalizationPositionMin() {
-                return positionMin;
-            }
-
-            @Override
-            public float normalizationPositionDefault() {
-                return positionDefault;
-            }
-
-            @Override
-            public float normalizationPositionMax() {
-                return positionMax;
-            }
-
-            @Override
-            public float normalizationAngleMin() {
-                return angleMin;
-            }
-
-            @Override
-            public float normalizationAngleDefault() {
-                return angleDefault;
-            }
-
-            @Override
-            public float normalizationAngleMax() {
-                return angleMax;
-            }
-
-            @Override
-            public List<PhysicsSettings.InputBinding> inputs() {
-                return List.copyOf(inputs);
-            }
-
-            @Override
-            public List<PhysicsSettings.OutputBinding> outputs() {
-                return List.copyOf(outputs);
-            }
-
-            @Override
-            public List<PhysicsSettings.PendulumVertex> vertices() {
-                return List.copyOf(vertices);
-            }
-        };
+        return new SnapshotPhysicsSettingsSource(
+                id,
+                name,
+                enabled,
+                totalAngle,
+                positionMin,
+                positionDefault,
+                positionMax,
+                angleMin,
+                angleDefault,
+                angleMax,
+                List.copyOf(inputs),
+                List.copyOf(outputs),
+                List.copyOf(vertices));
     }
 
     static String guidValue(final Object rawGuid) {
@@ -980,8 +926,7 @@ public final class NativePhysicsSimulatorBridge {
                 for (int index = 0; index < args.length; index++) {
                     types[index] = args[index].getClass();
                 }
-                return HostHandleBinder.invokeMethod(
-                        MethodHandleCache.method(owner, methodName, types), receiver, args);
+                return HostHandleBinder.invokeMethod(findExactMethod(owner, methodName, types), receiver, args);
             } catch (NoSuchMethodException | IllegalAccessException failure) {
                 exactMiss = failure;
             } catch (InvocationTargetException failure) {
@@ -996,6 +941,24 @@ public final class NativePhysicsSimulatorBridge {
                 "Cubism physics method unavailable: " + owner.getSimpleName() + "." + methodName, exactMiss);
     }
 
+    private static Method findExactMethod(final Class<?> owner, final String methodName, final Class<?>... types)
+            throws NoSuchMethodException {
+        return MethodHandleCache.method(owner, methodName, types);
+    }
+
+    static Method resolveZeroArgMethod(final Object receiver, final String methodName) {
+        if (receiver == null) {
+            throw new UnsupportedOperationException(UNAVAILABLE);
+        }
+        final Class<?> owner = receiver.getClass();
+        try {
+            return HostHandleBinder.open(findExactMethod(owner, methodName));
+        } catch (NoSuchMethodException missing) {
+            throw new UnsupportedOperationException(
+                    "Cubism physics method unavailable: " + owner.getSimpleName() + "." + methodName, missing);
+        }
+    }
+
     private static boolean hasNoNullArgument(final Object[] args) {
         for (final Object argument : args) {
             if (argument == null) {
@@ -1005,33 +968,38 @@ public final class NativePhysicsSimulatorBridge {
         return true;
     }
 
+    static Method resolveFloatSetter(final Object receiver, final String methodName) {
+        if (receiver == null) {
+            throw new UnsupportedOperationException(UNAVAILABLE);
+        }
+        final Class<?> owner = receiver.getClass();
+        try {
+            return HostHandleBinder.open(MethodHandleCache.method(owner, methodName, float.class));
+        } catch (NoSuchMethodException exactMiss) {
+            final Method candidate = findByArity(owner, methodName, Float.valueOf(0.0F));
+            if (candidate != null) {
+                return HostHandleBinder.open(candidate);
+            }
+            throw new UnsupportedOperationException(
+                    "Cubism physics method unavailable: " + owner.getSimpleName() + "." + methodName, exactMiss);
+        }
+    }
+
     /**
      * Invokes a single-argument {@code float} setter/mutator by exact primitive signature first,
      * falling back to arity matching if a host revision declares a boxed {@link Float} parameter.
      */
     static Object invokeFloat(final Object receiver, final String methodName, final float value) {
-        if (receiver == null) {
-            throw new UnsupportedOperationException(UNAVAILABLE);
-        }
-        final Class<?> owner = receiver.getClass();
-        Throwable exactMiss = null;
+        final Method method = resolveFloatSetter(receiver, methodName);
         try {
-            final Method method = MethodHandleCache.method(owner, methodName, float.class);
-            if (!method.canAccess(receiver)) {
-                HostHandleBinder.open(method);
-            }
             return HostHandleBinder.invokeMethod(method, receiver, Float.valueOf(value));
-        } catch (NoSuchMethodException | IllegalAccessException failure) {
-            exactMiss = failure;
+        } catch (IllegalAccessException failure) {
+            throw new UnsupportedOperationException(
+                    "Cubism physics method unavailable: " + receiver.getClass().getSimpleName() + "." + methodName,
+                    failure);
         } catch (InvocationTargetException failure) {
             throw unwrap(methodName, failure);
         }
-        final Object fallback = invokeByArity(receiver, methodName, Float.valueOf(value));
-        if (fallback != MISSING) {
-            return fallback;
-        }
-        throw new UnsupportedOperationException(
-                "Cubism physics method unavailable: " + owner.getSimpleName() + "." + methodName, exactMiss);
     }
 
     static RuntimeException unwrap(final String methodName, final InvocationTargetException failure) {
@@ -1048,16 +1016,23 @@ public final class NativePhysicsSimulatorBridge {
         invokeFloat(receiver, methodName, value);
     }
 
-    private static Object invokeByArity(final Object receiver, final String methodName, final Object... args) {
-        try {
-            for (final Method candidate : MethodHandleCache.overloads(receiver.getClass(), methodName, args.length)) {
-                if (!isAssignable(candidate.getParameterTypes(), args)) {
-                    continue;
-                }
-                HostHandleBinder.open(candidate);
-                return HostHandleBinder.invokeMethod(candidate, receiver, args);
+    private static Method findByArity(final Class<?> owner, final String methodName, final Object... args) {
+        for (final Method candidate : MethodHandleCache.overloads(owner, methodName, args.length)) {
+            if (isAssignable(candidate.getParameterTypes(), args)) {
+                return candidate;
             }
+        }
+        return null;
+    }
+
+    private static Object invokeByArity(final Object receiver, final String methodName, final Object... args) {
+        final Method candidate = findByArity(receiver.getClass(), methodName, args);
+        if (candidate == null) {
             return MISSING;
+        }
+        try {
+            HostHandleBinder.open(candidate);
+            return HostHandleBinder.invokeMethod(candidate, receiver, args);
         } catch (IllegalAccessException failure) {
             return MISSING;
         } catch (InvocationTargetException failure) {

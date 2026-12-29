@@ -157,13 +157,23 @@ final class CubismFacadeLifecycleSupport {
             final CubismOperation operation,
             final String subjectId,
             final Supplier<? extends CompletionStage<T>> invocation) {
+        return runVetoGuardedSemanticAsync(facade, delegate, operation, subjectId, invocation, result -> true);
+    }
+
+    static <T> CompletionStage<T> runVetoGuardedSemanticAsync(
+            final CubismFacadeImpl facade,
+            final Object delegate,
+            final CubismOperation operation,
+            final String subjectId,
+            final Supplier<? extends CompletionStage<T>> invocation,
+            final Predicate<T> confirmedPredicate) {
         if (DeferredSemanticLifecycleScope.isVetoGuarded(delegate)) {
             return DeferredSemanticLifecycleScope.withDeferredSemanticAsync(
                     new DeferredSemanticLifecycleScope.AsyncConfirmedRunner() {
                         @Override
                         public <R> CompletionStage<R> run(
                                 final Supplier<? extends CompletionStage<R>> admittedInvocation,
-                                final Predicate<R> confirmedPredicate) {
+                                final Predicate<R> admittedConfirmed) {
                             return facade.editorObjectLifecycle
                                     .semantic()
                                     .runAsyncWithOutcome(
@@ -171,12 +181,19 @@ final class CubismFacadeLifecycleSupport {
                                             CubismOperationOrigin.TURBOISM_API,
                                             optionalSubjectId(subjectId),
                                             admittedInvocation,
-                                            confirmedPredicate);
+                                            admittedConfirmed);
                         }
                     },
                     invocation);
         }
-        return runSemanticAsyncWithOutcome(facade, operation, subjectId, invocation);
+        return facade.editorObjectLifecycle
+                .semantic()
+                .runAsyncWithOutcome(
+                        operation,
+                        CubismOperationOrigin.TURBOISM_API,
+                        optionalSubjectId(subjectId),
+                        invocation,
+                        confirmedPredicate);
     }
 
     static <T> T runProgrammaticExport(
