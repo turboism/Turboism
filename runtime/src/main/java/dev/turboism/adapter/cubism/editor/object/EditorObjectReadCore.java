@@ -308,6 +308,13 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         return width >= 1 && height >= 1 && (long) width * (long) height <= MAX_TEXTURE_PIXELS;
     }
 
+    private static final dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope<
+                    GeneratedEditorObjectImageReadCallSites>
+            IMAGE_READ_CALL_SITES = new dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope<>(
+                    GeneratedEditorObjectImageReadCallSites::bind,
+                    GeneratedEditorObjectImageReadCallSites::isClosed,
+                    GeneratedEditorObjectImageReadCallSites::close);
+
     /**
      * Reads ARGB pixels from a native CImageResource using verified writable-image selectors.
      *
@@ -320,28 +327,23 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         if (resource == null) {
             return Optional.empty();
         }
-        try (dev.turboism.mapping.verification.VerifiedCallSiteBundle bundle =
-                new dev.turboism.mapping.verification.VerifiedCallSiteBundle(resolver)) {
-            final Object image = bundle.bind(IMAGE_RESOURCE_IMAGE_ALIAS).invoke(resource);
+        return IMAGE_READ_CALL_SITES.withHandles(resolver, sites -> {
+            final Object image = sites.imageResourceImage().invoke(resource);
             if (image == null) {
                 return Optional.empty();
             }
-            final int width = integer(bundle.bind(WRITABLE_IMAGE_WIDTH_ALIAS).invoke(image), "texture pixel width");
-            final int height = integer(bundle.bind(WRITABLE_IMAGE_HEIGHT_ALIAS).invoke(image), "texture pixel height");
+            final int width = integer(sites.writableImageWidth().invoke(image), "texture pixel width");
+            final int height = integer(sites.writableImageHeight().invoke(image), "texture pixel height");
             if (!withinPixelBudget(width, height)) {
                 return Optional.empty();
             }
-            final int[] argb = readArgbRaster(
-                    bundle.bind(WRITABLE_IMAGE_INT_BUFFER_ALIAS),
-                    bundle.bind(WRITABLE_IMAGE_BUFFERED_ALIAS),
-                    image,
-                    width,
-                    height);
+            final int[] argb =
+                    readArgbRaster(sites.writableImageIntBuffer(), sites.writableImageBuffered(), image, width, height);
             if (argb == null) {
                 return Optional.empty();
             }
             return Optional.of(new TexturePixels(width, height, argb));
-        }
+        });
     }
 
     /**
@@ -351,12 +353,10 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
      * @return default cached image param result
      */
     public static Object defaultCachedImageParam(final VerifiedMemberResolver resolver) {
-        try (dev.turboism.mapping.verification.VerifiedCallSiteBundle bundle =
-                new dev.turboism.mapping.verification.VerifiedCallSiteBundle(resolver)) {
-            final Object companion =
-                    bundle.bindStaticField(CACHED_IMAGE_PARAM_COMPANION_ALIAS).readStatic();
-            return bundle.bind(CACHED_IMAGE_PARAM_DEFAULT_ALIAS).invoke(companion);
-        }
+        return IMAGE_READ_CALL_SITES.withHandles(resolver, sites -> {
+            final Object companion = sites.cachedImageParamCompanion().readStatic();
+            return sites.cachedImageParamDefault().invoke(companion);
+        });
     }
 
     /**
@@ -370,10 +370,8 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         if (cached == null) {
             return null;
         }
-        try (dev.turboism.mapping.verification.VerifiedMethodCallSite site =
-                resolver.bind(CACHED_IMAGE_RESOURCE_ALIAS)) {
-            return site.invoke(cached);
-        }
+        return IMAGE_READ_CALL_SITES.withHandles(
+                resolver, sites -> sites.cachedImageResource().invoke(cached));
     }
 
     /**

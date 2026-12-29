@@ -34,6 +34,7 @@ import org.objectweb.asm.Opcodes;
  * {@code editor-history-closure-rules.json}, and {@code editor-history-enums.json} against every
  * reviewed {@code Live2D_Cubism.jar}.
  */
+@ReviewedCubismArtifactTest
 final class HostTableReviewedArtifactsTest {
 
     @Test

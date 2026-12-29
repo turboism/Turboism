@@ -419,7 +419,22 @@ public final class EditorCommandModelingVerificationManifest {
             "cubism.editor-command.modeling.morph-target-set.contains-parameter",
             "cubism.editor-command.modeling.morph-target-utils.change-parameter",
             "cubism.editor-command.modeling.extended-interp.add-undo",
-            "cubism.editor-command.modeling.extended-interp.sync-objects");
+            "cubism.editor-command.modeling.extended-interp.sync-objects",
+            "cubism.editor-command.modeling.model.get-object",
+            "cubism.editor-command.modeling.controllable.current-keyform",
+            "cubism.editor-command.modeling.warp-deformer-form.class",
+            "cubism.editor-command.modeling.drawable-form.bounds-rect",
+            "cubism.editor-command.modeling.grectf.ctor",
+            "cubism.editor-command.modeling.grectf.get-center",
+            "cubism.editor-command.modeling.caffine.ctor",
+            "cubism.editor-command.modeling.caffine.translate",
+            "cubism.editor-command.modeling.caffine.scale",
+            "cubism.editor-command.modeling.affine-transform.ctor",
+            "cubism.editor-command.modeling.acform.transform-default",
+            "cubism.editor-command.modeling.copyable.copy-default",
+            "cubism.editor-command.modeling.rotation-deformer-form.class",
+            "cubism.editor-command.modeling.rotation-deformer-form.get-scale",
+            "cubism.editor-command.modeling.rotation-deformer-form.set-scale");
     /** Version-gated selector aliases for AutoCreateDeformers (Cubism 5.1.00+). */
     public static final Set<String> AUTO_CREATE_DEFORMERS_ALIASES = Set.of(
             "cubism.editor-command.modeling.warp-deformer.ctor",

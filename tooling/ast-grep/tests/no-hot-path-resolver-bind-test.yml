@@ -11,3 +11,4 @@ invalid:
   - 'class A { void f() { resolver.bindField("cubism.editor-model.foo"); } }'
   - 'class A { void f() { resolver.bindStaticField("cubism.editor-model.foo"); } }'
   - 'class A { void f() { resolver.bindClass("cubism.editor-model.foo"); } }'
+  - 'class A { void f() { new VerifiedCallSiteBundle(resolver); } }'

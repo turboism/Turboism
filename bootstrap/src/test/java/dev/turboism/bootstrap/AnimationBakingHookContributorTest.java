@@ -16,6 +16,7 @@ import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarge
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTransformer;
 import dev.turboism.bootstrap.installer.VerifiedAnimationBakingInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -130,6 +131,7 @@ final class AnimationBakingHookContributorTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void reviewedArtifactsAdmitAndWeaveAllEightOwnersAcrossAllTwentyOneReleases() throws Exception {
         final String root = System.getProperty(
                 "turboism.cubismRefRoot", System.getenv().getOrDefault("TURBOISM_CUBISM_REF_ROOT", ""));

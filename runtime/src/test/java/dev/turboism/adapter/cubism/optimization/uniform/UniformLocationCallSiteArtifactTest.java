@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.net.URL;
@@ -27,6 +28,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /** Read-only artifact verification. Does not initialize or launch the Editor. */
+@HostAppLibArtifactTest(reason = "Requires bundled Cubism app/lib JOGL JAR for shader uniform-location verification.")
 class UniformLocationCallSiteArtifactTest {
     @Test
     void transformsExactReviewedEditorWithoutChangingOtherMethods() throws Exception {

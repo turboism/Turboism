@@ -25,6 +25,10 @@ import java.util.function.BooleanSupplier;
 /** Part opacity and basic settings read projections for {@link EditorPartOpacityAccess}. */
 abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSync {
 
+    private <T> T part(final java.util.function.Function<GeneratedEditorPartCallSites, T> fn) {
+        return withPartCallSites(resolver, fn);
+    }
+
     boolean partFloatColorReadAuthorized() {
         final java.util.Set<String> readAliases = java.util.Set.of(
                 "cubism.editor-model.float-color.red",
@@ -133,24 +137,24 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
 
     @Override
     List<PartBinding> bindings(final Object source, final Object model) {
-        final Object rawSources = resolver.invoke("cubism.editor-model.model-source.parts", source);
-        final Object rawParts = resolver.invoke("cubism.editor-model.model.parts", model);
+        final Object rawSources = part(sites -> sites.modelSourceParts().invoke(source));
+        final Object rawParts = part(sites -> sites.modelParts().invoke(model));
         if (!(rawSources instanceof List<?> sources) || !(rawParts instanceof List<?> parts)) {
             throw unavailable("Editor Part collections are unavailable.");
         }
         final IdentityHashMap<Object, Object> instancesBySource = new IdentityHashMap<>();
         for (Object part : parts) {
-            if (!resolver.isInstance("cubism.editor-model.part.class", part)) {
+            if (!part(sites -> sites.partClass().isInstance(part))) {
                 throw unavailable("Editor Part collection contains an invalid value.");
             }
-            final Object partSource = resolver.invoke("cubism.editor-model.part.source", part);
+            final Object partSource = part(sites -> sites.partSource().invoke(part));
             if (instancesBySource.put(partSource, part) != null) {
                 throw unavailable("Editor Part source is bound to multiple active instances.");
             }
         }
         return sources.stream()
                 .map(partSource -> {
-                    if (!resolver.isInstance("cubism.editor-model.part-source.class", partSource)) {
+                    if (!part(sites -> sites.partSourceClass().isInstance(partSource))) {
                         throw unavailable("Editor Part source collection contains an invalid value.");
                     }
                     final Object part = instancesBySource.get(partSource);
@@ -172,8 +176,8 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
 
     @Override
     PartId partId(final Object partSource) {
-        final Object hostId = resolver.invoke("cubism.editor-model.part-source.id", partSource);
-        final Object value = resolver.invoke("cubism.editor-model.part-id.value", hostId);
+        final Object hostId = part(sites -> sites.partSourceId().invoke(partSource));
+        final Object value = part(sites -> sites.partIdValue().invoke(hostId));
         if (!(value instanceof String id) || id.isBlank()) {
             throw unavailable("Editor Part identity is unavailable.");
         }
@@ -184,8 +188,8 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
     float opacity(final Object part) {
         requireOpacityAuthorization();
         final Object value = authoringOpacityGeneration()
-                ? resolver.invoke("cubism.editor-model.part-form.opacity", currentForm(part))
-                : resolver.invoke("cubism.editor-model.part.parts-opacity", part);
+                ? part(sites -> sites.partFormOpacity().invoke(currentForm(part)))
+                : part(sites -> sites.partPartsOpacity().invoke(part));
         if (!(value instanceof Float opacity) || !Float.isFinite(opacity)) {
             throw unavailable("Editor Part authoring opacity is unavailable.");
         }
@@ -198,7 +202,7 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
             throw new UnsupportedOperationException(
                     "Part display-name reading is unavailable without exact verified host evidence.");
         }
-        final Object value = resolver.invoke("cubism.editor-model.part-source.local-name", binding.source());
+        final Object value = part(sites -> sites.partSourceLocalName().invoke(binding.source()));
         if (value == null) return binding.id().value();
         if (!(value instanceof String name)) {
             throw unavailable("Editor Part display name is invalid.");
@@ -209,7 +213,7 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
     @Override
     Optional<String> shortName(final PartBinding binding) {
         requireBasicSettingsReadAuthorization();
-        final Object value = resolver.invoke("cubism.editor-model.part-source.local-name", binding.source());
+        final Object value = part(sites -> sites.partSourceLocalName().invoke(binding.source()));
         if (value == null) return Optional.empty();
         if (!(value instanceof String name)) {
             throw unavailable("Editor Part short name is invalid.");
@@ -220,7 +224,7 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
     @Override
     boolean booleanSetting(final PartBinding binding, final String alias, final String message) {
         requireBasicSettingsReadAuthorization();
-        final Object value = resolver.invoke(alias, binding.source());
+        final Object value = part(sites -> sites.methodByAlias(alias).invoke(binding.source()));
         if (!(value instanceof Boolean flag)) throw unavailable(message);
         return flag;
     }
@@ -228,7 +232,7 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
     @Override
     int defaultOrder(final PartBinding binding) {
         requireBasicSettingsReadAuthorization();
-        final Object value = resolver.invoke("cubism.editor-model.part-source.default-order", binding.source());
+        final Object value = part(sites -> sites.partSourceDefaultOrder().invoke(binding.source()));
         if (!(value instanceof Integer order)) {
             throw unavailable("Editor Part default order is invalid.");
         }
@@ -238,9 +242,9 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
     @Override
     Optional<Color> editColor(final PartBinding binding) {
         requireBasicSettingsReadAuthorization();
-        final Object value = resolver.invoke("cubism.editor-model.part-source.edit-color", binding.source());
+        final Object value = part(sites -> sites.partSourceEditColor().invoke(binding.source()));
         if (value == null) return Optional.empty();
-        if (!resolver.isInstance("cubism.editor-model.color.class", value)) {
+        if (!part(sites -> sites.colorClass().isInstance(value))) {
             throw unavailable("Editor Part edit color is invalid.");
         }
         return Optional.of(new Color(
@@ -251,7 +255,7 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
     }
 
     float colorComponent(final String alias, final Object color) {
-        final Object value = resolver.invoke(alias, color);
+        final Object value = part(sites -> sites.methodByAlias(alias).invoke(color));
         if (!(value instanceof Number number) || !Float.isFinite(number.floatValue())) {
             throw unavailable("Editor Part edit color component is invalid.");
         }
@@ -290,14 +294,14 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
                 source,
                 current,
                 NAME_ACTION_NAME,
-                () -> resolver.invoke("cubism.editor-model.part-source.set-local-name", current.source(), name),
+                () -> part(sites -> sites.partSourceSetLocalName().invoke(current.source(), name)),
                 () -> name.equals(name(current)));
         requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
     }
 
     Object currentForm(final Object part) {
-        final Object form = resolver.invoke("cubism.editor-model.part.current-keyform", part);
-        if (!resolver.isInstance("cubism.editor-model.part-form.class", form)) {
+        final Object form = part(sites -> sites.partCurrentKeyform().invoke(part));
+        if (!part(sites -> sites.partFormClass().isInstance(form))) {
             throw unavailable("Editor Part has no current authoring keyform.");
         }
         return form;
@@ -357,13 +361,14 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
                 current,
                 ID_ACTION_NAME,
                 () -> {
-                    final Object hostId = resolver.construct("cubism.editor-model.part-id.create", newId);
-                    resolver.invoke("cubism.editor-model.part-source.set-id", current.source(), hostId);
+                    final Object hostId = part(sites -> sites.partIdCreate().construct(newId));
+                    part(sites -> sites.partSourceSetId().invoke(current.source(), hostId));
                     verifyModel(source);
                 },
                 () -> {
-                    final Object actualId = resolver.invoke("cubism.editor-model.part-source.id", current.source());
-                    return actualId != null && newId.equals(resolver.invoke("cubism.editor-model.id.value", actualId));
+                    final Object actualId = part(sites -> sites.partSourceId().invoke(current.source()));
+                    return actualId != null
+                            && newId.equals(part(sites -> sites.idValue().invoke(actualId)));
                 });
     }
 
@@ -400,7 +405,7 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
                 MASK_ACTION_NAME,
                 () -> {
                     final Object clipList =
-                            resolver.invoke("cubism.editor-model.part-source.clip-guid-list", current.source());
+                            part(sites -> sites.partSourceClipGuidList().invoke(current.source()));
                     if (!(clipList instanceof List<?>)) {
                         throw unavailable("Editor Part clip-guid list is unavailable.");
                     }
@@ -412,7 +417,7 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
                 },
                 () -> {
                     final Object clipList =
-                            resolver.invoke("cubism.editor-model.part-source.clip-guid-list", current.source());
+                            part(sites -> sites.partSourceClipGuidList().invoke(current.source()));
                     return clipList instanceof List<?> actual && actual.equals(hostGuids);
                 });
         requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
@@ -452,50 +457,50 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
         }
         requirePartInspector5302Authorization();
         final PartBinding current = requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
-        final Object host = resolver.readStaticField(alphaCompositionAlias(composition));
+        final Object host = part(sites ->
+                sites.staticFieldByAlias(alphaCompositionAlias(composition)).readStatic());
         final Object currentHost =
-                resolver.invoke("cubism.editor-model.part-source.alpha-composition", current.source());
+                part(sites -> sites.partSourceAlphaComposition().invoke(current.source()));
         if (currentHost == host) return;
         writePartInspector(
                 source,
                 current,
                 ALPHA_ACTION_NAME,
-                () -> resolver.invoke("cubism.editor-model.part-source.set-alpha-composition", current.source(), host),
-                () -> resolver.invoke("cubism.editor-model.part-source.alpha-composition", current.source()) == host);
+                () -> part(sites -> sites.partSourceSetAlphaComposition().invoke(current.source(), host)),
+                () -> part(sites -> sites.partSourceAlphaComposition().invoke(current.source())) == host);
         requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
     }
 
     void verifyModel(final Object modelSource) {
-        resolver.invokeStatic(
-                "cubism.editor-model.model-source.verify", modelSource, Boolean.TRUE, null, Integer.valueOf(2), null);
+        part(sites ->
+                sites.modelSourceVerify().invokeStatic(modelSource, Boolean.TRUE, null, Integer.valueOf(2), null));
     }
 
     void refreshBoth(final Object app) {
-        final Object completePack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
-        resolver.invoke("cubism.editor-model.complete-pack.update-part-palette", completePack, Boolean.TRUE);
-        resolver.invoke("cubism.editor-model.complete-pack.update-deformer-palette", completePack, Boolean.TRUE);
-        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+        final Object completePack =
+                part(sites -> sites.appControllerCompletePack().invoke(app));
+        part(sites -> sites.completePackUpdatePartPalette().invoke(completePack, Boolean.TRUE));
+        part(sites -> sites.completePackUpdateDeformerPalette().invoke(completePack, Boolean.TRUE));
+        part(sites -> sites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE));
     }
 
     List<Object> resolveArtMeshGuids(
             final String identity, final Object source, final Object model, final List<ArtMeshId> requested) {
         modelGuard.requireCurrent(identity, model);
-        final List<?> artMeshSources = list(
-                resolver.invoke("cubism.editor-model.model-source.all-art-meshes", source),
-                "Editor ArtMesh source collection");
+        final List<?> artMeshSources =
+                list(part(sites -> sites.modelSourceAllArtMeshes().invoke(source)), "Editor ArtMesh source collection");
         final ArrayList<Object> guids = new ArrayList<>(requested.size());
         for (ArtMeshId maskId : requested) {
             Object found = null;
             for (Object artMeshSource : artMeshSources) {
-                if (!resolver.isInstance("cubism.editor-model.art-mesh-source.class", artMeshSource)) {
+                if (!part(sites -> sites.artMeshSourceClass().isInstance(artMeshSource))) {
                     throw unavailable("Editor ArtMesh source type is invalid.");
                 }
                 final Object idObject =
-                        resolver.invoke("cubism.editor-model.parameter-controllable-source.id", artMeshSource);
-                final String artMeshId =
-                        text(resolver.invoke("cubism.editor-model.id.value", idObject), "Editor ArtMesh ID");
+                        part(sites -> sites.parameterControllableSourceId().invoke(artMeshSource));
+                final String artMeshId = text(part(sites -> sites.idValue().invoke(idObject)), "Editor ArtMesh ID");
                 if (artMeshId.equals(maskId.value())) {
-                    found = resolver.invoke("cubism.editor-model.art-mesh-source.guid", artMeshSource);
+                    found = part(sites -> sites.artMeshSourceGuid().invoke(artMeshSource));
                     break;
                 }
             }
@@ -515,11 +520,13 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
             "cubism.editor-model.model-source.all-glues",
             "cubism.editor-model.model-source.all-art-meshes"
         }) {
-            final List<?> values = list(resolver.invoke(collectionAlias, source), "Editor object source collection");
+            final List<?> values = list(
+                    part(sites -> sites.methodByAlias(collectionAlias).invoke(source)),
+                    "Editor object source collection");
             for (Object value : values) {
-                final Object idObject = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", value);
-                final String idText =
-                        text(resolver.invoke("cubism.editor-model.id.value", idObject), "Editor object ID");
+                final Object idObject =
+                        part(sites -> sites.parameterControllableSourceId().invoke(value));
+                final String idText = text(part(sites -> sites.idValue().invoke(idObject)), "Editor object ID");
                 if (idText.equals(candidate)) return true;
             }
         }
@@ -535,7 +542,7 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
                     "Part clipping masks are unavailable on this Cubism host (its verified record carries no Part"
                             + " clip-guid list member).");
         }
-        final Object clipList = resolver.invoke("cubism.editor-model.part-source.clip-guid-list", binding.source());
+        final Object clipList = part(sites -> sites.partSourceClipGuidList().invoke(binding.source()));
         if (!(clipList instanceof List<?> list)) {
             throw unavailable("Editor Part clip-guid list is unavailable.");
         }
@@ -560,21 +567,18 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
     }
 
     IdentityHashMap<Object, ArtMeshId> buildArtMeshIdsByGuid(final Object source) {
-        final List<?> artMeshSources = list(
-                resolver.invoke("cubism.editor-model.model-source.all-art-meshes", source),
-                "Editor ArtMesh source collection");
+        final List<?> artMeshSources =
+                list(part(sites -> sites.modelSourceAllArtMeshes().invoke(source)), "Editor ArtMesh source collection");
         final IdentityHashMap<Object, ArtMeshId> idsByGuid = new IdentityHashMap<>(Math.max(16, artMeshSources.size()));
         for (Object artMeshSource : artMeshSources) {
-            if (!resolver.isInstance("cubism.editor-model.art-mesh-source.class", artMeshSource)) {
+            if (!part(sites -> sites.artMeshSourceClass().isInstance(artMeshSource))) {
                 throw unavailable("Editor ArtMesh source type is invalid.");
             }
-            final Object guid = resolver.invoke("cubism.editor-model.art-mesh-source.guid", artMeshSource);
+            final Object guid = part(sites -> sites.artMeshSourceGuid().invoke(artMeshSource));
             final Object idObject =
-                    resolver.invoke("cubism.editor-model.parameter-controllable-source.id", artMeshSource);
+                    part(sites -> sites.parameterControllableSourceId().invoke(artMeshSource));
             idsByGuid.put(
-                    guid,
-                    new ArtMeshId(
-                            text(resolver.invoke("cubism.editor-model.id.value", idObject), "Editor ArtMesh ID")));
+                    guid, new ArtMeshId(text(part(sites -> sites.idValue().invoke(idObject)), "Editor ArtMesh ID")));
         }
         return idsByGuid;
     }
@@ -586,7 +590,7 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
                     "Part alpha composition is unavailable on this Cubism host (its verified record carries no Part"
                             + " alpha-composition member).");
         }
-        final Object host = resolver.invoke("cubism.editor-model.part-source.alpha-composition", binding.source());
+        final Object host = part(sites -> sites.partSourceAlphaComposition().invoke(binding.source()));
         return EditorCompositionCodec.decodeAlphaComposition(host);
     }
 
@@ -596,7 +600,7 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
             throw new UnsupportedOperationException(featureLabel
                     + " is unavailable on this Cubism host (its verified record carries no " + alias + " member).");
         }
-        final Object value = resolver.invoke(alias, binding.source());
+        final Object value = part(sites -> sites.methodByAlias(alias).invoke(binding.source()));
         if (!(value instanceof Boolean flag)) {
             throw unavailable("Editor " + featureLabel + " is invalid.");
         }
@@ -659,7 +663,7 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
                 source,
                 current,
                 actionName,
-                () -> resolver.invoke(writeAlias, current.source(), Boolean.valueOf(value)),
+                () -> part(sites -> sites.methodByAlias(writeAlias).invoke(current.source(), Boolean.valueOf(value))),
                 () -> extendedPartBoolean(current, readAlias, featureLabel) == value);
         requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
     }
@@ -672,7 +676,8 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
             throw new UnsupportedOperationException(
                     featureLabel + " is unavailable on this Cubism host without verified Part form color selectors.");
         }
-        final Object hostColor = resolver.invoke(formColorAlias, currentForm(binding.part()));
+        final Object hostColor =
+                part(sites -> sites.methodByAlias(formColorAlias).invoke(currentForm(binding.part())));
         if (hostColor == null) {
             throw unavailable("Editor " + featureLabel + " is unavailable.");
         }
@@ -719,7 +724,8 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
         }
         requirePartInspector5302Authorization();
         final PartBinding current = requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
-        final Object hostColor = resolver.invoke(formColorAlias, currentForm(current.part()));
+        final Object hostColor =
+                part(sites -> sites.methodByAlias(formColorAlias).invoke(currentForm(current.part())));
         if (hostColor == null) {
             throw unavailable("Editor " + featureLabel + " is unavailable.");
         }
@@ -731,14 +737,10 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
                 current,
                 multiply ? MULTIPLY_COLOR_ACTION_NAME : SCREEN_COLOR_ACTION_NAME,
                 () -> {
-                    resolver.invoke(
-                            "cubism.editor-model.float-color.set-red", hostColor, Float.valueOf(requested.red()));
-                    resolver.invoke(
-                            "cubism.editor-model.float-color.set-green", hostColor, Float.valueOf(requested.green()));
-                    resolver.invoke(
-                            "cubism.editor-model.float-color.set-blue", hostColor, Float.valueOf(requested.blue()));
-                    resolver.invoke(
-                            "cubism.editor-model.float-color.set-alpha", hostColor, Float.valueOf(requested.alpha()));
+                    part(sites -> sites.floatColorSetRed().invoke(hostColor, Float.valueOf(requested.red())));
+                    part(sites -> sites.floatColorSetGreen().invoke(hostColor, Float.valueOf(requested.green())));
+                    part(sites -> sites.floatColorSetBlue().invoke(hostColor, Float.valueOf(requested.blue())));
+                    part(sites -> sites.floatColorSetAlpha().invoke(hostColor, Float.valueOf(requested.alpha())));
                 },
                 () -> sameFloatColor(hostColor, requested));
         requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
@@ -832,9 +834,10 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
     }
 
     void refresh(final Object app) {
-        final Object completePack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
-        resolver.invoke("cubism.editor-model.complete-pack.update-part-palette", completePack, Boolean.TRUE);
-        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+        final Object completePack =
+                part(sites -> sites.appControllerCompletePack().invoke(app));
+        part(sites -> sites.completePackUpdatePartPalette().invoke(completePack, Boolean.TRUE));
+        part(sites -> sites.completePackRepaintCanvas().invoke(completePack, Boolean.TRUE));
     }
 
     @Override
@@ -860,7 +863,7 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
 
     @Override
     int parentIndex(final List<PartBinding> parts, final Object partSource) {
-        final Object parent = resolver.invoke("cubism.editor-model.part-source.parent", partSource);
+        final Object parent = part(sites -> sites.partSourceParent().invoke(partSource));
         return parent == null ? -1 : partIndex(parts, parent);
     }
 

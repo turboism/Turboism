@@ -2,13 +2,7 @@
   "description": "Controlled allowlist of approved reviewedCubismArtifactTest exclusions across :runtime and :bootstrap. Adding an unregistered excludeTestsMatching rule or silent 'pre-existing ... mismatch' exclusion fails closed in scripts/check-workflows.py.",
   "modules": {
     "runtime/build.gradle.kts": {
-      "excludeTestsMatching": {
-        "dev.turboism.adapter.cubism.optimization.meshedit.MeshEditRealHostPatchVerificationTest.patchedHostClassesMatchUnpatchedOutputsAcrossEarliestAndLatestHosts": {
-          "category": "app-lib-dependency",
-          "dependency": "app/lib third-party runtime JARs",
-          "rationale": "Compares live patched vs unpatched host outputs across earliest and latest hosts, requiring Cubism app/lib runtime dependencies absent from the pure 21-JAR archive."
-        }
-      },
+      "excludeTestsMatching": { },
       "trackedCommentExclusions": { },
       "requiredWholeClassIncludes": [ "dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationArtifactTest", "dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalArtifactTest", "dev.turboism.automesh.host.AutoMeshPanelAttachReviewedArtifactsTest", "dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintArtifactTest" ]
     },

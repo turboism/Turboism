@@ -2,7 +2,7 @@ package dev.turboism.plugin.modelimport3d.generator;
 
 import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
 import dev.turboism.plugin.modelimport3d.planner.NativeCharacterPlan;
-import dev.turboism.plugin.modelimport3d.viewer.ViewerScene;
+import dev.turboism.plugin.modelimport3d.scene.ViewerScene;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.WarpGrid;
 import java.util.*;

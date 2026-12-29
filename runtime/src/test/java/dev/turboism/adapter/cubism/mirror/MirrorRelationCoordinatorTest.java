@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorAxisSpec;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
@@ -304,6 +305,7 @@ final class MirrorRelationCoordinatorTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void hostHandlesResolveAndRestoreCParameterSetUpdateVersionAcrossReviewedCubismJars() throws Throwable {
         final String refRootEnv = System.getenv("TURBOISM_CUBISM_REF_ROOT");
         Assumptions.assumeTrue(

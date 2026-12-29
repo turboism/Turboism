@@ -231,6 +231,7 @@ history.property.internal-offset
 history.property.invert-clipping-mask
 history.property.key-value
 history.property.keyform
+history.property.keyform-bindings
 history.property.keyform-forms-batch
 history.property.keyform-positions-batch
 history.property.keyforms

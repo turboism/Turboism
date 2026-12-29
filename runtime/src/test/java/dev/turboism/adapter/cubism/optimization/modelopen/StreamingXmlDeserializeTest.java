@@ -21,6 +21,7 @@ import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.awt.geom.AffineTransform;
 import java.io.IOException;
 import java.io.InputStream;
@@ -79,6 +80,7 @@ final class StreamingXmlDeserializeTest {
     private static final int APP_VERSION_CURRENT = 50305;
 
     @Test
+    @ReviewedCubismArtifactTest
     void patchesAllCubismJarsAndCoexistsInBothOrdersWithGcElision() throws Exception {
         final List<Path> jars = discoverHostJars();
         Assumptions.assumeFalse(jars.isEmpty(), "No Cubism host JARs present under ~/cubism-host-artifacts");

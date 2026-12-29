@@ -645,6 +645,52 @@ class GeneratedAliasVocabularyTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "prefix must be a dotted lowercase namespace"):
             CHECKER.family_vocabulary(self.root)
 
+    def test_declarative_call_site_bundle_aliases_count_as_production_use(self):
+        # Migrating a selector out of handwritten Java into a declarative call-site bundle manifest
+        # keeps it in production use for exact-admission enforcement.
+        write(
+            self.root,
+            ADAPTER,
+            adapter_body().replace(
+                f'        resolver.verifiedSelector("{EDITOR_MODEL_ALIAS}");\n', ""
+            ),
+        )
+        self.assertIn(EDITOR_MODEL_ALIAS, failures(self.root))
+        write_json(
+            self.root,
+            f"{CHECKER.CALL_SITE_BUNDLE_ROOT}/example.json",
+            {
+                "format": "turboism.call-site-bundle/v1",
+                "entries": {
+                    "parameterValue": {
+                        "alias": EDITOR_MODEL_ALIAS,
+                        "kind": "method",
+                    }
+                },
+            },
+        )
+        self.assertEqual(failures(self.root), "")
+
+    def test_unrecorded_alias_in_declarative_call_site_bundle_fails_closed(self):
+        # Every declarative call-site bundle entry alias is in resolver alias position, so an
+        # unrecorded or mistyped-namespace alias must fail closed.
+        write_json(
+            self.root,
+            f"{CHECKER.CALL_SITE_BUNDLE_ROOT}/typo.json",
+            {
+                "format": "turboism.call-site-bundle/v1",
+                "entries": {
+                    "typoMember": {
+                        "alias": "cubism.unknown-family.member.typo",
+                        "kind": "method",
+                    }
+                },
+            },
+        )
+        report = failures(self.root)
+        self.assertIn("cubism.unknown-family.member.typo", report)
+        self.assertIn("lack reviewed evidence", report)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

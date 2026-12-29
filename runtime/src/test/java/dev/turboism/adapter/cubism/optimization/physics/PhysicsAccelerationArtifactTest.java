@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.sun.management.ThreadMXBean;
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
@@ -43,6 +44,8 @@ import org.junit.jupiter.api.io.TempDir;
  * Verifies bytecode rewriting across reviewed Cubism releases and bit-exact IEEE-754 parity for
  * physics simulation loops.
  */
+@HostAppLibArtifactTest(
+        reason = "Requires Cubism app/lib kotlin-stdlib and jdom JARs for host class loading and -Xverify:all.")
 class PhysicsAccelerationArtifactTest {
 
     private static final String REF_DIR_PROPERTY = "turboism.test.cubismRefDir";

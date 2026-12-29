@@ -177,7 +177,12 @@ class NativeHistoryDecoderRegistryTest {
     @Test
     void keyformGridUndoDecodesStructuredTargetAndKeyformCount() {
         final ArtMeshSourceDouble mesh = new ArtMeshSourceDouble(new HostId("ArtMesh1"), "Face");
-        final KeyFormGridEntry entry = new KeyFormGridEntry(mesh, List.of("k1"), List.of("k1", "k2", "k3"));
+        final KeyFormGridEntry entry = new KeyFormGridEntry(
+                mesh,
+                List.of("k1"),
+                List.of("k1", "k2", "k3"),
+                new GridDouble(List.of()),
+                new GridDouble(List.of("b1")));
 
         final NativeHistoryDecodeResult result =
                 new NativeHistoryDecoderRegistry().decode(resolver(keyFormGridSelectors()), entry, "Edit keyforms");
@@ -190,6 +195,9 @@ class NativeHistoryDecoderRegistryTest {
         assertEquals("keyforms", detail.changes().get(0).property().orElseThrow());
         assertEquals("1", detail.changes().get(0).before().orElseThrow());
         assertEquals("3", detail.changes().get(0).after().orElseThrow());
+        assertEquals("keyformBindings", detail.changes().get(1).property().orElseThrow());
+        assertEquals("0", detail.changes().get(1).before().orElseThrow());
+        assertEquals("1", detail.changes().get(1).after().orElseThrow());
     }
 
     private static VerifiedMemberResolver resolver(final List<StaticSelector> selectors) {
@@ -249,6 +257,27 @@ class NativeHistoryDecoderRegistryTest {
                         KeyFormGridEntry.class,
                         "after",
                         "()Ljava/util/List;"),
+                method(
+                        "cubism.editor-history.semantic.keyform-grid-undo.before-grid",
+                        KeyFormGridEntry.class,
+                        "beforeGrid",
+                        desc(GridDouble.class)),
+                method(
+                        "cubism.editor-history.semantic.keyform-grid-undo.after-grid",
+                        KeyFormGridEntry.class,
+                        "afterGrid",
+                        desc(GridDouble.class)),
+                method(
+                        "cubism.editor-model.parameter-controllable.keyforms",
+                        ArtMeshSourceDouble.class,
+                        "keyforms",
+                        "()Ljava/util/List;"),
+                method(
+                        "cubism.editor-model.parameter-controllable.keyform-grid",
+                        ArtMeshSourceDouble.class,
+                        "keyformGrid",
+                        desc(GridDouble.class)),
+                method("cubism.editor-model.keyform-grid.bindings", GridDouble.class, "bindings", "()Ljava/util/List;"),
                 StaticSelector.classSelector(
                         "cubism.editor-model.art-mesh-source.class", internal(ArtMeshSourceDouble.class)),
                 StaticSelector.classSelector(
@@ -389,10 +418,19 @@ class NativeHistoryDecoderRegistryTest {
     public static final class ArtMeshSourceDouble {
         private final HostId id;
         private final String localName;
+        private final List<Object> keyforms;
+        private final GridDouble keyformGrid;
 
         ArtMeshSourceDouble(final HostId id, final String localName) {
+            this(id, localName, List.of(), new GridDouble(List.of()));
+        }
+
+        ArtMeshSourceDouble(
+                final HostId id, final String localName, final List<Object> keyforms, final GridDouble keyformGrid) {
             this.id = id;
             this.localName = localName;
+            this.keyforms = keyforms;
+            this.keyformGrid = keyformGrid;
         }
 
         public HostId id() {
@@ -402,7 +440,17 @@ class NativeHistoryDecoderRegistryTest {
         public String localName() {
             return localName;
         }
+
+        public List<Object> keyforms() {
+            return keyforms;
+        }
+
+        public GridDouble keyformGrid() {
+            return keyformGrid;
+        }
     }
+
+    public record GridDouble(List<Object> bindings) {}
 
     public static final class ArtPathSourceDouble {
         private final HostId id;
@@ -426,11 +474,20 @@ class NativeHistoryDecoderRegistryTest {
         private final Object target;
         private final List<String> before;
         private final List<String> after;
+        private final GridDouble beforeGrid;
+        private final GridDouble afterGrid;
 
-        KeyFormGridEntry(final Object target, final List<String> before, final List<String> after) {
+        KeyFormGridEntry(
+                final Object target,
+                final List<String> before,
+                final List<String> after,
+                final GridDouble beforeGrid,
+                final GridDouble afterGrid) {
             this.target = target;
             this.before = before;
             this.after = after;
+            this.beforeGrid = beforeGrid;
+            this.afterGrid = afterGrid;
         }
 
         public Object target() {
@@ -443,6 +500,14 @@ class NativeHistoryDecoderRegistryTest {
 
         public List<String> after() {
             return after;
+        }
+
+        public GridDouble beforeGrid() {
+            return beforeGrid;
+        }
+
+        public GridDouble afterGrid() {
+            return afterGrid;
         }
     }
 

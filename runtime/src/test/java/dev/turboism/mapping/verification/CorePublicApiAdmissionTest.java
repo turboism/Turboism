@@ -11,6 +11,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
+@HostAppLibArtifactTest(
+        reason =
+                "Requires legacy Cubism Core evidence directory (TURBOISM_LEGACY_CUBISM_REF) outside the 21-JAR archive")
 class CorePublicApiAdmissionTest {
 
     private static final Path PROJECT_ROOT = EditorSelectorContractTestPaths.projectRoot();

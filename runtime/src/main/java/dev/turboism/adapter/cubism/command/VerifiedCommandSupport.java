@@ -6,7 +6,6 @@ import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandHost;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
@@ -23,6 +22,13 @@ final class VerifiedCommandSupport implements AutoCloseable {
     private final VerifiedMemberResolver resolver;
     private final java.util.IdentityHashMap<VerifiedMemberResolver, VerifiedCommandCallSites> callSitesByResolver =
             new java.util.IdentityHashMap<>();
+    private final java.util.IdentityHashMap<VerifiedMemberResolver, GeneratedCommandKeyformCallSites>
+            keyformCallSitesByResolver = new java.util.IdentityHashMap<>();
+    private final java.util.IdentityHashMap<VerifiedMemberResolver, GeneratedCommandDomainCallSites>
+            domainCallSitesByResolver = new java.util.IdentityHashMap<>();
+    private final java.util.IdentityHashMap<VerifiedMemberResolver, GeneratedCommandExtendedCallSites>
+            extendedCallSitesByResolver = new java.util.IdentityHashMap<>();
+    private final java.util.List<AutoCloseable> ownedCloseables = new java.util.ArrayList<>();
     private final String appInstanceAlias;
     private final ActiveSceneContextResolver sceneContext;
 
@@ -411,11 +417,11 @@ final class VerifiedCommandSupport implements AutoCloseable {
     }
 
     void rejectFormAnimationView(final VerifiedMemberResolver modelingCommandResolver, final Object viewContext) {
-        try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(modelingCommandResolver)) {
-            if (bundle.bindClass(ReverseAllKeysSupport.MODELING_FORM_ANIMATION_VIEW_CLASS)
-                    .isInstance(viewContext)) {
-                throw new VerifiedTypedEditorCommandOperations.InvalidState();
-            }
+        if (keyformCallSites(modelingCommandResolver)
+                .reverseAllKeys()
+                .modelingFormAnimationViewClass()
+                .isInstance(viewContext)) {
+            throw new VerifiedTypedEditorCommandOperations.InvalidState();
         }
     }
 
@@ -565,17 +571,12 @@ final class VerifiedCommandSupport implements AutoCloseable {
         }
     }
 
-    static Object findParameter(
-            final VerifiedMemberResolver owner,
-            final Object modelSource,
-            final String parameterId,
-            final String allParametersAlias,
-            final String parameterIdAlias,
-            final String idStringAlias) {
+    Object findParameter(final VerifiedMemberResolver owner, final Object modelSource, final String parameterId) {
         if (modelSource == null || parameterId == null) {
             return null;
         }
-        final Object rawParameters = owner.invoke(allParametersAlias, modelSource);
+        final GeneratedCommandKeyformCallSites sites = keyformCallSites(owner);
+        final Object rawParameters = sites.modelingModelSourceAllParameters().invoke(modelSource);
         if (!(rawParameters instanceof List<?> parameters)) {
             return null;
         }
@@ -583,11 +584,11 @@ final class VerifiedCommandSupport implements AutoCloseable {
             if (parameter == null) {
                 continue;
             }
-            final Object idObj = owner.invoke(parameterIdAlias, parameter);
+            final Object idObj = sites.modelingParameterId().invoke(parameter);
             if (idObj == null) {
                 continue;
             }
-            final Object idString = owner.invoke(idStringAlias, idObj);
+            final Object idString = sites.modelingIdString().invoke(idObj);
             if (parameterId.equals(idString)) {
                 return parameter;
             }
@@ -606,13 +607,7 @@ final class VerifiedCommandSupport implements AutoCloseable {
                         owner.bind(alias);
                     }
                 }
-                case FIELD -> {
-                    if ((selector.requiredAccessFlags() & StaticSelector.ACCESS_STATIC) == 0) {
-                        owner.verifyField(alias);
-                    } else {
-                        owner.readStaticField(alias);
-                    }
-                }
+                case FIELD -> owner.verifyField(alias);
                 case CONSTRUCTOR, CLASS -> {
                     try {
                         HostClassCache.load(
@@ -669,9 +664,79 @@ final class VerifiedCommandSupport implements AutoCloseable {
                 r -> VerifiedCommandCallSites.open(r, appInstanceAlias));
     }
 
+    synchronized GeneratedCommandKeyformCallSites keyformCallSites(final VerifiedMemberResolver targetResolver) {
+        return keyformCallSitesByResolver.computeIfAbsent(
+                Objects.requireNonNull(targetResolver, "resolver"), GeneratedCommandKeyformCallSites::bind);
+    }
+
+    synchronized GeneratedCommandDomainCallSites domainCallSites(final VerifiedMemberResolver targetResolver) {
+        return domainCallSitesByResolver.computeIfAbsent(
+                Objects.requireNonNull(targetResolver, "resolver"), GeneratedCommandDomainCallSites::bind);
+    }
+
+    synchronized GeneratedCommandExtendedCallSites extendedCallSites(final VerifiedMemberResolver targetResolver) {
+        return extendedCallSitesByResolver.computeIfAbsent(
+                Objects.requireNonNull(targetResolver, "resolver"), GeneratedCommandExtendedCallSites::bind);
+    }
+
+    synchronized void registerCloseable(final AutoCloseable closeable) {
+        ownedCloseables.add(Objects.requireNonNull(closeable, "closeable"));
+    }
+
     @Override
     public synchronized void close() {
         RuntimeException first = null;
+        for (int i = ownedCloseables.size() - 1; i >= 0; i--) {
+            try {
+                ownedCloseables.get(i).close();
+            } catch (Exception failure) {
+                final RuntimeException wrapped = failure instanceof RuntimeException re
+                        ? re
+                        : new IllegalStateException("Failed closing owned command resource", failure);
+                if (first == null) {
+                    first = wrapped;
+                } else {
+                    first.addSuppressed(wrapped);
+                }
+            }
+        }
+        ownedCloseables.clear();
+        for (final GeneratedCommandExtendedCallSites sites : extendedCallSitesByResolver.values()) {
+            try {
+                sites.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            }
+        }
+        extendedCallSitesByResolver.clear();
+        for (final GeneratedCommandDomainCallSites sites : domainCallSitesByResolver.values()) {
+            try {
+                sites.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            }
+        }
+        domainCallSitesByResolver.clear();
+        for (final GeneratedCommandKeyformCallSites sites : keyformCallSitesByResolver.values()) {
+            try {
+                sites.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            }
+        }
+        keyformCallSitesByResolver.clear();
         for (final VerifiedCommandCallSites sites : callSitesByResolver.values()) {
             try {
                 sites.close();
@@ -734,6 +799,14 @@ final class VerifiedCommandSupport implements AutoCloseable {
             @Override
             public void admitSimpleUndo(final Object groupUndo, final String undoLabel, final Object copyableTarget) {
                 VerifiedCommandSupport.this.admitSimpleUndo(groupUndo, undoLabel, copyableTarget);
+            }
+
+            @Override
+            public void addToCanvasGroupUndo(final Object groupUndo, final Object undoEntry) {
+                VerifiedCommandSupport.this
+                        .callSites(resolver())
+                        .canvasGroupAdd()
+                        .invoke(groupUndo, undoEntry);
             }
 
             @Override

@@ -500,10 +500,10 @@ final class ProjectedSceneRetimeSupport {
 
     private Map<Integer, String> readTrackUserData(final Object trackSource) {
         final HashMap<Integer, String> copy = new HashMap<>();
-        if (core.handles().trackCurve().trackSourceUserData == null) {
+        if (!core.handles().trackCurve().hasTrackSourceUserData()) {
             return copy;
         }
-        final Object raw = core.handles().trackCurve().trackSourceUserData.invoke(trackSource);
+        final Object raw = core.handles().trackCurve().trackSourceUserData().invoke(trackSource);
         if (raw instanceof Map<?, ?> map) {
             for (final Map.Entry<?, ?> entry : map.entrySet()) {
                 if (entry.getKey() instanceof Integer k && entry.getValue() instanceof String v) {
@@ -515,34 +515,34 @@ final class ProjectedSceneRetimeSupport {
     }
 
     private int readTrackStart(final Object trackSource, final int fallback) {
-        if (core.handles().trackCurve().trackSourceStart == null) {
+        if (!core.handles().trackCurve().hasTrackSourceStart()) {
             return fallback;
         }
-        final Object raw = core.handles().trackCurve().trackSourceStart.invoke(trackSource);
+        final Object raw = core.handles().trackCurve().trackSourceStart().invoke(trackSource);
         return raw instanceof Number n ? n.intValue() : fallback;
     }
 
     private int readTrackDuration(final Object trackSource, final int fallback) {
-        if (core.handles().trackCurve().trackSourceDuration == null) {
+        if (!core.handles().trackCurve().hasTrackSourceDuration()) {
             return fallback;
         }
-        final Object raw = core.handles().trackCurve().trackSourceDuration.invoke(trackSource);
+        final Object raw = core.handles().trackCurve().trackSourceDuration().invoke(trackSource);
         return raw instanceof Number n ? n.intValue() : fallback;
     }
 
     private boolean readTrackEditable(final Object trackSource, final boolean fallback) {
-        if (core.handles().trackCurve().trackSourceEditable == null) {
+        if (!core.handles().trackCurve().hasTrackSourceEditable()) {
             return fallback;
         }
-        final Object raw = core.handles().trackCurve().trackSourceEditable.invoke(trackSource);
+        final Object raw = core.handles().trackCurve().trackSourceEditable().invoke(trackSource);
         return raw instanceof Boolean b ? b : fallback;
     }
 
     private boolean readAttributeEditable(final Object nativeAttr, final boolean fallback) {
-        if (core.handles().trackCurve().attrEditable == null) {
+        if (!core.handles().trackCurve().hasAttrEditable()) {
             return fallback;
         }
-        final Object raw = core.handles().trackCurve().attrEditable.invoke(nativeAttr);
+        final Object raw = core.handles().trackCurve().attrEditable().invoke(nativeAttr);
         return raw instanceof Boolean b ? b : fallback;
     }
 }

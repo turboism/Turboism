@@ -1,0 +1,16 @@
+id: no-per-call-verified-call-site-bundle
+language: Java
+severity: error
+message: Direct 'new VerifiedCallSiteBundle(...)' construction is forbidden outside VerifiedCallSiteBundle.java; declare a JSON call-site bundle manifest and reuse a lifecycle-bound Generated*CallSites table.
+files:
+  - runtime/src/main/java/**/*.java
+  - sdk/src/main/java/**/*.java
+  - bootstrap/src/main/java/**/*.java
+  - core/*/src/main/java/**/*.java
+  - plugins/*/src/main/java/**/*.java
+ignores:
+  - runtime/src/main/java/dev/turboism/mapping/verification/VerifiedCallSiteBundle.java
+rule:
+  any:
+    - pattern: new VerifiedCallSiteBundle($$$)
+    - pattern: new dev.turboism.mapping.verification.VerifiedCallSiteBundle($$$)
