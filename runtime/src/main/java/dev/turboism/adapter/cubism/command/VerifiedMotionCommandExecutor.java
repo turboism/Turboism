@@ -4,7 +4,6 @@ import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOpera
 
 import dev.turboism.adapter.cubism.command.motion.MotionExportNativeContract;
 import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
@@ -280,14 +279,13 @@ final class VerifiedMotionCommandExecutor {
         if (!(rawDuration instanceof Number duration) || !Double.isFinite(duration.doubleValue())) {
             return failed(command);
         }
-        try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(ops.resolver)) {
-            final Object rawBezierRestricted =
-                    bundle.bind(MOTION_IMPORT_RESULT_BEZIER_RESTRICTED).invoke(rawResult);
-            if (!(rawBezierRestricted instanceof Boolean bezierRestricted)) {
-                return failed(command);
-            }
-            bundle.bind(MOVIE_INFO_SET_BEZIER_RESTRICTED).invoke(movieInfo, bezierRestricted);
+        final GeneratedCommandMotionImportCallSites motionSites = ops.motionImportCallSites(ops.resolver);
+        final Object rawBezierRestricted =
+                motionSites.motionImportResultBezierRestricted().invoke(rawResult);
+        if (!(rawBezierRestricted instanceof Boolean bezierRestricted)) {
+            return failed(command);
         }
+        motionSites.movieInfoSetBezierRestricted().invoke(movieInfo, bezierRestricted);
         return executed(command);
     }
 

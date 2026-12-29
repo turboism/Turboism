@@ -14,6 +14,7 @@ import dev.turboism.adapter.cubism.optimization.triangulation.TextureAtlasTriang
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationSpatialIndexTransformer;
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectHostProfile;
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectTransformer;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.IOException;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
@@ -181,6 +182,7 @@ class HookRoutingArchitectureTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void staticMultiVersionVerificationProvesZeroMissedTargetsAcrossAllCubismJars() throws Exception {
         final String refDirEnv = System.getenv("TURBOISM_CUBISM_REF");
         Assumptions.assumeTrue(

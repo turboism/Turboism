@@ -47,6 +47,7 @@ import dev.turboism.compatibility.policy.ReviewedCubismReleases;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
 import dev.turboism.mapping.verification.CubismHostIdentity;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -62,6 +63,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Offline admission evidence from real class bytes; never launches an Editor. */
+@ReviewedCubismArtifactTest
 class RepackedHostHookAdmissionTest {
     private static final RuntimeStartupConfig POLICY = new RuntimeStartupConfig(false, false, false, false);
 

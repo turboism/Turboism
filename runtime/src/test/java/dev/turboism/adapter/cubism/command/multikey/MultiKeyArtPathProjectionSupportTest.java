@@ -8,7 +8,6 @@ import dev.turboism.adapter.cubism.command.multikey.MultiKeyArtPathProjectionSup
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyArtPathProjectionSupport.ParameterCoordinateKey;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -74,7 +73,7 @@ final class MultiKeyArtPathProjectionSupportTest {
                         new StubPointRef(null),
                         new StubPointRef(new StubVec2(30.0f, 40.0f)))))));
 
-        try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(resolver)) {
+        try (GeneratedCommandMultiKeyCallSites bundle = GeneratedCommandMultiKeyCallSites.bind(resolver)) {
             final int[] indices =
                     MultiKeyArtPathProjectionSupport.buildCombinedMeshIndices(bundle, List.of(mesh1, emptyMesh, mesh2));
             assertArrayEquals(new int[] {0, 1, 2, 3, 5, 4, 5, 6, 4}, indices);

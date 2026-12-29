@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
 import dev.turboism.mapping.verification.CubismHostIdentity;
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -44,6 +45,7 @@ final class SceneTableCompatibilityTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(reason = "Requires full Cubism app/lib host classpath for scene palette host binding.")
     void reviewedArtifactBindsFromMaterializedRecordAndRejectsUnreviewedOrWrongSources() throws Exception {
         final String sample = System.getProperty("turboism.test.cubismEditorJar");
         assumeTrue(sample != null, "explicit real Editor sample required");

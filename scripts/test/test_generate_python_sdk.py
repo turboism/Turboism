@@ -8934,6 +8934,25 @@ class ClosableSdkObjectTest(unittest.TestCase):
                 invalid_out,
             )
 
+    def test_charset_maps_to_str_in_type_hints_and_editor_csv_encoding(self) -> None:
+        charset_type, _ = gen.parse_type("Ljava/nio/charset/Charset;")
+        self.assertEqual(gen.python_type_hint(charset_type, is_return=False), "str")
+        self.assertEqual(gen.python_type_hint(charset_type, is_return=True), "str")
+
+        compiled = _find_compiled_sdk_dir()
+        if compiled is not None:
+            admitted, members, constants_by_owner, _by_name = gen.collect_sdk_model(compiled)
+            with tempfile.TemporaryDirectory() as tmp:
+                pkg_out = Path(tmp) / "pkg"
+                gen.render_python_sdk_package(admitted, members, constants_by_owner, pkg_out)
+                command_pyi = (
+                    pkg_out / "turboism" / "cubism" / "command" / "__init__.pyi"
+                ).read_text(encoding="utf-8")
+                self.assertRegex(
+                    command_pyi,
+                    r"(?s)class EditorCsvEncoding\(.*?\):.*?def charset\(self\) -> str:",
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

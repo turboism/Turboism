@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ref.SoftReference;
@@ -42,6 +43,7 @@ import org.objectweb.asm.Opcodes;
  * Verifies O(1) {@code CImageResource.cacheList} add/remove parity, drift recovery, concurrency
  * safety, fail-closed patching, and real Cubism host execution across versions 5.0.00-5.3.05.
  */
+@HostAppLibArtifactTest(reason = "Requires Cubism app/lib jdom (org.jdom.Element) for live host cache list execution.")
 final class ImageCacheListOptimizationTest {
 
     private static final String ARTIFACTS_DIR_NAME = "cubism-host-artifacts";

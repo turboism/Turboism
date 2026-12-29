@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
@@ -176,6 +177,7 @@ final class BufferedRandomAccessReadParityTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void patcherFailsClosedOnUnexpectedShapeAndPatchesAllRealHostJars(@TempDir final Path tempDir) throws Exception {
         final ClassWriter synthetic = new ClassWriter(0);
         synthetic.visit(

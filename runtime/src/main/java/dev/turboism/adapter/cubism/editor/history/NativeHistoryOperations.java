@@ -82,6 +82,10 @@ public final class NativeHistoryOperations {
         if (detail.targets().isEmpty() || detail.changes().isEmpty()) {
             return Optional.empty();
         }
+        final Optional<Resolution> keyformGridLeaf = resolveKeyformGridLeaf(detail);
+        if (keyformGridLeaf.isPresent()) {
+            return keyformGridLeaf;
+        }
         final List<HistoryTarget> targets = detail.targets();
         CubismOperation resolved = null;
         boolean promotedTextureRebind = false;
@@ -494,6 +498,9 @@ public final class NativeHistoryOperations {
         if ("keyforms".equals(property) && mapped.equals(Optional.of(CubismOperation.BIND_PARAMETER))) {
             return Optional.of(classifyKeyformsOperation(change));
         }
+        if ("keyformBindings".equals(property) && mapped.equals(Optional.of(CubismOperation.BIND_PARAMETER))) {
+            return Optional.of(classifyKeyformBindingsOperation(change));
+        }
         if ("combined".equals(property)
                 && "PARAMETER".equals(targetType)
                 && mapped.equals(Optional.of(CubismOperation.UPDATE_PARAMETER_DEFINITION))) {
@@ -548,6 +555,110 @@ public final class NativeHistoryOperations {
             return Boolean.FALSE;
         }
         return null;
+    }
+
+    /**
+     * Resolves a single-target leaf emitted by {@code KeyFormGridUndoDecoder} carrying both
+     * {@code keyforms} and {@code keyformBindings} count transitions.
+     */
+    private static Optional<Resolution> resolveKeyformGridLeaf(final HistoryEntryDetail detail) {
+        if (detail.targets().size() != 1 || detail.changes().size() != 2) {
+            return Optional.empty();
+        }
+        final String targetType = detail.targets().get(0).type();
+        HistoryChange keyformsChange = null;
+        HistoryChange bindingsChange = null;
+        for (final HistoryChange change : detail.changes()) {
+            if (change.relation().isPresent()
+                    || change.operation() != HistoryChange.Operation.SET
+                    || change.property().isEmpty()) {
+                return Optional.empty();
+            }
+            final String property = change.property().orElseThrow();
+            if (SemanticHistoryOperationCatalog.descriptor(targetType, property).isEmpty()) {
+                return Optional.empty();
+            }
+            final Optional<CubismOperation> mapped = NativeHistoryOperationCatalog.instance()
+                    .operationForProperty(
+                            targetType,
+                            change.operation(),
+                            property,
+                            change.context().kind());
+            if (!mapped.equals(Optional.of(CubismOperation.BIND_PARAMETER))) {
+                return Optional.empty();
+            }
+            if ("keyforms".equals(property)) {
+                keyformsChange = change;
+            } else if ("keyformBindings".equals(property)) {
+                bindingsChange = change;
+            } else {
+                return Optional.empty();
+            }
+        }
+        if (keyformsChange == null || bindingsChange == null) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                new Resolution(classifyKeyformGridOperation(keyformsChange, bindingsChange), subjectOf(detail)));
+    }
+
+    /**
+     * Classifies a combined {@code keyforms} + {@code keyformBindings} transition.
+     *
+     * <p>Unbound objects always retain 1 initial keyform, so binding-count transitions take
+     * precedence: an increase maps to {@link CubismOperation#BIND_PARAMETER} and a decrease maps
+     * to {@link CubismOperation#UNBIND_PARAMETER}. When the binding count is unchanged, the
+     * {@code keyforms} count delta distinguishes binding-point creation, deletion, and move.</p>
+     */
+    private static CubismOperation classifyKeyformGridOperation(
+            final HistoryChange keyformsChange, final HistoryChange bindingsChange) {
+        final Integer beforeBindings = parseNonNegativeInt(bindingsChange.before());
+        final Integer afterBindings = parseNonNegativeInt(bindingsChange.after());
+        if (beforeBindings != null && afterBindings != null) {
+            if (afterBindings > beforeBindings) {
+                return CubismOperation.BIND_PARAMETER;
+            }
+            if (afterBindings < beforeBindings) {
+                return CubismOperation.UNBIND_PARAMETER;
+            }
+            final Integer beforeKeyforms = parseNonNegativeInt(keyformsChange.before());
+            final Integer afterKeyforms = parseNonNegativeInt(keyformsChange.after());
+            if (beforeKeyforms == null || afterKeyforms == null) {
+                return CubismOperation.BIND_PARAMETER;
+            }
+            if (afterKeyforms > beforeKeyforms) {
+                return CubismOperation.CREATE_PARAMETER_BINDING_POINT;
+            }
+            if (afterKeyforms < beforeKeyforms) {
+                return CubismOperation.DELETE_PARAMETER_BINDING_POINT;
+            }
+            return CubismOperation.MOVE_PARAMETER_BINDING_POINT;
+        }
+        return classifyKeyformsOperation(keyformsChange);
+    }
+
+    /**
+     * Refines a standalone {@code keyformBindings} count transition into
+     * {@link CubismOperation#BIND_PARAMETER}, {@link CubismOperation#UNBIND_PARAMETER}, or
+     * {@link CubismOperation#MOVE_PARAMETER_BINDING_POINT}, falling back conservatively to
+     * {@link CubismOperation#BIND_PARAMETER} when either snapshot is missing or non-integer.
+     */
+    private static CubismOperation classifyKeyformBindingsOperation(final HistoryChange change) {
+        final Integer before = parseNonNegativeInt(change.before());
+        final Integer after = parseNonNegativeInt(change.after());
+        if (before == null || after == null) {
+            return CubismOperation.BIND_PARAMETER;
+        }
+        if (after > before) {
+            return CubismOperation.BIND_PARAMETER;
+        }
+        if (after < before) {
+            return CubismOperation.UNBIND_PARAMETER;
+        }
+        if (before > 0) {
+            return CubismOperation.MOVE_PARAMETER_BINDING_POINT;
+        }
+        return CubismOperation.BIND_PARAMETER;
     }
 
     /**

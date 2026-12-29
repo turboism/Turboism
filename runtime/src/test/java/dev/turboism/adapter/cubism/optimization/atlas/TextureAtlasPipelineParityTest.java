@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import java.awt.EventQueue;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
@@ -56,6 +57,8 @@ import org.objectweb.asm.Opcodes;
  * Verifies exact functional and pixel parity for mesh outlines, off-EDT triangulation apply,
  * row-major edge fill, UI list filtering, and Path2D pre-sizing against real Cubism bytecode.
  */
+@HostAppLibArtifactTest(
+        reason = "Requires Cubism app/lib log4j (org.apache.logging.log4j.LogManager) for host class linkage.")
 final class TextureAtlasPipelineParityTest {
 
     private static final String REF_PROPERTY = "turboism.test.cubismRefDir";

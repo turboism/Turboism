@@ -1,0 +1,466 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.command.multikey",
+  "className": "GeneratedCommandMultiKeyCallSites",
+  "description": "Generated prebound call sites for modeling multi-key commands.",
+  "strictAccessors": true,
+  "aliasIndexes": [ "method" ],
+  "entries": {
+    "modelingArtMeshAllPointRefEx": {
+      "alias": "cubism.editor-command.modeling.art-mesh.all-point-ref-ex",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingArtMeshSourceIndices": {
+      "alias": "cubism.editor-command.modeling.art-mesh-source.indices",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingArtPathAllPointRefEx": {
+      "alias": "cubism.editor-command.modeling.art-path.all-point-ref-ex",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingArtPathFormAllPointRef": {
+      "alias": "cubism.editor-command.modeling.art-path-form.all-point-ref",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingArtPathPointCurvePosition": {
+      "alias": "cubism.editor-command.modeling.art-path-point.curve-position",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingArtPathPointRefExPos": {
+      "alias": "cubism.editor-command.modeling.art-path-point-ref-ex.pos",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingArtPathPointRefSourcePoint": {
+      "alias": "cubism.editor-command.modeling.art-path-point-ref.source-point",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingArtPathSourceSelection": {
+      "alias": "cubism.editor-command.modeling.art-path-source.selection",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableGetHandler": {
+      "alias": "cubism.editor-command.modeling.controllable.get-handler",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableGuid": {
+      "alias": "cubism.editor-command.modeling.controllable.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableHandlerChangeTargetDeformer": {
+      "alias": "cubism.editor-command.modeling.controllable-handler.change-target-deformer",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableHandlerCreateUndoGridEdit": {
+      "alias": "cubism.editor-command.modeling.controllable-handler.create-undo-grid-edit",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableHandlerCreateUndoMorphEdit": {
+      "alias": "cubism.editor-command.modeling.controllable-handler.create-undo-morph-edit",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableKeyform": {
+      "alias": "cubism.editor-command.modeling.controllable.keyform",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableKeyformGrid": {
+      "alias": "cubism.editor-command.modeling.controllable.keyform-grid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableKeyforms": {
+      "alias": "cubism.editor-command.modeling.controllable.keyforms",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableMorphTargetSet": {
+      "alias": "cubism.editor-command.modeling.controllable.morph-target-set",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableSelectionPointSelector": {
+      "alias": "cubism.editor-command.modeling.controllable-selection.point-selector",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDeformerFormGetMultiplyColor": {
+      "alias": "cubism.editor-command.modeling.deformer-form.get-multiply-color",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDeformerFormGetOpacity": {
+      "alias": "cubism.editor-command.modeling.deformer-form.get-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDeformerFormGetScreenColor": {
+      "alias": "cubism.editor-command.modeling.deformer-form.get-screen-color",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDeformerFormSetOpacity": {
+      "alias": "cubism.editor-command.modeling.deformer-form.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDeformerGuidRoot": {
+      "alias": "cubism.editor-command.modeling.deformer-guid.root",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDrawableFormGetDrawOrder": {
+      "alias": "cubism.editor-command.modeling.drawable-form.get-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDrawableFormGetMultiplyColor": {
+      "alias": "cubism.editor-command.modeling.drawable-form.get-multiply-color",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDrawableFormGetOpacity": {
+      "alias": "cubism.editor-command.modeling.drawable-form.get-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDrawableFormGetScreenColor": {
+      "alias": "cubism.editor-command.modeling.drawable-form.get-screen-color",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDrawableFormSetDrawOrder": {
+      "alias": "cubism.editor-command.modeling.drawable-form.set-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDrawableFormSetOpacity": {
+      "alias": "cubism.editor-command.modeling.drawable-form.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDrawableSourceTargetDeformerGuid": {
+      "alias": "cubism.editor-command.modeling.drawable-source.target-deformer-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorClamp": {
+      "alias": "cubism.editor-command.modeling.float-color.clamp",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorGetB": {
+      "alias": "cubism.editor-command.modeling.float-color.get-b",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorGetG": {
+      "alias": "cubism.editor-command.modeling.float-color.get-g",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorGetR": {
+      "alias": "cubism.editor-command.modeling.float-color.get-r",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorSetA": {
+      "alias": "cubism.editor-command.modeling.float-color.set-a",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorSetB": {
+      "alias": "cubism.editor-command.modeling.float-color.set-b",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorSetG": {
+      "alias": "cubism.editor-command.modeling.float-color.set-g",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingFloatColorSetR": {
+      "alias": "cubism.editor-command.modeling.float-color.set-r",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingGvector2GetX": {
+      "alias": "cubism.editor-command.modeling.gvector2.get-x",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingGvector2GetY": {
+      "alias": "cubism.editor-command.modeling.gvector2.get-y",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingIdString": {
+      "alias": "cubism.editor-command.modeling.id.string",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingKeyOnParameterGuid": {
+      "alias": "cubism.editor-command.modeling.key-on-parameter.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingKeyOnParameterValue": {
+      "alias": "cubism.editor-command.modeling.key-on-parameter.value",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingKeyformGridAccessKeyKeys": {
+      "alias": "cubism.editor-command.modeling.keyform-grid-access-key.keys",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingKeyformGridAddKey": {
+      "alias": "cubism.editor-command.modeling.keyform-grid.add-key",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingKeyformGridFindKeyform": {
+      "alias": "cubism.editor-command.modeling.keyform-grid.find-keyform",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingKeyformGridKeyformsOnGrid": {
+      "alias": "cubism.editor-command.modeling.keyform-grid.keyforms-on-grid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingKeyformOnGridAccessKey": {
+      "alias": "cubism.editor-command.modeling.keyform-on-grid.access-key",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingKeyformOnGridFormGuid": {
+      "alias": "cubism.editor-command.modeling.keyform-on-grid.form-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingMeshPointRefExPos": {
+      "alias": "cubism.editor-command.modeling.mesh-point-ref-ex.pos",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingModelGetArtMesh": {
+      "alias": "cubism.editor-command.modeling.model.get-art-mesh",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingModelGetArtPath": {
+      "alias": "cubism.editor-command.modeling.model.get-art-path",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingModelParameterSet": {
+      "alias": "cubism.editor-command.modeling.model.parameter-set",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingModelSourceAllParameters": {
+      "alias": "cubism.editor-command.modeling.model-source.all-parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingMorphTargetKeyValue": {
+      "alias": "cubism.editor-command.modeling.morph-target.key-value",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingMorphTargetKeyformGuid": {
+      "alias": "cubism.editor-command.modeling.morph-target.keyform-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingMorphTargetSetListForParameter": {
+      "alias": "cubism.editor-command.modeling.morph-target-set.list-for-parameter",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingMorphTargetUtilsActiveList": {
+      "alias": "cubism.editor-command.modeling.morph-target-utils.active-list",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingMorphTargetUtilsAddKey": {
+      "alias": "cubism.editor-command.modeling.morph-target-utils.add-key",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingParameterGuid": {
+      "alias": "cubism.editor-command.modeling.parameter.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingParameterId": {
+      "alias": "cubism.editor-command.modeling.parameter.id",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingParameterIsMorphTarget": {
+      "alias": "cubism.editor-command.modeling.parameter.is-morph-target",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingParameterIsNormal": {
+      "alias": "cubism.editor-command.modeling.parameter.is-normal",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingParameterSetDeepCopy": {
+      "alias": "cubism.editor-command.modeling.parameter-set.deep-copy",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingParameterSetSetDefaultValues": {
+      "alias": "cubism.editor-command.modeling.parameter-set.set-default-values",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingParameterSetSetValue": {
+      "alias": "cubism.editor-command.modeling.parameter-set.set-value",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingParameterSetSetValuesById": {
+      "alias": "cubism.editor-command.modeling.parameter-set.set-values-by-id",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingPartFormGetDrawOrder": {
+      "alias": "cubism.editor-command.modeling.part-form.get-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingPartFormGetMultiplyColor": {
+      "alias": "cubism.editor-command.modeling.part-form.get-multiply-color",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingPartFormGetOpacity": {
+      "alias": "cubism.editor-command.modeling.part-form.get-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingPartFormGetScreenColor": {
+      "alias": "cubism.editor-command.modeling.part-form.get-screen-color",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingPartFormSetDrawOrder": {
+      "alias": "cubism.editor-command.modeling.part-form.set-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingPartFormSetOpacity": {
+      "alias": "cubism.editor-command.modeling.part-form.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingPartSourceUseOffscreen": {
+      "alias": "cubism.editor-command.modeling.part-source.use-offscreen",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingPointSelectorSelectedPoints": {
+      "alias": "cubism.editor-command.modeling.point-selector.selected-points",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingSplineCurvePointSetPoint": {
+      "alias": "cubism.editor-command.modeling.spline-curve-point.set-point",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingViewUpdaterUpdateModel": {
+      "alias": "cubism.editor-command.modeling.view-updater.update-model",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingMeshProjectorTransformPoints": {
+      "alias": "cubism.editor-command.modeling.mesh-projector.transform-points",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "modelingMeshProjectorCtor": {
+      "alias": "cubism.editor-command.modeling.mesh-projector.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "modelingModelUpdateContextCtor": {
+      "alias": "cubism.editor-command.modeling.model-update-context.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "modelingDeformerGuidCompanion": {
+      "alias": "cubism.editor-command.modeling.deformer-guid.companion",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingMorphTargetUtilsInstance": {
+      "alias": "cubism.editor-command.modeling.morph-target-utils.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingViewUpdaterInstance": {
+      "alias": "cubism.editor-command.modeling.view-updater.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingArtMeshSourceClass": {
+      "alias": "cubism.editor-command.modeling.art-mesh-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingArtPathSourceClass": {
+      "alias": "cubism.editor-command.modeling.art-path-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingDeformerFormClass": {
+      "alias": "cubism.editor-command.modeling.deformer-form.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingDrawableFormClass": {
+      "alias": "cubism.editor-command.modeling.drawable-form.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingPartFormClass": {
+      "alias": "cubism.editor-command.modeling.part-form.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingPartSourceClass": {
+      "alias": "cubism.editor-command.modeling.part-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingRotationDeformerSourceClass": {
+      "alias": "cubism.editor-command.modeling.rotation-deformer-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingWarpDeformerSourceClass": {
+      "alias": "cubism.editor-command.modeling.warp-deformer-source.class",
+      "kind": "class",
+      "optional": true
+    }
+  }
+}

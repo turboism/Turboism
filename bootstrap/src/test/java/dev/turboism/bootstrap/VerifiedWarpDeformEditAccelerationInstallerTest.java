@@ -9,6 +9,7 @@ import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBridge;
 import dev.turboism.bootstrap.installer.VerifiedWarpDeformEditAccelerationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * Verifies admission predicates, startup ordering, and persisted configuration wiring for warp-deform edit acceleration.
  */
+@ReviewedCubismArtifactTest
 class VerifiedWarpDeformEditAccelerationInstallerTest {
 
     private static final Path MISSING_ARTIFACT = Path.of("missing-cubism-host.jar");

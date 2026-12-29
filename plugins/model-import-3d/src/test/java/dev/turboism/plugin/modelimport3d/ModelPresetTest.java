@@ -7,7 +7,7 @@ import dev.turboism.plugin.modelimport3d.model.ModelPreset;
 import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
 import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
 import dev.turboism.plugin.modelimport3d.planner.SurfaceImportPlan;
-import dev.turboism.plugin.modelimport3d.viewer.GlbViewerLoader;
+import dev.turboism.plugin.modelimport3d.scene.GlbViewerLoader;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;

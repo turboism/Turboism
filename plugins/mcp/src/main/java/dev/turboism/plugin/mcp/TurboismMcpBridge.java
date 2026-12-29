@@ -1,6 +1,8 @@
 package dev.turboism.plugin.mcp;
 
+import dev.turboism.plugin.mcp.support.McpBridgeDiscovery;
 import dev.turboism.plugin.mcp.support.McpBridgeHelp;
+import dev.turboism.plugin.mcp.support.McpBridgeJson;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -15,24 +17,12 @@ import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.ClosedWatchServiceException;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardWatchEventKinds;
-import java.nio.file.WatchEvent;
-import java.nio.file.WatchKey;
-import java.nio.file.WatchService;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -719,104 +709,9 @@ public final class TurboismMcpBridge {
     static String awaitEndpoint(
             final Path stateDir, final TargetSelector selector, final Duration timeout, final PrintStream notices)
             throws InterruptedException {
-        if (selector != null && selector.endpoint != null) {
-            return validateLoopbackEndpoint(selector.endpoint);
-        }
-        final long deadline = System.nanoTime() + timeout.toNanos();
-        final Path instancesDir = stateDir.resolve(INSTANCES_DIR);
-        try {
-            if (!Files.isDirectory(stateDir)) {
-                Files.createDirectories(stateDir);
-            }
-        } catch (IOException unavailable) {
-            final String found = resolveEndpoint(stateDir, selector, notices);
-            if (found != null) return found;
-            throw new IllegalStateException(
-                    "Turboism MCP connection file was not published under " + stateDir, unavailable);
-        }
-        try (WatchService watchService = stateDir.getFileSystem().newWatchService()) {
-            // Subscribe before the initial check so a file published concurrently is never missed.
-            final WatchKey stateKey = stateDir.register(
-                    watchService,
-                    StandardWatchEventKinds.ENTRY_CREATE,
-                    StandardWatchEventKinds.ENTRY_MODIFY,
-                    StandardWatchEventKinds.OVERFLOW);
-            WatchKey instancesKey = registerInstancesWatch(watchService, instancesDir);
-            final String initial = resolveEndpoint(stateDir, selector, notices);
-            if (initial != null) return initial;
-            for (; ; ) {
-                final long remainingNanos = deadline - System.nanoTime();
-                if (remainingNanos <= 0L) {
-                    final String last = resolveEndpoint(stateDir, selector, notices);
-                    if (last != null) return last;
-                    throw new IllegalStateException("Turboism MCP connection file was not published under " + stateDir);
-                }
-                final WatchKey key = watchService.poll(remainingNanos, TimeUnit.NANOSECONDS);
-                if (key == null) {
-                    final String last = resolveEndpoint(stateDir, selector, notices);
-                    if (last != null) return last;
-                    continue;
-                }
-                boolean relevant = false;
-                boolean checkInstancesDir = false;
-                for (WatchEvent<?> event : key.pollEvents()) {
-                    final WatchEvent.Kind<?> kind = event.kind();
-                    if (kind == StandardWatchEventKinds.OVERFLOW) {
-                        relevant = true;
-                        checkInstancesDir = true;
-                        continue;
-                    }
-                    final Object context = event.context();
-                    if (key.equals(stateKey)) {
-                        if (context instanceof Path relative) {
-                            final String name = relative.toString();
-                            if (CONNECTION_FILE.equals(name)) {
-                                relevant = true;
-                            } else if (INSTANCES_DIR.equals(name)) {
-                                relevant = true;
-                                checkInstancesDir = true;
-                            }
-                        }
-                    } else if (context instanceof Path relative
-                            && relative.toString().endsWith(".json")) {
-                        relevant = true;
-                    }
-                }
-                final boolean valid = key.reset();
-                if (checkInstancesDir && (instancesKey == null || !instancesKey.isValid())) {
-                    instancesKey = registerInstancesWatch(watchService, instancesDir);
-                }
-                if (relevant) {
-                    final String found = resolveEndpoint(stateDir, selector, notices);
-                    if (found != null) return found;
-                }
-                if (!valid && key.equals(stateKey)) {
-                    final String last = resolveEndpoint(stateDir, selector, notices);
-                    if (last != null) return last;
-                    throw new IllegalStateException("Turboism MCP connection file was not published under " + stateDir);
-                }
-            }
-        } catch (IOException | ClosedWatchServiceException unavailable) {
-            final String found = resolveEndpoint(stateDir, selector, notices);
-            if (found != null) return found;
-            throw new IllegalStateException(
-                    "Turboism MCP connection file was not published under " + stateDir, unavailable);
-        }
-    }
-
-    private static WatchKey registerInstancesWatch(final WatchService watchService, final Path instancesDir) {
-        try {
-            if (Files.isDirectory(instancesDir, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(instancesDir)) {
-                return instancesDir.register(
-                        watchService,
-                        StandardWatchEventKinds.ENTRY_CREATE,
-                        StandardWatchEventKinds.ENTRY_MODIFY,
-                        StandardWatchEventKinds.OVERFLOW);
-            }
-        } catch (IOException ignored) {
-            // Directory may not exist yet; stateDir watch will observe its creation.
-        }
-        return null;
+        final TargetSelector effective = selector == null ? TargetSelector.NONE : selector;
+        return McpBridgeDiscovery.awaitEndpoint(
+                stateDir, effective.endpoint, effective.instance, effective.project, timeout, notices);
     }
 
     private void refreshEndpoint() {
@@ -825,335 +720,30 @@ public final class TurboismMcpBridge {
     }
 
     static String validateLoopbackEndpoint(final String raw) {
-        if (raw == null || raw.isBlank()) {
-            throw new IllegalArgumentException("MCP endpoint must not be blank");
-        }
-        final String candidate = raw.strip();
-        final URI uri;
-        try {
-            uri = URI.create(candidate);
-        } catch (IllegalArgumentException failure) {
-            throw new IllegalArgumentException("Invalid MCP endpoint URI: " + candidate, failure);
-        }
-        final String scheme = uri.getScheme();
-        final String host = uri.getHost();
-        final int port = uri.getPort();
-        final boolean loopbackHost = "127.0.0.1".equals(host)
-                || "localhost".equalsIgnoreCase(host)
-                || "[::1]".equals(host)
-                || "::1".equals(host);
-        if (!"http".equalsIgnoreCase(scheme)
-                || !loopbackHost
-                || port <= 0
-                || port > 65535
-                || uri.getRawUserInfo() != null
-                || uri.getRawQuery() != null
-                || uri.getRawFragment() != null
-                || !"/mcp".equals(uri.getRawPath())) {
-            throw new IllegalArgumentException(
-                    "MCP endpoint must be an http loopback /mcp URL (127.0.0.1, localhost, or [::1])");
-        }
-        return candidate;
-    }
-
-    private static boolean isValidLoopbackEndpoint(final String raw) {
-        try {
-            validateLoopbackEndpoint(raw);
-            return true;
-        } catch (IllegalArgumentException invalid) {
-            return false;
-        }
+        return McpBridgeDiscovery.validateLoopbackEndpoint(raw);
     }
 
     static String resolveEndpoint(final Path stateDir, final TargetSelector selector, final PrintStream notices) {
         final TargetSelector effective = selector == null ? TargetSelector.NONE : selector;
-        if (effective.endpoint != null) {
-            return validateLoopbackEndpoint(effective.endpoint);
-        }
-        final List<InstanceEntry> liveInstances = discoverLiveInstances(stateDir);
-        if (effective.instance != null) {
-            final InstanceEntry matched = matchInstance(liveInstances, effective.instance);
-            if (matched != null) {
-                return matched.endpoint;
-            }
-            final InstanceEntry legacy = readLegacyConnection(stateDir);
-            if (legacy != null && matchesInstanceSelector(legacy, effective.instance)) {
-                return legacy.endpoint;
-            }
-            return null;
-        }
-        if (effective.project != null) {
-            final InstanceEntry matched = matchProject(liveInstances, effective.project);
-            return matched == null ? null : matched.endpoint;
-        }
-        if (!liveInstances.isEmpty()) {
-            final InstanceEntry selected = liveInstances.get(0);
-            if (liveInstances.size() > 1 && notices != null) {
-                emitMultiInstanceNotice(notices, selected, liveInstances);
-            }
-            return selected.endpoint;
-        }
-        final InstanceEntry legacy = readLegacyConnection(stateDir);
-        return legacy == null ? null : legacy.endpoint;
-    }
-
-    private static void emitMultiInstanceNotice(
-            final PrintStream notices, final InstanceEntry selected, final List<InstanceEntry> all) {
-        notices.println("turboism-mcp-bridge: multiple live Cubism MCP instances detected; selecting most recently"
-                + " active instance " + describeInstance(selected)
-                + " (use --instance or --project to target a specific window):");
-        for (InstanceEntry entry : all) {
-            notices.println("  - " + describeInstance(entry));
-        }
-    }
-
-    private static String describeInstance(final InstanceEntry entry) {
-        final StringBuilder out = new StringBuilder();
-        out.append(entry.instanceId != null ? entry.instanceId : ("pid-" + entry.pid));
-        out.append(" (pid=").append(entry.pid).append(", endpoint=").append(entry.endpoint);
-        if (entry.docName != null && !entry.docName.isBlank()) {
-            out.append(", document=").append(entry.docName);
-        }
-        out.append(')');
-        return out.toString();
+        return McpBridgeDiscovery.resolveEndpoint(
+                stateDir, effective.endpoint, effective.instance, effective.project, notices);
     }
 
     static List<InstanceEntry> discoverLiveInstances(final Path stateDir) {
-        final Path instancesDir = stateDir.resolve(INSTANCES_DIR);
-        if (!Files.isDirectory(instancesDir, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(instancesDir)) {
-            return List.of();
-        }
-        final List<InstanceEntry> live = new ArrayList<>();
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(instancesDir, "*.json")) {
-            for (Path file : stream) {
-                if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(file)) {
-                    continue;
-                }
-                final InstanceEntry entry = parseInstanceFile(file);
-                if (entry == null) {
-                    continue;
-                }
-                if (!isProcessAlive(entry.pid, entry.processStartInstant)) {
-                    deleteStaleFileQuietly(file);
-                    continue;
-                }
-                live.add(entry);
-            }
-        } catch (IOException ignored) {
-            return List.of();
-        }
-        live.sort(Comparator.comparing(TurboismMcpBridge::sortTimestamp, Comparator.reverseOrder())
-                .thenComparing(entry -> entry.startedAt == null ? "" : entry.startedAt, Comparator.reverseOrder())
-                .thenComparing(entry -> entry.instanceId == null ? "" : entry.instanceId));
-        return List.copyOf(live);
+        return McpBridgeDiscovery.discoverLiveInstances(stateDir).stream()
+                .map(InstanceEntry::from)
+                .toList();
     }
 
     static List<InstanceEntry> discoverLiveInstancesWithFallback(final Path stateDir) {
-        final List<InstanceEntry> live = discoverLiveInstances(stateDir);
-        if (!live.isEmpty()) {
-            return live;
-        }
-        final InstanceEntry legacy = readLegacyConnection(stateDir);
-        return legacy == null ? List.of() : List.of(legacy);
-    }
-
-    private static InstanceEntry readLegacyConnection(final Path stateDir) {
-        final Path file = stateDir.resolve(CONNECTION_FILE);
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(file)) {
-            return null;
-        }
-        final InstanceEntry entry = parseInstanceFile(file);
-        if (entry == null) {
-            return null;
-        }
-        if (entry.pid > 0L && !isProcessAlive(entry.pid, entry.processStartInstant)) {
-            return null;
-        }
-        return entry;
-    }
-
-    private static InstanceEntry parseInstanceFile(final Path file) {
-        try {
-            final String content = Files.readString(file, StandardCharsets.UTF_8);
-            final String endpoint = jsonString(content, "endpoint");
-            if (endpoint == null || !isValidLoopbackEndpoint(endpoint)) {
-                return null;
-            }
-            final String instanceId = jsonString(content, "instanceId");
-            final long pid = jsonLong(content, "pid", 0L);
-            final String processStartInstant = jsonString(content, "processStartInstant");
-            final int preferredPort = (int) jsonLong(content, "preferredPort", 0L);
-            final boolean portFallback = "true".equals(jsonMember(content, "portFallback"));
-            final String startedAt = jsonString(content, "startedAt");
-            final String lastActiveAt = jsonString(content, "lastActiveAt");
-            final String activeDocRaw = jsonMember(content, "activeDocument");
-            final String docId = activeDocRaw == null ? null : jsonString(activeDocRaw, "documentId");
-            final String docName = activeDocRaw == null ? null : jsonString(activeDocRaw, "name");
-            final String docRelativePath = activeDocRaw == null ? null : jsonString(activeDocRaw, "relativePath");
-            return new InstanceEntry(
-                    instanceId,
-                    pid,
-                    processStartInstant,
-                    endpoint,
-                    preferredPort,
-                    portFallback,
-                    startedAt,
-                    lastActiveAt,
-                    docId,
-                    docName,
-                    docRelativePath);
-        } catch (IOException unavailable) {
-            return null;
-        }
-    }
-
-    private static InstanceEntry matchInstance(final List<InstanceEntry> instances, final String selector) {
-        for (InstanceEntry entry : instances) {
-            if (matchesInstanceSelector(entry, selector)) {
-                return entry;
-            }
-        }
-        return null;
-    }
-
-    private static boolean matchesInstanceSelector(final InstanceEntry entry, final String selector) {
-        if (entry.instanceId != null && entry.instanceId.equals(selector)) {
-            return true;
-        }
-        return entry.pid > 0L && Long.toString(entry.pid).equals(selector);
-    }
-
-    private static InstanceEntry matchProject(final List<InstanceEntry> instances, final String selector) {
-        final String needle = selector.strip().toLowerCase(Locale.ROOT);
-        InstanceEntry partial = null;
-        for (InstanceEntry entry : instances) {
-            if (exactMatch(entry.docId, needle)
-                    || exactMatch(entry.docName, needle)
-                    || exactMatch(entry.docRelativePath, needle)) {
-                return entry;
-            }
-            if (partial == null
-                    && (containsIgnoreCase(entry.docName, needle)
-                            || containsIgnoreCase(entry.docRelativePath, needle))) {
-                partial = entry;
-            }
-        }
-        return partial;
-    }
-
-    private static boolean exactMatch(final String value, final String lowerNeedle) {
-        return value != null && value.strip().toLowerCase(Locale.ROOT).equals(lowerNeedle);
-    }
-
-    private static boolean containsIgnoreCase(final String value, final String lowerNeedle) {
-        return value != null && value.toLowerCase(Locale.ROOT).contains(lowerNeedle);
-    }
-
-    private static boolean isProcessAlive(final long pid, final String processStartInstant) {
-        if (pid <= 0L) {
-            return false;
-        }
-        final Optional<ProcessHandle> handleOpt = ProcessHandle.of(pid);
-        if (handleOpt.isEmpty()) {
-            return false;
-        }
-        final ProcessHandle handle = handleOpt.get();
-        if (!handle.isAlive()) {
-            return false;
-        }
-        if (processStartInstant == null || processStartInstant.isBlank()) {
-            return true;
-        }
-        final Instant recorded;
-        try {
-            recorded = Instant.parse(processStartInstant.strip());
-        } catch (DateTimeParseException invalid) {
-            return false;
-        }
-        final Optional<Instant> actualOpt = handle.info().startInstant();
-        if (actualOpt.isEmpty()) {
-            return true;
-        }
-        final long diffMillis =
-                Math.abs(Duration.between(recorded, actualOpt.get()).toMillis());
-        return diffMillis <= START_INSTANT_TOLERANCE_MILLIS;
-    }
-
-    private static Instant sortTimestamp(final InstanceEntry entry) {
-        final Instant active = parseInstantOrNull(entry.lastActiveAt);
-        if (active != null) return active;
-        final Instant started = parseInstantOrNull(entry.startedAt);
-        return started != null ? started : Instant.EPOCH;
-    }
-
-    private static Instant parseInstantOrNull(final String raw) {
-        if (raw == null || raw.isBlank()) return null;
-        try {
-            return Instant.parse(raw.strip());
-        } catch (DateTimeParseException invalid) {
-            return null;
-        }
-    }
-
-    private static void deleteStaleFileQuietly(final Path file) {
-        try {
-            if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(file)) {
-                Files.deleteIfExists(file);
-            }
-        } catch (IOException ignored) {
-            // Best-effort lazy reclamation.
-        }
+        return McpBridgeDiscovery.discoverLiveInstancesWithFallback(stateDir).stream()
+                .map(InstanceEntry::from)
+                .toList();
     }
 
     static String formatInstancesJson(final List<InstanceEntry> instances) {
-        final StringBuilder out = new StringBuilder(256);
-        out.append('[');
-        for (int index = 0; index < instances.size(); index++) {
-            if (index > 0) out.append(',');
-            final InstanceEntry entry = instances.get(index);
-            out.append('{');
-            boolean first = true;
-            if (entry.instanceId != null) {
-                appendJsonField(out, first, "instanceId", "\"" + escape(entry.instanceId) + "\"");
-                first = false;
-            }
-            appendJsonField(out, first, "pid", Long.toString(entry.pid));
-            first = false;
-            appendJsonField(out, first, "endpoint", "\"" + escape(entry.endpoint) + "\"");
-            appendJsonField(out, first, "preferredPort", Integer.toString(entry.preferredPort));
-            appendJsonField(out, first, "portFallback", Boolean.toString(entry.portFallback));
-            if (entry.startedAt != null) {
-                appendJsonField(out, first, "startedAt", "\"" + escape(entry.startedAt) + "\"");
-            }
-            if (entry.lastActiveAt != null) {
-                appendJsonField(out, first, "lastActiveAt", "\"" + escape(entry.lastActiveAt) + "\"");
-            }
-            if (entry.docId != null && entry.docName != null && entry.docRelativePath != null) {
-                final String docJson = "{\"documentId\":\"" + escape(entry.docId)
-                        + "\",\"name\":\"" + escape(entry.docName)
-                        + "\",\"relativePath\":\"" + escape(entry.docRelativePath) + "\"}";
-                appendJsonField(out, first, "activeDocument", docJson);
-            }
-            out.append('}');
-        }
-        out.append(']');
-        return out.toString();
-    }
-
-    private static void appendJsonField(
-            final StringBuilder out, final boolean first, final String name, final String rawJsonValue) {
-        if (!first) out.append(',');
-        out.append('"').append(name).append("\":").append(rawJsonValue);
-    }
-
-    private static long jsonLong(final String json, final String name, final long defaultValue) {
-        final String token = jsonMember(json, name);
-        if (token == null) return defaultValue;
-        try {
-            return Long.parseLong(token.strip());
-        } catch (NumberFormatException invalid) {
-            return defaultValue;
-        }
+        return McpBridgeDiscovery.formatInstancesJson(
+                instances.stream().map(InstanceEntry::toDiscovered).toList());
     }
 
     static final class TargetSelector {
@@ -1240,295 +830,65 @@ public final class TurboismMcpBridge {
             this.docName = docName;
             this.docRelativePath = docRelativePath;
         }
+
+        static InstanceEntry from(final McpBridgeDiscovery.DiscoveredInstance d) {
+            return new InstanceEntry(
+                    d.instanceId,
+                    d.pid,
+                    d.processStartInstant,
+                    d.endpoint,
+                    d.preferredPort,
+                    d.portFallback,
+                    d.startedAt,
+                    d.lastActiveAt,
+                    d.docId,
+                    d.docName,
+                    d.docRelativePath);
+        }
+
+        McpBridgeDiscovery.DiscoveredInstance toDiscovered() {
+            return new McpBridgeDiscovery.DiscoveredInstance(
+                    instanceId,
+                    pid,
+                    processStartInstant,
+                    endpoint,
+                    preferredPort,
+                    portFallback,
+                    startedAt,
+                    lastActiveAt,
+                    docId,
+                    docName,
+                    docRelativePath);
+        }
     }
 
-    /**
-     * Returns the verbatim source token of the top-level member {@code name} in a
-     * JSON object document, or {@code null} when the document is not an object or
-     * the member is absent. The scan walks the document structurally - strings
-     * honour backslash escapes and nested containers are skipped by depth - so a
-     * same-named key inside a nested value cannot shadow the top-level member.
-     */
     private static String jsonMember(final String json, final String name) {
-        int index = skipWhitespace(json, 0);
-        if (index >= json.length() || json.charAt(index) != '{') {
-            return null;
-        }
-        index = skipWhitespace(json, index + 1);
-        if (index < json.length() && json.charAt(index) == '}') {
-            return null;
-        }
-        while (index < json.length()) {
-            if (json.charAt(index) != '"') {
-                return null;
-            }
-            final int keyStart = index;
-            index = skipString(json, index);
-            if (index < 0) {
-                return null;
-            }
-            final String key = decodeString(json, keyStart, index);
-            if (key == null) {
-                return null;
-            }
-            index = skipWhitespace(json, index);
-            if (index >= json.length() || json.charAt(index) != ':') {
-                return null;
-            }
-            index = skipWhitespace(json, index + 1);
-            final int valueStart = index;
-            index = skipValue(json, index);
-            if (index < 0) {
-                return null;
-            }
-            if (key.equals(name)) {
-                return json.substring(valueStart, index);
-            }
-            index = skipWhitespace(json, index);
-            if (index >= json.length()) {
-                return null;
-            }
-            final char separator = json.charAt(index++);
-            if (separator == '}') {
-                return null;
-            }
-            if (separator != ',') {
-                return null;
-            }
-            index = skipWhitespace(json, index);
-        }
-        return null;
+        return McpBridgeJson.jsonMember(json, name);
     }
 
-    /** Returns the decoded string of the top-level member {@code name}, or {@code null}. */
     private static String jsonString(final String json, final String name) {
-        final String token = jsonMember(json, name);
-        if (token == null || !token.startsWith("\"") || token.length() < 2) {
-            return null;
-        }
-        return decodeString(token, 0, token.length());
-    }
-
-    private static int skipWhitespace(final String json, final int start) {
-        int index = start;
-        while (index < json.length()) {
-            final char c = json.charAt(index);
-            if (c != ' ' && c != '\t' && c != '\n' && c != '\r') {
-                break;
-            }
-            index++;
-        }
-        return index;
-    }
-
-    /** Returns the index after a complete string token, or -1 when unterminated. */
-    private static int skipString(final String json, final int start) {
-        for (int index = start + 1; index < json.length(); index++) {
-            final char c = json.charAt(index);
-            if (c == '\\') {
-                index++;
-            } else if (c == '"') {
-                return index + 1;
-            }
-        }
-        return -1;
-    }
-
-    /** Returns the index after a complete JSON value, or -1 when malformed. */
-    private static int skipValue(final String json, final int start) {
-        if (start >= json.length()) {
-            return -1;
-        }
-        final char first = json.charAt(start);
-        switch (first) {
-            case '"':
-                return skipString(json, start);
-            case '{':
-            case '[': {
-                int depth = 0;
-                for (int index = start; index < json.length(); index++) {
-                    final char c = json.charAt(index);
-                    if (c == '"') {
-                        index = skipString(json, index) - 1;
-                        if (index < -1) {
-                            return -1;
-                        }
-                    } else if (c == '{' || c == '[') {
-                        depth++;
-                    } else if (c == '}' || c == ']') {
-                        depth--;
-                        if (depth == 0) {
-                            return index + 1;
-                        }
-                    }
-                }
-                return -1;
-            }
-            default: {
-                if (json.startsWith("true", start)) return start + 4;
-                if (json.startsWith("false", start)) return start + 5;
-                if (json.startsWith("null", start)) return start + 4;
-                return skipNumber(json, start);
-            }
-        }
-    }
-
-    private static int skipNumber(final String json, final int start) {
-        int index = start;
-        if (index < json.length() && json.charAt(index) == '-') {
-            index++;
-        }
-        index = skipDigits(json, index);
-        if (index < 0) {
-            return -1;
-        }
-        if (index < json.length() && json.charAt(index) == '.') {
-            index = skipDigits(json, index + 1);
-            if (index < 0) {
-                return -1;
-            }
-        }
-        if (index < json.length() && (json.charAt(index) == 'e' || json.charAt(index) == 'E')) {
-            index++;
-            if (index < json.length() && (json.charAt(index) == '+' || json.charAt(index) == '-')) {
-                index++;
-            }
-            index = skipDigits(json, index);
-            if (index < 0) {
-                return -1;
-            }
-        }
-        return index;
-    }
-
-    private static int skipDigits(final String json, final int start) {
-        int index = start;
-        while (index < json.length() && Character.isDigit(json.charAt(index))) {
-            index++;
-        }
-        return index > start ? index : -1;
-    }
-
-    /**
-     * Decodes the quoted JSON string token spanning {@code [start, end)}, honouring
-     * every escape including surrogate pairs, or returns {@code null} when the
-     * token is malformed.
-     */
-    private static String decodeString(final String json, final int start, final int end) {
-        final StringBuilder out = new StringBuilder(end - start);
-        int index = start + 1;
-        final int last = end - 1;
-        while (index < last) {
-            final char c = json.charAt(index++);
-            if (c != '\\') {
-                out.append(c);
-                continue;
-            }
-            if (index >= last) {
-                return null;
-            }
-            final char escape = json.charAt(index++);
-            switch (escape) {
-                case '"' -> out.append('"');
-                case '\\' -> out.append('\\');
-                case '/' -> out.append('/');
-                case 'b' -> out.append('\b');
-                case 'f' -> out.append('\f');
-                case 'n' -> out.append('\n');
-                case 'r' -> out.append('\r');
-                case 't' -> out.append('\t');
-                case 'u' -> {
-                    try {
-                        final int code = Integer.parseInt(json.substring(index, index + 4), 16);
-                        index += 4;
-                        if (Character.isHighSurrogate((char) code)) {
-                            if (index + 6 > last || json.charAt(index) != '\\' || json.charAt(index + 1) != 'u') {
-                                return null;
-                            }
-                            final int low = Integer.parseInt(json.substring(index + 2, index + 6), 16);
-                            index += 6;
-                            if (!Character.isLowSurrogate((char) low)) {
-                                return null;
-                            }
-                            out.append((char) code).append((char) low);
-                        } else {
-                            out.append((char) code);
-                        }
-                    } catch (NumberFormatException | IndexOutOfBoundsException malformed) {
-                        return null;
-                    }
-                }
-                default -> {
-                    return null;
-                }
-            }
-        }
-        return out.toString();
+        return McpBridgeJson.jsonString(json, name);
     }
 
     private static String error(final String id, final String message) {
-        return error(id, RELAY_FAILURE_CODE, message);
+        return McpBridgeJson.error(id, RELAY_FAILURE_CODE, message);
+    }
+
+    private static String error(final String id, final int code, final String message) {
+        return McpBridgeJson.error(id, code, message);
     }
 
     static String transportInterruptedError(final String id, final String currentSession) {
         final StringBuilder data = new StringBuilder(256);
         data.append("{\"code\":\"OUTCOME_UNKNOWN\",\"retryWithSameId\":true");
         if (currentSession != null && !currentSession.isBlank()) {
-            data.append(",\"sessionId\":\"").append(escape(currentSession)).append('"');
+            data.append(",\"sessionId\":\"")
+                    .append(McpBridgeJson.escape(currentSession))
+                    .append('"');
         }
         data.append(",\"recovery\":\"")
-                .append(escape(TRANSPORT_INTERRUPTED_RECOVERY))
+                .append(McpBridgeJson.escape(TRANSPORT_INTERRUPTED_RECOVERY))
                 .append("\"}");
-        return errorWithData(id, RELAY_FAILURE_CODE, TRANSPORT_INTERRUPTED_MESSAGE, data.toString());
-    }
-
-    private static String error(final String id, final int code, final String message) {
-        return "{\"jsonrpc\":\"2.0\",\"id\":" + id
-                + ",\"error\":{\"code\":" + code + ",\"message\":\""
-                + escape(message) + "\"}}";
-    }
-
-    private static String errorWithData(
-            final String id, final int code, final String message, final String rawJsonData) {
-        return "{\"jsonrpc\":\"2.0\",\"id\":" + id
-                + ",\"error\":{\"code\":" + code + ",\"message\":\""
-                + escape(message) + "\",\"data\":" + rawJsonData + "}}";
-    }
-
-    private static String escape(final String value) {
-        final StringBuilder out = new StringBuilder(value.length() + 8);
-        for (int index = 0; index < value.length(); index++) {
-            final char c = value.charAt(index);
-            switch (c) {
-                case '"':
-                    out.append("\\\"");
-                    break;
-                case '\\':
-                    out.append("\\\\");
-                    break;
-                case '\b':
-                    out.append("\\b");
-                    break;
-                case '\f':
-                    out.append("\\f");
-                    break;
-                case '\n':
-                    out.append("\\n");
-                    break;
-                case '\r':
-                    out.append("\\r");
-                    break;
-                case '\t':
-                    out.append("\\t");
-                    break;
-                default:
-                    if (c < 0x20) {
-                        out.append(String.format("\\u%04x", (int) c));
-                    } else {
-                        out.append(c);
-                    }
-            }
-        }
-        return out.toString();
+        return McpBridgeJson.errorWithData(id, RELAY_FAILURE_CODE, TRANSPORT_INTERRUPTED_MESSAGE, data.toString());
     }
 }

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.interpolation;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.*;
@@ -161,6 +162,7 @@ final class MeshInterpolationTransformerTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void realJarBytesDeclareTheTargetClassAndTransformOnEveryReviewedVersion() throws Exception {
         final var targets = dev.turboism.adapter.cubism.optimization.TargetClassTable.load("mesh-interpolation");
         for (String version : dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions()) {

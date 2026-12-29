@@ -2,8 +2,8 @@ package dev.turboism.plugin.mcp.domain.mesh;
 
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
-import dev.turboism.plugin.declarativemesh.CoordinateFrames;
-import dev.turboism.plugin.declarativemesh.CoordinateFrames.CropRect;
+import dev.turboism.plugin.declarativemesh.geometry.CoordinateFrames;
+import dev.turboism.plugin.declarativemesh.geometry.CoordinateFrames.CropRect;
 import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;

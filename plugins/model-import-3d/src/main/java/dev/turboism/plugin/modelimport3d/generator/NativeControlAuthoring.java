@@ -1,6 +1,6 @@
 package dev.turboism.plugin.modelimport3d.generator;
 
-import dev.turboism.plugin.modelimport3d.viewer.ViewerScene;
+import dev.turboism.plugin.modelimport3d.scene.ViewerScene;
 import dev.turboism.sdk.cubism.id.*;
 import dev.turboism.sdk.cubism.model.*;
 import java.util.*;

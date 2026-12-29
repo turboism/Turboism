@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
 
 /**
  * Schema, request parser, and dry-run/write handler for
@@ -38,30 +37,6 @@ final class McpAnimationLoopPhaseOffsetSupport {
     private static final List<String> LOOP_ANCHORS = List.of("MATCH_START", "MATCH_END", "AVERAGE");
 
     private McpAnimationLoopPhaseOffsetSupport() {}
-
-    static McpRegisteredTool keyframeBatchWriteTool(
-            final McpExecutionBridge execution,
-            final List<String> allReviewedVersions,
-            final Function<Map<String, Object>, Map<String, Object>> handler) {
-        return McpRegisteredTool.typed(
-                McpAnimationSchemas.keyframeBatchWriteDefinition(),
-                McpOperationEffect.UNDOABLE_WRITE,
-                McpExecutionAffinity.UI_THREAD,
-                false,
-                McpVersionSupport.exact(
-                        "cubism.editor-model.animation-timeline.write",
-                        allReviewedVersions,
-                        List.of(
-                                McpVersionSupport.OperationSupport.available(
-                                        "animation_keyframe_batch_write",
-                                        McpOperationEffect.UNDOABLE_WRITE,
-                                        false,
-                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                        allReviewedVersions,
-                                        "Atomically applies up to 4096 multi-track keyframe, curve type, Bezier handle, easing preset, handle tidying, and frame-step operations in a single scene Undo transaction."))),
-                execution,
-                handler::apply);
-    }
 
     static McpRegisteredTool loopPhaseOffsetTool(
             final McpAnimationDomain domain,

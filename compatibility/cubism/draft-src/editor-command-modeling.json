@@ -44,6 +44,18 @@
     }
   ],
   "entries": {
+    "cubism.editor-command.modeling.acform.transform-default": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.affine-transform.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.art-mesh-form.all-point-ref": [
       {
         "versions": "5.0.00-5.3.05",
@@ -290,6 +302,24 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.caffine.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.caffine.scale": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.caffine.translate": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.controllable-handler.change-target-deformer": [
       {
         "versions": "5.0.00-5.3.05",
@@ -321,6 +351,12 @@
       }
     ],
     "cubism.editor-command.modeling.controllable.add-extension": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.controllable.current-keyform": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -404,6 +440,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.copyable.copy-default": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.deformer-form.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -453,6 +495,12 @@
       }
     ],
     "cubism.editor-command.modeling.deformer-source.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.drawable-form.bounds-rect": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -662,6 +710,18 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.grectf.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.grectf.get-center": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.gvector2.get-x": [
       {
         "versions": "5.0.00-5.3.05",
@@ -855,6 +915,12 @@
       }
     ],
     "cubism.editor-command.modeling.model.get-art-path": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.model.get-object": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -1184,6 +1250,24 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.rotation-deformer-form.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.modeling.rotation-deformer-form.get-scale": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.rotation-deformer-form.set-scale": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.rotation-deformer-source.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -1242,6 +1326,12 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.warp-deformer-form.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.editor-command.modeling.warp-deformer-source.class": [

@@ -1,6 +1,6 @@
 package dev.turboism.plugin.modelimport3d.model;
 
-import dev.turboism.plugin.modelimport3d.viewer.ViewerScene;
+import dev.turboism.plugin.modelimport3d.scene.ViewerScene;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
