@@ -1,8 +1,10 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.model.AlphaComposition;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ColorComposition;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.FloatSequence;
 import dev.turboism.sdk.cubism.model.IntSequence;
@@ -38,6 +40,8 @@ final class DetachedDrawable implements Drawable {
     private final DetachedValue<Byte> constantFlag;
     private final DetachedValue<Byte> dynamicFlag;
     private final DetachedValue<BlendMode> blendMode;
+    private final DetachedValue<ColorComposition> colorComposition;
+    private final DetachedValue<AlphaComposition> alphaComposition;
     private final DetachedValue<Integer> textureIndex;
     private final int drawOrder;
     private final DetachedValue<Integer> renderOrder;
@@ -52,6 +56,8 @@ final class DetachedDrawable implements Drawable {
         constantFlag = DetachedValue.capture("constantFlag", source::constantFlag);
         dynamicFlag = DetachedValue.capture("dynamicFlag", source::dynamicFlag);
         blendMode = DetachedValue.capture("blendMode", source::blendMode);
+        colorComposition = DetachedValue.capture("colorComposition", source::colorComposition);
+        alphaComposition = DetachedValue.capture("alphaComposition", source::alphaComposition);
         textureIndex = DetachedValue.capture("textureIndex", source::textureIndex);
         drawOrder = source.drawOrder();
         renderOrder = DetachedValue.capture("renderOrder", source::renderOrder);
@@ -67,6 +73,8 @@ final class DetachedDrawable implements Drawable {
         constantFlag = DetachedValue.unavailable("constantFlag");
         dynamicFlag = DetachedValue.unavailable("dynamicFlag");
         blendMode = DetachedValue.unavailable("blendMode");
+        colorComposition = DetachedValue.unavailable("colorComposition");
+        alphaComposition = DetachedValue.unavailable("alphaComposition");
         textureIndex = DetachedValue.unavailable("textureIndex");
         drawOrder = 0;
         renderOrder = DetachedValue.unavailable("renderOrder");
@@ -102,6 +110,16 @@ final class DetachedDrawable implements Drawable {
     @Override
     public BlendMode blendMode() {
         return blendMode.get();
+    }
+
+    @Override
+    public ColorComposition colorComposition() {
+        return colorComposition.get();
+    }
+
+    @Override
+    public AlphaComposition alphaComposition() {
+        return alphaComposition.get();
     }
 
     @Override

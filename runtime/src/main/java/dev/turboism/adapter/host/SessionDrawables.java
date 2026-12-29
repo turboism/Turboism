@@ -332,6 +332,16 @@ final class SessionDrawable
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.ColorComposition colorComposition() {
+        return host.guarded(generation, delegate::colorComposition);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.AlphaComposition alphaComposition() {
+        return host.guarded(generation, delegate::alphaComposition);
+    }
+
+    @Override
     public int textureIndex() {
         return host.guarded(generation, delegate::textureIndex);
     }

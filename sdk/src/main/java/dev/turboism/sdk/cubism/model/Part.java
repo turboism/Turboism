@@ -411,6 +411,17 @@ public interface Part extends PartAppearanceAccess {
     }
 
     /**
+     * Returns this Part's color-composition mode (Inspector {@code colorComposition} entry), or
+     * {@link ColorComposition#UNKNOWN} when the backend does not expose it (Cubism 5.3+).
+     *
+     * @return the color composition
+     */
+    @CubismEditor(from = "5.3.00")
+    default ColorComposition colorComposition() {
+        return ColorComposition.UNKNOWN;
+    }
+
+    /**
      * Writes this Part's color-composition mode inside the native Undo envelope (Cubism 5.3+).
      *
      * @param composition the color composition

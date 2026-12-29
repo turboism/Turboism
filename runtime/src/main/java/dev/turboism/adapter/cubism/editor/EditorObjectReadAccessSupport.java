@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.editor.artpath.EditorArtPathReadViews;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
+import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
 import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.warp.EditorDeformerAndGlueReadViews;
@@ -572,14 +573,28 @@ abstract class EditorObjectReadAccessSupport {
         @Override
         public BlendMode blendMode() {
             // PSD imports can expose Inspector settings before Cubism publishes a Core model.
-            if (!resolver.hasAlias(COLOR_COMPOSITION)) return evaluated().blendMode();
-            final Object composition =
-                    resolver.invoke(COLOR_COMPOSITION, current().source());
-            if (!(composition instanceof Enum<?> mode)) return BlendMode.UNKNOWN;
-            if (ColorComposition.NORMAL.name().equals(mode.name())) return BlendMode.NORMAL;
-            if (ColorComposition.ADD.name().equals(mode.name())) return BlendMode.ADDITIVE;
-            if (ColorComposition.MULTIPLY.name().equals(mode.name())) return BlendMode.MULTIPLICATIVE;
-            return BlendMode.ADVANCED;
+            if (!core.compositionReads().hasArtMeshColorComposition())
+                return evaluated().blendMode();
+            return EditorCompositionCodec.toBlendMode(colorComposition());
+        }
+
+        @Override
+        public ColorComposition colorComposition() {
+            if (!core.compositionReads().hasArtMeshColorComposition()) {
+                return EditorCompositionCodec.colorCompositionFromBlendMode(
+                        evaluated().blendMode());
+            }
+            return core.compositionReads().artMeshColorComposition(current().source());
+        }
+
+        @Override
+        public AlphaComposition alphaComposition() {
+            if (!core.compositionReads().hasArtMeshAlphaComposition()) {
+                throw new UnsupportedOperationException(
+                        "ArtMesh alpha composition is unavailable on this Cubism host (its verified record carries no"
+                                + " AlphaComposition member family).");
+            }
+            return core.compositionReads().artMeshAlphaComposition(current().source());
         }
 
         @Override
