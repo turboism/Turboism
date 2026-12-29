@@ -11,6 +11,7 @@ import dev.turboism.sdk.appearance.AppearanceBase;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.appearance.AppearanceStatus;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
@@ -125,6 +126,9 @@ class EventFamilyPermissionContractTest {
         assertEquals(
                 Set.of(PermissionIds.EXPORT_INTERCEPT), requiredPermissions(ExportLifecycleEvent.BeforeVeto.class));
         assertEquals(
+                Set.of(PermissionIds.ARCHIVE_INTERCEPT),
+                requiredPermissions(DocumentArchiveLifecycleEvent.BeforeVeto.class));
+        assertEquals(
                 Set.of(PermissionIds.HISTORY_INTERCEPT), requiredPermissions(HistoryLifecycleEvent.BeforeVeto.class));
         assertEquals(
                 Set.of(PermissionIds.CLIPBOARD_INTERCEPT),
@@ -238,6 +242,12 @@ class EventFamilyPermissionContractTest {
         assertEquals(Set.of(PermissionIds.EXPORT_OBSERVE), requiredPermissions(ExportLifecycleEvent.Before.class));
         assertEquals(Set.of(PermissionIds.EXPORT_OBSERVE), requiredPermissions(ExportLifecycleEvent.On.class));
         assertEquals(Set.of(PermissionIds.EXPORT_OBSERVE), requiredPermissions(ExportLifecycleEvent.After.class));
+        assertEquals(Set.of(PermissionIds.ARCHIVE_READ), requiredPermissions(DocumentArchiveLifecycleEvent.class));
+        assertEquals(
+                Set.of(PermissionIds.ARCHIVE_READ), requiredPermissions(DocumentArchiveLifecycleEvent.Before.class));
+        assertEquals(Set.of(PermissionIds.ARCHIVE_READ), requiredPermissions(DocumentArchiveLifecycleEvent.On.class));
+        assertEquals(
+                Set.of(PermissionIds.ARCHIVE_READ), requiredPermissions(DocumentArchiveLifecycleEvent.After.class));
 
         // BeforeVeto events belong to their sealed family roots and are covered by runtimeOwnedFamilies().
         assertTrue(ActionInvocationEvent.Family.class.isAssignableFrom(ActionInvocationEvent.BeforeVeto.class));
@@ -246,6 +256,8 @@ class EventFamilyPermissionContractTest {
         assertTrue(BackupLifecycleEvent.class.isAssignableFrom(BackupLifecycleEvent.BeforeVeto.class));
         assertTrue(ExportLifecycleEvent.class.isAssignableFrom(ExportLifecycleEvent.BeforeVeto.class));
         assertTrue(
+                DocumentArchiveLifecycleEvent.class.isAssignableFrom(DocumentArchiveLifecycleEvent.BeforeVeto.class));
+        assertTrue(
                 ExternalAppLinkLifecycleEvent.class.isAssignableFrom(ExternalAppLinkLifecycleEvent.BeforeVeto.class));
         for (final Class<?> beforeVeto : List.of(
                 ProjectFileLifecycleEvent.BeforeVeto.class,
@@ -253,6 +265,7 @@ class EventFamilyPermissionContractTest {
                 BackupLifecycleEvent.BeforeVeto.class,
                 ActionInvocationEvent.BeforeVeto.class,
                 ExportLifecycleEvent.BeforeVeto.class,
+                DocumentArchiveLifecycleEvent.BeforeVeto.class,
                 ExternalAppLinkLifecycleEvent.BeforeVeto.class,
                 EditSessionLifecycleEvent.BeforeVeto.class,
                 TemporaryDeformLifecycleEvent.BeforeVeto.class,
@@ -711,6 +724,10 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EXPORT_OBSERVE;
         private static final String EXPORT_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EXPORT_INTERCEPT;
+        private static final String ARCHIVE_READ =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_ARCHIVE_READ;
+        private static final String ARCHIVE_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_ARCHIVE_INTERCEPT;
         private static final String NETWORK = dev.turboism.sdk.permission.PermissionIds.TURBOISM_NETWORK;
         private static final String EXTERNAL_APP_LINK_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EXTERNAL_APP_LINK_INTERCEPT;

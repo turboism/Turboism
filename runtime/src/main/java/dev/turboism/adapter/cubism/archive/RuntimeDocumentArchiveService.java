@@ -1,11 +1,14 @@
 package dev.turboism.adapter.cubism.archive;
 
 import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettings;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.plugin.Registration;
@@ -31,11 +34,13 @@ import java.util.function.Consumer;
  * Event-driven runtime implementation of {@link DocumentArchiveExtensionService}.
  *
  * <p>Manages per-document staged/cached {@code turboism/<namespace>.json} entries, immediate
- * settings updates without polling or timers, native CAFF {@code ArchiveWriter} /
- * {@code ArchiveReader} save/open archive integration, and Form A {@code .tmoc3} standalone
- * runtime packaging.</p>
+ * settings updates without polling or timers, four-phase {@link DocumentArchiveLifecycleEvent}
+ * publication, native CAFF {@code ArchiveWriter} / {@code ArchiveReader} save/open archive
+ * integration, and Form A {@code .tmoc3} standalone runtime packaging.</p>
  */
 public final class RuntimeDocumentArchiveService implements DocumentArchiveExtensionService {
+
+    private static final String DIAGNOSTIC_SOURCE = "document-archive";
 
     private final AtomicReference<DocumentArchiveSettings> currentSettings =
             new AtomicReference<>(DocumentArchiveSettings.DEFAULT);
@@ -64,7 +69,8 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
     }
 
     /**
-     * Attaches the runtime event broker used to publish {@link DocumentArchiveSettingsChangedEvent}.
+     * Attaches the runtime event broker used to publish {@link DocumentArchiveLifecycleEvent}
+     * and {@link DocumentArchiveSettingsChangedEvent}.
      *
      * @param broker runtime event broker
      */
@@ -76,36 +82,88 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
      * Immediately applies updated archive settings and notifies all subscribers and the event bus
      * when the settings changed.
      *
+     * <p>Non-fatal failures in legacy {@link #onSettingsChanged(Consumer)} listeners or event
+     * publication are isolated and logged so settings commit callbacks never fail.</p>
+     *
      * @param next updated document archive settings
      */
     public void applySettings(final DocumentArchiveSettings next) {
         Objects.requireNonNull(next, "next");
-        final DocumentArchiveSettings previous = currentSettings.getAndSet(next);
-        if (previous.equals(next)) {
+        final DocumentArchiveSettings observedPrevious = currentSettings.get();
+        if (observedPrevious.equals(next)) {
             return;
         }
-        if (previous.writeConfigToProjectFile() != next.writeConfigToProjectFile()) {
-            if (next.writeConfigToProjectFile()) {
-                for (final Map.Entry<String, ConcurrentHashMap<String, String>> entry : entriesByDocument.entrySet()) {
-                    if (!entry.getValue().isEmpty()) {
-                        pendingArchivePersistence.add(entry.getKey());
+        final DocumentArchiveLifecycleEvent.Descriptor descriptor = new DocumentArchiveLifecycleEvent.Descriptor(
+                DocumentArchiveLifecycleEvent.Operation.APPLY_SETTINGS,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(observedPrevious),
+                Optional.of(next));
+        final LifecycleInvocation invocation = beginLifecycle(descriptor);
+        if (invocation.cancelled()) {
+            return;
+        }
+        boolean succeeded = false;
+        Throwable failure = null;
+        try {
+            final DocumentArchiveSettings previous = currentSettings.getAndSet(next);
+            if (!previous.equals(next)) {
+                if (previous.writeConfigToProjectFile() != next.writeConfigToProjectFile()) {
+                    if (next.writeConfigToProjectFile()) {
+                        for (final Map.Entry<String, ConcurrentHashMap<String, String>> entry :
+                                entriesByDocument.entrySet()) {
+                            if (!entry.getValue().isEmpty()) {
+                                pendingArchivePersistence.add(entry.getKey());
+                            }
+                        }
+                    } else {
+                        pendingArchivePersistence.addAll(embeddedExtensionDocuments);
+                        for (final Map.Entry<String, ConcurrentHashMap<String, String>> entry :
+                                entriesByDocument.entrySet()) {
+                            if (!entry.getValue().isEmpty()) {
+                                pendingArchivePersistence.add(entry.getKey());
+                            }
+                        }
                     }
                 }
-            } else {
-                pendingArchivePersistence.addAll(embeddedExtensionDocuments);
-                for (final Map.Entry<String, ConcurrentHashMap<String, String>> entry : entriesByDocument.entrySet()) {
-                    if (!entry.getValue().isEmpty()) {
-                        pendingArchivePersistence.add(entry.getKey());
+                for (final Consumer<DocumentArchiveSettings> listener : settingsListeners) {
+                    try {
+                        listener.accept(next);
+                    } catch (Throwable listenerFailure) {
+                        FatalErrors.rethrowIfFatal(listenerFailure);
+                        RuntimeDiagnostics.warn(
+                                DIAGNOSTIC_SOURCE,
+                                "Document archive settings listener failed safely: "
+                                        + listenerFailure.getClass().getName()
+                                        + (listenerFailure.getMessage() == null
+                                                ? ""
+                                                : ": " + listenerFailure.getMessage()));
+                    }
+                }
+                final RuntimeEventBroker broker = eventBroker.get();
+                if (broker != null) {
+                    try {
+                        broker.publishRuntime(new DocumentArchiveSettingsChangedEvent(previous, next));
+                    } catch (Throwable publishFailure) {
+                        FatalErrors.rethrowIfFatal(publishFailure);
+                        RuntimeDiagnostics.warn(
+                                DIAGNOSTIC_SOURCE,
+                                "DocumentArchiveSettingsChangedEvent publication failed safely: "
+                                        + publishFailure.getClass().getName());
                     }
                 }
             }
-        }
-        for (final Consumer<DocumentArchiveSettings> listener : settingsListeners) {
-            listener.accept(next);
-        }
-        final RuntimeEventBroker broker = eventBroker.get();
-        if (broker != null) {
-            broker.publishRuntime(new DocumentArchiveSettingsChangedEvent(previous, next));
+            succeeded = true;
+        } catch (Throwable unexpected) {
+            FatalErrors.rethrowIfFatal(unexpected);
+            failure = unexpected;
+            RuntimeDiagnostics.warn(
+                    DIAGNOSTIC_SOURCE,
+                    "Document archive applySettings failed safely: "
+                            + unexpected.getClass().getName());
+        } finally {
+            completeLifecycle(invocation, succeeded, failure);
         }
     }
 
@@ -125,22 +183,66 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
         final String doc = requireDocumentId(documentId);
         final String ns = DocumentArchiveExtensionService.validateNamespace(namespace);
         DocumentArchiveExtensionService.validatePayloadUtf8(jsonUtf8);
-        entriesByDocument
-                .computeIfAbsent(doc, ignored -> new ConcurrentHashMap<>())
-                .put(ns, jsonUtf8);
-        pendingArchivePersistence.add(doc);
+        final DocumentArchiveSettings active = currentSettings.get();
+        final LifecycleInvocation invocation = beginLifecycle(new DocumentArchiveLifecycleEvent.Descriptor(
+                DocumentArchiveLifecycleEvent.Operation.WRITE,
+                Optional.of(doc),
+                Optional.of(ns),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(active)));
+        if (invocation.cancelled()) {
+            return;
+        }
+        boolean succeeded = false;
+        Throwable failure = null;
+        try {
+            entriesByDocument
+                    .computeIfAbsent(doc, ignored -> new ConcurrentHashMap<>())
+                    .put(ns, jsonUtf8);
+            pendingArchivePersistence.add(doc);
+            succeeded = true;
+        } catch (Throwable error) {
+            FatalErrors.rethrowIfFatal(error);
+            failure = error;
+            throw error;
+        } finally {
+            completeLifecycle(invocation, succeeded, failure);
+        }
     }
 
     @Override
     public void remove(final String documentId, final String namespace) {
         final String doc = requireDocumentId(documentId);
         final String ns = DocumentArchiveExtensionService.validateNamespace(namespace);
-        final ConcurrentHashMap<String, String> entries = entriesByDocument.get(doc);
-        if (entries != null) {
-            entries.remove(ns);
+        final DocumentArchiveSettings active = currentSettings.get();
+        final LifecycleInvocation invocation = beginLifecycle(new DocumentArchiveLifecycleEvent.Descriptor(
+                DocumentArchiveLifecycleEvent.Operation.REMOVE,
+                Optional.of(doc),
+                Optional.of(ns),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(active)));
+        if (invocation.cancelled()) {
+            return;
         }
-        if (embeddedExtensionDocuments.contains(doc)) {
-            pendingArchivePersistence.add(doc);
+        boolean succeeded = false;
+        Throwable failure = null;
+        try {
+            final ConcurrentHashMap<String, String> entries = entriesByDocument.get(doc);
+            if (entries != null) {
+                entries.remove(ns);
+            }
+            if (embeddedExtensionDocuments.contains(doc)) {
+                pendingArchivePersistence.add(doc);
+            }
+            succeeded = true;
+        } catch (Throwable error) {
+            FatalErrors.rethrowIfFatal(error);
+            failure = error;
+            throw error;
+        } finally {
+            completeLifecycle(invocation, succeeded, failure);
         }
     }
 
@@ -254,20 +356,45 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
             final String documentId, final Path archivePath, final ClassLoader hostLoader) throws IOException {
         final String doc = requireDocumentId(documentId);
         Objects.requireNonNull(archivePath, "archivePath");
-        associateDocumentPath(doc, archivePath);
-        final Map<String, String> loaded = HostArchiveExtensionCodec.readExtensions(archivePath, hostLoader);
-        final ConcurrentHashMap<String, String> docEntries =
-                entriesByDocument.computeIfAbsent(doc, ignored -> new ConcurrentHashMap<>());
-        docEntries.clear();
-        docEntries.putAll(loaded);
-        if (loaded.isEmpty()) {
-            embeddedExtensionDocuments.remove(doc);
-        } else {
-            embeddedExtensionDocuments.add(doc);
+        final DocumentArchiveSettings active = currentSettings.get();
+        final LifecycleInvocation invocation = beginLifecycle(new DocumentArchiveLifecycleEvent.Descriptor(
+                DocumentArchiveLifecycleEvent.Operation.LOAD,
+                Optional.of(doc),
+                Optional.empty(),
+                sanitizeTargetName(archivePath),
+                Optional.empty(),
+                Optional.of(active)));
+        if (invocation.cancelled()) {
+            return Map.of();
         }
-        pendingArchivePersistence.remove(doc);
-        lastNativeWriteEmbedded.remove(doc);
-        return loaded;
+        boolean succeeded = false;
+        Throwable failure = null;
+        try {
+            associateDocumentPath(doc, archivePath);
+            final Map<String, String> loaded = HostArchiveExtensionCodec.readExtensions(archivePath, hostLoader);
+            final ConcurrentHashMap<String, String> docEntries =
+                    entriesByDocument.computeIfAbsent(doc, ignored -> new ConcurrentHashMap<>());
+            docEntries.clear();
+            docEntries.putAll(loaded);
+            if (loaded.isEmpty()) {
+                embeddedExtensionDocuments.remove(doc);
+            } else {
+                embeddedExtensionDocuments.add(doc);
+            }
+            pendingArchivePersistence.remove(doc);
+            lastNativeWriteEmbedded.remove(doc);
+            succeeded = true;
+            return loaded;
+        } catch (IOException | RuntimeException error) {
+            failure = error;
+            throw error;
+        } catch (Throwable error) {
+            FatalErrors.rethrowIfFatal(error);
+            failure = error;
+            throw error;
+        } finally {
+            completeLifecycle(invocation, succeeded, failure);
+        }
     }
 
     /**
@@ -470,7 +597,33 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
     public boolean onDocumentSaved(final String documentId, final Path savedArchivePath) {
         final String doc = requireDocumentId(documentId);
         Objects.requireNonNull(savedArchivePath, "savedArchivePath");
-        return reconcileAfterNativeSave(doc, savedArchivePath, null);
+        final DocumentArchiveSettings active = currentSettings.get();
+        final LifecycleInvocation invocation = beginLifecycle(new DocumentArchiveLifecycleEvent.Descriptor(
+                DocumentArchiveLifecycleEvent.Operation.PERSIST,
+                Optional.of(doc),
+                Optional.empty(),
+                sanitizeTargetName(savedArchivePath),
+                Optional.empty(),
+                Optional.of(active)));
+        if (invocation.cancelled()) {
+            return false;
+        }
+        boolean succeeded = false;
+        Throwable failure = null;
+        try {
+            final boolean result = reconcileAfterNativeSave(doc, savedArchivePath, null);
+            succeeded = true;
+            return result;
+        } catch (RuntimeException error) {
+            failure = error;
+            throw error;
+        } catch (Throwable error) {
+            FatalErrors.rethrowIfFatal(error);
+            failure = error;
+            throw error;
+        } finally {
+            completeLifecycle(invocation, succeeded, failure);
+        }
     }
 
     /**
@@ -492,20 +645,44 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
         final DocumentArchiveSettings active = currentSettings.get();
         final Path effectivePath =
                 DocumentArchiveFormat.resolveSavePath(requestedMoc3Path, active.useStandaloneFormat());
-        final boolean writeStandalone = active.useStandaloneFormat()
-                || DocumentArchiveFormat.fromPath(effectivePath)
-                        .filter(f -> f == DocumentArchiveFormat.TMOC3)
-                        .isPresent();
-        if (writeStandalone) {
-            HostArchiveExtensionCodec.writeStandaloneTmoc3(effectivePath, moc3Payload, entriesForProjectSave(doc));
-        } else {
-            final Path parent = effectivePath.toAbsolutePath().normalize().getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-            Files.write(effectivePath, moc3Payload);
+        final LifecycleInvocation invocation = beginLifecycle(new DocumentArchiveLifecycleEvent.Descriptor(
+                DocumentArchiveLifecycleEvent.Operation.EXPORT,
+                Optional.of(doc),
+                Optional.empty(),
+                sanitizeTargetName(effectivePath),
+                Optional.empty(),
+                Optional.of(active)));
+        if (invocation.cancelled()) {
+            return effectivePath;
         }
-        return effectivePath;
+        boolean succeeded = false;
+        Throwable failure = null;
+        try {
+            final boolean writeStandalone = active.useStandaloneFormat()
+                    || DocumentArchiveFormat.fromPath(effectivePath)
+                            .filter(f -> f == DocumentArchiveFormat.TMOC3)
+                            .isPresent();
+            if (writeStandalone) {
+                HostArchiveExtensionCodec.writeStandaloneTmoc3(effectivePath, moc3Payload, entriesForProjectSave(doc));
+            } else {
+                final Path parent = effectivePath.toAbsolutePath().normalize().getParent();
+                if (parent != null) {
+                    Files.createDirectories(parent);
+                }
+                Files.write(effectivePath, moc3Payload);
+            }
+            succeeded = true;
+            return effectivePath;
+        } catch (IOException | RuntimeException error) {
+            failure = error;
+            throw error;
+        } catch (Throwable error) {
+            FatalErrors.rethrowIfFatal(error);
+            failure = error;
+            throw error;
+        } finally {
+            completeLifecycle(invocation, succeeded, failure);
+        }
     }
 
     /**
@@ -524,6 +701,90 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
                 documentIdByPath.remove(previous, documentId);
             }
         }
+    }
+
+    private LifecycleInvocation beginLifecycle(final DocumentArchiveLifecycleEvent.Descriptor descriptor) {
+        final RuntimeEventBroker broker = eventBroker.get();
+        if (broker == null) {
+            return new LifecycleInvocation(descriptor, null, false);
+        }
+        try {
+            final Optional<String> veto =
+                    broker.publishRuntimeCancellableScoped(DocumentArchiveLifecycleEvent.BeforeVeto.class, () -> {
+                        final DocumentArchiveLifecycleEvent.BeforeVeto.Callback callback =
+                                DocumentArchiveLifecycleEvent.BeforeVeto.openCallback(descriptor);
+                        return new RuntimeEventBroker.CancellableCallback() {
+                            @Override
+                            public DocumentArchiveLifecycleEvent.BeforeVeto event() {
+                                return callback.event();
+                            }
+
+                            @Override
+                            public void close() {
+                                callback.close();
+                            }
+                        };
+                    });
+            if (veto.isPresent()) {
+                return new LifecycleInvocation(descriptor, broker, true);
+            }
+        } catch (Throwable error) {
+            FatalErrors.rethrowIfFatal(error);
+            RuntimeDiagnostics.warn(
+                    DIAGNOSTIC_SOURCE,
+                    "DocumentArchiveLifecycleEvent.BeforeVeto failed safely: "
+                            + error.getClass().getName());
+        }
+        try {
+            broker.publishRuntimeSync(new DocumentArchiveLifecycleEvent.Before(descriptor));
+        } catch (Throwable error) {
+            FatalErrors.rethrowIfFatal(error);
+            RuntimeDiagnostics.warn(
+                    DIAGNOSTIC_SOURCE,
+                    "DocumentArchiveLifecycleEvent.Before failed safely: "
+                            + error.getClass().getName());
+        }
+        return new LifecycleInvocation(descriptor, broker, false);
+    }
+
+    private void completeLifecycle(
+            final LifecycleInvocation invocation, final boolean succeeded, final Throwable failure) {
+        if (invocation.cancelled() || invocation.broker() == null) {
+            return;
+        }
+        final Optional<String> failureSummary = succeeded
+                ? Optional.empty()
+                : Optional.of(
+                        failure == null
+                                ? "Operation failed"
+                                : failure.getClass().getSimpleName());
+        try {
+            if (succeeded) {
+                invocation.broker().publishRuntime(new DocumentArchiveLifecycleEvent.On(invocation.descriptor()));
+            }
+            invocation
+                    .broker()
+                    .publishRuntime(new DocumentArchiveLifecycleEvent.After(
+                            invocation.descriptor(), succeeded, failureSummary));
+        } catch (Throwable error) {
+            FatalErrors.rethrowIfFatal(error);
+            RuntimeDiagnostics.warn(
+                    DIAGNOSTIC_SOURCE,
+                    "DocumentArchiveLifecycleEvent settlement failed safely: "
+                            + error.getClass().getName());
+        }
+    }
+
+    private static Optional<String> sanitizeTargetName(final Path path) {
+        if (path == null) {
+            return Optional.empty();
+        }
+        final Path fileName = path.getFileName();
+        if (fileName == null) {
+            return Optional.empty();
+        }
+        final String name = fileName.toString().trim();
+        return name.isEmpty() ? Optional.empty() : Optional.of(name);
     }
 
     private boolean reconcileAfterNativeSave(final String doc, final Path savedArchivePath, final SaveContext context) {
@@ -608,6 +869,9 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
         }
         return documentId;
     }
+
+    private record LifecycleInvocation(
+            DocumentArchiveLifecycleEvent.Descriptor descriptor, RuntimeEventBroker broker, boolean cancelled) {}
 
     private static final class SaveContext {
         private List<String> candidateDocumentIds;

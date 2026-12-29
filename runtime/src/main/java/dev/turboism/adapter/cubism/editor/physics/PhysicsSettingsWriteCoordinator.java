@@ -13,11 +13,14 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -133,6 +136,86 @@ public final class PhysicsSettingsWriteCoordinator {
             }
         };
         return DeferredSemanticLifecycleScope.enterIfPresent(admittedExecution, ignored -> confirmed[0]);
+    }
+
+    /**
+     * Executes one asynchronous model physics-settings write through the unified lifecycle
+     * coordinator, consulting {@code BeforeVeto} synchronously before entering the deferred
+     * semantic scope and publishing {@code On}/{@code After} upon stage completion.
+     *
+     * @param <T> result type produced by the returned stage
+     * @param lifecycleEvents event publisher, or {@code null} when unbound (treated as a no-op)
+     * @param operation typed physics-settings operation kind
+     * @param modelIdentity logical model identity string
+     * @param groupCount target physics group count ({@code >= 0})
+     * @param settingFps target physics calculation FPS ({@code >= 0})
+     * @param action asynchronous write action initiated only if {@code BeforeVeto} admits the write
+     * @param reachedResult predicate deciding whether the completed result confirms a real write
+     * @return a completion stage completing with the underlying stage's outcome
+     * @throws IllegalArgumentException if {@code groupCount < 0} or {@code settingFps < 0}
+     * @throws IllegalStateException if a {@code BeforeVeto} subscriber cancels the write
+     */
+    static <T> CompletionStage<T> executeAsync(
+            final PhysicsSettingsLifecycleEvents lifecycleEvents,
+            final PhysicsSettingsLifecycleEvent.Operation operation,
+            final String modelIdentity,
+            final int groupCount,
+            final int settingFps,
+            final Supplier<? extends CompletionStage<T>> action,
+            final Predicate<T> reachedResult) {
+        Objects.requireNonNull(operation, "operation");
+        Objects.requireNonNull(modelIdentity, "modelIdentity");
+        Objects.requireNonNull(action, "action");
+        Objects.requireNonNull(reachedResult, "reachedResult");
+        if (groupCount < 0) {
+            throw new IllegalArgumentException("groupCount must be >= 0: " + groupCount);
+        }
+        if (settingFps < 0) {
+            throw new IllegalArgumentException("settingFps must be >= 0: " + settingFps);
+        }
+        final PhysicsSettingsLifecycleEvents events =
+                lifecycleEvents != null ? lifecycleEvents : new PhysicsSettingsLifecycleEvents();
+
+        final Optional<String> vetoReason = events.veto(operation, modelIdentity, groupCount, settingFps);
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException(vetoMessage(operation, vetoReason.orElseThrow()));
+        }
+
+        final Supplier<CompletionStage<T>> admittedExecution = () -> {
+            events.before(operation, modelIdentity, groupCount, settingFps);
+            final CompletionStage<T> stage;
+            try {
+                stage = Objects.requireNonNull(action.get(), "stage");
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                events.after(operation, modelIdentity, groupCount, settingFps, false);
+                throw failure;
+            }
+            final CompletableFuture<T> upstream = stage.toCompletableFuture();
+            final CompletableFuture<T> wrapped = new CompletableFuture<>();
+            upstream.whenComplete((result, failure) -> {
+                final boolean succeeded = failure == null && reachedResult.test(result);
+                try {
+                    if (succeeded) {
+                        events.on(operation, modelIdentity, groupCount, settingFps);
+                    }
+                } finally {
+                    events.after(operation, modelIdentity, groupCount, settingFps, succeeded);
+                }
+                if (failure != null) {
+                    wrapped.completeExceptionally(failure);
+                } else {
+                    wrapped.complete(result);
+                }
+            });
+            wrapped.whenComplete((ignored, failure) -> {
+                if (wrapped.isCancelled()) {
+                    upstream.cancel(false);
+                }
+            });
+            return wrapped;
+        };
+        return DeferredSemanticLifecycleScope.enterAsyncIfPresent(admittedExecution, reachedResult);
     }
 
     /** Captures a pre-veto snapshot of the active model and current physics settings spec on the host thread. */

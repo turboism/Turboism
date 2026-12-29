@@ -12709,6 +12709,27 @@
     },
     "clip-mask-probe.json": { },
     "document-archive-extension.json": {
+      "archiveReaderClass": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "<init>",
+          "descriptor": "(Ljava/io/File;)V"
+        }, {
+          "memberKind": "method",
+          "name": "getFileByFilePath",
+          "descriptor": "(Ljava/lang/String;)[B"
+        }, {
+          "memberKind": "method",
+          "name": "close",
+          "descriptor": "()V"
+        }, {
+          "memberKind": "field",
+          "name": "pathToFileInfoMap",
+          "descriptor": "Ljava/util/HashMap;"
+        } ]
+      },
       "archiveReaderCloseMethod": {
         "owner": "@serialize.archiver.ArchiveReader",
         "memberKind": "method",
@@ -12751,6 +12772,19 @@
         "owner": "@serialize.archiver.ArchiveWriter",
         "memberKind": "method",
         "descriptor": "(Ljava/io/File;)V"
+      },
+      "compressOptionClass": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Enum",
+        "requiredMembers": [ {
+          "memberKind": "field",
+          "name": "RAW",
+          "descriptor": "Lcom/live2d/serialize/CompressOption;"
+        }, {
+          "memberKind": "method",
+          "name": "getZipLevel",
+          "descriptor": "()I"
+        } ]
       },
       "formatCheckAnimationMethod": {
         "owner": "@cubism.partPackageConstants",
