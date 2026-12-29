@@ -2,6 +2,7 @@ package dev.turboism.persistence.config;
 
 import dev.turboism.sdk.config.ConfigCodec;
 import dev.turboism.sdk.config.ConfigKey;
+import dev.turboism.sdk.json.Json;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -33,7 +34,6 @@ public final class TypedConfigCodecSupport {
     private static final int FIRST_PRINTABLE_ASCII = 0x20;
     private static final int UNICODE_ESCAPE_HEX_LENGTH = 4;
     private static final int HEX_RADIX = 16;
-    private static final String UNICODE_ESCAPE_FORMAT = "\\u%04x";
 
     private TypedConfigCodecSupport() {}
 
@@ -198,38 +198,7 @@ public final class TypedConfigCodecSupport {
     }
 
     private static String encodeStringList(final List<String> values) {
-        final StringBuilder result = new StringBuilder("[");
-        for (int index = 0; index < values.size(); index++) {
-            if (index > 0) {
-                result.append(',');
-            }
-            result.append('"');
-            appendJsonString(result, values.get(index));
-            result.append('"');
-        }
-        return result.append(']').toString();
-    }
-
-    private static void appendJsonString(final StringBuilder output, final String value) {
-        for (int index = 0; index < value.length(); index++) {
-            final char character = value.charAt(index);
-            switch (character) {
-                case '"' -> output.append("\\\"");
-                case '\\' -> output.append("\\\\");
-                case '\b' -> output.append("\\b");
-                case '\f' -> output.append("\\f");
-                case '\n' -> output.append("\\n");
-                case '\r' -> output.append("\\r");
-                case '\t' -> output.append("\\t");
-                default -> {
-                    if (character < FIRST_PRINTABLE_ASCII) {
-                        output.append(String.format(java.util.Locale.ROOT, UNICODE_ESCAPE_FORMAT, (int) character));
-                    } else {
-                        output.append(character);
-                    }
-                }
-            }
-        }
+        return Json.stringify(values);
     }
 
     private static Optional<List<String>> decodeStringList(

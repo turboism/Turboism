@@ -31,8 +31,17 @@ import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AlphaComposition;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
+import dev.turboism.sdk.cubism.model.AnimationRetimeAnchor;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimePlan;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeRequest;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeResult;
+import dev.turboism.sdk.cubism.model.AnimationTimelineEditException;
+import dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.ArtPaths;
@@ -67,20 +76,26 @@ import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.test.Stubs;
 import java.io.IOException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -713,6 +728,211 @@ class PermissionCheckedSemanticCoverageTest {
         } finally {
             lifecycle.close();
         }
+    }
+
+    @Test
+    void animationSceneRetimeAndPasteEnforcePermissionsValidateNullsAndEmitSemanticEvents() {
+        final List<RecordedEvent> events = new CopyOnWriteArrayList<>();
+        final EditorObjectLifecycleCoordinator lifecycle = new EditorObjectLifecycleCoordinator();
+        lifecycle
+                .semantic()
+                .register(new SemanticOperationLifecycleCoordinator.PluginHooks(
+                        descriptor("semantic.observer"), List.of(recordingHooks(events)), noopLogger()));
+        try {
+            final AnimationSelectionRetimeRequest retimeRequest = new AnimationSelectionRetimeRequest(
+                    Map.of("attr-guid-1", List.of(0, 10)), List.of(), Map.of(), AnimationRetimeAnchor.EARLIEST, 1.5);
+            final AnimationSelectionRetimePlan expectedRetimePlan = new AnimationSelectionRetimePlan(
+                    0, 1.5, AnimationRetimeAnchor.EARLIEST, List.of(), List.of(), List.of(), List.of());
+            final AnimationSelectionRetimeResult nonZeroRetimeResult =
+                    new AnimationSelectionRetimeResult(0, 1.5, AnimationRetimeAnchor.EARLIEST, 1, 2, 0, 0);
+            final AnimationSelectionRetimeResult zeroRetimeResult =
+                    new AnimationSelectionRetimeResult(0, 1.5, AnimationRetimeAnchor.EARLIEST, 0, 0, 0, 0);
+
+            final AnimationBezierKeyPasteRequest pasteRequest = new AnimationBezierKeyPasteRequest(List.of(), 5);
+            final AnimationBezierKeyPastePlan expectedPastePlan =
+                    new AnimationBezierKeyPastePlan(5, List.of(), List.of(), List.of());
+            final AnimationBezierKeyPasteResult nonZeroPasteResult =
+                    new AnimationBezierKeyPasteResult(5, 1, 2, 0, 0, List.of());
+            final AnimationBezierKeyPasteResult zeroPasteResult =
+                    new AnimationBezierKeyPasteResult(5, 0, 0, 0, 0, List.of());
+
+            final AnimationTimelineEditException editFailure =
+                    new AnimationTimelineEditException(List.of(new AnimationTimelineEditIssue(
+                            AnimationTimelineEditIssue.EditIssueCode.OUT_OF_SCENE_BOUNDS,
+                            Optional.of("track-guid-1"),
+                            Optional.of("attr-guid-1"),
+                            OptionalInt.of(0),
+                            OptionalInt.of(999),
+                            "target frame exceeds scene duration")));
+
+            final AtomicInteger delegateCalls = new AtomicInteger();
+            final AtomicReference<AnimationSelectionRetimeRequest> seenRetimePlanReq = new AtomicReference<>();
+            final AtomicReference<AnimationSelectionRetimeRequest> seenRetimeExecReq = new AtomicReference<>();
+            final AtomicReference<AnimationBezierKeyPasteRequest> seenPastePlanReq = new AtomicReference<>();
+            final AtomicReference<AnimationBezierKeyPasteRequest> seenPasteExecReq = new AtomicReference<>();
+            final AtomicReference<AnimationSelectionRetimeResult> nextRetimeResult =
+                    new AtomicReference<>(nonZeroRetimeResult);
+            final AtomicReference<AnimationBezierKeyPasteResult> nextPasteResult =
+                    new AtomicReference<>(nonZeroPasteResult);
+            final AtomicBoolean throwOnMutate = new AtomicBoolean(false);
+
+            final AnimationScene delegateScene =
+                    FixtureGraph.proxy(AnimationScene.class, (m, args) -> switch (m.getName()) {
+                        case "guid" -> "scene-guid-1";
+                        case "planSelectionRetime" -> {
+                            delegateCalls.incrementAndGet();
+                            seenRetimePlanReq.set((AnimationSelectionRetimeRequest) args[0]);
+                            yield expectedRetimePlan;
+                        }
+                        case "retimeSelection" -> {
+                            delegateCalls.incrementAndGet();
+                            seenRetimeExecReq.set((AnimationSelectionRetimeRequest) args[0]);
+                            if (throwOnMutate.get()) {
+                                throw editFailure;
+                            }
+                            yield nextRetimeResult.get();
+                        }
+                        case "planBezierKeyPaste" -> {
+                            delegateCalls.incrementAndGet();
+                            seenPastePlanReq.set((AnimationBezierKeyPasteRequest) args[0]);
+                            yield expectedPastePlan;
+                        }
+                        case "pasteKeysWithCurves" -> {
+                            delegateCalls.incrementAndGet();
+                            seenPasteExecReq.set((AnimationBezierKeyPasteRequest) args[0]);
+                            if (throwOnMutate.get()) {
+                                throw editFailure;
+                            }
+                            yield nextPasteResult.get();
+                        }
+                        default -> FixtureGraph.defaultReturn(m.getReturnType());
+                    });
+            final AnimationDocument animDoc =
+                    FixtureGraph.proxy(AnimationDocument.class, (m, args) -> switch (m.getName()) {
+                        case "animationName" -> "AnimDocA";
+                        case "scenes" -> List.of(delegateScene);
+                        default -> FixtureGraph.defaultReturn(m.getReturnType());
+                    });
+            final CubismModel delegateModel = FixtureGraph.proxy(CubismModel.class, (m, args) -> switch (m.getName()) {
+                case "id" -> new ModelId("ModelA");
+                case "name" -> "ModelA";
+                case "animationDocuments" -> List.of(animDoc);
+                default -> FixtureGraph.defaultReturn(m.getReturnType());
+            });
+
+            final boolean[] read = {true};
+            final boolean[] write = {false};
+            final CubismFacadeImpl facade = newFacade(delegateModel, lifecycle, read, write);
+            final AnimationScene scene =
+                    facade.model().active().animationDocuments().get(0).scenes().get(0);
+
+            // Permission denial: missing read blocks planning without delegating or emitting events.
+            read[0] = false;
+            assertThrows(CubismPermissionException.class, () -> scene.planSelectionRetime(retimeRequest));
+            assertThrows(CubismPermissionException.class, () -> scene.planBezierKeyPaste(pasteRequest));
+            read[0] = true;
+
+            // Permission denial: missing write blocks mutations without delegating or emitting events.
+            assertThrows(CubismPermissionException.class, () -> scene.retimeSelection(retimeRequest));
+            assertThrows(CubismPermissionException.class, () -> scene.pasteKeysWithCurves(pasteRequest));
+            assertEquals(0, delegateCalls.get());
+            lifecycle.semantic().awaitIdle();
+            assertEquals(List.of(), render(events));
+
+            // Null argument checks fail before delegating or entering semantic scope.
+            write[0] = true;
+            assertThrows(NullPointerException.class, () -> scene.planSelectionRetime(null));
+            assertThrows(NullPointerException.class, () -> scene.planBezierKeyPaste(null));
+            assertThrows(NullPointerException.class, () -> scene.retimeSelection(null));
+            assertThrows(NullPointerException.class, () -> scene.pasteKeysWithCurves(null));
+            assertEquals(0, delegateCalls.get());
+            lifecycle.semantic().awaitIdle();
+            assertEquals(List.of(), render(events));
+
+            // Authorized planning delegates transparently and emits no write events.
+            assertSame(expectedRetimePlan, scene.planSelectionRetime(retimeRequest));
+            assertSame(retimeRequest, seenRetimePlanReq.get());
+            assertSame(expectedPastePlan, scene.planBezierKeyPaste(pasteRequest));
+            assertSame(pasteRequest, seenPastePlanReq.get());
+            lifecycle.semantic().awaitIdle();
+            assertEquals(List.of(), render(events));
+
+            // Authorized mutations with non-zero counts emit before/on/after.
+            assertSame(nonZeroRetimeResult, scene.retimeSelection(retimeRequest));
+            assertSame(retimeRequest, seenRetimeExecReq.get());
+            lifecycle.semantic().awaitIdle();
+            assertSame(nonZeroPasteResult, scene.pasteKeysWithCurves(pasteRequest));
+            assertSame(pasteRequest, seenPasteExecReq.get());
+            lifecycle.semantic().awaitIdle();
+
+            // Zero-change mutations emit only before/after (no confirmed 'on').
+            nextRetimeResult.set(zeroRetimeResult);
+            assertSame(zeroRetimeResult, scene.retimeSelection(retimeRequest));
+            lifecycle.semantic().awaitIdle();
+            nextPasteResult.set(zeroPasteResult);
+            assertSame(zeroPasteResult, scene.pasteKeysWithCurves(pasteRequest));
+            lifecycle.semantic().awaitIdle();
+
+            // Preflight AnimationTimelineEditException propagates unchanged and emits before/after without 'on'.
+            throwOnMutate.set(true);
+            assertSame(
+                    editFailure,
+                    assertThrows(AnimationTimelineEditException.class, () -> scene.retimeSelection(retimeRequest)));
+            lifecycle.semantic().awaitIdle();
+            assertSame(
+                    editFailure,
+                    assertThrows(AnimationTimelineEditException.class, () -> scene.pasteKeysWithCurves(pasteRequest)));
+            lifecycle.semantic().awaitIdle();
+
+            assertEquals(
+                    List.of(
+                            "before:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "on:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "after:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "before:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "on:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "after:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "before:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "after:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "before:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "after:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "before:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "after:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "before:UPDATE_ANIMATION_SCENE:scene-guid-1",
+                            "after:UPDATE_ANIMATION_SCENE:scene-guid-1"),
+                    render(events));
+            assertAllTurboismApiOrigin(events);
+        } finally {
+            lifecycle.close();
+        }
+    }
+
+    @Test
+    void permissionCheckedAnimationSceneExplicitlyOverridesAllAnimationSceneMethods() throws ClassNotFoundException {
+        final Class<?> wrapperClass =
+                Class.forName("dev.turboism.adapter.cubism.permission.PermissionCheckedAnimationScene");
+        final List<String> missingOverrides = new ArrayList<>();
+        for (final Method method : AnimationScene.class.getMethods()) {
+            if (method.getDeclaringClass() == Object.class
+                    || Modifier.isStatic(method.getModifiers())
+                    || method.isSynthetic()
+                    || method.isBridge()) {
+                continue;
+            }
+            try {
+                wrapperClass.getDeclaredMethod(method.getName(), method.getParameterTypes());
+            } catch (final NoSuchMethodException ignored) {
+                final String params = Arrays.stream(method.getParameterTypes())
+                        .map(Class::getSimpleName)
+                        .collect(Collectors.joining(", "));
+                missingOverrides.add(method.getName() + "(" + params + ")");
+            }
+        }
+        missingOverrides.sort(String::compareTo);
+        assertEquals(
+                List.of(),
+                missingOverrides,
+                "PermissionCheckedAnimationScene must explicitly override every AnimationScene interface method");
     }
 
     @Test
