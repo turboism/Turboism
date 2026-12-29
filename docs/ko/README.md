@@ -48,7 +48,7 @@ Turboism은 **Live2D Cubism Editor**를 위한 Windows 중심의 런타임 확�
 
 ### 퍼스트파티 플러그인
 
-표준 패키지에는 **퍼스트파티 플러그인 42개**가 포함됩니다. `parameter-lock` 등 일부 플러그인은 표준 패키지에 포함되지 않으며 플러그인 마켓에서 다운로드할 수 있습니다. 버전 요구 사항과 실제 환경 테스트 결과는 [플러그인 호환성 매트릭스](../../compatibility/cubism/plugins_ko.md)를 참고하세요.
+표준 패키지에는 **퍼스트파티 플러그인 44개**가 포함됩니다. 이 플러그인들은 플러그인 마켓에서도 독립적으로 배포됩니다. 버전 요구 사항과 실제 환경 테스트 결과는 [플러그인 호환성 매트릭스](../../compatibility/cubism/plugins_ko.md)를 참고하세요.
 
 | 용도 | 기본 제공 플러그인 |
 | --- | --- |
@@ -61,6 +61,7 @@ Turboism은 **Live2D Cubism Editor**를 위한 Windows 중심의 런타임 확�
 | 최근 프로젝트 다시 열기, 실행 취소 기록, 마스크, 성능 및 작업 시간 확인 | `recent-project-board`, `recent-preview`, `history-panel`, `clipmask-viewer`, `perf-stats`, `project-work-time` |
 | WebDAV 백업 및 보호 내보내기 | `webdav-backup`, `protected-export` |
 | 로컬 MCP 서버를 통한 편집 자동화 및 ACP 에이전트와의 대화 | `mcp`, `acp` |
+| 자유 각도 모델링 가이드 및 매개변수 오편집 방지 잠금 | `modeling-guide`, `parameter-lock` |
 
 ### GraalVM 및 Python SDK
 
