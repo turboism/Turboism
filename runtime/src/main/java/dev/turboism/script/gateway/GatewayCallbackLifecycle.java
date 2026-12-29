@@ -121,7 +121,7 @@ final class GatewayCallbackLifecycle {
             final SdkTypeDescriptor interfaceDescriptor, final int callbackId, final boolean syncMarked) {
         final Class<?> interfaceType = interfaceDescriptor.rawType();
         final HandleCapabilityScope callbackScope =
-                session.invocationPermissions().currentCapabilityScope();
+                session.components().invocationPermissions.currentCapabilityScope();
         final Object proxy = Proxy.newProxyInstance(
                 interfaceType.getClassLoader(), new Class<?>[] {interfaceType}, (p, method, methodArgs) -> {
                     if (method.getDeclaringClass() == Object.class) {
@@ -150,7 +150,7 @@ final class GatewayCallbackLifecycle {
             final boolean syncMarked) {
         final Class<?> interfaceType = interfaceDescriptor.rawType();
         final HandleCapabilityScope callbackScope =
-                session.invocationPermissions().currentCapabilityScope();
+                session.components().invocationPermissions.currentCapabilityScope();
         final Object proxy = Proxy.newProxyInstance(
                 interfaceType.getClassLoader(), new Class<?>[] {interfaceType}, (p, method, methodArgs) -> {
                     if (method.getDeclaringClass() == Object.class) {
@@ -189,7 +189,7 @@ final class GatewayCallbackLifecycle {
         final Integer flushCallbackId = methodMap.get("flush");
         final Integer closeCallbackId = methodMap.get(GatewaySessionRegistrations.CLOSE_MEMBER_NAME);
         final GatewayCallbackOutputStream stream = new GatewayCallbackOutputStream(
-                session.syncCoordinator(), writeCallbackId, flushCallbackId, closeCallbackId);
+                session.components().syncCoordinator, writeCallbackId, flushCallbackId, closeCallbackId);
         final LinkedHashSet<Integer> distinctIds = new LinkedHashSet<>(methodMap.values());
         registerProxyCleanerIfNeeded(stream, List.copyOf(distinctIds));
         final CallCallbackContext activeContext = activeCallCallbackContext.get();
@@ -226,11 +226,12 @@ final class GatewayCallbackLifecycle {
             final HandleCapabilityScope callbackScope)
             throws Exception {
         final List<Object> encodedArgs = session.withCapabilityScope(
-                callbackScope, () -> session.wireCodec().encodeArgs(methodArgs));
+                callbackScope, () -> session.components().wireCodec.encodeArgs(methodArgs));
         final Class<?> returnType = method.getReturnType();
         final boolean isVoid = returnType == void.class || returnType == Void.class;
         if (isVoid) {
-            session.syncCoordinator()
+            session.components()
+                    .syncCoordinator
                     .dispatchVoidCallback(
                             interfaceDescriptor.rawType().getSimpleName() + "#" + method.getName(),
                             callbackId,
@@ -241,7 +242,8 @@ final class GatewayCallbackLifecycle {
                             syncMarked);
             return null;
         }
-        final Object wireResult = session.syncCoordinator()
+        final Object wireResult = session.components()
+                .syncCoordinator
                 .dispatchSyncCallback(
                         interfaceDescriptor.rawType(), method, callbackId, methodName, methodArgs, encodedArgs);
         return session.fromWire(wireResult, CallbackReturnTypeResolver.resolve(interfaceDescriptor, method));

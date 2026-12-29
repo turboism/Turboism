@@ -209,7 +209,6 @@ public final class DocumentFormatCheckTransformer implements ClassFileTransforme
             }
             transformedCount.incrementAndGet();
             outcome.set(Outcome.TARGET_TRANSFORMED);
-            diagnostic.accept("DOCUMENT_ARCHIVE_FORMAT_TARGET_TRANSFORMED owner=" + className);
             return rewritten;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);

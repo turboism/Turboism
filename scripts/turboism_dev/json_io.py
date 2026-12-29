@@ -30,18 +30,26 @@ def read_json(
 def dump_json(
     data: Any,
     *,
-    indent: int = 2,
+    indent: int | None = 2,
     ensure_ascii: bool = False,
     sort_keys: bool = False,
     trailing_newline: bool = True,
 ) -> str:
-    """Serialize data to a formatted JSON string."""
-    rendered = json.dumps(
-        data,
-        indent=indent,
-        ensure_ascii=ensure_ascii,
-        sort_keys=sort_keys,
-    )
+    """Serialize data to a formatted (or compact when ``indent=None``) JSON string."""
+    if indent is None:
+        rendered = json.dumps(
+            data,
+            ensure_ascii=ensure_ascii,
+            sort_keys=sort_keys,
+            separators=(",", ":"),
+        )
+    else:
+        rendered = json.dumps(
+            data,
+            indent=indent,
+            ensure_ascii=ensure_ascii,
+            sort_keys=sort_keys,
+        )
     if trailing_newline and not rendered.endswith("\n"):
         rendered += "\n"
     return rendered
@@ -51,7 +59,7 @@ def write_json(
     path: Path | str,
     data: Any,
     *,
-    indent: int = 2,
+    indent: int | None = 2,
     ensure_ascii: bool = False,
     sort_keys: bool = False,
     trailing_newline: bool = True,
@@ -74,7 +82,7 @@ def atomic_write_json(
     path: Path | str,
     data: Any,
     *,
-    indent: int = 2,
+    indent: int | None = 2,
     ensure_ascii: bool = False,
     sort_keys: bool = False,
     trailing_newline: bool = True,

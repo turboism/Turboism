@@ -678,6 +678,23 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 22b. AnimationParameterGroupLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("animation-parameter-group-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent.Operation
+                            .CREATE_FRAME_STEP_ATTRIBUTE,
+                    Optional.of("track-1"),
+                    Optional.of("ParamGroup1"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(
+                        Optional.of("animation-parameter-group-vetoed"),
+                        cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             // 23. OwViewerLifecycleEvent.BeforeVeto
             testedVetoTypes.add(OwViewerLifecycleEvent.BeforeVeto.class);
             cancelReasonToApply.set("ow-viewer-vetoed");
@@ -1178,6 +1195,11 @@ final class PythonSdkSyncContractDispatchTest {
                 new dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.Before(
                         dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.Operation.CREATE_LABEL,
                         Optional.of("bm-1")),
+                new dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent.Operation
+                                .CREATE_FRAME_STEP_ATTRIBUTE,
+                        Optional.of("track-1"),
+                        Optional.of("ParamGroup1")),
                 new OwViewerLifecycleEvent.Before(
                         OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT, Optional.of("model.model3.json")),
                 new dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.Before(

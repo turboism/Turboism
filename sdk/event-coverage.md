@@ -107,6 +107,15 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   observation phases require `turboism.cubism.model.observe` and the
   synchronous `BeforeVeto` state requires
   `turboism.cubism.animation-resource.intercept`.
+- `sdk.cubism.event.AnimationParameterGroupLifecycleEvent` — animation parameter
+  group property edits (`SET_SHY_MODE`, `SET_FREEZE_MODE`, `SET_EXPANDED`),
+  parameter-group native non-destructive frame-step edits
+  (`CREATE_FRAME_STEP_ATTRIBUTE`, `SET_FRAME_STEP_ATTRIBUTE`,
+  `DELETE_FRAME_STEP_ATTRIBUTE`), visual-default track frame-step edits
+  (`SET_VISUAL_FRAME_STEP_ATTRIBUTE`), and host undo/redo callbacks
+  (`UNDO_REDO_STATE_CHANGED`); the observation phases require
+  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.model.intercept`.
 - `sdk.cubism.event.OwViewerLifecycleEvent` — Cubism Viewer (OW) and MotionSync
   preset write operations across Expression/Pose, MotionSync presets/OW audio,
   OW hit areas, OW motions, OW user data, OW model settings (`applyPhysicsToModel`,
@@ -251,6 +260,7 @@ synchronous subtypes.
   `ParameterStructureLifecycleEvent.BeforeVeto`,
   `ShapeCopyPasteLifecycleEvent.BeforeVeto`,
   `AnimationParameterBookmarkLifecycleEvent.BeforeVeto`,
+  `AnimationParameterGroupLifecycleEvent.BeforeVeto`,
   `OwViewerLifecycleEvent.BeforeVeto`, and
   `MirrorRelationLifecycleEvent.BeforeVeto`) implement `CancellableEvent`. Each
   subscriber receives a callback-scoped event synchronously on the calling

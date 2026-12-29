@@ -15,17 +15,17 @@ final class ModelEntityIndex {
 
     private final Object lock = new Object();
     private volatile boolean dirty = true;
-    private volatile List<CommandMatcher.Entry> cached = List.of();
+    private volatile CommandCatalog.ModelEntitySnapshot cached = CommandCatalog.ModelEntitySnapshot.NO_MODEL;
 
     /** Marks the cached index dirty so the next read refreshes from the active document. */
     void invalidate() {
         dirty = true;
     }
 
-    /** Clears all cached entries and marks the index dirty (called on document close or teardown). */
+    /** Clears all cached entries and resets active-model status (called on document close or teardown). */
     void clear() {
         synchronized (lock) {
-            cached = List.of();
+            cached = CommandCatalog.ModelEntitySnapshot.NO_MODEL;
             dirty = true;
         }
     }
@@ -35,6 +35,16 @@ final class ModelEntityIndex {
         return dirty;
     }
 
+    /** Returns the last cached active-model availability status without querying host services. */
+    CommandCatalog.ModelEntityStatus status() {
+        return cached.status();
+    }
+
+    /** Reports whether the last cached snapshot observed an active modeling document. */
+    boolean hasActiveModel() {
+        return cached.hasActiveModel();
+    }
+
     /**
      * Returns the current model entity entries, rebuilding from {@code context} only when dirty.
      *
@@ -42,6 +52,16 @@ final class ModelEntityIndex {
      * @return immutable list of model entity palette entries
      */
     List<CommandMatcher.Entry> entries(final PluginContext context) {
+        return snapshot(context).entries();
+    }
+
+    /**
+     * Returns the current model entity snapshot, rebuilding from {@code context} only when dirty.
+     *
+     * @param context plugin context used to query model objects and parameters
+     * @return immutable snapshot of model entity entries and active-model availability
+     */
+    CommandCatalog.ModelEntitySnapshot snapshot(final PluginContext context) {
         Objects.requireNonNull(context, "context");
         if (!dirty) {
             return cached;
@@ -50,7 +70,7 @@ final class ModelEntityIndex {
             if (!dirty) {
                 return cached;
             }
-            final List<CommandMatcher.Entry> rebuilt = CommandCatalog.modelEntities(context);
+            final CommandCatalog.ModelEntitySnapshot rebuilt = CommandCatalog.modelEntitySnapshot(context);
             cached = rebuilt;
             dirty = false;
             return rebuilt;

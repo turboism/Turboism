@@ -100,7 +100,8 @@ final class PermissionCheckedAnimationDocument implements AnimationDocument {
         facade.requireModelWrite("model.animationDocument.renameResource");
         final String subject =
                 resourceGuid != null && !resourceGuid.isBlank() ? resourceGuid : delegate.animationName();
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.MANAGE_ANIMATION_RESOURCES,
                 subject,
                 () -> delegate.renameResource(resourceGuid, newName));
@@ -112,7 +113,8 @@ final class PermissionCheckedAnimationDocument implements AnimationDocument {
         facade.requireFileRead("model.animationDocument.relinkResource");
         final String subject =
                 resourceGuid != null && !resourceGuid.isBlank() ? resourceGuid : delegate.animationName();
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.MANAGE_ANIMATION_RESOURCES,
                 subject,
                 () -> EditorTrackAssetGrantBridge.withCallerPlugin(
@@ -125,7 +127,8 @@ final class PermissionCheckedAnimationDocument implements AnimationDocument {
         facade.requireModelWrite("model.animationDocument.createResourceGroup");
         final String subject =
                 parentGroupGuid != null && !parentGroupGuid.isBlank() ? parentGroupGuid : delegate.animationName();
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.MANAGE_ANIMATION_RESOURCES,
                 subject,
                 () -> delegate.createResourceGroup(parentGroupGuid, name, index));
@@ -135,7 +138,8 @@ final class PermissionCheckedAnimationDocument implements AnimationDocument {
     public AnimationResourceGroup renameResourceGroup(final String groupGuid, final String newName) {
         facade.requireModelWrite("model.animationDocument.renameResourceGroup");
         final String subject = groupGuid != null && !groupGuid.isBlank() ? groupGuid : delegate.animationName();
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.MANAGE_ANIMATION_RESOURCES,
                 subject,
                 () -> delegate.renameResourceGroup(groupGuid, newName));
@@ -145,7 +149,8 @@ final class PermissionCheckedAnimationDocument implements AnimationDocument {
     public void moveResourceEntry(final String entryGuid, final String targetGroupGuid, final int index) {
         facade.requireModelWrite("model.animationDocument.moveResourceEntry");
         final String subject = entryGuid != null && !entryGuid.isBlank() ? entryGuid : delegate.animationName();
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.MANAGE_ANIMATION_RESOURCES,
                 subject,
                 () -> delegate.moveResourceEntry(entryGuid, targetGroupGuid, index));
@@ -155,8 +160,11 @@ final class PermissionCheckedAnimationDocument implements AnimationDocument {
     public void removeResourceGroup(final String groupGuid) {
         facade.requireModelWrite("model.animationDocument.removeResourceGroup");
         final String subject = groupGuid != null && !groupGuid.isBlank() ? groupGuid : delegate.animationName();
-        facade.runSemanticConfirmed(
-                CubismOperation.MANAGE_ANIMATION_RESOURCES, subject, () -> delegate.removeResourceGroup(groupGuid));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.MANAGE_ANIMATION_RESOURCES,
+                subject,
+                () -> delegate.removeResourceGroup(groupGuid));
     }
 
     @Override

@@ -2,6 +2,8 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.reader.GlbSurfaceReader;
+import dev.turboism.plugin.modelimport3d.reader.ModelInputNormalizer;
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.nio.charset.StandardCharsets;

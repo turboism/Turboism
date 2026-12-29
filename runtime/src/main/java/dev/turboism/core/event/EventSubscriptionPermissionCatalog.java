@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
@@ -251,6 +252,9 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType == AnimationParameterBookmarkLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_ANIMATION_PARAMETER_BOOKMARK_INTERCEPT);
         }
+        if (subscriptionType == AnimationParameterGroupLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_INTERCEPT);
+        }
         if (subscriptionType == OwViewerLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_OW_VIEWER_INTERCEPT);
         }
@@ -320,6 +324,7 @@ public final class EventSubscriptionPermissionCatalog {
                 || covers(subscriptionType, PsdTextureReplaceLifecycleEvent.class)
                 || covers(subscriptionType, AnimationResourceLifecycleEvent.class)
                 || covers(subscriptionType, AnimationParameterBookmarkLifecycleEvent.class)
+                || covers(subscriptionType, AnimationParameterGroupLifecycleEvent.class)
                 || covers(subscriptionType, ShapeCopyPasteLifecycleEvent.class)
                 || covers(subscriptionType, ParameterStructureLifecycleEvent.class)
                 || covers(subscriptionType, OwViewerLifecycleEvent.class)) {

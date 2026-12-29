@@ -2,13 +2,17 @@ package dev.turboism.plugin.modelimport3d;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.generator.SurfaceWarpImportCandidate;
+import dev.turboism.plugin.modelimport3d.model.SurfaceImportRequest;
+import dev.turboism.plugin.modelimport3d.model.SurfaceProjection;
+import dev.turboism.plugin.modelimport3d.reader.GlbSurfaceReader;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 
 class SurfaceWarpImportCandidateTest {
-    private static SurfaceImport.Request request(long budget) {
-        return new SurfaceImport.Request(
+    private static SurfaceImportRequest request(long budget) {
+        return new SurfaceImportRequest(
                 "Candidate",
                 new ParameterId("Yaw"),
                 new ParameterId("Pitch"),
@@ -65,7 +69,7 @@ class SurfaceWarpImportCandidateTest {
     @Test
     void measuresFullCircleAppleSourceWithoutDroppingVerticesOrTriangles() throws Exception {
         byte[] bytes = ModelImportTestFixtures.readBytes("artifacts/apple-textured/source-r2/apple-textured.glb");
-        var request = new SurfaceImport.Request(
+        var request = new SurfaceImportRequest(
                 "Apple360",
                 new ParameterId("Yaw"),
                 new ParameterId("Pitch"),

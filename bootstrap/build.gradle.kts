@@ -129,7 +129,7 @@ val reviewedCubismArtifactTest by
                 "dev.turboism.bootstrap.VerifiedExternalAppCallbackHookInstallerTest.staticVerificationSkips50xAndVerifiesSetCallbackWeavingAcrossAll21ReviewedReleases"
             )
             includeTestsMatching(
-                "dev.turboism.bootstrap.VerifiedDocumentFormatCheckHookInstallerTest.staticVerificationConfirmsFormatCheckWeavingAcrossAll21ReviewedReleases"
+                "dev.turboism.bootstrap.VerifiedDocumentArchiveHookInstallerTest.contributorAdmitsEveryReviewedCubismArtifactWhenReferenceJarsArePresent"
             )
             // Bundled-JOGL tests (VerifiedElisionInstallerRollbackTest,
             // VerifiedMatrixScratchInstallerTest, VerifiedUniformLocationInstallerTest,

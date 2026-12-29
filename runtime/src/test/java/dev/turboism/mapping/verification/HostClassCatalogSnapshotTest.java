@@ -37,7 +37,7 @@ class HostClassCatalogSnapshotTest {
      * digest and requires an explicit reviewed snapshot update.</p>
      */
     private static final String ALL_TABLES_SNAPSHOT_SHA256 =
-            "4311846a14dbff0e0ce77db35477cdbd755cf673001af58a368aaca95b0b2ca5";
+            "adc9d5509d03e6a5158a750eb0154dc377154ca4dc00d0457c246d86ab7cd0c7";
 
     private static final String RAW_LIVE2D_PREFIX = "com/live2d/";
 

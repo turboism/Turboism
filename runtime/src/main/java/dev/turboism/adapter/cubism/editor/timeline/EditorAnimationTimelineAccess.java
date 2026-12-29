@@ -6,8 +6,6 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
-import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
-import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
 import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
@@ -20,7 +18,6 @@ import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.PartId;
-import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.ui.UserFileHandle;
 import java.awt.Font;
 import java.util.ArrayList;
@@ -29,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalDouble;
 import java.util.function.Supplier;
 
 /**
@@ -57,6 +53,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
     private final VerifiedMemberResolver resolver;
     private final EditorTimelineAccessCore core;
     private final EditorAnimationResourceAccess resourceAccess;
+    private final AnimationParameterGroupLifecycleEvents parameterGroupLifecycleEvents;
 
     /**
      * Creates a new editor animation timeline access instance.
@@ -179,10 +176,52 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
             final dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime physicsAuthoringRuntime,
             final AnimationResourceLifecycleEvents animationResourceLifecycleEvents,
             final Supplier<EditorTimelineCallSites> sharedHandles) {
+        this(
+                resolver,
+                modelGuard,
+                identity,
+                model,
+                authoringCoordinator,
+                physicsAuthoringRuntime,
+                animationResourceLifecycleEvents,
+                null,
+                sharedHandles);
+    }
+
+    /**
+     * Creates a new editor animation timeline access instance with resource and parameter-group
+     * lifecycle event hooks and shared prebound timeline handles.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param identity identity
+     * @param model model
+     * @param authoringCoordinator authoring coordinator
+     * @param physicsAuthoringRuntime physics authoring runtime
+     * @param animationResourceLifecycleEvents animation resource lifecycle events
+     * @param animationParameterGroupLifecycleEvents animation parameter group lifecycle events
+     * @param sharedHandles supplier of shared prebound timeline call sites, or {@code null}
+     */
+    public EditorAnimationTimelineAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
+                    authoringCoordinator,
+            final dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime physicsAuthoringRuntime,
+            final AnimationResourceLifecycleEvents animationResourceLifecycleEvents,
+            final AnimationParameterGroupLifecycleEvents animationParameterGroupLifecycleEvents,
+            final Supplier<EditorTimelineCallSites> sharedHandles) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.core = new EditorTimelineAccessCore(
                 resolver, modelGuard, identity, model, authoringCoordinator, physicsAuthoringRuntime, sharedHandles);
         this.resourceAccess = new EditorAnimationResourceAccess(this.core, animationResourceLifecycleEvents);
+        this.parameterGroupLifecycleEvents = animationParameterGroupLifecycleEvents;
+    }
+
+    AnimationParameterGroupLifecycleEvents parameterGroupLifecycleEvents() {
+        return parameterGroupLifecycleEvents;
     }
 
     @Override
@@ -1217,7 +1256,7 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
         final boolean editable = core.flag(
                 core.handles().invoke("cubism.editor-model.attr.editable", attribute),
                 "Editor animation attribute editability");
-        final AnimationAttributeKind kind = attributeKind(core, attribute);
+        final AnimationAttributeKind kind = EditorTimelineKeyframeProjections.attributeKind(core, attribute);
         final Optional<ParameterId> parameterId = parameterEffect
                         && id.startsWith(PARAMETER_ATTRIBUTE_PREFIX)
                         && id.length() > PARAMETER_ATTRIBUTE_PREFIX.length()
@@ -1228,7 +1267,8 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                         && id.length() > PART_OPACITY_ATTRIBUTE_PREFIX.length()
                 ? Optional.of(new PartId(id.substring(PART_OPACITY_ATTRIBUTE_PREFIX.length())))
                 : Optional.empty();
-        final List<AnimationKeyframe> projected = List.copyOf(keyframes(core, attribute, kind));
+        final List<AnimationKeyframe> projected =
+                List.copyOf(EditorTimelineKeyframeProjections.keyframes(core, attribute, kind));
         return new ProjectedAttribute(
                 core,
                 attribute,
@@ -1246,129 +1286,5 @@ public final class EditorAnimationTimelineAccess implements AutoCloseable {
                 editable,
                 projected,
                 invalidateFormAnimationOnMutation);
-    }
-
-    private static List<AnimationKeyframe> keyframes(
-            final EditorTimelineAccessCore core, final Object attribute, final AnimationAttributeKind kind) {
-        final int[] keyFrames = core.rawIntArray(
-                core.handles().invoke("cubism.editor-model.attr.key-frames", attribute),
-                "Editor animation attribute keyframes");
-        final Object sequence = kind == AnimationAttributeKind.FLOAT
-                ? core.handles().invoke("cubism.editor-model.attr-f.value-data", attribute)
-                : null;
-        final boolean mutableSequence =
-                sequence != null && core.handles().isInstance("cubism.editor-model.mutable-sequence.class", sequence);
-        final List<AnimationKeyframe> keyframes = new ArrayList<>(keyFrames.length);
-        for (int frame : keyFrames) {
-            keyframes.add(keyframe(core, attribute, sequence, mutableSequence, kind, frame));
-        }
-        return keyframes;
-    }
-
-    private static AnimationAttributeKind attributeKind(final EditorTimelineAccessCore core, final Object attribute) {
-        if (core.handles().isInstance("cubism.editor-model.attr-f.class", attribute)) {
-            return AnimationAttributeKind.FLOAT;
-        }
-        if (core.handles().isInstance("cubism.editor-model.attr-i.class", attribute)) {
-            return AnimationAttributeKind.INTEGER;
-        }
-        if (core.handles().isInstance("cubism.editor-model.attr-pt.class", attribute)) {
-            return AnimationAttributeKind.POINT;
-        }
-        return AnimationAttributeKind.OTHER;
-    }
-
-    private static AnimationKeyframe keyframe(
-            final EditorTimelineAccessCore core,
-            final Object attribute,
-            final Object sequence,
-            final boolean mutableSequence,
-            final AnimationAttributeKind kind,
-            final int frame) {
-        final Object rawValue = core.handles().invoke("cubism.editor-model.attr.value", attribute, frame);
-        final OptionalDouble value;
-        final Optional<Point2> pointValue;
-        if (kind == AnimationAttributeKind.POINT
-                && core.handles().isInstance("cubism.editor-model.vector2.class", rawValue)) {
-            value = OptionalDouble.empty();
-            pointValue = Optional.of(new Point2(
-                    core.floatValue(core.handles().invoke("cubism.editor-model.vector2.x", rawValue), "Editor point X"),
-                    core.floatValue(
-                            core.handles().invoke("cubism.editor-model.vector2.y", rawValue), "Editor point Y")));
-        } else if (rawValue instanceof Number number) {
-            value = OptionalDouble.of(number.doubleValue());
-            pointValue = Optional.empty();
-        } else {
-            value = OptionalDouble.empty();
-            pointValue = Optional.empty();
-        }
-        final Optional<AnimationCurveType> curveType;
-        final Optional<AnimationBezierHandle> inHandle;
-        final Optional<AnimationBezierHandle> outHandle;
-        final Optional<Boolean> forceFixSmoothHandle;
-        if (mutableSequence) {
-            curveType = Optional.of(core.curveType(
-                    core.handles().invoke("cubism.editor-model.mutable-sequence.curve-type", sequence, frame)));
-            final Object point = core.handles().invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
-            if (point == null) {
-                inHandle = Optional.empty();
-                outHandle = Optional.empty();
-                forceFixSmoothHandle = Optional.empty();
-            } else {
-                core.requireInstance(
-                        "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
-                inHandle = EditorTimelineProjections.bezierHandle(
-                        core, core.handles().invoke("cubism.editor-model.bezier-point.prev", point));
-                outHandle = EditorTimelineProjections.bezierHandle(
-                        core, core.handles().invoke("cubism.editor-model.bezier-point.next", point));
-                forceFixSmoothHandle = Optional.of(core.flag(
-                        core.handles()
-                                .trackCurve()
-                                .bezierPointForceFixSmoothHandle()
-                                .invoke(point),
-                        "Editor animation bezier force-fix smooth handle"));
-            }
-        } else {
-            curveType = Optional.empty();
-            inHandle = Optional.empty();
-            outHandle = Optional.empty();
-            forceFixSmoothHandle = Optional.empty();
-        }
-        return new AnimationKeyframe() {
-            @Override
-            public int frame() {
-                return frame;
-            }
-
-            @Override
-            public OptionalDouble value() {
-                return value;
-            }
-
-            @Override
-            public Optional<Point2> pointValue() {
-                return pointValue;
-            }
-
-            @Override
-            public Optional<AnimationCurveType> curveType() {
-                return curveType;
-            }
-
-            @Override
-            public Optional<AnimationBezierHandle> inHandle() {
-                return inHandle;
-            }
-
-            @Override
-            public Optional<AnimationBezierHandle> outHandle() {
-                return outHandle;
-            }
-
-            @Override
-            public Optional<Boolean> forceFixSmoothHandle() {
-                return forceFixSmoothHandle;
-            }
-        };
     }
 }

@@ -229,8 +229,8 @@ final class PermissionCheckedModel implements CubismModel {
         facade.requireModelWrite("model.bakePhysics");
         final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeRequest checked =
                 Objects.requireNonNull(request, "request");
-        return facade.runSemanticWithOutcome(
-                CubismOperation.BAKE_PHYSICS, delegate.id().value(), () -> delegate.bakePhysics(checked));
+        return facade.runVetoGuardedSemantic(
+                delegate, CubismOperation.BAKE_PHYSICS, delegate.id().value(), () -> delegate.bakePhysics(checked));
     }
 
     @Override
@@ -239,8 +239,11 @@ final class PermissionCheckedModel implements CubismModel {
         facade.requireModelWrite("model.bakePhysicsAsync");
         final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeRequest checked =
                 Objects.requireNonNull(request, "request");
-        return facade.runSemanticAsyncWithOutcome(
-                CubismOperation.BAKE_PHYSICS, delegate.id().value(), () -> delegate.bakePhysicsAsync(checked));
+        return facade.runVetoGuardedSemanticAsync(
+                delegate,
+                CubismOperation.BAKE_PHYSICS,
+                delegate.id().value(),
+                () -> delegate.bakePhysicsAsync(checked));
     }
 
     @Override
