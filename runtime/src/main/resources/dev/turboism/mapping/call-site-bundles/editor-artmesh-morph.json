@@ -1,0 +1,34 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.artmesh",
+  "className": "GeneratedArtMeshMorphCallSites",
+  "description": "Prebound verified call-site handle table for EditorArtMeshMorphAccess.",
+  "entries": {
+    "morphTargetSetCanAddKey": {
+      "alias": "cubism.editor-model.morph-target-set.can-add-key",
+      "kind": "method"
+    },
+    "parameterSourceGuid": {
+      "alias": "cubism.editor-model.parameter-source.guid",
+      "kind": "method"
+    },
+    "morphAuthoringUtilsInstance": {
+      "alias": "cubism.editor-model.morph-authoring-utils.instance",
+      "kind": "staticField"
+    },
+    "morphAuthoringUtilsCreateKey": {
+      "alias": "cubism.editor-model.morph-authoring-utils.create-key",
+      "kind": "method"
+    },
+    "artMeshFormSetPositions": {
+      "alias": "cubism.editor-model.art-mesh-form.set-positions",
+      "kind": "method"
+    },
+    "drawableFormSetDrawOrder": {
+      "alias": "cubism.editor-model.drawable-form.set-draw-order",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

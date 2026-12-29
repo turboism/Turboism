@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -1108,13 +1109,13 @@ public final class EditableMeshRenderOptimizer {
         static FieldSnapshotter resolve(final Class<?> type) {
             final Class<?> cColorClass = resolveCColorClass(type.getClassLoader());
             final MethodHandles.Lookup lookup = MethodHandles.lookup();
-            final Field[] declared = type.getDeclaredFields();
-            final List<FieldSlot> compiled = new ArrayList<>(declared.length);
+            final List<Field> declared = HostHandleBinder.declaredFields(type);
+            final List<FieldSlot> compiled = new ArrayList<>(declared.size());
             for (final Field field : declared) {
                 if (Modifier.isStatic(field.getModifiers())) {
                     continue;
                 }
-                field.setAccessible(true);
+                HostHandleBinder.open(field);
                 final Class<?> ft = field.getType();
                 final MethodHandle getter;
                 try {

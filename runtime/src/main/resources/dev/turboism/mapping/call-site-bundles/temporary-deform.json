@@ -1,0 +1,25 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.temporarydeform",
+  "className": "GeneratedTemporaryDeformCallSites",
+  "description": "Prebound verified call-site handle table for TemporaryDeformCoordinator.",
+  "entries": {
+    "appControllerInstance": {
+      "alias": "cubism.editor-model.app-controller.instance",
+      "kind": "staticMethod"
+    },
+    "appControllerCurrentView": {
+      "alias": "cubism.editor-model.app-controller.current-view",
+      "kind": "method"
+    },
+    "modelingViewClass": {
+      "alias": "cubism.editor-model.modeling-view.class",
+      "kind": "class"
+    },
+    "viewCompletePack": {
+      "alias": "cubism.editor-model.view.complete-pack",
+      "kind": "method"
+    }
+  }
+}

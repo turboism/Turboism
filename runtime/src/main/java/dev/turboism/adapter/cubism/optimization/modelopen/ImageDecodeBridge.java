@@ -1054,7 +1054,6 @@ public final class ImageDecodeBridge {
             MethodHandle getRawFilteredImage = null;
             try {
                 final Field filteredImageField = HostHandleBinder.declaredField(modelImageClass, FIELD_FILTERED_IMAGE);
-                filteredImageField.setAccessible(true);
                 getRawFilteredImage = MethodHandles.lookup().unreflectGetter(filteredImageField);
             } catch (final NoSuchFieldException | IllegalAccessException | RuntimeException ignored) {
                 // Skip pre-setup model images when direct field access is unavailable.

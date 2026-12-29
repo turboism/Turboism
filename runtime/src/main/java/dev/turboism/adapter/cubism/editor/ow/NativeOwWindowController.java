@@ -380,7 +380,6 @@ final class NativeOwWindowController {
         try {
             final Method exitMethod = HostHandleBinder.declaredMethodMember(
                     dropFrame.getClass(), profile.dropFrameExitMethod(), dropFrame.getClass());
-            exitMethod.setAccessible(true);
             HostHandleBinder.invokeMethod(exitMethod, null, dropFrame);
             return true;
         } catch (ReflectiveOperationException unavailable) {

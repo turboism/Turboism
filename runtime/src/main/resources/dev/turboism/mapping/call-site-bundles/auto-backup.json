@@ -1,0 +1,129 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.backup",
+  "className": "GeneratedAutoBackupCallSites",
+  "description": "Prebound verified call-site handle table for VerifiedAutoBackupHostOperations.",
+  "entries": {
+    "managerClass": {
+      "alias": "cubism.auto-backup.manager.class",
+      "kind": "class",
+      "optional": true
+    },
+    "managerInstance": {
+      "alias": "cubism.auto-backup.manager.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "isEnabled": {
+      "alias": "cubism.auto-backup.is-enabled",
+      "kind": "method",
+      "optional": true
+    },
+    "setEnabled": {
+      "alias": "cubism.auto-backup.set-enabled",
+      "kind": "method",
+      "optional": true
+    },
+    "getIntervalMinute": {
+      "alias": "cubism.auto-backup.get-interval-minute",
+      "kind": "method",
+      "optional": true
+    },
+    "setIntervalMinute": {
+      "alias": "cubism.auto-backup.set-interval-minute",
+      "kind": "method",
+      "optional": true
+    },
+    "getMaxMb": {
+      "alias": "cubism.auto-backup.get-max-mb",
+      "kind": "method",
+      "optional": true
+    },
+    "setMaxMb": {
+      "alias": "cubism.auto-backup.set-max-mb",
+      "kind": "method",
+      "optional": true
+    },
+    "backupDir": {
+      "alias": "cubism.auto-backup.backup-dir",
+      "kind": "method",
+      "optional": true
+    },
+    "attachPack": {
+      "alias": "cubism.auto-backup.attach-pack",
+      "kind": "method",
+      "optional": true
+    },
+    "update": {
+      "alias": "cubism.auto-backup.update",
+      "kind": "method",
+      "optional": true
+    },
+    "appControllerClass": {
+      "alias": "cubism.auto-backup.app-controller.class",
+      "kind": "class",
+      "optional": true
+    },
+    "appControllerInstance": {
+      "alias": "cubism.auto-backup.app-controller.instance",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "appControllerGetCompletePack": {
+      "alias": "cubism.auto-backup.app-controller.get-complete-pack",
+      "kind": "method",
+      "optional": true
+    },
+    "completePackClass": {
+      "alias": "cubism.auto-backup.complete-pack.class",
+      "kind": "class",
+      "optional": true
+    },
+    "completePackFileContents": {
+      "alias": "cubism.auto-backup.complete-pack.file-contents",
+      "kind": "method",
+      "optional": true
+    },
+    "fileContentClass": {
+      "alias": "cubism.auto-backup.file-content.class",
+      "kind": "class",
+      "optional": true
+    },
+    "fileContentFile": {
+      "alias": "cubism.auto-backup.file-content.file",
+      "kind": "method",
+      "optional": true
+    },
+    "fileContentLastAutoBackupTime": {
+      "alias": "cubism.auto-backup.file-content.last-auto-backup-time",
+      "kind": "method",
+      "optional": true
+    },
+    "fileContentLastSavedTime": {
+      "alias": "cubism.auto-backup.file-content.last-saved-time",
+      "kind": "method",
+      "optional": true
+    },
+    "fileContentModifiedAfterSaving": {
+      "alias": "cubism.auto-backup.file-content.modified-after-saving",
+      "kind": "method",
+      "optional": true
+    },
+    "documentUidModeling": {
+      "alias": "cubism.auto-backup.document-uid.modeling",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneDocs": {
+      "alias": "cubism.auto-backup.scene-docs",
+      "kind": "method",
+      "optional": true
+    },
+    "documentUidScene": {
+      "alias": "cubism.auto-backup.document-uid.scene",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

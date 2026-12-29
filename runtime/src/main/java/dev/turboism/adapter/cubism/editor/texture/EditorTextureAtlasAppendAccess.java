@@ -633,7 +633,7 @@ final class EditorTextureAtlasAppendAccess {
         }
         if (fallback != null) {
             try {
-                fallback.setAccessible(true);
+                HostHandleBinder.open(fallback);
                 fallback.set(resizedAtlas, oldGuid);
             } catch (ReflectiveOperationException failure) {
                 throw new IllegalStateException("Could not preserve texture atlas identity during resize.", failure);
