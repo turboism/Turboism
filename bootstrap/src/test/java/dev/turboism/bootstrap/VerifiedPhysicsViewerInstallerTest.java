@@ -73,21 +73,38 @@ class VerifiedPhysicsViewerInstallerTest {
     @Test
     void admitsAvailableReviewedCubismArtifacts() throws Exception {
         int admitted = 0;
+        int rejected = 0;
+        int totalReviewed = 0;
         final RuntimeStartupConfig normal = new RuntimeStartupConfig(false, false, false, false);
         for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+            totalReviewed++;
             final Path jar = findLocalJar(version);
             if (jar == null) {
                 continue;
             }
-            assertTrue(
-                    VerifiedPhysicsViewerInstaller.admitted(jar, normal, true, MINIMUM_JVM_FEATURE),
-                    "expected admission for Cubism " + version);
-            assertTrue(
-                    VerifiedPhysicsViewerInstaller.admitted(jar, normal, true, SUPPORTED_JVM_FEATURE),
-                    "expected admission on JVM 21 for Cubism " + version);
-            admitted++;
+            if (PhysicsViewerTarget.forReviewedVersion(version).isPresent()) {
+                assertTrue(
+                        VerifiedPhysicsViewerInstaller.admitted(jar, normal, true, MINIMUM_JVM_FEATURE),
+                        "expected admission for Cubism " + version);
+                assertTrue(
+                        VerifiedPhysicsViewerInstaller.admitted(jar, normal, true, SUPPORTED_JVM_FEATURE),
+                        "expected admission on JVM 21 for Cubism " + version);
+                admitted++;
+            } else {
+                assertFalse(
+                        VerifiedPhysicsViewerInstaller.admitted(jar, normal, true, MINIMUM_JVM_FEATURE),
+                        "expected fail-closed rejection for Cubism " + version);
+                assertFalse(
+                        VerifiedPhysicsViewerInstaller.admitted(jar, normal, true, SUPPORTED_JVM_FEATURE),
+                        "expected fail-closed rejection on JVM 21 for Cubism " + version);
+                rejected++;
+            }
         }
-        assumeTrue(admitted > 0, "no local reviewed Cubism JARs present");
+        assumeTrue(admitted + rejected > 0, "no local reviewed Cubism JARs present");
+        if (admitted + rejected == totalReviewed) {
+            assertTrue(admitted > 0, "expected at least one admitted reviewed Cubism artifact");
+            assertTrue(rejected > 0, "expected at least one fail-closed rejected reviewed Cubism artifact");
+        }
     }
 
     @Test
