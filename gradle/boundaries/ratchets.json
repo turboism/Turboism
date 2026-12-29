@@ -184,7 +184,7 @@
         "dev/turboism/plugin/mcp/domain/animation/McpAnimationSchemas.java": 1002,
         "dev/turboism/plugin/mcp/domain/animation/McpMotionSyncDomain.java": 1643,
         "dev/turboism/plugin/mcp/domain/animation/McpPhysicsDomain.java": 1561,
-        "dev/turboism/plugin/mcp/domain/animation/McpPhysicsSimulatorTools.java": 1722,
+        "dev/turboism/plugin/mcp/domain/animation/McpPhysicsSimulatorTools.java": 1721,
         "dev/turboism/plugin/mcp/domain/common/McpKeyformWritePlan.java": 1101,
         "dev/turboism/plugin/mcp/domain/common/McpTransactionDomain.java": 1089,
         "dev/turboism/plugin/mcp/domain/keyform/McpKeyformWriteDomain.java": 2964,

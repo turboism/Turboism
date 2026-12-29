@@ -52,7 +52,6 @@ import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SimulatorTab;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SimulatorWindowState;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.TransientChannelMetric;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.TransientSimulationRequest;
-import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.TransientSimulationResult;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.WindowControlRequest;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.UserFileMode;
@@ -724,8 +723,7 @@ public final class McpPhysicsSimulatorTools {
                 includeTrace,
                 traceSampleInterval,
                 maxTotalFrames);
-        final TransientSimulationResult result =
-                execution.stage(() -> simulator().simulateTransientAsync(request));
+        final var result = execution.stage(() -> simulator().simulateTransientAsync(request));
         McpRequestRegistry.throwIfCancelled();
         final Map<String, Object> payload = linked(
                 entry("ok", true),
