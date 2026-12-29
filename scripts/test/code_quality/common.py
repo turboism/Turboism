@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
@@ -87,8 +86,12 @@ ALL_RULES = (
 )
 
 
+# All production, plugin, verification-template, and buildSrc Javadoc backlogs are closed and held
+# at zero. Any undocumented public type, non-@Override public method, constructor, enum constant,
+# public field, @param/@return tag, or missing package-info.java fails immediately.
 JAVADOC_BACKLOG_MAXIMUM = 0
-JAVADOC_MODULES = ("sdk", "core", "bootstrap", "runtime", "plugins", "scripts")
+JAVADOC_SCAN_ROOTS = PRODUCTION_ROOTS + (PLUGIN_ROOT, "buildSrc/src/main/java")
+JAVADOC_MODULES = ("sdk", "core", "bootstrap", "runtime", "plugins", "scripts", "buildSrc")
 RUNTIME_JAVADOC_NAMED_SUBDOMAINS = (
     "adapter",
     "ui",
@@ -103,32 +106,6 @@ RUNTIME_JAVADOC_NAMED_SUBDOMAINS = (
     "script",
 )
 RUNTIME_JAVADOC_SUBDOMAINS = (*RUNTIME_JAVADOC_NAMED_SUBDOMAINS, "other")
-
-
-JAVADOC_PLUGIN_BACKLOG_PATH = Path(__file__).resolve().parents[1] / "javadoc-plugin-backlog.json"
-
-
-def _load_plugin_javadoc_backlogs() -> tuple[
-    dict[str, int], dict[str, int], dict[str, int], dict[str, int]
-]:
-    """Loads per-plugin Javadoc depth and package-info ceilings from javadoc-plugin-backlog.json."""
-    if not JAVADOC_PLUGIN_BACKLOG_PATH.is_file():
-        return {}, {}, {}, {}
-    payload = json.loads(JAVADOC_PLUGIN_BACKLOG_PATH.read_text(encoding="utf-8"))
-    plugins = payload.get("plugins") or {}
-    constructors: dict[str, int] = {}
-    members: dict[str, int] = {}
-    tags: dict[str, int] = {}
-    packages: dict[str, int] = {}
-    for plugin_key, entry in sorted(plugins.items()):
-        constructors[str(plugin_key)] = int(entry.get("constructors", 0))
-        members[str(plugin_key)] = int(entry.get("members", 0))
-        tags[str(plugin_key)] = int(entry.get("tags", 0))
-        packages[str(plugin_key)] = int(entry.get("packages", 0))
-    return constructors, members, tags, packages
-
-
-DOCLINT_RELAXATION_RE = re.compile(r'doclintGroups\.set\(\s*"([^"]+)"\s*\)')
 
 JAVADOC_KIND_TO_RULE = {
     "type": "javadoc",

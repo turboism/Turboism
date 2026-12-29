@@ -1883,97 +1883,119 @@ def case_plugin_depth_and_package_ratchets(root: Path) -> None:
     assert "plugins/shared/psd:" in report.stdout
 
 
-def case_stale_doclint_relaxation_fails_closed(root: Path) -> None:
-    """Zero-debt :runtime or plugin must fail closed if build.gradle.kts still relaxes doclintGroups."""
-    import json
+def case_buildsrc_javadoc_and_package_info_zero_ceiling(root: Path) -> None:
+    """buildSrc/src/main/java is enforced at zero debt for package-info and Javadoc rules."""
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/package-info.java",
+        "/** Sample package. */\npackage dev.turboism.sample;\n",
+    )
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/Sample.java",
+        "package dev.turboism.sample;\n\n"
+        "/** Sample. */\n"
+        "public final class Sample {\n"
+        "    private Sample() {}\n"
+        "}\n",
+    )
+    write(
+        root,
+        "buildSrc/src/main/java/dev/turboism/gradle/internal/Helper.java",
+        "package dev.turboism.gradle.internal;\n\n"
+        "/** Internal helper. */\n"
+        "public final class Helper {\n"
+        "    /** Creates a helper. */\n"
+        "    public Helper() {}\n"
+        "}\n",
+    )
+    missing_pkg = run(
+        root,
+        "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages",
+        extra=["--ratchet"],
+    )
+    assert missing_pkg.returncode == 1, "missing buildSrc package-info.java must fail closed"
+    assert "new javadoc-packages finding(s) in buildSrc" in missing_pkg.stdout
+    assert "buildSrc/src/main/java/dev/turboism/gradle/internal" in missing_pkg.stdout
 
     write(
         root,
-        "runtime/build.gradle.kts",
-        'turboismJavadoc {\n    doclintGroups.set("syntax,reference,html")\n}\n',
+        "buildSrc/src/main/java/dev/turboism/gradle/internal/package-info.java",
+        "/** Internal build helpers. */\npackage dev.turboism.gradle.internal;\n",
+    )
+    clean = run(
+        root,
+        "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages",
+        extra=["--ratchet"],
+    )
+    assert clean.returncode == 0, f"documented buildSrc package must pass, got:\n{clean.stdout}"
+
+
+def case_scripts_templates_javadoc_zero_ceiling(root: Path) -> None:
+    """scripts/verification-sources/templates is enforced at zero debt under default --ratchet."""
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/package-info.java",
+        "/** Sample package. */\npackage dev.turboism.sample;\n",
     )
     write(
         root,
-        "plugins/demo/build.gradle.kts",
-        'turboismJavadoc {\n    doclintGroups.set("syntax,reference,html")\n}\n',
+        "sdk/src/main/java/dev/turboism/sample/Sample.java",
+        "package dev.turboism.sample;\n\n"
+        "/** Sample. */\n"
+        "public final class Sample {\n"
+        "    private Sample() {}\n"
+        "}\n",
     )
-    zero_mod = json.dumps(
-        {
-            "javadoc-constructors": {"runtime": 0, "plugins": 0},
-            "javadoc-members": {"runtime": 0, "plugins": 0},
-            "javadoc-tags": {"sdk": 1, "runtime": 0, "plugins": 0},
-        }
+    write(
+        root,
+        "scripts/verification-sources/templates/dev/turboism/mapping/verification/SampleManifest.java",
+        "package dev.turboism.mapping.verification;\n\n"
+        "/** Sample manifest. */\n"
+        "public final class SampleManifest {\n"
+        '    public static final String SLICE_ID = "sample";\n'
+        "    private SampleManifest() {}\n"
+        "}\n",
     )
-    zero_sub = json.dumps(
-        {
-            "javadoc-constructors": {"adapter": 0},
-            "javadoc-members": {"adapter": 0},
-            "javadoc-tags": {"adapter": 0},
-        }
+    regressed = run(
+        root,
+        "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages",
+        extra=["--ratchet"],
     )
-    zero_plug = json.dumps(
-        {
-            "javadoc-constructors": {"demo": 0},
-            "javadoc-members": {"demo": 0},
-            "javadoc-tags": {"demo": 0},
-        }
+    assert regressed.returncode == 1, (
+        "undocumented template field/package must fail at zero ceiling"
     )
-    stale = subprocess.run(
-        [
-            sys.executable,
-            str(CHECKER),
-            str(root),
-            "--ratchet",
-            "--rules",
-            "javadoc-constructors,javadoc-members,javadoc-tags",
-            "--module-backlog-maximums",
-            zero_mod,
-            "--runtime-subdomain-backlog-maximums",
-            zero_sub,
-            "--plugin-backlog-maximums",
-            zero_plug,
-        ],
-        capture_output=True,
-        text=True,
-    )
-    assert stale.returncode == 1, "stale doclint relaxation at zero backlog must fail closed"
-    assert (
-        "runtime/build.gradle.kts still sets doclintGroups.set('syntax,reference,html')"
-        in stale.stdout
-    )
-    assert (
-        "plugins/demo/build.gradle.kts still sets doclintGroups.set('syntax,reference,html')"
-        in stale.stdout
-    )
+    assert "new javadoc-members finding(s) in scripts" in regressed.stdout
+    assert "new javadoc-packages finding(s) in scripts" in regressed.stdout
 
-    # Removing the transitional blocks restores a passing ratchet.
-    write(root, "runtime/build.gradle.kts", "// strict -Xdoclint:all inherited\n")
-    write(root, "plugins/demo/build.gradle.kts", "// strict -Xdoclint:all inherited\n")
-    clean = subprocess.run(
-        [
-            sys.executable,
-            str(CHECKER),
-            str(root),
-            "--ratchet",
-            "--rules",
-            "javadoc-constructors,javadoc-members,javadoc-tags",
-            "--module-backlog-maximums",
-            zero_mod,
-            "--runtime-subdomain-backlog-maximums",
-            zero_sub,
-            "--plugin-backlog-maximums",
-            zero_plug,
-        ],
-        capture_output=True,
-        text=True,
+    write(
+        root,
+        "scripts/verification-sources/templates/dev/turboism/mapping/verification/package-info.java",
+        "/** Verification templates. */\npackage dev.turboism.mapping.verification;\n",
     )
-    assert clean.returncode == 0, f"removing stale relaxations must pass, got:\n{clean.stdout}"
+    write(
+        root,
+        "scripts/verification-sources/templates/dev/turboism/mapping/verification/SampleManifest.java",
+        "package dev.turboism.mapping.verification;\n\n"
+        "/** Sample manifest. */\n"
+        "public final class SampleManifest {\n"
+        "    /** Slice identifier. */\n"
+        '    public static final String SLICE_ID = "sample";\n'
+        "    private SampleManifest() {}\n"
+        "}\n",
+    )
+    clean = run(
+        root,
+        "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages",
+        extra=["--ratchet"],
+    )
+    assert clean.returncode == 0, (
+        f"documented verification template must pass, got:\n{clean.stdout}"
+    )
 
 
 def case_tighten_ratchet_lowers_and_rejects_increases(root: Path) -> None:
     """--tighten-ratchet lowers ceilings to measured counts and refuses any ceiling increase."""
-    import json
-
     write(
         root,
         "scripts/test/check_code_quality.py",
@@ -1995,30 +2017,6 @@ def case_tighten_ratchet_lowers_and_rejects_increases(root: Path) -> None:
             ]
         ),
     )
-    write(
-        root,
-        "scripts/test/javadoc-plugin-backlog.json",
-        json.dumps(
-            {
-                "description": "test",
-                "plugins": {
-                    "demo": {"constructors": 2, "members": 0, "tags": 0, "packages": 1},
-                },
-            },
-            indent=2,
-        )
-        + "\n",
-    )
-    write(
-        root,
-        "plugins/demo/src/main/java/dev/turboism/plugin/demo/package-info.java",
-        "/** Demo package. */\npackage dev.turboism.plugin.demo;\n",
-    )
-    write(
-        root,
-        "plugins/demo/src/main/java/dev/turboism/plugin/demo/Demo.java",
-        "package dev.turboism.plugin.demo;\n/** Demo. */\npublic class Demo {\n    public Demo() {}\n}\n",
-    )
 
     tighten = subprocess.run(
         [
@@ -2037,15 +2035,6 @@ def case_tighten_ratchet_lowers_and_rejects_increases(root: Path) -> None:
     )
     updated_checker = (root / "scripts/test/check_code_quality.py").read_text(encoding="utf-8")
     assert '"config": 0,' in updated_checker
-    updated_plugins = json.loads(
-        (root / "scripts/test/javadoc-plugin-backlog.json").read_text(encoding="utf-8")
-    )
-    assert updated_plugins["plugins"]["demo"] == {
-        "constructors": 1,
-        "members": 0,
-        "tags": 0,
-        "packages": 0,
-    }
 
     # Introducing a new undocumented constructor in runtime/config must fail closed without editing.
     write(
@@ -3518,7 +3507,8 @@ CASES = (
     case_per_module_depth_ratchets,
     case_runtime_subdomain_depth_ratchets,
     case_plugin_depth_and_package_ratchets,
-    case_stale_doclint_relaxation_fails_closed,
+    case_buildsrc_javadoc_and_package_info_zero_ceiling,
+    case_scripts_templates_javadoc_zero_ceiling,
     case_tighten_ratchet_lowers_and_rejects_increases,
     case_python_runtime_docstrings,
     case_no_timers_rejects_forbidden_primitives,

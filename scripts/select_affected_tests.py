@@ -224,6 +224,24 @@ ROOT_GATE_RULES: dict[str, RootGateRule] = {
 # intentionally omitted from PR path selection, mapped to a non-empty rationale.
 ROOT_GATE_EXCLUSIONS: dict[str, str] = {}
 
+# Declarative mapping from repo-relative POSIX paths to targeted `checkIntegration`
+# packaging/layout gates that should also run on pull requests (kept separate from
+# `ROOT_GATE_RULES` so `completed_commit_only_root_gates` invariants stay exact).
+INTEGRATION_GATE_RULES: dict[str, RootGateRule] = {
+    "checkPreviewBundleLayout": RootGateRule(
+        exact=frozenset(
+            {
+                "gradle/distribution-preview.gradle.kts",
+                "packaging/README-preview.md",
+                "scripts/preview/launch-cubism-turboism.bat",
+                "scripts/preview/launch-cubism-turboism.ps1",
+                "scripts/preview/run-preview.bat",
+            }
+        ),
+        prefixes=("bootstrap/",),
+    ),
+}
+
 _KOTLIN_COMMENT_OR_STRING_RE = re.compile(r'"(?:\\.|[^"\\])*"|/\*[\s\S]*?\*/|//[^\n]*')
 _PROJECT_DEP_RE = re.compile(r'\bproject\s*\(\s*(?:path\s*=\s*)?"(:[^"]+)"')
 _DEPENDS_ON_CALL_RE = re.compile(r"\bdependsOn\s*\(([^)]*)\)")
@@ -396,13 +414,19 @@ def all_root_gate_tasks() -> list[str]:
     return sorted(ROOT_GATE_RULES)
 
 
+def all_integration_gate_tasks() -> list[str]:
+    """Return sorted `checkIntegration` gate tasks managed by `INTEGRATION_GATE_RULES`."""
+    return sorted(INTEGRATION_GATE_RULES)
+
+
 def all_fallback_tasks(dir_to_project: dict[str, str]) -> list[str]:
-    """Return sorted fail-closed fallback tasks: all subproject `:test`, plugin `:javadoc`, and managed root gates."""
+    """Return sorted fail-closed fallback tasks: all subproject `:test`, plugin `:javadoc`, and managed root/integration gates."""
     return sorted(
         {
             *all_module_test_tasks(dir_to_project),
             *all_plugin_javadoc_tasks(dir_to_project),
             *all_root_gate_tasks(),
+            *all_integration_gate_tasks(),
         }
     )
 
@@ -451,6 +475,19 @@ def select_root_gate_tasks(changed_paths: list[str]) -> list[str]:
         if not normalized:
             continue
         for gate_name, rule in ROOT_GATE_RULES.items():
+            if _rule_matches_path(rule, normalized):
+                selected.add(gate_name)
+    return sorted(selected)
+
+
+def select_integration_gate_tasks(changed_paths: list[str]) -> list[str]:
+    """Map changed repo-relative paths to deterministic `checkIntegration` gate tasks."""
+    selected: set[str] = set()
+    for raw_path in changed_paths:
+        normalized = _normalize_repo_path(raw_path)
+        if not normalized:
+            continue
+        for gate_name, rule in INTEGRATION_GATE_RULES.items():
             if _rule_matches_path(rule, normalized):
                 selected.add(gate_name)
     return sorted(selected)
@@ -551,6 +588,7 @@ def select_test_tasks(
         f"{project}:javadoc" for project in affected if project.startswith(":plugins:")
     )
     selected_tasks.update(select_root_gate_tasks(changed_paths))
+    selected_tasks.update(select_integration_gate_tasks(changed_paths))
     return _with_python_sdk_tasks(selected_tasks, python_sdk_affected=python_sdk_affected)
 
 

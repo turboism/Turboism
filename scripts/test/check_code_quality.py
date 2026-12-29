@@ -24,7 +24,6 @@ from code_quality.common import (  # noqa: E402, F401
     ALL_RULES,
     ASSET_ROOT,
     CUBISM_VERSION_TOKEN,
-    DOCLINT_RELAXATION_RE,
     EDT_DISPATCH_EXEMPT,
     EDT_DISPATCH_SCAN_ROOT,
     EDT_DISPATCH_TOKEN,
@@ -33,7 +32,7 @@ from code_quality.common import (  # noqa: E402, F401
     JAVADOC_BACKLOG_MAXIMUM,
     JAVADOC_KIND_TO_RULE,
     JAVADOC_MODULES,
-    JAVADOC_PLUGIN_BACKLOG_PATH,
+    JAVADOC_SCAN_ROOTS,
     PLUGIN_ROOT,
     PRODUCTION_ROOTS,
     RETIRED_ASSET_TOKENS,
@@ -41,7 +40,6 @@ from code_quality.common import (  # noqa: E402, F401
     RUNTIME_JAVADOC_SUBDOMAINS,
     SOURCE_SCAN_ROOTS,
     QualityToolError,
-    _load_plugin_javadoc_backlogs,
     java_sources,
 )
 from code_quality.host_mapping import (  # noqa: E402, F401
@@ -107,8 +105,6 @@ from code_quality.javadoc import (  # noqa: E402, F401
     JAVADOC_HELPER,
     JAVADOC_HELPER_MAIN,
     JAVADOC_HELPER_TIMEOUT_SECONDS,
-    _check_stale_doclint_relaxations,
-    _find_relaxed_doclint_groups,
     _format_javadoc_finding,
     _javadoc_findings,
     _javadoc_module_for_finding,
@@ -232,44 +228,41 @@ JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
 }
 
 
-(
-    JAVADOC_PLUGIN_CONSTRUCTOR_BACKLOG_BY_PLUGIN,
-    JAVADOC_PLUGIN_MEMBER_BACKLOG_BY_PLUGIN,
-    JAVADOC_PLUGIN_TAG_BACKLOG_BY_PLUGIN,
-    JAVADOC_PLUGIN_PACKAGE_INFO_BACKLOG_BY_PLUGIN,
-) = _load_plugin_javadoc_backlogs()
-
 JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE: dict[str, int] = {
     "sdk": 0,
     "core": 0,
     "bootstrap": 0,
     "runtime": sum(JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN.values()),
-    "plugins": sum(JAVADOC_PLUGIN_CONSTRUCTOR_BACKLOG_BY_PLUGIN.values()),
-    "scripts": 1,
+    "plugins": 0,
+    "scripts": 0,
+    "buildSrc": 0,
 }
 JAVADOC_MEMBER_BACKLOG_BY_MODULE: dict[str, int] = {
     "sdk": 0,
     "core": 0,
     "bootstrap": 0,
     "runtime": sum(JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN.values()),
-    "plugins": sum(JAVADOC_PLUGIN_MEMBER_BACKLOG_BY_PLUGIN.values()),
-    "scripts": 540,
+    "plugins": 0,
+    "scripts": 0,
+    "buildSrc": 0,
 }
 JAVADOC_TAG_BACKLOG_BY_MODULE: dict[str, int] = {
     "sdk": 0,
     "core": 0,
     "bootstrap": 0,
     "runtime": sum(JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN.values()),
-    "plugins": sum(JAVADOC_PLUGIN_TAG_BACKLOG_BY_PLUGIN.values()),
-    "scripts": 23,
+    "plugins": 0,
+    "scripts": 0,
+    "buildSrc": 0,
 }
 JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE: dict[str, int] = {
     "sdk": 0,
     "core": 0,
     "bootstrap": 0,
     "runtime": 0,
-    "plugins": sum(JAVADOC_PLUGIN_PACKAGE_INFO_BACKLOG_BY_PLUGIN.values()),
-    "scripts": 2,
+    "plugins": 0,
+    "scripts": 0,
+    "buildSrc": 0,
 }
 
 JAVADOC_CONSTRUCTOR_BACKLOG_MAXIMUM = sum(JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE.values())
@@ -328,10 +321,10 @@ RATCHET_RUNTIME_SUBDOMAIN_MAPS: dict[str, tuple[str, dict[str, int]]] = {
 }
 
 RATCHET_PLUGIN_MAPS: dict[str, tuple[str, dict[str, int]]] = {
-    "javadoc-constructors": ("constructors", JAVADOC_PLUGIN_CONSTRUCTOR_BACKLOG_BY_PLUGIN),
-    "javadoc-members": ("members", JAVADOC_PLUGIN_MEMBER_BACKLOG_BY_PLUGIN),
-    "javadoc-tags": ("tags", JAVADOC_PLUGIN_TAG_BACKLOG_BY_PLUGIN),
-    "javadoc-packages": ("packages", JAVADOC_PLUGIN_PACKAGE_INFO_BACKLOG_BY_PLUGIN),
+    "javadoc-constructors": ("constructors", {}),
+    "javadoc-members": ("members", {}),
+    "javadoc-tags": ("tags", {}),
+    "javadoc-packages": ("packages", {}),
 }
 
 

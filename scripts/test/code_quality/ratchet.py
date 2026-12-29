@@ -14,7 +14,6 @@ from code_quality.common import (
     QualityToolError,
 )
 from code_quality.javadoc import (
-    _check_stale_doclint_relaxations,
     _javadoc_module_for_finding,
     _javadoc_plugin_for_finding,
     _javadoc_runtime_subdomain_for_finding,
@@ -71,8 +70,7 @@ def main() -> int:
         action="store_true",
         help=(
             "lower recorded :runtime subdomain ceilings in scripts/test/check_code_quality.py "
-            "and per-plugin ceilings in scripts/test/javadoc-plugin-backlog.json to current "
-            "measured counts; fails closed without writing if any ceiling would increase"
+            "to current measured counts; fails closed without writing if any ceiling would increase"
         ),
     )
     parser.add_argument(
@@ -402,25 +400,11 @@ def _ratchet(
                     lowered = True
                     print(
                         f"FAIL: {rule} backlog in plugins/{pk} is down to {len(plug_findings)}; "
-                        f"lower scripts/test/javadoc-plugin-backlog.json "
-                        f"plugins[{pk!r}][{plugin_field_name!r}] to {len(plug_findings)} "
+                        f"lower plugins[{pk!r}][{plugin_field_name!r}] to {len(plug_findings)} "
                         "so the ratchet keeps holding"
                     )
 
         summary_parts.append(f"{rule}={sum(ceilings.values())}")
-
-    depth_rules_selected = any(
-        rule in ("javadoc-constructors", "javadoc-members", "javadoc-tags")
-        and scalar_overrides.get(rule) is None
-        for rule in ratcheted
-    )
-    if root is not None and depth_rules_selected:
-        stale_relaxations = _check_stale_doclint_relaxations(
-            root, runtime_subdomain_overrides, plugin_overrides
-        )
-        for failure in stale_relaxations:
-            exceeded = True
-            print(f"FAIL: {failure}")
 
     if strict:
         print(f"\n{len(strict)} code-quality finding(s)")
@@ -475,11 +459,10 @@ def _replace_runtime_subdomain_dict(
 
 
 def _tighten_ratchet(root: Path, results: dict[str, list[str]], selected: list[str]) -> int:
-    """Lowers :runtime subdomain and plugin Javadoc ceilings to measured counts; rejects increases."""
+    """Lowers :runtime subdomain Javadoc ceilings to measured counts; rejects increases."""
     _f = _facade_module()
     RATCHET_MODULE_MAPS = _f.RATCHET_MODULE_MAPS
     RATCHET_RUNTIME_SUBDOMAIN_MAPS = _f.RATCHET_RUNTIME_SUBDOMAIN_MAPS
-    RATCHET_PLUGIN_MAPS = _f.RATCHET_PLUGIN_MAPS
     regressions: list[str] = []
     updates: list[str] = []
 
@@ -491,12 +474,6 @@ def _tighten_ratchet(root: Path, results: dict[str, list[str]], selected: list[s
     checker_path = root / "scripts/test/check_code_quality.py"
     checker_text = checker_path.read_text(encoding="utf-8") if checker_path.is_file() else None
     checker_changed = False
-
-    plugin_backlog_path = root / "scripts/test/javadoc-plugin-backlog.json"
-    plugin_payload: dict[str, object] | None = None
-    plugin_changed = False
-    if plugin_backlog_path.is_file():
-        plugin_payload = json.loads(plugin_backlog_path.read_text(encoding="utf-8"))
 
     for rule in selected:
         if rule not in RATCHET_MODULE_MAPS:
@@ -534,28 +511,6 @@ def _tighten_ratchet(root: Path, results: dict[str, list[str]], selected: list[s
                     )
                     checker_changed = True
 
-        if rule in RATCHET_PLUGIN_MAPS and plugin_payload is not None:
-            field_name, _ = RATCHET_PLUGIN_MAPS[rule]
-            plugins_obj = plugin_payload.get("plugins")
-            if isinstance(plugins_obj, dict):
-                measured_plugins: dict[str, int] = {str(pk): 0 for pk in plugins_obj}
-                for failure in grouped.get("plugins", []):
-                    pk = _javadoc_plugin_for_finding(failure)
-                    measured_plugins[pk] = measured_plugins.get(pk, 0) + 1
-                for pk in sorted(measured_plugins):
-                    actual = measured_plugins[pk]
-                    entry = plugins_obj.get(pk)
-                    ceiling = int(entry.get(field_name, 0)) if isinstance(entry, dict) else 0
-                    if actual > ceiling:
-                        regressions.append(
-                            f"refusing to raise plugins[{pk!r}][{field_name!r}] "
-                            f"from {ceiling} to {actual}"
-                        )
-                    elif actual < ceiling and isinstance(entry, dict):
-                        entry[field_name] = actual
-                        plugin_changed = True
-                        updates.append(f"plugins[{pk!r}][{field_name!r}]: {ceiling} -> {actual}")
-
     if regressions:
         for regression in regressions:
             print(f"FAIL: {regression}")
@@ -563,11 +518,6 @@ def _tighten_ratchet(root: Path, results: dict[str, list[str]], selected: list[s
 
     if checker_changed and checker_text is not None:
         checker_path.write_text(checker_text, encoding="utf-8")
-    if plugin_changed and plugin_payload is not None:
-        plugin_backlog_path.write_text(
-            json.dumps(plugin_payload, indent=2) + "\n",
-            encoding="utf-8",
-        )
 
     if updates:
         for update in updates:

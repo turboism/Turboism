@@ -6,9 +6,12 @@ import java.util.Set;
 /** Exact additive selector contract for Editor Part collection structure writes (add / copy / delete). */
 public final class EditorPartStructureSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
+    /** Capability identifier governed by this verification contract. */
     public static final String CAPABILITY_ID = "cubism.editor-model.part-structure.write";
 
+    /** Selector aliases required by this verification contract. */
     public static final Set<String> REQUIRED_ALIASES = aliases();
 
     /** Narrow exact-host candidate contract for creating one empty root Part. */

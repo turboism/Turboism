@@ -24,14 +24,19 @@ import java.util.Set;
  */
 public final class EditorTextureSelectorContract {
 
+    /** Adapter slice identifier for this verification contract. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
+    /** Capability identifier constant {@code READ_CAPABILITY_ID}. */
     public static final String READ_CAPABILITY_ID = "cubism.editor-model.texture.read";
+    /** Capability identifier constant {@code WRITE_CAPABILITY_ID}. */
     public static final String WRITE_CAPABILITY_ID = "cubism.editor-model.texture.write";
+    /** Capability identifier constant {@code REGISTER_BIND_CAPABILITY_ID}. */
     public static final String REGISTER_BIND_CAPABILITY_ID = "cubism.editor-model.texture.register-bind";
 
     /** Exact installations reviewed for the legacy factory route; no version-range inference. */
     public static final Set<String> LEGACY_RAW_IMAGE_REMOVAL_VERSIONS = ReviewedVersions.between("5.0.00", "5.2.03");
 
+    /** Required selector aliases for {@code READ_REQUIRED_ALIASES}. */
     public static final Set<String> READ_REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.model-source.texture-manager",
             "cubism.editor-model.texture-manager.raw-images",
@@ -63,6 +68,7 @@ public final class EditorTextureSelectorContract {
             "cubism.editor-model.texture-atlas.guid",
             "cubism.editor-model.guid.value");
 
+    /** Required selector aliases for {@code WRITE_REQUIRED_ALIASES}. */
     public static final Set<String> WRITE_REQUIRED_ALIASES = writeAliases();
 
     /** Aliases required for the exact 5.3.02 and 5.3.03 raw-image removal route. */
