@@ -2,6 +2,9 @@ package dev.turboism.adapter.cubism.optimization.save;
 
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.Objects;
 
@@ -13,8 +16,12 @@ public final class BufferedRandomAccessWriter {
 
     private static final int WRITE_BUFFER_BYTES = 256 * 1024;
     private static final int BYTE_MASK = 0xFF;
+    private static final long BYTE_LONG_MASK = 0xFFL;
+    private static final long BYTE_BROADCAST_MULTIPLIER = 0x0101_0101_0101_0101L;
     private static final int LONG_HIGH_SHIFT = 32;
     private static final byte ZERO_BYTE = 0;
+    private static final VarHandle LONG_VIEW =
+            MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder());
 
     private final RandomAccessFile raf;
     private final byte[] buffer = new byte[WRITE_BUFFER_BYTES];
@@ -194,7 +201,7 @@ public final class BufferedRandomAccessWriter {
     public void writeBytes(final byte[] data, final int off, final int len, final int key, final boolean ignoredRestore)
             throws IOException {
         Objects.requireNonNull(data, "data");
-        if (off < 0 || len < 0 || off + len > data.length) {
+        if (off < 0 || len < 0 || off > data.length - len) {
             throw new IndexOutOfBoundsException();
         }
         if (len == 0) {
@@ -205,6 +212,7 @@ public final class BufferedRandomAccessWriter {
             writeUnmaskedBytes(data, off, len);
             return;
         }
+        final long keyWord = (key & BYTE_LONG_MASK) * BYTE_BROADCAST_MULTIPLIER;
         int src = off;
         int remaining = len;
         while (remaining > 0) {
@@ -213,9 +221,17 @@ public final class BufferedRandomAccessWriter {
             }
             final int space = WRITE_BUFFER_BYTES - this.bufferPos;
             final int count = Math.min(remaining, space);
-            final int dstEnd = this.bufferPos + count;
-            for (int dst = this.bufferPos; dst < dstEnd; dst++) {
-                this.buffer[dst] = (byte) (data[src++] ^ key);
+            int dst = this.bufferPos;
+            final int dstEnd = dst + count;
+            final int wordLimit = dstEnd - Long.BYTES;
+            while (dst <= wordLimit) {
+                final long word = (long) LONG_VIEW.get(data, src);
+                LONG_VIEW.set(this.buffer, dst, word ^ keyWord);
+                src += Long.BYTES;
+                dst += Long.BYTES;
+            }
+            while (dst < dstEnd) {
+                this.buffer[dst++] = (byte) (data[src++] ^ key);
             }
             this.bufferPos = dstEnd;
             remaining -= count;

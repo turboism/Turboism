@@ -303,12 +303,15 @@ Use `--all` only for an explicit audit of all reachable repository history, not 
   `validation/`, which needs the pinned ruff release
   (`python3 -m pip install "ruff==0.16.9"` or an equivalent `ruff` binary on
   `PATH`). The rule set lives in `tooling/ruff.toml`.
-- **Python typecheck**: `devCheck` runs `checkPythonTypecheck` over
-  `scripts/generate_python_sdk.py`, `scripts/python_sdk_gen/`, and
-  `scripts/python_sdk_template/`, which needs the pinned mypy release
-  (`python3 -m pip install "mypy==2.4.1"` or an equivalent `mypy` binary on
-  `PATH`). The gate and Python SDK stub tests fail closed when `mypy` is absent
-  or mismatched.
+- **Python typecheck**: `devCheck` runs `checkPythonTypecheck` over all
+  non-test Python scripts under `scripts/` (excluding `scripts/test/**` and
+  `test_*.py`), enforcing zero errors across SDK, release, compatibility-matrix,
+  and root governance scripts while pinning legacy `scripts/dev/` and
+  `scripts/preview/` files to exact per-file ceilings in
+  `scripts/test/python-typecheck-ratchet-allowlist.json`. It requires the pinned
+  mypy release (`python3 -m pip install "mypy==2.4.1"` or an equivalent `mypy`
+  binary on `PATH`). The gate and Python SDK stub tests fail closed when `mypy`
+  is absent or mismatched, or when a ratchet ceiling is exceeded or stale.
 - **AST architecture rules**: `devCheck` runs `checkArchitectureRules`, which needs the
   ast-grep CLI (`npm install --global '@ast-grep/cli'`). The gate fails
   closed when the binary is missing or an unrelated tool is first on `PATH`, so a
