@@ -102,7 +102,7 @@ public interface RotationChainPoseService {
     /** Execution mode controlling dry-run rollback vs atomic commit behavior. */
     @CubismEditor(from = "5.0.00")
     enum ExecutionMode {
-        /** Evaluates inside {@link AuthoringTransactionService#executeDryRun} with zero Undo pollution. */
+        /** Evaluates analytically in memory without mutating host state or touching Undo history. */
         DRY_RUN,
         /** Commits all node writes inside a single native Undo group via {@link AuthoringTransactionService#execute}. */
         COMMIT,
@@ -153,7 +153,7 @@ public interface RotationChainPoseService {
     /** Terminal execution status for a rotation chain pose solve operation. */
     @CubismEditor(from = "5.0.00")
     enum Status {
-        /** Dry-run preview succeeded and was cleanly rolled back with zero Undo pollution. */
+        /** Dry-run preview succeeded analytically in memory with zero host mutations and zero Undo pollution. */
         SOLVED_DRY_RUN,
         /** Pose was solved and atomically committed. */
         APPLIED,

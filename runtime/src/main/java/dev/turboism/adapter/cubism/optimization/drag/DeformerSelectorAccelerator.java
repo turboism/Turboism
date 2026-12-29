@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.drag;
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostHandleBinder;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
@@ -98,7 +98,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
         if (loader == null) {
             return false;
         }
-        return EditStateHandles.resolve(HostHandleBinder.forLoader(BINDING_TABLE, loader)) != null;
+        return EditStateHandles.resolve(HostTableHandleBinder.forLoader(BINDING_TABLE, loader)) != null;
     }
 
     /**
@@ -677,7 +677,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
             MethodHandle undoManagerGetCurrentPos,
             MethodHandle undoManagerGetUndoList) {
 
-        private static EditStateHandles resolve(final HostHandleBinder binder) {
+        private static EditStateHandles resolve(final HostTableHandleBinder binder) {
             try {
                 final Class<?> editModeCls = binder.loadClass("editMode");
                 binder.loadClass("undoManager");
@@ -749,7 +749,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
             EditStateHandles editState) {
 
         private static Handles resolve(final ClassLoader loader) throws ReflectiveOperationException {
-            final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, loader);
             final Class<?> factoryCls = binder.loadClass("factory");
             final Class<?> comboModelCls = binder.loadClass("comboModel");
 

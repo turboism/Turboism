@@ -12,7 +12,7 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
 
 - **호환성 변경 (Python SDK)**: `@dataclass(frozen=True)` `SdkRecord` 필드와 충돌하는 50개 Python SDK 인터페이스 패밀리의 무인자 인스턴스 접근자를 읽기 전용 `@property` 속성으로 통일했습니다(인터페이스 속성 113개, `BeforeVeto`/`Before` 등 비레코드 프록시 클래스 32개, 레코드 비컴포넌트 오버라이드 3개). 이를 통해 인터페이스, 비레코드 프록시 및 레코드 변형 간 동일한 다형성 속성 접근을 제공하며 생성된 `# pyright: ignore[reportIncompatibleMethodOverride]` 억제 주석을 완전히 제거했습니다(예: `event.kind()` -> `event.kind`). 전체 영향 심볼 목록과 마이그레이션 예시는 [Python SDK 인터페이스 속성 마이그레이션 가이드](../python-sdk-property-migration.md)를 참조하세요.
 
-## [0.70.19] - 2026-12-25
+## [0.70.19-beta.1] - 2026-12-25
 
 ### 추가
 
@@ -709,7 +709,7 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
 - Turboism이 배포된 릴리스 API(`api.turboism.dev/v1/releases/stable.json`)를 기준으로 안정 버전 업데이트를 확인합니다. 비교에는 설치 패키지에 내장된 권위 있는 빌드 번호를 사용하므로 더 낮은 빌드는 업데이트로 제안되지 않고, 빌드 번호가 같지만 버전이 다른 경우에는 업데이트가 아니라 식별 정보 충돌로 처리됩니다. 빌드 번호 도입 이전의 설치본은 계속 버전만으로 비교하며, 추측한 번호가 부여되지 않습니다.
 - 사용 가능한 업데이트는 Turboism 도킹 패널의 항목이 아니라 호스트 자체의 오른쪽 아래 메시지와 같은 그리기 영역 위의 네이티브 Cubism 힌트로 표시됩니다. 힌트는 키로 식별되므로 더 새로운 빌드가 제안되면 이전 문구를 대체하고, 업데이트가 더 이상 제안되지 않으면 스스로 사라집니다. 힌트를 클릭하면 고정된 공식 다운로드 페이지가 열립니다. 릴리스 피드의 URL을 열거나 설치하지 않으며, 설치 프로그램을 자동으로 내려받거나 실행하지도 않습니다.
 - 업데이트 확인은 UI를 막지 않고 24시간에 최대 한 번 실행되며, 수동 확인은 항상 제공됩니다. 자동 확인은 시작 설정 탭에 별도의 영구 토글이 있고 Cubism 자체의 업데이트 억제 설정과 독립적으로 동작합니다.
-- 플러그인은 `UiHostCapabilityService.notifyCanvasHint`, `notifyDismissibleCanvasHint`, `showCanvasHintWhile`과 `CanvasHintNotification`, `CanvasHintHandle`, `CanvasHintPosition`, `ConditionalCanvasHint`를 통해 그리기 영역에 네이티브 Cubism 힌트를 표시할 수 있습니다. 이 기능은 검증된 5.2.03, 5.3.02, 5.3.03 호스트 경로로 버전별 라우팅되며, 경로를 확인할 수 없는 호스트에서는 근사하지 않고 사용할 수 없음으로 보고합니다. 자세한 내용은 [SDK v10 리뷰](sdk/api-contracts/sdk-api-v10-review.md)를 참고하세요. 이번 개정은 순수 추가이며 플러그인 마이그레이션이 필요하지 않습니다. 힌트를 표시하려면 새로운 `turboism.ui.canvas.hint` 권한이 필요합니다.
+- 플러그인은 `UiHostCapabilityService.notifyCanvasHint`, `notifyDismissibleCanvasHint`, `showCanvasHintWhile`과 `CanvasHintNotification`, `CanvasHintHandle`, `CanvasHintPosition`, `ConditionalCanvasHint`를 통해 그리기 영역에 네이티브 Cubism 힌트를 표시할 수 있습니다. 이 기능은 검증된 5.2.03, 5.3.02, 5.3.03 호스트 경로로 버전별 라우팅되며, 경로를 확인할 수 없는 호스트에서는 근사하지 않고 사용할 수 없음으로 보고합니다. 자세한 내용은 SDK v10 이력 리뷰 기록(보관됨, 기존 경로 `sdk/api-contracts/sdk-api-v10-review.md`는 저장소에서 제거됨)을 참고하세요. 이번 개정은 순수 추가이며 플러그인 마이그레이션이 필요하지 않습니다. 힌트를 표시하려면 새로운 `turboism.ui.canvas.hint` 권한이 필요합니다.
 - 공개 릴리스 노트가 중국어 간체와 일본어에 더해 검토된 한국어를 제공합니다. 릴리스 문서는 `notesByLanguage`로 노출하고, 번역이 없으면 웹사이트가 영어로 대체합니다. Nightly의 제목과 경고는 네 언어로 번역하고 원본 커밋 제목은 원문 그대로 명시해 표시합니다.
 
 ### 변경
@@ -805,14 +805,14 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
   있습니다. 구성 요소는 `subjectId` 뒤에 추가되며 명시적으로 아이덴티티가 아닙니다.
   **플러그인 API 마이그레이션이 필요할 수 있습니다:** `CubismOperationEvent`를 직접
   구성하는 플러그인은 새로운 다섯 번째 구성 요소를 전달해야 합니다.
-  [SDK v9 검토](sdk/api-contracts/sdk-api-v9-review.md)를 참조하세요.
+  SDK v9 이력 리뷰 기록(보관됨, 기존 경로 `sdk/api-contracts/sdk-api-v9-review.md`는 저장소에서 제거됨)을 참조하세요.
 - 검토된 SDK v8 정확한 릴리스 기준선을 채택하고 v7을 과거 감사로 강등했습니다. 앵커는
   v7 게이트가 기록하지 않은 캡처된 의미 타임라인과 UI 표면, 그리고 네이티브 에디터
   편집을 위한 네 개의 새로운 `CubismOperation` 아이덴티티(`SET_HIERARCHY_PARENT`,
   `DETACH_HIERARCHY_PARENT`, `MOVE_DRAWABLE`, `SET_DRAWABLE_COLOR`, 기존 상수 서수가
   이동하지 않도록 추가됨)를 캡처합니다. **플러그인 API 마이그레이션이 필요할 수
   있습니다:** `HistoryEntry`, `RuntimeSettings`, `PanelView.Toggle` 생성자가
-  변경되었습니다. [SDK v8 검토](sdk/api-contracts/sdk-api-v8-review.md)를 참조하세요.
+  변경되었습니다. SDK v8 이력 리뷰 기록(보관됨, 기존 경로 `sdk/api-contracts/sdk-api-v8-review.md`는 저장소에서 제거됨)을 참조하세요.
 - 제품 릴리스를 읽기 전용 후보 빌드와 명시적 보호 GitHub 승격으로 분할했습니다. 실패한
   후보 시도는 의도된 버전을 재사용하고, 승격만 공식 주석 태그를 만들고 다시 빌드하지
   않고 검증된 바이트를 게시합니다.
@@ -842,7 +842,7 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
   **플러그인 API 마이그레이션이 필요할 수 있습니다:** `McpHttpConnection`은 이제
   endpoint/protocol만 받고 더 이상 `authorization()`을 노출하지 않습니다. `HistoryEntry`는
   추가 아이덴티티 필드를 가지며 예외 열거형 서수가 변경되었습니다.
-  [SDK v7 검토](sdk/api-contracts/sdk-api-v7-review.md)를 참조하세요.
+  SDK v7 이력 리뷰 기록(보관됨, 기존 경로 `sdk/api-contracts/sdk-api-v7-review.md`는 저장소에서 제거됨)을 참조하세요.
 - 팔레트 툴바/필터 기여를 통합하고 반복되는 모델 및 기록 스캔을 줄였습니다.
 - 로컬 루프백 MCP 서버가 베어러 인증 없이 작동합니다.
 - 릴리스 패키지에서 관리형 fx 런타임 바이트와 개발 전용 Turboism with fx 플러그인을
