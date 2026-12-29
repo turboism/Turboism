@@ -1085,6 +1085,69 @@ class VerifiedEditorFileCommandOperationsTest {
         assertFalse(Files.exists(customMocDir.resolve("hero.physics3.json")));
         assertFalse(Files.exists(customMocDir.resolve("hero.cdi3.json")));
 
+        // Export veto via DocumentArchiveLifecycleEvent.BeforeVeto(Operation.EXPORT) returns REJECTED
+        // and leaves neither primary .moc3 nor companion texture/JSON files on disk.
+        final var vetoScheduler = dev.turboism.testkit.RuntimeTestKit.scheduler(
+                java.time.Clock.systemUTC(), 1, 8, new java.util.concurrent.CopyOnWriteArrayList<>());
+        final dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.Hook previousExportHook =
+                dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.active();
+        try {
+            final var broker = new dev.turboism.core.event.RuntimeEventBroker(vetoScheduler);
+            final var owner = broker.admit("export-moc-veto-test");
+            owner.activate();
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.BeforeVeto.class,
+                    veto -> {
+                        if (veto.descriptor().operation()
+                                == dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.Operation.EXPORT) {
+                            veto.cancel("blocked by export policy");
+                        }
+                    });
+            final var archiveService = new dev.turboism.adapter.cubism.archive.RuntimeDocumentArchiveService();
+            archiveService.attachEventBroker(broker);
+            final dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.Hook vetoHook =
+                    new dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.Hook() {
+                        @Override
+                        public Path resolveTargetSavePath(final Path requestedPath) {
+                            return archiveService.resolveTargetSavePath(requestedPath);
+                        }
+
+                        @Override
+                        public Path exportRuntimeModel(
+                                final String documentId, final Path requestedMoc3Path, final byte[] moc3Payload)
+                                throws IOException {
+                            return archiveService.exportRuntimeModel(documentId, requestedMoc3Path, moc3Payload);
+                        }
+                    };
+            dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.set(vetoHook);
+            try {
+                final Path vetoDir = Files.createDirectory(tempDir.resolve("vetoed-moc"));
+                final Path vetoMoc = vetoDir.resolve("hero.moc3");
+                assertEquals(
+                        EditorCommandResult.Status.REJECTED,
+                        ops.execute(new ResolvedEditorFileCommand(
+                                        EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                                        vetoMoc,
+                                        EditorOverwritePolicy.REPLACE_EXISTING,
+                                        true,
+                                        java.util.Optional.of(new EditorEmbeddedModelExportOptions(customMocSettings))))
+                                .status());
+                assertFalse(Files.exists(vetoMoc), "vetoed export must not write primary .moc3");
+                assertFalse(
+                        Files.exists(vetoDir.resolve("hero.model3.json")),
+                        "vetoed export must not write companion .model3.json");
+                assertFalse(
+                        Files.exists(vetoDir.resolve("hero.2048")),
+                        "vetoed export must not create companion texture directory");
+            } finally {
+                dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.clear(vetoHook);
+            }
+        } finally {
+            dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.set(previousExportHook);
+            vetoScheduler.shutdown();
+        }
+
         // Switch to scene view context with two Live2D model tracks
         host.app.viewContext = host.sceneView;
 

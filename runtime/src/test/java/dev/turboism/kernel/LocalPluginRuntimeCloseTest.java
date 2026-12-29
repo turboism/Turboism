@@ -143,6 +143,109 @@ class LocalPluginRuntimeCloseTest {
     }
 
     @Test
+    void closeUnbindsArchiveAndExportBridgesIdempotentlyWithCasSafety() throws Exception {
+        final RuntimeScheduler scheduler1 = RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 4);
+        final HostSession hostSession1 = new HostSession(Optional::empty);
+        final RuntimeScheduler scheduler2 = RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 4);
+        final HostSession hostSession2 = new HostSession(Optional::empty);
+        final var archiveService = dev.turboism.adapter.cubism.archive.NativeDocumentArchiveBridge.service();
+        try (KernelLog log1 = new KernelLog(temporary.resolve("archive-close-1.log"));
+                KernelLog log2 = new KernelLog(temporary.resolve("archive-close-2.log"))) {
+            // 1. Single runtime start -> close clears all static bridges and coordinator hooks.
+            final LocalPluginRuntime runtime = new LocalPluginRuntime(
+                    temporary.resolve("home-1"),
+                    scheduler1,
+                    hostSession1,
+                    log1,
+                    (dev.turboism.internal.core.ShellAdmission) null);
+            assertTrue(archiveService.attachedEventBroker() != null, "eventBroker should be attached");
+            assertTrue(
+                    dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.archiveLifecycleSink() != null,
+                    "ARCHIVE_SINK should be installed");
+            assertTrue(
+                    dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.active() != null,
+                    "RuntimeModelExportHooks should be installed");
+            assertTrue(hostSession1.projectFileLifecycle().hasInternalArchiveListeners());
+            assertTrue(hostSession1.editorObjectLifecycle().exportLifecycle().hasInternalArchiveHook());
+
+            runtime.close();
+
+            assertEquals(null, archiveService.attachedEventBroker(), "eventBroker must be detached on close");
+            assertEquals(
+                    null,
+                    dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.archiveLifecycleSink(),
+                    "ARCHIVE_SINK must be cleared on close");
+            assertEquals(
+                    null,
+                    dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.active(),
+                    "RuntimeModelExportHooks must be cleared on close");
+            assertFalse(hostSession1.projectFileLifecycle().hasInternalArchiveListeners());
+            assertFalse(hostSession1.editorObjectLifecycle().exportLifecycle().hasInternalArchiveHook());
+
+            // Repeated close is idempotent.
+            runtime.close();
+            assertEquals(null, archiveService.attachedEventBroker());
+            assertEquals(
+                    null, dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.archiveLifecycleSink());
+            assertEquals(null, dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.active());
+
+            // 2. CAS safety: closing an older runtime after a newer runtime started must NOT clear the newer bindings.
+            final HostSession hostSessionOld = new HostSession(Optional::empty);
+            final LocalPluginRuntime older = new LocalPluginRuntime(
+                    temporary.resolve("home-old"),
+                    scheduler1,
+                    hostSessionOld,
+                    log1,
+                    (dev.turboism.internal.core.ShellAdmission) null);
+            final LocalPluginRuntime newer = new LocalPluginRuntime(
+                    temporary.resolve("home-new"),
+                    scheduler2,
+                    hostSession2,
+                    log2,
+                    (dev.turboism.internal.core.ShellAdmission) null);
+            try {
+                final var newerBroker = archiveService.attachedEventBroker();
+                final var newerSink =
+                        dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.archiveLifecycleSink();
+                final var newerExportHook = dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.active();
+                assertTrue(newerBroker != null);
+                assertTrue(newerSink != null);
+                assertTrue(newerExportHook != null);
+
+                older.close();
+                older.close();
+
+                assertEquals(
+                        newerBroker, archiveService.attachedEventBroker(), "stale close must not clear newer broker");
+                assertEquals(
+                        newerSink,
+                        dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.archiveLifecycleSink(),
+                        "stale close must not clear newer ARCHIVE_SINK");
+                assertEquals(
+                        newerExportHook,
+                        dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.active(),
+                        "stale close must not clear newer RuntimeModelExportHooks");
+
+                newer.close();
+                assertEquals(null, archiveService.attachedEventBroker());
+                assertEquals(
+                        null,
+                        dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.archiveLifecycleSink());
+                assertEquals(null, dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.active());
+            } finally {
+                older.close();
+                newer.close();
+                hostSessionOld.close();
+            }
+        } finally {
+            hostSession1.close();
+            hostSession2.close();
+            scheduler1.shutdown();
+            scheduler2.shutdown();
+        }
+    }
+
+    @Test
     void closeAttemptsEveryStageRetainsUnsafeLoaderAndClosesSharedLaneLast() throws Exception {
         final List<String> order = Collections.synchronizedList(new ArrayList<>());
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 4);

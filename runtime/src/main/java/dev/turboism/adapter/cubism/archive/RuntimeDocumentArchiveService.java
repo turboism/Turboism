@@ -53,6 +53,8 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
     private final ConcurrentHashMap<String, Path> documentPathById = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Path, String> documentIdByPath = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Boolean> lastNativeWriteEmbedded = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, LifecycleInvocation> standalonePersistInvocations =
+            new ConcurrentHashMap<>();
     private final ThreadLocal<Deque<SaveContext>> activeSaves = ThreadLocal.withInitial(ArrayDeque::new);
     private final AtomicReference<RuntimeEventBroker> eventBroker = new AtomicReference<>();
 
@@ -76,6 +78,26 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         eventBroker.set(broker);
+    }
+
+    /**
+     * Detaches the runtime event broker only if {@code expectedBroker} is still attached, so a
+     * stale session close cannot clear a newer session's broker.
+     *
+     * @param expectedBroker broker instance expected to be currently attached
+     * @return {@code true} if the broker matched and was detached
+     */
+    public boolean detachEventBroker(final RuntimeEventBroker expectedBroker) {
+        return eventBroker.compareAndSet(Objects.requireNonNull(expectedBroker, "expectedBroker"), null);
+    }
+
+    /**
+     * Returns the currently attached runtime event broker, or {@code null} when detached.
+     *
+     * @return attached event broker, or {@code null}
+     */
+    public RuntimeEventBroker attachedEventBroker() {
+        return eventBroker.get();
     }
 
     /**
@@ -332,7 +354,14 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
                 final String primaryId = ids.get(0);
                 completeProjectSave(primaryId, documentPathById.get(primaryId), result.succeeded());
             } else {
-                popSaveContext();
+                final SaveContext context = popSaveContext();
+                if (context != null
+                        && !context.persistSettled
+                        && context.persistInvocation != null
+                        && !context.persistVetoed) {
+                    context.persistSettled = true;
+                    completeLifecycle(context.persistInvocation, false, null);
+                }
             }
         } else if (type == ProjectFileOperationType.CLOSE && result.succeeded()) {
             for (final String id : ids) {
@@ -502,11 +531,37 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
                 current.writtenPath = normalizedTarget;
             }
         }
+        final Path lifecyclePath = normalizedTarget != null
+                ? normalizedTarget
+                : current != null && current.targetPath != null
+                        ? current.targetPath
+                        : documentPathById.get(resolvedDocId);
+        final DocumentArchiveSettings active = currentSettings.get();
+        final LifecycleInvocation invocation = beginLifecycle(new DocumentArchiveLifecycleEvent.Descriptor(
+                DocumentArchiveLifecycleEvent.Operation.PERSIST,
+                Optional.of(resolvedDocId),
+                Optional.empty(),
+                sanitizeTargetName(lifecyclePath),
+                Optional.empty(),
+                Optional.of(active)));
+        if (current != null) {
+            current.resolvedDocumentId = resolvedDocId;
+            current.persistInvocation = invocation;
+            current.persistVetoed = invocation.cancelled();
+        } else {
+            standalonePersistInvocations.put(resolvedDocId, invocation);
+        }
+        if (invocation.cancelled()) {
+            lastNativeWriteEmbedded.put(resolvedDocId, Boolean.FALSE);
+            if (current != null) {
+                current.embeddedEntriesWritten = false;
+            }
+            return 0;
+        }
         final Map<String, String> toEmbed = entriesForProjectSave(resolvedDocId);
         if (toEmbed.isEmpty()) {
             lastNativeWriteEmbedded.put(resolvedDocId, Boolean.FALSE);
             if (current != null) {
-                current.resolvedDocumentId = resolvedDocId;
                 current.embeddedEntriesWritten = false;
             }
             return 0;
@@ -514,7 +569,6 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
         final int written = HostArchiveExtensionCodec.appendEntriesToHostArchiveWriter(archiveWriter, toEmbed);
         lastNativeWriteEmbedded.put(resolvedDocId, written > 0);
         if (current != null) {
-            current.resolvedDocumentId = resolvedDocId;
             current.embeddedEntriesWritten = written > 0;
         }
         return written;
@@ -533,21 +587,15 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
     public boolean completeProjectSave(final String documentId, final Path savedArchivePath, final boolean succeeded) {
         final String doc = requireDocumentId(documentId);
         final SaveContext context = popSaveContext();
-        if (!succeeded) {
-            lastNativeWriteEmbedded.remove(doc);
-            if (context != null && context.resolvedDocumentId != null) {
-                lastNativeWriteEmbedded.remove(context.resolvedDocumentId);
+        if (context != null) {
+            if (context.persistSettled) {
+                return context.persistResult;
             }
-            return false;
+            context.persistSettled = true;
+            context.persistResult = settleProjectSave(doc, savedArchivePath, succeeded, context);
+            return context.persistResult;
         }
-        final String effectiveDoc =
-                context != null && context.resolvedDocumentId != null ? context.resolvedDocumentId : doc;
-        final Path effectivePath = savedArchivePath != null
-                ? savedArchivePath
-                : context != null && context.writtenPath != null
-                        ? context.writtenPath
-                        : context != null ? context.targetPath : documentPathById.get(effectiveDoc);
-        return reconcileAfterNativeSave(effectiveDoc, effectivePath, context);
+        return settleProjectSave(doc, savedArchivePath, succeeded, null);
     }
 
     /**
@@ -597,22 +645,82 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
     public boolean onDocumentSaved(final String documentId, final Path savedArchivePath) {
         final String doc = requireDocumentId(documentId);
         Objects.requireNonNull(savedArchivePath, "savedArchivePath");
+        final Deque<SaveContext> stack = activeSaves.get();
+        final SaveContext current = stack.peek();
+        if (current != null) {
+            if (current.persistSettled) {
+                return current.persistResult;
+            }
+            current.persistSettled = true;
+            current.persistResult = settleProjectSave(doc, savedArchivePath, true, current);
+            return current.persistResult;
+        }
+        activeSaves.remove();
+        return settleProjectSave(doc, savedArchivePath, true, null);
+    }
+
+    private boolean settleProjectSave(
+            final String doc, final Path savedArchivePath, final boolean succeeded, final SaveContext context) {
+        final String effectiveDoc =
+                context != null && context.resolvedDocumentId != null ? context.resolvedDocumentId : doc;
+        final LifecycleInvocation persistInvocation =
+                context != null ? context.persistInvocation : standalonePersistInvocations.remove(effectiveDoc);
+        final boolean persistVetoed = (context != null && context.persistVetoed)
+                || (persistInvocation != null && persistInvocation.cancelled());
+        if (!succeeded) {
+            lastNativeWriteEmbedded.remove(doc);
+            if (context != null && context.resolvedDocumentId != null) {
+                lastNativeWriteEmbedded.remove(context.resolvedDocumentId);
+            }
+            if (persistInvocation != null && !persistVetoed) {
+                completeLifecycle(persistInvocation, false, null);
+            }
+            return false;
+        }
+        final Path effectivePath = savedArchivePath != null
+                ? savedArchivePath
+                : context != null && context.writtenPath != null
+                        ? context.writtenPath
+                        : context != null ? context.targetPath : documentPathById.get(effectiveDoc);
+        if (persistVetoed) {
+            lastNativeWriteEmbedded.remove(effectiveDoc);
+            return false;
+        }
+        if (persistInvocation != null) {
+            boolean settledOk = false;
+            Throwable failure = null;
+            try {
+                final boolean result = reconcileAfterNativeSave(effectiveDoc, effectivePath, context);
+                settledOk = true;
+                return result;
+            } catch (RuntimeException error) {
+                failure = error;
+                throw error;
+            } catch (Throwable error) {
+                FatalErrors.rethrowIfFatal(error);
+                failure = error;
+                throw error;
+            } finally {
+                completeLifecycle(persistInvocation, settledOk, failure);
+            }
+        }
         final DocumentArchiveSettings active = currentSettings.get();
         final LifecycleInvocation invocation = beginLifecycle(new DocumentArchiveLifecycleEvent.Descriptor(
                 DocumentArchiveLifecycleEvent.Operation.PERSIST,
-                Optional.of(doc),
+                Optional.of(effectiveDoc),
                 Optional.empty(),
-                sanitizeTargetName(savedArchivePath),
+                sanitizeTargetName(effectivePath),
                 Optional.empty(),
                 Optional.of(active)));
         if (invocation.cancelled()) {
+            lastNativeWriteEmbedded.remove(effectiveDoc);
             return false;
         }
-        boolean succeeded = false;
+        boolean settledOk = false;
         Throwable failure = null;
         try {
-            final boolean result = reconcileAfterNativeSave(doc, savedArchivePath, null);
-            succeeded = true;
+            final boolean result = reconcileAfterNativeSave(effectiveDoc, effectivePath, context);
+            settledOk = true;
             return result;
         } catch (RuntimeException error) {
             failure = error;
@@ -622,7 +730,7 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
             failure = error;
             throw error;
         } finally {
-            completeLifecycle(invocation, succeeded, failure);
+            completeLifecycle(invocation, settledOk, failure);
         }
     }
 
@@ -635,6 +743,7 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
      * @param requestedMoc3Path requested {@code .moc3} output path
      * @param moc3Payload raw {@code .moc3} binary bytes
      * @return the actual output path written
+     * @throws DocumentArchiveExportVetoedException when a {@code BeforeVeto} subscriber cancels {@code Operation.EXPORT}
      * @throws IOException when writing the output file fails
      */
     public Path exportRuntimeModel(final String documentId, final Path requestedMoc3Path, final byte[] moc3Payload)
@@ -653,7 +762,8 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
                 Optional.empty(),
                 Optional.of(active)));
         if (invocation.cancelled()) {
-            return effectivePath;
+            throw new DocumentArchiveExportVetoedException(
+                    invocation.cancellationReason().orElse("Export vetoed"));
         }
         boolean succeeded = false;
         Throwable failure = null;
@@ -696,6 +806,7 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
             embeddedExtensionDocuments.remove(documentId);
             pendingArchivePersistence.remove(documentId);
             lastNativeWriteEmbedded.remove(documentId);
+            standalonePersistInvocations.remove(documentId);
             final Path previous = documentPathById.remove(documentId);
             if (previous != null) {
                 documentIdByPath.remove(previous, documentId);
@@ -706,7 +817,7 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
     private LifecycleInvocation beginLifecycle(final DocumentArchiveLifecycleEvent.Descriptor descriptor) {
         final RuntimeEventBroker broker = eventBroker.get();
         if (broker == null) {
-            return new LifecycleInvocation(descriptor, null, false);
+            return new LifecycleInvocation(descriptor, null, false, Optional.empty());
         }
         try {
             final Optional<String> veto =
@@ -726,7 +837,7 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
                         };
                     });
             if (veto.isPresent()) {
-                return new LifecycleInvocation(descriptor, broker, true);
+                return new LifecycleInvocation(descriptor, broker, true, veto);
             }
         } catch (Throwable error) {
             FatalErrors.rethrowIfFatal(error);
@@ -744,7 +855,7 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
                     "DocumentArchiveLifecycleEvent.Before failed safely: "
                             + error.getClass().getName());
         }
-        return new LifecycleInvocation(descriptor, broker, false);
+        return new LifecycleInvocation(descriptor, broker, false, Optional.empty());
     }
 
     private void completeLifecycle(
@@ -871,7 +982,10 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
     }
 
     private record LifecycleInvocation(
-            DocumentArchiveLifecycleEvent.Descriptor descriptor, RuntimeEventBroker broker, boolean cancelled) {}
+            DocumentArchiveLifecycleEvent.Descriptor descriptor,
+            RuntimeEventBroker broker,
+            boolean cancelled,
+            Optional<String> cancellationReason) {}
 
     private static final class SaveContext {
         private List<String> candidateDocumentIds;
@@ -879,6 +993,10 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
         private String resolvedDocumentId;
         private Path writtenPath;
         private boolean embeddedEntriesWritten;
+        private LifecycleInvocation persistInvocation;
+        private boolean persistVetoed;
+        private boolean persistSettled;
+        private boolean persistResult;
 
         private SaveContext(final List<String> candidateDocumentIds, final Path targetPath) {
             this.candidateDocumentIds = candidateDocumentIds;

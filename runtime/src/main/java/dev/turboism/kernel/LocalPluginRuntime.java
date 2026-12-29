@@ -55,6 +55,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
     private final PluginLifecycleLane lifecycleLane;
     private final RetainedPluginGenerations retention;
     private final RuntimeCrashFaultRegistry crashFaults;
+    private final AutoCloseable archiveLifecycleCleanup;
     /** Composition-supplied shell factory; {@code null} is the supported headless mode. */
     private final dev.turboism.internal.core.ShellAdmission shellAdmission;
 
@@ -472,6 +473,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
         this.lifecycleLane = resources.lifecycleLane();
         this.retention = resources.retention();
         this.crashFaults = resources.crashFaults();
+        this.archiveLifecycleCleanup = resources.archiveLifecycleCleanup();
         this.shellAdmission = shellAdmission;
         this.keybindingService = new dev.turboism.keybinding.RuntimeKeybindingService(
                 home.resolve("state").resolve("runtime").resolve("keybindings.properties"),
@@ -784,6 +786,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
                     },
                     updateService::close,
                     this::closeJvmSettings,
+                    archiveLifecycleCleanup::close,
                     contextFactory::close,
                     editorLifecycleEvents::close,
                     projectFileLifecycle::close,

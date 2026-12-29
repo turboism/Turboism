@@ -800,6 +800,308 @@ class DocumentArchiveExtensionTest {
         }
     }
 
+    @Test
+    void productionSavePathPublishesFourPhasePersistWithoutDuplicatesAndHonorsVeto() throws Exception {
+        final RuntimeScheduler scheduler =
+                RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 16, new CopyOnWriteArrayList<>());
+        final dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator projectCoordinator =
+                new dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator();
+        final dev.turboism.adapter.cubism.lifecycle.EditorLifecycleCoordinator editorCoordinator =
+                new dev.turboism.adapter.cubism.lifecycle.EditorLifecycleCoordinator();
+        final dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge bridge =
+                new dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge(
+                        projectCoordinator, editorCoordinator, "5.3.05");
+        final RuntimeDocumentArchiveService service =
+                new RuntimeDocumentArchiveService(new DocumentArchiveSettings(true, false));
+        final dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.ArchiveLifecycleSink sink =
+                new dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.ArchiveLifecycleSink() {
+                    @Override
+                    public void associateDocumentPath(final String documentId, final Path archivePath) {
+                        service.associateDocumentPath(documentId, archivePath);
+                    }
+
+                    @Override
+                    public void enrichActiveSaveContext(
+                            final List<String> candidateDocumentIds, final Path targetPath) {
+                        service.enrichActiveSaveContext(candidateDocumentIds, targetPath);
+                    }
+
+                    @Override
+                    public void onDocumentOpened(
+                            final String documentId, final Path archivePath, final ClassLoader hostLoader)
+                            throws IOException {
+                        service.onDocumentOpened(documentId, archivePath, hostLoader);
+                    }
+                };
+        dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.install(bridge);
+        dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.setArchiveLifecycleSink(sink);
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("persist-production-save-test");
+            owner.activate();
+
+            projectCoordinator.attachEventBroker(broker);
+            service.attachEventBroker(broker);
+            projectCoordinator.registerBeforeListener(service::onBeforeProjectFileOperation);
+            projectCoordinator.registerCompletionListener(service::onProjectFileOperationCompleted);
+            final Registration internalReg = projectCoordinator.registerInternalArchiveListener(
+                    new ProjectFileLifecycleCoordinator.InternalArchiveLifecycleListener() {
+                        @Override
+                        public void onDocumentOpened(
+                                final String documentId, final Path archivePath, final ClassLoader hostLoader) {
+                            try {
+                                service.onDocumentOpened(documentId, archivePath, hostLoader);
+                            } catch (IOException ex) {
+                                throw new RuntimeException(ex);
+                            }
+                        }
+
+                        @Override
+                        public void onDocumentSaved(final String documentId, final Path savedArchivePath) {
+                            service.onDocumentSaved(documentId, savedArchivePath);
+                        }
+
+                        @Override
+                        public void onDocumentClosed(final String documentId) {
+                            service.onDocumentClosed(documentId);
+                        }
+                    });
+
+            final List<String> persistPhases = new CopyOnWriteArrayList<>();
+            final java.util.concurrent.atomic.AtomicBoolean vetoPersist =
+                    new java.util.concurrent.atomic.AtomicBoolean(false);
+            final java.util.concurrent.atomic.AtomicReference<CountDownLatch> afterPersistLatch =
+                    new java.util.concurrent.atomic.AtomicReference<>(new CountDownLatch(1));
+
+            broker.subscribe(owner.key(), DocumentArchiveLifecycleEvent.BeforeVeto.class, veto -> {
+                if (veto.descriptor().operation() == DocumentArchiveLifecycleEvent.Operation.PERSIST) {
+                    persistPhases.add("BeforeVeto");
+                    if (vetoPersist.get()) {
+                        veto.cancel("policy blocked persist");
+                    }
+                }
+            });
+            broker.subscribe(owner.key(), DocumentArchiveLifecycleEvent.Before.class, before -> {
+                if (before.descriptor().operation() == DocumentArchiveLifecycleEvent.Operation.PERSIST) {
+                    persistPhases.add("Before");
+                }
+            });
+            broker.subscribe(owner.key(), DocumentArchiveLifecycleEvent.On.class, on -> {
+                if (on.descriptor().operation() == DocumentArchiveLifecycleEvent.Operation.PERSIST) {
+                    persistPhases.add("On");
+                }
+            });
+            broker.subscribe(owner.key(), DocumentArchiveLifecycleEvent.After.class, after -> {
+                if (after.descriptor().operation() == DocumentArchiveLifecycleEvent.Operation.PERSIST) {
+                    persistPhases.add("After");
+                    afterPersistLatch.get().countDown();
+                }
+            });
+
+            final Path archive = tempDir.resolve("prod-save.cmo3");
+            final SyntheticHostModelContent hostModel = new SyntheticHostModelContent("doc-prod", "hero", archive);
+            service.writeUtf8("doc-prod", "mirror-relation", "{\"pairs\":[[\"L\",\"R\"]]}");
+            assertTrue(service.hasPendingArchivePersistence("doc-prod"));
+
+            // 1. Normal production save: exact 4-phase PERSIST without duplicates.
+            assertTrue(dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.beginContent(
+                    hostModel, ProjectContentKind.MODEL.ordinal(), ProjectFileOperationType.SAVE.ordinal()));
+            final SyntheticArchiveWriter writer = new SyntheticArchiveWriter();
+            writer.putNative("main_xml", "<main_xml/>".getBytes(StandardCharsets.UTF_8));
+            assertEquals(1, service.beforeHostArchiveWrite(writer, archive));
+            writer.write(archive.toFile());
+            dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.completeBoolean(true);
+
+            assertTrue(afterPersistLatch.get().await(3, TimeUnit.SECONDS));
+            assertEquals(List.of("BeforeVeto", "Before", "On", "After"), persistPhases);
+            assertFalse(service.hasPendingArchivePersistence("doc-prod"));
+            try (ZipFile zip = new ZipFile(archive.toFile(), StandardCharsets.UTF_8)) {
+                assertNotNull(zip.getEntry("main_xml"));
+                assertNotNull(zip.getEntry("turboism/mirror-relation.json"));
+            }
+
+            // 2. Vetoed PERSIST: beforeHostArchiveWrite returns 0, skips extension entry, native CAFF save proceeds,
+            //    and no Before/On/After phases are published.
+            persistPhases.clear();
+            vetoPersist.set(true);
+            service.writeUtf8("doc-prod", "mirror-relation", "{\"pairs\":[[\"A\",\"B\"]]}");
+            assertTrue(service.hasPendingArchivePersistence("doc-prod"));
+
+            final Path vetoArchive = tempDir.resolve("prod-save-vetoed.cmo3");
+            final SyntheticHostModelContent vetoModel = new SyntheticHostModelContent("doc-prod", "hero", vetoArchive);
+            assertTrue(dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.beginContent(
+                    vetoModel, ProjectContentKind.MODEL.ordinal(), ProjectFileOperationType.SAVE.ordinal()));
+            final SyntheticArchiveWriter vetoWriter = new SyntheticArchiveWriter();
+            vetoWriter.putNative("main_xml", "<main_xml/>".getBytes(StandardCharsets.UTF_8));
+            assertEquals(0, service.beforeHostArchiveWrite(vetoWriter, vetoArchive));
+            vetoWriter.write(vetoArchive.toFile());
+            dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.completeBoolean(true);
+
+            // Drain async event queue via an unrelated barrier event to ensure no late On/After arrive.
+            final CountDownLatch barrier = new CountDownLatch(1);
+            broker.subscribe(owner.key(), DocumentArchiveSettingsChangedEvent.class, e -> barrier.countDown());
+            service.applySettings(new DocumentArchiveSettings(true, true));
+            assertTrue(barrier.await(3, TimeUnit.SECONDS));
+
+            assertEquals(List.of("BeforeVeto"), persistPhases);
+            assertTrue(service.hasPendingArchivePersistence("doc-prod"));
+            try (ZipFile zip = new ZipFile(vetoArchive.toFile(), StandardCharsets.UTF_8)) {
+                assertNotNull(zip.getEntry("main_xml"));
+                assertNull(zip.getEntry("turboism/mirror-relation.json"));
+            }
+
+            internalReg.close();
+        } finally {
+            dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.clearArchiveLifecycleSink(sink);
+            dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.uninstall(bridge);
+            projectCoordinator.close();
+            editorCoordinator.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void exportVetoAbortsPrimaryAndCompanionOutputsInWriteExportBundle() throws Exception {
+        final RuntimeScheduler scheduler =
+                RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8, new CopyOnWriteArrayList<>());
+        final dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.Hook previousHook =
+                dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.active();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("export-veto-bundle-test");
+            owner.activate();
+
+            final List<String> exportPhases = new CopyOnWriteArrayList<>();
+            broker.subscribe(owner.key(), DocumentArchiveLifecycleEvent.BeforeVeto.class, veto -> {
+                if (veto.descriptor().operation() == DocumentArchiveLifecycleEvent.Operation.EXPORT) {
+                    exportPhases.add("BeforeVeto");
+                    veto.cancel("export blocked by policy");
+                }
+            });
+            broker.subscribe(owner.key(), DocumentArchiveLifecycleEvent.Before.class, before -> {
+                if (before.descriptor().operation() == DocumentArchiveLifecycleEvent.Operation.EXPORT) {
+                    exportPhases.add("Before");
+                }
+            });
+            broker.subscribe(owner.key(), DocumentArchiveLifecycleEvent.On.class, on -> {
+                if (on.descriptor().operation() == DocumentArchiveLifecycleEvent.Operation.EXPORT) {
+                    exportPhases.add("On");
+                }
+            });
+            broker.subscribe(owner.key(), DocumentArchiveLifecycleEvent.After.class, after -> {
+                if (after.descriptor().operation() == DocumentArchiveLifecycleEvent.Operation.EXPORT) {
+                    exportPhases.add("After");
+                }
+            });
+
+            final RuntimeDocumentArchiveService service =
+                    new RuntimeDocumentArchiveService(new DocumentArchiveSettings(true, true));
+            service.attachEventBroker(broker);
+            final ExportLifecycleCoordinator exportCoordinator = new ExportLifecycleCoordinator(broker);
+            final Registration hookReg = exportCoordinator.bindInternalArchiveHook(
+                    new ExportLifecycleCoordinator.InternalRuntimeExportArchiveHook() {
+                        @Override
+                        public Path resolveTargetSavePath(final Path requestedPath) {
+                            return service.resolveTargetSavePath(requestedPath);
+                        }
+
+                        @Override
+                        public Path exportRuntimeModel(
+                                final String documentId, final Path requestedMoc3Path, final byte[] moc3Payload)
+                                throws IOException {
+                            return service.exportRuntimeModel(documentId, requestedMoc3Path, moc3Payload);
+                        }
+                    });
+            final dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.Hook exportHook =
+                    new dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.Hook() {
+                        @Override
+                        public Path resolveTargetSavePath(final Path requestedPath) {
+                            return exportCoordinator.resolveRuntimeExportPath(requestedPath);
+                        }
+
+                        @Override
+                        public Path exportRuntimeModel(
+                                final String documentId, final Path requestedMoc3Path, final byte[] moc3Payload)
+                                throws IOException {
+                            return exportCoordinator.exportRuntimeModel(documentId, requestedMoc3Path, moc3Payload);
+                        }
+                    };
+            dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.set(exportHook);
+            try {
+                final Path outDir = tempDir.resolve("vetoed-bundle");
+                final Path requestedMoc = outDir.resolve("hero.moc3");
+                final Path effectiveMoc =
+                        dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.resolveEffectivePath(
+                                requestedMoc);
+                final Path modelJson = outDir.resolve("hero.model3.json");
+                final Path texturePng = outDir.resolve("hero.2048/texture_00.png");
+                final Map<Path, byte[]> companions = new LinkedHashMap<>();
+                companions.put(modelJson, "{\"Version\":3}".getBytes(StandardCharsets.UTF_8));
+                companions.put(texturePng, new byte[] {1, 2, 3, 4});
+
+                // Direct exportCoordinator call throws DocumentArchiveExportVetoedException.
+                final DocumentArchiveExportVetoedException thrown = assertThrows(
+                        DocumentArchiveExportVetoedException.class,
+                        () -> exportCoordinator.exportRuntimeModel(
+                                "doc-veto", requestedMoc, new byte[] {'M', 'O', 'C', '3'}));
+                assertEquals("export blocked by policy", thrown.vetoReason());
+                assertFalse(Files.exists(effectiveMoc));
+
+                // writeExportBundle returns false and writes neither primary model nor companion outputs.
+                exportPhases.clear();
+                final boolean written =
+                        dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.writeExportBundle(
+                                "doc-veto",
+                                requestedMoc,
+                                effectiveMoc,
+                                new byte[] {'M', 'O', 'C', '3'},
+                                companions,
+                                ignored -> true);
+                assertFalse(written);
+                assertFalse(Files.exists(requestedMoc));
+                assertFalse(Files.exists(effectiveMoc));
+                assertFalse(Files.exists(modelJson));
+                assertFalse(Files.exists(texturePng));
+                assertEquals(List.of("BeforeVeto"), exportPhases);
+            } finally {
+                dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.clear(exportHook);
+                hookReg.close();
+                exportCoordinator.close();
+            }
+        } finally {
+            dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.set(previousHook);
+            scheduler.shutdown();
+        }
+    }
+
+    /** Minimal reflective stand-in for a Cubism host model content object. */
+    public static final class SyntheticHostModelContent {
+        private final String uid;
+        private final String modelName;
+        private final File file;
+
+        SyntheticHostModelContent(final String uid, final String modelName, final Path path) {
+            this.uid = uid;
+            this.modelName = modelName;
+            this.file = path.toFile();
+        }
+
+        @SuppressWarnings("unused")
+        public String getDocumentUID() {
+            return uid;
+        }
+
+        @SuppressWarnings("unused")
+        public String getModelName() {
+            return modelName;
+        }
+
+        @SuppressWarnings("unused")
+        public File getFile() {
+            return file;
+        }
+    }
+
     private static boolean simulateNativeSave(
             final RuntimeDocumentArchiveService service,
             final String docId,

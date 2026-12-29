@@ -1202,6 +1202,8 @@ final class VerifiedSnapshotCommandExecutor {
                     documentId, command.file(), effectiveMocPath, export.moc3(), companionOutputs, writeAdmitter)) {
                 return rejected(command);
             }
+        } catch (dev.turboism.adapter.cubism.archive.DocumentArchiveExportVetoedException vetoed) {
+            return rejected(command);
         } catch (IOException failure) {
             return failed(command);
         }

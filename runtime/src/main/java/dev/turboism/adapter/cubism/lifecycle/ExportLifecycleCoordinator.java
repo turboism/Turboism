@@ -22,7 +22,7 @@ import java.util.function.Supplier;
  * export honors the same four-phase contract: synchronous {@code BeforeVeto} short-circuiting,
  * synchronous {@code Before}, and asynchronous {@code On}/{@code After} settlement.</p>
  */
-public final class ExportLifecycleCoordinator {
+public final class ExportLifecycleCoordinator implements AutoCloseable {
 
     private static final ThreadLocal<Integer> ACTIVE_DEPTH = ThreadLocal.withInitial(() -> 0);
 
@@ -50,6 +50,8 @@ public final class ExportLifecycleCoordinator {
          * @param requestedMoc3Path requested {@code .moc3} output path
          * @param moc3Payload raw {@code .moc3} bytes
          * @return actual output path written
+         * @throws dev.turboism.adapter.cubism.archive.DocumentArchiveExportVetoedException when
+         *     export is vetoed by a {@code BeforeVeto} subscriber
          * @throws IOException when writing the export output fails
          */
         Path exportRuntimeModel(String documentId, Path requestedMoc3Path, byte[] moc3Payload) throws IOException;
@@ -70,6 +72,15 @@ public final class ExportLifecycleCoordinator {
                 internalArchiveHook.compareAndSet(target, null);
             }
         };
+    }
+
+    /**
+     * Reports whether an internal runtime-only document archive hook is currently bound.
+     *
+     * @return {@code true} when an internal archive hook is bound
+     */
+    public boolean hasInternalArchiveHook() {
+        return internalArchiveHook.get() != null;
     }
 
     /**
@@ -132,6 +143,13 @@ public final class ExportLifecycleCoordinator {
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         this.eventBroker = Objects.requireNonNull(broker, "broker");
+    }
+
+    /** Releases the session event broker and any bound internal archive export hook. */
+    @Override
+    public void close() {
+        internalArchiveHook.set(null);
+        eventBroker = null;
     }
 
     /**

@@ -1,10 +1,12 @@
 package dev.turboism.adapter.cubism.command.export;
 
+import dev.turboism.adapter.cubism.archive.DocumentArchiveExportVetoedException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
@@ -25,6 +27,17 @@ public final class RuntimeModelExportHooks {
      */
     public static void set(final Hook hook) {
         ACTIVE.set(hook);
+    }
+
+    /**
+     * Clears the active runtime model export hook only if {@code expectedHook} is still installed,
+     * preventing a stale session close from clearing a newer session's hook.
+     *
+     * @param expectedHook hook instance expected to be currently installed
+     * @return {@code true} if the hook matched and was cleared
+     */
+    public static boolean clear(final Hook expectedHook) {
+        return ACTIVE.compareAndSet(Objects.requireNonNull(expectedHook, "expectedHook"), null);
     }
 
     /**
@@ -107,7 +120,13 @@ public final class RuntimeModelExportHooks {
             throws IOException {
         final Hook hook = ACTIVE.get();
         if (hook != null) {
-            hook.exportRuntimeModel(documentId, requestedMoc3Path, moc3Payload);
+            try {
+                if (hook.exportRuntimeModel(documentId, requestedMoc3Path, moc3Payload) == null) {
+                    return false;
+                }
+            } catch (DocumentArchiveExportVetoedException vetoed) {
+                return false;
+            }
         } else {
             final Path parent = effectiveMocPath.getParent();
             if (parent != null && !Files.exists(parent)) {
@@ -146,7 +165,8 @@ public final class RuntimeModelExportHooks {
          * @param documentId active document identifier
          * @param requestedMoc3Path requested {@code .moc3} output path
          * @param moc3Payload raw {@code .moc3} bytes
-         * @return actual output path written
+         * @return actual output path written, or {@code null} when cancelled
+         * @throws DocumentArchiveExportVetoedException when export is vetoed by a {@code BeforeVeto} subscriber
          * @throws IOException when writing fails
          */
         Path exportRuntimeModel(String documentId, Path requestedMoc3Path, byte[] moc3Payload) throws IOException;
