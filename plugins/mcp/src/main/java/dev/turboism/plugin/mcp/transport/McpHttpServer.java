@@ -18,6 +18,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -93,7 +94,7 @@ public final class McpHttpServer implements AutoCloseable {
     private volatile McpToolDispatcher tools;
     private final java.util.concurrent.CountDownLatch graphReady = new java.util.concurrent.CountDownLatch(1);
     private volatile String graphFailure = "";
-    private final McpAccessToken accessToken;
+    private final AtomicReference<McpAccessToken> accessToken;
     private final Path stateDir;
     private final Path connectionFile;
     private final Path bridgeFile;
@@ -109,7 +110,7 @@ public final class McpHttpServer implements AutoCloseable {
     private volatile String lastActiveAt;
     private volatile long lastActivityWriteNanos;
     private final Optional<McpStdioLaunch> stdioLaunch;
-    private final McpHttpSupport.WindowRateLimiter rateLimiter;
+    private final McpWindowRateLimiter rateLimiter;
     private volatile boolean requireAuthForRead;
     private volatile Duration sessionIdleTimeout;
     private volatile McpSessionRegistry sessions;
@@ -151,7 +152,7 @@ public final class McpHttpServer implements AutoCloseable {
             final int preferredPort,
             final boolean portFallback,
             final Optional<McpStdioLaunch> stdioLaunch,
-            final McpHttpSupport.WindowRateLimiter rateLimiter,
+            final McpWindowRateLimiter rateLimiter,
             final boolean requireAuthForRead,
             final Duration sessionIdleTimeout) {
         this.server = server;
@@ -159,7 +160,7 @@ public final class McpHttpServer implements AutoCloseable {
         this.sseExecutor = sseExecutor;
         this.awaitExecutor = awaitExecutor;
         this.logger = logger;
-        this.accessToken = Objects.requireNonNull(accessToken, "accessToken");
+        this.accessToken = new AtomicReference<>(Objects.requireNonNull(accessToken, "accessToken"));
         this.stateDir = Objects.requireNonNull(stateDir, "stateDir");
         this.connectionFile = connectionFile;
         this.bridgeFile = bridgeFile;
@@ -183,7 +184,7 @@ public final class McpHttpServer implements AutoCloseable {
     }
 
     /** Installs the deferred tool surface and releases any handler waiting for it. */
-    private void installSurface(final Surface surface) {
+    void installSurface(final Surface surface) {
         Objects.requireNonNull(surface, "surface");
         if (closed.get()) {
             // The transport closed while the surface was warming: release what was built instead
@@ -204,7 +205,7 @@ public final class McpHttpServer implements AutoCloseable {
         graphReady.countDown();
     }
 
-    private void failGraph(final Throwable failure) {
+    void failGraph(final Throwable failure) {
         graphFailure = failure.getClass().getSimpleName() + ": " + failure.getMessage();
         graphReady.countDown();
     }
@@ -418,7 +419,7 @@ public final class McpHttpServer implements AutoCloseable {
                     preferredPort,
                     portFallback,
                     stdioLaunch,
-                    new McpHttpSupport.WindowRateLimiter(checked.requestsPerMinute()),
+                    new McpWindowRateLimiter(checked.requestsPerMinute()),
                     checked.requireAuthForRead(),
                     Duration.ofMinutes(checked.sessionIdleTimeoutMinutes()));
             checkedStage.enter("context registration");
@@ -435,61 +436,17 @@ public final class McpHttpServer implements AutoCloseable {
                     portFallback ? " (port fallback: preferred " + preferredPort + " -> bound " + actualPort + ")" : "";
             logger.info("Turboism MCP server started on the local loopback interface" + fallbackNote
                     + " (tool surface warming); startup profile:" + checkedStage.profile());
-            startToolSurfaceWarmup(transport, checkedFactory);
+            McpHttpSupport.startToolSurfaceWarmup(transport, checkedFactory);
             return transport;
         } catch (ThreadDeath | VirtualMachineError fatal) {
             throw fatal;
         } catch (Throwable failure) {
             final String profile = checkedStage.profile();
             closeAfterStartupFailure(transport, server, executor, failure);
-            if (sseExecutor != null) {
-                try {
-                    sseExecutor.shutdownNow();
-                } catch (RuntimeException cleanup) {
-                    if (cleanup != failure) {
-                        failure.addSuppressed(cleanup);
-                    }
-                }
-            }
-            if (awaitExecutor != null) {
-                try {
-                    awaitExecutor.shutdownNow();
-                } catch (RuntimeException cleanup) {
-                    if (cleanup != failure) {
-                        failure.addSuppressed(cleanup);
-                    }
-                }
-            }
+            McpHttpSupport.shutdownExecutorAfterFailure(sseExecutor, failure);
+            McpHttpSupport.shutdownExecutorAfterFailure(awaitExecutor, failure);
             throw checkedStage.failure(failure, profile);
         }
-    }
-
-    /**
-     * Warms the deferred tool surface on a daemon thread.
-     *
-     * <p>Domains, the combined catalog and the protocol are the largest part of this plugin's
-     * startup (hundreds of milliseconds), and nothing before the first MCP request needs them.
-     * A client that connects earlier is served once the surface lands; a build failure surfaces
-     * as 503 with the recorded cause instead of blocking the editor's plugin load.</p>
-     */
-    private static void startToolSurfaceWarmup(final McpHttpServer transport, final Supplier<Surface> surfaceFactory) {
-        final Thread warmup = new Thread(
-                () -> {
-                    final long startedNanos = System.nanoTime();
-                    try {
-                        transport.installSurface(surfaceFactory.get());
-                        transport.logger.info("Turboism MCP tool surface ready after "
-                                + ((System.nanoTime() - startedNanos) / 1_000_000L) + "ms");
-                    } catch (ThreadDeath | VirtualMachineError fatal) {
-                        throw fatal;
-                    } catch (RuntimeException | Error failure) {
-                        transport.failGraph(failure);
-                        transport.logger.warn("Turboism MCP tool surface failed to initialize: " + failure);
-                    }
-                },
-                "turboism-mcp-tool-surface");
-        warmup.setDaemon(true);
-        warmup.start();
     }
 
     /**
@@ -652,6 +609,45 @@ public final class McpHttpServer implements AutoCloseable {
     }
 
     /**
+     * Returns the persistent MCP state directory containing {@code mcp.token} and the stdio bridge.
+     *
+     * @return the state directory path
+     */
+    public Path stateDir() {
+        return stateDir;
+    }
+
+    /**
+     * Returns the active bearer access token value for masked UI display and explicit user copy.
+     * Callers must never log or persist this value outside the owner-only {@code mcp.token} file.
+     *
+     * @return the current 64-character hexadecimal bearer token
+     */
+    public String accessTokenValue() {
+        return accessToken.get().value();
+    }
+
+    /**
+     * Rotates the bearer access token in place without restarting the HTTP server.
+     *
+     * <p>The new 256-bit token is atomically published to {@code mcp.token} before replacing the
+     * active in-memory token so existing requests never observe an unpersisted credential, and
+     * untrusted target files are rejected without modifying the active token.</p>
+     *
+     * @return the newly active 64-character hexadecimal bearer token
+     * @throws IOException if publishing {@code mcp.token} fails or the target path is untrusted
+     */
+    public String rotateAccessToken() throws IOException {
+        if (closed.get()) {
+            throw new IllegalStateException("MCP server is closed");
+        }
+        final McpAccessToken rotated = McpAccessToken.rotate(stateDir, logger::warn);
+        accessToken.set(rotated);
+        logger.info("Turboism MCP access token rotated by explicit user action");
+        return rotated.value();
+    }
+
+    /**
      * Handles stdio launch.
      *
      * @return the result
@@ -761,7 +757,7 @@ public final class McpHttpServer implements AutoCloseable {
         return history;
     }
 
-    McpHttpSupport.WindowRateLimiter rateLimiter() {
+    McpWindowRateLimiter rateLimiter() {
         return rateLimiter;
     }
 
@@ -869,7 +865,7 @@ public final class McpHttpServer implements AutoCloseable {
     }
 
     boolean authorized(final HttpExchange exchange) {
-        return accessToken.accepts(exchange.getRequestHeaders().getFirst("Authorization"));
+        return accessToken.get().accepts(exchange.getRequestHeaders().getFirst("Authorization"));
     }
 
     /**
@@ -878,7 +874,7 @@ public final class McpHttpServer implements AutoCloseable {
      * incoming request. A missing or foreign value fails closed.
      */
     static boolean hostAllowed(final String host) {
-        return McpHttpSupport.hostAllowed(host);
+        return McpHttpRequestGuards.hostAllowed(host);
     }
 
     @Override

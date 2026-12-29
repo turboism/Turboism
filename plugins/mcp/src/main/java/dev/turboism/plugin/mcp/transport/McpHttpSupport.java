@@ -23,6 +23,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Low-level HTTP validation, framing, classification, rate-limiting, and resource cleanup
@@ -34,9 +35,6 @@ final class McpHttpSupport {
     static final String METHOD_TOOLS_CALL = "tools/call";
     static final String METHOD_RESOURCES_READ = "resources/read";
     static final String RETRY_AFTER_HEADER = "Retry-After";
-    private static final long RATE_LIMIT_WINDOW_NANOS = 60_000_000_000L;
-    private static final long RATE_LIMIT_WINDOW_SECONDS = RATE_LIMIT_WINDOW_NANOS / 1_000_000_000L;
-    private static final long MINIMUM_RETRY_AFTER_SECONDS = 1L;
     private static final Set<String> READ_AND_DISCOVERY_METHODS = Set.of(
             METHOD_TOOLS_CALL,
             METHOD_RESOURCES_READ,
@@ -110,6 +108,41 @@ final class McpHttpSupport {
                 }
             }
         }
+    }
+
+    static void shutdownExecutorAfterFailure(final ExecutorService executor, final Throwable failure) {
+        if (executor != null) {
+            try {
+                executor.shutdownNow();
+            } catch (RuntimeException cleanup) {
+                if (cleanup != failure) {
+                    failure.addSuppressed(cleanup);
+                }
+            }
+        }
+    }
+
+    static void startToolSurfaceWarmup(
+            final McpHttpServer transport, final Supplier<McpHttpServer.Surface> surfaceFactory) {
+        final Thread warmup = new Thread(
+                () -> {
+                    final long startedNanos = System.nanoTime();
+                    try {
+                        transport.installSurface(surfaceFactory.get());
+                        transport
+                                .logger()
+                                .info("Turboism MCP tool surface ready after "
+                                        + ((System.nanoTime() - startedNanos) / 1_000_000L) + "ms");
+                    } catch (ThreadDeath | VirtualMachineError fatal) {
+                        throw fatal;
+                    } catch (RuntimeException | Error failure) {
+                        transport.failGraph(failure);
+                        transport.logger().warn("Turboism MCP tool surface failed to initialize: " + failure);
+                    }
+                },
+                "turboism-mcp-tool-surface");
+        warmup.setDaemon(true);
+        warmup.start();
     }
 
     static byte[] readBounded(final HttpExchange exchange) throws IOException {
@@ -209,79 +242,9 @@ final class McpHttpSupport {
         sendEmpty(exchange, 401);
     }
 
-    static boolean hostAllowed(final String host) {
-        if (host == null) {
-            return false;
-        }
-        final String value = host.strip();
-        if (value.isEmpty()) {
-            return false;
-        }
-        if (value.startsWith("[")) {
-            final int close = value.indexOf(']');
-            if (close < 0 || !"::1".equals(value.substring(1, close))) {
-                return false;
-            }
-            final String suffix = value.substring(close + 1);
-            return suffix.isEmpty() || (suffix.startsWith(":") && isPort(suffix.substring(1)));
-        }
-        final int colon = value.indexOf(':');
-        if (colon >= 0 && !isPort(value.substring(colon + 1))) {
-            return false;
-        }
-        final String name = colon < 0 ? value : value.substring(0, colon);
-        return "127.0.0.1".equals(name) || "localhost".equalsIgnoreCase(name);
-    }
-
-    private static boolean isPort(final String text) {
-        if (text.isEmpty() || text.length() > 5) {
-            return false;
-        }
-        for (int index = 0; index < text.length(); index++) {
-            if (!Character.isDigit(text.charAt(index))) {
-                return false;
-            }
-        }
-        try {
-            return Integer.parseInt(text) <= 65535;
-        } catch (NumberFormatException overflow) {
-            return false;
-        }
-    }
-
-    static boolean originAllowed(final String origin) {
-        if (origin == null || origin.isBlank()) return true;
-        try {
-            final URI value = URI.create(origin);
-            final String scheme = value.getScheme();
-            final String host = value.getHost();
-            return ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
-                    && host != null
-                    && ("127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host) || "::1".equals(host))
-                    && value.getRawUserInfo() == null
-                    && value.getRawQuery() == null
-                    && value.getRawFragment() == null
-                    && (value.getRawPath() == null || value.getRawPath().isEmpty() || "/".equals(value.getRawPath()));
-        } catch (IllegalArgumentException failure) {
-            return false;
-        }
-    }
-
-    static boolean acceptsMcp(final String accept) {
-        if (accept == null) return false;
-        final String normalized = accept.toLowerCase(Locale.ROOT);
-        return normalized.contains("application/json") && normalized.contains("text/event-stream");
-    }
-
     static boolean acceptsEventStream(final String accept) {
         if (accept == null) return false;
         return accept.toLowerCase(Locale.ROOT).contains("text/event-stream");
-    }
-
-    static boolean isJson(final String contentType) {
-        if (contentType == null) return false;
-        final String normalized = contentType.toLowerCase(Locale.ROOT).strip();
-        return normalized.equals("application/json") || normalized.startsWith("application/json;");
     }
 
     static boolean isInitializeRequest(final Object request) {
@@ -467,42 +430,6 @@ final class McpHttpSupport {
             final Thread thread = new Thread(task, prefix + sequence.incrementAndGet());
             thread.setDaemon(true);
             return thread;
-        }
-    }
-
-    static final class WindowRateLimiter {
-        private int limit;
-        private long windowStart = System.nanoTime();
-        private int count;
-
-        WindowRateLimiter(final int limit) {
-            this.limit = limit;
-        }
-
-        synchronized void setLimit(final int limit) {
-            this.limit = limit;
-        }
-
-        synchronized int limit() {
-            return limit;
-        }
-
-        synchronized boolean acquire(final boolean exempt) {
-            final long now = System.nanoTime();
-            if (now - windowStart >= RATE_LIMIT_WINDOW_NANOS) {
-                windowStart = now;
-                count = 0;
-            }
-            if (exempt) return true;
-            if (count >= limit) return false;
-            count++;
-            return true;
-        }
-
-        synchronized long retryAfterSeconds() {
-            final long remaining = RATE_LIMIT_WINDOW_NANOS - (System.nanoTime() - windowStart);
-            final long seconds = (remaining + 1_000_000_000L - 1L) / 1_000_000_000L;
-            return Math.max(MINIMUM_RETRY_AFTER_SECONDS, Math.min(seconds, RATE_LIMIT_WINDOW_SECONDS));
         }
     }
 }

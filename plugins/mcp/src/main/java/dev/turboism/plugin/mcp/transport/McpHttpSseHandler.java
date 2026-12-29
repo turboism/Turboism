@@ -37,7 +37,7 @@ final class McpHttpSseHandler {
 
     static boolean handleSseGet(
             final HttpExchange exchange,
-            final McpHttpSupport.WindowRateLimiter rateLimiter,
+            final McpWindowRateLimiter rateLimiter,
             final McpSessionRegistry sessions,
             final boolean requireAuthForRead,
             final Predicate<HttpExchange> authorized,

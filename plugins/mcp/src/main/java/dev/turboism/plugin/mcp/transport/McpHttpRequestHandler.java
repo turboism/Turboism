@@ -1,15 +1,15 @@
 package dev.turboism.plugin.mcp.transport;
 
-import static dev.turboism.plugin.mcp.transport.McpHttpSupport.acceptsMcp;
+import static dev.turboism.plugin.mcp.transport.McpHttpRequestGuards.acceptsMcp;
+import static dev.turboism.plugin.mcp.transport.McpHttpRequestGuards.hostAllowed;
+import static dev.turboism.plugin.mcp.transport.McpHttpRequestGuards.isJson;
+import static dev.turboism.plugin.mcp.transport.McpHttpRequestGuards.originAllowed;
 import static dev.turboism.plugin.mcp.transport.McpHttpSupport.awaitsInFlightIdempotent;
 import static dev.turboism.plugin.mcp.transport.McpHttpSupport.awaitsJob;
 import static dev.turboism.plugin.mcp.transport.McpHttpSupport.clientName;
-import static dev.turboism.plugin.mcp.transport.McpHttpSupport.hostAllowed;
 import static dev.turboism.plugin.mcp.transport.McpHttpSupport.isInitializeRequest;
 import static dev.turboism.plugin.mcp.transport.McpHttpSupport.isInitializedNotification;
-import static dev.turboism.plugin.mcp.transport.McpHttpSupport.isJson;
 import static dev.turboism.plugin.mcp.transport.McpHttpSupport.isPingRequest;
-import static dev.turboism.plugin.mcp.transport.McpHttpSupport.originAllowed;
 import static dev.turboism.plugin.mcp.transport.McpHttpSupport.readBounded;
 import static dev.turboism.plugin.mcp.transport.McpHttpSupport.requestId;
 import static dev.turboism.plugin.mcp.transport.McpHttpSupport.requestMethod;

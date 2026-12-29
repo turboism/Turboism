@@ -15,8 +15,12 @@ import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationEasingPreset;
 import dev.turboism.sdk.cubism.model.AnimationIntervalCapabilities;
+import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
+import dev.turboism.sdk.cubism.model.AnimationTemplate;
+import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
+import dev.turboism.sdk.cubism.model.AnimationTemplateRow;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import java.util.ArrayList;
@@ -24,6 +28,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
@@ -555,6 +561,222 @@ class EditorTimelineKeyframeBatchTest {
         assertFalse(support.matchesKeyFrames(expectedKeys, false));
     }
 
+    @Test
+    void batchPointCornersAndRemovalsUseSingleTransactionIndexAcrossMidBatchMutationsAndLargeTracks() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+
+        final FakeAttr pointAttr = host.createAttr("attr-pt-idx", host.track1, true, false);
+        final FakeAttr emptyPointAttr = host.createAttr("attr-pt-empty", host.track2, true, false);
+        // Seed existing frames including one that will be deleted and recreated without a corner
+        pointAttr.setPointAuto(10, 1.0f, 1.0f);
+        pointAttr.pointSequence.points.get(10).setCorner(true);
+        for (int i = 0; i < 1_000; i++) {
+            pointAttr.setPointAuto(10_000 + i, i * 1.0f, -i * 1.0f);
+        }
+
+        final ProjectedScene scene = scene(
+                core,
+                host,
+                List.of(
+                        stubTrack(
+                                "track-1",
+                                List.of(projectedAttr(
+                                        core, host, pointAttr, host.track1, AnimationAttributeKind.POINT, true, true))),
+                        stubTrack(
+                                "track-2",
+                                List.of(projectedAttr(
+                                        core,
+                                        host,
+                                        emptyPointAttr,
+                                        host.track2,
+                                        AnimationAttributeKind.POINT,
+                                        true,
+                                        true)))));
+
+        final List<AnimationKeyframeBatchOperation> ops = new ArrayList<>();
+        // 1) Delete existing frame 10 (which had corner=true), delete again (no-op), then recreate without corner
+        ops.add(new AnimationKeyframeBatchOperation.RemoveKeyframe("attr-pt-idx", 10));
+        ops.add(new AnimationKeyframeBatchOperation.RemoveKeyframe("attr-pt-idx", 10));
+        ops.add(new AnimationKeyframeBatchOperation.SetPoint("attr-pt-idx", 10, 9.0f, 8.0f));
+        // 2) Add new frame 20 with corner=true, then flip to corner=false via SetPointCorner
+        ops.add(new AnimationKeyframeBatchOperation.SetPoint("attr-pt-idx", 20, 2.0f, 3.0f, Optional.of(true)));
+        ops.add(new AnimationKeyframeBatchOperation.SetPointCorner("attr-pt-idx", 20, false));
+        // 3) Empty track: remove non-existent frame, then add frame with corner=true
+        ops.add(new AnimationKeyframeBatchOperation.RemoveKeyframe("attr-pt-empty", 99));
+        ops.add(new AnimationKeyframeBatchOperation.SetPoint("attr-pt-empty", 5, 4.0f, 5.0f, Optional.of(true)));
+        // 4) Large batch: remove 1000 existing frames and write 1000 new point frames with corners
+        for (int i = 0; i < 1_000; i++) {
+            ops.add(new AnimationKeyframeBatchOperation.RemoveKeyframe("attr-pt-idx", 10_000 + i));
+        }
+        for (int i = 0; i < 1_000; i++) {
+            ops.add(new AnimationKeyframeBatchOperation.SetPoint(
+                    "attr-pt-idx", 1_000 + i, i * 0.5f, -i * 0.5f, Optional.of(i % 2 == 0)));
+        }
+
+        final int keyFramesBefore = pointAttr.keyFramesCalls;
+        final int pointsBefore = pointAttr.pointSequence.pointsCalls;
+        final int emptyRemovesBefore = emptyPointAttr.removeValueCalls;
+
+        final AnimationKeyframeBatchResult result = scene.applyKeyframeBatch(ops);
+        assertEquals(ops.size(), result.appliedOperations());
+        assertEquals(2, result.affectedAttributes());
+
+        // Frame 10 recreated without corner must NOT retain its previous corner=true
+        assertEquals(9.0f, pointAttr.pointValues.get(10).x());
+        assertFalse(pointAttr.pointSequence.points.get(10).isCorner());
+        // Frame 20 corner flipped from true to false mid-batch
+        assertFalse(pointAttr.pointSequence.points.get(20).isCorner());
+        // Empty track never invoked removeValueAuto for absent frame 99 and wrote frame 5 with corner=true
+        assertEquals(0, emptyPointAttr.removeValueCalls - emptyRemovesBefore);
+        assertTrue(emptyPointAttr.pointSequence.points.get(5).isCorner());
+        // All 1000 removed frames are gone and all 1000 new frames have exact corners
+        assertFalse(pointAttr.pointValues.containsKey(10_000));
+        assertFalse(pointAttr.pointValues.containsKey(10_999));
+        for (int i = 0; i < 1_000; i++) {
+            assertEquals(
+                    i % 2 == 0, pointAttr.pointSequence.points.get(1_000 + i).isCorner());
+        }
+
+        // Single-transaction index guarantees O(1) scans:
+        // keyFrames(): 1 in preflight + 1 in verification = 2 (instead of 1002+)
+        assertEquals(2, pointAttr.keyFramesCalls - keyFramesBefore);
+        // points(): 1 during pending corner flush + 1 during verification = 2 (instead of 2000+)
+        assertEquals(2, pointAttr.pointSequence.pointsCalls - pointsBefore);
+    }
+
+    @Test
+    void restorePointCornersAndMatchesKeyFramesScaleWithSinglePointSequenceScan() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+        final FakeAttr pointAttr = host.createAttr("attr-pt-restore", host.track1, true, false);
+        final ProjectedAttribute pa =
+                projectedAttr(core, host, pointAttr, host.track1, AnimationAttributeKind.POINT, true, true);
+        final ProjectedAttributeKeyframeSupport support = ProjectedAttributeKeyframeSupport.of(pa);
+
+        final int frameCount = 2_000;
+        final List<TimelineProjectionValues.KeyData> keys = new ArrayList<>(frameCount);
+        for (int i = 0; i < frameCount; i++) {
+            pointAttr.setPointAuto(i, i * 1.0f, -i * 1.0f);
+            keys.add(new TimelineProjectionValues.KeyData(
+                    i, Double.NaN, i * 1.0f, -i * 1.0f, null, null, null, null, i % 3 == 0));
+        }
+
+        final int pointsBeforeRestore = pointAttr.pointSequence.pointsCalls;
+        support.restorePointCorners(keys);
+        assertEquals(
+                1,
+                pointAttr.pointSequence.pointsCalls - pointsBeforeRestore,
+                "restorePointCorners must scan xyTnsSequencePoints once");
+
+        final int pointsBeforeVerify = pointAttr.pointSequence.pointsCalls;
+        assertTrue(support.matchesKeyFrames(keys, true));
+        assertEquals(
+                1,
+                pointAttr.pointSequence.pointsCalls - pointsBeforeVerify,
+                "matchesKeyFrames must scan xyTnsSequencePoints once");
+
+        for (int i = 0; i < frameCount; i++) {
+            assertEquals(i % 3 == 0, pointAttr.pointSequence.points.get(i).isCorner());
+        }
+    }
+
+    @Test
+    void applyTemplateUsesSingleScanPerAttributeDuringVerification() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+
+        final FakeAttr floatAttr = host.createAttr("attr-tpl-f", host.track1, true, true);
+        final FakeAttr pointAttr = host.createAttr("attr-tpl-pt", host.track1, true, false);
+        // Existing frame inside replacement range that should be removed
+        floatAttr.setValueAuto(15, 99.0);
+        pointAttr.setPointAuto(15, 99.0f, 99.0f);
+
+        final ProjectedAttribute projectedFloat =
+                projectedAttr(core, host, floatAttr, host.track1, AnimationAttributeKind.FLOAT, true, true);
+        final ProjectedAttribute projectedPoint =
+                projectedAttr(core, host, pointAttr, host.track1, AnimationAttributeKind.POINT, true, true);
+        final ProjectedTrack track = new ProjectedTrack(
+                core,
+                null,
+                host.track1,
+                host.sceneSource,
+                host.fileContent,
+                "track-1",
+                "track-1",
+                AnimationTrackKind.LIVE2D_MODEL,
+                0,
+                5_000,
+                List.of(),
+                true,
+                true,
+                false,
+                false,
+                false,
+                List.of(),
+                List.of(projectedFloat, projectedPoint),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Map.of());
+        final ProjectedScene scene = scene(core, host, List.of(track));
+
+        final int keyCount = 500;
+        final List<AnimationKeyframe> floatKeys = new ArrayList<>(keyCount);
+        final List<AnimationKeyframe> pointKeys = new ArrayList<>(keyCount);
+        for (int i = 0; i < keyCount; i++) {
+            final int relFrame = i * 2;
+            floatKeys.add(AnimationKeyframe.scalar(
+                    relFrame,
+                    i * 0.5,
+                    i % 2 == 0 ? AnimationCurveType.LINEAR : AnimationCurveType.STEP,
+                    Optional.empty(),
+                    Optional.empty()));
+            pointKeys.add(AnimationKeyframe.point(relFrame, i * 1.0f, -i * 1.0f, Optional.of(i % 2 == 0)));
+        }
+        final AnimationTemplate template = new AnimationTemplate(
+                0,
+                keyCount * 2,
+                List.of(
+                        new AnimationTemplateRow(
+                                "attr-tpl-f",
+                                floatKeys,
+                                OptionalDouble.empty(),
+                                OptionalDouble.empty(),
+                                OptionalInt.empty()),
+                        new AnimationTemplateRow(
+                                "attr-tpl-pt",
+                                pointKeys,
+                                OptionalDouble.empty(),
+                                OptionalDouble.empty(),
+                                OptionalInt.empty())));
+
+        final int[] floatKeyFramesBeforeVerify = new int[1];
+        final int[] pointKeyFramesBeforeVerify = new int[1];
+        final int[] pointPointsBeforeVerify = new int[1];
+        floatAttr.sequence.onForceUpdate = () -> {
+            floatKeyFramesBeforeVerify[0] = floatAttr.keyFramesCalls;
+            pointKeyFramesBeforeVerify[0] = pointAttr.keyFramesCalls;
+            pointPointsBeforeVerify[0] = pointAttr.pointSequence.pointsCalls;
+        };
+
+        final AnimationTemplateApplyResult result = scene.applyTemplate(template, "track-1", 10, true);
+        assertEquals(2, result.matchedAttributes());
+        assertEquals(keyCount * 2, result.writtenKeyframes());
+        assertFalse(floatAttr.scalarValues.containsKey(15));
+        assertFalse(pointAttr.pointValues.containsKey(15));
+        assertTrue(pointAttr.pointSequence.points.get(10).isCorner());
+        assertFalse(pointAttr.pointSequence.points.get(12).isCorner());
+
+        // Verification runs after write phase and must call keyFrames() once per attribute and points() once:
+        // floatAttr: verify (1) = 1 call after float forceUpdate
+        assertEquals(1, floatAttr.keyFramesCalls - floatKeyFramesBeforeVerify[0]);
+        // pointAttr: replaceExisting (1) + verify (1) = 2 calls after float forceUpdate (vs 502 before indexing)
+        assertEquals(2, pointAttr.keyFramesCalls - pointKeyFramesBeforeVerify[0]);
+        // pointAttr points(): restorePointCorners (1) + verify (1) = 2 calls after float forceUpdate
+        assertEquals(2, pointAttr.pointSequence.pointsCalls - pointPointsBeforeVerify[0]);
+    }
+
     private static ProjectedScene scene(
             final EditorTimelineAccessCore core, final FakeHost host, final List<AnimationTrack> tracks) {
         return new ProjectedScene(
@@ -1000,6 +1222,7 @@ class EditorTimelineKeyframeBatchTest {
         boolean dropWrites;
         int keyFramesCalls;
         int valueDataCalls;
+        int removeValueCalls;
 
         FakeAttr(final String guid, final Object track, final boolean editable, final boolean mutableSequence) {
             this.guid = guid;
@@ -1064,6 +1287,7 @@ class EditorTimelineKeyframeBatchTest {
         }
 
         public void removeValueAuto(final int frame) {
+            removeValueCalls++;
             if (dropWrites) {
                 return;
             }
@@ -1080,8 +1304,10 @@ class EditorTimelineKeyframeBatchTest {
     public static final class FakeXyTnsSequence {
         final Map<Integer, FakePtTns> points = new TreeMap<>();
         int dirtyCount;
+        int pointsCalls;
 
         public List<FakePtTns> points() {
+            pointsCalls++;
             return new ArrayList<>(points.values());
         }
 

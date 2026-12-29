@@ -390,4 +390,65 @@ final class CanvasOverlayDispatcherTest {
         assertThrows(IllegalStateException.class, () -> entry.setPointerListener(listenerB));
         assertSame(listenerB, entry.pointerListener());
     }
+
+    @Test
+    void hasPointerListenersTracksAttachDetachClearAndEntryRemovalEventDriven() {
+        final CanvasOverlayDispatcher dispatcher = new CanvasOverlayDispatcher();
+        assertFalse(dispatcher.hasPointerListeners());
+        assertFalse(dispatcher.hasActiveDragCapture());
+
+        final CanvasOverlayEntry entryA = new CanvasOverlayEntry(new OverlayContribution("a", "canvas", 100));
+        final CanvasOverlayEntry entryB = new CanvasOverlayEntry(new OverlayContribution("b", "canvas", 200));
+        entryA.bindHostCallbacks(() -> {}, () -> dispatcher.cancelDragFor(entryA.id()));
+        entryB.bindHostCallbacks(() -> {}, () -> dispatcher.cancelDragFor(entryB.id()));
+
+        dispatcher.updateEntries(List.of(entryA, entryB));
+        assertFalse(dispatcher.hasPointerListeners());
+
+        final CanvasOverlayPointerListener capturingListener = new CanvasOverlayPointerListener() {
+            @Override
+            public CanvasPointerDisposition onPointerPress(final CanvasPointerEvent event) {
+                return CanvasPointerDisposition.CONSUMED;
+            }
+        };
+        final CanvasOverlayPointerListener passiveListener = new CanvasOverlayPointerListener() {};
+
+        // Dynamic attach on entryA flips flag to true immediately
+        entryA.setPointerListener(capturingListener);
+        assertTrue(dispatcher.hasPointerListeners());
+
+        // Second listener attached on entryB; detaching entryA keeps flag true
+        entryB.setPointerListener(passiveListener);
+        assertTrue(dispatcher.hasPointerListeners());
+        entryA.setPointerListener(null);
+        assertTrue(dispatcher.hasPointerListeners());
+
+        // Removing entryB drops flag to false and unbinds its listener-change callback
+        dispatcher.updateEntries(List.of(entryA));
+        assertFalse(dispatcher.hasPointerListeners());
+        entryB.setPointerListener(null);
+        entryB.setPointerListener(passiveListener);
+        assertFalse(dispatcher.hasPointerListeners());
+
+        // Re-attach on entryA, capture drag, then clear() resets both listener and drag flags
+        entryA.setPointerListener(capturingListener);
+        assertTrue(dispatcher.hasPointerListeners());
+        final CanvasPointerEvent press =
+                new CanvasPointerEvent(new Point2(1, 1), CanvasPointerButton.PRIMARY, false, false, false);
+        assertTrue(dispatcher.dispatchPointerPress(press));
+        assertTrue(dispatcher.hasActiveDragCapture());
+
+        entryA.clear();
+        assertFalse(dispatcher.hasPointerListeners());
+        assertFalse(dispatcher.hasActiveDragCapture());
+
+        // Pre-attached listener before updateEntries is detected immediately on registration
+        final CanvasOverlayEntry preAttached = new CanvasOverlayEntry(new OverlayContribution("pre", "canvas", 50));
+        preAttached.setPointerListener(passiveListener);
+        dispatcher.updateEntries(List.of(preAttached));
+        assertTrue(dispatcher.hasPointerListeners());
+
+        dispatcher.updateEntries(List.of());
+        assertFalse(dispatcher.hasPointerListeners());
+    }
 }
