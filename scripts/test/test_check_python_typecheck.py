@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,12 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS_DIR = ROOT / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import check_python_typecheck as typecheck
+
 CHECKER = ROOT / "scripts/check_python_typecheck.py"
 
 
@@ -246,6 +253,34 @@ class CheckPythonTypecheckTests(unittest.TestCase):
             self.assertIn(
                 "unexempted mypy error(s) in packaging/windows-installer/check.py", bad.stderr
             )
+
+    def test_gradle_inputs_match_active_typecheck_dirs(self) -> None:
+        """Gradle checkPythonTypecheck inputs.files must track check_python_lint.py and all ACTIVE_TYPECHECK_DIRS."""
+        gradle_text = (ROOT / "gradle/verification/code-quality.gradle.kts").read_text(
+            encoding="utf-8"
+        )
+        match = re.search(
+            r'tasks\.register<Exec>\("checkPythonTypecheck"\)\s*\{(?P<body>.*?)\n\}',
+            gradle_text,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(
+            match, "checkPythonTypecheck task block not found in code-quality.gradle.kts"
+        )
+        assert match is not None
+        body = match.group("body")
+        self.assertIn(
+            '"scripts/check_python_lint.py"',
+            body,
+            "checkPythonTypecheck must declare scripts/check_python_lint.py as an input",
+        )
+        declared_dirs = set(re.findall(r'fileTree\("([^"]+)"\)', body))
+        expected_dirs = {rel_dir.rstrip("/") for rel_dir in typecheck.ACTIVE_TYPECHECK_DIRS}
+        self.assertEqual(
+            declared_dirs,
+            expected_dirs,
+            "Gradle checkPythonTypecheck fileTree inputs must match ACTIVE_TYPECHECK_DIRS",
+        )
 
 
 if __name__ == "__main__":

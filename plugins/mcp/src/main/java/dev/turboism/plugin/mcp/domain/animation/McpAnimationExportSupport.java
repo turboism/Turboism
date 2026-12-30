@@ -3,11 +3,18 @@ package dev.turboism.plugin.mcp.domain.animation;
 import static dev.turboism.plugin.mcp.domain.animation.McpAnimationExportDomain.*;
 
 import dev.turboism.plugin.ioutils.PluginSha256;
+import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomain;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpWriteResults;
+import dev.turboism.plugin.mcp.transport.McpJobAwait;
+import dev.turboism.plugin.mcp.transport.McpJobEvent;
+import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.command.EditorAnimatedGifExportOptions;
+import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorFileCommandOptions;
+import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
+import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.command.EditorPngSequenceExportOptions;
 import dev.turboism.sdk.cubism.command.EditorVideoExportOptions;
 import dev.turboism.sdk.cubism.command.export.EditorSceneExportScope;
@@ -19,17 +26,25 @@ import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.json.Json;
+import dev.turboism.sdk.ui.UserFileMode;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -522,6 +537,431 @@ final class McpAnimationExportSupport {
 
         byte[] toByteArray() {
             return delegate.toByteArray();
+        }
+    }
+
+    interface AsyncExportPlan {
+        String session();
+
+        Set<String> extensions();
+
+        EditorFileCommandOptions options();
+
+        EditorOverwritePolicy overwritePolicy();
+
+        Map<String, Object> source();
+
+        Map<String, Object> request();
+
+        long created();
+    }
+
+    @FunctionalInterface
+    interface PlanFactory<P extends AsyncExportPlan> {
+        P create(
+                String session,
+                EditorOverwritePolicy overwritePolicy,
+                Map<String, Object> source,
+                String sourceHash,
+                Map<String, Object> request,
+                long created);
+    }
+
+    record PlanDraft<P extends AsyncExportPlan>(
+            Map<String, Object> source,
+            PlanFactory<P> factory,
+            String kindField,
+            Object kindValue,
+            Map<String, Object> extraResponseFields,
+            Map<String, Object> errorResponse) {
+        static <P extends AsyncExportPlan> PlanDraft<P> of(
+                final Map<String, Object> source,
+                final PlanFactory<P> factory,
+                final String kindField,
+                final Object kindValue,
+                final Map<String, Object> extraResponseFields) {
+            return new PlanDraft<>(source, factory, kindField, kindValue, extraResponseFields, null);
+        }
+
+        static <P extends AsyncExportPlan> PlanDraft<P> error(final Map<String, Object> errorResponse) {
+            return new PlanDraft<>(null, null, null, null, null, errorResponse);
+        }
+    }
+
+    interface AsyncExportStrategy<P extends AsyncExportPlan> {
+        String eventTopic();
+
+        String reportedCode();
+
+        PlanDraft<P> preparePlan(Map<String, Object> args, String session, EditorOverwritePolicy overwritePolicy);
+
+        void verifySource(AnimationDocument document, P plan);
+
+        EditorFileCommand command(P plan);
+
+        boolean requireBundle(P plan);
+
+        default void onSourceVerified(final AsyncExportJob job, final P plan) {}
+
+        default void populateOutput(final AsyncExportJob job, final Map<String, Object> out) {}
+    }
+
+    static final class AsyncExportJob {
+        final Key key;
+        final String fingerprint;
+        final String startedAt = Instant.now().toString();
+        final CompletableFuture<Void> completed = new CompletableFuture<>();
+        Map<String, Object> request;
+        Map<String, Object> resourceSummary;
+        String phase = "QUEUED";
+        String outcome = "RUNNING";
+        String code = "QUEUED";
+        String nativeStatus;
+        String completedAt;
+        boolean exportAdmitted;
+        boolean writeAdmitted;
+        boolean cancelRequested;
+        boolean sourceVerified;
+        boolean fileWriteConfirmed;
+        McpFileGrantDomain.Lease lease;
+
+        AsyncExportJob(final Key key, final String fingerprint, final Map<String, Object> request) {
+            this.key = key;
+            this.fingerprint = fingerprint;
+            this.request = request;
+        }
+    }
+
+    static final class AsyncExportLifecycle<P extends AsyncExportPlan> {
+        private final McpAnimationExportDomain domain;
+        private final AsyncExportStrategy<P> strategy;
+        private final Map<String, P> plans = new LinkedHashMap<>();
+        private final Map<Key, AsyncExportJob> jobs = new HashMap<>();
+        private AsyncExportJob active;
+
+        AsyncExportLifecycle(final McpAnimationExportDomain domain, final AsyncExportStrategy<P> strategy) {
+            this.domain = domain;
+            this.strategy = strategy;
+        }
+
+        Map<String, Object> plan(final Map<String, Object> args) {
+            try {
+                final String session = McpRequestRegistry.currentSessionId();
+                if (session.isBlank()) {
+                    return McpAnimationExportDomain.error("SESSION_REQUIRED");
+                }
+                final String operationId = McpDomainSupport.text(args.get("operationId"), 128);
+                final String grantId = McpDomainSupport.text(args.get("grantId"), 128);
+                final String overwritePolicyName = McpDomainSupport.text(args.get("overwritePolicy"), 64);
+                final EditorOverwritePolicy overwritePolicy = EditorOverwritePolicy.valueOf(overwritePolicyName);
+                final PlanDraft<P> draft = strategy.preparePlan(args, session, overwritePolicy);
+                if (draft.errorResponse() != null) {
+                    return draft.errorResponse();
+                }
+                final String sourceHash = McpWriteResults.digest(draft.source());
+                final String snapshotId = UUID.randomUUID().toString();
+                final Map<String, Object> request = Map.of(
+                        "operationId",
+                        operationId,
+                        "snapshotId",
+                        snapshotId,
+                        "grantId",
+                        grantId,
+                        "overwritePolicy",
+                        overwritePolicy.name());
+                final P plan = draft.factory()
+                        .create(
+                                session,
+                                overwritePolicy,
+                                draft.source(),
+                                sourceHash,
+                                request,
+                                domain.clock().getAsLong());
+                synchronized (domain) {
+                    if (domain.isClosed()) {
+                        return McpAnimationExportDomain.error("UNAVAILABLE");
+                    }
+                    domain.prune();
+                    while (plans.size() >= 16) {
+                        plans.remove(plans.keySet().iterator().next());
+                    }
+                    plans.put(snapshotId, plan);
+                }
+                final Map<String, Object> out = new LinkedHashMap<>();
+                out.put("ok", true);
+                out.put("snapshotId", snapshotId);
+                if (draft.kindField() != null) {
+                    out.put(draft.kindField(), draft.kindValue());
+                }
+                out.put("source", draft.source());
+                out.put("sourceHash", sourceHash);
+                out.put("executeRequest", request);
+                out.put("writeAdmission", "NOT_CHECKED");
+                if (draft.extraResponseFields() != null) {
+                    out.putAll(draft.extraResponseFields());
+                }
+                return McpWriteResults.envelope(out);
+            } catch (RuntimeException failure) {
+                return McpAnimationExportDomain.error(McpAnimationExportDomain.code(failure));
+            }
+        }
+
+        Map<String, Object> start(final Map<String, Object> args) {
+            synchronized (domain) {
+                if (domain.isClosed() || domain.commands() == null) {
+                    return McpAnimationExportDomain.error("UNAVAILABLE");
+                }
+                final String session = McpRequestRegistry.currentSessionId();
+                if (session.isBlank()) {
+                    return McpAnimationExportDomain.error("SESSION_REQUIRED");
+                }
+                final Key key = new Key(session, (String) args.get("operationId"));
+                final String fingerprint = McpWriteResults.digest(args);
+                final AsyncExportJob prior = jobs.get(key);
+                if (prior != null) {
+                    return fingerprint.equals(prior.fingerprint)
+                            ? output(prior)
+                            : McpAnimationExportDomain.error("OPERATION_ID_CONFLICT");
+                }
+                if (active != null) {
+                    return McpAnimationExportDomain.error("EXPORT_BUSY");
+                }
+                if (McpWriteResults.sessionEntryCount(jobs, Key::session, session) >= 128) {
+                    return McpAnimationExportDomain.error("RESULT_STORE_FULL");
+                }
+                final AsyncExportJob job = new AsyncExportJob(key, fingerprint, Map.copyOf(args));
+                jobs.put(key, job);
+                active = job;
+                try {
+                    domain.worker().execute(() -> perform(job));
+                } catch (RejectedExecutionException unavailable) {
+                    finish(job, "NOT_WRITTEN", "WORKER_UNAVAILABLE", null);
+                }
+                return output(job);
+            }
+        }
+
+        private void perform(final AsyncExportJob job) {
+            try {
+                final record PreparedExport(EditorFileCommand command, EditorFileCommandRequest fileRequest) {}
+                final PreparedExport prepared = McpRequestRegistry.inSession(
+                        job.key.session(),
+                        () -> domain.execution().ui(() -> {
+                            check(job);
+                            final P plan = getPlan(job);
+                            final AnimationDocument document = domain.requireAnimationDocument();
+                            strategy.verifySource(document, plan);
+                            if (!domain.commands().isAvailable()) {
+                                finish(job, "NOT_WRITTEN", "UNAVAILABLE", null);
+                                return null;
+                            }
+                            final boolean requireBundle = strategy.requireBundle(plan);
+                            synchronized (domain) {
+                                check(job);
+                                job.exportAdmitted = true;
+                                job.sourceVerified = true;
+                                strategy.onSourceVerified(job, plan);
+                                job.phase = "WRITE_PENDING";
+                                job.lease = domain.grants()
+                                        .consume(
+                                                job.key.session(),
+                                                (String) job.request.get("grantId"),
+                                                UserFileMode.WRITE,
+                                                plan.extensions(),
+                                                requireBundle);
+                                check(job);
+                                job.phase = "WRITING";
+                                job.writeAdmitted = true;
+                            }
+                            final EditorFileCommand command = strategy.command(plan);
+                            final EditorFileCommandRequest fileRequest = new EditorFileCommandRequest(
+                                    command, job.lease.handle(), plan.overwritePolicy(), Optional.of(plan.options()));
+                            return new PreparedExport(command, fileRequest);
+                        }));
+                if (prepared == null) {
+                    return;
+                }
+                // Invoke commands.execute off the UI thread so export I/O and encoding do not block the Swing EDT.
+                final EditorCommandResult result = domain.commands().execute(prepared.fileRequest());
+                if (result == null || !prepared.command().id().equals(result.commandId())) {
+                    finish(job, "OUTCOME_UNKNOWN", "RESULT_COMMAND_MISMATCH", null);
+                } else if (result.executed()) {
+                    job.fileWriteConfirmed = true;
+                    finish(
+                            job,
+                            "WRITTEN",
+                            strategy.reportedCode(),
+                            result.status().name());
+                } else if (result.status() == EditorCommandResult.Status.FAILED) {
+                    finish(
+                            job,
+                            "OUTCOME_UNKNOWN",
+                            "NATIVE_FAILED",
+                            result.status().name());
+                } else {
+                    finish(
+                            job,
+                            "NOT_WRITTEN",
+                            result.status().name(),
+                            result.status().name());
+                }
+            } catch (CancellationException failure) {
+                finish(job, "CANCELLED", "CANCELLED_BEFORE_WRITE", null);
+            } catch (RuntimeException failure) {
+                finish(
+                        job,
+                        job.writeAdmitted ? "OUTCOME_UNKNOWN" : "NOT_WRITTEN",
+                        job.writeAdmitted ? "FILE_OUTCOME_UNKNOWN" : McpAnimationExportDomain.code(failure),
+                        null);
+            }
+        }
+
+        private P getPlan(final AsyncExportJob job) {
+            synchronized (domain) {
+                check(job);
+                domain.prune();
+                final P plan = plans.get(job.request.get("snapshotId"));
+                if (plan == null || !plan.session().equals(job.key.session())) {
+                    throw new NoSuchElementException();
+                }
+                if (!plan.request().equals(job.request)) {
+                    throw new IllegalArgumentException();
+                }
+                return plan;
+            }
+        }
+
+        private void check(final AsyncExportJob job) {
+            synchronized (domain) {
+                if (domain.isClosed() || job.cancelRequested || jobs.get(job.key) != job) {
+                    throw new CancellationException();
+                }
+            }
+        }
+
+        private void finish(
+                final AsyncExportJob job, final String outcome, final String code, final String nativeStatus) {
+            final McpJobEvent event;
+            synchronized (domain) {
+                if (job.completedAt != null) {
+                    return;
+                }
+                job.outcome = outcome;
+                job.code = code;
+                job.nativeStatus = nativeStatus;
+                job.phase = "TERMINAL";
+                job.completedAt = Instant.now().toString();
+                job.request = null;
+                if (job.lease != null) {
+                    job.lease.close();
+                    job.lease = null;
+                }
+                if (active == job) {
+                    active = null;
+                }
+                job.completed.complete(null);
+                event = new McpJobEvent(
+                        job.key.session(),
+                        strategy.eventTopic(),
+                        job.key.id(),
+                        job.outcome,
+                        job.code,
+                        "WRITTEN".equals(job.outcome));
+            }
+            domain.emitJobEvent(event);
+        }
+
+        Map<String, Object> result(final Map<String, Object> args) {
+            final int awaitTimeoutMs;
+            try {
+                awaitTimeoutMs = McpJobAwait.parseTimeoutMs(args);
+            } catch (IllegalArgumentException invalid) {
+                return McpAnimationExportDomain.error("INVALID_ARGUMENT");
+            }
+            final Key key = new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId"));
+            final AsyncExportJob job;
+            synchronized (domain) {
+                if (domain.isClosed()) {
+                    return McpAnimationExportDomain.error("UNAVAILABLE");
+                }
+                job = jobs.get(key);
+                if (job == null) {
+                    return McpAnimationExportDomain.error("NOT_FOUND");
+                }
+                if (awaitTimeoutMs <= 0 || job.completed.isDone()) {
+                    return output(job);
+                }
+            }
+            McpJobAwait.await(job.completed, awaitTimeoutMs);
+            synchronized (domain) {
+                if (domain.isClosed()) {
+                    return McpAnimationExportDomain.error("UNAVAILABLE");
+                }
+                final AsyncExportJob current = jobs.get(key);
+                return current == null ? McpAnimationExportDomain.error("NOT_FOUND") : output(current);
+            }
+        }
+
+        Map<String, Object> cancel(final Map<String, Object> args) {
+            synchronized (domain) {
+                if (domain.isClosed()) {
+                    return McpAnimationExportDomain.error("UNAVAILABLE");
+                }
+                final AsyncExportJob job =
+                        jobs.get(new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId")));
+                if (job == null) {
+                    return McpAnimationExportDomain.error("NOT_FOUND");
+                }
+                if (job.completedAt == null) {
+                    job.cancelRequested = true;
+                }
+                return output(job);
+            }
+        }
+
+        void pruneBefore(final long now, final long ttlNanos) {
+            plans.values().removeIf(plan -> now - plan.created() >= ttlNanos);
+        }
+
+        void dropSession(final String session) {
+            plans.values().removeIf(plan -> plan.session().equals(session));
+            jobs.entrySet().removeIf(entry -> {
+                if (!entry.getKey().session().equals(session)) {
+                    return false;
+                }
+                entry.getValue().cancelRequested = true;
+                entry.getValue().completed.complete(null);
+                return true;
+            });
+        }
+
+        void closeAll() {
+            plans.clear();
+            jobs.values().forEach(job -> {
+                job.cancelRequested = true;
+                job.completed.complete(null);
+            });
+        }
+
+        private Map<String, Object> output(final AsyncExportJob job) {
+            synchronized (domain) {
+                final Map<String, Object> out = new LinkedHashMap<>();
+                out.put("ok", Set.of("RUNNING", "WRITTEN").contains(job.outcome));
+                out.put("operationId", job.key.id());
+                out.put("phase", job.phase);
+                out.put("outcome", job.outcome);
+                out.put("code", job.code);
+                out.put("nativeStatus", job.nativeStatus);
+                out.put("startedAt", job.startedAt);
+                out.put("completedAt", job.completedAt);
+                out.put("exportAdmitted", job.exportAdmitted);
+                out.put("writeAdmitted", job.writeAdmitted);
+                out.put("cancelRequested", job.cancelRequested);
+                out.put("sourceStateVerified", job.sourceVerified);
+                out.put("fileWriteConfirmed", job.fileWriteConfirmed);
+                strategy.populateOutput(job, out);
+                return McpWriteResults.envelope(out);
+            }
         }
     }
 }
