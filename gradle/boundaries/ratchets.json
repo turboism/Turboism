@@ -442,7 +442,7 @@
     "kernel": {
       "legacyFileLimits": {
         "KernelRuntime.java": 1147,
-        "LocalPluginRuntime.java": 1189
+        "LocalPluginRuntime.java": 1188
       }
     },
     "keybinding": {
