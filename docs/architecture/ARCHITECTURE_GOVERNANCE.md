@@ -228,15 +228,65 @@ before validating each channel's packages. The CI coverage contract verifies
 the combined task closure, preserving the full release gate without repeating
 the completed-commit suite in each channel job.
 
-Main is now enforced by the repository ruleset `protect-main` (id 26441981,
-`refs/heads/main`, active, no bypass actors):
+Main is enforced by the repository ruleset `protect-main` (id 26441981,
+`refs/heads/main`, active, no bypass actors), declared in
+`tooling/rulesets/main-ruleset.json`:
 
 - merges must arrive through a pull request (`required_approving_review_count: 0`,
   stale reviews dismissed on push, all merge methods allowed);
-- `devCheck` and `scan reachable history` must pass — both run on every pull
-  request, so a branch that carries a forbidden path or a failing gate cannot be
-  merged;
+- **GitHub Merge Queue (`merge_queue`)** is enabled on `refs/heads/main` with
+  `grouping_strategy: "ALLGREEN"`, `check_response_timeout_minutes: 60`
+  (matching `.github/workflows/ci.yml` `timeout-minutes: 60`),
+  `min_entries_to_merge: 1`, `max_entries_to_build: 5`,
+  `max_entries_to_merge: 5`, `min_entries_to_merge_wait_minutes: 5`, and
+  `merge_method: "SQUASH"`;
+- `devCheck` and `scan reachable history` must pass on both `pull_request` and
+  `merge_group` — so every queued PR is validated against a temporary merge
+  commit built on the latest `main` (executing the full
+  `:buildSrc:test :buildSrc:spotlessCheck devCheck checkCompletedCommit` closure
+  with `TURBOISM_SDK_API_BASE_REF` bound to `github.event.merge_group.base_sha`
+  plus reachable-history scanning) before landing;
 - branch deletion and force push (non-fast-forward) are rejected.
+
+### Merge queue, eviction handling, and global ratchet coordination
+
+The repository maintains 7 global architecture ratchet baselines
+(`gradle/boundaries/ratchets.json`,
+`tooling/ast-grep/handwritten-callsites-ratchet.json`,
+`tooling/ast-grep/runtime-string-alias-dispatch-ratchet.json`,
+`runtime/src/test/resources/dev/turboism/mapping/verification/host-handle-binder-ratchet.json`,
+`runtime/src/test/resources/dev/turboism/mapping/verification/imperative-reflection-ratchet.json`,
+`scripts/boundaries/script-ratchets.json`, and
+`scripts/test/python-typecheck-ratchet-allowlist.json`). Without a merge queue,
+concurrent PRs validated against a stale `main` SHA could merge out of order
+and violate a newly tightened ratchet on `main` (for example, on 2026-12-29 a
+stale-base merge broke `:checkArchitectureRules` on `main` and blocked 5
+unrelated PRs until a follow-up sync PR landed).
+
+With `merge_queue` active under `ALLGREEN`:
+
+- **Stale-base ratchet regressions are caught before merge**: when PR B is
+  queued behind PR A, the queue constructs a merge group commit containing PR A
+  and re-runs `devCheck` and `scan reachable history`. If PR B exceeds a
+  ratchet tightened by PR A, `:checkArchitectureRules` (or the relevant gate)
+  fails in the merge group, GitHub evicts PR B from the queue, and `main` plus
+  unrelated PRs stay green.
+- **Timeout and eviction handling**: if a required check fails, exceeds the
+  60-minute `check_response_timeout_minutes` window, or hits a Git merge
+  conflict (including two concurrent PRs editing the same ratchet JSON file),
+  the queue evicts the affected PR without merging it. Rebase or update the PR
+  against the latest `main`, resolve any ratchet delta or conflict, and
+  re-enqueue.
+- **Declarative audit and trigger guard**: `scripts/sync_downstream_rulesets.py
+  --main --mode audit` performs read-only drift detection against
+  `tooling/rulesets/main-ruleset.json` (catching disabled `merge_queue`,
+  parameter drift, or required-check changes), and `--main --mode apply`
+  idempotently reconciles `protect-main` with an explicit admin token.
+  `scripts/test/test_ci_coverage.py` verifies that every required status check
+  declared in `tooling/rulesets/main-ruleset.json` maps to a workflow job with
+  an unfiltered `merge_group:` trigger, PR-only concurrency cancellation, and a
+  job timeout within `check_response_timeout_minutes`, preventing new required
+  checks from stalling the merge queue.
 
 There are deliberately **no bypass actors**. Every account with write access is
 an administrator here, so a standing admin bypass would make the protection

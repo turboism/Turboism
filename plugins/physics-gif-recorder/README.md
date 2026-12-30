@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-gif-recorder
-version: 0.1.2
+version: 0.1.3
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Records the focused Physics Simulator preview surface and exports GIF or APNG an
 
 | Detail | Value |
 |---|---|
-| Version | `0.1.2` |
+| Version | `0.1.3` |
 | Plugin ID | `dev.turboism.plugin.physics-gif-recorder` |
 | Category | `modeling` |
 | Tags | physics, simulation, recording |
@@ -111,6 +111,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Export fails due to disk or permission errors | Choose a writable output directory; captured frames remain available until you discard or close the preview. |
 
 ## Changelog
+
+### 0.1.3
+
+- Optimize `ApngEncoder` by reusing per-frame working buffers, adding direct raster read fast paths for indexed and packed-int frames, and writing `fdAT` chunks without copying compressed frame buffers.
 
 ### 0.1.2
 

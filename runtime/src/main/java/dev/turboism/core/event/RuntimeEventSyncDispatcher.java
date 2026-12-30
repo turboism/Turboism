@@ -66,7 +66,7 @@ final class RuntimeEventSyncDispatcher {
                 if (!subscription.active()) {
                     continue;
                 }
-                final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
+                final EventOwnerMailbox owner = generations.find(subscription.owner());
                 if (owner == null
                         || !pipeline.mayDeliver(subscription, eventType)
                         || !owner.beginSynchronousDeliverySnapshot(subscription)) {
@@ -143,7 +143,7 @@ final class RuntimeEventSyncDispatcher {
                 if (!subscription.active()) {
                     continue;
                 }
-                final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
+                final EventOwnerMailbox owner = generations.find(subscription.owner());
                 if (owner == null
                         || !pipeline.mayDeliver(subscription, eventType)
                         || !owner.beginSynchronousDeliverySnapshot(subscription)) {

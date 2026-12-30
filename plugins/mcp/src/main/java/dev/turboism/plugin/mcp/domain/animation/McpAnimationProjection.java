@@ -804,16 +804,7 @@ final class McpAnimationProjection {
         out.put("parameterId", attribute.parameterId().map(id -> id.value()).orElse(null));
         out.put("partId", attribute.partId().map(id -> id.value()).orElse(null));
         out.put("kind", attribute.kind().name());
-        out.put("active", attribute.active());
-        out.put("editable", attribute.editable());
-        out.put(
-                "fadeInMillis",
-                attribute.fadeInMillis().isPresent() ? attribute.fadeInMillis().getAsInt() : null);
-        out.put(
-                "fadeOutMillis",
-                attribute.fadeOutMillis().isPresent()
-                        ? attribute.fadeOutMillis().getAsInt()
-                        : null);
+        McpAnimationAttributeSupport.projectAttributeProperties(out, attribute);
         if (includeCapabilities) {
             out.put("intervalCapabilities", projectIntervalCapabilities(attribute.intervalCapabilities()));
         }

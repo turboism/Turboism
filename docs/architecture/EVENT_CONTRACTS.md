@@ -134,7 +134,7 @@ These types are callback/payload carriers rather than `EventBus` events:
 ## 2. Delivery Guarantees and Lifecycle Semantics
 
 1. **Synchronous `Before` Dispatch (`publishRuntimeSync`)**:
-   - Executes directly on the caller's thread using `EventOwnerGenerations.OwnerMailbox.beginSynchronousDeliverySnapshot` and `EventDeliveryPipeline.mayDeliver` so unload barriers and lifecycle state checks are honored.
+   - Executes directly on the caller's thread using `EventOwnerMailbox.beginSynchronousDeliverySnapshot` and `EventDeliveryPipeline.mayDeliver` so unload barriers and lifecycle state checks are honored.
    - Exceptions thrown by any subscriber are isolated (`SUBSCRIBER_FAILED` diagnostic) and never prevent subsequent subscribers or the host operation from running.
    - Slow subscribers exceeding the broker's slow-delivery threshold emit a deduplicated `SUBSCRIBER_SLOW` diagnostic via `EventDeliveryDiagnostics` without interrupting the subscriber.
 2. **Synchronous Lifecycle Barriers (`EditorExitEvent` & `ProjectFileLifecycleEvent`)**:

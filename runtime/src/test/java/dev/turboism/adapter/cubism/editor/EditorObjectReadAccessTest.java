@@ -2567,6 +2567,79 @@ class EditorObjectReadAccessTest {
     }
 
     @Test
+    void deformerAndRotationDeformerFindUseReadScopeHashIndexAndInvalidateOnWrite() {
+        final int deformerCount = 60;
+        final Fixture fixture = largeModelFixture(4, deformerCount, 0, 0);
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(resolver("5.3.02", true), "session-deformer-idx").active();
+
+        // largeModelFixture starts with WarpFace (warp) and RotationHead (rotation), plus extra deformers.
+        final List<String> allDeformerIds = new java.util.ArrayList<>();
+        final List<String> rotationIds = new java.util.ArrayList<>();
+        for (int i = 0; i < fixture.source.deformerSources.size(); i++) {
+            final ObjectSource src = fixture.source.deformerSources.get(i);
+            allDeformerIds.add(src.id.value());
+            if (src instanceof RotationSource) {
+                rotationIds.add(src.id.value());
+            }
+        }
+        assertTrue(rotationIds.size() >= 10, "Expected multiple rotation deformers in large fixture");
+
+        try (var ignored = model.openReadScope()) {
+            fixture.resetCollectionCalls();
+            fixture.resetIdReads();
+
+            // Repeated find(id) across both deformers() and rotationDeformers() must scan host once.
+            final List<dev.turboism.sdk.cubism.model.Deformer> foundDeformers = new java.util.ArrayList<>();
+            for (final String id : allDeformerIds) {
+                foundDeformers.add(model.deformers().find(new DeformerId(id)));
+            }
+            final List<dev.turboism.sdk.cubism.model.RotationDeformer> foundRotations = new java.util.ArrayList<>();
+            for (final String id : rotationIds) {
+                foundRotations.add(model.rotationDeformers().find(new DeformerId(id)));
+            }
+            assertEquals(1, fixture.source.allDeformersCalls, "ReadScope must reuse a single deformer snapshot");
+            assertEquals(
+                    fixture.source.deformerSources.size(),
+                    fixture.idReads(),
+                    "ReadScope must resolve each deformer ID only once across all find() calls");
+            for (int i = 0; i < allDeformerIds.size(); i++) {
+                assertEquals(allDeformerIds.get(i), foundDeformers.get(i).id().value());
+            }
+            for (int i = 0; i < rotationIds.size(); i++) {
+                assertEquals(rotationIds.get(i), foundRotations.get(i).id().value());
+            }
+
+            // Missing ID and wrong-kind ID must still throw NoSuchElementException.
+            assertThrows(
+                    java.util.NoSuchElementException.class,
+                    () -> model.deformers().find(new DeformerId("DeformerAbsent")));
+            assertThrows(
+                    java.util.NoSuchElementException.class,
+                    () -> model.rotationDeformers().find(new DeformerId("WarpFace")));
+            assertEquals(1, fixture.source.allDeformersCalls);
+
+            // A write inside the scope triggers invalidateReadSnapshot() and rebuilds the index on next find().
+            final var mesh = model.drawables().all().get(0);
+            mesh.setVisible(false);
+
+            final RotationSource addedRotation = new RotationSource("RotationAdded", "Added", fixture.failures);
+            fixture.source.deformerSources.add(addedRotation);
+            fixture.source.model.deformers.add(new Rotation(addedRotation));
+
+            assertEquals(
+                    "RotationAdded",
+                    model.rotationDeformers()
+                            .find(new DeformerId("RotationAdded"))
+                            .id()
+                            .value());
+            assertTrue(
+                    fixture.source.allDeformersCalls >= 2,
+                    "Write invalidation must clear cached deformerRefById index and force a fresh snapshot");
+        }
+    }
+
+    @Test
     void artPathIndexDoesNotDoubleScanCollectionWhenUnscoped() {
         final Fixture fixture = largeModelFixture(4, 2, 16, 0);
         Host.document = fixture.document;

@@ -27,10 +27,12 @@ from ._plugin_cli_ast_scan import (
 from ._plugin_cli_contracts import (
     _AST_SCAN_FILE_TIMEOUT_SECONDS,
     _AST_SCAN_TOTAL_TIMEOUT_SECONDS,
+    _ASYNCIO_NETWORK_ATTRS,
     _ASYNCIO_PROCESS_ATTRS,
     _CAT_DYNAMIC_REFLECTION,
     _CAT_FILESYSTEM_IO,
     _CAT_NATIVE_OR_UNSAFE,
+    _CAT_NETWORK_IO,
     _CAT_PROCESS_EXECUTION,
     _DYNAMIC_BUILTINS,
     _HIGH_RISK_CATEGORIES,
@@ -44,16 +46,19 @@ from ._plugin_cli_contracts import (
     _MAX_TOTAL_VENDORED_PYTHON_BYTES,
     _MAX_VENDORED_PYTHON_FILES,
     _NAMESPACE_REFLECTION_BUILTINS,
+    _OPERATOR_DYNAMIC_ATTRS,
     _OS_LIKE_MODULES,
     _OS_PROCESS_ATTRS,
     _OS_READ_ATTRS,
     _OS_WRITE_ATTRS,
+    _PARTIAL_SENSITIVE_MODULES,
     _PATHLIB_PATH_CLASSES,
     _PATHLIB_READ_METHODS,
     _PATHLIB_WRITE_METHODS,
     _PERM_FILE_READ,
     _PERM_FILE_WRITE,
     _PERM_HOST_UNSAFE,
+    _PERM_NETWORK_FETCH,
     _PERM_PROCESS_RUN,
     _RECOMMENDED_PERMS_BY_CATEGORY,
     _REFLECTION_BUILTINS,
@@ -61,6 +66,7 @@ from ._plugin_cli_contracts import (
     _RISK_LOW,
     _RISK_MEDIUM,
     _SHUTIL_WRITE_ATTRS,
+    _SYS_DYNAMIC_ATTRS,
     _TEMPFILE_WRITE_ATTRS,
     _UNDECLARED_HIGH_RISK_CATEGORIES,
     _UNDECLARED_HIGH_RISK_THRESHOLD,
@@ -119,14 +125,14 @@ def _collect_import_and_alias_bindings(
     """Process AST import and assignment nodes to build canonical alias and wildcard maps."""
     alias_map: dict[str, str] = {}
     wildcard_imports: set[str] = set()
-    imported_os_like_modules: set[str] = set()
+    imported_partial_sensitive_modules: set[str] = set()
 
     for imp in visitor.imports:
         if isinstance(imp, ast.Import):
             for alias in imp.names:
                 root_mod = alias.name.split(".", 1)[0]
-                if root_mod in _OS_LIKE_MODULES:
-                    imported_os_like_modules.add(root_mod)
+                if root_mod in _PARTIAL_SENSITIVE_MODULES:
+                    imported_partial_sensitive_modules.add(root_mod)
                 local_name = alias.asname or root_mod
                 alias_map[local_name] = alias.name if alias.asname else root_mod
                 match = _classify_module_name(alias.name)
@@ -136,8 +142,9 @@ def _collect_import_and_alias_bindings(
             if imp.level > 0:
                 continue
             mod = imp.module or ""
-            if mod in _OS_LIKE_MODULES:
-                imported_os_like_modules.add(mod)
+            root_mod = mod.split(".", 1)[0]
+            if root_mod in _PARTIAL_SENSITIVE_MODULES:
+                imported_partial_sensitive_modules.add(root_mod)
             mod_match = _classify_module_name(mod)
             for alias in imp.names:
                 full_name = f"{mod}.{alias.name}" if mod else alias.name
@@ -187,7 +194,7 @@ def _collect_import_and_alias_bindings(
             if not changed:
                 break
 
-    return alias_map, wildcard_imports, imported_os_like_modules
+    return alias_map, wildcard_imports, imported_partial_sensitive_modules
 
 
 def _is_suspicious_reflection_call(
@@ -267,11 +274,16 @@ def _inspect_wildcard_symbol(
         if wildcard_mod == "asyncio" and canonical in _ASYNCIO_PROCESS_ATTRS:
             recorder.add(_CAT_PROCESS_EXECUTION, f"asyncio.{canonical}", (_PERM_PROCESS_RUN,))
             return True
-        if wildcard_mod == "operator" and canonical == "attrgetter":
-            recorder.add(_CAT_DYNAMIC_REFLECTION, "operator.attrgetter", (_PERM_HOST_UNSAFE,))
+        if wildcard_mod == "asyncio" and canonical in _ASYNCIO_NETWORK_ATTRS:
+            recorder.add(_CAT_NETWORK_IO, f"asyncio.{canonical}", (_PERM_NETWORK_FETCH,))
             return True
-        if wildcard_mod == "sys" and canonical == "modules":
-            recorder.add(_CAT_DYNAMIC_REFLECTION, "sys.modules", (_PERM_HOST_UNSAFE,))
+        if wildcard_mod in ("operator", "_operator") and canonical in _OPERATOR_DYNAMIC_ATTRS:
+            recorder.add(
+                _CAT_DYNAMIC_REFLECTION, f"{wildcard_mod}.{canonical}", (_PERM_HOST_UNSAFE,)
+            )
+            return True
+        if wildcard_mod == "sys" and canonical in _SYS_DYNAMIC_ATTRS:
+            recorder.add(_CAT_DYNAMIC_REFLECTION, f"sys.{canonical}", (_PERM_HOST_UNSAFE,))
             return True
     return False
 
@@ -280,7 +292,7 @@ def _inspect_qualified_symbol(
     canonical: str,
     dot_idx: int,
     args: list[dict[str, Any]] | None,
-    imported_os_like_modules: set[str],
+    imported_partial_sensitive_modules: set[str],
     recorder: _AstFindingRecorder,
 ) -> None:
     """Inspect a dotted canonical symbol reference for module and fallback method capabilities."""
@@ -318,17 +330,63 @@ def _inspect_qualified_symbol(
         recorder.add(mod_cls[0], canonical, mod_cls[1])
         return
 
-    if args is not None:
-        method_name = canonical.rsplit(".", 1)[1]
-        if imported_os_like_modules and method_name in _OS_PROCESS_ATTRS:
+    if not imported_partial_sensitive_modules:
+        return
+
+    segments = canonical.split(".")[1:]
+    method_name = re.split(r"[([]", segments[-1], maxsplit=1)[0]
+
+    if "sys" in imported_partial_sensitive_modules:
+        for seg in segments:
+            clean_seg = re.split(r"[([]", seg, maxsplit=1)[0]
+            if clean_seg in _SYS_DYNAMIC_ATTRS:
+                recorder.add(_CAT_DYNAMIC_REFLECTION, f"*.{clean_seg}", (_PERM_HOST_UNSAFE,))
+
+    if imported_partial_sensitive_modules & _OS_LIKE_MODULES:
+        if method_name in _OS_PROCESS_ATTRS:
             recorder.add(_CAT_PROCESS_EXECUTION, f"*.{method_name}", (_PERM_PROCESS_RUN,))
-        elif imported_os_like_modules and method_name in _OS_WRITE_ATTRS:
+        if method_name in _OS_WRITE_ATTRS:
             recorder.add(_CAT_FILESYSTEM_IO, f"*.{method_name}", (_PERM_FILE_WRITE,))
-        elif imported_os_like_modules and method_name in _OS_READ_ATTRS:
+        if method_name in _OS_READ_ATTRS:
             recorder.add(_CAT_FILESYSTEM_IO, f"*.{method_name}", (_PERM_FILE_READ,))
+
+    if "asyncio" in imported_partial_sensitive_modules:
+        if method_name in _ASYNCIO_PROCESS_ATTRS:
+            recorder.add(_CAT_PROCESS_EXECUTION, f"*.{method_name}", (_PERM_PROCESS_RUN,))
+        if method_name in _ASYNCIO_NETWORK_ATTRS:
+            recorder.add(_CAT_NETWORK_IO, f"*.{method_name}", (_PERM_NETWORK_FETCH,))
+
+    if (
+        imported_partial_sensitive_modules & {"operator", "_operator"}
+        and method_name in _OPERATOR_DYNAMIC_ATTRS
+    ):
+        recorder.add(_CAT_DYNAMIC_REFLECTION, f"*.{method_name}", (_PERM_HOST_UNSAFE,))
+
+    if imported_partial_sensitive_modules & _IO_LIKE_MODULES and method_name in _IO_OPEN_ATTRS:
+        perms = (
+            _resolve_open_permissions(args)
+            if args is not None
+            else (_PERM_FILE_READ, _PERM_FILE_WRITE)
+        )
+        recorder.add(_CAT_FILESYSTEM_IO, f"*.{method_name}", perms)
+
+    if "shutil" in imported_partial_sensitive_modules and method_name in _SHUTIL_WRITE_ATTRS:
+        recorder.add(_CAT_FILESYSTEM_IO, f"*.{method_name}", (_PERM_FILE_WRITE,))
+
+    if "tempfile" in imported_partial_sensitive_modules and method_name in _TEMPFILE_WRITE_ATTRS:
+        recorder.add(_CAT_FILESYSTEM_IO, f"*.{method_name}", (_PERM_FILE_WRITE,))
+
+    if "pathlib" in imported_partial_sensitive_modules:
+        if method_name == "open":
+            perms = (
+                _resolve_open_permissions(args, mode_arg_index=0)
+                if args is not None
+                else (_PERM_FILE_READ, _PERM_FILE_WRITE)
+            )
+            recorder.add(_CAT_FILESYSTEM_IO, "*.open", perms)
         elif method_name in _PATHLIB_WRITE_METHODS:
             recorder.add(_CAT_FILESYSTEM_IO, f"*.{method_name}", (_PERM_FILE_WRITE,))
-        elif method_name in ("read_text", "read_bytes"):
+        elif method_name in _PATHLIB_READ_METHODS:
             recorder.add(_CAT_FILESYSTEM_IO, f"*.{method_name}", (_PERM_FILE_READ,))
 
 
@@ -337,7 +395,7 @@ def _inspect_canonical_symbol(
     args: list[dict[str, Any]] | None,
     alias_map: dict[str, str],
     wildcard_imports: set[str],
-    imported_os_like_modules: set[str],
+    imported_partial_sensitive_modules: set[str],
     recorder: _AstFindingRecorder,
 ) -> None:
     """Classify a resolved canonical symbol reference into capability findings."""
@@ -357,7 +415,7 @@ def _inspect_canonical_symbol(
                     args,
                     alias_map,
                     wildcard_imports,
-                    imported_os_like_modules,
+                    imported_partial_sensitive_modules,
                     recorder,
                 )
             else:
@@ -399,7 +457,7 @@ def _inspect_canonical_symbol(
                     None,
                     alias_map,
                     wildcard_imports,
-                    imported_os_like_modules,
+                    imported_partial_sensitive_modules,
                     recorder,
                 )
         return
@@ -439,7 +497,9 @@ def _inspect_canonical_symbol(
             return
 
     if dot_idx != -1:
-        _inspect_qualified_symbol(canonical, dot_idx, args, imported_os_like_modules, recorder)
+        _inspect_qualified_symbol(
+            canonical, dot_idx, args, imported_partial_sensitive_modules, recorder
+        )
 
 
 def _scan_python_source_ast(
@@ -508,8 +568,8 @@ def _scan_python_source_ast(
         recorder.add(_CAT_DYNAMIC_REFLECTION, f"ast-parse-error ({reason})", ())
         return recorder.findings, reason, None, None
 
-    alias_map, wildcard_imports, imported_os_like_modules = _collect_import_and_alias_bindings(
-        visitor, recorder
+    alias_map, wildcard_imports, imported_partial_sensitive_modules = (
+        _collect_import_and_alias_bindings(visitor, recorder)
     )
 
     for bare_name in visitor.bare_dynamic_names:
@@ -521,13 +581,23 @@ def _scan_python_source_ast(
     for call_target, call_args in visitor.calls:
         canonical = _resolve_canonical_target(call_target, alias_map)
         _inspect_canonical_symbol(
-            canonical, call_args, alias_map, wildcard_imports, imported_os_like_modules, recorder
+            canonical,
+            call_args,
+            alias_map,
+            wildcard_imports,
+            imported_partial_sensitive_modules,
+            recorder,
         )
 
     for attr_target in visitor.attributes:
         canonical = _resolve_canonical_target(attr_target, alias_map)
         _inspect_canonical_symbol(
-            canonical, None, alias_map, wildcard_imports, imported_os_like_modules, recorder
+            canonical,
+            None,
+            alias_map,
+            wildcard_imports,
+            imported_partial_sensitive_modules,
+            recorder,
         )
 
     return recorder.findings, None, None, None

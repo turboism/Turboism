@@ -81,7 +81,12 @@ final class RotationChainTestFixtures {
         final CubismModel model;
         final RotationChainPoseService poseService;
         final AtomicInteger deformersAllCalls = new AtomicInteger();
+        final AtomicInteger deformerFindCalls = new AtomicInteger();
         final AtomicInteger rotationDeformerFindCalls = new AtomicInteger();
+        final AtomicInteger rotationFindInsideReadScopeCalls = new AtomicInteger();
+        final AtomicInteger parametersAllCalls = new AtomicInteger();
+        final AtomicInteger openReadScopeCalls = new AtomicInteger();
+        final AtomicInteger activeReadScopes = new AtomicInteger();
         final AtomicInteger modelUpdateCount = new AtomicInteger();
         final AtomicInteger replaceFormCount = new AtomicInteger();
         boolean modelDefaultKeyformLocked;
@@ -193,6 +198,7 @@ final class RotationChainTestFixtures {
                             yield nodes.values().stream().map(FakeNode::proxy).toList();
                         }
                         case "find" -> {
+                            deformerFindCalls.incrementAndGet();
                             final FakeNode found = nodes.get(args[0]);
                             if (found == null) {
                                 throw new NoSuchElementException("Deformer not found: " + args[0]);
@@ -212,6 +218,9 @@ final class RotationChainTestFixtures {
                                     .toList();
                         case "find" -> {
                             rotationDeformerFindCalls.incrementAndGet();
+                            if (activeReadScopes.get() > 0) {
+                                rotationFindInsideReadScopeCalls.incrementAndGet();
+                            }
                             final FakeNode found = nodes.get(args[0]);
                             if (!(found instanceof FakeRotation r)) {
                                 throw new NoSuchElementException("RotationDeformer not found: " + args[0]);
@@ -224,8 +233,10 @@ final class RotationChainTestFixtures {
                     Parameters.class.getClassLoader(),
                     new Class<?>[] {Parameters.class},
                     (proxy, method, args) -> switch (method.getName()) {
-                        case "all" ->
-                            parameters.values().stream().map(p -> p.proxy).toList();
+                        case "all" -> {
+                            parametersAllCalls.incrementAndGet();
+                            yield parameters.values().stream().map(p -> p.proxy).toList();
+                        }
                         case "find" -> {
                             final FakeParameter p = parameters.get(args[0]);
                             if (p == null) {
@@ -245,6 +256,17 @@ final class RotationChainTestFixtures {
                         case "rotationDeformers" -> rotations;
                         case "parameters" -> params;
                         case "defaultKeyformLocked" -> modelDefaultKeyformLocked;
+                        case "openReadScope" -> {
+                            openReadScopeCalls.incrementAndGet();
+                            activeReadScopes.incrementAndGet();
+                            final java.util.concurrent.atomic.AtomicBoolean closed =
+                                    new java.util.concurrent.atomic.AtomicBoolean();
+                            yield (CubismModel.ReadScope) () -> {
+                                if (closed.compareAndSet(false, true)) {
+                                    activeReadScopes.decrementAndGet();
+                                }
+                            };
+                        }
                         case "update" -> {
                             modelUpdateCount.incrementAndGet();
                             yield null;

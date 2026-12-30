@@ -446,7 +446,7 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                 self.assertGreaterEqual(total_constants, 128)
 
                 perm_consts = [k for k in PermissionIds.__dict__ if k.isupper()]
-                self.assertEqual(len(perm_consts), 83)
+                self.assertEqual(len(perm_consts), 84)
                 self.assertEqual(
                     PermissionIds.TURBOISM_CUBISM_MODEL_READ,
                     "turboism.cubism.model.read",
@@ -3859,6 +3859,92 @@ class PluginCliAndWheelTests(unittest.TestCase):
         finally:
             sys.modules.pop(spec.name, None)
 
+    def test_plugin_cli_docstring_usage_matches_build_parser(self) -> None:
+        import argparse
+
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_usage_doc_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+            doc = cli.__doc__ or ""
+            self.assertIn("Usage:", doc)
+            usage_section = doc.split("Usage:", 1)[1]
+            usage_lines = [
+                line.strip()
+                for line in usage_section.splitlines()
+                if line.strip().startswith("turboism-plugin ")
+            ]
+            self.assertTrue(usage_lines, f"Expected Usage lines in plugin_cli.__doc__: {doc!r}")
+
+            parser = cli.build_parser()
+            subparsers_action = next(
+                action
+                for action in parser._actions
+                if isinstance(action, argparse._SubParsersAction)
+            )
+            subparser_map: dict[str, argparse.ArgumentParser] = dict(subparsers_action.choices)
+
+            documented_commands: dict[str, str] = {}
+            for line in usage_lines:
+                parts = line.split()
+                self.assertGreaterEqual(len(parts), 2, f"Malformed usage line: {line!r}")
+                cmd = parts[1]
+                documented_commands[cmd] = line
+
+            self.assertEqual(set(documented_commands.keys()), set(subparser_map.keys()))
+
+            for cmd, line in documented_commands.items():
+                sub_parser = subparser_map[cmd]
+                valid_long_opts = {
+                    opt
+                    for action in sub_parser._actions
+                    for opt in action.option_strings
+                    if opt.startswith("--")
+                }
+                positional_actions = [
+                    action for action in sub_parser._actions if not action.option_strings
+                ]
+                documented_long_opts = set(re.findall(r"--[a-z0-9][a-z0-9-]*", line))
+                self.assertTrue(
+                    documented_long_opts.issubset(valid_long_opts),
+                    f"Usage line for {cmd!r} documents unknown option(s) "
+                    f"{documented_long_opts - valid_long_opts}: {line!r}",
+                )
+                if not positional_actions:
+                    # Commands with no positional arguments (such as `init`) must not document
+                    # a bare positional token right after the subcommand name.
+                    after_cmd = line.split(f"turboism-plugin {cmd}", 1)[1].strip()
+                    self.assertTrue(
+                        after_cmd.startswith("[--") or after_cmd.startswith("--"),
+                        f"Usage line for {cmd!r} must not document a positional argument: {line!r}",
+                    )
+                else:
+                    # All optional positionals (nargs='?') should be bracketed as [...], not <...>.
+                    all_optional = all(a.nargs in ("?", "*") for a in positional_actions)
+                    if all_optional:
+                        after_cmd = line.split(f"turboism-plugin {cmd}", 1)[1].strip()
+                        self.assertFalse(
+                            after_cmd.startswith("<"),
+                            f"Usage line for {cmd!r} should mark optional positional in [...]: {line!r}",
+                        )
+
+            self.assertNotIn("--vendor]", doc)
+            self.assertNotIn("--strict]", doc)
+            self.assertIn("turboism-plugin init [--dir <directory>] [options]", doc)
+            self.assertIn(
+                "turboism-plugin validate [directory-or-zip] [--json] [--strict-preflight]",
+                doc,
+            )
+            self.assertIn(
+                "turboism-plugin package [directory] [--output <file.zip>] [--skip-vendor] [--no-sha256] [--strict-preflight]",
+                doc,
+            )
+        finally:
+            sys.modules.pop(spec.name, None)
+
     def test_plugin_cli_shared_contract_and_permission_anti_drift(self) -> None:
         import ast
         import json
@@ -4427,7 +4513,14 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "missing quotas keys"):
                     cli._load_python_ast_rules(incomplete_rules)
 
-                for required_rule_key in ("namespaceReflectionBuiltins", "allowedPep263Encodings"):
+                for required_rule_key in (
+                    "namespaceReflectionBuiltins",
+                    "allowedPep263Encodings",
+                    "partialSensitiveModules",
+                    "asyncioNetworkAttrs",
+                    "sysDynamicAttrs",
+                    "operatorDynamicAttrs",
+                ):
                     missing_key_doc = json.loads(ast_rules_path.read_text(encoding="utf-8"))
                     del missing_key_doc["rules"][required_rule_key]
                     missing_key_path = Path(bad_rules_tmp) / f"missing-{required_rule_key}.json"
@@ -5069,7 +5162,7 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     f"Expected dynamic_loading_or_reflection finding ({expected_symbol}) for bypass: {bypass!r}, got {b_findings}",
                 )
 
-            # Benign Python idioms (dir, type, object, local dict named vars) must not false-positive.
+            # Benign Python idioms (dir, type, object) must not false-positive.
             benign_source = (
                 "class Widget(object):\n"
                 "    def __init__(self, value):\n"
@@ -5077,8 +5170,8 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 "def inspect_widget(x):\n"
                 "    if type(x) is int:\n"
                 "        return x + 1\n"
-                '    vars = {"key": "value"}\n'
-                '    return len(dir(x)) + len(vars["key"])\n'
+                '    values = {"key": "value"}\n'
+                '    return len(dir(x)) + len(values["key"])\n'
             )
             benign_findings, benign_depth, benign_syntax, benign_timeout = (
                 cli._scan_python_source_ast(benign_source, "main.py", frozenset())
@@ -5089,7 +5182,204 @@ class PluginCliAndWheelTests(unittest.TestCase):
             self.assertEqual(
                 benign_findings,
                 [],
-                f"Expected zero findings for benign dir/type/object/vars usage, got {benign_findings}",
+                f"Expected zero findings for benign dir/type/object usage, got {benign_findings}",
+            )
+
+            # 2b. Unified rule-driven unknown-receiver fallback (all 9 bypasses + attribute/mode variants)
+            #     and bare vars dynamic identifier detection.
+            indirect_bypass_cases = (
+                (
+                    'import asyncio\nfor m in [asyncio]:\n    m.create_subprocess_shell("id")\n',
+                    "process_execution",
+                    "*.create_subprocess_shell",
+                    {"turboism.process.run"},
+                ),
+                (
+                    'import asyncio\nfor m in [asyncio]:\n    m.create_subprocess_exec("id")\n',
+                    "process_execution",
+                    "*.create_subprocess_exec",
+                    {"turboism.process.run"},
+                ),
+                (
+                    'import asyncio\nfor m in [asyncio]:\n    m.open_connection("example.com", 443)\n',
+                    "network_io",
+                    "*.open_connection",
+                    {"turboism.network.fetch"},
+                ),
+                (
+                    'import asyncio\nfor m in [asyncio]:\n    m.start_server(None, "127.0.0.1", 8080)\n',
+                    "network_io",
+                    "*.start_server",
+                    {"turboism.network.fetch"},
+                ),
+                (
+                    'import asyncio\nfor m in [asyncio]:\n    m.create_connection(None, "example.com", 80)\n',
+                    "network_io",
+                    "*.create_connection",
+                    {"turboism.network.fetch"},
+                ),
+                (
+                    'import sys\nfor m in [sys]:\n    m.modules["os"].system("id")\n',
+                    "dynamic_loading_or_reflection",
+                    "*.modules",
+                    {"turboism.host.unsafe"},
+                ),
+                (
+                    "import sys\nfor m in [sys]:\n    x = m.modules\n",
+                    "dynamic_loading_or_reflection",
+                    "*.modules",
+                    {"turboism.host.unsafe"},
+                ),
+                (
+                    'import sys\nfor m in [sys]:\n    x = m.modules["os"]\n',
+                    "dynamic_loading_or_reflection",
+                    "*.modules",
+                    {"turboism.host.unsafe"},
+                ),
+                (
+                    'import io\nfor m in [io]:\n    m.open("x", "w")\n',
+                    "filesystem_io",
+                    "*.open",
+                    {"turboism.file.write"},
+                ),
+                (
+                    'import _io\nfor m in [_io]:\n    m.open("x", "r")\n',
+                    "filesystem_io",
+                    "*.open",
+                    {"turboism.file.read"},
+                ),
+                (
+                    "import io\nfor m in [io]:\n    fn = m.open\n",
+                    "filesystem_io",
+                    "*.open",
+                    {"turboism.file.read", "turboism.file.write"},
+                ),
+                (
+                    'import shutil\nfor m in [shutil]:\n    m.rmtree("/tmp/x")\n',
+                    "filesystem_io",
+                    "*.rmtree",
+                    {"turboism.file.write"},
+                ),
+                (
+                    'import shutil\nfor m in [shutil]:\n    fn = m.rmtree\n    fn("/tmp/x")\n',
+                    "filesystem_io",
+                    "*.rmtree",
+                    {"turboism.file.write"},
+                ),
+                (
+                    "import tempfile\nfor m in [tempfile]:\n    m.NamedTemporaryFile()\n",
+                    "filesystem_io",
+                    "*.NamedTemporaryFile",
+                    {"turboism.file.write"},
+                ),
+                (
+                    'import operator\nfor m in [operator]:\n    m.attrgetter("system")\n',
+                    "dynamic_loading_or_reflection",
+                    "*.attrgetter",
+                    {"turboism.host.unsafe"},
+                ),
+                (
+                    'from pathlib import Path\nfor p in [Path("a")]:\n    p.open("w")\n',
+                    "filesystem_io",
+                    "*.open",
+                    {"turboism.file.write"},
+                ),
+                (
+                    'from pathlib import Path\nfor p in [Path("a")]:\n    p.open("r")\n',
+                    "filesystem_io",
+                    "*.open",
+                    {"turboism.file.read"},
+                ),
+                (
+                    'from pathlib import Path\nfor p in [Path("a")]:\n    fn = p.open\n',
+                    "filesystem_io",
+                    "*.open",
+                    {"turboism.file.read", "turboism.file.write"},
+                ),
+                (
+                    'from pathlib import Path\nfor p in [Path(".")]:\n    p.iterdir()\n',
+                    "filesystem_io",
+                    "*.iterdir",
+                    {"turboism.file.read"},
+                ),
+                (
+                    'from pathlib import Path\nfor p in [Path(".")]:\n    p.glob("*")\n',
+                    "filesystem_io",
+                    "*.glob",
+                    {"turboism.file.read"},
+                ),
+                (
+                    'from pathlib import Path\nfor p in [Path(".")]:\n    p.rglob("*")\n',
+                    "filesystem_io",
+                    "*.rglob",
+                    {"turboism.file.read"},
+                ),
+                (
+                    "[vars][0]()\n",
+                    "dynamic_loading_or_reflection",
+                    "token vars",
+                    {"turboism.host.unsafe"},
+                ),
+                (
+                    "(vars,)[0]()\n",
+                    "dynamic_loading_or_reflection",
+                    "token vars",
+                    {"turboism.host.unsafe"},
+                ),
+                (
+                    'd = {"f": vars}\n',
+                    "dynamic_loading_or_reflection",
+                    "token vars",
+                    {"turboism.host.unsafe"},
+                ),
+            )
+            for bypass_src, expected_cat, expected_sym, expected_perms in indirect_bypass_cases:
+                ind_findings, ind_depth, ind_syntax, ind_timeout = cli._scan_python_source_ast(
+                    bypass_src, "main.py", frozenset()
+                )
+                self.assertIsNone(ind_depth)
+                self.assertIsNone(ind_syntax)
+                self.assertIsNone(ind_timeout)
+                matched = [
+                    f
+                    for f in ind_findings
+                    if f["category"] == expected_cat and f["symbol"] == expected_sym
+                ]
+                self.assertTrue(
+                    matched,
+                    f"Expected ({expected_cat}, {expected_sym}) for {bypass_src!r}, got {ind_findings}",
+                )
+                self.assertEqual(
+                    set(matched[0]["requiredPermissions"]),
+                    expected_perms,
+                    f"Unexpected permissions for {bypass_src!r}: {matched[0]}",
+                )
+                self.assertFalse(matched[0]["declaredPermissionMatched"])
+
+                declared_findings, _, _, _ = cli._scan_python_source_ast(
+                    bypass_src, "main.py", frozenset(expected_perms)
+                )
+                self.assertTrue(
+                    all(f["declaredPermissionMatched"] for f in declared_findings),
+                    f"Expected {expected_perms} to satisfy {bypass_src!r}, got {declared_findings}",
+                )
+
+            # Without importing io/pathlib/sys/shutil/os, common attribute/method names must not false-positive.
+            benign_methods_source = (
+                "def on_enable(obj):\n"
+                "    a = obj.open()\n"
+                "    b = obj.copy()\n"
+                "    c = obj.modules\n"
+                '    d = "hello".replace("h", "j")\n'
+                "    return (a, b, c, d)\n"
+            )
+            benign_method_findings, _, _, _ = cli._scan_python_source_ast(
+                benign_methods_source, "main.py", frozenset()
+            )
+            self.assertEqual(
+                benign_method_findings,
+                [],
+                f"Expected zero findings without sensitive module imports, got {benign_method_findings}",
             )
 
             # Non-UTF-8 PEP 263 encoding declarations must fail closed even if host.unsafe is declared.
@@ -8952,6 +9242,236 @@ class ClosableSdkObjectTest(unittest.TestCase):
                     command_pyi,
                     r"(?s)class EditorCsvEncoding\(.*?\):.*?def charset\(self\) -> str:",
                 )
+
+    def test_plugin_cli_python_ast_c_extension_and_dynamic_helper_modules(self) -> None:
+        import json
+
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_c_ext_guard_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+            manifest: dict[str, object] = {
+                "format": "turboism.plugin.meta",
+                "schemaVersion": 2,
+                "id": "com.example.zero-perm-c-ext",
+                "name": "Zero Perm C Ext Audit",
+                "version": "1.0.0",
+                "language": "py",
+                "entry": "main.py",
+                "permissions": [],
+            }
+
+            # Every newly added high-risk stdlib / C-extension module must produce non-empty
+            # findings, undeclaredCapabilities, and strict_preflight issues across import,
+            # from-import, and variable alias propagation forms.
+            module_cases: tuple[tuple[str, str, str, str, str], ...] = (
+                (
+                    "pydoc",
+                    "locate",
+                    "dynamic_loading_or_reflection",
+                    "turboism.host.unsafe",
+                    "high",
+                ),
+                (
+                    "pkgutil",
+                    "resolve_name",
+                    "dynamic_loading_or_reflection",
+                    "turboism.host.unsafe",
+                    "high",
+                ),
+                (
+                    "_pickle",
+                    "loads",
+                    "dynamic_loading_or_reflection",
+                    "turboism.host.unsafe",
+                    "high",
+                ),
+                (
+                    "_imp",
+                    "create_builtin",
+                    "dynamic_loading_or_reflection",
+                    "turboism.host.unsafe",
+                    "high",
+                ),
+                (
+                    "_frozen_importlib",
+                    "import_module",
+                    "dynamic_loading_or_reflection",
+                    "turboism.host.unsafe",
+                    "high",
+                ),
+                (
+                    "_frozen_importlib_external",
+                    "SourceFileLoader",
+                    "dynamic_loading_or_reflection",
+                    "turboism.host.unsafe",
+                    "high",
+                ),
+                (
+                    "zipimport",
+                    "zipimporter",
+                    "dynamic_loading_or_reflection",
+                    "turboism.host.unsafe",
+                    "high",
+                ),
+                ("_socket", "socket", "network_io", "turboism.network.fetch", "medium"),
+                (
+                    "_ssl",
+                    "_create_stdlib_context",
+                    "network_io",
+                    "turboism.network.fetch",
+                    "medium",
+                ),
+                ("_sqlite3", "connect", "filesystem_io", "turboism.file.read", "medium"),
+                ("_lzma", "LZMADecompressor", "filesystem_io", "turboism.file.read", "medium"),
+                ("_bz2", "BZ2Decompressor", "filesystem_io", "turboism.file.read", "medium"),
+                ("_codecs", "lookup", "filesystem_io", "turboism.file.read", "medium"),
+                ("_dbm", "open", "filesystem_io", "turboism.file.read", "medium"),
+                ("_gdbm", "open", "filesystem_io", "turboism.file.read", "medium"),
+                (
+                    "_multiprocessing",
+                    "SemLock",
+                    "process_execution",
+                    "turboism.process.run",
+                    "high",
+                ),
+            )
+
+            for mod_name, member_name, expected_cat, expected_perm, expected_risk in module_cases:
+                variants = (
+                    f"import {mod_name}\n",
+                    f"from {mod_name} import {member_name}\n",
+                    f"import {mod_name} as aliased_mod\nref = aliased_mod\nref.{member_name}()\n",
+                )
+                for variant_src in variants:
+                    with self.subTest(module=mod_name, source=variant_src.strip()):
+                        issues, report = cli._audit_python_sources(
+                            manifest,
+                            {"main.py": variant_src.encode("utf-8")},
+                            strict_preflight=True,
+                        )
+                        self.assertGreater(len(issues), 0)
+                        self.assertGreater(len(report["findings"]), 0)
+                        self.assertIn(expected_cat, report["undeclaredCapabilities"])
+                        self.assertTrue(
+                            any(expected_perm in issue.message for issue in issues),
+                            f"Expected permission {expected_perm} in issues for {mod_name}: {issues}",
+                        )
+                        self.assertEqual(report["riskLevel"], expected_risk)
+                        self.assertTrue(
+                            any(
+                                f["category"] == expected_cat and not f["declaredPermissionMatched"]
+                                for f in report["findings"]
+                            ),
+                            f"Missing expected finding for {mod_name}: {report['findings']}",
+                        )
+
+            # _operator.attrgetter: direct access, from-import, alias propagation,
+            # wildcard import, and indirect container iteration.
+            operator_cases = (
+                'import _operator\n_operator.attrgetter("system")\n',
+                'from _operator import attrgetter\nattrgetter("system")\n',
+                'import _operator as op\nref = op\nref.attrgetter("system")\n',
+                'from _operator import *\nattrgetter("system")\n',
+                'import _operator\nfor m in [_operator]:\n    m.attrgetter("system")\n',
+            )
+            for op_src in operator_cases:
+                with self.subTest(operator_case=op_src.strip()):
+                    issues, report = cli._audit_python_sources(
+                        manifest,
+                        {"main.py": op_src.encode("utf-8")},
+                        strict_preflight=True,
+                    )
+                    self.assertGreater(len(issues), 0)
+                    self.assertGreater(len(report["findings"]), 0)
+                    self.assertIn("dynamic_loading_or_reflection", report["undeclaredCapabilities"])
+                    self.assertEqual(report["riskLevel"], "high")
+
+            # Combined zero-permission plugin importing all 15+ newly added modules.
+            combined_src = (
+                "import pydoc, pkgutil, _socket, _ssl, _pickle, _imp, "
+                "_frozen_importlib, _frozen_importlib_external, zipimport, "
+                "_sqlite3, _lzma, _bz2, _codecs, _dbm, _gdbm, _multiprocessing, _operator\n"
+                '_operator.attrgetter("system")\n'
+            )
+            combined_issues, combined_report = cli._audit_python_sources(
+                manifest,
+                {"main.py": combined_src.encode("utf-8")},
+                strict_preflight=True,
+            )
+            self.assertGreater(len(combined_issues), 0)
+            self.assertGreater(len(combined_report["findings"]), 0)
+            self.assertEqual(combined_report["riskLevel"], "high")
+            self.assertEqual(
+                set(combined_report["undeclaredCapabilities"]),
+                {
+                    "dynamic_loading_or_reflection",
+                    "filesystem_io",
+                    "network_io",
+                    "process_execution",
+                },
+            )
+
+            # Stdlib C-extension alignment guard: every monitored public module in
+            # python-ast-rules.json must stay paired with its CPython C-extension counterpart.
+            rules_path = ROOT / "scripts" / "python_sdk_template" / "python-ast-rules.json"
+            rules = json.loads(rules_path.read_text(encoding="utf-8"))["rules"]
+            alignment_pairs: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+                ("processModules", "subprocess", ("_posixsubprocess",)),
+                ("processModules", "multiprocessing", ("_multiprocessing",)),
+                ("ioLikeModules", "io", ("_io",)),
+                ("nativeUnsafeModules", "ctypes", ("_ctypes",)),
+                ("networkModules", "socket", ("_socket",)),
+                ("networkModules", "ssl", ("_ssl",)),
+                ("filesystemModules", "codecs", ("_codecs",)),
+                ("filesystemModules", "bz2", ("_bz2",)),
+                ("filesystemModules", "lzma", ("_lzma",)),
+                ("filesystemModules", "dbm", ("_dbm", "_gdbm")),
+                ("filesystemModules", "sqlite3", ("_sqlite3",)),
+                ("dynamicModules", "pickle", ("_pickle",)),
+                (
+                    "dynamicModules",
+                    "importlib",
+                    ("_imp", "_frozen_importlib", "_frozen_importlib_external", "zipimport"),
+                ),
+                ("dynamicModules", "operator.attrgetter", ("_operator.attrgetter",)),
+                ("sensitiveWildcardExtraModules", "operator", ("_operator",)),
+                ("partialSensitiveModules", "operator", ("_operator",)),
+            )
+            for rule_key, public_mod, c_ext_mods in alignment_pairs:
+                entries = set(rules[rule_key])
+                self.assertIn(public_mod, entries, f"{public_mod} missing from rules.{rule_key}")
+                for c_ext_mod in c_ext_mods:
+                    self.assertIn(
+                        c_ext_mod,
+                        entries,
+                        f"C-extension counterpart {c_ext_mod} for {public_mod} missing from rules.{rule_key}",
+                    )
+
+            # Benign pure-computation zero-permission plugin must remain zero-false-positive.
+            benign_src = (
+                "import math\n"
+                "import json\n"
+                "import re\n"
+                "import _operator\n"
+                "def compute(x: float) -> str:\n"
+                "    val = _operator.add(math.floor(x), 1)\n"
+                "    return json.dumps({'ok': bool(re.match(r'^\\d+$', str(val)))})\n"
+            )
+            benign_issues, benign_report = cli._audit_python_sources(
+                manifest,
+                {"main.py": benign_src.encode("utf-8")},
+                strict_preflight=True,
+            )
+            self.assertEqual(benign_issues, [])
+            self.assertEqual(benign_report["findings"], [])
+            self.assertEqual(benign_report["undeclaredCapabilities"], [])
+            self.assertEqual(benign_report["riskLevel"], "low")
+        finally:
+            sys.modules.pop(spec.name, None)
 
 
 if __name__ == "__main__":

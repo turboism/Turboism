@@ -36,33 +36,10 @@ final class EditorTextureReplacementDiagnostic {
     static final String ENABLE_PROPERTY = "turboism.validation.editorTextureReplaceDiagnostic";
     static final String ARTIFACT = "editor-texture-psd-replace-diagnostic.txt";
 
-    private static final String TEXTURE_MANAGER = "cubism.editor-model.model-source.texture-manager";
-    private static final String RAW_IMAGES = "cubism.editor-model.texture-manager.raw-images";
-    private static final String ALL_MODEL_IMAGES = "cubism.editor-model.texture-manager.all-model-images";
-    private static final String MODEL_IMAGE_GROUPS = "cubism.editor-model.texture-manager.model-image-groups";
-    private static final String WRAPPER_IMAGE = "cubism.editor-model.layered-image-wrapper.image";
-    private static final String WRAPPER_REPLACED = "cubism.editor-model.layered-image-wrapper.replaced";
     private static final String LAYERED_IMAGE_CLASS = "cubism.editor-model.layered-image.class";
-    private static final String LAYERED_IMAGE_GUID = "cubism.editor-model.layered-image.guid";
     private static final String MODEL_IMAGE_CLASS = "cubism.editor-model.model-image.class";
-    private static final String MODEL_IMAGE_GUID = "cubism.editor-model.model-image.guid";
-    private static final String MODEL_IMAGE_LINKED_RAW = "cubism.editor-model.model-image.linked-raw-image-guids";
-    private static final String MODEL_IMAGE_INPUT_FILTER_ENV = "cubism.editor-model.model-image.input-filter-env";
     private static final String FILTER_ENV_CLASS = "cubism.editor-model.model-image-filter-env.class";
-    private static final String FILTER_ENV_HAS_LAYER_INPUT =
-            "cubism.editor-model.model-image-filter-env.has-layer-input-data";
-    private static final String FILTER_ENV_LAYER_INPUT = "cubism.editor-model.model-image-filter-env.layer-input-data";
-    private static final String FILTER_ENV_HAS_CURRENT =
-            "cubism.editor-model.model-image-filter-env.has-current-image-guid";
-    private static final String FILTER_ENV_CURRENT = "cubism.editor-model.model-image-filter-env.current-image-guid";
-    private static final String SELECTOR_MAP_CLASS = "cubism.editor-model.layer-selector-map.class";
-    private static final String SELECTOR_MAP_IMAGE_INPUTS =
-            "cubism.editor-model.layer-selector-map.image-to-layer-input";
     private static final String GROUP_CLASS = "cubism.editor-model.model-image-group.class";
-    private static final String GROUP_NAME = "cubism.editor-model.model-image-group.group-name";
-    private static final String GROUP_IMAGES = "cubism.editor-model.model-image-group.model-images";
-    private static final String GROUP_LINKED_RAW = "cubism.editor-model.model-image-group.linked-raw-image-guids";
-    private static final String GUID_VALUE = "cubism.editor-model.guid.value";
 
     private static final int MAX_ITEMS = 32;
     private static final int MAX_VALUE_LENGTH = 128;

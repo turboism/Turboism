@@ -2,18 +2,16 @@ package dev.turboism.plugin.mcp.support;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Pure request-driven deterministic multi-token weighted search engine over {@link McpHelpCatalog}.
  *
- * <p>Scoring weights and tie-breaking rules are intentionally simple and mirrored in the
- * standalone {@code TurboismMcpBridge} offline CLI so online MCP and offline CLI searches return
- * identical scores and rankings.</p>
+ * <p>Scoring weights, tokenization, snippet extraction, and tie-breaking rules delegate directly to
+ * {@link McpBridgeHelpCodec} so online MCP and standalone {@code TurboismMcpBridge} offline CLI
+ * searches always return identical scores and rankings.</p>
  */
 public final class McpHelpSearchEngine {
 
@@ -22,34 +20,8 @@ public final class McpHelpSearchEngine {
     /** Hard upper bound on search results per request. */
     public static final int MAX_LIMIT = 100;
 
-    static final int WEIGHT_OP_EXACT_NAME = 120;
-    static final int WEIGHT_OP_NAME_SEGMENT = 40;
-    static final int WEIGHT_OP_NAME_SUBSTRING = 28;
-    static final int WEIGHT_OP_DOMAIN_EXACT = 30;
-    static final int WEIGHT_OP_DOMAIN_SUBSTRING = 18;
-    static final int WEIGHT_OP_TITLE = 24;
-    static final int WEIGHT_OP_DESCRIPTION = 14;
-    static final int WEIGHT_OP_FIELD_NAME = 18;
-    static final int WEIGHT_OP_FIELD_DESCRIPTION = 8;
-    static final int WEIGHT_OP_RELATED_GUIDE = 6;
-    static final int WEIGHT_OP_ALL_TOKENS_BONUS = 30;
-
-    static final int WEIGHT_GUIDE_EXACT = 100;
-    static final int WEIGHT_GUIDE_SECTION_HEADING = 32;
-    static final int WEIGHT_GUIDE_TITLE_OR_ID = 24;
-    static final int WEIGHT_GUIDE_RELATED_OP = 20;
-    static final int WEIGHT_GUIDE_BODY_BASE = 10;
-    static final int WEIGHT_GUIDE_BODY_EXTRA_STEP = 2;
-    static final int WEIGHT_GUIDE_BODY_EXTRA_CAP = 8;
-    static final int WEIGHT_GUIDE_ALL_TOKENS_BONUS = 25;
-
-    private static final int SNIPPET_RADIUS = 80;
-    private static final int SNIPPET_MAX_LENGTH = 180;
-
-    private static final Comparator<SearchHit> HIT_COMPARATOR = Comparator.comparingInt(SearchHit::score)
-            .reversed()
-            .thenComparingInt(hit -> "operation".equals(hit.type()) ? 0 : 1)
-            .thenComparing(SearchHit::sortKey);
+    private static final Comparator<SearchHit> HIT_COMPARATOR = (left, right) -> McpBridgeHelpCodec.compareHitOrder(
+            left.score(), left.type(), left.sortKey(), right.score(), right.type(), right.sortKey());
 
     private McpHelpSearchEngine() {}
 
@@ -129,18 +101,7 @@ public final class McpHelpSearchEngine {
      * @return ordered deduplicated list of tokens
      */
     public static List<String> tokenize(final String normalizedLowerQuery) {
-        if (normalizedLowerQuery == null || normalizedLowerQuery.isBlank()) {
-            return List.of();
-        }
-        final LinkedHashSet<String> tokens = new LinkedHashSet<>();
-        final String[] parts = normalizedLowerQuery.split("\\s+");
-        for (final String part : parts) {
-            final String clean = part.strip();
-            if (!clean.isEmpty()) {
-                tokens.add(clean);
-            }
-        }
-        return List.copyOf(tokens);
+        return McpBridgeHelpCodec.tokenize(normalizedLowerQuery);
     }
 
     private static boolean matchesScope(final McpHelpCatalog.OperationEntry op, final String scope) {
@@ -158,133 +119,21 @@ public final class McpHelpSearchEngine {
             final String normalizedQuery,
             final List<String> tokens,
             final boolean inScope) {
-        final String lowerName = op.name().toLowerCase(Locale.ROOT);
-        final String lowerPortable = op.portableName().toLowerCase(Locale.ROOT);
-        final String lowerDomain = op.domain().toLowerCase(Locale.ROOT);
-        final String lowerTitle = op.title().toLowerCase(Locale.ROOT);
-        final String lowerDesc = op.description().toLowerCase(Locale.ROOT);
-        final Set<String> nameSegments = splitIdentifierSegments(lowerName);
-
-        int score = 0;
-        final LinkedHashSet<String> matchedFields = new LinkedHashSet<>();
-        if (lowerName.equals(normalizedQuery) || lowerPortable.equals(normalizedQuery)) {
-            score += WEIGHT_OP_EXACT_NAME;
-            matchedFields.add("name");
-        }
-
-        int matchedTokens = 0;
-        String firstMatchedToken = null;
-        String snippetSource = null;
-
-        for (final String token : tokens) {
-            boolean tokenMatched = false;
-            if (nameSegments.contains(token)) {
-                score += WEIGHT_OP_NAME_SEGMENT;
-                matchedFields.add("name");
-                tokenMatched = true;
-            } else if (lowerName.contains(token) || lowerPortable.contains(token)) {
-                score += WEIGHT_OP_NAME_SUBSTRING;
-                matchedFields.add("name");
-                tokenMatched = true;
-            }
-
-            if (lowerDomain.equals(token)) {
-                score += WEIGHT_OP_DOMAIN_EXACT;
-                matchedFields.add("domain");
-                tokenMatched = true;
-            } else if (lowerDomain.contains(token)) {
-                score += WEIGHT_OP_DOMAIN_SUBSTRING;
-                matchedFields.add("domain");
-                tokenMatched = true;
-            }
-
-            if (lowerTitle.contains(token)) {
-                score += WEIGHT_OP_TITLE;
-                matchedFields.add("title");
-                tokenMatched = true;
-                if (snippetSource == null) {
-                    snippetSource = op.title();
-                    firstMatchedToken = token;
-                }
-            }
-
-            if (lowerDesc.contains(token)) {
-                score += WEIGHT_OP_DESCRIPTION;
-                matchedFields.add("description");
-                tokenMatched = true;
-                if (snippetSource == null) {
-                    snippetSource = op.description();
-                    firstMatchedToken = token;
-                }
-            }
-
-            boolean fieldNameHit = false;
-            boolean fieldDescHit = false;
-            for (final McpHelpCatalog.FieldSummary field : op.inputFields()) {
-                if (!fieldNameHit && field.name().toLowerCase(Locale.ROOT).contains(token)) {
-                    fieldNameHit = true;
-                    if (snippetSource == null) {
-                        snippetSource = field.name() + ": " + field.description();
-                        firstMatchedToken = token;
-                    }
-                }
-                if (!fieldDescHit
-                        && field.description().toLowerCase(Locale.ROOT).contains(token)) {
-                    fieldDescHit = true;
-                    if (snippetSource == null) {
-                        snippetSource = field.name() + ": " + field.description();
-                        firstMatchedToken = token;
-                    }
-                }
-            }
-            for (final McpHelpCatalog.FieldSummary field : op.outputFields()) {
-                if (!fieldNameHit && field.name().toLowerCase(Locale.ROOT).contains(token)) {
-                    fieldNameHit = true;
-                }
-                if (!fieldDescHit
-                        && field.description().toLowerCase(Locale.ROOT).contains(token)) {
-                    fieldDescHit = true;
-                }
-            }
-            if (fieldNameHit) {
-                score += WEIGHT_OP_FIELD_NAME;
-                matchedFields.add("schemaFields");
-                tokenMatched = true;
-            }
-            if (fieldDescHit) {
-                score += WEIGHT_OP_FIELD_DESCRIPTION;
-                matchedFields.add("schemaDescriptions");
-                tokenMatched = true;
-            }
-
-            for (final McpHelpCatalog.GuideRef ref : op.relatedGuides()) {
-                if (ref.sectionHeading().toLowerCase(Locale.ROOT).contains(token)
-                        || ref.guideTitle().toLowerCase(Locale.ROOT).contains(token)) {
-                    score += WEIGHT_OP_RELATED_GUIDE;
-                    matchedFields.add("relatedGuides");
-                    tokenMatched = true;
-                    break;
-                }
-            }
-
-            if (tokenMatched) {
-                matchedTokens++;
-                if (firstMatchedToken == null) {
-                    firstMatchedToken = token;
-                }
-            }
-        }
-
-        if (score == 0) {
+        final McpBridgeHelpCodec.OperationScoringInput input = new McpBridgeHelpCodec.OperationScoringInput(
+                op.name(),
+                op.portableName(),
+                op.domain(),
+                op.title(),
+                op.description(),
+                toFieldTexts(op.inputFields()),
+                toFieldTexts(op.outputFields()),
+                toRelatedGuideTexts(op.relatedGuides()));
+        final McpBridgeHelpCodec.ScoreOutcome outcome =
+                McpBridgeHelpCodec.scoreOperation(input, normalizedQuery, tokens);
+        if (outcome == null) {
             return null;
         }
-        if (tokens.size() > 1 && matchedTokens == tokens.size()) {
-            score += WEIGHT_OP_ALL_TOKENS_BONUS;
-        }
-        final String snippet = extractSnippet(
-                snippetSource != null ? snippetSource : (op.description().isEmpty() ? op.title() : op.description()),
-                firstMatchedToken);
-        return SearchHit.forOperation(op, score, List.copyOf(matchedFields), snippet, inScope);
+        return SearchHit.forOperation(op, outcome.score(), outcome.matchedFields(), outcome.snippet(), inScope);
     }
 
     private static SearchHit scoreGuideSection(
@@ -292,127 +141,42 @@ public final class McpHelpSearchEngine {
             final McpHelpCatalog.GuideSection section,
             final String normalizedQuery,
             final List<String> tokens) {
-        final String lowerGuideId = guide.id().toLowerCase(Locale.ROOT);
-        final String lowerGuideTitle = guide.title().toLowerCase(Locale.ROOT);
-        final String lowerHeading = section.heading().toLowerCase(Locale.ROOT);
-        final String lowerContent = section.content().toLowerCase(Locale.ROOT);
-
-        int score = 0;
-        final LinkedHashSet<String> matchedFields = new LinkedHashSet<>();
-        if (lowerGuideId.equals(normalizedQuery)
-                || lowerHeading.equals(normalizedQuery)
-                || section.id().equals(normalizedQuery)) {
-            score += WEIGHT_GUIDE_EXACT;
-            matchedFields.add("heading");
-        }
-
-        int matchedTokens = 0;
-        String firstBodyToken = null;
-        for (final String token : tokens) {
-            boolean tokenMatched = false;
-            if (lowerHeading.contains(token)) {
-                score += WEIGHT_GUIDE_SECTION_HEADING;
-                matchedFields.add("heading");
-                tokenMatched = true;
-            }
-            if (lowerGuideId.contains(token) || lowerGuideTitle.contains(token)) {
-                score += WEIGHT_GUIDE_TITLE_OR_ID;
-                matchedFields.add("guide");
-                tokenMatched = true;
-            }
-            for (final String relOp : section.relatedOperations()) {
-                if (relOp.toLowerCase(Locale.ROOT).contains(token)) {
-                    score += WEIGHT_GUIDE_RELATED_OP;
-                    matchedFields.add("relatedOperations");
-                    tokenMatched = true;
-                    break;
-                }
-            }
-            final int occurrences = countOccurrences(lowerContent, token, 5);
-            if (occurrences > 0) {
-                final int extra =
-                        Math.min(WEIGHT_GUIDE_BODY_EXTRA_CAP, (occurrences - 1) * WEIGHT_GUIDE_BODY_EXTRA_STEP);
-                score += WEIGHT_GUIDE_BODY_BASE + extra;
-                matchedFields.add("content");
-                tokenMatched = true;
-                if (firstBodyToken == null) {
-                    firstBodyToken = token;
-                }
-            }
-            if (tokenMatched) {
-                matchedTokens++;
-            }
-        }
-
-        if (score == 0) {
+        final McpBridgeHelpCodec.GuideSectionScoringInput input = new McpBridgeHelpCodec.GuideSectionScoringInput(
+                guide.id(),
+                guide.title(),
+                section.id(),
+                section.heading(),
+                section.content(),
+                section.relatedOperations());
+        final McpBridgeHelpCodec.ScoreOutcome outcome =
+                McpBridgeHelpCodec.scoreGuideSection(input, normalizedQuery, tokens);
+        if (outcome == null) {
             return null;
         }
-        if (tokens.size() > 1 && matchedTokens == tokens.size()) {
-            score += WEIGHT_GUIDE_ALL_TOKENS_BONUS;
-        }
-        final String snippet =
-                extractSnippet(section.content(), firstBodyToken != null ? firstBodyToken : tokens.get(0));
-        return SearchHit.forGuideSection(guide, section, score, List.copyOf(matchedFields), snippet);
+        return SearchHit.forGuideSection(guide, section, outcome.score(), outcome.matchedFields(), outcome.snippet());
     }
 
-    private static Set<String> splitIdentifierSegments(final String identifier) {
-        final LinkedHashSet<String> segments = new LinkedHashSet<>();
-        int start = 0;
-        for (int i = 0; i <= identifier.length(); i++) {
-            final boolean boundary = i == identifier.length()
-                    || identifier.charAt(i) == '.'
-                    || identifier.charAt(i) == '_'
-                    || identifier.charAt(i) == '-';
-            if (boundary) {
-                if (i > start) {
-                    segments.add(identifier.substring(start, i));
-                }
-                start = i + 1;
-            }
+    private static List<McpBridgeHelpCodec.FieldText> toFieldTexts(final List<McpHelpCatalog.FieldSummary> fields) {
+        if (fields.isEmpty()) {
+            return List.of();
         }
-        return segments;
+        final ArrayList<McpBridgeHelpCodec.FieldText> out = new ArrayList<>(fields.size());
+        for (final McpHelpCatalog.FieldSummary field : fields) {
+            out.add(new McpBridgeHelpCodec.FieldText(field.name(), field.description()));
+        }
+        return out;
     }
 
-    private static int countOccurrences(final String haystack, final String needle, final int maxCount) {
-        if (needle.isEmpty() || haystack.isEmpty()) {
-            return 0;
+    private static List<McpBridgeHelpCodec.RelatedGuideText> toRelatedGuideTexts(
+            final List<McpHelpCatalog.GuideRef> refs) {
+        if (refs.isEmpty()) {
+            return List.of();
         }
-        int count = 0;
-        int from = 0;
-        while (count < maxCount) {
-            final int found = haystack.indexOf(needle, from);
-            if (found < 0) {
-                break;
-            }
-            count++;
-            from = found + needle.length();
+        final ArrayList<McpBridgeHelpCodec.RelatedGuideText> out = new ArrayList<>(refs.size());
+        for (final McpHelpCatalog.GuideRef ref : refs) {
+            out.add(new McpBridgeHelpCodec.RelatedGuideText(ref.sectionHeading(), ref.guideTitle()));
         }
-        return count;
-    }
-
-    static String extractSnippet(final String rawText, final String token) {
-        if (rawText == null || rawText.isBlank()) {
-            return "";
-        }
-        final String collapsed = rawText.replaceAll("\\s+", " ").strip();
-        if (collapsed.length() <= SNIPPET_MAX_LENGTH) {
-            return collapsed;
-        }
-        int matchIndex = -1;
-        if (token != null && !token.isEmpty()) {
-            matchIndex = collapsed.toLowerCase(Locale.ROOT).indexOf(token.toLowerCase(Locale.ROOT));
-        }
-        final int start = matchIndex <= SNIPPET_RADIUS ? 0 : matchIndex - SNIPPET_RADIUS;
-        final int end = Math.min(collapsed.length(), start + SNIPPET_MAX_LENGTH);
-        final StringBuilder out = new StringBuilder(SNIPPET_MAX_LENGTH + 8);
-        if (start > 0) {
-            out.append("...");
-        }
-        out.append(collapsed, start, end);
-        if (end < collapsed.length()) {
-            out.append("...");
-        }
-        return out.toString();
+        return out;
     }
 
     /**

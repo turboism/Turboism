@@ -56,7 +56,7 @@ final class RuntimeEventRetainedStore {
             if (!subscription.active()) {
                 continue;
             }
-            final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
+            final EventOwnerMailbox owner = generations.find(subscription.owner());
             if (owner != null) {
                 owner.evictRetained(subscription, key, maxEvictedSequence);
             }
@@ -64,7 +64,7 @@ final class RuntimeEventRetainedStore {
     }
 
     int retainedSequenceCount(final PluginEventOwnerKey owner) {
-        final EventOwnerGenerations.OwnerMailbox mailbox = generations.find(owner);
+        final EventOwnerMailbox mailbox = generations.find(owner);
         if (mailbox == null) {
             return 0;
         }
