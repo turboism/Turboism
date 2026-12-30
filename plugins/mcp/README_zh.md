@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.43
+version: 0.68.44
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.43` |
+| 版本 | `0.68.44` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 235 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -652,6 +652,10 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.44
+
+- 针对 `turboism.ui.workspace.modify` 权限（83 个规范 `PermissionIds`）更新内置插件开发指南与 MCP 帮助目录。
 
 ### 0.68.43
 

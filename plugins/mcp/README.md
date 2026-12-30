@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.43
+version: 0.68.44
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.43` |
+| Version | `0.68.44` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 235 tools · 26 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -699,6 +699,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.44
+
+- Update the bundled plugin development guide and MCP help catalog for the `turboism.ui.workspace.modify` permission (`83` canonical `PermissionIds`).
 
 ### 0.68.43
 

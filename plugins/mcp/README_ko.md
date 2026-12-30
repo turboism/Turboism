@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.43
+version: 0.68.44
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.43` |
+| 버전 | `0.68.44` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 235 도구 · 26 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -615,6 +615,10 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 리소스가 권한 거부를 반환함 | 플러그인 디스크립터 승인과 위에 명시된 특정 런타임 권한을 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.44
+
+- `turboism.ui.workspace.modify` 권한(정규 `PermissionIds` 83개)에 맞춰 번들 플러그인 개발 가이드와 MCP 도움말 카탈로그를 업데이트했습니다.
 
 ### 0.68.43
 
