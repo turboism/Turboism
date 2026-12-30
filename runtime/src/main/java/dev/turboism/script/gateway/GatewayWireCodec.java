@@ -156,12 +156,12 @@ final class GatewayWireCodec {
         }
         if (wireValue instanceof Map<?, ?> map && rawType.isInterface()) {
             if (map.get("$cbm") instanceof Map<?, ?> rawMethodMap) {
-                final boolean syncMarked = Boolean.TRUE.equals(map.get("sync"));
+                final boolean syncMarked = isCallbackSyncMarked(map, rawType);
                 return callbackLifecycle.createMultiMethodCallbackProxy(
                         targetType, GatewayCallbackLifecycle.parseCallbackMethodMap(rawMethodMap), syncMarked);
             }
             if (map.get("$cb") instanceof Number cbId) {
-                final boolean syncMarked = Boolean.TRUE.equals(map.get("sync"));
+                final boolean syncMarked = isCallbackSyncMarked(map, rawType);
                 return callbackLifecycle.createCallbackProxy(targetType, cbId.intValue(), syncMarked);
             }
         }
@@ -379,14 +379,14 @@ final class GatewayWireCodec {
                 return targetType.cast(enumVal);
             }
             if (map.get("$cbm") instanceof Map<?, ?> rawMethodMap && targetType.isInterface()) {
-                final boolean syncMarked = Boolean.TRUE.equals(map.get("sync"));
+                final boolean syncMarked = isCallbackSyncMarked(map, targetType);
                 return (T) callbackLifecycle.createMultiMethodCallbackProxy(
                         SdkTypeDescriptor.of(targetType),
                         GatewayCallbackLifecycle.parseCallbackMethodMap(rawMethodMap),
                         syncMarked);
             }
             if (map.get("$cb") instanceof Number cbId && targetType.isInterface()) {
-                final boolean syncMarked = Boolean.TRUE.equals(map.get("sync"));
+                final boolean syncMarked = isCallbackSyncMarked(map, targetType);
                 return (T) callbackLifecycle.createCallbackProxy(
                         SdkTypeDescriptor.of(targetType), cbId.intValue(), syncMarked);
             }
@@ -553,6 +553,10 @@ final class GatewayWireCodec {
             return arr;
         }
         throw new IllegalArgumentException("Cannot decode array of " + componentType.getName());
+    }
+
+    private boolean isCallbackSyncMarked(final Map<?, ?> map, final Class<?> interfaceType) {
+        return Boolean.TRUE.equals(map.get("sync")) || callbackLifecycle.requiresSynchronousVoidCallback(interfaceType);
     }
 
     Object toWire(final Object javaValue) throws Exception {

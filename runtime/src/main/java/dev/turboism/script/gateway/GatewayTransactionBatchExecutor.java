@@ -256,7 +256,12 @@ final class GatewayTransactionBatchExecutor {
                         && GatewayCallbackLifecycle.isCallScopedSynchronousMethod(ownerBinaryName, receiver, member);
                 final GatewayCallbackLifecycle.CallCallbackContext opCallbackContext = opCallbackIds == null
                         ? null
-                        : new GatewayCallbackLifecycle.CallCallbackContext(opCallbackIds, opOneShot);
+                        : new GatewayCallbackLifecycle.CallCallbackContext(
+                                opCallbackIds,
+                                opOneShot,
+                                ownerBinaryName,
+                                receiver == null ? null : receiver.getClass(),
+                                member);
                 if (opCallbackContext != null) {
                     batch.allCallbackContexts.add(opCallbackContext);
                 }
@@ -379,7 +384,12 @@ final class GatewayTransactionBatchExecutor {
                         && GatewayCallbackLifecycle.isCallScopedSynchronousMethod(effectiveOwner, receiver, member);
                 final GatewayCallbackLifecycle.CallCallbackContext opCallbackContext = opCallbackIds == null
                         ? null
-                        : new GatewayCallbackLifecycle.CallCallbackContext(opCallbackIds, opOneShot);
+                        : new GatewayCallbackLifecycle.CallCallbackContext(
+                                opCallbackIds,
+                                opOneShot,
+                                effectiveOwner,
+                                receiver == null ? null : receiver.getClass(),
+                                member);
                 if (opCallbackContext != null) {
                     batch.allCallbackContexts.add(opCallbackContext);
                 }

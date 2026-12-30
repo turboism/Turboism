@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
 
 /** Permission-checked {@link AnimationAttribute} view bound to one facade's animation graph. */
@@ -99,6 +100,93 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
         facade.requireModelWrite("model.animationAttribute.setEditable");
         facade.runSemanticConfirmed(
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setEditable(editable));
+    }
+
+    @Override
+    public boolean freezeMode() {
+        facade.requireModelRead("model.animationAttribute.freezeMode");
+        return delegate.freezeMode();
+    }
+
+    @Override
+    public void setFreezeMode(final boolean freezeMode) {
+        facade.requireModelWrite("model.animationAttribute.setFreezeMode");
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.setFreezeMode(freezeMode));
+    }
+
+    @Override
+    public boolean shyMode() {
+        facade.requireModelRead("model.animationAttribute.shyMode");
+        return delegate.shyMode();
+    }
+
+    @Override
+    public void setShyMode(final boolean shyMode) {
+        facade.requireModelWrite("model.animationAttribute.setShyMode");
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setShyMode(shyMode));
+    }
+
+    @Override
+    public AdaptType adaptType() {
+        facade.requireModelRead("model.animationAttribute.adaptType");
+        return delegate.adaptType();
+    }
+
+    @Override
+    public void setAdaptType(final AdaptType adaptType) {
+        facade.requireModelWrite("model.animationAttribute.setAdaptType");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setAdaptType(adaptType));
+    }
+
+    @Override
+    public boolean repeat() {
+        facade.requireModelRead("model.animationAttribute.repeat");
+        return delegate.repeat();
+    }
+
+    @Override
+    public void setRepeat(final boolean repeat) {
+        facade.requireModelWrite("model.animationAttribute.setRepeat");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setRepeat(repeat));
+    }
+
+    @Override
+    public OptionalDouble repeatMin() {
+        facade.requireModelRead("model.animationAttribute.repeatMin");
+        return delegate.repeatMin();
+    }
+
+    @Override
+    public OptionalDouble repeatMax() {
+        facade.requireModelRead("model.animationAttribute.repeatMax");
+        return delegate.repeatMax();
+    }
+
+    @Override
+    public void setRepeatRange(final float min, final float max) {
+        facade.requireModelWrite("model.animationAttribute.setRepeatRange");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setRepeatRange(min, max));
+    }
+
+    @Override
+    public boolean readOnly() {
+        facade.requireModelRead("model.animationAttribute.readOnly");
+        return delegate.readOnly();
+    }
+
+    @Override
+    public void setReadOnly(final boolean readOnly) {
+        facade.requireModelWrite("model.animationAttribute.setReadOnly");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setReadOnly(readOnly));
     }
 
     @Override
