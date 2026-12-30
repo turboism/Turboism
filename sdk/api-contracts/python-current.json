@@ -7495,6 +7495,528 @@
     },
     "turboism.cubism.animation": {
       "classes": {
+        "AnimationCyclicPhaseOffsetPlan": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attribute_plans": {
+              "annotation": "list[AnimationCyclicPhaseOffsetPlan.PhaseOffsetAttributePlan]",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "base_phase_offset_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "cascade_step_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "issues": {
+              "annotation": "list[_sdk_cubism_model.AnimationTimelineEditIssue]",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "loop_end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "loop_start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "compute": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationCyclicPhaseOffsetPlanRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "AnimationCyclicPhaseOffsetPlan"
+              }
+            ],
+            "is_valid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "total_boundary_keyframes_inserted": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "total_moved_keyframes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
+        "AnimationCyclicPhaseOffsetPlan.PhaseOffsetAttributePlan": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "after_continuity": {
+              "annotation": "_sdk_cubism_model.AnimationCurveTools.LoopSeamContinuity | None",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "applied_offset_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "before_continuity": {
+              "annotation": "_sdk_cubism_model.AnimationCurveTools.LoopSeamContinuity | None",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "boundary_keyframes_inserted": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "frames_to_remove": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "kind": {
+              "annotation": "_sdk_cubism_model.AnimationAttributeKind",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "moved_keyframes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "resulting_keyframes": {
+              "annotation": "list[_sdk_cubism_model.AnimationKeyframe]",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationCyclicPhaseOffsetPlanRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "MAX_TARGET_ATTRIBUTES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 9,
+              "value": 512
+            },
+            "auto_close_anchor": {
+              "annotation": "_sdk_cubism_model.AnimationCurveTools.LoopAnchor",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "base_phase_offset_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "cascade_step_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "loop_end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "loop_start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "scene_duration_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "scene_start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "targets": {
+              "annotation": "list[AnimationCyclicPhaseOffsetPlanRequest.PhaseOffsetTargetAttribute]",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "unclosed_loop_policy": {
+              "annotation": "AnimationLoopUnclosedPolicy",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationCyclicPhaseOffsetPlanRequest.PhaseOffsetTargetAttribute": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attribute_editable": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "keyframes": {
+              "annotation": "list[_sdk_cubism_model.AnimationKeyframe]",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "kind": {
+              "annotation": "_sdk_cubism_model.AnimationAttributeKind",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "track_duration_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "track_editable": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "track_start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationCyclicPhaseOffsetRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attribute_guids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "auto_close_anchor": {
+              "annotation": "_sdk_cubism_model.AnimationCurveTools.LoopAnchor",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "base_phase_offset_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "cascade_step_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "loop_end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "loop_start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "unclosed_loop_policy": {
+              "annotation": "AnimationLoopUnclosedPolicy",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationCyclicPhaseOffsetResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "affected_attributes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "attribute_summaries": {
+              "annotation": "list[AnimationCyclicPhaseOffsetResult.AttributeSummary]",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "base_phase_offset_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "boundary_keyframes_inserted": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "cascade_step_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "loop_end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "loop_start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "moved_keyframes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationCyclicPhaseOffsetResult.AttributeSummary": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "after_continuity": {
+              "annotation": "_sdk_cubism_model.AnimationCurveTools.LoopSeamContinuity | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "applied_offset_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "before_continuity": {
+              "annotation": "_sdk_cubism_model.AnimationCurveTools.LoopSeamContinuity | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "boundary_keyframes_inserted": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "moved_keyframes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationLoopUnclosedPolicy": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "AUTO_CLOSE": {
+              "annotation": "AnimationLoopUnclosedPolicy",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationLoopUnclosedPolicy",
+                "AUTO_CLOSE"
+              ]
+            },
+            "FAIL": {
+              "annotation": "AnimationLoopUnclosedPolicy",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationLoopUnclosedPolicy",
+                "FAIL"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "AnimationParameterBookmarkService": {
           "bases": [
             "SdkObject"
@@ -8129,6 +8651,9 @@
         }
       },
       "constants": {
+        "AttributeSummary": {
+          "annotation": null
+        },
         "ParameterBookmarkConflictPolicy": {
           "annotation": null
         },
@@ -8155,10 +8680,22 @@
         },
         "ParameterBookmarkTrackSnapshot": {
           "annotation": null
+        },
+        "PhaseOffsetAttributePlan": {
+          "annotation": null
+        },
+        "PhaseOffsetTargetAttribute": {
+          "annotation": null
         }
       },
       "exports": [
+        "AnimationCyclicPhaseOffsetPlan",
+        "AnimationCyclicPhaseOffsetPlanRequest",
+        "AnimationCyclicPhaseOffsetRequest",
+        "AnimationCyclicPhaseOffsetResult",
+        "AnimationLoopUnclosedPolicy",
         "AnimationParameterBookmarkService",
+        "AttributeSummary",
         "ClosableSdkObject",
         "ParameterBookmarkConflictPolicy",
         "ParameterBookmarkCopyRequest",
@@ -8169,6 +8706,8 @@
         "ParameterBookmarkSceneSnapshot",
         "ParameterBookmarkSnapshot",
         "ParameterBookmarkTrackSnapshot",
+        "PhaseOffsetAttributePlan",
+        "PhaseOffsetTargetAttribute",
         "SdkEnum",
         "SdkException",
         "SdkObject",
@@ -56606,6 +57145,21 @@
                 "return_annotation": "AnimationBezierKeyPastePlan"
               }
             ],
+            "plan_cyclic_phase_offset": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_animation.AnimationCyclicPhaseOffsetPlanRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_animation.AnimationCyclicPhaseOffsetPlan"
+              }
+            ],
             "plan_selection_retime": [
               {
                 "is_async": false,
@@ -60223,6 +60777,21 @@
                 "return_annotation": "AnimationTrack"
               }
             ],
+            "apply_cyclic_phase_offset": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_animation.AnimationCyclicPhaseOffsetRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_animation.AnimationCyclicPhaseOffsetResult"
+              }
+            ],
             "apply_keyframe_batch": [
               {
                 "is_async": false,
@@ -60518,6 +61087,21 @@
                   }
                 ],
                 "return_annotation": "AnimationBezierKeyPastePlan"
+              }
+            ],
+            "plan_cyclic_phase_offset": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_animation.AnimationCyclicPhaseOffsetRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_animation.AnimationCyclicPhaseOffsetPlan"
               }
             ],
             "plan_selection_retime": [
@@ -62194,6 +62778,15 @@
                 "BUDGET_EXCEEDED"
               ]
             },
+            "EMPTY_LOOP_RANGE": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 18,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "EMPTY_LOOP_RANGE"
+              ]
+            },
             "EVENT_COLLISION": {
               "annotation": "AnimationTimelineEditIssue.EditIssueCode",
               "has_default": false,
@@ -62203,6 +62796,15 @@
                 "EVENT_COLLISION"
               ]
             },
+            "INVALID_LOOP_RANGE": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 16,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "INVALID_LOOP_RANGE"
+              ]
+            },
             "KEYFRAME_COLLISION": {
               "annotation": "AnimationTimelineEditIssue.EditIssueCode",
               "has_default": false,
@@ -62210,6 +62812,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
                 "KEYFRAME_COLLISION"
+              ]
+            },
+            "LOOP_NOT_CLOSED": {
+              "annotation": "AnimationTimelineEditIssue.EditIssueCode",
+              "has_default": false,
+              "order": 17,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue$EditIssueCode",
+                "LOOP_NOT_CLOSED"
               ]
             },
             "MARKER_LOCKED": {
