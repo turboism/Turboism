@@ -44,14 +44,26 @@ public final class Shadow {
     public static class ShadowTriPoint {
         public final float x, y;
         public final int index;
-        public ShadowTriPoint(float x, float y, int index) { this.x = x; this.y = y; this.index = index; }
-        public int getIndex() { return index; }
-        @Override public boolean equals(Object o) {
+
+        public ShadowTriPoint(float x, float y, int index) {
+            this.x = x;
+            this.y = y;
+            this.index = index;
+        }
+
+        public int getIndex() {
+            return index;
+        }
+
+        @Override
+        public boolean equals(Object o) {
             if (!(o instanceof ShadowTriPoint)) return false;
             ShadowTriPoint p = (ShadowTriPoint) o;
             return Float.compare(x, p.x) == 0 && Float.compare(y, p.y) == 0;
         }
-        @Override public int hashCode() {
+
+        @Override
+        public int hashCode() {
             return 31 * (31 * index + Float.hashCode(x)) + Float.hashCode(y);
         }
     }
@@ -59,56 +71,98 @@ public final class Shadow {
     /** j slice: two TriPoint endpoints; identity semantics (no equals). */
     public static class ShadowJ {
         public final ShadowTriPoint a, b;
-        public ShadowJ(ShadowTriPoint a, ShadowTriPoint b) { this.a = a; this.b = b; }
-        public ShadowTriPoint a() { return a; }
-        public ShadowTriPoint b() { return b; }
+
+        public ShadowJ(ShadowTriPoint a, ShadowTriPoint b) {
+            this.a = a;
+            this.b = b;
+        }
+
+        public ShadowTriPoint a() {
+            return a;
+        }
+
+        public ShadowTriPoint b() {
+            return b;
+        }
     }
 
     /** l slice: three TriPoint vertices, verified equals/hashCode/b(j). */
     public static class ShadowL {
         public final ShadowTriPoint a, b, c;
+
         public ShadowL(ShadowTriPoint a, ShadowTriPoint b, ShadowTriPoint c) {
-            this.a = a; this.b = b; this.c = c;
+            this.a = a;
+            this.b = b;
+            this.c = c;
         }
-        public ShadowTriPoint a() { return a; }
-        public ShadowTriPoint b() { return b; }
-        public ShadowTriPoint c() { return c; }
+
+        public ShadowTriPoint a() {
+            return a;
+        }
+
+        public ShadowTriPoint b() {
+            return b;
+        }
+
+        public ShadowTriPoint c() {
+            return c;
+        }
 
         /** Verified semantics: true iff any of edges (a,b),(b,c),(c,a)
          *  matches j's endpoint pair undirectedly, by getIndex(). */
         public boolean b(ShadowJ e) {
             int ja = e.a().getIndex(), jb = e.b().getIndex();
             int ia = a.getIndex(), ib = b.getIndex(), ic = c.getIndex();
-            return (ia == ja && ib == jb) || (ia == jb && ib == ja)
-                || (ib == ja && ic == jb) || (ib == jb && ic == ja)
-                || (ic == ja && ia == jb) || (ic == jb && ia == ja);
+            return (ia == ja && ib == jb)
+                    || (ia == jb && ib == ja)
+                    || (ib == ja && ic == jb)
+                    || (ib == jb && ic == ja)
+                    || (ic == ja && ia == jb)
+                    || (ic == jb && ia == ja);
         }
 
         /** Verified: cyclic vertex permutations of TriPoint-equality
          *  (TriPoint.equals compares x,y only - index ignored). */
-        @Override public boolean equals(Object o) {
+        @Override
+        public boolean equals(Object o) {
             if (!(o instanceof ShadowL)) return false;
             ShadowL t = (ShadowL) o;
             ShadowTriPoint[] x = {a, b, c};
             ShadowTriPoint[] y = {t.a, t.b, t.c};
-            int[][] perms = {{0,1,2},{1,2,0},{2,0,1},{0,2,1},{2,1,0},{1,0,2}};
+            int[][] perms = {{0, 1, 2}, {1, 2, 0}, {2, 0, 1}, {0, 2, 1}, {2, 1, 0}, {1, 0, 2}};
             for (int[] p : perms) {
-                if (x[0].equals(y[p[0]]) && x[1].equals(y[p[1]]) && x[2].equals(y[p[2]]))
-                    return true;
+                if (x[0].equals(y[p[0]]) && x[1].equals(y[p[1]]) && x[2].equals(y[p[2]])) return true;
             }
             return false;
         }
-        @Override public int hashCode() { return 0; }   // verified constant
+
+        @Override
+        public int hashCode() {
+            return 0;
+        } // verified constant
     }
 
     /** Reference ShadowTriangleList: verbatim official semantics
      *  (brute-force a(j) scan, LinkedHashSet store). */
     public static class RefTriangleList {
         public final LinkedHashSet<ShadowL> b = new LinkedHashSet<>();
-        public boolean a(ShadowL tri) { return b.add(tri); }
-        public boolean b(ShadowL tri) { return b.remove(tri); }
-        public void c() { b.clear(); }
-        public boolean c(ShadowL tri) { return b.contains(tri); }
+
+        public boolean a(ShadowL tri) {
+            return b.add(tri);
+        }
+
+        public boolean b(ShadowL tri) {
+            return b.remove(tri);
+        }
+
+        public void c() {
+            b.clear();
+        }
+
+        public boolean c(ShadowL tri) {
+            return b.contains(tri);
+        }
+
         public List<ShadowL> a(ShadowJ e) {
             ArrayList<ShadowL> out = new ArrayList<>();
             for (Iterator<ShadowL> it = b.iterator(); it.hasNext(); ) {
@@ -117,7 +171,13 @@ public final class Shadow {
             }
             return out;
         }
-        public Iterator<ShadowL> iterator() { return b.iterator(); }
-        public int size() { return b.size(); }
+
+        public Iterator<ShadowL> iterator() {
+            return b.iterator();
+        }
+
+        public int size() {
+            return b.size();
+        }
     }
 }

@@ -760,6 +760,46 @@ final class CubismFacadeAdapters {
         }
     }
 
+    static <T> T runOwWriteExport(
+            final CubismFacadeImpl facade,
+            final dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation owOperation,
+            final dev.turboism.sdk.cubism.event.CubismOperation semanticOperation,
+            final String subjectId,
+            final String label,
+            final ExportLifecycleEvent.Kind exportKind,
+            final String explicitModelId,
+            final Optional<String> targetName,
+            final String commandId,
+            final Supplier<T> invocation,
+            final Predicate<T> exportSuccessPredicate) {
+        final Optional<String> subject = optionalSubjectId(subjectId);
+        final dev.turboism.adapter.cubism.lifecycle.OwViewerLifecycleEvents events =
+                facade.editorObjectLifecycle.owViewerEvents();
+        final Optional<String> vetoReason = events.veto(owOperation, subject);
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException(label + " vetoed by plugin: " + vetoReason.get());
+        }
+        final CubismFacadeLifecycleSupport.DeferredProgrammaticExport deferredExport =
+                CubismFacadeLifecycleSupport.beginDeferredProgrammaticExport(
+                        facade, exportKind, explicitModelId, targetName, commandId);
+        events.before(owOperation, subject);
+        boolean succeeded = false;
+        try {
+            final T result = runSemanticWithOutcome(
+                    facade,
+                    semanticOperation,
+                    subjectId,
+                    () -> CubismFacadeLifecycleSupport.runActivatedProgrammaticExport(
+                            deferredExport, invocation, exportSuccessPredicate),
+                    r -> true);
+            events.on(owOperation, subject);
+            succeeded = true;
+            return result;
+        } finally {
+            events.after(owOperation, succeeded, subject);
+        }
+    }
+
     static void runOwWriteVoid(
             final CubismFacadeImpl facade,
             final dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation owOperation,

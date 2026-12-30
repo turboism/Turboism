@@ -75,32 +75,40 @@ public final class SelectionPreconditionSelfCheck {
 
     /** The established reference geometry must map to itself exactly. */
     private static void referencePointScalesExactly() {
-        check("reference x scales to itself at reference width",
-            scale(BoundingBoxOverlayHostValidationPlugin.REF_SELECTION_X,
-                BoundingBoxOverlayHostValidationPlugin.REF_WINDOW_WIDTH,
-                BoundingBoxOverlayHostValidationPlugin.REF_WINDOW_WIDTH)
-                == BoundingBoxOverlayHostValidationPlugin.REF_SELECTION_X,
-            "actual=" + scale(BoundingBoxOverlayHostValidationPlugin.REF_SELECTION_X,
-                BoundingBoxOverlayHostValidationPlugin.REF_WINDOW_WIDTH,
-                BoundingBoxOverlayHostValidationPlugin.REF_WINDOW_WIDTH));
-        check("reference y scales to itself at reference height",
-            scale(BoundingBoxOverlayHostValidationPlugin.REF_SELECTION_Y,
-                BoundingBoxOverlayHostValidationPlugin.REF_WINDOW_HEIGHT,
-                BoundingBoxOverlayHostValidationPlugin.REF_WINDOW_HEIGHT)
-                == BoundingBoxOverlayHostValidationPlugin.REF_SELECTION_Y,
-            "actual=" + scale(BoundingBoxOverlayHostValidationPlugin.REF_SELECTION_Y,
-                BoundingBoxOverlayHostValidationPlugin.REF_WINDOW_HEIGHT,
-                BoundingBoxOverlayHostValidationPlugin.REF_WINDOW_HEIGHT));
+        check(
+                "reference x scales to itself at reference width",
+                scale(
+                                BoundingBoxOverlayHostValidationPlugin.REF_SELECTION_X,
+                                BoundingBoxOverlayHostValidationPlugin.REF_WINDOW_WIDTH,
+                                BoundingBoxOverlayHostValidationPlugin.REF_WINDOW_WIDTH)
+                        == BoundingBoxOverlayHostValidationPlugin.REF_SELECTION_X,
+                "actual="
+                        + scale(
+                                BoundingBoxOverlayHostValidationPlugin.REF_SELECTION_X,
+                                BoundingBoxOverlayHostValidationPlugin.REF_WINDOW_WIDTH,
+                                BoundingBoxOverlayHostValidationPlugin.REF_WINDOW_WIDTH));
+        check(
+                "reference y scales to itself at reference height",
+                scale(
+                                BoundingBoxOverlayHostValidationPlugin.REF_SELECTION_Y,
+                                BoundingBoxOverlayHostValidationPlugin.REF_WINDOW_HEIGHT,
+                                BoundingBoxOverlayHostValidationPlugin.REF_WINDOW_HEIGHT)
+                        == BoundingBoxOverlayHostValidationPlugin.REF_SELECTION_Y,
+                "actual="
+                        + scale(
+                                BoundingBoxOverlayHostValidationPlugin.REF_SELECTION_Y,
+                                BoundingBoxOverlayHostValidationPlugin.REF_WINDOW_HEIGHT,
+                                BoundingBoxOverlayHostValidationPlugin.REF_WINDOW_HEIGHT));
     }
 
     /** Proportional scaling of the established reference point. */
     private static void proportionalScaling() {
-        check("doubled width scales x 110 -> 220", scale(110, 942, 1884) == 220,
-            "actual=" + scale(110, 942, 1884));
-        check("doubled height scales y 720 -> 1440", scale(720, 1012, 2024) == 1440,
-            "actual=" + scale(720, 1012, 2024));
-        check("half width scales x 110 -> 55", scale(110, 942, 471) == 55,
-            "actual=" + scale(110, 942, 471));
+        check("doubled width scales x 110 -> 220", scale(110, 942, 1884) == 220, "actual=" + scale(110, 942, 1884));
+        check(
+                "doubled height scales y 720 -> 1440",
+                scale(720, 1012, 2024) == 1440,
+                "actual=" + scale(720, 1012, 2024));
+        check("half width scales x 110 -> 55", scale(110, 942, 471) == 55, "actual=" + scale(110, 942, 471));
     }
 
     /** Invalid references and non-positive extents must be rejected. */
@@ -123,26 +131,24 @@ public final class SelectionPreconditionSelfCheck {
 
     /** The main-window candidacy predicate itself. */
     private static void mainWindowCandidatePredicate() {
-        check("visible showing non-dialog large window is a candidate",
-            candidate(true, true, false, 1200, 1000), "not candidate");
-        check("hidden window is not a candidate",
-            !candidate(false, false, false, 1200, 1000), "candidate");
-        check("dialog is not a candidate",
-            !candidate(true, true, true, 1200, 1000), "candidate");
-        check("not-showing window is not a candidate",
-            !candidate(true, false, false, 1200, 1000), "candidate");
-        check("too-small window is not a candidate",
-            !candidate(true, true, false, 400, 300), "candidate");
-        check("window below the minimum side is not a candidate",
-            !candidate(true, true, false,
-                BoundingBoxOverlayHostValidationPlugin.MIN_MAIN_WINDOW_SIDE - 1, 1000),
-            "candidate");
+        check(
+                "visible showing non-dialog large window is a candidate",
+                candidate(true, true, false, 1200, 1000),
+                "not candidate");
+        check("hidden window is not a candidate", !candidate(false, false, false, 1200, 1000), "candidate");
+        check("dialog is not a candidate", !candidate(true, true, true, 1200, 1000), "candidate");
+        check("not-showing window is not a candidate", !candidate(true, false, false, 1200, 1000), "candidate");
+        check("too-small window is not a candidate", !candidate(true, true, false, 400, 300), "candidate");
+        check(
+                "window below the minimum side is not a candidate",
+                !candidate(true, true, false, BoundingBoxOverlayHostValidationPlugin.MIN_MAIN_WINDOW_SIDE - 1, 1000),
+                "candidate");
     }
 
-    private static boolean candidate(final boolean visible, final boolean showing, final boolean dialog,
-        final int width, final int height) {
+    private static boolean candidate(
+            final boolean visible, final boolean showing, final boolean dialog, final int width, final int height) {
         return new BoundingBoxOverlayHostValidationPlugin.WindowFacts(visible, showing, dialog, width, height)
-            .isMainCandidate();
+                .isMainCandidate();
     }
 
     /** Exactly one main-window candidate must select cleanly. */
@@ -161,9 +167,10 @@ public final class SelectionPreconditionSelfCheck {
         facts.add(new BoundingBoxOverlayHostValidationPlugin.WindowFacts(true, true, false, 1200, 1000));
         facts.add(new BoundingBoxOverlayHostValidationPlugin.WindowFacts(true, true, false, 1000, 800));
         final String failure = BoundingBoxOverlayHostValidationPlugin.mainWindowSelectionFailure(facts);
-        check("two candidates fail closed as ambiguous",
-            failure != null && failure.startsWith("ambiguous-main-window"),
-            "failure=" + failure);
+        check(
+                "two candidates fail closed as ambiguous",
+                failure != null && failure.startsWith("ambiguous-main-window"),
+                "failure=" + failure);
     }
 
     /** Zero candidates fail closed as absent. */
@@ -173,16 +180,16 @@ public final class SelectionPreconditionSelfCheck {
         facts.add(new BoundingBoxOverlayHostValidationPlugin.WindowFacts(true, true, true, 900, 700));
         final String failure = BoundingBoxOverlayHostValidationPlugin.mainWindowSelectionFailure(facts);
         check("no candidate fails closed", "no-visible-main-window".equals(failure), "failure=" + failure);
-        check("empty window list fails closed",
-            "no-visible-main-window".equals(
-                BoundingBoxOverlayHostValidationPlugin.mainWindowSelectionFailure(new ArrayList<>())),
-            "accepted empty list");
+        check(
+                "empty window list fails closed",
+                "no-visible-main-window"
+                        .equals(BoundingBoxOverlayHostValidationPlugin.mainWindowSelectionFailure(new ArrayList<>())),
+                "accepted empty list");
     }
 
     /** Authoritative content geometry maps the frozen reference to (110,720). */
     private static void contentGeometryIdentity() {
-        final BoundingBoxOverlayHostValidationPlugin.ClientGeometry content =
-            contentGeometry(0, 0, 942, 1012);
+        final BoundingBoxOverlayHostValidationPlugin.ClientGeometry content = contentGeometry(0, 0, 942, 1012);
         check("authoritative content origin", content.x() == 0 && content.y() == 0, content.toString());
         check("authoritative content extent", content.width() == 942 && content.height() == 1012, content.toString());
         final Point point = clientPoint(content, 110, 720, 942, 1012);
@@ -191,8 +198,7 @@ public final class SelectionPreconditionSelfCheck {
 
     /** Translated content bounds offset the scaled point by the content origin. */
     private static void contentGeometryTranslated() {
-        final BoundingBoxOverlayHostValidationPlugin.ClientGeometry content =
-            contentGeometry(100, 200, 942, 1012);
+        final BoundingBoxOverlayHostValidationPlugin.ClientGeometry content = contentGeometry(100, 200, 942, 1012);
         check("translated content origin", content.x() == 100 && content.y() == 200, content.toString());
         check("translated content extent", content.width() == 942 && content.height() == 1012, content.toString());
         final Point point = clientPoint(content, 110, 720, 942, 1012);
@@ -201,8 +207,7 @@ public final class SelectionPreconditionSelfCheck {
 
     /** Proportional scaling inside the content area. */
     private static void contentGeometryProportionalScaling() {
-        final BoundingBoxOverlayHostValidationPlugin.ClientGeometry content =
-            contentGeometry(0, 0, 1884, 2024);
+        final BoundingBoxOverlayHostValidationPlugin.ClientGeometry content = contentGeometry(0, 0, 1884, 2024);
         final Point point = clientPoint(content, 110, 720, 942, 1012);
         check("doubled content point is (220,1440)", point.x == 220 && point.y == 1440, point.toString());
     }
@@ -222,22 +227,21 @@ public final class SelectionPreconditionSelfCheck {
     private static void contentGeometryImplausibleRejected() {
         check("content width 479 rejected", throwsOnContent(0, 0, 479, 1012), "accepted");
         check("content height 479 rejected", throwsOnContent(0, 0, 942, 479), "accepted");
-        final BoundingBoxOverlayHostValidationPlugin.ClientGeometry boundary =
-            contentGeometry(0, 0, 480, 480);
-        check("480 content boundary accepted",
-            boundary.width() == 480 && boundary.height() == 480, boundary.toString());
+        final BoundingBoxOverlayHostValidationPlugin.ClientGeometry boundary = contentGeometry(0, 0, 480, 480);
+        check(
+                "480 content boundary accepted",
+                boundary.width() == 480 && boundary.height() == 480,
+                boundary.toString());
     }
 
     /** A scaled target that lands on or beyond the content edge fails closed. */
     private static void targetOutsideContentRejected() {
         final BoundingBoxOverlayHostValidationPlugin.ClientGeometry content =
-            new BoundingBoxOverlayHostValidationPlugin.ClientGeometry(0, 0, 400, 1012);
-        check("scaled target at content edge rejected",
-            throwsOnPoint(content, 941, 720, 942, 1012), "accepted");
+                new BoundingBoxOverlayHostValidationPlugin.ClientGeometry(0, 0, 400, 1012);
+        check("scaled target at content edge rejected", throwsOnPoint(content, 941, 720, 942, 1012), "accepted");
         final BoundingBoxOverlayHostValidationPlugin.ClientGeometry tiny =
-            new BoundingBoxOverlayHostValidationPlugin.ClientGeometry(0, 0, 200, 200);
-        check("scaled target beyond content extent rejected",
-            throwsOnPoint(tiny, 941, 720, 942, 1012), "accepted");
+                new BoundingBoxOverlayHostValidationPlugin.ClientGeometry(0, 0, 200, 200);
+        check("scaled target beyond content extent rejected", throwsOnPoint(tiny, 941, 720, 942, 1012), "accepted");
     }
 
     /**
@@ -254,41 +258,53 @@ public final class SelectionPreconditionSelfCheck {
         final Rectangle bounds = new Rectangle(-4, -10, 950, 1046);
         final int oldPx = bounds.x + scale(110, 942, bounds.width);
         final int oldPy = bounds.y + scale(720, 1012, bounds.height);
-        check("old outer-bound mapping stays (107,734)", oldPx == 107 && oldPy == 734,
-            "actual=(" + oldPx + "," + oldPy + ")");
+        check(
+                "old outer-bound mapping stays (107,734)",
+                oldPx == 107 && oldPy == 734,
+                "actual=(" + oldPx + "," + oldPy + ")");
         final Insets insets = new Insets(0, 4, 4, 4); // top,left,bottom,right as reported by the host
         final BoundingBoxOverlayHostValidationPlugin.ClientGeometry misleading =
-            new BoundingBoxOverlayHostValidationPlugin.ClientGeometry(
-                bounds.x + insets.left, bounds.y + insets.top,
-                bounds.width - insets.left - insets.right,
-                bounds.height - insets.top - insets.bottom);
-        check("misleading insets-derived client stays (0,-10,942x1042)",
-            misleading.x() == 0 && misleading.y() == -10
-                && misleading.width() == 942 && misleading.height() == 1042,
-            misleading.toString());
+                new BoundingBoxOverlayHostValidationPlugin.ClientGeometry(
+                        bounds.x + insets.left,
+                        bounds.y + insets.top,
+                        bounds.width - insets.left - insets.right,
+                        bounds.height - insets.top - insets.bottom);
+        check(
+                "misleading insets-derived client stays (0,-10,942x1042)",
+                misleading.x() == 0
+                        && misleading.y() == -10
+                        && misleading.width() == 942
+                        && misleading.height() == 1042,
+                misleading.toString());
         final Point wrong = clientPoint(misleading, 110, 720, 942, 1012);
-        check("insets-derived point stays (110,731)", wrong.x == 110 && wrong.y == 731,
-            "actual=(" + wrong.x + "," + wrong.y + ")");
+        check(
+                "insets-derived point stays (110,731)",
+                wrong.x == 110 && wrong.y == 731,
+                "actual=(" + wrong.x + "," + wrong.y + ")");
         final Point authoritative = clientPoint(contentGeometry(0, 0, 942, 1012), 110, 720, 942, 1012);
-        check("authoritative content point is (110,720)",
-            authoritative.x == 110 && authoritative.y == 720,
-            "actual=(" + authoritative.x + "," + authoritative.y + ")");
-        check("authoritative content point differs from both rejected mappings",
-            (authoritative.x != oldPx || authoritative.y != oldPy)
-                && (authoritative.x != wrong.x || authoritative.y != wrong.y),
-            "authoritative=(" + authoritative.x + "," + authoritative.y + ")"
-                + " old=(" + oldPx + "," + oldPy + ")"
-                + " insets=(" + wrong.x + "," + wrong.y + ")");
+        check(
+                "authoritative content point is (110,720)",
+                authoritative.x == 110 && authoritative.y == 720,
+                "actual=(" + authoritative.x + "," + authoritative.y + ")");
+        check(
+                "authoritative content point differs from both rejected mappings",
+                (authoritative.x != oldPx || authoritative.y != oldPy)
+                        && (authoritative.x != wrong.x || authoritative.y != wrong.y),
+                "authoritative=(" + authoritative.x + "," + authoritative.y + ")"
+                        + " old=(" + oldPx + "," + oldPy + ")"
+                        + " insets=(" + wrong.x + "," + wrong.y + ")");
     }
 
     /** The readiness gate constants are pinned to the spec ceiling and bounded step. */
     private static void readinessConstants() {
-        check("readiness timeout is exactly 60 s",
-            BoundingBoxOverlayHostValidationPlugin.MODEL_READY_TIMEOUT_MILLIS == 60_000L,
-            "timeout=" + BoundingBoxOverlayHostValidationPlugin.MODEL_READY_TIMEOUT_MILLIS);
-        check("readiness polling step is bounded at 500 ms",
-            BoundingBoxOverlayHostValidationPlugin.MODEL_READY_STEP_MILLIS == 500L,
-            "step=" + BoundingBoxOverlayHostValidationPlugin.MODEL_READY_STEP_MILLIS);
+        check(
+                "readiness timeout is exactly 60 s",
+                BoundingBoxOverlayHostValidationPlugin.MODEL_READY_TIMEOUT_MILLIS == 60_000L,
+                "timeout=" + BoundingBoxOverlayHostValidationPlugin.MODEL_READY_TIMEOUT_MILLIS);
+        check(
+                "readiness polling step is bounded at 500 ms",
+                BoundingBoxOverlayHostValidationPlugin.MODEL_READY_STEP_MILLIS == 500L,
+                "step=" + BoundingBoxOverlayHostValidationPlugin.MODEL_READY_STEP_MILLIS);
     }
 
     /**
@@ -303,22 +319,21 @@ public final class SelectionPreconditionSelfCheck {
         final long[] clock = {0L};
         final int[] nextStage = {0};
         final BoundingBoxOverlayHostValidationPlugin.ModelReadiness readiness = poll(
-            () -> samples[Math.min(sampled.getAndIncrement(), samples.length - 1)],
-            () -> false,
-            clockNanos(clock),
-            FAKE_DEADLINE_NANOS,
-            0L);
+                () -> samples[Math.min(sampled.getAndIncrement(), samples.length - 1)],
+                () -> false,
+                clockNanos(clock),
+                FAKE_DEADLINE_NANOS,
+                0L);
         if (readiness.ready()) {
             nextStage[0]++;
         }
-        check("delayed readiness returns READY only on the third attempt",
-            readiness.outcome() == BoundingBoxOverlayHostValidationPlugin.ReadinessOutcome.READY
-                && readiness.attempts() == 3,
-            "outcome=" + readiness.outcome() + " attempts=" + readiness.attempts());
-        check("delayed readiness samples exactly three times",
-            sampled.get() == 3, "sampled=" + sampled.get());
-        check("next stage runs exactly once after readiness",
-            nextStage[0] == 1, "nextStage=" + nextStage[0]);
+        check(
+                "delayed readiness returns READY only on the third attempt",
+                readiness.outcome() == BoundingBoxOverlayHostValidationPlugin.ReadinessOutcome.READY
+                        && readiness.attempts() == 3,
+                "outcome=" + readiness.outcome() + " attempts=" + readiness.attempts());
+        check("delayed readiness samples exactly three times", sampled.get() == 3, "sampled=" + sampled.get());
+        check("next stage runs exactly once after readiness", nextStage[0] == 1, "nextStage=" + nextStage[0]);
     }
 
     /**
@@ -330,25 +345,27 @@ public final class SelectionPreconditionSelfCheck {
         final long[] clock = {0L};
         final int[] nextStage = {0};
         final BoundingBoxOverlayHostValidationPlugin.ModelReadiness readiness = poll(
-            () -> {
-                clock[0] += 10_000_000L; // each absent sample advances the fake clock
-                return false;
-            },
-            () -> false,
-            clockNanos(clock),
-            25_000_000L, // reached after three absent samples (10, 20, 30 ms)
-            0L);
+                () -> {
+                    clock[0] += 10_000_000L; // each absent sample advances the fake clock
+                    return false;
+                },
+                () -> false,
+                clockNanos(clock),
+                25_000_000L, // reached after three absent samples (10, 20, 30 ms)
+                0L);
         if (readiness.ready()) {
             nextStage[0]++;
         }
-        check("permanently absent readiness times out with exact attempts",
-            readiness.outcome() == BoundingBoxOverlayHostValidationPlugin.ReadinessOutcome.TIMEOUT
-                && readiness.attempts() == 3,
-            "outcome=" + readiness.outcome() + " attempts=" + readiness.attempts());
-        check("timeout records the bounded duration",
-            readiness.durationMillis() == 30L, "durationMillis=" + readiness.durationMillis());
-        check("timeout never reaches the next stage",
-            nextStage[0] == 0, "nextStage=" + nextStage[0]);
+        check(
+                "permanently absent readiness times out with exact attempts",
+                readiness.outcome() == BoundingBoxOverlayHostValidationPlugin.ReadinessOutcome.TIMEOUT
+                        && readiness.attempts() == 3,
+                "outcome=" + readiness.outcome() + " attempts=" + readiness.attempts());
+        check(
+                "timeout records the bounded duration",
+                readiness.durationMillis() == 30L,
+                "durationMillis=" + readiness.durationMillis());
+        check("timeout never reaches the next stage", nextStage[0] == 0, "nextStage=" + nextStage[0]);
     }
 
     /**
@@ -358,39 +375,36 @@ public final class SelectionPreconditionSelfCheck {
      */
     private static void readinessStoppedFailsClosed() {
         final int[] nextStage = {0};
-        final BoundingBoxOverlayHostValidationPlugin.ModelReadiness immediate = poll(
-            () -> false,
-            () -> true,
-            clockNanos(new long[]{0L}),
-            FAKE_DEADLINE_NANOS,
-            0L);
+        final BoundingBoxOverlayHostValidationPlugin.ModelReadiness immediate =
+                poll(() -> false, () -> true, clockNanos(new long[] {0L}), FAKE_DEADLINE_NANOS, 0L);
         if (immediate.ready()) {
             nextStage[0]++;
         }
-        check("stopped before polling fails closed with zero attempts",
-            immediate.outcome() == BoundingBoxOverlayHostValidationPlugin.ReadinessOutcome.STOPPED
-                && immediate.attempts() == 0,
-            "outcome=" + immediate.outcome() + " attempts=" + immediate.attempts());
+        check(
+                "stopped before polling fails closed with zero attempts",
+                immediate.outcome() == BoundingBoxOverlayHostValidationPlugin.ReadinessOutcome.STOPPED
+                        && immediate.attempts() == 0,
+                "outcome=" + immediate.outcome() + " attempts=" + immediate.attempts());
         final AtomicInteger samples = new AtomicInteger();
         final long[] clock = {0L};
         final BoundingBoxOverlayHostValidationPlugin.ModelReadiness midPoll = poll(
-            () -> {
-                samples.incrementAndGet();
-                return false;
-            },
-            () -> samples.get() >= 1, // stop after the first absent sample
-            clockNanos(clock),
-            FAKE_DEADLINE_NANOS,
-            0L);
+                () -> {
+                    samples.incrementAndGet();
+                    return false;
+                },
+                () -> samples.get() >= 1, // stop after the first absent sample
+                clockNanos(clock),
+                FAKE_DEADLINE_NANOS,
+                0L);
         if (midPoll.ready()) {
             nextStage[0]++;
         }
-        check("mid-poll stop fails closed after one attempt",
-            midPoll.outcome() == BoundingBoxOverlayHostValidationPlugin.ReadinessOutcome.STOPPED
-                && midPoll.attempts() == 1,
-            "outcome=" + midPoll.outcome() + " attempts=" + midPoll.attempts());
-        check("stopped paths never reach the next stage",
-            nextStage[0] == 0, "nextStage=" + nextStage[0]);
+        check(
+                "mid-poll stop fails closed after one attempt",
+                midPoll.outcome() == BoundingBoxOverlayHostValidationPlugin.ReadinessOutcome.STOPPED
+                        && midPoll.attempts() == 1,
+                "outcome=" + midPoll.outcome() + " attempts=" + midPoll.attempts());
+        check("stopped paths never reach the next stage", nextStage[0] == 0, "nextStage=" + nextStage[0]);
     }
 
     /**
@@ -399,13 +413,10 @@ public final class SelectionPreconditionSelfCheck {
      * worker sleep only.
      */
     private static void readinessInterruptedFailsClosed() {
-        final BoundingBoxOverlayHostValidationPlugin.ModelReadiness[] holder = new BoundingBoxOverlayHostValidationPlugin.ModelReadiness[1];
+        final BoundingBoxOverlayHostValidationPlugin.ModelReadiness[] holder =
+                new BoundingBoxOverlayHostValidationPlugin.ModelReadiness[1];
         final Thread poller = new Thread(() -> holder[0] = poll(
-            () -> false,
-            () -> false,
-            System::nanoTime,
-            System.nanoTime() + TimeUnit.SECONDS.toNanos(30L),
-            20L));
+                () -> false, () -> false, System::nanoTime, System.nanoTime() + TimeUnit.SECONDS.toNanos(30L), 20L));
         poller.start();
         try {
             Thread.sleep(10L);
@@ -421,16 +432,18 @@ public final class SelectionPreconditionSelfCheck {
             throw new AssertionError("self-check interrupted while joining", interrupted);
         }
         final BoundingBoxOverlayHostValidationPlugin.ModelReadiness readiness = holder[0];
-        check("interrupted poll terminates",
-            readiness != null && !poller.isAlive(), "readiness=" + readiness);
-        check("interrupted poll fails closed with INTERRUPTED",
-            readiness != null
-                && readiness.outcome() == BoundingBoxOverlayHostValidationPlugin.ReadinessOutcome.INTERRUPTED
-                && readiness.attempts() == 1,
-            "outcome=" + (readiness == null ? "null" : readiness.outcome())
-                + " attempts=" + (readiness == null ? "?" : readiness.attempts()));
-        check("interrupted path never reaches the next stage",
-            readiness == null || !readiness.ready(), "readiness=" + readiness);
+        check("interrupted poll terminates", readiness != null && !poller.isAlive(), "readiness=" + readiness);
+        check(
+                "interrupted poll fails closed with INTERRUPTED",
+                readiness != null
+                        && readiness.outcome() == BoundingBoxOverlayHostValidationPlugin.ReadinessOutcome.INTERRUPTED
+                        && readiness.attempts() == 1,
+                "outcome=" + (readiness == null ? "null" : readiness.outcome()) + " attempts="
+                        + (readiness == null ? "?" : readiness.attempts()));
+        check(
+                "interrupted path never reaches the next stage",
+                readiness == null || !readiness.ready(),
+                "readiness=" + readiness);
     }
 
     /**
@@ -440,25 +453,26 @@ public final class SelectionPreconditionSelfCheck {
     private static void readinessSnapshotFailureFailsClosed() {
         final int[] nextStage = {0};
         final BoundingBoxOverlayHostValidationPlugin.ModelReadiness readiness = poll(
-            () -> {
-                throw new IllegalStateException("boom");
-            },
-            () -> false,
-            clockNanos(new long[]{0L}),
-            FAKE_DEADLINE_NANOS,
-            0L);
+                () -> {
+                    throw new IllegalStateException("boom");
+                },
+                () -> false,
+                clockNanos(new long[] {0L}),
+                FAKE_DEADLINE_NANOS,
+                0L);
         if (readiness.ready()) {
             nextStage[0]++;
         }
-        check("snapshot failure fails closed with SNAPSHOT_FAILED",
-            readiness.outcome() == BoundingBoxOverlayHostValidationPlugin.ReadinessOutcome.SNAPSHOT_FAILED
-                && readiness.attempts() == 1,
-            "outcome=" + readiness.outcome() + " attempts=" + readiness.attempts());
-        check("snapshot failure records the failure type",
-            "IllegalStateException".equals(readiness.failureType()),
-            "failureType=" + readiness.failureType());
-        check("snapshot failure never reaches the next stage",
-            nextStage[0] == 0, "nextStage=" + nextStage[0]);
+        check(
+                "snapshot failure fails closed with SNAPSHOT_FAILED",
+                readiness.outcome() == BoundingBoxOverlayHostValidationPlugin.ReadinessOutcome.SNAPSHOT_FAILED
+                        && readiness.attempts() == 1,
+                "outcome=" + readiness.outcome() + " attempts=" + readiness.attempts());
+        check(
+                "snapshot failure records the failure type",
+                "IllegalStateException".equals(readiness.failureType()),
+                "failureType=" + readiness.failureType());
+        check("snapshot failure never reaches the next stage", nextStage[0] == 0, "nextStage=" + nextStage[0]);
     }
 
     /**
@@ -469,37 +483,36 @@ public final class SelectionPreconditionSelfCheck {
     private static void readinessFailClosedOutcomesDistinct() {
         final long[] clock = {0L};
         final BoundingBoxOverlayHostValidationPlugin.ModelReadiness timedOut = poll(
-            () -> {
-                clock[0] += 10_000_000L;
-                return false;
-            },
-            () -> false,
-            clockNanos(clock),
-            25_000_000L,
-            0L);
-        final BoundingBoxOverlayHostValidationPlugin.ModelReadiness stopped = poll(
-            () -> false,
-            () -> true,
-            clockNanos(clock),
-            FAKE_DEADLINE_NANOS,
-            0L);
+                () -> {
+                    clock[0] += 10_000_000L;
+                    return false;
+                },
+                () -> false,
+                clockNanos(clock),
+                25_000_000L,
+                0L);
+        final BoundingBoxOverlayHostValidationPlugin.ModelReadiness stopped =
+                poll(() -> false, () -> true, clockNanos(clock), FAKE_DEADLINE_NANOS, 0L);
         final BoundingBoxOverlayHostValidationPlugin.ModelReadiness failed = poll(
-            () -> {
-                throw new IllegalStateException("boom");
-            },
-            () -> false,
-            clockNanos(clock),
-            FAKE_DEADLINE_NANOS,
-            0L);
-        check("timeout and stopped outcomes differ",
-            timedOut.outcome() != stopped.outcome(),
-            "timeout=" + timedOut.outcome() + " stopped=" + stopped.outcome());
-        check("stopped and snapshot-failure outcomes differ",
-            stopped.outcome() != failed.outcome(),
-            "stopped=" + stopped.outcome() + " snapshot=" + failed.outcome());
-        check("timeout and snapshot-failure outcomes differ",
-            timedOut.outcome() != failed.outcome(),
-            "timeout=" + timedOut.outcome() + " snapshot=" + failed.outcome());
+                () -> {
+                    throw new IllegalStateException("boom");
+                },
+                () -> false,
+                clockNanos(clock),
+                FAKE_DEADLINE_NANOS,
+                0L);
+        check(
+                "timeout and stopped outcomes differ",
+                timedOut.outcome() != stopped.outcome(),
+                "timeout=" + timedOut.outcome() + " stopped=" + stopped.outcome());
+        check(
+                "stopped and snapshot-failure outcomes differ",
+                stopped.outcome() != failed.outcome(),
+                "stopped=" + stopped.outcome() + " snapshot=" + failed.outcome());
+        check(
+                "timeout and snapshot-failure outcomes differ",
+                timedOut.outcome() != failed.outcome(),
+                "timeout=" + timedOut.outcome() + " snapshot=" + failed.outcome());
     }
 
     private static final long FAKE_DEADLINE_NANOS = 1_000_000_000L;
@@ -509,14 +522,13 @@ public final class SelectionPreconditionSelfCheck {
     }
 
     private static BoundingBoxOverlayHostValidationPlugin.ModelReadiness poll(
-        final BooleanSupplier present,
-        final BooleanSupplier stopped,
-        final LongSupplier clockNanos,
-        final long deadlineNanos,
-        final long stepMillis
-    ) {
+            final BooleanSupplier present,
+            final BooleanSupplier stopped,
+            final LongSupplier clockNanos,
+            final long deadlineNanos,
+            final long stepMillis) {
         return BoundingBoxOverlayHostValidationPlugin.pollModelReadiness(
-            present, stopped, clockNanos, deadlineNanos, stepMillis);
+                present, stopped, clockNanos, deadlineNanos, stepMillis);
     }
 
     private static boolean throwsOnContent(final int x, final int y, final int width, final int height) {
@@ -529,9 +541,11 @@ public final class SelectionPreconditionSelfCheck {
     }
 
     private static boolean throwsOnPoint(
-        final BoundingBoxOverlayHostValidationPlugin.ClientGeometry client,
-        final int refX, final int refY, final int refWidth, final int refHeight
-    ) {
+            final BoundingBoxOverlayHostValidationPlugin.ClientGeometry client,
+            final int refX,
+            final int refY,
+            final int refWidth,
+            final int refHeight) {
         try {
             clientPoint(client, refX, refY, refWidth, refHeight);
             return false;
@@ -541,13 +555,16 @@ public final class SelectionPreconditionSelfCheck {
     }
 
     private static BoundingBoxOverlayHostValidationPlugin.ClientGeometry contentGeometry(
-        final int x, final int y, final int width, final int height) {
+            final int x, final int y, final int width, final int height) {
         return BoundingBoxOverlayHostValidationPlugin.contentGeometry(x, y, width, height);
     }
 
     private static Point clientPoint(
-        final BoundingBoxOverlayHostValidationPlugin.ClientGeometry client,
-        final int refX, final int refY, final int refWidth, final int refHeight) {
+            final BoundingBoxOverlayHostValidationPlugin.ClientGeometry client,
+            final int refX,
+            final int refY,
+            final int refWidth,
+            final int refHeight) {
         return BoundingBoxOverlayHostValidationPlugin.clientPoint(client, refX, refY, refWidth, refHeight);
     }
 

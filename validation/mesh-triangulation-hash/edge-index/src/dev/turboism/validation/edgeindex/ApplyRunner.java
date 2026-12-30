@@ -18,8 +18,7 @@ import dev.turboism.validation.edgeindex.EdgeOps.ModeledCancel;
  */
 final class ApplyRunner {
 
-    private ApplyRunner() {
-    }
+    private ApplyRunner() {}
 
     /**
      * One edge of a triangle, with bytecode-faithful argument read order.
@@ -41,8 +40,7 @@ final class ApplyRunner {
      * not depend on normal termination, and clearing it emits no host-visible
      * events.
      */
-    static void applyTriangles(final EdgeOps ops, final int[][] triangles)
-            throws ModeledCancel {
+    static void applyTriangles(final EdgeOps ops, final int[][] triangles) throws ModeledCancel {
         ops.progress();
         ops.clearAutoTriangulation();
         ops.beginBatch();

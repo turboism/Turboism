@@ -15,12 +15,12 @@ import java.util.WeakHashMap;
 import java.util.function.Supplier;
 
 /**
- * Shared package-private loader and per-slice cache for reviewed verification slice records.
+ * Shared loader and per-slice cache for reviewed verification slice records.
  *
  * <p>Each public slice loader owns its own {@code VerifiedSliceLoaderSupport} instance so that
  * {@link WeakHashMap} cache entries and synchronization locks remain isolated per slice.</p>
  */
-final class VerifiedSliceLoaderSupport {
+public final class VerifiedSliceLoaderSupport {
 
     private static final String RESOURCE_PREFIX = "META-INF/turboism/verification/cubism-";
     private static final String TEST_VERIFICATION_DIR_PROPERTY = "turboism.test.verificationDir";
@@ -32,7 +32,16 @@ final class VerifiedSliceLoaderSupport {
     private final Supplier<Set<String>> reviewedVersionsSupplier;
     private final Map<VerifiedMemberResolver, Optional<VerifiedMemberResolver>> cache = new WeakHashMap<>();
 
-    VerifiedSliceLoaderSupport(
+    /**
+     * Creates a new per-slice loader helper.
+     *
+     * @param resourceSuffix verification record suffix (for example {@code -modeling-solo.json})
+     * @param adapterSliceId expected adapter slice ID
+     * @param capabilityIds capability IDs granted by the slice
+     * @param requiredAliases selector aliases required for admission
+     * @param reviewedVersionsSupplier supplier returning reviewed Cubism Editor versions
+     */
+    public VerifiedSliceLoaderSupport(
             final String resourceSuffix,
             final String adapterSliceId,
             final Set<String> capabilityIds,
@@ -45,7 +54,13 @@ final class VerifiedSliceLoaderSupport {
         this.reviewedVersionsSupplier = Objects.requireNonNull(reviewedVersionsSupplier, "reviewedVersionsSupplier");
     }
 
-    Optional<VerifiedMemberResolver> resolveFor(final VerifiedMemberResolver editorResolver) {
+    /**
+     * Resolves and caches the slice resolver corresponding to {@code editorResolver}.
+     *
+     * @param editorResolver admitted {@code editor-model} resolver
+     * @return verified slice resolver, or empty when unavailable
+     */
+    public Optional<VerifiedMemberResolver> resolveFor(final VerifiedMemberResolver editorResolver) {
         Objects.requireNonNull(editorResolver, "editorResolver");
         synchronized (cache) {
             final Optional<VerifiedMemberResolver> cached = cache.get(editorResolver);
@@ -61,7 +76,15 @@ final class VerifiedSliceLoaderSupport {
         return loaded;
     }
 
-    Optional<VerifiedMemberResolver> loadForVersion(final String cubismVersion, final ClassLoader hostClassLoader) {
+    /**
+     * Loads the slice resolver for an explicit reviewed Cubism version and host {@link ClassLoader}.
+     *
+     * @param cubismVersion reviewed Cubism Editor version string
+     * @param hostClassLoader host class loader to bind resolved members against
+     * @return verified slice resolver, or empty when unavailable
+     */
+    public Optional<VerifiedMemberResolver> loadForVersion(
+            final String cubismVersion, final ClassLoader hostClassLoader) {
         Objects.requireNonNull(cubismVersion, "cubismVersion");
         Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         return loadUncached(cubismVersion, hostClassLoader);

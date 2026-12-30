@@ -1,11 +1,11 @@
 package dev.turboism.validation.autoatlas;
 
+import dev.turboism.sdk.cubism.command.EditorCommand;
+import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistoryMoveResult;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
-import dev.turboism.sdk.cubism.command.EditorCommand;
-import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.id.TextureAtlasId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.ArtMeshTextureInput;
@@ -69,50 +69,56 @@ public final class AutoAtlasHostProbePlugin implements TurboismPlugin {
         final long startMillis = System.currentTimeMillis();
         final long timeoutMillis = 600_000L;
 
-        poller.scheduleAtFixedRate(() -> {
-            try {
-                if (System.currentTimeMillis() - startMillis > timeoutMillis) {
-                    poller.shutdown();
-                    writeFailure("Probe timed out waiting for trigger file or active modeling document.");
-                    return;
-                }
-                final boolean immediate = "true".equalsIgnoreCase(
-                        System.getProperty("turboism.autoatlas.immediate", "false"));
-                final Path trigger = context.paths().stateDir().resolve("probe.trigger");
-                final boolean triggerPresent = Files.exists(trigger);
-                final var activeDocument = context.cubism().activeDocument();
-                final boolean docPresent = activeDocument.isPresent();
+        poller.scheduleAtFixedRate(
+                () -> {
+                    try {
+                        if (System.currentTimeMillis() - startMillis > timeoutMillis) {
+                            poller.shutdown();
+                            writeFailure("Probe timed out waiting for trigger file or active modeling document.");
+                            return;
+                        }
+                        final boolean immediate =
+                                "true".equalsIgnoreCase(System.getProperty("turboism.autoatlas.immediate", "false"));
+                        final Path trigger = context.paths().stateDir().resolve("probe.trigger");
+                        final boolean triggerPresent = Files.exists(trigger);
+                        final var activeDocument = context.cubism().activeDocument();
+                        final boolean docPresent = activeDocument.isPresent();
 
-                if ((immediate || triggerPresent) && docPresent) {
-                    if (!newDocumentRequested) {
-                        startupDocumentId = activeDocument.orElseThrow().documentId();
-                        newDocumentRequested = true;
-                        SwingUtilities.invokeLater(() -> {
-                            try {
-                                final var result = context.services().require(EditorCommandService.class)
-                                        .execute(EditorCommand.NEW_MODEL);
-                                if (!result.executed()) {
-                                    poller.shutdown();
-                                    writeFailure("NEW_MODEL failed: " + result.status());
-                                }
-                            } catch (Throwable failure) {
-                                poller.shutdown();
-                                writeFailure("NEW_MODEL failed: " + failure);
+                        if ((immediate || triggerPresent) && docPresent) {
+                            if (!newDocumentRequested) {
+                                startupDocumentId = activeDocument.orElseThrow().documentId();
+                                newDocumentRequested = true;
+                                SwingUtilities.invokeLater(() -> {
+                                    try {
+                                        final var result = context.services()
+                                                .require(EditorCommandService.class)
+                                                .execute(EditorCommand.NEW_MODEL);
+                                        if (!result.executed()) {
+                                            poller.shutdown();
+                                            writeFailure("NEW_MODEL failed: " + result.status());
+                                        }
+                                    } catch (Throwable failure) {
+                                        poller.shutdown();
+                                        writeFailure("NEW_MODEL failed: " + failure);
+                                    }
+                                });
+                                return;
                             }
-                        });
-                        return;
+                            if (startupDocumentId.equals(
+                                    activeDocument.orElseThrow().documentId())) return;
+                            poller.shutdown();
+                            System.out.println("[AUTO_ATLAS_PROBE] Ready marker observed (trigger=" + triggerPresent
+                                    + ", immediate=" + immediate + "), dispatching to EDT...");
+                            SwingUtilities.invokeLater(this::runProbeSequence);
+                        }
+                    } catch (Throwable t) {
+                        System.err.println("[AUTO_ATLAS_PROBE] Poller check failed: " + t.getMessage());
+                        t.printStackTrace(System.err);
                     }
-                    if (startupDocumentId.equals(activeDocument.orElseThrow().documentId())) return;
-                    poller.shutdown();
-                    System.out.println("[AUTO_ATLAS_PROBE] Ready marker observed (trigger="
-                            + triggerPresent + ", immediate=" + immediate + "), dispatching to EDT...");
-                    SwingUtilities.invokeLater(this::runProbeSequence);
-                }
-            } catch (Throwable t) {
-                System.err.println("[AUTO_ATLAS_PROBE] Poller check failed: " + t.getMessage());
-                t.printStackTrace(System.err);
-            }
-        }, 200, 500, TimeUnit.MILLISECONDS);
+                },
+                200,
+                500,
+                TimeUnit.MILLISECONDS);
     }
 
     private void runProbeSequence() {
@@ -155,7 +161,8 @@ public final class AutoAtlasHostProbePlugin implements TurboismPlugin {
             final TextureAtlasId page1Id = p1Ids.get(0);
             report.put("page1Id", page1Id.value());
 
-            final Optional<ArtMeshTextureInput> mesh1InputPhase1 = model.textures().textureInput(mesh1.id());
+            final Optional<ArtMeshTextureInput> mesh1InputPhase1 =
+                    model.textures().textureInput(mesh1.id());
             if (mesh1InputPhase1.isEmpty()
                     || mesh1InputPhase1.get().kind() != ArtMeshTextureInput.Kind.TEXTURE_ATLAS_REGION
                     || !page1Id.equals(mesh1InputPhase1.get().textureAtlasId().orElse(null))) {
@@ -174,9 +181,8 @@ public final class AutoAtlasHostProbePlugin implements TurboismPlugin {
             final TextureAtlasId[] page2IdHolder = new TextureAtlasId[1];
             final Drawable[] mesh2Holder = new Drawable[1];
 
-            final AuthoringTransactionResult<Void> tx2Result = txService.execute(
-                    AuthoringTransactionOptions.of("SecondAppendTx"),
-                    () -> {
+            final AuthoringTransactionResult<Void> tx2Result =
+                    txService.execute(AuthoringTransactionOptions.of("SecondAppendTx"), () -> {
                         final Drawable mesh2 = model.drawables().create("ProbeMesh2", rootPart, -1, geo2);
                         mesh2Holder[0] = mesh2;
                         final ModelImageBinding bind2 = model.textures().registerImageAndBind(img2, mesh2.id());
@@ -213,12 +219,14 @@ public final class AutoAtlasHostProbePlugin implements TurboismPlugin {
 
             final List<AtlasTexture> atlasesPhase2 = model.textures().textureAtlases();
             if (atlasesPhase2.size() != 2) {
-                throw new IllegalStateException("Expected 2 atlas pages after second append, got: " + atlasesPhase2.size());
+                throw new IllegalStateException(
+                        "Expected 2 atlas pages after second append, got: " + atlasesPhase2.size());
             }
             final boolean page1GuidPreserved = atlasesPhase2.get(0).id().equals(page1Id);
             report.put("page1GuidPreserved", page1GuidPreserved);
             if (!page1GuidPreserved) {
-                throw new IllegalStateException("Page 1 GUID was modified by second append: " + atlasesPhase2.get(0).id());
+                throw new IllegalStateException("Page 1 GUID was modified by second append: "
+                        + atlasesPhase2.get(0).id());
             }
 
             final List<Float> mesh1UvsPhase2 = readUvs(mesh1);
@@ -244,8 +252,8 @@ public final class AutoAtlasHostProbePlugin implements TurboismPlugin {
 
             // Verify Undo: page 2 removed, mesh 2 removed, page 1 and mesh 1 intact
             final List<AtlasTexture> atlasesAfterUndo = model.textures().textureAtlases();
-            final boolean undoRemovedPage2 = atlasesAfterUndo.size() == 1
-                    && atlasesAfterUndo.get(0).id().equals(page1Id);
+            final boolean undoRemovedPage2 =
+                    atlasesAfterUndo.size() == 1 && atlasesAfterUndo.get(0).id().equals(page1Id);
             report.put("undoRemovedPage2", undoRemovedPage2);
             if (!undoRemovedPage2) {
                 throw new IllegalStateException("Undo failed to revert to 1 page: " + atlasesAfterUndo.size());
@@ -270,16 +278,16 @@ public final class AutoAtlasHostProbePlugin implements TurboismPlugin {
             }
 
             final List<AtlasTexture> atlasesAfterRedo = model.textures().textureAtlases();
-            final boolean redoRestoredPage2 = atlasesAfterRedo.size() == 2
-                    && atlasesAfterRedo.get(1).id().equals(page2Id);
+            final boolean redoRestoredPage2 =
+                    atlasesAfterRedo.size() == 2 && atlasesAfterRedo.get(1).id().equals(page2Id);
             report.put("redoRestoredPage2", redoRestoredPage2);
             if (!redoRestoredPage2) {
                 throw new IllegalStateException("Redo failed to restore page 2: " + atlasesAfterRedo.size());
             }
 
             // Phase 3: Native Bake Verification via exportMoc (minimal in-memory sampling)
-            final CubismMocExportSettings exportSettings = new CubismMocExportSettings(
-                    512f, 512f, 100f, true, true, true, true, false);
+            final CubismMocExportSettings exportSettings =
+                    new CubismMocExportSettings(512f, 512f, 100f, true, true, true, true, false);
             final CubismMocExport mocExport = model.exportMoc(exportSettings);
             final List<CubismExportTexture> exportTextures = mocExport.textures();
             if (exportTextures.size() != 2) {
@@ -289,7 +297,8 @@ public final class AutoAtlasHostProbePlugin implements TurboismPlugin {
             // Sample inside a grid cell: source (117,117), away from accent lines every 32px.
             final CubismExportTexture tex1 = exportTextures.get(0);
             if (tex1.width() != 512 || tex1.height() != 512) {
-                throw new IllegalStateException("Page 1 export texture size differs: " + tex1.width() + "x" + tex1.height());
+                throw new IllegalStateException(
+                        "Page 1 export texture size differs: " + tex1.width() + "x" + tex1.height());
             }
             final int pixel1 = tex1.argb()[127 * tex1.width() + 127];
             final int a1 = (pixel1 >>> 24) & 0xff;
@@ -305,7 +314,8 @@ public final class AutoAtlasHostProbePlugin implements TurboismPlugin {
             // Page 2 uses a different native page size and samples the same source grid cell.
             final CubismExportTexture tex2 = exportTextures.get(1);
             if (tex2.width() != 1024 || tex2.height() != 1024) {
-                throw new IllegalStateException("Page 2 export texture size differs: " + tex2.width() + "x" + tex2.height());
+                throw new IllegalStateException(
+                        "Page 2 export texture size differs: " + tex2.width() + "x" + tex2.height());
             }
             final int pixel2 = tex2.argb()[137 * tex2.width() + 137];
             final int a2 = (pixel2 >>> 24) & 0xff;
@@ -329,9 +339,8 @@ public final class AutoAtlasHostProbePlugin implements TurboismPlugin {
                     "SyntheticTexture3", 256, 256, new Color(40, 160, 80), Color.WHITE);
             final ArtMeshId[] mesh3IdHolder = new ArtMeshId[1];
 
-            final AuthoringTransactionResult<Void> failTxResult = txService.execute(
-                    AuthoringTransactionOptions.of("FailingTx"),
-                    () -> {
+            final AuthoringTransactionResult<Void> failTxResult =
+                    txService.execute(AuthoringTransactionOptions.of("FailingTx"), () -> {
                         final Drawable mesh3 = model.drawables().create("ProbeMesh3", rootPart, -1, geo3);
                         mesh3IdHolder[0] = mesh3.id();
                         final ModelImageBinding bind3 = model.textures().registerImageAndBind(img3, mesh3.id());
@@ -359,10 +368,12 @@ public final class AutoAtlasHostProbePlugin implements TurboismPlugin {
                         + hBeforeFail.position() + " -> " + hAfterFail.position());
             }
 
-            final boolean rollbackPreservedAtlasCount = model.textures().textureAtlases().size() == 2;
+            final boolean rollbackPreservedAtlasCount =
+                    model.textures().textureAtlases().size() == 2;
             report.put("rollbackPreservedAtlasCount", rollbackPreservedAtlasCount);
             if (!rollbackPreservedAtlasCount) {
-                throw new IllegalStateException("Rollback left extra atlas page: " + model.textures().textureAtlases().size());
+                throw new IllegalStateException("Rollback left extra atlas page: "
+                        + model.textures().textureAtlases().size());
             }
 
             boolean mesh3Discarded = false;
@@ -394,7 +405,9 @@ public final class AutoAtlasHostProbePlugin implements TurboismPlugin {
 
             // Phase 5: Scope boundary notes
             report.put("cmo3PersistenceReopenVerified", false);
-            report.put("probeNote", "UV invariance, native bake sampling, single-root Undo/Redo and rollback verified; full CMO3 reopen file persistence excluded by minimal probe contract.");
+            report.put(
+                    "probeNote",
+                    "UV invariance, native bake sampling, single-root Undo/Redo and rollback verified; full CMO3 reopen file persistence excluded by minimal probe contract.");
 
             report.put("status", "PASS");
             writeSuccess();
@@ -431,15 +444,17 @@ public final class AutoAtlasHostProbePlugin implements TurboismPlugin {
         if (Boolean.getBoolean("turboism.autoatlas.exitAfterProbe")
                 && runId.matches("queue-[a-f0-9]{32}")
                 && context.paths().stateDir().toString().contains(runId)) {
-            final Thread closer = new Thread(() -> {
-                try {
-                    Thread.sleep(2_000L);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    return;
-                }
-                System.exit(0);
-            }, "auto-atlas-probe-exit");
+            final Thread closer = new Thread(
+                    () -> {
+                        try {
+                            Thread.sleep(2_000L);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            return;
+                        }
+                        System.exit(0);
+                    },
+                    "auto-atlas-probe-exit");
             closer.setDaemon(false);
             closer.start();
         }
@@ -460,11 +475,16 @@ public final class AutoAtlasHostProbePlugin implements TurboismPlugin {
             props.append("status=").append(status).append("\n");
             props.append("schemaVersion=auto-atlas-probe-v1\n");
             if (failureMessage != null) {
-                props.append("failure=").append(escapeProperties(failureMessage)).append("\n");
+                props.append("failure=")
+                        .append(escapeProperties(failureMessage))
+                        .append("\n");
             }
             for (final var entry : report.entrySet()) {
                 if (!"status".equals(entry.getKey()) && !"failure".equals(entry.getKey())) {
-                    props.append(entry.getKey()).append("=").append(entry.getValue()).append("\n");
+                    props.append(entry.getKey())
+                            .append("=")
+                            .append(entry.getValue())
+                            .append("\n");
                 }
             }
             Files.writeString(propsFile, props.toString());
@@ -489,7 +509,9 @@ public final class AutoAtlasHostProbePlugin implements TurboismPlugin {
                         if (item instanceof Number || item instanceof Boolean) {
                             json.append(item);
                         } else {
-                            json.append("\"").append(escapeJson(String.valueOf(item))).append("\"");
+                            json.append("\"")
+                                    .append(escapeJson(String.valueOf(item)))
+                                    .append("\"");
                         }
                     }
                     json.append("]");

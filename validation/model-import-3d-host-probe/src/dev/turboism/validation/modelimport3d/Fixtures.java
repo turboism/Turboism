@@ -26,30 +26,27 @@ final class Fixtures {
     static final String PARAM_S_GUID = "syn-guid-param-blendshape";
 
     static Scope scope() {
-        return new Scope("synthetic-session-t006", "synthetic-doc-t006",
-                "synthetic-model-t006", 1L, "synthetic-owner-t006");
+        return new Scope(
+                "synthetic-session-t006", "synthetic-doc-t006", "synthetic-model-t006", 1L, "synthetic-owner-t006");
     }
 
     static Binding bindingA() {
-        return new Binding(PARAM_A_ID, PARAM_A_GUID,
-                List.of(-1.0f, 0.0f, 1.0f), -1.0f, 1.0f, 0.0f);
+        return new Binding(PARAM_A_ID, PARAM_A_GUID, List.of(-1.0f, 0.0f, 1.0f), -1.0f, 1.0f, 0.0f);
     }
 
     static Binding bindingB() {
-        return new Binding(PARAM_B_ID, PARAM_B_GUID,
-                List.of(-1.0f, 0.0f, 1.0f), -1.0f, 1.0f, 0.0f);
+        return new Binding(PARAM_B_ID, PARAM_B_GUID, List.of(-1.0f, 0.0f, 1.0f), -1.0f, 1.0f, 0.0f);
     }
 
     /** 4-vertex form (8 coordinates, same arity as source), offset by base. */
     private static DomainSnapshot form(String label, float base) {
-        float[] p = new float[]{base, base + 0.5f, base + 1.0f, base + 1.5f,
-                base + 2.0f, base + 2.5f, base + 3.0f, base + 3.5f};
-        return DomainSnapshot.of(label, p, null, null,
-                500 + Math.round(base));
+        float[] p = new float[] {
+            base, base + 0.5f, base + 1.0f, base + 1.5f, base + 2.0f, base + 2.5f, base + 3.0f, base + 3.5f
+        };
+        return DomainSnapshot.of(label, p, null, null, 500 + Math.round(base));
     }
 
-    static final List<String> FAULTS = List.of(
-            "cell", "form", "morph-form", "morph-null-guid", "default-key");
+    static final List<String> FAULTS = List.of("cell", "form", "morph-form", "morph-null-guid", "default-key");
 
     /**
      * @param fault null, or one of {@link #FAULTS}
@@ -57,8 +54,7 @@ final class Fixtures {
     static Fixture fixture(String fault) {
         Binding a = bindingA();
         Binding b = "default-key".equals(fault)
-                ? new Binding(PARAM_B_ID, PARAM_B_GUID,
-                        List.of(-1.0f, 1.0f), -1.0f, 1.0f, 0.0f)
+                ? new Binding(PARAM_B_ID, PARAM_B_GUID, List.of(-1.0f, 1.0f), -1.0f, 1.0f, 0.0f)
                 : bindingB();
         List<Binding> bindings = List.of(a, b);
 
@@ -67,19 +63,15 @@ final class Fixtures {
         float base = 0.0f;
         for (float va : a.keys()) {
             for (float vb : b.keys()) {
-                CellKey k = new CellKey(List.of(
-                        new KeyPoint(PARAM_A_GUID, va),
-                        new KeyPoint(PARAM_B_GUID, vb)));
-                String guid = "syn-form-" + (int) (va + 1) + "-"
-                        + (int) (vb + 1);
+                CellKey k = new CellKey(List.of(new KeyPoint(PARAM_A_GUID, va), new KeyPoint(PARAM_B_GUID, vb)));
+                String guid = "syn-form-" + (int) (va + 1) + "-" + (int) (vb + 1);
                 cells.add(new CellEntry(k, guid));
                 forms.put(guid, form("form:" + guid, base += 10f));
             }
         }
         if ("cell".equals(fault)) {
-            cells.removeIf(e -> e.key().equals(new CellKey(List.of(
-                    new KeyPoint(PARAM_A_GUID, 0.0f),
-                    new KeyPoint(PARAM_B_GUID, 0.0f)))));
+            cells.removeIf(e -> e.key()
+                    .equals(new CellKey(List.of(new KeyPoint(PARAM_A_GUID, 0.0f), new KeyPoint(PARAM_B_GUID, 0.0f)))));
         }
 
         String defaultGuid = "syn-form-1-1";
@@ -103,23 +95,22 @@ final class Fixtures {
                 new MorphRecord(PARAM_S_GUID, 1.0f, morphGuidB),
                 new MorphRecord(PARAM_S_GUID, null, aliasGuid)));
         if ("morph-form".equals(fault)) {
-            morphs.add(new MorphRecord(PARAM_S_GUID, 0.25f,
-                    "syn-morph-form-missing"));
+            morphs.add(new MorphRecord(PARAM_S_GUID, 0.25f, "syn-morph-form-missing"));
         }
         if ("morph-null-guid".equals(fault)) {
             morphs.add(new MorphRecord(PARAM_S_GUID, 0.75f, null));
         }
         MorphSet morphSet = new MorphSet(morphs);
 
-        float[] srcPos = new float[]{0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f};
-        float[] srcUv = new float[]{0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f};
-        int[] srcIdx = new int[]{0, 1, 2, 1, 2, 3};
+        float[] srcPos = new float[] {0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f};
+        float[] srcUv = new float[] {0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f};
+        int[] srcIdx = new int[] {0, 1, 2, 1, 2, 3};
         SourceGeometry source = new SourceGeometry(
                 DomainSnapshot.of("source.positions", srcPos, null, null, null),
                 DomainSnapshot.of("source.uvs", null, srcUv, null, null),
                 DomainSnapshot.of("source.indices", null, null, srcIdx, null));
 
-        return new Fixture(scope(), "syn-artmesh-1", source,
-                new Grid(bindings, cells), morphSet, new Forms(forms), defaultGuid);
+        return new Fixture(
+                scope(), "syn-artmesh-1", source, new Grid(bindings, cells), morphSet, new Forms(forms), defaultGuid);
     }
 }
