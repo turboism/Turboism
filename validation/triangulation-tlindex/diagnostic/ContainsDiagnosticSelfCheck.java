@@ -63,7 +63,10 @@ public final class ContainsDiagnosticSelfCheck {
 
         final RuntimeException sentinel = new IllegalStateException("native");
         LinkedHashSet<Object> throwing = new LinkedHashSet<>() {
-            @Override public boolean contains(Object ignored) { throw sentinel; }
+            @Override
+            public boolean contains(Object ignored) {
+                throw sentinel;
+            }
         };
         try {
             TriangulationEdgeIndex.contains(throwing, value);

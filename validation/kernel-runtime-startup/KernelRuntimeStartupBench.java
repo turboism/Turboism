@@ -90,11 +90,7 @@ public final class KernelRuntimeStartupBench {
         final HostSession host = new HostSession(Optional::empty);
         final HostRuntimeIngress ingress = new HostRuntimeIngress();
         final LocalPluginRuntime plugins = new LocalPluginRuntime(
-                home,
-                scheduler,
-                host.adapterAccess(),
-                log,
-                (dev.turboism.internal.core.ShellAdmission) null);
+                home, scheduler, host.adapterAccess(), log, (dev.turboism.internal.core.ShellAdmission) null);
         new KernelReportWriter(layout.runtimeStateDir(), ignored -> {});
         final long afterRuntimeServices = System.nanoTime();
 
@@ -116,7 +112,8 @@ public final class KernelRuntimeStartupBench {
         final int loadedPlugins = loadReport.loaded().size();
         final int failedPlugins = loadReport.failures().size();
         if (failedPlugins != 0) {
-            throw new IllegalStateException("Headless startup benchmark recorded plugin failures: " + loadReport.failures());
+            throw new IllegalStateException(
+                    "Headless startup benchmark recorded plugin failures: " + loadReport.failures());
         }
         if (loadedPlugins != expectedPlugins) {
             throw new IllegalStateException(
@@ -165,9 +162,7 @@ public final class KernelRuntimeStartupBench {
                 final Path classes = pluginWork.resolve("classes");
                 Files.createDirectories(source.getParent());
                 Files.createDirectories(classes);
-                Files.writeString(
-                        source,
-                        """
+                Files.writeString(source, """
                         package dev.turboism.bench;
                         import dev.turboism.sdk.plugin.PluginContext;
                         import dev.turboism.sdk.plugin.TurboismPlugin;
@@ -177,8 +172,7 @@ public final class KernelRuntimeStartupBench {
                                 context.logger().debug("startup-fixture-initialized");
                             }
                         }
-                        """.formatted(className),
-                        StandardCharsets.UTF_8);
+                        """.formatted(className), StandardCharsets.UTF_8);
                 final int exit = compiler.run(
                         null,
                         null,
@@ -197,10 +191,12 @@ public final class KernelRuntimeStartupBench {
                     for (final Path file : walk.filter(Files::isRegularFile)
                             .sorted(Comparator.naturalOrder())
                             .toList()) {
-                        final String entryName = classes.relativize(file).toString().replace('\\', '/');
+                        final String entryName =
+                                classes.relativize(file).toString().replace('\\', '/');
                         writeEntry(jar, entryName, Files.readAllBytes(file));
                     }
-                    final String descriptor = """
+                    final String descriptor =
+                            """
                             {"format":"turboism.plugin.meta","schemaVersion":2,"id":"%s",
                             "name":"%s","version":"0.1.0","description":"Headless startup benchmark fixture",
                             "entrypoints":["dev.turboism.bench.%s"],"turboismApi":"%s",

@@ -12,8 +12,7 @@ final class MeshReflection {
     private static final String POINTS_GETTER = "getPoints";
     private static final String EDGES_GETTER = "getEdges";
 
-    private MeshReflection() {
-    }
+    private MeshReflection() {}
 
     static int[] indices(final Object mesh) {
         final Object value = invoke(mesh, INDICES_GETTER);
