@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.pasteinplace.model.PaletteTree;
+import dev.turboism.plugin.pasteinplace.model.PlacementPlan;
+import dev.turboism.plugin.pasteinplace.service.InPlacePasteService;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -282,17 +285,17 @@ class InPlacePasteServiceTest {
         }
 
         @Override
-        PaletteTree readPalette() {
+        public PaletteTree readPalette() {
             return palettes.get(Math.min(paletteIndex++, palettes.size() - 1));
         }
 
         @Override
-        Optional<String> activeDocumentId() {
+        public Optional<String> activeDocumentId() {
             return Optional.of("doc-1");
         }
 
         @Override
-        void apply(
+        public void apply(
                 final PlacementPlan plan,
                 final List<DeformerAssignment> deformerAssignments,
                 final List<PaletteTree.TransientDeformer> transientDeformers,

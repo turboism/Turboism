@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.recent-project-board
-version: 0.68.16
+version: 0.68.17
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Replaces the empty Cubism modeling viewport with a board of recent project thumb
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.16` |
+| Version | `0.68.17` |
 | Plugin ID | `dev.turboism.plugin.recent-project-board` |
 | Category | `workflow` |
 | Tags | recent-files, preview, viewport, navigation |
@@ -122,6 +122,10 @@ No telemetry is sent by this plugin.
 
 ## Changelog
 
+
+### 0.68.17
+
+- Reorganize plugin internals into `service/` and `ui/` sub-packages.
 ### 0.68.16
 
 - Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.

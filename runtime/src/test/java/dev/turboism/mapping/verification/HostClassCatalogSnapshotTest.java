@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
 class HostClassCatalogSnapshotTest {
 
     /**
-     * Exact SHA-256 of the sorted JSON serialization of all 80 {@code target-classes/*.json}
+     * Exact SHA-256 of the sorted JSON serialization of all 81 {@code target-classes/*.json}
      * tables (both resolved class lists and resolved {@code values} maps) across every reviewed
      * Cubism Editor version, with zero table exemptions.
      *
@@ -37,7 +37,7 @@ class HostClassCatalogSnapshotTest {
      * digest and requires an explicit reviewed snapshot update.</p>
      */
     private static final String ALL_TABLES_SNAPSHOT_SHA256 =
-            "356c13bfefeceb3a8f4b011b96c2cea86efd2f91f5b7cfb1365f0a12f154304a";
+            "3ed19051d2d31c036e8e457fbb2ccb0a12101e151ac664557990eb29d0023d5a";
 
     private static final String RAW_LIVE2D_PREFIX = "com/live2d/";
 
@@ -70,7 +70,7 @@ class HostClassCatalogSnapshotTest {
                     .sorted()
                     .toList();
         }
-        assertEquals(80, tableNames.size(), "Expected 80 target-classes tables");
+        assertEquals(81, tableNames.size(), "Expected 81 target-classes tables");
 
         final Map<String, TableSnapshot> resolved = new TreeMap<>();
         for (final String name : tableNames) {
@@ -95,7 +95,7 @@ class HostClassCatalogSnapshotTest {
         assertEquals(
                 ALL_TABLES_SNAPSHOT_SHA256,
                 actualSha256,
-                "Resolved target-classes tables (classes + values) diverged from canonical 80-table snapshot");
+                "Resolved target-classes tables (classes + values) diverged from canonical 81-table snapshot");
     }
 
     @Test
@@ -105,7 +105,7 @@ class HostClassCatalogSnapshotTest {
             tableFiles =
                     files.filter(p -> p.toString().endsWith(".json")).sorted().toList();
         }
-        assertEquals(80, tableFiles.size(), "Expected 80 target-classes tables");
+        assertEquals(81, tableFiles.size(), "Expected 81 target-classes tables");
 
         final List<String> violations = new ArrayList<>();
         final Set<String> matchedPrefixes = new LinkedHashSet<>();

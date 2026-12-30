@@ -1,5 +1,6 @@
 package dev.turboism.plugin.uitheme.service;
 
+import dev.turboism.plugin.settingsbinding.ConfigRevisionBridge;
 import dev.turboism.sdk.appearance.DeformerPart;
 import dev.turboism.sdk.config.ConfigCodecs;
 import dev.turboism.sdk.config.ConfigKey;
@@ -38,9 +39,8 @@ public final class ThemeSelectionConfig implements ThemeSelectionService.Selecti
             new ConfigSchema(CONFIG_ID, CONFIG_PATH, 1, List.of(SELECTED_THEME, NATIVE_COLORS));
     private volatile Map<String, String> nativeColors = Map.of();
 
-    private final PluginConfigRegistry registry;
+    private final ConfigRevisionBridge bridge;
     private Optional<String> selectedThemeId = Optional.empty();
-    private long revision;
     private boolean initialized;
 
     /**
@@ -49,7 +49,7 @@ public final class ThemeSelectionConfig implements ThemeSelectionService.Selecti
      * @param registry the registry
      */
     public ThemeSelectionConfig(final PluginConfigRegistry registry) {
-        this.registry = Objects.requireNonNull(registry, "registry");
+        this.bridge = new ConfigRevisionBridge(Objects.requireNonNull(registry, "registry"));
     }
 
     /**
@@ -62,10 +62,10 @@ public final class ThemeSelectionConfig implements ThemeSelectionService.Selecti
      *     {@link IllegalStateException} if the config is unavailable or holds more than one value
      */
     public CompletionStage<Void> initialize() {
-        return registry.registerSchema(SCHEMA, List.of())
-                .thenCompose(ignored -> registry.read(SELECTED_THEME))
+        return bridge.registerSchema(SCHEMA, List.of())
+                .thenCompose(ignored -> bridge.readResultAsync(SELECTED_THEME))
                 .thenAccept(this::acceptRead)
-                .thenCompose(ignored -> registry.read(NATIVE_COLORS))
+                .thenCompose(ignored -> bridge.readResultAsync(NATIVE_COLORS))
                 .thenAccept(read -> {
                     if (read.error().isPresent()) throw new IllegalStateException("Native color config is unavailable");
                     final var colors = new LinkedHashMap<String, String>();
@@ -74,7 +74,6 @@ public final class ThemeSelectionConfig implements ThemeSelectionService.Selecti
                         if (index > 0) colors.put(entry.substring(0, index), entry.substring(index));
                     }
                     nativeColors = Map.copyOf(colors);
-                    revision = read.value().revision();
                 });
     }
 
@@ -125,19 +124,18 @@ public final class ThemeSelectionConfig implements ThemeSelectionService.Selecti
             throw new IllegalStateException("theme selection config contains multiple values");
         }
         selectedThemeId = value.stream().findFirst().filter(candidate -> !NATIVE_ID.equals(candidate));
-        revision = read.value().revision();
         initialized = true;
     }
 
     private synchronized void write(final ConfigKey<List<String>> key, final List<String> value) {
         requireInitialized();
-        final ConfigWriteResult result =
-                registry.write(key, value, revision).toCompletableFuture().join();
-        if (!result.written()) {
-            throw new IllegalStateException("could not persist theme selection: "
-                    + result.error().orElseThrow().code());
+        final ConfigWriteResult result = bridge.writeResult(key, value);
+        if (result == null || !result.written()) {
+            final String code = result == null
+                    ? "UNAVAILABLE"
+                    : result.error().map(error -> error.code().name()).orElse("UNKNOWN");
+            throw new IllegalStateException("could not persist theme selection: " + code);
         }
-        revision = result.revision();
     }
 
     private void requireInitialized() {

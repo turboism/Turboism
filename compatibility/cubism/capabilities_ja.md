@@ -89,7 +89,14 @@
 | `dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest` | type | 5.1.02–5.3.05 |
+| `dev.turboism.sdk.cubism.core.CoreCapabilities#extendedBlendModes()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.core.CoreCapabilities#offscreenRendering()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.core.CoreCapabilities#parameterRepeat()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.core.CoreCapabilities#partialUpdate()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.core.OwnedModel#offscreenRenderings()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.core.OwnedModel#partialUpdate()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.core.OwnedOffscreenRendering` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.core.OwnedPartialUpdateRequest` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.After` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Before` | type | 5.1.00–5.3.05 |
@@ -148,8 +155,15 @@
 | `dev.turboism.sdk.cubism.model.CubismModel#updateHostConflictPolygons()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Deformer#deleteOriginalShape()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Deformer#hasOriginalShape()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformer#lockOriginalShapeAutoRefresh()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformer#originalShape()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Deformer#restoreOriginalShape()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformer#setOriginalShapeAutoRefresh()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Deformer#updateOriginalShape()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformer.OriginalShape` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformer.OriginalShape.CreationMethod` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformer.OriginalShape.Rotation` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformer.OriginalShape.Warp` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Deformers#autoCreate()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Drawable#alphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition()` | method | 5.3.00–5.3.05 |
@@ -322,6 +336,13 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | `dev.turboism.sdk.cubism.model.Part#setAlphaComposition` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Alpha composition exists only on Cubism 5.3. |
 | `dev.turboism.sdk.cubism.model.Part#setOpacity` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Part opacity writes through the inspector are 5.3-only. |
 | `dev.turboism.sdk.cubism.core.CoreCapabilities#parameterRepeat` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Core parameterRepeat support is 5.3-only. |
+| `dev.turboism.sdk.cubism.core.CoreCapabilities#extendedBlendModes` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Core bit-packed extended color and alpha blend modes were introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.core.CoreCapabilities#offscreenRendering` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Core CubismOffscreenRendering structural surface was introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.core.CoreCapabilities#partialUpdate` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Core CubismPartialUpdateModelFactor and CubismModel#partialUpdate were introduced in Cubism 5.2.00. |
+| `dev.turboism.sdk.cubism.core.OwnedModel#offscreenRenderings` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Core CubismOffscreenRendering structural surface was introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.core.OwnedModel#partialUpdate` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Core CubismPartialUpdateModelFactor and CubismModel#partialUpdate were introduced in Cubism 5.2.00. |
+| `dev.turboism.sdk.cubism.core.OwnedOffscreenRendering` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Core CubismOffscreenRendering structural surface was introduced in Cubism 5.3.00. |
+| `dev.turboism.sdk.cubism.core.OwnedPartialUpdateRequest` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Core CubismPartialUpdateModelFactor and CubismModel#partialUpdate were introduced in Cubism 5.2.00. |
 | `cubism.editor-model.part-inspector.write` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | The extended part-inspector write schema (mask/alpha fields) exists only on 5.3. |
 | `command:ADJUST_BOUNDING_BOX_ANGLE` | 5.0.00–5.2.02 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Command added in Cubism 5.2.03. |
 | `command:SELECT_CHILD_ELEMENTS_OF_DEFORMER` | 5.0.00–5.2.02 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Command added in Cubism 5.2.03. |
@@ -392,6 +413,13 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | `cubism.editor-model.deformer.original-shape.read` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | CDeformerOriginalShapeExtension and original-shape storage were introduced in Cubism Editor 5.2.00. |
 | `cubism.editor-model.deformer.original-shape.write` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | CDeformerOriginalShapeExtension and original-shape operations were introduced in Cubism Editor 5.2.00. |
 | `dev.turboism.sdk.cubism.model.Deformer#hasOriginalShape` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Deformer original-shape storage was introduced in Cubism Editor 5.2.00. |
+| `dev.turboism.sdk.cubism.model.Deformer.OriginalShape` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Deformer original-shape snapshot model was introduced in Cubism Editor 5.2.00. |
+| `dev.turboism.sdk.cubism.model.Deformer.OriginalShape.CreationMethod` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Deformer original-shape creation method enum was introduced in Cubism Editor 5.2.00. |
+| `dev.turboism.sdk.cubism.model.Deformer.OriginalShape.Warp` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Warp deformer original-shape snapshot record was introduced in Cubism Editor 5.2.00. |
+| `dev.turboism.sdk.cubism.model.Deformer.OriginalShape.Rotation` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Rotation deformer original-shape snapshot record was introduced in Cubism Editor 5.2.00. |
+| `dev.turboism.sdk.cubism.model.Deformer#originalShape` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Deformer original-shape snapshot inspection was introduced in Cubism Editor 5.2.00. |
+| `dev.turboism.sdk.cubism.model.Deformer#setOriginalShapeAutoRefresh` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Deformer original-shape auto-refresh control was introduced in Cubism Editor 5.2.00. |
+| `dev.turboism.sdk.cubism.model.Deformer#lockOriginalShapeAutoRefresh` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Deformer original-shape auto-refresh locking was introduced in Cubism Editor 5.2.00. |
 | `dev.turboism.sdk.cubism.model.Deformer#restoreOriginalShape` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Deformer original-shape restore was introduced in Cubism Editor 5.2.00. |
 | `dev.turboism.sdk.cubism.model.Deformer#updateOriginalShape` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Deformer original-shape update was introduced in Cubism Editor 5.2.00. |
 | `dev.turboism.sdk.cubism.model.Deformer#deleteOriginalShape` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Deformer original-shape deletion was introduced in Cubism Editor 5.2.00. |
@@ -477,6 +505,7 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | target-classes/`model-update-skip.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`modeling-guide.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`modeling-solo.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`motionsync-native-engine.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`motionsync-presets-ow.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`object-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`off-canvas-background.json` | `TargetClassTable` | 5.0.00–5.3.05 |

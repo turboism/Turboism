@@ -3,6 +3,7 @@ package dev.turboism.adapter.host;
 import dev.turboism.adapter.cubism.command.EditorCommandAdapter;
 import dev.turboism.adapter.cubism.command.ResolvedEditorFileCommand;
 import dev.turboism.adapter.cubism.lifecycle.EditorClipboardLifecycleCoordinator;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorDeformerValidationResult;
@@ -16,7 +17,8 @@ import java.util.Objects;
 import java.util.Set;
 
 /** Stable fail-closed command view rebound with the current exact host session. */
-final class DynamicEditorCommandAdapter implements EditorCommandAdapter {
+final class DynamicEditorCommandAdapter
+        implements EditorCommandAdapter, DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
     private final EditorClipboardLifecycleCoordinator clipboardEvents;
     private EditorCommandAdapter current = EditorCommandAdapter.unavailable();
 
@@ -80,5 +82,10 @@ final class DynamicEditorCommandAdapter implements EditorCommandAdapter {
     @Override
     public synchronized boolean isAvailable() {
         return current.isAvailable();
+    }
+
+    @Override
+    public synchronized boolean isVetoGuarded() {
+        return DeferredSemanticLifecycleScope.isVetoGuarded(current);
     }
 }

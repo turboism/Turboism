@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.clipmask-viewer
-version: 0.68.9
+version: 0.69.0
 kind: feature
 status: preview
 delivery: store-candidate
@@ -16,11 +16,11 @@ interface: swing
 
 > **Official Turboism plugin** · **Status: Preview**
 
-Inspects clip-mask relationships, duplicates, order conflicts, and related ArtMeshes without modifying the model.
+Inspects clip-mask relationships, duplicates, order conflicts, and related ArtMeshes, with bidirectional Cubism Editor selection sync and undoable clip-mask normalization and cleanup.
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.9` |
+| Version | `0.69.0` |
 | Plugin ID | `dev.turboism.plugin.clipmask-viewer` |
 | Category | `analysis` |
 | Tags | clip-mask, viewer, graph |
@@ -32,7 +32,8 @@ Inspects clip-mask relationships, duplicates, order conflicts, and related ArtMe
 
 - Adds a section to the Turboism panel and a Turboism menu action for opening the viewer.
 - Presents graph, mask-primary table, and user-primary table views with filtering, zoom, and refresh.
-- Highlights the editor selection and can copy selected GUIDs to the system clipboard.
+- Highlights and synchronizes Cubism Editor selection bidirectionally (with optional viewport focus) and can copy selected GUIDs to the system clipboard.
+- Provides one-click undoable order-conflict normalization, inline single-mask removal, inverted-mask toggling, and clear-all-masks actions inside authoring transactions.
 
 ## Requirements and compatibility
 
@@ -55,13 +56,15 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 
 1. Open the Clip Mask Viewer from the Turboism panel section or Turboism menu.
 2. Choose a graph or table view, then use filtering and the unrelated-node toggle to narrow the result.
-3. Select a row or node to inspect its relationships; use the copy action when a GUID is needed.
+3. Select a row or node to inspect its relationships and sync selection to Cubism Editor (double-click or enable viewport focus to frame it); use the action bar or context menu for copy, batch select, normalization, and cleanup actions.
 
 ## Capabilities
 
 | Declared capability | User effect |
 |---|---|
 | `cubism.clipmask.read` | Reads clip-mask and ArtMesh relationship snapshots. |
+| `cubism.clipmask.replace-ordered-sources` | Applies ordered clip-mask replacements for normalization and inline edits. |
+| `cubism.transaction.real-write-undo` | Wraps clip-mask edits in undoable Cubism Editor authoring transactions. |
 | `ui.embedded-panel.contribute` | Adds the launcher section to the Turboism panel. |
 | `ui.menu.contribute` | Adds the viewer command to the Turboism menu. |
 | `ui.status.notify` | Reports clipboard and viewer outcomes through host status notifications. |
@@ -71,6 +74,8 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 | Permission | Scope | Why it is requested |
 |---|---|---|
 | `turboism.cubism.model.read` | `application` | Read clip-mask and ArtMesh snapshots plus the editor selection for the duplicate checker and viewer. |
+| `turboism.cubism.model.write` | `application` | Select ArtMeshes in Cubism Editor and commit undoable clip-mask order normalization and cleanup edits. |
+| `turboism.cubism.mesh.read` | `application` | Resolve ArtMesh identities for bidirectional selection sync and clip-mask authoring. |
 | `turboism.ui.panel.contribute` | `application` | Inject the Clip Mask Viewer collapsible section into the Turboism panel. |
 | `turboism.action.register` | `application` | Register the clipmask-viewer.open.viewer action behind the Turboism tab button and menu item. |
 | `turboism.ui.menu.contribute` | `application` | Expose the clip-mask duplicate checker through the Turboism menu. |
@@ -97,8 +102,8 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 ## Status and limitations
 
 - **Status:** Preview.
-- Read-only: it does not change clip-mask assignments or model objects.
-- Requires reviewed clip-mask and editor-selection read services; the Swing viewer is unavailable in a headless JVM.
+- Degrades gracefully to read-only inspection when selection or authoring write services/permissions are unavailable.
+- Requires reviewed clip-mask and editor-selection services; the Swing viewer is unavailable in a headless JVM.
 
 ## Troubleshooting
 
@@ -109,6 +114,11 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Window does not open | Check for a headless environment or an unavailable clip-mask read capability in the log. |
 
 ## Changelog
+
+### 0.69.0
+
+- Add bidirectional Cubism Editor selection sync with optional viewport focus and echo-loop prevention.
+- Add order-conflict grouping, one-click undoable clip-mask order normalization, and transactional inline mask removal, inversion toggle, and clear-all actions with graceful read-only fallback.
 
 ### 0.68.9
 

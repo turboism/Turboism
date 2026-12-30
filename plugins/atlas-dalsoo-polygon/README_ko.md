@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-dalsoo
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism 5.4의 윤곽 패킹 스타일로 Cubism 텍스처 아틀라스 워크플
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.9` |
+| 버전 | `0.68.10` |
 | 플러그인 ID | `dev.turboism.plugin.texture-atlas-dalsoo` |
 | 카테고리 | `modeling` |
 | 태그 | texture-atlas, packing, polygon, auto-layout |

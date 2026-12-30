@@ -115,6 +115,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 ### 0.68.13
 
 - Expose typed configuration key default values through shared settings bindings so inline and page-level reset controls restore plugin settings.
+- Split `BackupPlugin` into cohesive application/window collaborators and update bundled `:plugins:shared:settings-binding` helpers.
 
 ### 0.68.12
 

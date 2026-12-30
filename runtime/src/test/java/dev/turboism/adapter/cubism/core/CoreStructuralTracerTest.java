@@ -110,7 +110,8 @@ class CoreStructuralTracerTest {
                         "parts",
                         "drawables",
                         "deformers",
-                        "glues"),
+                        "glues",
+                        "offscreenRenderings"),
                 Arrays.stream(CoreStructuralSnapshot.class.getRecordComponents())
                         .map(java.lang.reflect.RecordComponent::getName)
                         .toList());
@@ -119,12 +120,12 @@ class CoreStructuralTracerTest {
     @Test
     void rejectsIncompleteProfileSpecificEvidenceBeforeBinding() {
         assertEquals(
-                80,
+                92,
                 CorePublicApiSelectorContract.requiredAliasesFor("5.2.03")
                         .orElseThrow()
                         .size());
         assertEquals(
-                82,
+                107,
                 CorePublicApiSelectorContract.requiredAliasesFor("5.3.02")
                         .orElseThrow()
                         .size());

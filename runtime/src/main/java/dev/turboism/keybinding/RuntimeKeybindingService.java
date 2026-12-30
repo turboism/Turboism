@@ -3,9 +3,12 @@ package dev.turboism.keybinding;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.action.RuntimeActionRegistry;
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.internal.core.KeybindingService;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.ui.action.OwnedKeybindingListenerSource;
 import dev.turboism.ui.action.RuntimeEditorUiActionRouter;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
@@ -55,7 +58,7 @@ import javax.swing.text.JTextComponent;
  * interception (used by the capture dialog); synthesized translation events are flagged so
  * the dispatcher never re-translates its own output.</p>
  */
-public final class RuntimeKeybindingService implements KeybindingService, AutoCloseable {
+public final class RuntimeKeybindingService implements KeybindingService, OwnedKeybindingListenerSource, AutoCloseable {
 
     private static final int PROFILE_VERSION = 1;
     private static final ObjectMapper PROFILE_WRITER = RuntimeJson.canonical();
@@ -89,7 +92,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
      */
     private final AtomicBoolean catalogPending = new AtomicBoolean();
 
-    private final KeybindingChangeListeners changeListeners = new KeybindingChangeListeners();
+    private final KeybindingChangeListeners changeListeners = new KeybindingChangeListeners(this);
 
     private final java.awt.KeyEventDispatcher dispatcher = this::dispatchKeyEvent;
     /** Set on the EDT while a translated event is being redispatched so it passes through. */
@@ -246,7 +249,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
             actionListeners.values().forEach(Registration::close);
             actionListeners.clear();
         }
-        changeListeners.clear();
+        changeListeners.close();
         if (installed.compareAndSet(true, false)) {
             EdtDispatch.runEventually(
                     "keybinding dispatcher removal",
@@ -368,11 +371,11 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
         final Map<String, String> encodedPluginStates = new TreeMap<>();
         snap.pluginStates()
                 .forEach((key, state) -> encodedPluginStates.put(KeybindingStore.encodePluginKey(key), state));
-        final List<ProfileCustomNative> customs = snap.customs().stream()
-                .map(custom ->
-                        new ProfileCustomNative(custom.id(), custom.label(), custom.nativeStroke(), custom.order()))
+        final List<KeybindingSnapshotter.ProfileCustomNative> customs = snap.customs().stream()
+                .map(custom -> new KeybindingSnapshotter.ProfileCustomNative(
+                        custom.id(), custom.label(), custom.nativeStroke(), custom.order()))
                 .toList();
-        final ProfileDocument document = new ProfileDocument(
+        final KeybindingSnapshotter.ProfileDocument document = new KeybindingSnapshotter.ProfileDocument(
                 PROFILE_VERSION,
                 encodedPluginStates,
                 new TreeMap<>(snap.nativeStates()),
@@ -450,9 +453,9 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
                     ProfileValidationError.TOO_LARGE,
                     "keybinding profile exceeds " + KeybindingService.MAX_PROFILE_BYTES + " bytes");
         }
-        final ProfileDocument document;
+        final KeybindingSnapshotter.ProfileDocument document;
         try {
-            document = PROFILE_READER.readValue(json, ProfileDocument.class);
+            document = PROFILE_READER.readValue(json, KeybindingSnapshotter.ProfileDocument.class);
         } catch (JsonProcessingException failure) {
             throw new ProfileValidationException(
                     ProfileValidationError.INVALID_JSON,
@@ -482,7 +485,8 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
                     final String decodedKey = KeybindingStore.decodePluginKey(rawKey);
                     final KeybindingTable.Binding binding = KeybindingTable.decodeBinding(rawValue.trim());
                     if (binding.state() != KeybindingTable.State.UNSET) {
-                        validatedPluginStates.put(decodedKey, encodeState(binding.state(), binding.stroke()));
+                        validatedPluginStates.put(
+                                decodedKey, KeybindingSnapshotter.encodeState(binding.state(), binding.stroke()));
                     }
                 } catch (IllegalArgumentException invalid) {
                     throw new ProfileValidationException(
@@ -534,7 +538,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
         final List<KeybindingStore.CustomNative> validatedCustoms = new ArrayList<>();
         final Set<String> customIds = new LinkedHashSet<>();
         if (document.customs() != null) {
-            for (final ProfileCustomNative custom : document.customs()) {
+            for (final KeybindingSnapshotter.ProfileCustomNative custom : document.customs()) {
                 if (custom == null) {
                     throw new ProfileValidationException(
                             ProfileValidationError.INVALID_ENTRY, "custom native entry must not be null");
@@ -634,7 +638,9 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
             }
             final String curState = current.nativeStates().getOrDefault(id, "");
             final KeybindingTable.Binding incBinding = validated.nativeStates().get(id);
-            final String incState = incBinding == null ? "" : encodeState(incBinding.state(), incBinding.stroke());
+            final String incState = incBinding == null
+                    ? ""
+                    : KeybindingSnapshotter.encodeState(incBinding.state(), incBinding.stroke());
             final String curOverride = current.nativeKeyOverrides().getOrDefault(id, "");
             final String incOverride = validated.nativeKeyOverrides().getOrDefault(id, "");
             if (curState.equals(incState) && curOverride.equals(incOverride)) {
@@ -675,7 +681,9 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
             final KeybindingStore.CustomNative incCustom = incMap.get(id);
             final String curState = current.nativeStates().getOrDefault(id, "");
             final KeybindingTable.Binding incBinding = validated.nativeStates().get(id);
-            final String incState = incBinding == null ? "" : encodeState(incBinding.state(), incBinding.stroke());
+            final String incState = incBinding == null
+                    ? ""
+                    : KeybindingSnapshotter.encodeState(incBinding.state(), incBinding.stroke());
             final String incStroke =
                     incCustom == null ? "" : validated.nativeKeyOverrides().getOrDefault(id, incCustom.nativeStroke());
 
@@ -813,9 +821,33 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
         };
     }
 
+    /**
+     * Attaches the session event broker used to dispatch keybinding change notifications.
+     * Existing internal subscriptions are migrated cleanly onto {@code broker}.
+     *
+     * @param broker session event broker
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        changeListeners.attachEventBroker(broker);
+    }
+
     @Override
     public Registration listen(final Runnable listener) {
-        return changeListeners.add(listener, closed::get);
+        Objects.requireNonNull(listener, "listener");
+        if (closed.get()) {
+            return () -> {};
+        }
+        return changeListeners.add(listener);
+    }
+
+    @Override
+    public Registration listen(final PluginEventOwnerKey owner, final Runnable listener) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(listener, "listener");
+        if (closed.get()) {
+            return () -> {};
+        }
+        return changeListeners.add(owner, listener);
     }
 
     private void persistAndNotify() {
@@ -824,7 +856,9 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
     }
 
     private void notifyListeners() {
-        changeListeners.notifyAll(closed::get, diagnostic);
+        if (!closed.get()) {
+            changeListeners.notifyAllChanged();
+        }
     }
 
     // ------------------------------------------------------------------ dispatch
@@ -833,7 +867,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
      * The {@link java.awt.KeyEventDispatcher} body, running on the host EDT before any
      * component or menu accelerator sees the event.
      */
-    private boolean dispatchKeyEvent(final KeyEvent event) {
+    boolean dispatchKeyEvent(final KeyEvent event) {
         if (closed.get() || suspensions.get() > 0 || Boolean.TRUE.equals(translating.get())) {
             return false;
         }
@@ -1061,32 +1095,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
     }
 
     private KeybindingStore.Snapshot currentSnapshot() {
-        final Map<String, String> pluginStates = new TreeMap<>(table.pluginBindingStates());
-        final Map<String, String> nativeStates = new TreeMap<>();
-        final Map<String, String> nativeKeys = new TreeMap<>();
-        final List<KeybindingStore.CustomNative> customs = new ArrayList<>();
-        for (KeybindingTable.NativeRow row : table.nativeRows().values()) {
-            if (row.state() != KeybindingTable.State.UNSET) {
-                nativeStates.put(row.id(), encodeState(row.state(), row.boundStroke()));
-            }
-            if (row.custom()) {
-                customs.add(new KeybindingStore.CustomNative(row.id(), row.label(), row.nativeStroke(), row.order()));
-            } else if (!row.nativeStroke().equals(catalogStrokes.get(row.id()))) {
-                // Persisted only when a row's forward target diverges from what the host
-                // itself reported (e.g. a setNativeStroke override or a stale catalog).
-                nativeKeys.put(row.id(), row.nativeStroke());
-            }
-        }
-        return new KeybindingStore.Snapshot(
-                Map.copyOf(pluginStates), Map.copyOf(nativeStates), Map.copyOf(nativeKeys), customs, List.of());
-    }
-
-    private static String encodeState(final KeybindingTable.State state, final String stroke) {
-        return switch (state) {
-            case BOUND -> "BOUND:" + stroke;
-            case DISABLED -> "DISABLED";
-            case UNSET -> "";
-        };
+        return KeybindingSnapshotter.capture(table, catalogStrokes);
     }
 
     private String nextCustomId() {
@@ -1106,13 +1115,4 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
             Map<String, KeybindingTable.Binding> nativeStates,
             Map<String, String> nativeKeyOverrides,
             List<KeybindingStore.CustomNative> customs) {}
-
-    private record ProfileDocument(
-            Integer version,
-            Map<String, String> pluginStates,
-            Map<String, String> nativeStates,
-            Map<String, String> nativeKeyOverrides,
-            List<ProfileCustomNative> customs) {}
-
-    private record ProfileCustomNative(String id, String label, String nativeStroke, int order) {}
 }

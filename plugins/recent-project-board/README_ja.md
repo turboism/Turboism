@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.recent-project-board
-version: 0.68.16
+version: 0.68.17
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.16` |
+| バージョン | `0.68.17` |
 | プラグイン ID | `dev.turboism.plugin.recent-project-board` |
 | カテゴリ | `workflow` |
 | タグ | recent-files, preview, viewport, navigation |
@@ -120,6 +120,10 @@ interface: swing
 
 ## 変更履歴
 
+
+### 0.68.17
+
+- プラグイン内部を `service/`・`ui/` サブパッケージに整理しました。
 ### 0.68.16
 
 - ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
