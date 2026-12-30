@@ -230,7 +230,41 @@ public final class DeferredSemanticLifecycleScope {
         Objects.requireNonNull(runner, "runner");
         Objects.requireNonNull(action, "action");
         final DeferredScope previous = CURRENT.get();
-        CURRENT.set(new DeferredScope(runner));
+        CURRENT.set(new DeferredScope(runner, null, null));
+        try {
+            return action.get();
+        } finally {
+            installScope(previous);
+        }
+    }
+
+    /**
+     * Installs a deferred semantic runner with staged {@code Before} activation support on the
+     * current thread for the duration of {@code action}.
+     *
+     * <p>Downstream veto-guarded paths may either claim the scope via {@link #enterIfPresent} (which
+     * runs {@code runner}) or activate only the semantic {@code Before} phase via
+     * {@link #activateBeforeIfPresent()} (which runs {@code beforeActivator} at most once and lets
+     * the outer caller settle {@code On}/{@code After} when {@code action} returns).</p>
+     *
+     * @param <T> return type of {@code action}
+     * @param runner semantic wrapper invoked if {@code action} claims the scope via {@link #enterIfPresent}
+     * @param beforeActivator staged callback publishing only semantic {@code Before} upon admission
+     * @param operationKey optional operation identifier exposed via {@link #isActivatedOperation} once
+     *     {@code beforeActivator} has been activated
+     * @param action veto-guarded service invocation
+     * @return the result returned by {@code action}
+     */
+    public static <T> T withDeferredSemantic(
+            final ConfirmedRunner runner,
+            final Runnable beforeActivator,
+            final Object operationKey,
+            final Supplier<T> action) {
+        Objects.requireNonNull(runner, "runner");
+        Objects.requireNonNull(beforeActivator, "beforeActivator");
+        Objects.requireNonNull(action, "action");
+        final DeferredScope previous = CURRENT.get();
+        CURRENT.set(new DeferredScope(runner, beforeActivator, operationKey));
         try {
             return action.get();
         } finally {
@@ -338,6 +372,52 @@ public final class DeferredSemanticLifecycleScope {
         return enterAsyncIfPresent(admittedInvocation, ignored -> true);
     }
 
+    /**
+     * Idempotently activates the staged semantic {@code Before} callback on the current thread's
+     * deferred scope, if one is present, supports staged activation, and has not yet been claimed.
+     *
+     * @return {@code true} if this call claimed the scope and activated {@code Before}
+     */
+    public static boolean activateBeforeIfPresent() {
+        final DeferredScope scope = CURRENT.get();
+        return scope != null && scope.activateBefore();
+    }
+
+    /**
+     * Records that a downstream synchronous {@code BeforeVeto} check cancelled the operation
+     * executing under the current thread's deferred semantic scope, if one is active.
+     */
+    public static void recordVeto() {
+        final DeferredScope scope = CURRENT.get();
+        if (scope != null) {
+            scope.recordVeto();
+        }
+    }
+
+    /**
+     * Returns whether a downstream synchronous {@code BeforeVeto} check recorded a veto against the
+     * current thread's active deferred semantic scope.
+     *
+     * @return {@code true} if a veto was recorded on the active scope, {@code false} otherwise
+     */
+    public static boolean wasVetoed() {
+        final DeferredScope scope = CURRENT.get();
+        return scope != null && scope.wasVetoed();
+    }
+
+    /**
+     * Returns whether the current thread's deferred semantic scope has activated staged
+     * {@code Before} publication for the given operation key.
+     *
+     * @param operationKey operation identifier to match against the active scope
+     * @return {@code true} if the active scope was activated for {@code operationKey}
+     */
+    public static boolean isActivatedOperation(final Object operationKey) {
+        Objects.requireNonNull(operationKey, "operationKey");
+        final DeferredScope scope = CURRENT.get();
+        return scope != null && scope.isActivatedOperation(operationKey);
+    }
+
     private static void installScope(final DeferredScope scope) {
         if (scope == null) {
             CURRENT.remove();
@@ -349,16 +429,25 @@ public final class DeferredSemanticLifecycleScope {
     private static final class DeferredScope {
         private final ConfirmedRunner syncRunner;
         private final AsyncConfirmedRunner asyncRunner;
+        private final Runnable beforeActivator;
+        private final Object operationKey;
         private final AtomicBoolean claimed = new AtomicBoolean(false);
+        private final AtomicBoolean activated = new AtomicBoolean(false);
+        private final AtomicBoolean vetoed = new AtomicBoolean(false);
 
-        private DeferredScope(final ConfirmedRunner syncRunner) {
+        private DeferredScope(
+                final ConfirmedRunner syncRunner, final Runnable beforeActivator, final Object operationKey) {
             this.syncRunner = syncRunner;
             this.asyncRunner = null;
+            this.beforeActivator = beforeActivator;
+            this.operationKey = operationKey;
         }
 
         private DeferredScope(final AsyncConfirmedRunner asyncRunner) {
             this.syncRunner = null;
             this.asyncRunner = asyncRunner;
+            this.beforeActivator = null;
+            this.operationKey = null;
         }
 
         private static DeferredScope async(final AsyncConfirmedRunner runner) {
@@ -371,6 +460,27 @@ public final class DeferredSemanticLifecycleScope {
 
         private boolean claimAsync() {
             return asyncRunner != null && claimed.compareAndSet(false, true);
+        }
+
+        private boolean activateBefore() {
+            if (beforeActivator == null || !claimed.compareAndSet(false, true)) {
+                return false;
+            }
+            activated.set(true);
+            beforeActivator.run();
+            return true;
+        }
+
+        private void recordVeto() {
+            vetoed.set(true);
+        }
+
+        private boolean wasVetoed() {
+            return vetoed.get();
+        }
+
+        private boolean isActivatedOperation(final Object key) {
+            return activated.get() && Objects.equals(operationKey, key);
         }
 
         private void runSync(final BooleanSupplier admittedOutcome) {
