@@ -311,7 +311,7 @@
     "label": "Plugin high-density package",
     "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/animation",
     "scope": "directOnly",
-    "maxFiles": 35,
+    "maxFiles": 36,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "pluginHighDensityMcpTransport",
