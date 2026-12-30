@@ -28,6 +28,7 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterS
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.SECTION_PADDING_X;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.SECTION_PADDING_Y;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.SELECTED_PHYSICS_SETTING_GETTER;
+import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.createGraphHost;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.createLabel;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.findNoArgMethod;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.findSimulatorOwner;
@@ -58,6 +59,7 @@ import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
@@ -80,6 +82,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -118,8 +121,10 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private final Object listenerLock = new Object();
     private final List<StateListenerBinding> stateListeners = new ArrayList<>();
     private final List<RowHandle> rows = new ArrayList<>();
+    private final List<PhysicsResponseGraphCanvas> graphCanvases = new ArrayList<>();
     private final PanelEventBridge eventBridge;
     private volatile RuntimeEventBroker eventBroker;
+    private Registration physicsSettingsLifecycleSubscription;
 
     private final PropertyChangeListener lookAndFeelListener = this::handleLookAndFeelChanged;
 
@@ -127,7 +132,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private boolean lookAndFeelListenerInstalled;
     private boolean rendering;
     private Object slotRoot;
-    private SlotAttachment activeAttachment;
+    private final Map<AttachmentHandle, SlotAttachment> attachments = new LinkedHashMap<>();
     private volatile PhysicsSimulatorParameterState latestState = PhysicsSimulatorParameterState.EMPTY;
     private Object cachedModel;
     private Object settingsSet;
@@ -153,6 +158,9 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         this.eventBroker = eventBroker != null ? eventBroker : RuntimeEventBroker.synchronousOnly();
         this.eventBridge = new PanelEventBridge(
                 () -> closed, () -> rendering, this::hasActiveConsumer, this::refreshSafely, this::close);
+        synchronized (listenerLock) {
+            rebindPhysicsSettingsLifecycleLocked(this.eventBroker);
+        }
     }
 
     /**
@@ -221,10 +229,28 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
                 return;
             }
             eventBroker = broker;
+            rebindPhysicsSettingsLifecycleLocked(broker);
             for (final StateListenerBinding binding : stateListeners) {
                 binding.rebindLocked(broker);
             }
         }
+    }
+
+    private void rebindPhysicsSettingsLifecycleLocked(final RuntimeEventBroker broker) {
+        if (physicsSettingsLifecycleSubscription != null) {
+            physicsSettingsLifecycleSubscription.close();
+            physicsSettingsLifecycleSubscription = null;
+        }
+        if (closed || broker == null) {
+            return;
+        }
+        final PluginEventOwnerKey owner = broker.pluginOwner(INTERNAL_OWNER_ID);
+        physicsSettingsLifecycleSubscription = broker.subscribeInternal(
+                owner, PhysicsSettingsLifecycleEvent.After.class, EventPriority.NORMAL, event -> {
+                    if (!closed && event != null && event.succeeded()) {
+                        requestRefresh();
+                    }
+                });
     }
 
     /** Schedules one coalesced EDT refresh pass if the surface is open. */
@@ -251,30 +277,33 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             return () -> {};
         }
         final SlotAttachment attachment = new SlotAttachment(List.copyOf(sections), onSectionHeaderClick);
+        final AttachmentHandle handle = new AttachmentHandle();
         synchronized (slotLock) {
             if (closed) {
                 return () -> {};
             }
-            activeAttachment = attachment;
+            attachments.put(handle, attachment);
         }
-        EdtDispatch.post("physics panel slot attach", () -> renderAttachmentSafely(attachment));
+        EdtDispatch.post("physics panel slot attach", this::renderAllAttachmentsSafely);
         requestRefresh();
-        return () -> detachAttachment(attachment);
+        return handle;
     }
 
     @Override
     public void updateSectionedContent(final Registration handle, final List<HostPanelSection> sections) {
         Objects.requireNonNull(handle, "handle");
         Objects.requireNonNull(sections, "sections");
-        final SlotAttachment target;
         synchronized (slotLock) {
-            if (closed || activeAttachment == null) {
+            if (closed) {
                 return;
             }
-            activeAttachment.sections = List.copyOf(sections);
-            target = activeAttachment;
+            final SlotAttachment target = attachments.get(handle);
+            if (target == null) {
+                return;
+            }
+            target.sections = List.copyOf(sections);
         }
-        EdtDispatch.post("physics panel slot update", () -> renderAttachmentSafely(target));
+        EdtDispatch.post("physics panel slot update", this::renderAllAttachmentsSafely);
     }
 
     @Override
@@ -311,7 +340,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
      */
     public boolean hasAttachedContent() {
         synchronized (slotLock) {
-            return activeAttachment != null;
+            return !attachments.isEmpty();
         }
     }
 
@@ -360,14 +389,19 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         themeRefreshPending.set(false);
         detachListenersOnEdt();
         synchronized (listenerLock) {
+            if (physicsSettingsLifecycleSubscription != null) {
+                physicsSettingsLifecycleSubscription.close();
+                physicsSettingsLifecycleSubscription = null;
+            }
             for (final StateListenerBinding binding : stateListeners) {
                 binding.closeLocked();
             }
             stateListeners.clear();
         }
         rows.clear();
+        graphCanvases.clear();
         synchronized (slotLock) {
-            activeAttachment = null;
+            attachments.clear();
         }
         removeSlotRootOnEdt();
         onClosed.run();
@@ -397,12 +431,12 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
                 if (closed) {
                     return;
                 }
-                final SlotAttachment current;
+                final boolean hasAttachments;
                 synchronized (slotLock) {
-                    current = activeAttachment;
+                    hasAttachments = !attachments.isEmpty();
                 }
-                if (current != null) {
-                    renderAttachmentSafely(current);
+                if (hasAttachments) {
+                    renderAllAttachmentsSafely();
                 }
             });
         }
@@ -423,27 +457,30 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             }
         }
         synchronized (slotLock) {
-            return activeAttachment != null;
+            return !attachments.isEmpty();
         }
     }
 
-    // SlotAttachment identity checks guard against detaching a newer attachment.
-    @SuppressWarnings("ReferenceEquality")
-    private void detachAttachment(final SlotAttachment attachment) {
-        final boolean shouldClear;
+    private void detachAttachment(final AttachmentHandle handle) {
+        final boolean removed;
+        final boolean empty;
         synchronized (slotLock) {
-            shouldClear = activeAttachment == attachment;
-            if (shouldClear) {
-                activeAttachment = null;
-            }
+            removed = attachments.remove(handle) != null;
+            empty = attachments.isEmpty();
         }
-        if (shouldClear) {
+        if (!removed) {
+            return;
+        }
+        if (empty) {
             EdtDispatch.post("physics panel slot detach", this::removeSlotRootOnEdt);
+        } else {
+            EdtDispatch.post("physics panel slot detach", this::renderAllAttachmentsSafely);
         }
     }
 
     private void removeSlotRootOnEdt() {
         rows.clear();
+        graphCanvases.clear();
         final Object root = slotRoot;
         slotRoot = null;
         if (root == null) {
@@ -510,12 +547,9 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         final String rowGeneration = sourceGenerationSignature(parameterPanel);
         if (!rowGeneration.equals(lastRowGeneration)) {
             lastRowGeneration = rowGeneration;
-            final SlotAttachment current;
-            synchronized (slotLock) {
-                current = activeAttachment;
-            }
-            if (current != null) {
-                renderAttachmentOnEdt(current);
+            final List<SlotAttachment> snapshot = snapshotAttachments();
+            if (!snapshot.isEmpty()) {
+                renderAttachmentsOnEdt(snapshot);
             }
         }
         repaintChangedRows(rows);
@@ -528,6 +562,8 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         final Object selected = invoke(settingsSet, SELECTED_PHYSICS_SETTING_GETTER);
         final String selectedGuid = guidText(selected);
         String selectedGroupName = EMPTY_TEXT;
+        String selectedGroupId = EMPTY_TEXT;
+        Object selectedGroupObject = null;
         final Set<String> inputParameterIds = new LinkedHashSet<>();
         final Set<String> outputParameterIds = new LinkedHashSet<>();
         for (final Object group : asList(invoke(settingsSet, GET_SOURCES))) {
@@ -538,6 +574,8 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             final String groupName = NativePhysicsSimulatorBridge.groupNameOf(group);
             final String groupId = NativePhysicsSimulatorBridge.groupIdOf(group);
             if (selectedGuid.equals(groupGuid)) {
+                selectedGroupObject = group;
+                selectedGroupId = groupId;
                 selectedGroupName = groupName.isBlank() ? groupId : groupName;
                 for (final Object input : asList(invoke(group, GET_INPUTS))) {
                     if (input == null) {
@@ -559,33 +597,44 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
                 }
             }
         }
+        final String settingsRevision = PhysicsSettingsRevisionFingerprint.compute(
+                settingsSet, selectedGroupObject, selectedGroupId, selectedGroupName, parameterIdsByGuid);
         return new PhysicsSimulatorParameterState(
-                selectedGroupName, List.copyOf(inputParameterIds), List.copyOf(outputParameterIds));
+                selectedGroupName,
+                List.copyOf(inputParameterIds),
+                List.copyOf(outputParameterIds),
+                selectedGroupId,
+                settingsRevision);
     }
 
-    // SlotAttachment identity check skips stale renders after slot rebinding.
-    @SuppressWarnings("ReferenceEquality")
-    private void renderAttachmentSafely(final SlotAttachment attachment) {
+    private List<SlotAttachment> snapshotAttachments() {
+        synchronized (slotLock) {
+            return attachments.isEmpty() ? List.of() : List.copyOf(attachments.values());
+        }
+    }
+
+    private void renderAllAttachmentsSafely() {
         if (closed) {
             return;
         }
-        synchronized (slotLock) {
-            if (activeAttachment != attachment) {
-                return;
-            }
+        final List<SlotAttachment> snapshot = snapshotAttachments();
+        if (snapshot.isEmpty()) {
+            removeSlotRootOnEdt();
+            return;
         }
         try {
-            renderAttachmentOnEdt(attachment);
+            renderAttachmentsOnEdt(snapshot);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             dev.turboism.runtime.log.RuntimeDiagnostics.error(DIAGNOSTIC_COMPONENT, LOG_REFRESH_FAILED, failure);
         }
     }
 
-    private void renderAttachmentOnEdt(final SlotAttachment attachment) throws Exception {
+    private void renderAttachmentsOnEdt(final List<SlotAttachment> snapshot) throws Exception {
         rendering = true;
         try {
-            final Palette currentPalette = resolvePalette(TurboismThemeTokens.isDark());
+            final boolean dark = TurboismThemeTokens.isDark();
+            final Palette currentPalette = resolvePalette(dark);
             if (slotRoot == null) {
                 if (invoke(borderPane, BORDER_PANE_GET_TOP) != null) {
                     return;
@@ -598,8 +647,11 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             final RowIndex rowIndex = RowIndex.read(parameterPanel);
             invoke(slotRoot, C_CONTAINER_REMOVE_ALL);
             rows.clear();
-            for (final HostPanelSection section : attachment.sections) {
-                addSection(section, rowIndex, attachment.onHeaderClick, currentPalette);
+            graphCanvases.clear();
+            for (final SlotAttachment attachment : snapshot) {
+                for (final HostPanelSection section : attachment.sections) {
+                    addSection(section, rowIndex, attachment.onHeaderClick, currentPalette, dark);
+                }
             }
             invoke(slotRoot, C_WIDGET_REVALIDATE);
             invoke(slotRoot, C_WIDGET_REPAINT);
@@ -614,7 +666,8 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             final HostPanelSection section,
             final RowIndex rowIndex,
             final Consumer<String> onHeaderClick,
-            final Palette currentPalette)
+            final Palette currentPalette,
+            final boolean dark)
             throws Exception {
         final ToneColors colors = currentPalette.colorsFor(section.tone());
         final Object container = newInstance(type(loader, C_VBOX_CLASS), new Class<?>[0]);
@@ -651,6 +704,10 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
                     rows.add(new RowHandle(source.data(), duplicate, value));
                     invoke(container, C_CONTAINER_ADD, duplicate);
                 }
+            } else if (item instanceof HostPanelItem.ResponseGraph graphItem) {
+                final PhysicsResponseGraphCanvas canvas = new PhysicsResponseGraphCanvas(graphItem, dark);
+                graphCanvases.add(canvas);
+                invoke(container, C_CONTAINER_ADD, createGraphHost(loader, canvas));
             }
         }
         invoke(slotRoot, C_CONTAINER_ADD, container);
@@ -753,6 +810,17 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             registration = null;
             if (current != null) {
                 current.close();
+            }
+        }
+    }
+
+    private final class AttachmentHandle implements Registration {
+        private final AtomicBoolean released = new AtomicBoolean();
+
+        @Override
+        public void close() {
+            if (released.compareAndSet(false, true)) {
+                detachAttachment(this);
             }
         }
     }

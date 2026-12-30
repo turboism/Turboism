@@ -94,6 +94,24 @@ final class PhysicsSimulatorRequestValidation {
         }
     }
 
+    static PhysicsSimulatorService.TransientSimulationRequest stepHoldRequest(
+            final List<String> groupIds, final int traceSampleInterval) {
+        return new PhysicsSimulatorService.TransientSimulationRequest(
+                groupIds,
+                PhysicsSimulatorService.TransientSimulationRequest.MODE_TRANSIENT,
+                List.of(PhysicsSimulatorService.TransientSimulationRequest.SCENARIO_STEP_HOLD),
+                PhysicsSimulatorService.TransientSimulationRequest.STEP_HOLD_WARMUP_FRAMES,
+                PhysicsSimulatorService.TransientSimulationRequest.STEP_HOLD_EXCITATION_FRAMES,
+                PhysicsSimulatorService.TransientSimulationRequest.STEP_HOLD_DECAY_FRAMES,
+                1.0F,
+                false,
+                PhysicsSimulatorService.TransientSimulationRequest.DEFAULT_MAX_SATURATION_TIME_RATIO,
+                PhysicsSimulatorService.TransientSimulationRequest.DEFAULT_MAX_RESIDUAL_AFTER_2S_PERCENT,
+                true,
+                traceSampleInterval,
+                PhysicsSimulatorService.TransientSimulationRequest.DEFAULT_MAX_TOTAL_FRAMES);
+    }
+
     static <T> List<T> copyOrEmpty(final List<T> items) {
         return items == null ? List.of() : List.copyOf(items);
     }

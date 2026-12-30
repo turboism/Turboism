@@ -617,7 +617,7 @@
       "legacyFileLimits": {
         "dev/turboism/sdk/cubism/export/RuntimeAnimationExporter.java": 1216,
         "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine.java": 1364,
-        "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService.java": 1817,
+        "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService.java": 1814,
         "dev/turboism/sdk/geometry/LocalMeshTopologyKernel.java": 1050,
         "dev/turboism/sdk/ui/PanelView.java": 1433
       }
@@ -711,6 +711,7 @@
     ":plugins:physics-editor-group-batch": 1000,
     ":plugins:physics-gif-recorder": 1000,
     ":plugins:physics-runtime-parameter-monitor": 1000,
+    ":plugins:physics-step-response-diagnostics": 1000,
     ":plugins:project-inspector": 1000,
     ":plugins:project-work-time": 1000,
     ":plugins:protected-export": {
