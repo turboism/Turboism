@@ -18,7 +18,6 @@ import java.awt.Font;
 import java.awt.Frame;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
-import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
@@ -119,11 +118,12 @@ public final class McpConnectionWindow {
         McpCapabilityScope.AUTHORING
     });
     private final JCheckBox strictScopeCheck = new JCheckBox();
+    private final JButton resetPolicyDefaults = new JButton();
+    private final JLabel policyScopeHint = new JLabel();
     private final JTabbedPane clientTabs = new JTabbedPane();
     private final JTextArea clientConfigArea = new JTextArea(CLIENT_CONFIG_ROWS, CLIENT_CONFIG_COLUMNS);
     private final JScrollPane clientConfigScroll = new JScrollPane(clientConfigArea);
     private final JButton copyClientConfig = new JButton();
-    private final JButton copyStdioConfig = new JButton();
     private final JTextArea agentPrompt = new JTextArea(PROMPT_ROWS, PROMPT_COLUMNS);
     private final JButton copyEndpoint = new JButton();
     private final JButton copyAgentPrompt = new JButton();
@@ -243,6 +243,8 @@ public final class McpConnectionWindow {
             public void windowClosing(final WindowEvent event) {
                 stopCopyFeedbackTimer();
                 copyFeedbackLabel.setText(" ");
+                policyCustomizedByUser = false;
+                updateResetPolicyButtonState();
             }
 
             @Override
@@ -374,7 +376,28 @@ public final class McpConnectionWindow {
         constraints.weightx = 1;
         credentials.add(policyBar, constraints);
 
-        // Row: Client Config Tabs + snippet preview + copy buttons
+        // Row: Tool Policy scope hint + Reset to defaults
+        constraints.gridy++;
+        policyScopeHint.setName("turboism-mcp.policy-scope-hint");
+        policyScopeHint.setText(localization.text(
+                "hint.tool-policy-scope",
+                "Applies only to generated snippets in this window; does not change plugin defaults."));
+        policyScopeHint.setForeground(dark ? MUTED_DARK : MUTED_LIGHT);
+        policyScopeHint.setFont(policyScopeHint
+                .getFont()
+                .deriveFont(Math.max(10f, policyScopeHint.getFont().getSize2D() - 1f)));
+        final JPanel policyFooter = new JPanel(new BorderLayout(8, 0));
+        policyFooter.setOpaque(false);
+        policyFooter.add(policyScopeHint, BorderLayout.CENTER);
+        policyFooter.add(resetPolicyDefaults, BorderLayout.EAST);
+        constraints.gridx = 1;
+        constraints.gridwidth = 2;
+        constraints.weightx = 1;
+        constraints.insets = new Insets(0, 4, 4, 4);
+        credentials.add(policyFooter, constraints);
+        constraints.insets = new Insets(4, 4, 4, 4);
+
+        // Row: Client Config Tabs + snippet preview + single context-aware copy button
         constraints.gridy++;
         clientConfigArea.setName("turboism-mcp.client-config");
         clientConfigScroll.setName("turboism-mcp.client-config-scroll");
@@ -389,16 +412,6 @@ public final class McpConnectionWindow {
                 "turboism-mcp.copy-client-config",
                 localization.text("button.copy-client-config", "Copy config"),
                 () -> copy(currentClientConfigForCopy(), "status.client-config-copied"));
-        configureCopyButton(
-                copyStdioConfig,
-                "turboism-mcp.copy-stdio-config",
-                localization.text("button.copy-stdio-config", "Copy stdio config"),
-                () -> copy(currentStdioConfigForCopy(), "status.stdio-config-copied"));
-
-        final JPanel configButtons = new JPanel(new GridLayout(2, 1, 0, 4));
-        configButtons.setOpaque(false);
-        configButtons.add(copyClientConfig);
-        configButtons.add(copyStdioConfig);
 
         constraints.gridx = 0;
         constraints.gridwidth = 1;
@@ -410,7 +423,7 @@ public final class McpConnectionWindow {
         credentials.add(clientTabs, constraints);
         constraints.gridx = 2;
         constraints.weightx = 0;
-        credentials.add(configButtons, constraints);
+        credentials.add(copyClientConfig, constraints);
         constraints.anchor = GridBagConstraints.WEST;
 
         // Row: Agent Prompt (preserves exact 3-row minimum height floor)
@@ -491,7 +504,7 @@ public final class McpConnectionWindow {
         toolShapeCombo.addItemListener(event -> {
             if (!updatingPolicyControls && event.getStateChange() == ItemEvent.SELECTED) {
                 policyCustomizedByUser = true;
-                updateClientConfigView();
+                updateGeneratedConfigViews();
             }
         });
 
@@ -514,7 +527,7 @@ public final class McpConnectionWindow {
         toolScopeCombo.addItemListener(event -> {
             if (!updatingPolicyControls && event.getStateChange() == ItemEvent.SELECTED) {
                 policyCustomizedByUser = true;
-                updateClientConfigView();
+                updateGeneratedConfigViews();
             }
         });
 
@@ -524,8 +537,17 @@ public final class McpConnectionWindow {
         strictScopeCheck.addActionListener(ignored -> {
             if (!updatingPolicyControls) {
                 policyCustomizedByUser = true;
-                updateClientConfigView();
+                updateGeneratedConfigViews();
             }
+        });
+
+        resetPolicyDefaults.setName("turboism-mcp.reset-policy-defaults");
+        resetPolicyDefaults.setText(localization.text("button.reset-policy-defaults", "Reset to defaults"));
+        resetPolicyDefaults.setEnabled(false);
+        resetPolicyDefaults.addActionListener(ignored -> {
+            policyCustomizedByUser = false;
+            applyPolicyToControls(lastSnapshot.defaultPolicy());
+            updateGeneratedConfigViews();
         });
     }
 
@@ -589,11 +611,8 @@ public final class McpConnectionWindow {
         final String endpointText =
                 current.endpoint() == null ? "" : current.endpoint().toString();
         final String stdioText = current.stdioConfig() == null ? "" : current.stdioConfig();
-        final String promptText = agentPrompt(localization, current);
         endpoint.setText(endpointText);
-        agentPrompt.setText(promptText);
         endpoint.setCaretPosition(0);
-        agentPrompt.setCaretPosition(0);
 
         final boolean unavailable = endpointText.isBlank() || stdioText.isBlank();
         unavailableBanner.setVisible(unavailable);
@@ -611,11 +630,9 @@ public final class McpConnectionWindow {
         }
         portFallbackBanner.setVisible(showPortFallback);
         copyEndpoint.setEnabled(!endpointText.isBlank());
-        copyStdioConfig.setEnabled(!stdioText.isBlank());
-        copyAgentPrompt.setEnabled(!promptText.isBlank());
 
         updateTokenView(unavailable);
-        updateClientConfigView();
+        updateGeneratedConfigViews();
 
         history.replace(current.history());
         historyCardLayout.show(historyCards, current.history().isEmpty() ? CARD_EMPTY : CARD_TABLE);
@@ -681,6 +698,23 @@ public final class McpConnectionWindow {
         regenerateToken.setEnabled(hasToken && tokenRotator != null);
     }
 
+    private void updateGeneratedConfigViews() {
+        updateClientConfigView();
+        updateAgentPromptView();
+        updateResetPolicyButtonState();
+    }
+
+    private void updateResetPolicyButtonState() {
+        resetPolicyDefaults.setEnabled(policyCustomizedByUser);
+    }
+
+    private void updateAgentPromptView() {
+        final String promptText = agentPrompt(localization, lastSnapshot, selectedPolicy());
+        agentPrompt.setText(promptText);
+        agentPrompt.setCaretPosition(0);
+        copyAgentPrompt.setEnabled(!promptText.isBlank());
+    }
+
     private void updateClientConfigView() {
         final String preview = McpClientConfigGenerator.generate(
                 selectedClient(),
@@ -703,21 +737,6 @@ public final class McpConnectionWindow {
                 lastSnapshot.stdioConfig(),
                 lastSnapshot.accessToken(),
                 selectedPolicy(),
-                false);
-    }
-
-    private String currentStdioConfigForCopy() {
-        final McpSessionToolPolicy policy = selectedPolicy();
-        if (lastSnapshot.stateDir() == null && McpSessionToolPolicy.DEFAULT.equals(policy)) {
-            return lastSnapshot.stdioConfig() == null ? "" : lastSnapshot.stdioConfig();
-        }
-        return McpClientConfigGenerator.generate(
-                McpClientConfigGenerator.ClientType.STDIO,
-                lastSnapshot.endpoint(),
-                lastSnapshot.stateDir(),
-                lastSnapshot.stdioConfig(),
-                lastSnapshot.accessToken(),
-                policy,
                 false);
     }
 
@@ -764,9 +783,8 @@ public final class McpConnectionWindow {
         if (value == null || value.isBlank()) return;
         try {
             clipboardWriter.accept(value);
-            final String status = McpConnectionUiSupport.copyStatus(localization, statusKey);
-            logger.info(status);
-            showCopyFeedback(status, false);
+            logger.info(McpConnectionUiSupport.copyAuditMessage(statusKey));
+            showCopyFeedback(McpConnectionUiSupport.copyStatus(localization, statusKey), false);
         } catch (RuntimeException failure) {
             logger.warn("MCP connection copy failed safely");
             showCopyFeedback(
@@ -800,6 +818,13 @@ public final class McpConnectionWindow {
 
     static String agentPrompt(final PluginLocalization localization, final McpConnectionSnapshot snapshot) {
         return McpConnectionUiSupport.agentPrompt(localization, snapshot);
+    }
+
+    static String agentPrompt(
+            final PluginLocalization localization,
+            final McpConnectionSnapshot snapshot,
+            final McpSessionToolPolicy policy) {
+        return McpConnectionUiSupport.agentPrompt(localization, snapshot, policy);
     }
 
     /**
