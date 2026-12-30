@@ -215,5 +215,3 @@ dev.turboism.sdk.ui.settings.SettingsDecisionAction
 dev.turboism.sdk.ui.settings.SettingsLink
 dev.turboism.sdk.ui.settings.SettingsRegistry
 dev.turboism.sdk.ui.settings.SettingsSnapshot
-dev.turboism.sdk.ui.workspace.WorkspaceId
-dev.turboism.sdk.ui.workspace.WorkspaceOperationResult

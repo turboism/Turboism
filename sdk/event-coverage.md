@@ -499,9 +499,14 @@ The project/document, command, and model-maintenance operation values
 `SET_PARAMETER_GROUP_LABEL_COLOR` now have runtime producers:
 
 - `OPEN_DOCUMENT`, `SAVE_DOCUMENT`, `CLOSE_DOCUMENT`: published by the
-  project-file coordinator when it settles a model or animation file operation.
-  While an SDK `SAVE_DOCUMENT_AS` command is active on the same thread, the
-  duplicate `SAVE_DOCUMENT` semantic event is suppressed.
+  project-file coordinator when it settles a model or animation file operation,
+  and `OPEN_DOCUMENT` / `SAVE_DOCUMENT` are also published by
+  `RuntimeEditorCommandService` (`TURBOISM_API`, `Before`/`On`/`After`,
+  subject = command ID) when executing `EditorCommand.NEW_MODEL` and
+  `EditorCommand.SAVE`. While an SDK `SAVE_DOCUMENT_AS`, `SAVE_DOCUMENT`, or
+  `OPEN_DOCUMENT` operation is active on the same thread, the project-file
+  coordinator suppresses its duplicate semantic event while still publishing
+  `ProjectDocumentLifecycleEvent`.
 - `SAVE_DOCUMENT_AS`: published by `RuntimeEditorCommandService`
   (`TURBOISM_API`, `Before`/`On`/`After`, subject = command ID) when executing
   `EditorFileCommand.SAVE_AS`.
@@ -511,14 +516,26 @@ The project/document, command, and model-maintenance operation values
   `SelectionObservationPublisher` (`HOST_UI`, `On`/`After`, subject = document
   ID) when an active document reloads (same `contentId` with a new document ID,
   or the same document ID returning after a transient absence).
+- `UNDO`, `REDO`, and `EXECUTE_EDITOR_COMMAND`: published by
+  `RuntimeEditorCommandService` (`TURBOISM_API`, `Before`/`On`/`After`,
+  subject = command ID) for `EditorCommand.UNDO`, `EditorCommand.REDO`, and all
+  remaining parameterless `EditorCommand` values (falling back to
+  `EXECUTE_EDITOR_COMMAND` with `subjectId = command.id()`, matching
+  parameterized commands). Same-thread native history callbacks in
+  `NativeEditIngress` suppress duplicate semantic publication while the
+  corresponding operation or `EXECUTE_EDITOR_COMMAND` is active on the calling
+  thread.
 - `IMPORT_PROJECT`: published by `RuntimeEditorCommandService` (`TURBOISM_API`,
   `Before`/`On`/`After`, subject = command ID) when executing
-  `EditorFileCommand.OPEN` on `.psd` files, `IMPORT_SCENE_FROM_ANIMATION`, or
-  `MODELING_TEMPLATE`.
+  `EditorFileCommand.OPEN` on `.psd` files, `IMPORT_SCENE_FROM_ANIMATION`,
+  `IMPORT_MOTION`, `MODELING_TEMPLATE`, `REIMPORT_PSD`, or
+  `IMPORT_MODEL_PART_PACKAGE`.
 - `EXPORT_PROJECT`: published by `RuntimeEditorCommandService` (`TURBOISM_API`,
   `Before`/`On`/`After`, subject = command ID) when executing
-  `EXPORT_EMBEDDED_MODEL`, `EXPORT_AS_TEMPLATE`, `EXPORT_MOTION`, or
-  `EXPORT_PHYSICS_SETTINGS`.
+  `EXPORT_EMBEDDED_MODEL`, `EXPORT_AS_TEMPLATE`, `EXPORT_MOTION`,
+  `EXPORT_PHYSICS_SETTINGS`, `EXPORT_VIDEO`, `EXPORT_ANIMATED_GIF`,
+  `EXPORT_PNG_SEQUENCE`, `EXPORT_COLLECTED_ANIMATION`,
+  `EXPORT_MODEL_PART_PACKAGE`, or `CSV_EXPORT_MODEL_IDS`.
 - `IMPORT_MODEL_IDS`: published by `RuntimeEditorCommandService`
   (`TURBOISM_API`, `Before`/`On`/`After`, subject = command ID) when executing
   `CSV_IMPORT_MODEL_IDS`.

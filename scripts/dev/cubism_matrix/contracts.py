@@ -119,7 +119,7 @@ def contract_constants() -> dict[str, dict[str, object]]:
     table.update(runtime_contract_constants())
     # Capability -> declared SUPPORTED_VERSIONS for runtime-side contracts;
     # emitted records must not advertise a capability outside its contract.
-    versions: dict[str, frozenset] = {}
+    versions: dict[str, object] = {}
     for cls in _RUNTIME_CONTRACT_FILES:
         simple = cls.rsplit("/", 1)[-1].removesuffix(".java")
         fields = table[simple]

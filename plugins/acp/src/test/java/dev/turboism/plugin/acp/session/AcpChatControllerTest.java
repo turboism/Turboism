@@ -645,6 +645,111 @@ final class AcpChatControllerTest {
     }
 
     @Test
+    void availableCommandsUpdateForwardsStructuredDescriptorsToView() throws Exception {
+        final Fixture fixture = new Fixture();
+        final var delivered = new java.util.concurrent.CompletableFuture<
+                List<dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor>>();
+        final AcpChatController.View descriptorView = new AcpChatController.View() {
+            @Override
+            public void showConnecting(String agentLabel) {}
+
+            @Override
+            public void showConnected(
+                    AcpClient.AcpAgentInfo agentInfo,
+                    List<AcpConfigOption> options,
+                    boolean durableSessionsAvailable,
+                    AcpClient.McpAttachment mcpAttachment) {}
+
+            @Override
+            public void showAuthRequired(List<dev.turboism.plugin.acp.support.AcpAuthMethod> methods) {}
+
+            @Override
+            public void showConfigOptions(List<AcpConfigOption> options) {}
+
+            @Override
+            public void showCommandDescriptors(
+                    List<dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor> commands,
+                    boolean nativeCodex) {
+                delivered.complete(commands);
+            }
+
+            @Override
+            public void showSessions(
+                    List<AcpSessionSummary> sessions, String activeSessionId, boolean durableSessionsAvailable) {}
+
+            @Override
+            public void clearTranscript() {}
+
+            @Override
+            public void showPrompting() {}
+
+            @Override
+            public void showPromptComplete(String stopReason) {}
+
+            @Override
+            public void showFailure(String localizationKey) {}
+
+            @Override
+            public void showSessionFailure(String localizationKey) {}
+
+            @Override
+            public void showSettingsSaved() {}
+
+            @Override
+            public void appendUser(String text) {}
+
+            @Override
+            public void appendAgent(String text) {}
+
+            @Override
+            public void appendTool(String toolCallId, String title, String kind, String status) {}
+
+            @Override
+            public void updateTool(String toolCallId, String status, String content) {}
+
+            @Override
+            public AcpListener.PermissionDecision requestPermission(AcpListener.PermissionRequest request) {
+                return AcpListener.PermissionDecision.CANCELLED;
+            }
+        };
+        final CapturingTransport transport = new CapturingTransport();
+        try (AcpPluginSettings settings = new AcpPluginSettings(fixture.config, fixture.logger);
+                AcpChatController controller = new AcpChatController(
+                        fixture.context(), settings, descriptorView, AcpClient::start, Duration.ofSeconds(5));
+                AcpClient client = new AcpClient(transport, controller)) {
+            set(controller, "client", client);
+            set(controller, "session", configuredSession("sess-1"));
+            writeAgentMessage(
+                    transport,
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "method",
+                            "session/update",
+                            "params",
+                            Map.of(
+                                    "sessionId",
+                                    "sess-1",
+                                    "update",
+                                    Map.of(
+                                            "sessionUpdate",
+                                            "available_commands_update",
+                                            "availableCommands",
+                                            List.of(Map.of(
+                                                    "name",
+                                                    "review",
+                                                    "description",
+                                                    "Review staged changes",
+                                                    "input",
+                                                    Map.of("hint", "<target>")))))));
+            assertEquals(
+                    List.of(new dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor(
+                            "/review", "Review staged changes", "<target>")),
+                    delivered.get(2, java.util.concurrent.TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
     void userInitialPromptAndReferencesAppearOnlyOnTheFirstTurn() throws Exception {
         final Fixture fixture = new Fixture();
         fixture.config.values.put("initialPrompt", "Prefer concise Cubism edits.");

@@ -44,6 +44,7 @@ import dev.turboism.sdk.cubism.model.AnimationTimelineEditException;
 import dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.ArtPath;
+import dev.turboism.sdk.cubism.model.ArtPathPointBinding;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.AutoYure;
 import dev.turboism.sdk.cubism.model.BlendShapeOperations;
@@ -71,6 +72,7 @@ import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
+import dev.turboism.sdk.cubism.model.TriangleSurfacePoint;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.plugin.PluginLogger;
@@ -241,7 +243,7 @@ class PermissionCheckedSemanticCoverageTest {
         for (int i = 0; i < originalPrefix.size(); i++) {
             assertEquals(i, originalPrefix.get(i).ordinal(), "Ordinal changed for " + originalPrefix.get(i));
         }
-        assertEquals(163, CubismOperation.values().length);
+        assertEquals(164, CubismOperation.values().length);
 
         final Set<String> ids = new HashSet<>();
         for (final CubismOperation op : CubismOperation.values()) {
@@ -328,9 +330,29 @@ class PermissionCheckedSemanticCoverageTest {
 
             // 4. PermissionCheckedArtPath
             final ArtPath artPath = model.artPaths().find(new ArtPathId("ArtPathA"));
+            final TriangleSurfacePoint surfacePoint = new TriangleSurfacePoint(0, 0.5f, 1, 0.25f, 2, 0.25f);
+            final ArtMeshId targetMeshId = new ArtMeshId("MeshA");
             runAndAwait(lifecycle, () -> artPath.setName("PathRenamed"));
             runAndAwait(lifecycle, () -> artPath.setParent(parentPart, 0));
             runAndAwait(lifecycle, () -> artPath.setParent(warp, 0));
+            assertEquals(List.of(), artPath.pointBindings());
+            assertEquals(Optional.empty(), artPath.pointBinding(0));
+            runAndAwait(lifecycle, () -> artPath.bindPointToArtMesh(0, targetMeshId, surfacePoint));
+            assertEquals(1, artPath.pointBindings().size());
+            assertEquals(
+                    Optional.of(new ArtPathPointBinding(0, Optional.empty(), targetMeshId, surfacePoint)),
+                    artPath.pointBinding(0));
+            // Idempotent bind emits before/after without on.
+            runAndAwait(lifecycle, () -> artPath.bindPointToArtMesh(0, targetMeshId, surfacePoint));
+            runAndAwait(lifecycle, () -> artPath.unbindPoint(0));
+            assertEquals(Optional.empty(), artPath.pointBinding(0));
+            // Idempotent unbind emits before/after without on.
+            runAndAwait(lifecycle, () -> artPath.unbindPoint(0));
+            runAndAwait(lifecycle, () -> artPath.bindPointToArtMesh(1, targetMeshId, surfacePoint));
+            runAndAwait(lifecycle, artPath::unbindAllPoints);
+            assertEquals(List.of(), artPath.pointBindings());
+            // Idempotent unbindAllPoints emits before/after without on.
+            runAndAwait(lifecycle, artPath::unbindAllPoints);
             assertEquals(
                     List.of(
                             "before:SET_ART_PATH_NAME:ArtPathA",
@@ -341,7 +363,25 @@ class PermissionCheckedSemanticCoverageTest {
                             "after:SET_HIERARCHY_PARENT:ArtPathA",
                             "before:SET_HIERARCHY_PARENT:ArtPathA",
                             "on:SET_HIERARCHY_PARENT:ArtPathA",
-                            "after:SET_HIERARCHY_PARENT:ArtPathA"),
+                            "after:SET_HIERARCHY_PARENT:ArtPathA",
+                            "before:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "on:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "after:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "before:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "after:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "before:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "on:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "after:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "before:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "after:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "before:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "on:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "after:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "before:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "on:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "after:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "before:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA",
+                            "after:UPDATE_ART_PATH_POINT_BINDINGS:ArtPathA"),
                     render(events));
             assertAllTurboismApiOrigin(events);
             events.clear();
@@ -518,6 +558,32 @@ class PermissionCheckedSemanticCoverageTest {
                             "before:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1",
                             "after:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1"),
                     render(events));
+            assertAllTurboismApiOrigin(events);
+            events.clear();
+
+            // Verify new AnimationAttribute read/write methods enforce permissions and emit UPDATE_ANIMATION_ATTRIBUTE
+            attr.freezeMode();
+            attr.shyMode();
+            attr.adaptType();
+            attr.repeat();
+            attr.repeatMin();
+            attr.repeatMax();
+            attr.readOnly();
+            runAndAwait(lifecycle, () -> attr.setFreezeMode(true));
+            runAndAwait(lifecycle, () -> attr.setShyMode(true));
+            runAndAwait(
+                    lifecycle,
+                    () -> attr.setAdaptType(dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType.RELATIVE));
+            runAndAwait(lifecycle, () -> attr.setRepeat(true));
+            runAndAwait(lifecycle, () -> attr.setRepeatRange(-10.0f, 10.0f));
+            runAndAwait(lifecycle, () -> attr.setReadOnly(true));
+            assertEquals(18, events.size());
+            assertEquals(
+                    List.of(
+                            "before:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1",
+                            "on:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1",
+                            "after:UPDATE_ANIMATION_ATTRIBUTE:attr-guid-1"),
+                    render(events).subList(0, 3));
             assertAllTurboismApiOrigin(events);
         } finally {
             lifecycle.close();
@@ -909,10 +975,256 @@ class PermissionCheckedSemanticCoverageTest {
 
     @Test
     void permissionCheckedAnimationSceneExplicitlyOverridesAllAnimationSceneMethods() throws ClassNotFoundException {
-        final Class<?> wrapperClass =
-                Class.forName("dev.turboism.adapter.cubism.permission.PermissionCheckedAnimationScene");
+        assertWrapperExplicitlyOverridesAllInterfaceMethods(
+                AnimationScene.class, "dev.turboism.adapter.cubism.permission.PermissionCheckedAnimationScene");
+    }
+
+    @Test
+    void permissionCheckedArtPathExplicitlyOverridesAllArtPathMethods() throws ClassNotFoundException {
+        assertWrapperExplicitlyOverridesAllInterfaceMethods(
+                ArtPath.class, "dev.turboism.adapter.cubism.permission.PermissionCheckedArtPath");
+    }
+
+    @Test
+    void sessionArtPathExplicitlyOverridesAllArtPathMethods() throws ClassNotFoundException {
+        assertWrapperExplicitlyOverridesAllInterfaceMethods(ArtPath.class, "dev.turboism.adapter.host.SessionArtPath");
+    }
+
+    @Test
+    void permissionCheckedArtPathPointBindingsEnforcePermissionsNullChecksAndUnsupportedPropagation() {
+        final boolean[] allowRead = {true};
+        final boolean[] allowWrite = {false};
+        final List<RecordedEvent> events = new CopyOnWriteArrayList<>();
+        final EditorObjectLifecycleCoordinator lifecycle = new EditorObjectLifecycleCoordinator();
+        lifecycle
+                .semantic()
+                .register(new SemanticOperationLifecycleCoordinator.PluginHooks(
+                        descriptor("semantic.observer"), List.of(recordingHooks(events)), noopLogger()));
+        final ArtPath unsupportedDelegate = new ArtPath() {
+            @Override
+            public ArtPathId id() {
+                return new ArtPathId("ArtPathUnsupported");
+            }
+
+            @Override
+            public String name() {
+                return "Unsupported";
+            }
+
+            @Override
+            public int index() {
+                return 0;
+            }
+
+            @Override
+            public Optional<PartId> parentPartId() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<DeformerId> parentDeformerId() {
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean visible() {
+                return true;
+            }
+
+            @Override
+            public boolean locked() {
+                return false;
+            }
+
+            @Override
+            public float getOpacity() {
+                return 1f;
+            }
+
+            @Override
+            public int drawOrder() {
+                return 500;
+            }
+
+            @Override
+            public Optional<String> brushGuid() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> curveType() {
+                return Optional.empty();
+            }
+
+            @Override
+            public int controlPointCount() {
+                return 0;
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.model.ArtPathPoint> controlPoints() {
+                return List.of();
+            }
+
+            @Override
+            public boolean closed() {
+                return false;
+            }
+
+            @Override
+            public List<ArtMeshId> clippingMaskIds() {
+                return List.of();
+            }
+
+            @Override
+            public boolean invertClippingMask() {
+                return false;
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.BlendMode blendMode() {
+                return dev.turboism.sdk.cubism.model.BlendMode.NORMAL;
+            }
+
+            @Override
+            public Color multiplyColor() {
+                return new Color(1f, 1f, 1f, 1f);
+            }
+
+            @Override
+            public Color screenColor() {
+                return new Color(0f, 0f, 0f, 1f);
+            }
+
+            @Override
+            public String userData() {
+                return "";
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.model.ParameterBinding> getParameterBindings() {
+                return List.of();
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.model.ParameterBinding> getMorphParameterBindings() {
+                return List.of();
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.model.ParameterBinding> getNormalParameterBindings() {
+                return List.of();
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.model.ParameterBinding> getCombinedParameterBindings() {
+                return List.of();
+            }
+
+            @Override
+            public void setName(final String name) {}
+
+            @Override
+            public void setId(final ArtPathId id) {}
+
+            @Override
+            public void setVisible(final boolean visible) {}
+
+            @Override
+            public void setLocked(final boolean locked) {}
+
+            @Override
+            public void setOpacity(final float opacity) {}
+
+            @Override
+            public void setDrawOrder(final int drawOrder) {}
+
+            @Override
+            public void setControlPoints(final List<dev.turboism.sdk.cubism.model.ArtPathPoint> controlPoints) {}
+
+            @Override
+            public void setBrushGuid(final Optional<String> brushGuid) {}
+
+            @Override
+            public void setCurveType(final String curveType) {}
+
+            @Override
+            public void setClosed(final boolean closed) {}
+
+            @Override
+            public void setClippingMaskIds(final List<ArtMeshId> maskIds) {}
+
+            @Override
+            public void setInvertClippingMask(final boolean inverted) {}
+
+            @Override
+            public void setMultiplyColor(final Color color) {}
+
+            @Override
+            public void setScreenColor(final Color color) {}
+
+            @Override
+            public void setUserData(final String userData) {}
+
+            @Override
+            public void setParent(final Part parent, final int index) {}
+
+            @Override
+            public void setParent(final dev.turboism.sdk.cubism.model.Deformer parent, final int index) {}
+        };
+        final ArtPaths artPaths = (ArtPaths) Proxy.newProxyInstance(
+                ArtPaths.class.getClassLoader(), new Class<?>[] {ArtPaths.class}, (p, m, args) -> switch (m.getName()) {
+                    case "find" -> unsupportedDelegate;
+                    default -> throw new UnsupportedOperationException(m.getName());
+                });
+        final CubismModel modelDelegate = (CubismModel) Proxy.newProxyInstance(
+                CubismModel.class.getClassLoader(),
+                new Class<?>[] {CubismModel.class},
+                (p, m, args) -> switch (m.getName()) {
+                    case "artPaths" -> artPaths;
+                    default -> throw new UnsupportedOperationException(m.getName());
+                });
+        try {
+            final CubismFacadeImpl facade = newFacade(modelDelegate, lifecycle, allowRead, allowWrite);
+            final ArtPath artPath = facade.model().active().artPaths().find(new ArtPathId("ArtPathUnsupported"));
+            final TriangleSurfacePoint surfacePoint = new TriangleSurfacePoint(0, 1f, 1, 0f, 2, 0f);
+            final ArtMeshId meshId = new ArtMeshId("MeshA");
+
+            // Write permission is checked before null validation.
+            assertThrows(CubismPermissionException.class, () -> artPath.bindPointToArtMesh(0, null, null));
+            assertThrows(CubismPermissionException.class, () -> artPath.unbindPoint(0));
+            assertThrows(CubismPermissionException.class, artPath::unbindAllPoints);
+            assertTrue(events.isEmpty());
+
+            // Read permission is checked before delegating.
+            allowRead[0] = false;
+            assertThrows(CubismPermissionException.class, artPath::pointBindings);
+            assertThrows(CubismPermissionException.class, () -> artPath.pointBinding(0));
+
+            // Null validation fails fast before entering semantic lifecycle.
+            allowRead[0] = true;
+            allowWrite[0] = true;
+            assertThrows(NullPointerException.class, () -> artPath.bindPointToArtMesh(0, null, surfacePoint));
+            assertThrows(NullPointerException.class, () -> artPath.bindPointToArtMesh(0, meshId, null));
+            assertTrue(events.isEmpty());
+
+            // UnsupportedOperationException from low-version/unsupported delegate propagates directly.
+            assertThrows(UnsupportedOperationException.class, artPath::pointBindings);
+            assertThrows(UnsupportedOperationException.class, () -> artPath.pointBinding(0));
+            assertThrows(
+                    UnsupportedOperationException.class, () -> artPath.bindPointToArtMesh(0, meshId, surfacePoint));
+            assertThrows(UnsupportedOperationException.class, () -> artPath.unbindPoint(0));
+            assertThrows(UnsupportedOperationException.class, artPath::unbindAllPoints);
+        } finally {
+            lifecycle.close();
+        }
+    }
+
+    private static void assertWrapperExplicitlyOverridesAllInterfaceMethods(
+            final Class<?> iface, final String wrapperClassName) throws ClassNotFoundException {
+        final Class<?> wrapperClass = Class.forName(wrapperClassName);
         final List<String> missingOverrides = new ArrayList<>();
-        for (final Method method : AnimationScene.class.getMethods()) {
+        for (final Method method : iface.getMethods()) {
             if (method.getDeclaringClass() == Object.class
                     || Modifier.isStatic(method.getModifiers())
                     || method.isSynthetic()
@@ -932,7 +1244,10 @@ class PermissionCheckedSemanticCoverageTest {
         assertEquals(
                 List.of(),
                 missingOverrides,
-                "PermissionCheckedAnimationScene must explicitly override every AnimationScene interface method");
+                wrapperClass.getSimpleName()
+                        + " must explicitly override every "
+                        + iface.getSimpleName()
+                        + " interface method");
     }
 
     @Test
@@ -1481,11 +1796,30 @@ class PermissionCheckedSemanticCoverageTest {
             });
             final java.util.concurrent.atomic.AtomicReference<String> artPathName =
                     new java.util.concurrent.atomic.AtomicReference<>("ArtPathA");
+            final java.util.NavigableMap<Integer, ArtPathPointBinding> artPathPointBindings = new java.util.TreeMap<>();
             final ArtPath artPathA = proxy(ArtPath.class, (m, args) -> switch (m.getName()) {
                 case "id" -> new ArtPathId("ArtPathA");
                 case "name" -> artPathName.get();
                 case "setName" -> {
                     artPathName.set((String) args[0]);
+                    yield null;
+                }
+                case "pointBindings" -> List.copyOf(artPathPointBindings.values());
+                case "pointBinding" -> Optional.ofNullable(artPathPointBindings.get((Integer) args[0]));
+                case "bindPointToArtMesh" -> {
+                    final int pointIndex = (Integer) args[0];
+                    artPathPointBindings.put(
+                            pointIndex,
+                            new ArtPathPointBinding(
+                                    pointIndex, Optional.empty(), (ArtMeshId) args[1], (TriangleSurfacePoint) args[2]));
+                    yield null;
+                }
+                case "unbindPoint" -> {
+                    artPathPointBindings.remove((Integer) args[0]);
+                    yield null;
+                }
+                case "unbindAllPoints" -> {
+                    artPathPointBindings.clear();
                     yield null;
                 }
                 default -> defaultReturn(m.getReturnType());

@@ -26,7 +26,7 @@ from .wire import wire_editor_model
 
 def derive_version(
     version: str,
-    families: dict[str, list[dict]],
+    families: dict[str, list[tuple[str, dict]]],
     editor: dict,
     constants: dict,
     ref_dir: Path | None = None,
@@ -556,7 +556,7 @@ def refresh_editor_model(constants: dict, editor: dict, families: dict) -> None:
                 ]
         aliases.update(selector["alias"] for selector in added)
         for capability in record["capabilityIds"]:
-            required = required_aliases(
+            cap_required = required_aliases(
                 constants,
                 editor,
                 record["selectors"],
@@ -564,7 +564,7 @@ def refresh_editor_model(constants: dict, editor: dict, families: dict) -> None:
                 capability,
                 record["capabilityConditions"][capability],
             )
-            missing = required - aliases
+            missing = cap_required - aliases
             if capability in current["capabilityIds"]:
                 previous_required = required_aliases(
                     constants,
@@ -603,12 +603,14 @@ def refresh_editor_model(constants: dict, editor: dict, families: dict) -> None:
                 len(record["capabilityIds"]) - len(current["capabilityIds"]),
             )
         )
-    for record_path, pack_path, record, pack, added, capabilities in updates:
+    for record_path, pack_path, record, pack, added_count, capabilities in updates:
         for path, document in ((record_path, record), (pack_path, pack)):
             rendered = json.dumps(document, indent=2) + "\n"
             if path.read_text() != rendered:
                 path.write_text(rendered)
-        print(f"{record['cubismVersion']}: added selectors={added} capabilities={capabilities}")
+        print(
+            f"{record['cubismVersion']}: added selectors={added_count} capabilities={capabilities}"
+        )
     wire_editor_model(list(TARGET_VERSIONS))
 
 
@@ -636,13 +638,18 @@ def repair_committed_packs() -> list[str]:
     repaired = []
     for path in sorted(PACK_DIR.glob("cubism-*.json")):
         match = re.match(r"cubism-(\d+\.\d+\.\d+)-(.+)\.json", path.name)
+        if match is None:
+            continue
         version = match.group(1)
         if version not in REVIEWED:
             continue
         family = match.group(2)
         record_path = None
         for candidate in sorted(VERIFICATION_DIR.glob(f"cubism-{version}-*.json")):
-            record_family = re.match(r"cubism-\d+\.\d+\.\d+-(.+)\.json", candidate.name).group(1)
+            record_match = re.match(r"cubism-\d+\.\d+\.\d+-(.+)\.json", candidate.name)
+            if record_match is None:
+                continue
+            record_family = record_match.group(1)
             if record_family == family or pack_name_for(record_family) == family:
                 record_path = candidate
                 break

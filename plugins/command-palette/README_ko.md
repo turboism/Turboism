@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.13
+version: 0.68.14
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.13` |
+| 버전 | `0.68.14` |
 | 플러그인 ID | `dev.turboism.plugin.command-palette` |
 | 카테고리 | `workflow` |
 | 태그 | launcher, commands, shortcut |
@@ -31,7 +31,7 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 ## 기능 개요
 
 - **Ctrl+K** 단축키(또는 **Turboism → 명령 팔레트**)로 명령 팔레트를 엽니다.
-- 현재 호스트가 허용하는 모든 Editor 명령과 다른 플러그인이 등록한 액션을 표시 이름 순으로 나열합니다.
+- 현재 호스트가 허용하는 모든 Editor 명령, 다른 플러그인이 등록한 액션, 최근 프로젝트, 모델 엔티티 및 Cubism 5.0+ 작업 공간(전환, 기본 레이아웃 저장/초기화)을 나열합니다.
 - 플러그인 저장소에 보관된 최근 실행 명령 최대 8개를 전체 카탈로그 상단의 **최근 항목(Recent)** 섹션으로 보여 줍니다.
 - 검색어 지우기 버튼, 메타데이터 푸터, 명령/액션 실패 시 닫을 수 있는 인라인 오류 배너를 제공합니다.
 - 입력하는 동안 부분 수열(subsequence)로 표시 이름과 안정 식별자(예: `new.model`, `perf-stats.window.show`)를 동시에 필터링하고 일치 문자를 녹색으로 강조합니다.
@@ -80,7 +80,9 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 | `turboism.cubism.model.read` | `application` | 팔레트에서 선택한 읽기 등급 Editor 명령을 실행하고 활성 모델 오브젝트와 파라미터를 색인합니다. |
 | `turboism.cubism.model.write` | `application` | 팔레트에서 선택한 쓰기 등급 Editor 명령을 실행하고 선택한 모델 오브젝트 및 파라미터를 선택합니다. |
 | `turboism.cubism.mesh.read` | `application` | 명령 팔레트에서 아트메시(ArtMesh)를 색인하고 사용자가 선택한 아트메시를 선택합니다. |
+| `turboism.cubism.project.read` | `application` | 명령 팔레트에서 사용 가능한 Cubism 작업 공간과 활성 작업 공간 상태를 읽습니다. |
 | `turboism.cubism.recent-file.read` | `application` | 최근 연 Cubism 프로젝트를 색인하고 선택한 프로젝트를 엽니다. |
+| `turboism.ui.workspace.modify` | `application` | 명령 팔레트에서 작업 공간을 전환하고 기본 작업 공간 레이아웃을 저장하거나 초기화합니다. |
 | `turboism.file.read` | `application` | 플러그인 저장소에서 최근 실행 명령 목록을 불러옵니다. |
 | `turboism.file.write` | `application` | `SAVE` Editor 명령을 허용하고 최근 실행 명령을 저장합니다. |
 | `turboism.network.fetch` | `application` | Live2D 웹 페이지를 여는 Editor 명령 실행을 허용합니다. |
@@ -117,6 +119,10 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 | `Enter`를 눌러도 실행되지 않음 | 호스트 로그에서 거부 또는 실패 상태와 감사 로그를 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.14
+
+- Cubism 5.0+ 작업 공간 관리(활성 배지 표시 및 작업 공간 전환, 기본 레이아웃 저장, 기본 레이아웃 초기화)를 명령 팔레트에 통합하고 세분화된 작업 공간 수정 권한을 적용했습니다.
 
 ### 0.68.13
 

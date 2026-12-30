@@ -162,6 +162,127 @@ class NativeEditIngressTest {
     }
 
     @Test
+    void activeSameThreadCommandOperationsSuppressDuplicateSemanticPublicationWithoutReentrancyFailure() {
+        final dev.turboism.core.event.RuntimeEventBroker broker =
+                dev.turboism.core.event.RuntimeEventBroker.synchronousOnly();
+        final dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator semanticCoordinator =
+                new dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator();
+        semanticCoordinator.attachEventBroker(broker);
+        final HistoryLifecycleEvents historyEvents = new HistoryLifecycleEvents();
+        historyEvents.attachEventBroker(broker);
+
+        final List<String> semanticPhases = new ArrayList<>();
+        final List<dev.turboism.sdk.cubism.event.HistoryLifecycleEvent> observedHistoryEvents = new ArrayList<>();
+        final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("native-ingress.dedup");
+        broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.class, event -> {
+            if (event instanceof dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.Before) {
+                semanticPhases.add("before:" + event.operation().operation());
+            } else if (event instanceof dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.On) {
+                semanticPhases.add("on:" + event.operation().operation());
+            } else if (event instanceof dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.After aft) {
+                semanticPhases.add("after:" + event.operation().operation() + ":" + aft.confirmed());
+            }
+        });
+        broker.subscribe(
+                owner.key(), dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.class, observedHistoryEvents::add);
+        owner.activate();
+
+        final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+        final NativeEditIngress ingress = new NativeEditIngress(
+                resolver(),
+                manager,
+                NativeEditIngress.Publisher.of(
+                        semanticCoordinator::publishObserved,
+                        dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator
+                                ::isActiveOnCurrentThread),
+                () -> {},
+                historyEvents);
+        ingress.attach();
+
+        // 1. Commit during active EXECUTE_EDITOR_COMMAND suppresses semantic publishObserved,
+        //    preserves observed metadata and HistoryLifecycleEvent, and does not throw.
+        final PartMembershipEntry commandCommit = new PartMembershipEntry("mesh-1", true);
+        semanticCoordinator.runWithOutcome(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                CubismOperationOrigin.TURBOISM_API,
+                Optional.of("paste"),
+                () -> {
+                    manager.commit(commandCommit);
+                    assertEquals(1, ingress.drain());
+                    return true;
+                },
+                Boolean::booleanValue);
+
+        assertEquals(0, ingress.publishedCount());
+        assertEquals(0, ingress.failureCount());
+        assertEquals(1, ingress.suppressedOwnCommitCount());
+        assertTrue(
+                EditorHistoryMetadataRegistry.observed(commandCommit).isPresent(),
+                "observed detail must still be persisted for history snapshots");
+        assertEquals(
+                List.of(
+                        "before:EXECUTE_EDITOR_COMMAND",
+                        "on:EXECUTE_EDITOR_COMMAND",
+                        "after:EXECUTE_EDITOR_COMMAND:true"),
+                semanticPhases);
+        assertEquals(2, observedHistoryEvents.size());
+        assertTrue(observedHistoryEvents.get(0) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On on
+                && on.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD);
+        assertTrue(observedHistoryEvents.get(1) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After aft
+                && aft.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD);
+
+        // 2. Synchronous UNDO during active UNDO suppresses semantic publishObserved (no IllegalStateException)
+        //    while still publishing HistoryLifecycleEvent.
+        semanticPhases.clear();
+        observedHistoryEvents.clear();
+        semanticCoordinator.runWithOutcome(
+                CubismOperation.UNDO,
+                CubismOperationOrigin.TURBOISM_API,
+                Optional.of("undo"),
+                () -> {
+                    manager.undo();
+                    assertEquals(1, ingress.drain());
+                    return true;
+                },
+                Boolean::booleanValue);
+
+        assertEquals(0, ingress.publishedCount());
+        assertEquals(0, ingress.failureCount());
+        assertEquals(2, ingress.suppressedOwnCommitCount());
+        assertEquals(List.of("before:UNDO", "on:UNDO", "after:UNDO:true"), semanticPhases);
+        assertEquals(2, observedHistoryEvents.size());
+        assertTrue(observedHistoryEvents.get(0) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On on
+                && on.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO);
+        assertTrue(observedHistoryEvents.get(1) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After aft
+                && aft.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO);
+
+        // 3. Synchronous REDO during active REDO suppresses semantic publishObserved (no IllegalStateException)
+        //    while still publishing HistoryLifecycleEvent.
+        semanticPhases.clear();
+        observedHistoryEvents.clear();
+        semanticCoordinator.runWithOutcome(
+                CubismOperation.REDO,
+                CubismOperationOrigin.TURBOISM_API,
+                Optional.of("redo"),
+                () -> {
+                    manager.redo();
+                    assertEquals(1, ingress.drain());
+                    return true;
+                },
+                Boolean::booleanValue);
+
+        assertEquals(0, ingress.publishedCount());
+        assertEquals(0, ingress.failureCount());
+        assertEquals(3, ingress.suppressedOwnCommitCount());
+        assertEquals(List.of("before:REDO", "on:REDO", "after:REDO:true"), semanticPhases);
+        assertEquals(2, observedHistoryEvents.size());
+        assertTrue(observedHistoryEvents.get(0) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On on
+                && on.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.REDO);
+        assertTrue(observedHistoryEvents.get(1) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After aft
+                && aft.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.REDO);
+    }
+
+    @Test
     void observeRecordedEntryDoesNotEmitPostCommitHistoryLifecycleBefore() throws Exception {
         final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
         try {
@@ -609,6 +730,96 @@ class NativeEditIngressTest {
         assertTrue(
                 EditorHistoryMetadataRegistry.observed(second).isPresent(),
                 "tip entry must persist its full observed detail");
+    }
+
+    @Test
+    void groupUndoWithPendingPostStateChildIsNotPersistedAsObservedForRegularAndHoistedPaths() {
+        final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+        final List<dev.turboism.sdk.cubism.history.HistoryEntryDetail> observedDetails = new ArrayList<>();
+        final NativeEditIngress ingress = new NativeEditIngress(
+                groupedBrushUndoResolver(),
+                manager,
+                (o, r, s, l) -> {},
+                () -> {},
+                new HistoryLifecycleEvents(),
+                observedDetails::add);
+        ingress.attach();
+        try {
+            // 1. Regular (non-hoisted) GroupUndo: brush edit followed by an opaque host child ->
+            //    earlier child is withheld with history.detail.post-state-unavailable, parent top-level =
+            // group-partial.
+            final MutableBrushDouble brush1 = new MutableBrushDouble("brush-1", "FinalName", "SPLINE", 1.5f);
+            final SimpleBasicDataEntry regularChild1 = new SimpleBasicDataEntry(
+                    "Rename 1", brush1, new BrushUndoPayload(brush1, "InitialName", "SPLINE", 1.5f));
+            final NativeUndoIngressObserverTest.Entry opaqueChild =
+                    new NativeUndoIngressObserverTest.Entry("Opaque Host Child");
+            final GroupBasicDataEntry regularGroup =
+                    new GroupBasicDataEntry("Regular Brush Group", List.of(regularChild1, opaqueChild));
+            manager.commit(regularGroup);
+            assertEquals(1, ingress.drain());
+
+            assertEquals(1, observedDetails.size());
+            assertEquals(
+                    Optional.of("history.detail.group-partial"),
+                    observedDetails.get(0).degradationCode());
+            assertTrue(
+                    EditorHistoryMetadataRegistry.observed(regularGroup).isEmpty(),
+                    "regular GroupUndo containing post-state-unavailable child must not be persisted");
+        } finally {
+            ingress.close();
+        }
+
+        // 2. Hoisted uniform-subject GroupUndo: two FormAnimationUndo children targeting the same
+        //    FormAnimationSet -> earlier child withheld with history.detail.post-state-unavailable,
+        //    later child reads live post-state -> hoistUniformSubject emits group-values-vary.
+        final FormAnimationIngressAndSnapshotRecoveryTest.Manager formManager =
+                new FormAnimationIngressAndSnapshotRecoveryTest.Manager();
+        final List<dev.turboism.sdk.cubism.history.HistoryEntryDetail> hoistedObserved = new ArrayList<>();
+        final NativeEditIngress formIngress = new NativeEditIngress(
+                FormAnimationIngressAndSnapshotRecoveryTest.formAnimationHistoryResolver(),
+                formManager,
+                (o, r, s, l) -> {},
+                () -> {},
+                new HistoryLifecycleEvents(),
+                hoistedObserved::add);
+        formIngress.attach();
+        try {
+            final var g1 = new FormAnimationIngressAndSnapshotRecoveryTest.GuidDouble("guid-1");
+            final var liveSet = new FormAnimationIngressAndSnapshotRecoveryTest.FormAnimationSetDouble();
+            liveSet.putGlobal(g1, List.of(new FormAnimationIngressAndSnapshotRecoveryTest.FramePosAndFormDouble(10)));
+            final var child1 = new FormAnimationIngressAndSnapshotRecoveryTest.FormAnimationUndoEntry(
+                    "Edit 1",
+                    liveSet,
+                    false,
+                    10,
+                    List.of(g1),
+                    new java.util.HashMap<>(),
+                    new java.util.HashMap<>(),
+                    false);
+            final var child2 = new FormAnimationIngressAndSnapshotRecoveryTest.FormAnimationUndoEntry(
+                    "Edit 2",
+                    liveSet,
+                    false,
+                    10,
+                    List.of(g1),
+                    new java.util.HashMap<>(),
+                    new java.util.HashMap<>(),
+                    false);
+            final var hoistedGroup = new FormAnimationIngressAndSnapshotRecoveryTest.GroupUndoEntry(
+                    "Hoisted Form Group", List.of(child1, child2));
+            formManager.commit(hoistedGroup);
+            assertEquals(1, formIngress.drain());
+
+            assertEquals(1, hoistedObserved.size());
+            assertEquals(
+                    Optional.of("history.detail.group-values-vary"),
+                    hoistedObserved.get(0).degradationCode());
+            assertTrue(
+                    EditorHistoryMetadataRegistry.observed(hoistedGroup).isEmpty(),
+                    "hoisted GroupUndo containing post-state-unavailable child must not be persisted");
+        } finally {
+            formIngress.close();
+        }
     }
 
     @Test
@@ -1335,6 +1546,113 @@ class NativeEditIngressTest {
 
         public MutableDeformerWithExt getTargetDeformerSource() {
             return deformer;
+        }
+    }
+
+    private static VerifiedMemberResolver groupedBrushUndoResolver() {
+        final ArrayList<StaticSelector> all = new ArrayList<>(selectors());
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.group.class", internal(GroupBasicDataEntry.class)));
+        all.add(method(
+                "cubism.editor-history.semantic.group.edits",
+                GroupBasicDataEntry.class,
+                "getEdits",
+                "()Ljava/util/List;"));
+        all.add(method("cubism.editor-history.semantic.group.count", GroupBasicDataEntry.class, "getCount", "()I"));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.simple.class", internal(SimpleBasicDataEntry.class)));
+        all.add(method(
+                "cubism.editor-history.semantic.simple.target",
+                SimpleBasicDataEntry.class,
+                "getTarget",
+                "()Ljava/lang/Object;"));
+        all.add(method(
+                "cubism.editor-history.semantic.simple.undo",
+                SimpleBasicDataEntry.class,
+                "getUndoData",
+                "()Ljava/lang/Object;"));
+        all.add(method(
+                "cubism.editor-history.semantic.simple.redo",
+                SimpleBasicDataEntry.class,
+                "getRedoData",
+                "()Ljava/lang/Object;"));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.art-path-brush-undo.class", internal(BrushUndoPayload.class)));
+        final int pf = java.lang.reflect.Modifier.PUBLIC | java.lang.reflect.Modifier.FINAL;
+        all.add(StaticSelector.field(
+                "cubism.editor-history.semantic.art-path-brush-undo.original",
+                internal(BrushUndoPayload.class),
+                "original",
+                "Ljava/lang/Object;",
+                pf));
+        all.add(StaticSelector.field(
+                "cubism.editor-history.semantic.art-path-brush-undo.name",
+                internal(BrushUndoPayload.class),
+                "name",
+                "Ljava/lang/String;",
+                pf));
+        all.add(StaticSelector.field(
+                "cubism.editor-history.semantic.art-path-brush-undo.drawing-curve-type",
+                internal(BrushUndoPayload.class),
+                "drawingCurveType",
+                "Ljava/lang/Object;",
+                pf));
+        all.add(StaticSelector.field(
+                "cubism.editor-history.semantic.art-path-brush-undo.width-coefficient",
+                internal(BrushUndoPayload.class),
+                "widthCoefficient",
+                "F",
+                pf));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-model.art-path-brush.class", internal(MutableBrushDouble.class)));
+        all.add(method(
+                "cubism.editor-model.art-path-brush.id",
+                MutableBrushDouble.class,
+                "getId",
+                "()L" + internal(SourceId.class) + ";"));
+        all.add(method(
+                "cubism.editor-model.art-path-brush.guid",
+                MutableBrushDouble.class,
+                "getGuid",
+                "()L" + internal(SourceId.class) + ";"));
+        all.add(method(
+                "cubism.editor-model.art-path-brush.name",
+                MutableBrushDouble.class,
+                "getName",
+                "()Ljava/lang/String;"));
+        all.add(method(
+                "cubism.editor-model.art-path-brush.drawing-curve-type",
+                MutableBrushDouble.class,
+                "getDrawingCurveType",
+                "()Ljava/lang/Object;"));
+        all.add(method(
+                "cubism.editor-model.art-path-brush.width-coefficient",
+                MutableBrushDouble.class,
+                "getWidthCoefficient",
+                "()F"));
+        all.add(method("cubism.editor-model.guid.value", SourceId.class, "value", "()Ljava/lang/String;"));
+        return TestVerifiedResolvers.create(
+                "5.3.02",
+                "adapter.editor-model.readwrite",
+                Set.of("cubism.editor-history.read", "cubism.editor-history.semantic-read"),
+                all,
+                NativeEditIngressTest.class.getClassLoader());
+    }
+
+    public static final class GroupBasicDataEntry extends NativeUndoIngressObserverTest.Entry {
+        private final List<Object> edits;
+
+        GroupBasicDataEntry(final String name, final List<Object> edits) {
+            super(name);
+            this.edits = List.copyOf(edits);
+        }
+
+        public List<Object> getEdits() {
+            return edits;
+        }
+
+        public int getCount() {
+            return edits.size();
         }
     }
 }
