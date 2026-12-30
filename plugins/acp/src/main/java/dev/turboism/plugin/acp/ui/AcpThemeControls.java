@@ -89,7 +89,7 @@ final class AcpThemeControls {
     private static final int MIN_SECONDARY_RENDER_WIDTH = 36;
     private static final float SECONDARY_FONT_DELTA = 0.5F;
     private static final int MENU_CORNER_ARC = 8;
-    private static final int BUTTON_CORNER_ARC = 8;
+    static final int BUTTON_CORNER_ARC = 8;
     private static final int TINTED_BUTTON_ARC = 16;
     private static final int SCROLLBAR_WIDTH = 8;
     private static final int COMPACT_SCROLLBAR_WIDTH = 6;

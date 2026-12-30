@@ -26,7 +26,7 @@ import javax.swing.SwingUtilities;
 /** Session sidebar list with animated selection pill, swipe-left delete, and context menu. */
 final class AcpAnimatedSessionList extends JList<AcpChatWindow.SessionItem> {
     private static final int SESSION_ROW_GAP = 3;
-    private static final int PILL_CORNER_ARC = 26;
+    private static final int PILL_CORNER_ARC = AcpThemeControls.BUTTON_CORNER_ARC;
     private static final int SWIPE_START_SLOP_PX = 10;
     private static final int SWIPE_REVEAL_THRESHOLD_PX = 42;
     private static final int SWIPE_REVEAL_OFFSET_PX = 80;
