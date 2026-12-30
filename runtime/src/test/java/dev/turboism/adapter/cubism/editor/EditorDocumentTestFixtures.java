@@ -12,14 +12,18 @@ import java.util.TreeMap;
 public final class EditorDocumentTestFixtures {
     private EditorDocumentTestFixtures() {}
 
-    static final class Fixture {
-        final Document document = new Document();
+    public static final class Fixture {
+        public final Document document = new Document();
     }
 
     public static final class Host {
         static final Host INSTANCE = new Host();
         static Document document;
         static Project project;
+
+        public static void setDocument(final Document doc) {
+            document = doc;
+        }
 
         public static Host instance() {
             return INSTANCE;
@@ -54,7 +58,7 @@ public final class EditorDocumentTestFixtures {
             return List.of(document, animation, decoy);
         }
 
-        AnimationFileContent animation() {
+        public AnimationFileContent animation() {
             return animation;
         }
     }
@@ -456,6 +460,26 @@ public final class EditorDocumentTestFixtures {
         public void updateModified() {
             modified = true;
         }
+
+        public int getWidth() {
+            return sceneSource.canvasPixelWidth;
+        }
+
+        public int getHeight() {
+            return sceneSource.canvasPixelHeight;
+        }
+
+        public void setWidth(final int width) {
+            sceneSource.canvasPixelWidth = width;
+        }
+
+        public void setHeight(final int height) {
+            sceneSource.canvasPixelHeight = height;
+        }
+
+        public MovieInfo movieInfo() {
+            return sceneSource.movieInfo();
+        }
     }
 
     public static class EditModeBase {
@@ -481,6 +505,12 @@ public final class EditorDocumentTestFixtures {
             }
             current = null;
             return true;
+        }
+
+        public void undoLastCommitted() {
+            if (lastCommitted != null) {
+                lastCommitted.undo();
+            }
         }
     }
 
@@ -656,12 +686,18 @@ public final class EditorDocumentTestFixtures {
         public void undo() {
             this.afterSnapshot = scene.snapshotBasic();
             scene.restoreBasic(snapshot);
+            for (final Listener listener : listeners) {
+                listener.changed(this);
+            }
         }
 
         @Override
         public void redo() {
             if (afterSnapshot != null) {
                 scene.restoreBasic(afterSnapshot);
+                for (final Listener listener : listeners) {
+                    listener.changed(this);
+                }
             }
         }
     }
@@ -932,9 +968,14 @@ public final class EditorDocumentTestFixtures {
             this.tag = tag;
             this.marker = marker;
             this.movieInfo = movieInfo;
+            this.canvasPixelWidth = movieInfo.width;
+            this.canvasPixelHeight = movieInfo.height;
             this.rootTrack = rootTrack;
             this.sceneInstance = new SceneInstance(this);
         }
+
+        int canvasPixelWidth;
+        int canvasPixelHeight;
 
         public SceneSource deepCopy(final Object unused) {
             return new SceneSource(
@@ -1082,7 +1123,9 @@ public final class EditorDocumentTestFixtures {
                 exportMotionFile,
                 loopMotionEditAssist,
                 targetVersion,
-                movieInfo.snapshot()
+                movieInfo.snapshot(),
+                canvasPixelWidth,
+                canvasPixelHeight
             };
         }
 
@@ -1100,6 +1143,8 @@ public final class EditorDocumentTestFixtures {
             this.loopMotionEditAssist = (Boolean) arr[8];
             this.targetVersion = (HostAnimTargetVersion) arr[9];
             this.movieInfo.restore(arr[10]);
+            this.canvasPixelWidth = (Integer) arr[11];
+            this.canvasPixelHeight = (Integer) arr[12];
         }
     }
 
@@ -1352,6 +1397,10 @@ public final class EditorDocumentTestFixtures {
 
         public int duration() {
             return duration;
+        }
+
+        public int end() {
+            return start + duration;
         }
 
         public void setDuration(final int value) {
@@ -2657,7 +2706,29 @@ public final class EditorDocumentTestFixtures {
         }
     }
 
-    public static final class SceneTrack extends TrackSource {
+    public interface Progress {
+        boolean isCanceled();
+    }
+
+    public static final class MovieSoundLevel {
+        final java.util.function.DoubleUnaryOperator sampler;
+
+        public MovieSoundLevel(final java.util.function.DoubleUnaryOperator sampler) {
+            this.sampler = sampler;
+        }
+
+        public float getLevel01(final double timeSec) {
+            return (float) sampler.applyAsDouble(timeSec);
+        }
+    }
+
+    public interface SoundTrackLike {
+        int getSoundStartFrame();
+
+        boolean isSoundMuted();
+    }
+
+    public static final class SceneTrack extends TrackSource implements SoundTrackLike {
         Id resourceGuid;
         boolean lastResetEffects;
         boolean workAreaReferenced;
@@ -2668,6 +2739,9 @@ public final class EditorDocumentTestFixtures {
         double timeRemapRangeMin;
         double timeRemapRangeMax;
         CSize resourceSceneSize = new CSize(0, 0);
+        boolean soundMuted;
+        int soundStartFrame;
+        MovieSoundLevel movieSoundLevel = new MovieSoundLevel(t -> Math.min(1.0, Math.max(0.0, 0.25 + t * 0.5)));
 
         public SceneTrack() {
             super("scene-track", "", new int[0], new EffectManager());
@@ -2677,6 +2751,20 @@ public final class EditorDocumentTestFixtures {
         SceneTrack(final String guid, final String name, final String sceneGuid) {
             super(guid, name, new int[0], new EffectManager());
             this.resourceGuid = new Id(sceneGuid);
+        }
+
+        @Override
+        public int getSoundStartFrame() {
+            return soundStartFrame;
+        }
+
+        @Override
+        public boolean isSoundMuted() {
+            return soundMuted;
+        }
+
+        public MovieSoundLevel getSoundLevel(final Progress progress) {
+            return movieSoundLevel;
         }
 
         public Id resourceGuid() {
@@ -3035,11 +3123,14 @@ public final class EditorDocumentTestFixtures {
         }
     }
 
-    public static final class SoundTrack extends TrackSource {
+    public static final class SoundTrack extends TrackSource implements SoundTrackLike {
         ResourceLinkedSound resource;
         boolean setMovieCalled;
         boolean replaceResourceCalled;
         int resourceDurationFrames = 75;
+        boolean soundMuted;
+        int soundStartFrame;
+        MovieSoundLevel movieSoundLevel = new MovieSoundLevel(t -> Math.min(1.0, Math.max(0.0, 0.2 + t * 0.4)));
 
         public SoundTrack() {
             super("sound-track", "", new int[0], new EffectManager());
@@ -3049,6 +3140,20 @@ public final class EditorDocumentTestFixtures {
         SoundTrack(final String guid, final String name, final int[] keyFrames) {
             super(guid, name, keyFrames, new EffectManager());
             setupSoundHandler();
+        }
+
+        @Override
+        public int getSoundStartFrame() {
+            return soundStartFrame;
+        }
+
+        @Override
+        public boolean isSoundMuted() {
+            return soundMuted;
+        }
+
+        public MovieSoundLevel getSoundLevel(final Progress progress) {
+            return movieSoundLevel;
         }
 
         public void setMovie(final ResourceLinkedSound resource, final MovieInfo movieInfo, final GVector2 center) {
@@ -3091,6 +3196,14 @@ public final class EditorDocumentTestFixtures {
     }
 
     public static final class SoundDefaultEffect extends Effect {
+        public AttrF attrVolume = new AttrF(
+                "VOLUME",
+                "Volume",
+                "attr-sound-volume",
+                new int[] {0},
+                new TreeMap<>(Map.of(0, 0.0)),
+                new MutableSequence(Map.of(), Map.of()));
+
         SoundDefaultEffect() {
             super("effect-sound-default", "Sound");
         }
@@ -3159,6 +3272,18 @@ public final class EditorDocumentTestFixtures {
 
         public Attr[] attrList() {
             return attrList;
+        }
+
+        public Attr getAttr(final String attrId) {
+            if (attrId == null) {
+                return null;
+            }
+            for (final Attr attr : attrList) {
+                if (attr != null && attrId.equals(attr.id().value())) {
+                    return attr;
+                }
+            }
+            return null;
         }
     }
 
@@ -3245,6 +3370,7 @@ public final class EditorDocumentTestFixtures {
         public Id syncTrackGuid;
         boolean invert;
         boolean relative;
+        final AttrF soundLevelAttr;
 
         LipSyncEffect(
                 final String id,
@@ -3253,11 +3379,56 @@ public final class EditorDocumentTestFixtures {
                 final Id syncTrackGuid,
                 final boolean invert,
                 final boolean relative) {
+            this(
+                    id,
+                    name,
+                    paramAttrIds,
+                    syncTrackGuid,
+                    invert,
+                    relative,
+                    new AttrF(
+                            "SOUND_LEVEL",
+                            "SoundLevel",
+                            "attr-lip-sync-sound-level",
+                            new int[0],
+                            new TreeMap<>(),
+                            new MutableSequence(Map.of(), Map.of())));
+        }
+
+        private LipSyncEffect(
+                final String id,
+                final String name,
+                final List<Id> paramAttrIds,
+                final Id syncTrackGuid,
+                final boolean invert,
+                final boolean relative,
+                final AttrF soundLevelAttr) {
             super(id, name);
             this.paramAttrIds = new ArrayList<>(paramAttrIds);
             this.syncTrackGuid = syncTrackGuid;
             this.invert = invert;
             this.relative = relative;
+            this.soundLevelAttr = soundLevelAttr;
+        }
+
+        @Override
+        public Attr getAttr(final String attrId) {
+            if ("SOUND_LEVEL".equals(attrId)) {
+                return soundLevelAttr;
+            }
+            return super.getAttr(attrId);
+        }
+
+        public static String attrSoundLevel() {
+            return "SOUND_LEVEL";
+        }
+
+        public static int volumeTypeTrackOutput() {
+            return 0;
+        }
+
+        public static int volumeTypeSoundSource() {
+            return 1;
         }
 
         public List<Id> paramAttrIds() {
@@ -3790,12 +3961,31 @@ public final class EditorDocumentTestFixtures {
     public static final class MutableSequence {
         final Map<Integer, CurveType> curveTypes;
         final Map<Integer, BezierPt> points;
+        final Map<Integer, Double> doubleValues = new TreeMap<>();
         int forceUpdates;
         boolean failWrites;
 
         MutableSequence(final Map<Integer, CurveType> curveTypes, final Map<Integer, BezierPt> points) {
             this.curveTypes = new LinkedHashMap<>(curveTypes);
             this.points = new LinkedHashMap<>(points);
+        }
+
+        public double getDoubleValue(final int frame) {
+            return doubleValues.getOrDefault(frame, 0.0);
+        }
+
+        public void setDoubleValueAuto(final int frame, final double value) {
+            if (failWrites) {
+                throw new IllegalStateException("host mutation rejected");
+            }
+            doubleValues.put(frame, value);
+        }
+
+        public boolean removeDoubleValueAuto(final int frame) {
+            if (failWrites) {
+                throw new IllegalStateException("host mutation rejected");
+            }
+            return doubleValues.remove(frame) != null;
         }
 
         public CurveType curveType(final int frame) {

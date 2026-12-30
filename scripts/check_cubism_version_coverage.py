@@ -47,10 +47,12 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
+import cubism_command_coverage as _cmd
 from cubism_bytecode_semantics import (
     verify_editor_swing_history_undo_semantics,
     verify_id_converter_dispatch_semantics,
 )
+from cubism_command_coverage import EDITOR_FILE_COMMAND_RELATIVE
 from derive_mcp_version_matrix import (
     OUTPUT_RELATIVE as MCP_VERSION_MATRIX_RELATIVE,
 )
@@ -109,9 +111,6 @@ HOST_CLASS_PATH_PREFIXES = (
 )
 MCP_SDK_COVERAGE_RELATIVE = Path(
     "plugins/mcp/src/main/resources/META-INF/turboism/mcp-sdk-coverage.json"
-)
-EDITOR_FILE_COMMAND_RELATIVE = Path(
-    "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java"
 )
 MCP_REGISTERED_TOOL_RELATIVE = Path(
     "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/transport/McpRegisteredTool.java"
@@ -974,6 +973,7 @@ def check_cubism_version_coverage(
     failures.extend(_check_mcp_four_way_consistency(root, ordered_versions))
     failures.extend(_check_host_table_sidecar_bindings(root))
     failures.extend(_check_orphan_host_mapping_resources(root))
+    failures.extend(_cmd.check_all(root, ordered_versions, version_boundaries, cubism_ref))
 
     selector_contracts: dict[str, dict] = {}
     contracts_path = root / SELECTOR_CONTRACTS_RELATIVE
@@ -1002,13 +1002,12 @@ def check_cubism_version_coverage(
             "directory was not found; pass --cubism-ref <dir> or set TURBOISM_CUBISM_REF"
         )
 
-    summary: dict[str, object] = {
+    return failures, {
         "reviewedReleases": len(ordered_versions),
         "verificationSrcFamilies": len(slice_versions),
         "materializedRecords": len(materialized_records),
         **jar_summary,
     }
-    return failures, summary
 
 
 def main() -> int:

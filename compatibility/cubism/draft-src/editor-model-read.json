@@ -7395,10 +7395,28 @@
         "template": 11
       }
     ],
+    "cubism.editor-model.scene-document.height": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
     "cubism.editor-model.scene-document.scene-source": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 11
+      }
+    ],
+    "cubism.editor-model.scene-document.set-height": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
+      }
+    ],
+    "cubism.editor-model.scene-document.set-width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 10
       }
     ],
     "cubism.editor-model.scene-document.update-modified": [
@@ -7411,6 +7429,12 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 30
+      }
+    ],
+    "cubism.editor-model.scene-document.width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
       }
     ],
     "cubism.editor-model.scene-graph.component-objects": [
@@ -16505,6 +16529,78 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 19
+      }
+    ],
+    "cubism.editor-model.effect-lip-sync.attr-sound-level": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.effect-lip-sync.volume-type-sound-source": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.effect-lip-sync.volume-type-track-output": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.effect-sound-default.attr-volume": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.effect.get-attr": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.movie-sound-level.get-level01": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.mutable-sequence.remove-double-value-auto": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.progress.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.sound-track.get-start-frame": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.track-scene.get-sound-level": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.track-sound.get-sound-level": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.track-source.end": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ]
   },

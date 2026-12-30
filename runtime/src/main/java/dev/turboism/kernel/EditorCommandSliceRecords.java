@@ -17,6 +17,7 @@ import java.util.Optional;
  * @param extended optional verification record for {@code editor-command-extended}
  * @param shapeCopyPaste optional verification record for {@code shape-copy-paste}
  * @param canvasOverlay optional verification record for {@code ui-canvas-overlay}
+ * @param deformBrush optional verification record for {@code deform-brush}
  */
 public record EditorCommandSliceRecords(
         Optional<Path> modeling,
@@ -24,10 +25,17 @@ public record EditorCommandSliceRecords(
         Optional<Path> export,
         Optional<Path> extended,
         Optional<Path> shapeCopyPaste,
-        Optional<Path> canvasOverlay) {
+        Optional<Path> canvasOverlay,
+        Optional<Path> deformBrush) {
 
     private static final EditorCommandSliceRecords EMPTY = new EditorCommandSliceRecords(
-            Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+            Optional.empty(),
+            Optional.empty(),
+            Optional.empty(),
+            Optional.empty(),
+            Optional.empty(),
+            Optional.empty(),
+            Optional.empty());
 
     /**
      * Compatibility constructor for callers supplying only the four domain command slices.
@@ -42,7 +50,7 @@ public record EditorCommandSliceRecords(
             final Optional<Path> animation,
             final Optional<Path> export,
             final Optional<Path> extended) {
-        this(modeling, animation, export, extended, Optional.empty(), Optional.empty());
+        this(modeling, animation, export, extended, Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     /**
@@ -60,7 +68,27 @@ public record EditorCommandSliceRecords(
             final Optional<Path> export,
             final Optional<Path> extended,
             final Optional<Path> shapeCopyPaste) {
-        this(modeling, animation, export, extended, shapeCopyPaste, Optional.empty());
+        this(modeling, animation, export, extended, shapeCopyPaste, Optional.empty(), Optional.empty());
+    }
+
+    /**
+     * Compatibility constructor for callers supplying the command slices, shape copy/paste, and canvas overlay.
+     *
+     * @param modeling optional verification record for {@code editor-command-modeling}
+     * @param animation optional verification record for {@code editor-command-animation}
+     * @param export optional verification record for {@code editor-command-export}
+     * @param extended optional verification record for {@code editor-command-extended}
+     * @param shapeCopyPaste optional verification record for {@code shape-copy-paste}
+     * @param canvasOverlay optional verification record for {@code ui-canvas-overlay}
+     */
+    public EditorCommandSliceRecords(
+            final Optional<Path> modeling,
+            final Optional<Path> animation,
+            final Optional<Path> export,
+            final Optional<Path> extended,
+            final Optional<Path> shapeCopyPaste,
+            final Optional<Path> canvasOverlay) {
+        this(modeling, animation, export, extended, shapeCopyPaste, canvasOverlay, Optional.empty());
     }
 
     /**
@@ -72,6 +100,7 @@ public record EditorCommandSliceRecords(
      * @param extended optional verification record for {@code editor-command-extended}
      * @param shapeCopyPaste optional verification record for {@code shape-copy-paste}
      * @param canvasOverlay optional verification record for {@code ui-canvas-overlay}
+     * @param deformBrush optional verification record for {@code deform-brush}
      */
     public EditorCommandSliceRecords {
         modeling = Objects.requireNonNull(modeling, "modeling");
@@ -80,6 +109,7 @@ public record EditorCommandSliceRecords(
         extended = Objects.requireNonNull(extended, "extended");
         shapeCopyPaste = Objects.requireNonNull(shapeCopyPaste, "shapeCopyPaste");
         canvasOverlay = Objects.requireNonNull(canvasOverlay, "canvasOverlay");
+        deformBrush = Objects.requireNonNull(deformBrush, "deformBrush");
     }
 
     /**
@@ -142,12 +172,36 @@ public record EditorCommandSliceRecords(
             final Path extended,
             final Path shapeCopyPaste,
             final Path canvasOverlay) {
+        return ofNullable(modeling, animation, export, extended, shapeCopyPaste, canvasOverlay, null);
+    }
+
+    /**
+     * Creates a bundle from seven nullable verification record paths.
+     *
+     * @param modeling nullable verification record for {@code editor-command-modeling}
+     * @param animation nullable verification record for {@code editor-command-animation}
+     * @param export nullable verification record for {@code editor-command-export}
+     * @param extended nullable verification record for {@code editor-command-extended}
+     * @param shapeCopyPaste nullable verification record for {@code shape-copy-paste}
+     * @param canvasOverlay nullable verification record for {@code ui-canvas-overlay}
+     * @param deformBrush nullable verification record for {@code deform-brush}
+     * @return command-slice record bundle
+     */
+    public static EditorCommandSliceRecords ofNullable(
+            final Path modeling,
+            final Path animation,
+            final Path export,
+            final Path extended,
+            final Path shapeCopyPaste,
+            final Path canvasOverlay,
+            final Path deformBrush) {
         return new EditorCommandSliceRecords(
                 Optional.ofNullable(modeling),
                 Optional.ofNullable(animation),
                 Optional.ofNullable(export),
                 Optional.ofNullable(extended),
                 Optional.ofNullable(shapeCopyPaste),
-                Optional.ofNullable(canvasOverlay));
+                Optional.ofNullable(canvasOverlay),
+                Optional.ofNullable(deformBrush));
     }
 }

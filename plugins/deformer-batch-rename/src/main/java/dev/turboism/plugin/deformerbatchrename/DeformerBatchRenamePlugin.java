@@ -2,51 +2,60 @@ package dev.turboism.plugin.deformerbatchrename;
 
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismPlugin;
+import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.DeformerRename;
 import dev.turboism.sdk.cubism.model.ModelNamingIndex;
+import dev.turboism.sdk.cubism.model.rename.ObjectRename;
+import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
+import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.menu.MenuRegistry;
 import dev.turboism.sdk.plugin.PluginContext;
-import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
-import java.util.HashSet;
+import dev.turboism.sdk.ui.UiScheduler;
+import dev.turboism.sdk.ui.resource.UiResourceService;
+import java.awt.GraphicsEnvironment;
+import java.time.Duration;
 import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * One confirmed rename batch participates in one native Undo transaction.
+ * Unified multi-object batch rename plugin supporting Parts, Deformers, ArtMeshes, and Parameters.
  *
- * <p>The naming read runs off the UI thread behind the shared progress window, because the Editor
- * validates every collection it reports and a large model takes long enough to freeze the Editor.
- * Both base-name previews are derived from that one read, so the footer switch never reads the
- * model again.</p>
+ * <p>The naming index and active selection snapshot are captured off the UI thread behind the
+ * shared progress window so large models never freeze the Editor. All mode/scope/type/rule changes
+ * re-derive previews in memory via event-driven Swing listeners, and one confirmed batch commits
+ * inside a single native Undo transaction via {@link CubismModel#renameObjects(List)}.</p>
  */
 public final class DeformerBatchRenamePlugin implements CubismPlugin {
-    /** Action identifier that opens the deformer batch-rename preview dialog. */
+    /** Action identifier that opens the batch-rename workbench dialog. */
     public static final String ACTION_ID = "deformer.rename.preview";
 
     private PluginContext context;
+    private UiScheduler uiScheduler;
     private RenameReadRunner runner;
     private volatile boolean enabled;
-    private volatile Registration dialog;
+    private volatile RenameDialog.WorkbenchDialog activeDialog;
     private volatile long generation;
-    /** Naming base used by the last preview, so a repeat run starts where the operator left off. */
-    private volatile RenamePlanner.BaseNameMode baseNameMode = RenamePlanner.BaseNameMode.MINIMAL_COMMON;
+
+    /** Last-used workbench preferences, persisted in memory across opens. */
+    private volatile RenamePlanner.PlanRequest lastRequest = RenamePlanner.PlanRequest.defaultRequest();
 
     @Override
     public void init(PluginContext context) {
         this.context = context;
+        this.uiScheduler = context.uiScheduler();
     }
 
     @Override
     public void enable() {
         enabled = true;
         generation++;
-        runner = new RenameReadRunner(this::readIndex);
+        runner = new RenameReadRunner(this::readSnapshot);
         // The scope closes the runner so a disable that skips the explicit close still releases
         // the worker thread and the progress window.
         context.disposableScope().register(runner);
@@ -63,7 +72,7 @@ public final class DeformerBatchRenamePlugin implements CubismPlugin {
 
             @Override
             public Consumer<ActionRegistry.ActionContext> handler() {
-                return ignored -> context.uiScheduler().runOnUiThread(DeformerBatchRenamePlugin.this::open);
+                return ignored -> uiScheduler.runOnUiThread(DeformerBatchRenamePlugin.this::open);
             }
         }));
         context.disposableScope()
@@ -76,9 +85,11 @@ public final class DeformerBatchRenamePlugin implements CubismPlugin {
     public void disable() {
         enabled = false;
         generation++;
-        final Registration current = dialog;
-        dialog = null;
-        if (current != null) current.close();
+        final RenameDialog.WorkbenchDialog dialogToClose = activeDialog;
+        activeDialog = null;
+        if (dialogToClose != null && uiScheduler != null) {
+            uiScheduler.runUiTeardown(dialogToClose::disposeFromLifecycle, Duration.ofSeconds(2));
+        }
         final RenameReadRunner active = runner;
         runner = null;
         if (active != null) active.close();
@@ -99,13 +110,30 @@ public final class DeformerBatchRenamePlugin implements CubismPlugin {
                 .notifyStatus(new StatusNotification(ACTION_ID, severity, text(key)));
     }
 
-    /** Reads the active model's naming index. Runs on the read worker, never on the UI thread. */
-    private ModelNamingIndex readIndex() {
-        return context.cubism().model().active().namingIndex();
+    /** Reads the active model's naming index and current selection off the UI thread. */
+    private RenameReadRunner.Snapshot readSnapshot() {
+        final ModelNamingIndex index = context.cubism().model().active().namingIndex();
+        RenamePlanner.SelectionFilter selection = RenamePlanner.SelectionFilter.empty();
+        try {
+            final SelectionQueryService query = context.selectionQuery();
+            if (query != null) {
+                final SelectionSummary summary = query.currentSelection();
+                selection = RenamePlanner.SelectionFilter.fromSummary(summary, index);
+            }
+        } catch (Exception ignored) {
+            // Selection query is optional; fall back to empty selection gracefully.
+        }
+        return new RenameReadRunner.Snapshot(index, selection);
     }
 
     private void open() {
-        if (!enabled || dialog != null) return;
+        if (!enabled) return;
+        final RenameDialog.WorkbenchDialog existing = activeDialog;
+        if (existing != null) {
+            existing.toFront();
+            existing.requestFocus();
+            return;
+        }
         final RenameReadRunner active = runner;
         if (active == null) return;
         final ModelId modelId;
@@ -118,13 +146,13 @@ public final class DeformerBatchRenamePlugin implements CubismPlugin {
         final long current = generation;
         active.requestRead(new RenameReadProgress(context.localization()), new RenameReadRunner.ResultSink() {
             @Override
-            public void ready(final ModelNamingIndex index) {
-                context.uiScheduler().runOnUiThread(() -> showPreview(current, modelId, index));
+            public void ready(final RenameReadRunner.Snapshot snapshot) {
+                uiScheduler.runOnUiThread(() -> showPreview(current, modelId, snapshot));
             }
 
             @Override
             public void failed(final Throwable failure) {
-                context.uiScheduler().runOnUiThread(() -> reportReadFailure(current, failure));
+                uiScheduler.runOnUiThread(() -> reportReadFailure(current, failure));
             }
         });
     }
@@ -135,80 +163,105 @@ public final class DeformerBatchRenamePlugin implements CubismPlugin {
             notifyStatus("status.noModel", "INFO");
             return;
         }
-        context.logger().warn("Deformer rename read failed: " + failure);
+        context.logger().warn("Batch rename read failed: " + failure);
         notifyStatus("status.failed", "ERROR");
     }
 
-    private void showPreview(final long expectedGeneration, final ModelId modelId, final ModelNamingIndex index) {
-        if (!enabled || expectedGeneration != generation || dialog != null) return;
-        if (index.deformers().isEmpty()) {
+    private void showPreview(
+            final long expectedGeneration, final ModelId modelId, final RenameReadRunner.Snapshot snapshot) {
+        if (!enabled || expectedGeneration != generation || activeDialog != null) return;
+        if (RenamePlanner.isEmptyIndex(snapshot.index())) {
             notifyStatus("status.empty", "INFO");
             return;
         }
+        if (GraphicsEnvironment.isHeadless()) {
+            context.logger().warn("Batch rename workbench cannot open in a headless environment.");
+            notifyStatus("status.failed", "ERROR");
+            return;
+        }
         try {
-            final RenamePlanner.Preview preview = RenamePlanner.preview(index);
-            final RenameBaseNameFooter baseNames =
-                    new RenameBaseNameFooter(context.localization(), preview, baseNameMode);
-            dialog = context.services()
-                    .require(UiHostCapabilityService.class)
-                    .openSelectionTableDialog(
-                            RenameDialog.request(context.localization(), preview.rows(baseNameMode)),
-                            baseNames,
-                            (accepted, ids) -> {
-                                if (!enabled || expectedGeneration != generation) return;
-                                final Registration handle = dialog;
-                                dialog = null;
-                                if (handle != null) handle.close();
-                                baseNameMode = baseNames.mode();
-                                if (accepted && !ids.isEmpty()) {
-                                    apply(modelId, preview.index(), baseNames.rows(), ids, baseNames.mode());
-                                }
-                            });
+            final UiResourceService uiResources =
+                    context.services().find(UiResourceService.class).orElse(UiResourceService.unavailable());
+            final RenameDialog.WorkbenchDialog workbench = new RenameDialog.WorkbenchDialog(
+                    context.localization(),
+                    uiResources,
+                    snapshot.index(),
+                    snapshot.selection(),
+                    lastRequest,
+                    (accepted, finalRequest, selectedRows) -> {
+                        activeDialog = null;
+                        if (!enabled || expectedGeneration != generation) return;
+                        lastRequest = finalRequest;
+                        if (accepted && !selectedRows.isEmpty()) {
+                            apply(modelId, snapshot.index(), selectedRows);
+                        }
+                    });
+            activeDialog = workbench;
+            workbench.setVisible(true);
         } catch (RuntimeException failure) {
-            context.logger().warn("Deformer rename failed: " + failure);
+            activeDialog = null;
+            context.logger().warn("Batch rename workbench failed: " + failure);
             notifyStatus("status.failed", "ERROR");
         }
     }
 
-    private void apply(
+    boolean apply(
             final ModelId modelId,
-            final ModelNamingIndex index,
-            final List<RenamePlanner.Row> rows,
-            final List<String> ids,
-            final RenamePlanner.BaseNameMode mode) {
+            final ModelNamingIndex snapshotIndex,
+            final List<RenamePlanner.UnifiedRow> selectedRows) {
         try {
-            final var selected = new HashSet<>(ids);
             final var result = context.cubism()
                     .authoringTransactions()
                     .execute(AuthoringTransactionOptions.of(text("action.rename")), () -> {
                         final CubismModel active = context.cubism().model().active();
-                        if (!active.id().equals(modelId)) throw new IllegalStateException("Rename preview is stale");
-                        // Re-derive from a fresh read: a model edited after the preview fails closed
-                        // instead of renaming a name the operator never saw.
-                        final ModelNamingIndex current = active.namingIndex();
-                        if (!current.equals(index)
-                                || !RenamePlanner.rows(current, mode).equals(rows)) {
+                        if (!active.id().equals(modelId)) {
                             throw new IllegalStateException("Rename preview is stale");
                         }
-                        // One conditional batch: the host checks every expected name, then applies
-                        // all renames inside one edit and one palette refresh.
-                        final List<DeformerRename> batch = rows.stream()
-                                .filter(row -> row.changed()
-                                        && selected.contains(row.id().value()))
-                                .map(row -> new DeformerRename(row.id(), row.original(), row.target()))
+                        // Fail-closed: verify the model's naming state has not drifted since preview.
+                        final ModelNamingIndex current = active.namingIndex();
+                        if (!current.equals(snapshotIndex)) {
+                            throw new IllegalStateException("Rename preview is stale");
+                        }
+                        final List<ObjectRename> batch = selectedRows.stream()
+                                .filter(row -> row.changed() && row.valid())
+                                .map(RenamePlanner.UnifiedRow::toObjectRename)
                                 .toList();
-                        active.renameDeformers(batch);
+                        if (!batch.isEmpty()) {
+                            final boolean deformersOnly =
+                                    batch.stream().allMatch(rename -> rename.kind() == ObjectRename.Kind.DEFORMER);
+                            if (deformersOnly) {
+                                active.renameDeformers(batch.stream()
+                                        .map(rename -> new DeformerRename(
+                                                new DeformerId(rename.objectId()),
+                                                rename.expectedName(),
+                                                rename.replacementName()))
+                                        .toList());
+                            } else {
+                                active.renameObjects(batch);
+                            }
+                        }
                         return batch.size();
                     });
             final boolean success = result.outcome() == AuthoringTransactionOutcome.COMMITTED
                     || result.outcome() == AuthoringTransactionOutcome.NO_CHANGE;
             if (!success) {
-                context.logger().warn("Deformer rename: " + result.outcome() + " " + result.diagnosticId());
+                context.logger().warn("Batch rename: " + result.outcome() + " " + result.diagnosticId());
             }
             notifyStatus(success ? "status.done" : "status.failed", success ? "INFO" : "ERROR");
+            return success;
         } catch (RuntimeException failure) {
-            context.logger().warn("Deformer rename failed: " + failure);
+            context.logger().warn("Batch rename failed: " + failure);
             notifyStatus("status.failed", "ERROR");
+            return false;
         }
+    }
+
+    // Package-private test seams
+    RenamePlanner.PlanRequest lastRequest() {
+        return lastRequest;
+    }
+
+    void setLastRequest(final RenamePlanner.PlanRequest request) {
+        this.lastRequest = request;
     }
 }

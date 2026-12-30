@@ -83,6 +83,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/CubismFacade",
+    "method": "deformBrush",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/CubismFacade",
     "method": "deformPaths",
     "readOnly": true
   }, {
@@ -577,6 +581,34 @@
     "owner": "dev/turboism/sdk/cubism/core/OwnedModel",
     "method": "parts",
     "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/deformbrush/DeformBrushService",
+    "method": "capabilities",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/deformbrush/DeformBrushService",
+    "method": "isAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/deformbrush/DeformBrushService",
+    "method": "read",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/deformbrush/DeformBrushService",
+    "method": "readAll",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/deformbrush/DeformBrushService",
+    "method": "setRotationDegrees",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/deformbrush/DeformBrushService",
+    "method": "setShape",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/deformbrush/DeformBrushService",
+    "method": "update",
+    "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/deformpath/DeformPathService",
     "method": "create",
@@ -3421,6 +3453,10 @@
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
     "method": "attributes",
     "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "bakeLipSyncKeyframes",
+    "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
     "method": "bakeMotionSyncAsync",

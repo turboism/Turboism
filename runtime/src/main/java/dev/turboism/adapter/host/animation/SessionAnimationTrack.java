@@ -296,6 +296,22 @@ public final class SessionAnimationTrack
     }
 
     @Override
+    public int bakeLipSyncKeyframes(
+            final String soundTrackGuid,
+            final AnimationLipSyncEffect.VolumeType volumeType,
+            final OptionalInt startFrame,
+            final OptionalInt endFrame,
+            final int frameStep) {
+        return lease.guarded(
+                () -> delegate.bakeLipSyncKeyframes(soundTrackGuid, volumeType, startFrame, endFrame, frameStep));
+    }
+
+    @Override
+    public int bakeLipSyncKeyframes(final String soundTrackGuid) {
+        return lease.guarded(() -> delegate.bakeLipSyncKeyframes(soundTrackGuid));
+    }
+
+    @Override
     public Optional<AnimationFormEditEffect> formEditEffect() {
         return lease.guarded(delegate::formEditEffect);
     }

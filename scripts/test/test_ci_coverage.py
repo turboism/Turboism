@@ -841,11 +841,30 @@ def check_plugin_version_bump_workflow(root: Path) -> None:
     assert '"gradle/gates.txt"' in scope_run and "non_plugin_gradle_exact" in scope_run, (
         "check-plugin-version-bumps.yml scope step must exclude verification-only gradle/gates.txt from mode=all"
     )
-    assert '"gradle/boundaries/"' in scope_run and "non_plugin_shared_prefixes" in scope_run, (
-        "check-plugin-version-bumps.yml scope step must exclude verification-only gradle/boundaries/ from mode=all"
+    for excluded_governance in (
+        '"gradle/boundaries/"',
+        '"gradle/verification/"',
+        '"gradle/module-boundaries.gradle.kts"',
+        '"gradle/architecture-governance.gradle.kts"',
+        '"gradle/dependency-inventory.gradle.kts"',
+    ):
+        assert excluded_governance in scope_run, (
+            f"check-plugin-version-bumps.yml scope step must exclude non-plugin governance path {excluded_governance}"
+        )
+    assert "--base-build-root" in runs, (
+        "check-plugin-version-bumps.yml must isolate pre-existing base drift via --base-build-root on mode=all"
     )
 
     shared_exact, shared_prefixes = _extract_scope_shared_inputs(scope_run)
+    assert "gradle/" not in shared_prefixes, (
+        "check-plugin-version-bumps.yml must not treat the entire gradle/ tree as shared plugin inputs"
+    )
+    assert {"gradle/common-java.gradle.kts", "gradle/libs.versions.toml"}.issubset(shared_exact), (
+        "check-plugin-version-bumps.yml must keep gradle/common-java.gradle.kts and gradle/libs.versions.toml as shared_exact"
+    )
+    assert "buildSrc/" in shared_prefixes, (
+        "check-plugin-version-bumps.yml must include buildSrc/ in shared_prefixes"
+    )
     _check_shared_inputs_covered(
         "check-plugin-version-bumps.yml",
         "on.pull_request.paths",
