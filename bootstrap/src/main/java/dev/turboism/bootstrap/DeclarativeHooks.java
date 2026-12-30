@@ -122,6 +122,19 @@ public final class DeclarativeHooks {
          */
         private static final int DERIVABLE_HOOK_IDS = 1;
 
+        /**
+         * Validates that the declarative hook protocol identifier starts with {@link #PROTOCOL_PREFIX}.
+         *
+         * @param reportId the protocol id the installation outcome is recorded and logged under
+         * @param hookId the operator-facing id {@code hooks.disabledIds} matches
+         * @param preference the launch gate, resolved by {@link NativeOptimizationPolicy}
+         * @param preferenceRefusalDetail the evidence line the entry reports when its preference is off
+         * @param installation the install step, which owns the entry's own admission gate
+         * @param precaptureGate side-effect-free launch gate evaluated before phase pre-capture
+         * @param precapture supplies reviewed verification classes to warm {@link LoadedBytesCache}
+         * @throws IllegalArgumentException when {@code reportId} does not start with
+         *     {@link #PROTOCOL_PREFIX}
+         */
         public DeclarativeHook {
             if (!reportId.startsWith(PROTOCOL_PREFIX)) {
                 throw new IllegalArgumentException("declarative hook protocol id must start with " + PROTOCOL_PREFIX);

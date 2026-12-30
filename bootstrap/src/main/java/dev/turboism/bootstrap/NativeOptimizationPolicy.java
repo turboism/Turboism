@@ -85,6 +85,7 @@ public final class NativeOptimizationPolicy {
      */
     public static class SeamRefusalException extends IllegalStateException {
 
+        /** @serial Structured refusal reason code explaining why the seam was refused. */
         private final String reason;
 
         /**
@@ -320,12 +321,26 @@ public final class NativeOptimizationPolicy {
         return choice.enabled();
     }
 
+    /**
+     * Resolves whether the model-update-skip optimization is requested and propagates its configured
+     * default to the runtime bridge.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if model-update-skip is requested
+     */
     public static boolean modelUpdateSkipEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.MODEL_UPDATE_SKIP);
         ModelUpdateSkipBridge.setConfiguredDefault(enabled);
         return enabled;
     }
 
+    /**
+     * Resolves whether the incremental-update optimization is requested and propagates its
+     * configured defaults to the runtime bridge.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if incremental-update is requested
+     */
     public static boolean incrementalUpdateEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.INCREMENTAL_UPDATE);
         IncrementalUpdateBridge.setConfiguredDefault(enabled);
@@ -336,30 +351,68 @@ public final class NativeOptimizationPolicy {
         return enabled;
     }
 
+    /**
+     * Resolves whether the uniform-location-cache optimization is requested and propagates its
+     * configured default to the runtime bridge.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if uniform-location-cache is requested
+     */
     public static boolean uniformLocationCacheEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.UNIFORM_LOCATION_CACHE);
         UniformLocationHookBridge.setConfiguredDefault(enabled);
         return enabled;
     }
 
+    /**
+     * Resolves whether the upload-elision optimization is requested.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if upload-elision is requested
+     */
     public static boolean uploadElisionEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.UPLOAD_ELISION);
     }
 
+    /**
+     * Resolves whether the mesh-setup-elision optimization is requested.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if mesh-setup-elision is requested
+     */
     public static boolean meshSetupElisionEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.MESH_SETUP_ELISION);
     }
 
+    /**
+     * Resolves whether the input-path-elision optimization is requested.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if input-path-elision is requested
+     */
     public static boolean inputPathElisionEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.INPUT_PATH_ELISION);
     }
 
+    /**
+     * Resolves whether the Mesa GL thread optimization is requested and propagates its configured
+     * default to the deferred GL error-check transformer.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if {@code mesaGlThread} is requested
+     */
     public static boolean mesaGlThreadEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.MESA_GL_THREAD);
         dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTransformer.setConfiguredDefault(enabled);
         return enabled;
     }
 
+    /**
+     * Resolves whether the async-readback optimization is requested.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if async-readback is requested
+     */
     public static boolean asyncReadbackEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.ASYNC_READBACK);
     }
@@ -465,10 +518,23 @@ public final class NativeOptimizationPolicy {
         return requested && policy != null && policy.hookEnabled(policyId);
     }
 
+    /**
+     * Resolves whether the matrix-scratch optimization is requested.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if matrix-scratch is requested
+     */
     public static boolean matrixScratchEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.MATRIX_SCRATCH);
     }
 
+    /**
+     * Resolves whether the image-archive-reuse optimization is requested and propagates its
+     * relation-admitted default to the runtime bridge.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if image-archive-reuse is requested
+     */
     public static boolean imageArchiveReuseEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.IMAGE_ARCHIVE_REUSE);
         final boolean admitted = enabled
@@ -480,6 +546,13 @@ public final class NativeOptimizationPolicy {
         return enabled;
     }
 
+    /**
+     * Resolves whether the float-array-parse-cache optimization is requested and propagates its
+     * relation-admitted default to the runtime bridge.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if float-array-parse-cache is requested
+     */
     public static boolean floatArrayParseCacheEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE);
         final boolean admitted = enabled
@@ -491,6 +564,13 @@ public final class NativeOptimizationPolicy {
         return enabled;
     }
 
+    /**
+     * Resolves whether the texture-upload-preparation optimization is requested and propagates its
+     * relation-admitted default to the runtime bridge.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if texture-upload-preparation is requested
+     */
     public static boolean textureUploadPreparationEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION);
         final boolean admitted = enabled
@@ -502,34 +582,79 @@ public final class NativeOptimizationPolicy {
         return enabled;
     }
 
+    /**
+     * Resolves whether the warp-position-projection optimization is requested and propagates its
+     * configured default to the runtime bridge.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if warp-position-projection is requested
+     */
     public static boolean warpPositionProjectionEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.WARP_POSITION_PROJECTION);
         dev.turboism.adapter.cubism.optimization.geometry.WarpPositionProjectionBridge.setConfiguredDefault(enabled);
         return enabled;
     }
 
+    /**
+     * Resolves whether the reinit-pair-elision optimization is requested.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if reinit-pair-elision is requested
+     */
     public static boolean reinitPairElisionEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.REINIT_PAIR_ELISION);
     }
 
+    /**
+     * Resolves whether the clip-mask-deduplication optimization is requested.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if clip-mask-deduplication is requested
+     */
     public static boolean clipMaskDeduplicationEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.CLIP_MASK_DEDUPLICATION);
     }
 
+    /**
+     * Resolves whether the clip-mask-scissor-clear optimization is requested and propagates its
+     * configured default to the runtime bridge.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if clip-mask-scissor-clear is requested
+     */
     public static boolean clipMaskScissorClearEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.CLIP_MASK_SCISSOR_CLEAR);
         dev.turboism.adapter.cubism.optimization.clipmask.ClipMaskScissorBridge.setConfiguredDefault(enabled);
         return enabled;
     }
 
+    /**
+     * Resolves whether the extended-interpolation incremental-setup optimization is requested.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if extended-interpolation incremental-setup is requested
+     */
     public static boolean extendedInterpolationIncrementalSetupEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.EXTENDED_INTERPOLATION_INCREMENTAL_SETUP);
     }
 
+    /**
+     * Resolves whether the model-instance-coalesce optimization is requested.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if model-instance-coalesce is requested
+     */
     public static boolean modelInstanceCoalesceEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.MODEL_INSTANCE_COALESCE);
     }
 
+    /**
+     * Resolves whether the inspector-property-bypass optimization is requested and propagates its
+     * configured default to the runtime bridge.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if inspector-property-bypass is requested
+     */
     public static boolean inspectorPropertyBypassEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.INSPECTOR_PROPERTY_BYPASS);
         dev.turboism.adapter.cubism.optimization.inspector.InspectorPropertyBypassBridge.setConfiguredDefault(enabled);
@@ -551,6 +676,12 @@ public final class NativeOptimizationPolicy {
         return enabled;
     }
 
+    /**
+     * Resolves whether the animation-baking optimization is requested.
+     *
+     * @param environment the launch hook environment
+     * @return {@code true} if animation-baking is requested
+     */
     public static boolean animationBakingEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.ANIMATION_BAKING);
     }
