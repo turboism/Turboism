@@ -93,6 +93,11 @@ final class ProtectedExportTextureEncoder {
 
     private ProtectedExportTextureEncoder() {}
 
+    /** Returns true when {@code writer} is one of the built-in lossless PNG writers. */
+    static boolean isBuiltInLosslessWriter(final PngWriter writer) {
+        return writer == FAST_PNG_WRITER || writer == IMAGE_IO_WRITER;
+    }
+
     /** Encodes every dirty loaded texture page to disk using {@link #FAST_PNG_WRITER}. */
     static void writeDirtyPages(final List<ProtectedExportTexturePage> pages) throws IOException {
         writeDirtyPages(pages, FAST_PNG_WRITER);

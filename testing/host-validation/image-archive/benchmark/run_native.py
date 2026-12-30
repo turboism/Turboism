@@ -19,6 +19,7 @@ import time
 import zipfile
 from ctypes import wintypes as wt
 from pathlib import Path
+from typing import Any, NoReturn
 
 REPO = Path(__file__).resolve().parents[4]
 
@@ -134,10 +135,22 @@ def java_options(options: list[str]) -> str:
     return " ".join('"' + value + '"' for value in options)
 
 
+def _raise_last_win_error() -> NoReturn:
+    """Raise the last Win32 error on Windows, or fail closed on non-Windows hosts."""
+    if sys.platform != "win32":
+        raise RuntimeError("native Windows required")
+    raise ctypes.WinError(ctypes.get_last_error())
+
+
 class Metrics:
     """Read-only, handle-bound Windows process accounting; working set is not Linux RSS."""
 
+    kernel: Any
+    psapi: Any
+
     def __init__(self) -> None:
+        if sys.platform != "win32":
+            raise RuntimeError("native Windows required")
         self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         self.psapi = ctypes.WinDLL("psapi", use_last_error=True)
         k = self.kernel
@@ -188,7 +201,7 @@ class Metrics:
         self.kernel.Process32NextW.argtypes = [wt.HANDLE, ctypes.POINTER(Entry)]
         snapshot = self.kernel.CreateToolhelp32Snapshot(2, 0)
         if snapshot == ctypes.c_void_p(-1).value:
-            raise ctypes.WinError(ctypes.get_last_error())
+            _raise_last_win_error()
         result = []
         try:
             entry = Entry()
@@ -205,11 +218,11 @@ class Metrics:
     def open(self, pid: int, expected: Path) -> int:
         handle = self.kernel.OpenProcess(0x0400 | 0x0010, False, pid)
         if not handle:
-            raise ctypes.WinError(ctypes.get_last_error())
+            _raise_last_win_error()
         path, size = ctypes.create_unicode_buffer(32768), wt.DWORD(32768)
         if not self.kernel.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)):
             self.kernel.CloseHandle(handle)
-            raise ctypes.WinError(ctypes.get_last_error())
+            _raise_last_win_error()
         if Path(path.value).resolve() != expected.resolve():
             self.kernel.CloseHandle(handle)
             raise ValueError("task Java executable differs from bundled runtime")
@@ -236,12 +249,12 @@ class Metrics:
         if not self.kernel.GetProcessTimes(
             handle, *(ctypes.byref(t) for t in (created, exited, kernel, user))
         ):
-            raise ctypes.WinError(ctypes.get_last_error())
+            _raise_last_win_error()
         memory = Memory()
         memory.cb = ctypes.sizeof(memory)
         self.psapi.GetProcessMemoryInfo.argtypes = [wt.HANDLE, ctypes.POINTER(Memory), wt.DWORD]
         if not self.psapi.GetProcessMemoryInfo(handle, ctypes.byref(memory), memory.cb):
-            raise ctypes.WinError(ctypes.get_last_error())
+            _raise_last_win_error()
 
         def ticks(t):
             return (t.dwHighDateTime << 32) | t.dwLowDateTime
@@ -645,7 +658,7 @@ def main() -> None:
         parser.error("native arm requires off; legacy/direct arms require on or shadow")
     if not 30 <= args.timeout <= 1200:
         parser.error("timeout must be 30..1200 seconds")
-    if os.name != "nt":
+    if sys.platform != "win32":
         parser.error("native Windows required")
     import msvcrt
 

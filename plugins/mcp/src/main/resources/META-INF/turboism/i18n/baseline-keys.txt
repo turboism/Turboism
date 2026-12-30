@@ -1,14 +1,15 @@
 button.copy-agent-prompt
 button.copy-client-config
 button.copy-endpoint
-button.copy-stdio-config
 button.copy-token
 button.hide-token
 button.refresh
 button.regenerate-token
+button.reset-policy-defaults
 button.show-token
 confirm.regenerate-token.message
 confirm.regenerate-token.title
+hint.tool-policy-scope
 history.client
 history.detail
 history.empty.guidance
