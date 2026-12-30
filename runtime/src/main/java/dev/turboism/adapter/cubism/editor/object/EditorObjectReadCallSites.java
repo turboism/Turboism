@@ -415,9 +415,18 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     }
 
     static EditorObjectReadCallSites bind(final VerifiedMemberResolver resolver) {
+        return bind(resolver, null);
+    }
+
+    static EditorObjectReadCallSites bind(
+            final VerifiedMemberResolver resolver, final EditorObjectCallSites sharedObjectCallSites) {
         return VerifiedCallSiteBundle.build(
                 resolver,
-                bundle -> new EditorObjectReadCallSites(bundle, bundle.register(EditorObjectCallSites.open(resolver))));
+                bundle -> new EditorObjectReadCallSites(
+                        bundle,
+                        sharedObjectCallSites != null
+                                ? sharedObjectCallSites
+                                : bundle.register(EditorObjectCallSites.open(resolver))));
     }
 
     VerifiedMethodCallSite appControllerCompletePack() {
@@ -1149,12 +1158,7 @@ final class EditorObjectReadCallSites implements AutoCloseable {
                 parameterControllableSourceLockedInHierarchy();
             case "cubism.editor-model.art-mesh-source.inverted-mask" -> artMeshSourceInvertedMask();
             case "cubism.editor-model.art-mesh-source.culling" -> artMeshSourceCulling();
-            default ->
-                throw new VerifiedAccessException(
-                        alias,
-                        VerifiedAccessException.FailureKind.RESOLUTION,
-                        "Verified host selector is unavailable in the access plan.",
-                        null);
+            default -> require(null, alias);
         };
     }
 
@@ -1162,12 +1166,7 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         return switch (alias) {
             case "cubism.editor-model.glue-source.target-art-mesh-a" -> glueSourceTargetArtMeshA();
             case "cubism.editor-model.glue-source.target-art-mesh-b" -> glueSourceTargetArtMeshB();
-            default ->
-                throw new VerifiedAccessException(
-                        alias,
-                        VerifiedAccessException.FailureKind.RESOLUTION,
-                        "Verified host selector is unavailable in the access plan.",
-                        null);
+            default -> require(null, alias);
         };
     }
 
