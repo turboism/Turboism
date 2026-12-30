@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.core;
+package dev.turboism.adapter.cubism.core.composition;
 
 import dev.turboism.sdk.cubism.model.AlphaComposition;
 import dev.turboism.sdk.cubism.model.BlendMode;
@@ -12,7 +12,7 @@ import dev.turboism.sdk.cubism.model.ColorComposition;
  * byte ({@code (value >>> 8) & 0xFF}), with bits 16–31 reserved as zero. Cubism 5.0–5.2
  * exposes only legacy constant flags ({@code BLEND_ADDITIVE=1}, {@code BLEND_MULTIPLICATIVE=2}).</p>
  */
-final class CoreBlendModeDecoder {
+public final class CoreBlendModeDecoder {
 
     private static final int RESERVED_HIGH_BITS_MASK = ~0xFFFF;
     private static final int BYTE_MASK = 0xFF;
@@ -20,10 +20,27 @@ final class CoreBlendModeDecoder {
 
     private CoreBlendModeDecoder() {}
 
-    record DecodedBlendMode(
+    /**
+     * Decoded compatibility blend mode alongside full color and alpha composition values.
+     *
+     * @param blendMode backward-compatible blend mode summary
+     * @param colorComposition decoded color composition mode
+     * @param alphaComposition decoded alpha composition mode
+     */
+    public record DecodedBlendMode(
             BlendMode blendMode, ColorComposition colorComposition, AlphaComposition alphaComposition) {}
 
-    static DecodedBlendMode decodeDrawable(
+    /**
+     * Decodes a Core drawable's blend mode from either Cubism 5.3+ bit-packed integers or
+     * Cubism 5.0–5.2 legacy constant flags.
+     *
+     * @param packedValue bit-packed blend integer when {@code hasBlendModes} is {@code true}
+     * @param constantFlags legacy drawable constant flag bits
+     * @param hasBlendModes {@code true} when the Core profile exposes bit-packed blend modes
+     * @return decoded blend mode components
+     * @throws IllegalArgumentException if the flags are contradictory or the packed value is invalid
+     */
+    public static DecodedBlendMode decodeDrawable(
             final int packedValue, final byte constantFlags, final boolean hasBlendModes) {
         if (!hasBlendModes) {
             return decodeLegacyFlags(constantFlags);
@@ -31,7 +48,14 @@ final class CoreBlendModeDecoder {
         return decodePacked(packedValue, "Core Drawable blend mode");
     }
 
-    static DecodedBlendMode decodeOffscreen(final int packedValue) {
+    /**
+     * Decodes a Core offscreen-rendering node's Cubism 5.3+ bit-packed blend mode.
+     *
+     * @param packedValue bit-packed blend integer
+     * @return decoded blend mode components
+     * @throws IllegalArgumentException if the packed value contains unknown codes or reserved bits
+     */
+    public static DecodedBlendMode decodeOffscreen(final int packedValue) {
         return decodePacked(packedValue, "Core OffscreenRendering blend mode");
     }
 
@@ -40,7 +64,7 @@ final class CoreBlendModeDecoder {
         final boolean additive = (flags & 1) != 0;
         final boolean multiplicative = (flags & 2) != 0;
         if (additive && multiplicative) {
-            throw new CoreStructuralValidationException("Core Drawable blend flags are contradictory.");
+            throw new IllegalArgumentException("Core Drawable blend flags are contradictory.");
         }
         if (additive) {
             return new DecodedBlendMode(BlendMode.ADDITIVE, ColorComposition.ADD, AlphaComposition.UNKNOWN);
@@ -53,7 +77,7 @@ final class CoreBlendModeDecoder {
 
     private static DecodedBlendMode decodePacked(final int value, final String context) {
         if ((value & RESERVED_HIGH_BITS_MASK) != 0) {
-            throw new CoreStructuralValidationException(context + " contains unknown reserved bits.");
+            throw new IllegalArgumentException(context + " contains unknown reserved bits.");
         }
         final int colorCode = value & BYTE_MASK;
         final int alphaCode = (value >>> ALPHA_SHIFT) & BYTE_MASK;
@@ -93,7 +117,7 @@ final class CoreBlendModeDecoder {
             case 15 -> ColorComposition.LINEARLIGHT_TSL;
             case 16 -> ColorComposition.HSL_HUE;
             case 17 -> ColorComposition.HSL_COLOR;
-            default -> throw new CoreStructuralValidationException(context + " contains an unknown color value.");
+            default -> throw new IllegalArgumentException(context + " contains an unknown color value.");
         };
     }
 
@@ -104,7 +128,7 @@ final class CoreBlendModeDecoder {
             case 2 -> AlphaComposition.OUT;
             case 3 -> AlphaComposition.CONJOINT;
             case 4 -> AlphaComposition.DISJOINT;
-            default -> throw new CoreStructuralValidationException(context + " contains an unknown alpha value.");
+            default -> throw new IllegalArgumentException(context + " contains an unknown alpha value.");
         };
     }
 }

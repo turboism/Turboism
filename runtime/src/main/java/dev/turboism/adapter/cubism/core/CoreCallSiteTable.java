@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.core;
 
+import dev.turboism.adapter.cubism.core.composition.CoreBlendModeDecoder;
+import dev.turboism.adapter.cubism.core.composition.CoreOffscreenRenderingDefinition;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.CorePublicApiSelectorContract;
@@ -379,8 +381,8 @@ final class CoreCallSiteTable implements AutoCloseable {
         final List<CoreDrawableDefinition> values = new ArrayList<>(count);
         for (int index = 0; index < count; index++) {
             validateFlags(constantFlags[index], dynamicFlags[index]);
-            final CoreBlendModeDecoder.DecodedBlendMode decoded = CoreBlendModeDecoder.decodeDrawable(
-                    blendModes[index], constantFlags[index], blendModeCallSite.isPresent());
+            final CoreBlendModeDecoder.DecodedBlendMode decoded =
+                    decodeDrawableBlendMode(blendModes[index], constantFlags[index], blendModeCallSite.isPresent());
             values.add(new CoreDrawableDefinition(
                     ids[index],
                     constantFlags[index],
@@ -516,8 +518,7 @@ final class CoreCallSiteTable implements AutoCloseable {
         final List<CoreOffscreenRenderingDefinition> values = new ArrayList<>(count);
         for (int index = 0; index < count; index++) {
             validateOffscreenConstantFlags(constantFlags[index]);
-            final CoreBlendModeDecoder.DecodedBlendMode decoded =
-                    CoreBlendModeDecoder.decodeOffscreen(blendModes[index]);
+            final CoreBlendModeDecoder.DecodedBlendMode decoded = decodeOffscreenBlendMode(blendModes[index]);
             values.add(new CoreOffscreenRenderingDefinition(
                     index,
                     constantFlags[index],
@@ -531,6 +532,23 @@ final class CoreCallSiteTable implements AutoCloseable {
                     ints(masks[index])));
         }
         return List.copyOf(values);
+    }
+
+    private static CoreBlendModeDecoder.DecodedBlendMode decodeDrawableBlendMode(
+            final int packedValue, final byte constantFlags, final boolean hasBlendModes) {
+        try {
+            return CoreBlendModeDecoder.decodeDrawable(packedValue, constantFlags, hasBlendModes);
+        } catch (IllegalArgumentException exception) {
+            throw invalid(exception.getMessage());
+        }
+    }
+
+    private static CoreBlendModeDecoder.DecodedBlendMode decodeOffscreenBlendMode(final int packedValue) {
+        try {
+            return CoreBlendModeDecoder.decodeOffscreen(packedValue);
+        } catch (IllegalArgumentException exception) {
+            throw invalid(exception.getMessage());
+        }
     }
 
     private static void validateReferences(

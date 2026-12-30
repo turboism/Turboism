@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.core;
 
+import dev.turboism.adapter.cubism.core.composition.CoreOffscreenRenderingDefinition;
 import dev.turboism.internal.Requirements;
 import java.util.List;
 import java.util.Objects;

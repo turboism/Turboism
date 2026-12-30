@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.core;
+package dev.turboism.adapter.cubism.core.composition;
 
 import dev.turboism.sdk.cubism.model.AlphaComposition;
 import dev.turboism.sdk.cubism.model.BlendMode;
