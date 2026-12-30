@@ -31,7 +31,7 @@ interface: swing
 ## 機能概要
 
 - **Ctrl+K** でコマンドパレットを開きます（**Turboism → コマンドパレット** からも開けます）。
-- ホストが現在許可しているすべての Editor コマンドと、他の有効なプラグインが登録したアクションを表示名順で一覧表示します。
+- ホストが現在許可しているすべての Editor コマンド、他の有効なプラグインが登録したアクション、最近使ったプロジェクト、モデルエンティティ、および Cubism 5.0+ のワークスペース（切り替え・既定レイアウトの保存・リセット）を一覧表示します。
 - 入力に応じて部分列（サブシークエンス）一致で絞り込みます。表示名と安定 ID（例：`new.model` や `perf-stats.window.show`）の両方が検索対象です。
 - 各結果行で一致した文字を緑色でハイライト表示します。
 - 最上位候補に対してグレーのインライン補完ヒントを表示し、**Tab** で確定できます。
@@ -79,7 +79,9 @@ interface: swing
 | `turboism.cubism.model.read` | `application` | パレットで選択された読み取り系 Editor コマンドを実行し、現在のモデルのオブジェクトとパラメータを索引付けします。 |
 | `turboism.cubism.model.write` | `application` | パレットで選択された書き込み系 Editor コマンドを実行し、選択したモデルオブジェクトやパラメータを選択状態にします。 |
 | `turboism.cubism.mesh.read` | `application` | コマンドパレットにアートメッシュ（ArtMesh）を索引付けし、選択されたアートメッシュを選択状態にします。 |
+| `turboism.cubism.project.read` | `application` | コマンドパレットで利用可能な Cubism ワークスペース一覧とアクティブ状態を読み取ります。 |
 | `turboism.cubism.recent-file.read` | `application` | 最近開いた Cubism プロジェクトをコマンドパレットに一覧表示し、選択したプロジェクトを開きます。 |
+| `turboism.ui.workspace.modify` | `application` | コマンドパレットからワークスペースを切り替え、既定のワークスペースレイアウトを保存またはリセットします。 |
 | `turboism.file.read` | `application` | プラグインストレージから最近実行したコマンド履歴を読み込みます。 |
 | `turboism.file.write` | `application` | SAVE などのファイル保存系 Editor コマンドをパレットから実行し、最近実行したコマンドをプラグインストレージに保存できるようにします。 |
 | `turboism.network.fetch` | `application` | Live2D ウェブページを開く Editor コマンドをパレットから起動できるようにします。 |
@@ -121,6 +123,7 @@ interface: swing
 
 ### 0.68.14
 
+- Cubism 5.0+ のワークスペース管理（アクティブバッジ付きワークスペース切り替え、既定レイアウトの保存、既定レイアウトのリセット）をコマンドパレットに統合し、細粒度のワークスペース変更権限に対応しました。
 - Cubism 5.2–5.3 で新たに対応した 22 件の `EditorCommand` 項目について、各言語のコマンド名とベースライン i18n キーを追加しました。
 
 ### 0.68.13

@@ -231,6 +231,8 @@ palette.badge.parameter
 palette.badge.part
 palette.badge.rotation-deformer
 palette.badge.warp-deformer
+palette.badge.workspace
+palette.badge.workspace.active
 palette.context.configure-shortcut
 palette.empty.entity.hint
 palette.empty.entity.no-model.hint
@@ -254,6 +256,15 @@ palette.error.entity-unavailable
 palette.error.project-open-failed
 palette.error.project-service-unavailable
 palette.error.selection-service-unavailable
+palette.error.workspace-failed
+palette.error.workspace-no-change-reset
+palette.error.workspace-no-change-switch
+palette.error.workspace-no-change-update
+palette.error.workspace-not-found
+palette.error.workspace-permission-denied
+palette.error.workspace-service-unavailable
+palette.error.workspace-unavailable
+palette.error.workspace-update-failed
 palette.footer.hints
 palette.hint
 palette.section.all
@@ -269,5 +280,9 @@ palette.source.entity.warp-deformer
 palette.source.project.animation
 palette.source.project.model
 palette.source.shell
+palette.source.workspace
+palette.source.workspace.active
+palette.workspace.reset-default
+palette.workspace.update-default
 plugin.description
 plugin.name

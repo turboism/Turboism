@@ -47,6 +47,14 @@
     "scope": "application",
     "reason": "Indexes recently opened Cubism projects in the Command Palette and opens the selected project."
   }, {
+    "id": "turboism.cubism.project.read",
+    "scope": "application",
+    "reason": "Reads available Cubism Editor workspaces to populate workspace entries in the Command Palette."
+  }, {
+    "id": "turboism.ui.workspace.modify",
+    "scope": "application",
+    "reason": "Switches the active Cubism Editor workspace and saves or resets the default workspace layout from the Command Palette."
+  }, {
     "id": "turboism.file.read",
     "scope": "application",
     "reason": "Loads recently executed commands from plugin storage."
