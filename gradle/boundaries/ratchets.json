@@ -641,6 +641,7 @@
   },
   "deployablePlugins": {
     ":plugins:acp": 1000,
+    ":plugins:animation-curve-tools": 1000,
     ":plugins:artmesh-mirror": 1000,
     ":plugins:atlas-bitmask-nesting": 1000,
     ":plugins:atlas-dalsoo-polygon": 1000,
