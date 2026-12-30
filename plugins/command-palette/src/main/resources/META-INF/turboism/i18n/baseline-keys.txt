@@ -235,6 +235,7 @@ palette.error.project-open-failed
 palette.error.project-service-unavailable
 palette.error.selection-service-unavailable
 palette.error.workspace-failed
+palette.error.workspace-vetoed
 palette.error.workspace-no-change-reset
 palette.error.workspace-no-change-switch
 palette.error.workspace-no-change-update

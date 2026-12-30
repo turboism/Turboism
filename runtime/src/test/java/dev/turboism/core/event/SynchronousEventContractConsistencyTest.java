@@ -138,6 +138,7 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.BeforeVeto.class);
 
         final Set<Class<?>> expectedLifecycleBarriers = Set.of(
                 EditorExitEvent.Before.class,
@@ -177,7 +178,8 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.Before.class,
                 TemporaryDeformLifecycleEvent.Before.class,
-                TextureAtlasLifecycleEvent.Before.class);
+                TextureAtlasLifecycleEvent.Before.class,
+                dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.Before.class);
 
         final Set<Class<?>> expectedAllSyncEvents = new LinkedHashSet<>(expectedInterceptEvents);
         expectedAllSyncEvents.addAll(expectedLifecycleBarriers);
@@ -189,9 +191,9 @@ final class SynchronousEventContractConsistencyTest {
         assertEquals(expectedLifecycleBarriers, discoveredLifecycleBarrierEvents);
         assertEquals(expectedSyncObservations, discoveredSyncObservationEvents);
         assertEquals(expectedAllSyncEvents, discoveredSyncEvents);
-        assertEquals(76, discoveredSyncEvents.size());
+        assertEquals(78, discoveredSyncEvents.size());
         assertEquals(expectedPythonSyncEvents, discoveredPythonSyncEvents);
-        assertEquals(46, discoveredPythonSyncEvents.size());
+        assertEquals(47, discoveredPythonSyncEvents.size());
 
         assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(CancellableEvent.class));
         assertTrue(RuntimeEventContractCatalog.includesSynchronousSubtypes(dev.turboism.sdk.event.TurboismEvent.class));
@@ -271,6 +273,13 @@ final class SynchronousEventContractConsistencyTest {
         assertEquals(
                 RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
                 RuntimeEventContractCatalog.deliveryLane(TextureAtlasLifecycleEvent.After.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.On.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(
+                        dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.After.class));
 
         final Path coverageDoc = locateDoc("sdk/event-coverage.md");
         final String coverageText = Files.readString(coverageDoc);
@@ -298,6 +307,9 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 coverageText.contains("`AuthoringTransactionLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document AuthoringTransactionLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`WorkspaceLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document WorkspaceLifecycleEvent.BeforeVeto as cancellable");
         assertTrue(
                 coverageText.contains("`PhysicsSettingsLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document PhysicsSettingsLifecycleEvent.BeforeVeto as cancellable");

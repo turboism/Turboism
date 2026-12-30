@@ -741,6 +741,26 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 26. WorkspaceLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("workspace-vetoed");
+            final var workspaceTransition = new dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent(
+                    dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.Operation.SWITCH,
+                    Optional.of(new dev.turboism.sdk.ui.workspace.WorkspaceId("animation")),
+                    new dev.turboism.sdk.ui.workspace.WorkspaceStatus(
+                            dev.turboism.sdk.ui.workspace.WorkspaceStatus.Availability.UNAVAILABLE,
+                            Optional.empty(),
+                            List.of(),
+                            Optional.empty()));
+            try (var cb = dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.BeforeVeto.openCallback(
+                    workspaceTransition)) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("workspace-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             for (final Class<? extends EventBus.TurboismEvent> vetoType : testedVetoTypes) {
                 assertTrue(
                         RuntimeEventContractCatalog.isSynchronousEventType(vetoType),
@@ -1214,7 +1234,16 @@ final class PythonSdkSyncContractDispatchTest {
                                 Optional.of("test.ns"),
                                 Optional.of("hero.cmo3"),
                                 Optional.empty(),
-                                Optional.empty())));
+                                Optional.empty())),
+                new dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.Before(
+                        new dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent(
+                                dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.Operation.SWITCH,
+                                Optional.of(new dev.turboism.sdk.ui.workspace.WorkspaceId("animation")),
+                                new dev.turboism.sdk.ui.workspace.WorkspaceStatus(
+                                        dev.turboism.sdk.ui.workspace.WorkspaceStatus.Availability.UNAVAILABLE,
+                                        Optional.empty(),
+                                        List.of(),
+                                        Optional.empty()))));
     }
 
     @SuppressWarnings("unchecked")

@@ -270,6 +270,7 @@ final class HostSessionCoordinators {
             textureAtlasEditorUi.attachEventBroker(target);
             nativeEditIngress.attachEventBroker(target);
             paletteAppearanceCoordinator.attachEventBroker(target);
+            workspaceCoordinator.attachEventBroker(target);
             partsTreeCustomObjects.attachEventBroker(target);
             deformerTreeCustomObjects.attachEventBroker(target);
             mirrorRelations.attachEventBroker(target);

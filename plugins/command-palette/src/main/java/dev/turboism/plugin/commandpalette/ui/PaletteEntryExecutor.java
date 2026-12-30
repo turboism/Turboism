@@ -490,6 +490,17 @@ final class PaletteEntryExecutor {
                                 entry.name());
                 yield new ExecutionOutcome(message, false, updatedStatus);
             }
+            case VETOED -> {
+                logger.warn("Command Palette workspace action vetoed: " + entry.id()
+                        + result.diagnosticCode().map(code -> " (" + code + ")").orElse(""));
+                yield new ExecutionOutcome(
+                        format(
+                                "palette.error.workspace-vetoed",
+                                "Could not run {0}: the workspace operation was blocked by a plugin.",
+                                entry.name()),
+                        false,
+                        updatedStatus);
+            }
         };
     }
 

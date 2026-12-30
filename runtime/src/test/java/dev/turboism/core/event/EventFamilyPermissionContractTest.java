@@ -53,6 +53,9 @@ import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
 import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
 import dev.turboism.sdk.ui.table.HostTableEvent;
+import dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent;
+import dev.turboism.sdk.ui.workspace.WorkspaceOperationResult;
+import dev.turboism.sdk.ui.workspace.WorkspaceStatus;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.time.Instant;
 import java.util.List;
@@ -175,6 +178,9 @@ class EventFamilyPermissionContractTest {
         assertEquals(
                 Set.of(PermissionIds.OW_VIEWER_INTERCEPT),
                 requiredPermissions(dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.WORKSPACE_INTERCEPT),
+                requiredPermissions(WorkspaceLifecycleEvent.BeforeVeto.class));
 
         // The observe permission alone never grants a hook-family or session-family veto.
         assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(HistoryLifecycleEvent.class));
@@ -248,6 +254,14 @@ class EventFamilyPermissionContractTest {
         assertEquals(Set.of(PermissionIds.ARCHIVE_READ), requiredPermissions(DocumentArchiveLifecycleEvent.On.class));
         assertEquals(
                 Set.of(PermissionIds.ARCHIVE_READ), requiredPermissions(DocumentArchiveLifecycleEvent.After.class));
+        assertEquals(Set.of(PermissionIds.WORKSPACE_OBSERVE), requiredPermissions(WorkspaceLifecycleEvent.class));
+        assertEquals(
+                Set.of(PermissionIds.WORKSPACE_OBSERVE), requiredPermissions(WorkspaceLifecycleEvent.Family.class));
+        assertEquals(
+                Set.of(PermissionIds.WORKSPACE_OBSERVE), requiredPermissions(WorkspaceLifecycleEvent.Before.class));
+        assertEquals(Set.of(PermissionIds.WORKSPACE_OBSERVE), requiredPermissions(WorkspaceLifecycleEvent.On.class));
+        assertEquals(
+                Set.of(PermissionIds.WORKSPACE_OBSERVE), requiredPermissions(WorkspaceLifecycleEvent.After.class));
 
         // BeforeVeto events belong to their sealed family roots and are covered by runtimeOwnedFamilies().
         assertTrue(ActionInvocationEvent.Family.class.isAssignableFrom(ActionInvocationEvent.BeforeVeto.class));
@@ -259,6 +273,7 @@ class EventFamilyPermissionContractTest {
                 DocumentArchiveLifecycleEvent.class.isAssignableFrom(DocumentArchiveLifecycleEvent.BeforeVeto.class));
         assertTrue(
                 ExternalAppLinkLifecycleEvent.class.isAssignableFrom(ExternalAppLinkLifecycleEvent.BeforeVeto.class));
+        assertTrue(WorkspaceLifecycleEvent.Family.class.isAssignableFrom(WorkspaceLifecycleEvent.BeforeVeto.class));
         for (final Class<?> beforeVeto : List.of(
                 ProjectFileLifecycleEvent.BeforeVeto.class,
                 EditorExitEvent.BeforeVeto.class,
@@ -278,7 +293,8 @@ class EventFamilyPermissionContractTest {
                 PsdTextureReplaceLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class,
-                dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class)) {
+                dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class,
+                WorkspaceLifecycleEvent.BeforeVeto.class)) {
             assertTrue(
                     RuntimeEventContractCatalog.runtimeOwnedFamilies().stream()
                             .anyMatch(family -> family.isAssignableFrom(beforeVeto)),
@@ -649,6 +665,64 @@ class EventFamilyPermissionContractTest {
     }
 
     @Test
+    void workspaceLifecyclePhasesEnforceObserveAndInterceptPermissionsAndBlockPluginForgery() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64);
+            final RuntimeEventBroker.Owner noPermOwner = broker.admit("test.workspace.none");
+            noPermOwner.activate();
+            final PluginEventBus noPermBus = new PluginEventBus(broker, noPermOwner.key(), (permission, operation) -> {
+                throw new CubismPermissionException("denied: " + permission);
+            });
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> noPermBus.subscribe(WorkspaceLifecycleEvent.Before.class, ignored -> {}));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> noPermBus.subscribe(WorkspaceLifecycleEvent.BeforeVeto.class, ignored -> {}));
+
+            final RuntimeEventBroker.Owner observeOnlyOwner = broker.admit("test.workspace.observe");
+            observeOnlyOwner.activate();
+            final PluginEventBus observeOnlyBus =
+                    new PluginEventBus(broker, observeOnlyOwner.key(), (permission, operation) -> {
+                        if (!dev.turboism.sdk.permission.PermissionIds.TURBOISM_EVENT_SUBSCRIBE.equals(permission)
+                                && !PermissionIds.WORKSPACE_OBSERVE.equals(permission)) {
+                            throw new CubismPermissionException("denied: " + permission);
+                        }
+                    });
+            observeOnlyBus.subscribe(WorkspaceLifecycleEvent.Before.class, ignored -> {});
+            observeOnlyBus.subscribe(WorkspaceLifecycleEvent.On.class, ignored -> {});
+            observeOnlyBus.subscribe(WorkspaceLifecycleEvent.After.class, ignored -> {});
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> observeOnlyBus.subscribe(WorkspaceLifecycleEvent.BeforeVeto.class, ignored -> {}));
+
+            final WorkspaceStatus status = new WorkspaceStatus(
+                    WorkspaceStatus.Availability.UNAVAILABLE, Optional.empty(), List.of(), Optional.empty());
+            final WorkspaceLifecycleEvent transition = new WorkspaceLifecycleEvent(
+                    WorkspaceLifecycleEvent.Operation.UPDATE_DEFAULT, Optional.empty(), status);
+            final WorkspaceLifecycleEvent.Before before = new WorkspaceLifecycleEvent.Before(transition);
+            final WorkspaceLifecycleEvent.On on = new WorkspaceLifecycleEvent.On(transition);
+            final WorkspaceLifecycleEvent.After after = new WorkspaceLifecycleEvent.After(
+                    transition,
+                    new WorkspaceOperationResult(
+                            WorkspaceOperationResult.Outcome.CHANGED, status, Optional.empty()),
+                    1L);
+            try (WorkspaceLifecycleEvent.BeforeVeto.Callback cb =
+                    WorkspaceLifecycleEvent.BeforeVeto.openCallback(transition)) {
+                for (final TurboismEvent forged : List.of(transition, cb.event(), before, on, after)) {
+                    assertFalse(
+                            RuntimeEventContractCatalogAllows.publish(observeOnlyOwner, forged),
+                            "Expected RuntimeEventContractCatalog to block plugin forgery of "
+                                    + forged.getClass().getName());
+                }
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void backupLifecycleAfterCarriesTheSettledCompletion() {
         final BackupCompletedEvent completion = new BackupCompletedEvent(1L, List.of(), List.of());
         final BackupLifecycleEvent.After after = new BackupLifecycleEvent.After(completion);
@@ -731,6 +805,10 @@ class EventFamilyPermissionContractTest {
         private static final String NETWORK = dev.turboism.sdk.permission.PermissionIds.TURBOISM_NETWORK;
         private static final String EXTERNAL_APP_LINK_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EXTERNAL_APP_LINK_INTERCEPT;
+        private static final String WORKSPACE_OBSERVE =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_UI_WORKSPACE_OBSERVE;
+        private static final String WORKSPACE_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_UI_WORKSPACE_INTERCEPT;
     }
 
     /** Probes the runtime contract catalog without an escaping exception. */
