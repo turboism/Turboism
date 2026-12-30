@@ -54,7 +54,7 @@ public record PartsTreeCustomObjectHostProfile(
         String partsVisualMetaClass,
         String inspectorContainerClass,
         String treeNodeBaseClass,
-        NodeSelectors nodeSelectors)
+        TreeNodeSelectors nodeSelectors)
         implements CustomTreeHostProfile {
 
     /** Table. */
@@ -80,92 +80,6 @@ public record PartsTreeCustomObjectHostProfile(
 
     private static final CubismVersionAdapter<PartsTreeCustomObjectHostProfile> PROFILES =
             CubismVersionAdapter.ofFullRuntimeTable(TABLE, PartsTreeCustomObjectHostProfile::reviewed);
-
-    /**
-     * Reviewed obfuscated member names on the shared Cubism tree-node base class.
-     *
-     * @param getUserObjectMethod the get user object method
-     * @param setUserObjectMethod the set user object method
-     * @param setGuidMethod the set guid method
-     * @param getChildrenMethod the get children method
-     * @param setChildrenMethod the set children method
-     * @param setNameMethod the set name method
-     * @param setVisibleMethod the set visible method
-     * @param setLockedMethod the set locked method
-     * @param setIdMethod the set id method
-     */
-    public record NodeSelectors(
-            String getUserObjectMethod,
-            String setUserObjectMethod,
-            String setGuidMethod,
-            String getChildrenMethod,
-            String setChildrenMethod,
-            String setNameMethod,
-            String setVisibleMethod,
-            String setLockedMethod,
-            String setIdMethod) {
-
-        /**
-         * Creates a new {@code NodeSelectors} instance.
-         *
-         * @param getUserObjectMethod the get user object method
-         * @param setUserObjectMethod the set user object method
-         * @param setGuidMethod the set guid method
-         * @param getChildrenMethod the get children method
-         * @param setChildrenMethod the set children method
-         * @param setNameMethod the set name method
-         * @param setVisibleMethod the set visible method
-         * @param setLockedMethod the set locked method
-         * @param setIdMethod the set id method
-         */
-        public NodeSelectors {
-            final TreeNodeSelectors validated = new TreeNodeSelectors(
-                    getUserObjectMethod,
-                    setUserObjectMethod,
-                    setGuidMethod,
-                    getChildrenMethod,
-                    setChildrenMethod,
-                    setNameMethod,
-                    setVisibleMethod,
-                    setLockedMethod,
-                    setIdMethod);
-            getUserObjectMethod = validated.getUserObjectMethod();
-            setUserObjectMethod = validated.setUserObjectMethod();
-            setGuidMethod = validated.setGuidMethod();
-            getChildrenMethod = validated.getChildrenMethod();
-            setChildrenMethod = validated.setChildrenMethod();
-            setNameMethod = validated.setNameMethod();
-            setVisibleMethod = validated.setVisibleMethod();
-            setLockedMethod = validated.setLockedMethod();
-            setIdMethod = validated.setIdMethod();
-        }
-
-        private TreeNodeSelectors toShared() {
-            return new TreeNodeSelectors(
-                    getUserObjectMethod,
-                    setUserObjectMethod,
-                    setGuidMethod,
-                    getChildrenMethod,
-                    setChildrenMethod,
-                    setNameMethod,
-                    setVisibleMethod,
-                    setLockedMethod,
-                    setIdMethod);
-        }
-
-        private static NodeSelectors fromShared(final TreeNodeSelectors selectors) {
-            return new NodeSelectors(
-                    selectors.getUserObjectMethod(),
-                    selectors.setUserObjectMethod(),
-                    selectors.setGuidMethod(),
-                    selectors.getChildrenMethod(),
-                    selectors.setChildrenMethod(),
-                    selectors.setNameMethod(),
-                    selectors.setVisibleMethod(),
-                    selectors.setLockedMethod(),
-                    selectors.setIdMethod());
-        }
-    }
 
     /**
      * Creates a new {@code PartsTreeCustomObjectHostProfile} instance.
@@ -227,7 +141,7 @@ public record PartsTreeCustomObjectHostProfile(
 
     @Override
     public TreeNodeSelectors treeNodeSelectors() {
-        return nodeSelectors.toShared();
+        return nodeSelectors;
     }
 
     /**
@@ -290,6 +204,6 @@ public record PartsTreeCustomObjectHostProfile(
                 facts.value(PARTS_VISUAL_META_CLASS_KEY),
                 facts.value(INSPECTOR_CONTAINER_CLASS_KEY),
                 facts.value(TREE_NODE_BASE_CLASS_KEY),
-                NodeSelectors.fromShared(TreeNodeSelectors.fromFacts(facts)));
+                TreeNodeSelectors.fromFacts(facts));
     }
 }

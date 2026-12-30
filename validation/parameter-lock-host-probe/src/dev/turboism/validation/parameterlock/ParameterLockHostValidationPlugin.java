@@ -79,7 +79,8 @@ public final class ParameterLockHostValidationPlugin implements CubismPlugin {
             assertions.record(
                     "document_identity",
                     "present",
-                    doc.map(d -> d.documentId() + " path=" + d.filePath().map(Path::toString).orElse("<unsaved>"))
+                    doc.map(d -> d.documentId() + " path="
+                                    + d.filePath().map(Path::toString).orElse("<unsaved>"))
                             .orElse("absent"),
                     doc.isPresent() ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 

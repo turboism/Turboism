@@ -1,0 +1,21 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "@cubism.view.context.CEViewContext_ModelingView", "@cubism.doc.model.ACParameterControllableSource" ],
+  "values": {
+    "default": {
+      "supportsDisplayControls": "false",
+      "modelingViewInternalName": "@cubism.view.context.CEViewContext_ModelingView",
+      "updateSoloStateMethod": "updateSoloState",
+      "updateSoloStateDescriptor": "()V"
+    },
+    "overrides": {
+      "5.3.00..5.3.05": {
+        "supportsDisplayControls": "true",
+        "setEnableApplyOpacityMethod": "setEnableApplyOpacityForSolo",
+        "setEnableApplyColorMethod": "setEnableApplyColorForSolo",
+        "displayToggleDescriptor": "(Z)V"
+      }
+    }
+  }
+}

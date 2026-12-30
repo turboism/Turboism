@@ -6,7 +6,7 @@ import java.lang.management.ManagementFactory;
 public final class UniformValueAllocationTest {
     public static void main(String[] args) {
         if (!(ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean bean)
-            || !bean.isThreadAllocatedMemorySupported()) {
+                || !bean.isThreadAllocatedMemorySupported()) {
             System.out.println("UniformValueAllocationTest SKIP (allocation counter unavailable)");
             return;
         }
@@ -17,7 +17,7 @@ public final class UniformValueAllocationTest {
         for (int i = 0; i < matrix.length; i++) matrix[i] = i;
         Object[] value = {4, 1, false, matrix, 0};
         cache.begin(context);
-        cache.before(context, "glUseProgram", new Object[]{7});
+        cache.before(context, "glUseProgram", new Object[] {7});
         cache.checkedError(0);
         cache.before(context, "glUniformMatrix4fv", value);
         cache.checkedError(0);
@@ -36,6 +36,7 @@ public final class UniformValueAllocationTest {
         cache.end();
         System.out.println("UniformValueAllocationTest PASS (hit allocation bounded, complete comparison)");
     }
+
     private static void requireHit(UniformValueCache cache, Object context, Object[] value) {
         if (!cache.before(context, "glUniformMatrix4fv", value)) throw new AssertionError("expected hit");
     }

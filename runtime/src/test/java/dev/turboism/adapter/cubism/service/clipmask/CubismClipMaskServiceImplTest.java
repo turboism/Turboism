@@ -12,6 +12,7 @@ import dev.turboism.adapter.cubism.workspace.ProjectWorkspaceAdapter;
 import dev.turboism.adapter.cubism.workspace.RenderStatusAdapter;
 import dev.turboism.adapter.host.PluginScopedCubismModelAccess;
 import dev.turboism.adapter.ui.ThemeStatusAdapterImpl;
+import dev.turboism.sdk.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.ArtMeshSnapshot;
 import dev.turboism.sdk.cubism.ClipMaskSnapshot;
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -28,7 +29,13 @@ import dev.turboism.sdk.cubism.SelectionSnapshot;
 import dev.turboism.sdk.cubism.TextureAtlasSnapshot;
 import dev.turboism.sdk.cubism.WorkspaceSnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.ModelId;
+import dev.turboism.sdk.cubism.model.Alias;
+import dev.turboism.sdk.cubism.model.AliasId;
+import dev.turboism.sdk.cubism.model.Aliases;
+import dev.turboism.sdk.cubism.model.ArtPath;
+import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.Deformers;
@@ -36,11 +43,14 @@ import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Drawables;
 import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.cubism.model.Parameters;
+import dev.turboism.sdk.cubism.model.Part;
+import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService;
 import dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.theme.ThemeStatusSnapshot;
+import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -342,6 +352,178 @@ class CubismClipMaskServiceImplTest {
         assertThrows(IllegalStateException.class, service::collectClipMaskRecords);
         assertEquals(1, adapterReads.get());
         assertEquals(1, modelReads.get());
+    }
+
+    @Test
+    void resolvesAllFourTargetKindsWithNamesIdsAndGracefulDegradationWhenAliasesUnavailable() {
+        final FakeCubismRead read = new FakeCubismRead(
+                List.of(
+                        new ClipMaskSnapshot("mesh-guid-1", List.of("mask-guid-1"), false, ClipMaskTargetKind.ART_MESH),
+                        new ClipMaskSnapshot("path-guid-1", List.of("mask-guid-1"), true, ClipMaskTargetKind.ART_PATH),
+                        new ClipMaskSnapshot("part-guid-1", List.of("mask-guid-1"), false, ClipMaskTargetKind.PART),
+                        new ClipMaskSnapshot("alias-guid-1", List.of("mask-guid-1"), true, ClipMaskTargetKind.ALIAS)),
+                List.of());
+        final Drawable maskDrawable = new FakeDrawable("mask-guid-1", "MaskDrawable", "ArtMesh_Mask");
+        final Drawable meshDrawable = new FakeDrawable("mesh-guid-1", "FaceMesh", "ArtMesh_Face");
+        final ArtPath artPath = fakeArtPath("path-guid-1", "HairLine", "ArtPath_Hair");
+        final Part part = fakePart("part-guid-1", "HeadPart", "Part_Head");
+        final Alias alias = fakeAlias("alias-guid-1", "HeadAlias", "Alias_Head");
+
+        final CubismClipMaskServiceImpl service = new CubismClipMaskServiceImpl(
+                read,
+                multiTargetModelAccess(
+                        List.of(maskDrawable, meshDrawable), List.of(artPath), List.of(part), List.of(alias), false));
+
+        final List<CubismClipMaskService.ClipMaskRecord> records = service.collectClipMaskRecords();
+        assertEquals(5, records.size());
+
+        assertEquals("ArtMesh_Face", records.get(0).id());
+        assertEquals("FaceMesh", records.get(0).displayName());
+        assertEquals(ClipMaskTargetKind.ART_MESH, records.get(0).targetKind());
+
+        assertEquals("ArtPath_Hair", records.get(1).id());
+        assertEquals("HairLine", records.get(1).displayName());
+        assertEquals(ClipMaskTargetKind.ART_PATH, records.get(1).targetKind());
+
+        assertEquals("Part_Head", records.get(2).id());
+        assertEquals("HeadPart", records.get(2).displayName());
+        assertEquals(ClipMaskTargetKind.PART, records.get(2).targetKind());
+
+        assertEquals("Alias_Head", records.get(3).id());
+        assertEquals("HeadAlias", records.get(3).displayName());
+        assertEquals(ClipMaskTargetKind.ALIAS, records.get(3).targetKind());
+
+        // Pure mask placeholder at the end
+        assertEquals("mask-guid-1", records.get(4).guid());
+        assertEquals("ArtMesh_Mask", records.get(4).id());
+        assertEquals("MaskDrawable", records.get(4).displayName());
+        assertEquals(ClipMaskTargetKind.ART_MESH, records.get(4).targetKind());
+
+        // When aliases() throws UnsupportedOperationException (e.g. Cubism 5.0-5.2), other branches still resolve
+        final CubismClipMaskServiceImpl degradedService = new CubismClipMaskServiceImpl(
+                read,
+                multiTargetModelAccess(
+                        List.of(maskDrawable, meshDrawable), List.of(artPath), List.of(part), List.of(), true));
+        final List<CubismClipMaskService.ClipMaskRecord> degraded = degradedService.collectClipMaskRecords();
+        assertEquals(5, degraded.size());
+        assertEquals("ArtPath_Hair", degraded.get(1).id());
+        assertEquals("Part_Head", degraded.get(2).id());
+        assertEquals("", degraded.get(3).id());
+        assertEquals("alias-gu", degraded.get(3).displayName());
+        assertEquals(ClipMaskTargetKind.ALIAS, degraded.get(3).targetKind());
+    }
+
+    private static ArtPath fakeArtPath(final String guid, final String name, final String id) {
+        return (ArtPath) Proxy.newProxyInstance(
+                ArtPath.class.getClassLoader(), new Class<?>[] {ArtPath.class}, (p, m, a) -> switch (m.getName()) {
+                    case "guid" -> guid;
+                    case "name" -> name;
+                    case "id" -> new ArtPathId(id);
+                    default -> throw new UnsupportedOperationException(m.getName());
+                });
+    }
+
+    private static Part fakePart(final String guid, final String name, final String id) {
+        return (Part) Proxy.newProxyInstance(
+                Part.class.getClassLoader(), new Class<?>[] {Part.class}, (p, m, a) -> switch (m.getName()) {
+                    case "guid" -> guid;
+                    case "name" -> name;
+                    case "id" -> new PartId(id);
+                    default -> throw new UnsupportedOperationException(m.getName());
+                });
+    }
+
+    private static Alias fakeAlias(final String guid, final String name, final String id) {
+        return (Alias) Proxy.newProxyInstance(
+                Alias.class.getClassLoader(), new Class<?>[] {Alias.class}, (p, m, a) -> switch (m.getName()) {
+                    case "guid" -> guid;
+                    case "name" -> name;
+                    case "id" -> new AliasId(id);
+                    default -> throw new UnsupportedOperationException(m.getName());
+                });
+    }
+
+    private static CubismModelAccess multiTargetModelAccess(
+            final List<Drawable> drawables,
+            final List<ArtPath> artPaths,
+            final List<Part> parts,
+            final List<Alias> aliases,
+            final boolean failAliases) {
+        return () -> new CubismModel() {
+            @Override
+            public ModelId id() {
+                return new ModelId("model-multi");
+            }
+
+            @Override
+            public Parameters parameters() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public Parts parts() {
+                return (Parts) Proxy.newProxyInstance(
+                        Parts.class.getClassLoader(), new Class<?>[] {Parts.class}, (p, m, a) -> {
+                            if ("all".equals(m.getName())) {
+                                return parts;
+                            }
+                            throw new UnsupportedOperationException(m.getName());
+                        });
+            }
+
+            @Override
+            public Drawables drawables() {
+                return new Drawables() {
+                    @Override
+                    public List<Drawable> all() {
+                        return drawables;
+                    }
+
+                    @Override
+                    public Drawable find(final ArtMeshId id) {
+                        throw new NoSuchElementException();
+                    }
+                };
+            }
+
+            @Override
+            public ArtPaths artPaths() {
+                return (ArtPaths) Proxy.newProxyInstance(
+                        ArtPaths.class.getClassLoader(), new Class<?>[] {ArtPaths.class}, (p, m, a) -> {
+                            if ("all".equals(m.getName())) {
+                                return artPaths;
+                            }
+                            throw new UnsupportedOperationException(m.getName());
+                        });
+            }
+
+            @Override
+            public Aliases aliases() {
+                if (failAliases) {
+                    throw new UnsupportedOperationException("Aliases require Cubism 5.3+");
+                }
+                return (Aliases) Proxy.newProxyInstance(
+                        Aliases.class.getClassLoader(), new Class<?>[] {Aliases.class}, (p, m, a) -> {
+                            if ("all".equals(m.getName())) {
+                                return aliases;
+                            }
+                            throw new UnsupportedOperationException(m.getName());
+                        });
+            }
+
+            @Override
+            public Deformers deformers() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public Glues glues() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public void update() {}
+        };
     }
 
     private static CubismModel namedModel(final FakeDrawable... drawables) {

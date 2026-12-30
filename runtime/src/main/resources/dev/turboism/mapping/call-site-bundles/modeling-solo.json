@@ -1,0 +1,113 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.modeling",
+  "className": "GeneratedModelingSoloCallSites",
+  "description": "Prebound verified call-site handle table for EditorModelingSoloAccess.",
+  "entries": {
+    "appControllerInstance": {
+      "alias": "cubism.modeling-solo.app-controller.instance",
+      "kind": "staticMethod"
+    },
+    "appControllerCurrentView": {
+      "alias": "cubism.modeling-solo.app-controller.current-view",
+      "kind": "method"
+    },
+    "modelingViewClass": {
+      "alias": "cubism.modeling-solo.modeling-view.class",
+      "kind": "class"
+    },
+    "modelingViewGetModel": {
+      "alias": "cubism.modeling-solo.modeling-view.get-model",
+      "kind": "method"
+    },
+    "isSolo": {
+      "alias": "cubism.modeling-solo.modeling-view.is-solo",
+      "kind": "method"
+    },
+    "setSolo": {
+      "alias": "cubism.modeling-solo.modeling-view.set-solo",
+      "kind": "method"
+    },
+    "getSoloMaskColor": {
+      "alias": "cubism.modeling-solo.modeling-view.get-solo-mask-color",
+      "kind": "method"
+    },
+    "setSoloMaskColor": {
+      "alias": "cubism.modeling-solo.modeling-view.set-solo-mask-color",
+      "kind": "method"
+    },
+    "getSoloTargetObjects": {
+      "alias": "cubism.modeling-solo.modeling-view.get-solo-target-objects",
+      "kind": "method"
+    },
+    "updateSoloState": {
+      "alias": "cubism.modeling-solo.modeling-view.update-solo-state",
+      "kind": "method"
+    },
+    "modelGetAllObjects": {
+      "alias": "cubism.modeling-solo.model.get-all-objects",
+      "kind": "method"
+    },
+    "controllableGetId": {
+      "alias": "cubism.modeling-solo.controllable.get-id",
+      "kind": "method"
+    },
+    "controllableGetSource": {
+      "alias": "cubism.modeling-solo.controllable.get-source",
+      "kind": "method"
+    },
+    "sourceGetTemporaryLockForSolo": {
+      "alias": "cubism.modeling-solo.controllable-source.get-temporary-lock-for-solo",
+      "kind": "method"
+    },
+    "sourceSetTemporaryLockForSolo": {
+      "alias": "cubism.modeling-solo.controllable-source.set-temporary-lock-for-solo",
+      "kind": "method"
+    },
+    "idGetIdString": {
+      "alias": "cubism.modeling-solo.id.get-id-string",
+      "kind": "method"
+    },
+    "colorCtorRgba": {
+      "alias": "cubism.modeling-solo.color.ctor-rgba",
+      "kind": "constructor"
+    },
+    "colorGetRed": {
+      "alias": "cubism.modeling-solo.color.get-red",
+      "kind": "method"
+    },
+    "colorGetGreen": {
+      "alias": "cubism.modeling-solo.color.get-green",
+      "kind": "method"
+    },
+    "colorGetBlue": {
+      "alias": "cubism.modeling-solo.color.get-blue",
+      "kind": "method"
+    },
+    "colorGetAlpha": {
+      "alias": "cubism.modeling-solo.color.get-alpha",
+      "kind": "method"
+    },
+    "getEnableApplyOpacityForSolo": {
+      "alias": "cubism.modeling-solo.modeling-view.get-enable-apply-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "setEnableApplyOpacityForSolo": {
+      "alias": "cubism.modeling-solo.modeling-view.set-enable-apply-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "getEnableApplyColorForSolo": {
+      "alias": "cubism.modeling-solo.modeling-view.get-enable-apply-color",
+      "kind": "method",
+      "optional": true
+    },
+    "setEnableApplyColorForSolo": {
+      "alias": "cubism.modeling-solo.modeling-view.set-enable-apply-color",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

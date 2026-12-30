@@ -2728,17 +2728,12 @@ def self_test_affected_selector() -> None:
         "scripts/verification-sources/templates/Example.java",
         "testing/host-validation/image-archive/src/Example.java",
         "plugins/turbo-mesh/prototypes/texture-regions/Example.java",
+        "validation/probe/Example.java",
     ):
         assert (
             check_formatting_coverage.classify_java_path(active_java, sample_subprojects)
             == "active"
         ), active_java
-    assert (
-        check_formatting_coverage.classify_java_path(
-            "validation/probe/Example.java", sample_subprojects
-        )
-        == "exempt"
-    )
     for uncovered_java in (
         "tools/Example.java",
         "packaging/other/Example.java",
@@ -2806,6 +2801,8 @@ def self_test_affected_selector() -> None:
         "sdk/api-contracts/python-current.json",
         "runtime/src/main/resources/example.json",
         "scripts/shellcheck-warning-baseline.json",
+        "validation/shared/probe-host-mappings.json",
+        "validation/probe/src/META-INF/turboism/plugin.json",
     ):
         assert (
             check_formatting_coverage.classify_json_path(
@@ -2815,7 +2812,8 @@ def self_test_affected_selector() -> None:
         ), active_json
     for exempt_json in (
         "testing/fixtures/sample.json",
-        "validation/probe/sample.json",
+        "validation/texture-atlas-current-page/host-ab-summary.json",
+        "validation/cubism-version-matrix/inventory.json",
     ):
         assert (
             check_formatting_coverage.classify_json_path(

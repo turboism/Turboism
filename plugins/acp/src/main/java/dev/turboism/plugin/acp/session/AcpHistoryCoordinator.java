@@ -59,7 +59,7 @@ final class AcpHistoryCoordinator {
             if (label != null) controller.view.clearTranscript();
             controller.view.showConnected(
                     connected.agentInfo(),
-                    created.configOptions(),
+                    controller.enrichedConfigOptions(created.configOptions()),
                     created.durableSessionsAvailable(),
                     created.mcpAttachment());
             if (label != null) controller.view.showHistory(rows, label);
@@ -128,7 +128,7 @@ final class AcpHistoryCoordinator {
                     if (previewing) {
                         controller.ui(() -> controller.view.showConnected(
                                 active.agentInfo(),
-                                before.configOptions(),
+                                controller.enrichedConfigOptions(before.configOptions()),
                                 before.durableSessionsAvailable(),
                                 before.mcpAttachment()));
                         showLocalConversation(false);

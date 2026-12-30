@@ -1179,6 +1179,36 @@
         "5.3.00..5.3.02": "com/live2d/cubism/doc/modeling/ui/viewer/physics/cS"
       }
     },
+    "cubism.doc.modeling.ui.viewer.physics.pendulumPanel": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/physics/eG",
+      "overrides": {
+        "5.0.00..5.0.04": "com/live2d/cubism/doc/modeling/ui/viewer/physics/dZ",
+        "5.0.05": "com/live2d/cubism/doc/modeling/ui/viewer/physics/eu",
+        "5.0.06..5.1.01": "com/live2d/cubism/doc/modeling/ui/viewer/physics/ew",
+        "5.1.02..5.2.03": "com/live2d/cubism/doc/modeling/ui/viewer/physics/ez",
+        "5.3.00..5.3.02": "com/live2d/cubism/doc/modeling/ui/viewer/physics/eE"
+      }
+    },
+    "cubism.doc.modeling.ui.viewer.physics.pendulumTablePanel": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/physics/ed",
+      "overrides": {
+        "5.0.00..5.0.04": "com/live2d/cubism/doc/modeling/ui/viewer/physics/dy",
+        "5.0.05": "com/live2d/cubism/doc/modeling/ui/viewer/physics/dT",
+        "5.0.06..5.1.01": "com/live2d/cubism/doc/modeling/ui/viewer/physics/dV",
+        "5.1.02..5.2.03": "com/live2d/cubism/doc/modeling/ui/viewer/physics/dW",
+        "5.3.00..5.3.02": "com/live2d/cubism/doc/modeling/ui/viewer/physics/eb"
+      }
+    },
+    "cubism.doc.modeling.ui.viewer.physics.physicsPanel": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewer/physics/dC",
+      "overrides": {
+        "5.0.00..5.0.04": "com/live2d/cubism/doc/modeling/ui/viewer/physics/cX",
+        "5.0.05": "com/live2d/cubism/doc/modeling/ui/viewer/physics/ds",
+        "5.0.06..5.1.01": "com/live2d/cubism/doc/modeling/ui/viewer/physics/du",
+        "5.1.02..5.2.03": "com/live2d/cubism/doc/modeling/ui/viewer/physics/dv",
+        "5.3.00..5.3.02": "com/live2d/cubism/doc/modeling/ui/viewer/physics/dA"
+      }
+    },
     "cubism.doc.modeling.ui.viewer.sceneBlending.c": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewer/sceneBlending/c"
     },

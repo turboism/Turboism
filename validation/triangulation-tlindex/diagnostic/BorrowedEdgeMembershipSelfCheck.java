@@ -10,7 +10,8 @@ import java.util.Random;
 public final class BorrowedEdgeMembershipSelfCheck {
     private static int checks;
     private static volatile int consumed;
-    private BorrowedEdgeMembershipSelfCheck() { }
+
+    private BorrowedEdgeMembershipSelfCheck() {}
 
     private static void require(boolean value, String reason) {
         checks++;
@@ -29,9 +30,9 @@ public final class BorrowedEdgeMembershipSelfCheck {
 
     private static boolean coordinateEqual(j entry, j query) {
         return kotlin.jvm.internal.Intrinsics.areEqual(entry.a(), query.a())
-                && kotlin.jvm.internal.Intrinsics.areEqual(entry.b(), query.b())
+                        && kotlin.jvm.internal.Intrinsics.areEqual(entry.b(), query.b())
                 || kotlin.jvm.internal.Intrinsics.areEqual(entry.a(), query.b())
-                && kotlin.jvm.internal.Intrinsics.areEqual(entry.b(), query.a());
+                        && kotlin.jvm.internal.Intrinsics.areEqual(entry.b(), query.a());
     }
 
     private static void controls(String profile) throws Exception {
@@ -56,8 +57,10 @@ public final class BorrowedEdgeMembershipSelfCheck {
             for (j borrowed : edges.a()) {
                 if (nativeCoordinate != null) {
                     for (j compared : new j[] {query, borrowed, new j(borrowed.b(), borrowed.a())}) {
-                        require((boolean) nativeCoordinate.invoke(borrowed, compared, false)
-                                == coordinateEqual(borrowed, compared), "actual native coordinate predicate");
+                        require(
+                                (boolean) nativeCoordinate.invoke(borrowed, compared, false)
+                                        == coordinateEqual(borrowed, compared),
+                                "actual native coordinate predicate");
                     }
                 }
                 require(edges.a(borrowed, false), "borrowed native unordered membership");
@@ -69,7 +72,8 @@ public final class BorrowedEdgeMembershipSelfCheck {
             }
             // Equal index pair with different physical endpoints/coordinates remains a native hit.
             for (j borrowed : edges.a()) {
-                j equalIndices = edge(-3000, 2000, borrowed.a().getIndex(), borrowed.b().getIndex());
+                j equalIndices =
+                        edge(-3000, 2000, borrowed.a().getIndex(), borrowed.b().getIndex());
                 require(edges.a(equalIndices, false), "index equality differs from coordinate equality");
                 require(!coordinateEqual(borrowed, equalIndices), "never replace initial coordinate predicate");
             }
@@ -89,7 +93,9 @@ public final class BorrowedEdgeMembershipSelfCheck {
         final class FailingList extends ArrayList<j> {
             private static final long serialVersionUID = 1L;
             int iteratorRequests;
-            @Override public Iterator<j> iterator() {
+
+            @Override
+            public Iterator<j> iterator() {
                 if (++iteratorRequests == 3) throw sentinel;
                 return super.iterator();
             }
@@ -132,8 +138,8 @@ public final class BorrowedEdgeMembershipSelfCheck {
             for (j member : members) {
                 // Only the duplicated inner membership predicate is measured here.
                 // Initial scan/intersection/host method/lease are deliberately excluded.
-                boolean found = shortcut ? edges.a().getClass() == ArrayList.class && member != null
-                        : edges.a(member, false);
+                boolean found =
+                        shortcut ? edges.a().getClass() == ArrayList.class && member != null : edges.a(member, false);
                 if (found) hits++;
             }
         }
@@ -163,15 +169,15 @@ public final class BorrowedEdgeMembershipSelfCheck {
                     original[repeat] = time(edges, members, false, rounds);
                 }
             }
-            System.out.println("timing size=" + size + " comparisons=" + rounds * size
-                    + " nativeNanos=" + Arrays.toString(original) + " shortcutNanos=" + Arrays.toString(shortcut));
+            System.out.println("timing size=" + size + " comparisons=" + rounds * size + " nativeNanos="
+                    + Arrays.toString(original) + " shortcutNanos=" + Arrays.toString(shortcut));
         }
     }
 
     public static void main(String[] args) throws Exception {
         controls(args[0]);
         benchmark();
-        System.out.println("BORROWED_EDGE_MEMBERSHIP_PASS profile=" + args[0] + " checks=" + checks
-                + " consumed=" + consumed + " scope=OWNED_PREDICATE_ONLY");
+        System.out.println("BORROWED_EDGE_MEMBERSHIP_PASS profile=" + args[0] + " checks=" + checks + " consumed="
+                + consumed + " scope=OWNED_PREDICATE_ONLY");
     }
 }

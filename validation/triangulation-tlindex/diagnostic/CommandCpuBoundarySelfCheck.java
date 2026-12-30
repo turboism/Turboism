@@ -3,34 +3,56 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class CommandCpuBoundarySelfCheck {
     private static int checks;
     private static volatile long sink;
-    private CommandCpuBoundarySelfCheck() { }
+
+    private CommandCpuBoundarySelfCheck() {}
+
     private static void require(boolean condition, String message) {
         checks++;
         if (!condition) throw new AssertionError(message);
     }
+
     private static void refused(CommandCpuBoundary sampler) {
-        try { sampler.read(); throw new AssertionError("invalid measurement accepted"); }
-        catch (IllegalStateException expected) { checks++; }
-        try { sampler.read(); throw new AssertionError("refused sampler reactivated"); }
-        catch (IllegalStateException expected) { checks++; }
+        try {
+            sampler.read();
+            throw new AssertionError("invalid measurement accepted");
+        } catch (IllegalStateException expected) {
+            checks++;
+        }
+        try {
+            sampler.read();
+            throw new AssertionError("refused sampler reactivated");
+        } catch (IllegalStateException expected) {
+            checks++;
+        }
     }
+
     public static void main(String[] args) {
         AtomicLong clock = new AtomicLong(100);
         CommandCpuBoundary normal = new CommandCpuBoundary(() -> 42L, clock::getAndIncrement, () -> 1000);
         CommandCpuBoundary.Sample sample = normal.read();
-        require(sample.processCpuNanos() == 42 && sample.readStartNanos() == 100
-                && sample.readEndNanos() == 101, "read clocks bracket counter");
+        require(
+                sample.processCpuNanos() == 42 && sample.readStartNanos() == 100 && sample.readEndNanos() == 101,
+                "read clocks bracket counter");
         require(normal.read().processCpuNanos() == 42, "zero progress is valid counter continuity");
-        require(CommandCpuBoundary.header().split("\t").length == 8
-                && CommandCpuBoundary.row("auto-connect-start", 1, sample).split("\t").length == 8,
+        require(
+                CommandCpuBoundary.header().split("\t").length == 8
+                        && CommandCpuBoundary.row("auto-connect-start", 1, sample)
+                                        .split("\t")
+                                        .length
+                                == 8,
                 "evidence schema");
         refused(new CommandCpuBoundary(() -> -1, clock::getAndIncrement, () -> 1000));
         AtomicLong value = new AtomicLong(100);
-        CommandCpuBoundary decrease = new CommandCpuBoundary(value::getAndDecrement, clock::getAndIncrement, () -> 1000);
+        CommandCpuBoundary decrease =
+                new CommandCpuBoundary(value::getAndDecrement, clock::getAndIncrement, () -> 1000);
         decrease.read();
         refused(decrease);
-        refused(new CommandCpuBoundary(() -> { throw new IllegalStateException("unavailable"); },
-                                      clock::getAndIncrement, () -> 1000));
+        refused(new CommandCpuBoundary(
+                () -> {
+                    throw new IllegalStateException("unavailable");
+                },
+                clock::getAndIncrement,
+                () -> 1000));
         AtomicLong backwards = new AtomicLong(100);
         refused(new CommandCpuBoundary(() -> 42, backwards::getAndDecrement, () -> 1000));
         AtomicLong epoch = new AtomicLong(1000);

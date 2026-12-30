@@ -16,10 +16,9 @@ public final class NativeParitySequenceTest {
             if (modes.size() == 1) EventQueue.invokeLater(() -> action[0]++);
             return action[0];
         });
-        EventQueue.invokeAndWait(() -> { });
+        EventQueue.invokeAndWait(() -> {});
         require(modes.equals(List.of(false, false, true, false)), "native/native/cached/native order");
-        require(captures.equals(List.of(0, 0, 0, 0)),
-            "queued native action must not interleave captures: " + captures);
+        require(captures.equals(List.of(0, 0, 0, 0)), "queued native action must not interleave captures: " + captures);
         require(action[0] == 1, "queued events must still execute, not be suppressed");
 
         IllegalStateException sentinel = new IllegalStateException("capture-failure");
@@ -35,8 +34,10 @@ public final class NativeParitySequenceTest {
             require(expected.getCause() == sentinel, "original failure identity");
         }
         require(calls[0] == 3, "no duplicate capture or continued capture after failure");
-        System.out.println("NativeParitySequenceTest PASS (same EDT turn, queued events preserved, exact order, failures)");
+        System.out.println(
+                "NativeParitySequenceTest PASS (same EDT turn, queued events preserved, exact order, failures)");
     }
+
     private static void require(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
     }

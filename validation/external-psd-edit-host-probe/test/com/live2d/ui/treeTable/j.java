@@ -8,5 +8,7 @@ import javax.swing.table.DefaultTableModel;
 public final class j extends DefaultTableModel {
     private final JTree b = new JTree();
 
-    public j() { super(); }
+    public j() {
+        super();
+    }
 }

@@ -21,14 +21,19 @@ final class PixelSamplingAssertionsTest {
 
         // Frozen geometry: 4 canvas-document verts, full-coverage UVs, 6 indices.
         var g = PixelSamplingProbe.geometry();
-        check(g.positions().size() == 4 && g.uvs().size() == 4
-            && g.triangleIndices().equals(java.util.List.of(0, 1, 2, 0, 2, 3)), "geometry");
-        check(g.positions().equals(java.util.List.of(
-            new dev.turboism.sdk.cubism.model.Point2(256, 384),
-            new dev.turboism.sdk.cubism.model.Point2(768, 384),
-            new dev.turboism.sdk.cubism.model.Point2(768, 640),
-            new dev.turboism.sdk.cubism.model.Point2(256, 640))),
-            "frozen canvas rect");
+        check(
+                g.positions().size() == 4
+                        && g.uvs().size() == 4
+                        && g.triangleIndices().equals(java.util.List.of(0, 1, 2, 0, 2, 3)),
+                "geometry");
+        check(
+                g.positions()
+                        .equals(java.util.List.of(
+                                new dev.turboism.sdk.cubism.model.Point2(256, 384),
+                                new dev.turboism.sdk.cubism.model.Point2(768, 384),
+                                new dev.turboism.sdk.cubism.model.Point2(768, 640),
+                                new dev.turboism.sdk.cubism.model.Point2(256, 640))),
+                "frozen canvas rect");
 
         // A frame built exactly per the frozen mapping passes all 15 patches.
         var bound = render(0);
@@ -44,8 +49,7 @@ final class PixelSamplingAssertionsTest {
         var mirrored = mirrored();
         check(!PixelSamplingProbe.patchFailures(mirrored, 0).isEmpty(), "mirrored-U accepted");
         var wrongDim = new CubismRenderedPixels(512, 512, new int[512 * 512]);
-        check(PixelSamplingProbe.patchFailures(wrongDim, 0).contains("output-dimensions"),
-            "dimensions not rejected");
+        check(PixelSamplingProbe.patchFailures(wrongDim, 0).contains("output-dimensions"), "dimensions not rejected");
         check(PixelSamplingProbe.allTransparent(render(0, true)), "blank frame");
         check(!PixelSamplingProbe.allTransparent(bound), "bound frame wrongly transparent");
         System.out.println("T008 OFFLINE_FIXTURE checks=" + checks + " PASS; hostExecuted=false");
@@ -57,15 +61,18 @@ final class PixelSamplingAssertionsTest {
         if (!blank) {
             int[][] quads = {
                 {0, 0, 128, 64, 0xFFE23B3B}, {128, 0, 256, 64, 0xFF3BB25A},
-                {0, 64, 128, 128, 0xFF3B5CE2}, {128, 64, 256, 128, 0xFFF0C832}};
+                {0, 64, 128, 128, 0xFF3B5CE2}, {128, 64, 256, 128, 0xFFF0C832}
+            };
             for (int[] q : quads) {
-                for (int y = q[1]; y < q[3]; y++) for (int x = q[0]; x < q[2]; x++) {
-                    plot(argb, x, y, shift, q[4]);
+                for (int y = q[1]; y < q[3]; y++)
+                    for (int x = q[0]; x < q[2]; x++) {
+                        plot(argb, x, y, shift, q[4]);
+                    }
+            }
+            for (int y = 24; y <= 36; y++)
+                for (int x = 28; x <= 64; x++) {
+                    plot(argb, x, y, shift, 0xFF101010);
                 }
-            }
-            for (int y = 24; y <= 36; y++) for (int x = 28; x <= 64; x++) {
-                plot(argb, x, y, shift, 0xFF101010);
-            }
             for (int y = 12; y <= 48; y++) {
                 int x1 = 88 - (int) Math.round(24.0 * Math.abs(y - 30) / 18.0);
                 for (int x = 64; x <= x1; x++) plot(argb, x, y, shift, 0xFF101010);
@@ -74,13 +81,16 @@ final class PixelSamplingAssertionsTest {
         return new CubismRenderedPixels(1024, 1024, argb);
     }
 
-    private static CubismRenderedPixels render(int shift) { return render(shift, false); }
+    private static CubismRenderedPixels render(int shift) {
+        return render(shift, false);
+    }
 
     private static void plot(int[] argb, int sx, int sy, int shift, int color) {
-        for (int dy = 0; dy < 2; dy++) for (int dx = 0; dx < 2; dx++) {
-            int x = 256 + 2 * sx + dx + shift, y = 384 + 2 * sy + dy;
-            argb[y * 1024 + x] = color;
-        }
+        for (int dy = 0; dy < 2; dy++)
+            for (int dx = 0; dx < 2; dx++) {
+                int x = 256 + 2 * sx + dx + shift, y = 384 + 2 * sy + dy;
+                argb[y * 1024 + x] = color;
+            }
     }
 
     /** U-mirrored variant: quadrants swapped left-right. */
@@ -88,15 +98,18 @@ final class PixelSamplingAssertionsTest {
         var argb = new int[1024 * 1024];
         int[][] quads = {
             {0, 0, 128, 64, 0xFF3BB25A}, {128, 0, 256, 64, 0xFFE23B3B},
-            {0, 64, 128, 128, 0xFFF0C832}, {128, 64, 256, 128, 0xFF3B5CE2}};
+            {0, 64, 128, 128, 0xFFF0C832}, {128, 64, 256, 128, 0xFF3B5CE2}
+        };
         for (int[] q : quads) {
-            for (int y = q[1]; y < q[3]; y++) for (int x = q[0]; x < q[2]; x++) {
-                plot(argb, x, y, 0, q[4]);
+            for (int y = q[1]; y < q[3]; y++)
+                for (int x = q[0]; x < q[2]; x++) {
+                    plot(argb, x, y, 0, q[4]);
+                }
+        }
+        for (int y = 24; y <= 36; y++)
+            for (int x = 28; x <= 64; x++) {
+                plot(argb, x, y, 0, 0xFF101010);
             }
-        }
-        for (int y = 24; y <= 36; y++) for (int x = 28; x <= 64; x++) {
-            plot(argb, x, y, 0, 0xFF101010);
-        }
         return new CubismRenderedPixels(1024, 1024, argb);
     }
 
