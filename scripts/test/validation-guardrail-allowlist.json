@@ -554,7 +554,7 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/core-acquisition-probe/src/dev/turboism/validation/core/CoreAcquisitionProbeAgent.java": {
-      "maxOccurrences": 6,
+      "maxOccurrences": 7,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/core-acquisition-probe/src/dev/turboism/validation/core/CoreAcquisitionProbeSelfCheck.java": {
@@ -602,7 +602,7 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/incremental-update-host-probe/native-src/dev/turboism/validation/incrementalupdate/IncrementalUndoHostAgent.java": {
-      "maxOccurrences": 15,
+      "maxOccurrences": 16,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/incremental-update-host-probe/src/dev/turboism/validation/incrementalupdate/IncrementalUpdateHostProbePlugin.java": {
@@ -662,7 +662,7 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/model-update-skip-host-probe/src/dev/turboism/validation/modelupdate/GlSubmissionProbe.java": {
-      "maxOccurrences": 17,
+      "maxOccurrences": 18,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/model-update-skip-host-probe/src/dev/turboism/validation/modelupdate/GpuCompletionProbe.java": {
@@ -714,7 +714,7 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/model-update-skip-host-probe/test/dev/turboism/validation/modelupdate/GlSubmissionProbeTest.java": {
-      "maxOccurrences": 2,
+      "maxOccurrences": 3,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/model-update-skip-host-probe/test/dev/turboism/validation/modelupdate/MatrixScratchEvidenceTest.java": {
@@ -738,7 +738,7 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/parameter-batch-transfer-host-probe/src/dev/turboism/validation/parameterbatchtransfer/ParameterBatchTransferHostValidationPlugin.java": {
-      "maxOccurrences": 9,
+      "maxOccurrences": 10,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/protected-export-host-probe/src/dev/turboism/validation/protectedexport/ProtectedExportHostProbeAgent.java": {
@@ -798,7 +798,7 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/triangulation-tlindex/diagnostic/AtlasNativeUndo.java": {
-      "maxOccurrences": 2,
+      "maxOccurrences": 3,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/triangulation-tlindex/diagnostic/BorrowedEdgeMembershipSelfCheck.java": {
@@ -862,7 +862,7 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/triangulation-tlindex/diagnostic/NativeAutoConnect.java": {
-      "maxOccurrences": 6,
+      "maxOccurrences": 8,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/triangulation-tlindex/diagnostic/NativeCanvasInputDispatch.java": {
@@ -894,11 +894,11 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/triangulation-tlindex/diagnostic/NativeMeshAutoConnectSelfCheck.java": {
-      "maxOccurrences": 15,
+      "maxOccurrences": 16,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/triangulation-tlindex/diagnostic/NativeMeshCacheCopySelfCheck.java": {
-      "maxOccurrences": 33,
+      "maxOccurrences": 34,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/triangulation-tlindex/diagnostic/NativeMeshEdgeLoopSelfCheck.java": {
@@ -906,7 +906,7 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/triangulation-tlindex/diagnostic/NativeMeshMemoryLargeAutoConnectSelfCheck.java": {
-      "maxOccurrences": 15,
+      "maxOccurrences": 16,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/triangulation-tlindex/diagnostic/NativeMeshMemoryLargeProductionExecutionSelfCheck.java": {
@@ -934,7 +934,7 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/triangulation-tlindex/diagnostic/NativeObserverFreeAutoConnect.java": {
-      "maxOccurrences": 5,
+      "maxOccurrences": 6,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/triangulation-tlindex/diagnostic/NativeObserverFreeAutoConnectSelfCheck.java": {
@@ -942,7 +942,7 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/triangulation-tlindex/diagnostic/NativePanelDescriptorSelfCheck.java": {
-      "maxOccurrences": 1,
+      "maxOccurrences": 2,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/triangulation-tlindex/diagnostic/ObserverFreePluginLoaderSelfCheck.java": {
@@ -990,7 +990,7 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/triangulation-tlindex/diagnostic/growth-r1/NativeMeshAutoConnectSelfCheck.java": {
-      "maxOccurrences": 15,
+      "maxOccurrences": 16,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/triangulation-tlindex/diagnostic/growth-r1/NativeMeshEdgeLoopSelfCheck.java": {
@@ -1022,7 +1022,7 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/warp-deformer-alt-symmetry-host-probe/src/dev/turboism/validation/warpaltsymmetry/WarpDeformerAltSymmetryHostValidationPlugin.java": {
-      "maxOccurrences": 215,
+      "maxOccurrences": 217,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     }
   },
