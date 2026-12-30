@@ -12,6 +12,7 @@ import dev.turboism.plugin.acp.support.AgentLocator;
 import dev.turboism.plugin.acp.support.AgentProfile;
 import dev.turboism.plugin.acp.support.AgentProtocol;
 import dev.turboism.plugin.acp.support.AgentTerminalLauncher;
+import dev.turboism.plugin.acp.support.DeepSeekPatchOverlay;
 import dev.turboism.plugin.acp.support.SystemProxyEnvironment;
 import dev.turboism.sdk.mcp.McpConnectionService;
 import dev.turboism.sdk.mcp.McpHttpConnection;
@@ -191,7 +192,17 @@ final class AcpConnectionCoordinator {
                     .orElseThrow(() -> new IllegalStateException("status.agent-not-found-generic"));
             final AgentProtocol protocol = AgentProtocol.forExecutable(profile, executable);
             argv.add(executable.toString());
-            if (protocol == AgentProtocol.ACP) argv.addAll(profile.argumentsFor(executable));
+            if (protocol == AgentProtocol.ACP) {
+                argv.addAll(profile.argumentsFor(executable));
+                if ("deepseek".equals(profile.id())) {
+                    DeepSeekPatchOverlay.prepareOverlay(
+                                    controller.context.paths().stateDir())
+                            .ifPresent(overlay -> {
+                                argv.add("--patch");
+                                argv.add(overlay.toString());
+                            });
+                }
+            }
             return new AgentLaunchSpec(
                     List.copyOf(argv), controller.context.paths().stateDir(), proxyEnvironment, protocol);
         }

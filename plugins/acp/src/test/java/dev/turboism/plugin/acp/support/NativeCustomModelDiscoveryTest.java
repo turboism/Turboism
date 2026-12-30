@@ -260,4 +260,40 @@ final class NativeCustomModelDiscoveryTest {
         assertNull(
                 NativeCustomModelDiscovery.discoverClaudeModels(Map.of(), null).activeModel());
     }
+
+    @Test
+    void deepSeekPatchOverlayExtractsLlmPatchesAndExcludesUiEntries(@TempDir final Path tempDir) throws Exception {
+        final Path desktopDir = Files.createDirectories(tempDir.resolve(".dsh/profiles/desktop"));
+        final Path acpDir = Files.createDirectories(tempDir.resolve(".dsh/profiles/acp"));
+        final Path stateDir = Files.createDirectories(tempDir.resolve("state"));
+        Files.writeString(desktopDir.resolve("cordis.patch.yml"), """
+                - id: ui-chat
+                  name: "@deepseek-ai/dsh-client-ui-chat"
+                  config:
+                    transcriptView: standard
+                - id: llm-pi-ai
+                  name: "@deepseek-ai/dsh-llm-pi-ai"
+                  config:
+                    providers:
+                      opencode-go:
+                        models:
+                          - id: cat-jam-free
+                """);
+        Files.writeString(acpDir.resolve("cordis.patch.yml"), "[]\n");
+
+        final Path overlay =
+                DeepSeekPatchOverlay.prepareOverlay(Map.of(), tempDir, stateDir).orElseThrow();
+        final String text = Files.readString(overlay);
+        assertTrue(text.contains("id: llm-pi-ai"));
+        assertTrue(text.contains("cat-jam-free"));
+        assertFalse(text.contains("ui-chat"));
+
+        // Explicit ACP override takes precedence and suppresses duplicate desktop entry.
+        Files.writeString(acpDir.resolve("cordis.patch.yml"), """
+                - id: llm-pi-ai
+                  name: "@deepseek-ai/dsh-llm-pi-ai"
+                """);
+        assertTrue(
+                DeepSeekPatchOverlay.prepareOverlay(Map.of(), tempDir, stateDir).isEmpty());
+    }
 }
