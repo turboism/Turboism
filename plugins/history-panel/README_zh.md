@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.17
+version: 0.68.18
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.17` |
+| 版本 | `0.68.18` |
 | 插件 ID | `dev.turboism.plugin.historypanel` |
 | 类别 | `workflow` |
 | 标签 | history, navigation, floating-window |
@@ -117,6 +117,10 @@ interface: embedded
 | 面板无法正常关闭 | 检查插件日志中的宿主浮动窗口销毁诊断。 |
 
 ## 更新日志
+
+### 0.68.18
+
+- 新增动画场景淡入/淡出历史记录项的本地化文案（`history.property.scene-fade` 与 `history.value.movie-scene.fade`）。
 
 ### 0.68.17
 
