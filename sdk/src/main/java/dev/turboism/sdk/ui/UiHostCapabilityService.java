@@ -4,6 +4,7 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.context.ContextSourceSnapshot;
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
+import dev.turboism.sdk.ui.toolbar.HorizontalPanelContribution;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
 import dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry;
 import java.util.List;
@@ -540,6 +541,20 @@ public interface UiHostCapabilityService {
     default Registration contributeHorizontalToolbar(final HorizontalToolbarContribution contribution) {
         Objects.requireNonNull(contribution, "contribution");
         throw new UnsupportedOperationException("horizontal-toolbar contribution is unavailable");
+    }
+
+    /**
+     * Contributes a declarative, runtime-rendered horizontal strip above or below the modeling
+     * canvas. Re-contributing with the same {@code contributionId} updates the rendered
+     * {@link PanelView} in place. Hosts that do not provide a verified toolbar surface fail closed.
+     *
+     * @throws UnsupportedOperationException on implementations without a verified toolbar surface
+     * @param contribution the horizontal panel contribution
+     * @return a registration whose {@code close()} removes the strip
+     */
+    default Registration contributeHorizontalPanel(final HorizontalPanelContribution contribution) {
+        Objects.requireNonNull(contribution, "contribution");
+        throw new UnsupportedOperationException("horizontal-panel contribution is unavailable");
     }
 
     /**
