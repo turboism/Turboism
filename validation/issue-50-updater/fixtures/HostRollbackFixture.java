@@ -55,7 +55,8 @@ public final class HostRollbackFixture {
 
         final byte[] original = Files.readAllBytes(root.resolve("README.txt"));
         final byte[] changed = (new String(original, StandardCharsets.UTF_8)
-                + "\nLOCAL COMPONENT ROLLBACK PROBE - not a release update\n").getBytes(StandardCharsets.UTF_8);
+                        + "\nLOCAL COMPONENT ROLLBACK PROBE - not a release update\n")
+                .getBytes(StandardCharsets.UTF_8);
         final byte[] agent = Files.readAllBytes(root.resolve("turboism-agent.jar"));
 
         final Path files = stage.resolve("files");
@@ -63,22 +64,36 @@ public final class HostRollbackFixture {
         Files.write(files.resolve("README.txt"), changed);
 
         final Properties properties = new Properties();
-        try (var jar = new java.util.jar.JarFile(root.resolve("turboism-agent.jar").toFile());
+        try (var jar = new java.util.jar.JarFile(
+                        root.resolve("turboism-agent.jar").toFile());
                 var in = jar.getInputStream(jar.getJarEntry("META-INF/turboism/framework-version.properties"))) {
             properties.load(in);
         }
         final FrameworkBuildInfo actual = FrameworkBuildInfo.fromProperties(properties);
-        final UpdateManifest manifest = new UpdateManifest(1, "local-host-fixture", actual.version(), "stable", 1,
-                actual.sourceRevision(), "0.1.0", "windows-x64", List.of(
+        final UpdateManifest manifest = new UpdateManifest(
+                1,
+                "local-host-fixture",
+                actual.version(),
+                "stable",
+                1,
+                actual.sourceRevision(),
+                "0.1.0",
+                "windows-x64",
+                List.of(
                         new UpdateManifestEntry("README.txt", changed.length, sha(changed), "sha256:" + sha(changed)),
-                        new UpdateManifestEntry("turboism-agent.jar", agent.length, sha(agent), "sha256:" + sha(agent))));
+                        new UpdateManifestEntry(
+                                "turboism-agent.jar", agent.length, sha(agent), "sha256:" + sha(agent))));
         final byte[] bytes = manifest.toCanonicalBytes();
         final KeyPair key = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         final Signature signer = Signature.getInstance("Ed25519");
         signer.initSign(key.getPrivate());
         signer.update(bytes);
-        final var envelope = UpdateFileSupport.JSON.createObjectNode().put("format", UpdateManifestVerifier.SIGNATURE_FORMAT)
-                .put("schemaVersion", 1).put("algorithm", "Ed25519").put("keyId", "local-host-fixture")
+        final var envelope = UpdateFileSupport.JSON
+                .createObjectNode()
+                .put("format", UpdateManifestVerifier.SIGNATURE_FORMAT)
+                .put("schemaVersion", 1)
+                .put("algorithm", "Ed25519")
+                .put("keyId", "local-host-fixture")
                 .put("manifestSha256", sha(bytes))
                 .put("signature", Base64.getEncoder().encodeToString(signer.sign()));
         final var verified = new UpdateManifestVerifier(Map.of("local-host-fixture", key.getPublic()))
@@ -99,7 +114,8 @@ public final class HostRollbackFixture {
         baseline.put("changedReadmeSha256", sha(changed));
         baseline.put("agentSha256", sha(agent));
         baseline.put("configSha256", LabHomeGuard.sha256Hex(root.resolve("config.json")));
-        baseline.put("pluginCount", Integer.toString(LabHomeGuard.pluginJars(root).size()));
+        baseline.put(
+                "pluginCount", Integer.toString(LabHomeGuard.pluginJars(root).size()));
         for (final Path jar : LabHomeGuard.pluginJars(root)) {
             baseline.put("plugin:" + jar.getFileName(), LabHomeGuard.sha256Hex(jar));
         }
@@ -110,7 +126,8 @@ public final class HostRollbackFixture {
         Files.createDirectories(resultFile.getParent());
         UpdateFileSupport.JSON.writeValue(resultFile.toFile(), report);
 
-        System.out.println("COMPONENT_AWAITING_HEALTH: README probe applied, agent reused unchanged, original backup retained");
+        System.out.println(
+                "COMPONENT_AWAITING_HEALTH: README probe applied, agent reused unchanged, original backup retained");
         System.out.println("BASELINE_RECORDED: " + resultFile + " plugins=" + baseline.get("pluginCount"));
     }
 }

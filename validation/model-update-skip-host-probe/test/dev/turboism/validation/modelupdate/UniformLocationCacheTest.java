@@ -34,10 +34,14 @@ public final class UniformLocationCacheTest {
         cache.queried(context, 7, "matrix", 15);
         cache.checkedError(0);
         Thread other = new Thread(() -> check(cache.lookup(context, 7, "matrix") == null, "no cross-thread reuse"));
-        other.start(); other.join();
+        other.start();
+        other.join();
         check(cache.lookup(context, 7, "matrix") == null, "foreign access invalidates ownership");
         cache.begin(context);
-        for (int i = 0; i < 20; i++) { cache.queried(context, i + 1, "x", i); cache.checkedError(0); }
+        for (int i = 0; i < 20; i++) {
+            cache.queried(context, i + 1, "x", i);
+            cache.checkedError(0);
+        }
         check(cache.retained() <= 4, "entry bound");
         cache.fault();
         check(cache.retained() == 0, "failure releases references");
@@ -47,8 +51,10 @@ public final class UniformLocationCacheTest {
         cache.checkedError(0);
         check(cache.retained() == 0, "invalid inputs never admitted");
         cache.end();
-        System.out.println("UniformLocationCacheTest PASS (error confirmation, generations, frame, context, thread, bounds)");
+        System.out.println(
+                "UniformLocationCacheTest PASS (error confirmation, generations, frame, context, thread, bounds)");
     }
+
     private static void check(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
     }

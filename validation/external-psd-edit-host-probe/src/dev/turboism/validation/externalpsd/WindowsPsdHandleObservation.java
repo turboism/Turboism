@@ -4,8 +4,8 @@ import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.nio.file.attribute.DosFileAttributes;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -16,16 +16,16 @@ import java.util.Properties;
 
 /** Failure-only metadata from this JVM's handles. Never closes an observed handle. */
 final class WindowsPsdHandleObservation {
-    private static final String JNA_SHA =
-        "5557e235a8aa2f9766d5dc609d67948f2a8832c2d796cea9ef1d6cbe0b3b7eaf";
+    private static final String JNA_SHA = "5557e235a8aa2f9766d5dc609d67948f2a8832c2d796cea9ef1d6cbe0b3b7eaf";
     private static final int TABLE_LIMIT = 4 * 1024 * 1024;
-    private WindowsPsdHandleObservation() { }
 
-    static void observe(Properties result, String prefix, ClassLoader loader,
-        Path hostArtifact, Path target, Path sibling) {
+    private WindowsPsdHandleObservation() {}
+
+    static void observe(
+            Properties result, String prefix, ClassLoader loader, Path hostArtifact, Path target, Path sibling) {
         result.setProperty(prefix + "status", "UNAVAILABLE");
-        result.setProperty(prefix + "semantics",
-            "current JVM disk handles only; racing metadata, not Windows sharing-mode proof");
+        result.setProperty(
+                prefix + "semantics", "current JVM disk handles only; racing metadata, not Windows sharing-mode proof");
         try {
             if (!System.getProperty("os.name", "").startsWith("Windows"))
                 throw new IllegalStateException("Windows only");
@@ -46,8 +46,7 @@ final class WindowsPsdHandleObservation {
             result.setProperty(prefix + "processId", Long.toString(pid));
             final long deadline = System.nanoTime() + 2_000_000_000L;
             recordAttributes(result, prefix + "targetAttributes.", target);
-            if (System.nanoTime() < deadline)
-                recordAttributes(result, prefix + "temporaryAttributes.", sibling);
+            if (System.nanoTime() < deadline) recordAttributes(result, prefix + "temporaryAttributes.", sibling);
             if (System.nanoTime() >= deadline)
                 throw new IllegalStateException("observation deadline exhausted during attributes");
             final ByteBuffer table = ByteBuffer.allocateDirect(TABLE_LIMIT).order(ByteOrder.LITTLE_ENDIAN);
@@ -59,7 +58,10 @@ final class WindowsPsdHandleObservation {
             int seen = 0, matches = 0, failed = 0, diskHandles = 0, nonDiskHandles = 0;
             boolean partial = false;
             for (long handle : handles) {
-                if (seen >= 4096 || System.nanoTime() >= deadline) { partial = true; break; }
+                if (seen >= 4096 || System.nanoTime() >= deadline) {
+                    partial = true;
+                    break;
+                }
                 seen++;
                 final Object h = pointer.getMethod("createConstant", long.class).invoke(null, handle);
                 clearError.invoke(null, 0);
@@ -67,22 +69,27 @@ final class WindowsPsdHandleObservation {
                 final int typeError = (Integer) lastError.invoke(null);
                 if (fileType == 0) {
                     recordQueryFailure(result, prefix, "fileType", typeError);
-                    failed++; continue;
+                    failed++;
+                    continue;
                 }
-                if (fileType != 1) { nonDiskHandles++; continue; } // Never query pipes.
+                if (fileType != 1) {
+                    nonDiskHandles++;
+                    continue;
+                } // Never query pipes.
                 diskHandles++;
                 final char[] buffer = new char[32768];
                 clearError.invoke(null, 0);
                 final int length = call(invoke, name, h, buffer, buffer.length, 0);
                 final int nameError = (Integer) lastError.invoke(null);
                 if (length <= 0 || length >= buffer.length) {
-                    recordQueryFailure(result, prefix,
-                        length <= 0 ? "path" : "pathBufferTooSmall", nameError);
-                    failed++; continue;
+                    recordQueryFailure(result, prefix, length <= 0 ? "path" : "pathBufferTooSmall", nameError);
+                    failed++;
+                    continue;
                 }
                 final String path = new String(buffer, 0, length);
-                final String matched = sameWindowsPath(path, target.toString()) ? "target"
-                    : sameWindowsPath(path, sibling.toString()) ? "temporary" : "";
+                final String matched = sameWindowsPath(path, target.toString())
+                        ? "target"
+                        : sameWindowsPath(path, sibling.toString()) ? "temporary" : "";
                 if (!matched.isEmpty()) {
                     result.setProperty(prefix + "match." + matches + ".handle", Long.toUnsignedString(handle));
                     result.setProperty(prefix + "match." + matches + ".file", matched);
@@ -96,8 +103,9 @@ final class WindowsPsdHandleObservation {
             result.setProperty(prefix + "failedQueries", Integer.toString(failed));
             result.setProperty(prefix + "status", partial || failed > 0 ? "PARTIAL" : "OBSERVED");
         } catch (Exception | LinkageError | OutOfMemoryError failure) {
-            result.setProperty(prefix + "diagnostic", failure.getClass().getSimpleName()
-                + ": " + String.valueOf(failure.getMessage()));
+            result.setProperty(
+                    prefix + "diagnostic",
+                    failure.getClass().getSimpleName() + ": " + String.valueOf(failure.getMessage()));
         }
     }
 
@@ -109,8 +117,8 @@ final class WindowsPsdHandleObservation {
     static void recordAttributes(Properties result, String prefix, Path path) {
         result.setProperty(prefix + "status", "UNAVAILABLE");
         try {
-            final DosFileAttributes attributes = Files.readAttributes(
-                path, DosFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            final DosFileAttributes attributes =
+                    Files.readAttributes(path, DosFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             result.setProperty(prefix + "readOnly", Boolean.toString(attributes.isReadOnly()));
             result.setProperty(prefix + "directory", Boolean.toString(attributes.isDirectory()));
             result.setProperty(prefix + "symbolicLink", Boolean.toString(attributes.isSymbolicLink()));
@@ -129,10 +137,12 @@ final class WindowsPsdHandleObservation {
 
     private static Class<?> checked(ClassLoader loader, Path host, String name) throws Exception {
         final Class<?> type = Class.forName(name, false, loader);
-        final Path actual = Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
-        if (type.getClassLoader() != loader || !actual.equals(host.resolveSibling("jna-5.6.0.jar"))
-            || !JNA_SHA.equals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(Files.readAllBytes(actual)))))
+        final Path actual =
+                Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
+        if (type.getClassLoader() != loader
+                || !actual.equals(host.resolveSibling("jna-5.6.0.jar"))
+                || !JNA_SHA.equals(HexFormat.of()
+                        .formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(actual)))))
             throw new IllegalStateException("unverified JNA artifact/loader");
         return type;
     }
@@ -142,8 +152,7 @@ final class WindowsPsdHandleObservation {
         if (returned < 16 || returned > table.capacity()) throw new IllegalArgumentException("invalid table length");
         final ByteBuffer data = table.duplicate().order(ByteOrder.LITTLE_ENDIAN);
         final long count = data.getLong(0);
-        if (count < 0 || count > (returned - 16L) / 40)
-            throw new IllegalArgumentException("invalid handle count");
+        if (count < 0 || count > (returned - 16L) / 40) throw new IllegalArgumentException("invalid handle count");
         final List<Long> handles = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             final int offset = 16 + i * 40;

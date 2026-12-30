@@ -15,13 +15,10 @@ import org.objectweb.asm.ClassReader;
  * placed on a classpath; only its bytes are parsed.</p>
  */
 public final class OfficialClassProbe {
-    private static final String TRIPLE_INTERNAL =
-        "com/live2d/graphics3d/editableMesh/triangulation/l";
-    private static final String POINT_DESCRIPTOR =
-        "Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;";
+    private static final String TRIPLE_INTERNAL = "com/live2d/graphics3d/editableMesh/triangulation/l";
+    private static final String POINT_DESCRIPTOR = "Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;";
 
-    private OfficialClassProbe() {
-    }
+    private OfficialClassProbe() {}
 
     public static void main(final String[] args) throws Exception {
         if (args.length != 1) {
@@ -40,11 +37,10 @@ public final class OfficialClassProbe {
         }
 
         System.out.println("OFFICIAL_ENTRY " + TRIPLE_INTERNAL + ".class"
-            + " size=" + official.length
-            + " sha256=" + sha256(official));
+                + " size=" + official.length
+                + " sha256=" + sha256(official));
 
-        final CornerTripleHashPatcher patcher =
-            new CornerTripleHashPatcher(TRIPLE_INTERNAL, POINT_DESCRIPTOR);
+        final CornerTripleHashPatcher patcher = new CornerTripleHashPatcher(TRIPLE_INTERNAL, POINT_DESCRIPTOR);
         final byte[] candidate;
         try {
             candidate = patcher.patch(official);
@@ -58,15 +54,15 @@ public final class OfficialClassProbe {
         // Structural sanity only: re-parse the candidate. It is never defined or verified.
         final ClassReader candidateReader = new ClassReader(candidate);
         System.out.println("OFFICIAL_PATCH CANDIDATE"
-            + " className=" + candidateReader.getClassName()
-            + " size=" + candidate.length
-            + " sha256=" + sha256(candidate)
-            + " defined=false executed=false");
+                + " className=" + candidateReader.getClassName()
+                + " size=" + candidate.length
+                + " sha256=" + sha256(candidate)
+                + " defined=false executed=false");
         System.out.println("OFFICIAL_METHODS_UNCHANGED_OUTSIDE_HASHCODE"
-            + " originalMethods=" + 1
-            + " replacedMethods=hashCode()I");
+                + " originalMethods=" + 1
+                + " replacedMethods=hashCode()I");
         System.out.println("MESH_TRIANGULATION_HASH_OFFICIAL_PROBE PASS"
-            + " officialDefined=false officialExecuted=false officialWritten=false");
+                + " officialDefined=false officialExecuted=false officialWritten=false");
     }
 
     private static String sha256(final byte[] bytes) throws Exception {

@@ -2,15 +2,16 @@ import dev.turboism.adapter.cubism.optimization.triangulation.LazyTriangulationE
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
-import java.nio.file.Path;
-import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
 
 /** Compare complete owned fixtures using the real sole-premain composed weave and shared gate. */
 public final class BorrowedEdgePremainExecutionSelfCheck {
-    private BorrowedEdgePremainExecutionSelfCheck() { }
+    private BorrowedEdgePremainExecutionSelfCheck() {}
+
     public static void main(String[] args) throws Exception {
         RuntimeDiagnostics.install((level, component, message, failure) -> System.out.println(message));
         Class<?> host = Class.forName("com.live2d.graphics3d.editableMesh.triangulation.h");
@@ -22,14 +23,16 @@ public final class BorrowedEdgePremainExecutionSelfCheck {
         Class<?> fixtureLoader = Class.forName("BorrowedEdgeNativeSelfCheck$Loader");
         Constructor<?> constructor = fixtureLoader.getDeclaredConstructor(Path.class, int.class, boolean.class);
         constructor.setAccessible(true);
-        Method run = BorrowedEdgeNativeSelfCheck.class.getDeclaredMethod("run", fixtureLoader, int.class, boolean.class);
+        Method run =
+                BorrowedEdgeNativeSelfCheck.class.getDeclaredMethod("run", fixtureLoader, int.class, boolean.class);
         run.setAccessible(true);
         boolean assertions = host.desiredAssertionStatus();
         ArrayList<String> rows = new ArrayList<>();
         try (AutoCloseable loader = (AutoCloseable) constructor.newInstance(Path.of(args[0]), 0, assertions)) {
             for (int fixture = 0; fixture < 128; fixture++) {
                 Object result = run.invoke(null, loader, fixture, false);
-                rows.add(fixture + "|" + Base64.getEncoder().encodeToString(result.toString().getBytes(StandardCharsets.UTF_8)));
+                rows.add(fixture + "|"
+                        + Base64.getEncoder().encodeToString(result.toString().getBytes(StandardCharsets.UTF_8)));
                 try (AutoCloseable lease = LazyTriangulationEdgeBridge.enter(host)) {
                     if (lease == null) throw new AssertionError("actual lease lost after fixture " + fixture);
                 }

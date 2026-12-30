@@ -2,7 +2,6 @@ package dev.turboism.validation.warpaltsymmetry;
 
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.WarpGrid;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,7 +20,7 @@ public final class WarpAltSymmetrySelfCheck {
 
     private static final float EPSILON = 1.0e-4f;
 
-    private WarpAltSymmetrySelfCheck() { }
+    private WarpAltSymmetrySelfCheck() {}
 
     public static void main(final String[] args) {
         checkUnchanged();
@@ -35,7 +34,7 @@ public final class WarpAltSymmetrySelfCheck {
     private static void checkUnchanged() {
         final WarpGrid grid = uniformGrid(4, 4);
         final WarpDeformerAltSymmetryHostValidationPlugin.Symmetry symmetry =
-            WarpDeformerAltSymmetryHostValidationPlugin.analyseMirror(grid, grid);
+                WarpDeformerAltSymmetryHostValidationPlugin.analyseMirror(grid, grid);
         require(symmetry.moved() == 0, "unchanged grid reported movement");
         require(symmetry.pairsMoved() == 0, "unchanged grid reported moved pairs");
         require(symmetry.pairsMirrored() == 0, "unchanged grid reported mirrored pairs");
@@ -48,18 +47,15 @@ public final class WarpAltSymmetrySelfCheck {
         // Move the left column outward by (-3, +1) and the mirrored right column by (+3, +1).
         for (int row = 0; row <= before.rows(); row++) {
             points.set(row * width, shift(points.get(row * width), -3.0f, 1.0f));
-            points.set(row * width + before.columns(),
-                shift(points.get(row * width + before.columns()), 3.0f, 1.0f));
+            points.set(row * width + before.columns(), shift(points.get(row * width + before.columns()), 3.0f, 1.0f));
         }
         final WarpGrid after = new WarpGrid(before.rows(), before.columns(), false, points);
         final WarpDeformerAltSymmetryHostValidationPlugin.Symmetry symmetry =
-            WarpDeformerAltSymmetryHostValidationPlugin.analyseMirror(before, after);
+                WarpDeformerAltSymmetryHostValidationPlugin.analyseMirror(before, after);
         require(symmetry.moved() == 10, "expected 10 moved points, got " + symmetry.moved());
         require(symmetry.pairsMoved() == 10, "expected 10 moved pairs, got " + symmetry.pairsMoved());
-        require(symmetry.pairsMirrored() == 10,
-            "expected 10 mirrored pairs, got " + symmetry.pairsMirrored());
-        require(Math.abs(symmetry.axisX() - 2.0f) < EPSILON,
-            "unexpected axis X " + symmetry.axisX());
+        require(symmetry.pairsMirrored() == 10, "expected 10 mirrored pairs, got " + symmetry.pairsMirrored());
+        require(Math.abs(symmetry.axisX() - 2.0f) < EPSILON, "unexpected axis X " + symmetry.axisX());
     }
 
     private static void checkAsymmetricMove() {
@@ -68,7 +64,7 @@ public final class WarpAltSymmetrySelfCheck {
         points.set(0, shift(points.get(0), -3.0f, 0.0f));
         final WarpGrid after = new WarpGrid(before.rows(), before.columns(), false, points);
         final WarpDeformerAltSymmetryHostValidationPlugin.Symmetry symmetry =
-            WarpDeformerAltSymmetryHostValidationPlugin.analyseMirror(before, after);
+                WarpDeformerAltSymmetryHostValidationPlugin.analyseMirror(before, after);
         require(symmetry.moved() == 1, "expected 1 moved point, got " + symmetry.moved());
         require(symmetry.pairsMoved() == 0, "lone move must not count as a pair");
         require(symmetry.pairsMirrored() == 0, "lone move must not count as mirrored");
@@ -84,21 +80,21 @@ public final class WarpAltSymmetrySelfCheck {
         points.set(width + middle, shift(points.get(width + middle), 0.0f, 2.0f));
         final WarpGrid after = new WarpGrid(before.rows(), before.columns(), false, points);
         final WarpDeformerAltSymmetryHostValidationPlugin.Symmetry symmetry =
-            WarpDeformerAltSymmetryHostValidationPlugin.analyseMirror(before, after);
+                WarpDeformerAltSymmetryHostValidationPlugin.analyseMirror(before, after);
         require(symmetry.moved() == 2, "expected 2 moved points, got " + symmetry.moved());
-        require(symmetry.selfMirrored() == 2,
-            "expected 2 self-mirrored points, got " + symmetry.selfMirrored());
+        require(symmetry.selfMirrored() == 2, "expected 2 self-mirrored points, got " + symmetry.selfMirrored());
         require(symmetry.pairsMoved() == 0, "self-mirrored points are not pairs");
     }
 
     private static void checkReportOrdering() {
         final WarpDeformerAltSymmetryHostValidationPlugin.Report report =
-            new WarpDeformerAltSymmetryHostValidationPlugin.Report();
+                new WarpDeformerAltSymmetryHostValidationPlugin.Report();
         report.put("b", "1");
         report.put("a", "2");
         report.put("b", "3");
-        require("b=3\na=2\n".equals(report.render()),
-            "report must keep first-insertion order and overwrite in place: " + report.render());
+        require(
+                "b=3\na=2\n".equals(report.render()),
+                "report must keep first-insertion order and overwrite in place: " + report.render());
     }
 
     private static WarpGrid uniformGrid(final int rows, final int columns) {
