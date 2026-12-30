@@ -101,10 +101,11 @@ The plugin reads the active model in memory and writes export artifacts only to 
 
 ## Changelog
 
-
 ### 0.68.10
 
+- Expose typed configuration key default values through shared settings bindings so inline and page-level reset controls restore plugin settings.
 - Reorganize plugin internals into `service/` and `ui/` sub-packages and update bundled `:plugins:shared:settings-binding` helpers.
+
 ### 0.68.9
 
 - Refresh the install-and-enable section so it states the current bundled and Plugin Market delivery.
