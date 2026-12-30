@@ -1,0 +1,77 @@
+{
+  "format": "turboism.slice-catalog/v1",
+  "slices": [
+    "autobackup",
+    "clipmask",
+    "core-model-read",
+    "deform-brush",
+    "deformer-lifecycle",
+    "editor-command-animation",
+    "editor-command-export",
+    "editor-command-extended",
+    "editor-command-modeling",
+    "editor-file-commands",
+    "editor-model",
+    "integration-external-app",
+    "performance-render-scene",
+    "project-workspace",
+    "protected-export",
+    "shape-copy-paste",
+    "ui-bounding-box-overlay",
+    "ui-control-appearance",
+    "ui-embedded-panel",
+    "ui-main-toolbar",
+    "ui-status-bar",
+    "ui-top-menu",
+    "workspace-control"
+  ],
+  "groups": {
+    "chrome": [
+      "editor-command-animation",
+      "editor-command-export",
+      "editor-command-extended",
+      "editor-command-modeling",
+      "editor-file-commands",
+      "integration-external-app",
+      "ui-bounding-box-overlay",
+      "ui-control-appearance",
+      "ui-embedded-panel",
+      "ui-main-toolbar",
+      "ui-status-bar",
+      "ui-top-menu"
+    ],
+    "core": [
+      "core-model-read"
+    ],
+    "document": [
+      "clipmask",
+      "deformer-lifecycle",
+      "editor-model",
+      "project-workspace",
+      "protected-export",
+      "shape-copy-paste",
+      "workspace-control"
+    ],
+    "lifecycle": [
+      "autobackup"
+    ],
+    "performance": [
+      "performance-render-scene"
+    ]
+  },
+  "hookContracts": {
+    "control-appearance": "DECLARED_GENERATION",
+    "edit-api-dispatch": "TRANSFORMED_TARGET",
+    "edit-toggle": "DECLARED_GENERATION",
+    "editor-ui": "DECLARED_GENERATION",
+    "native-edit-begin": "TRANSFORMED_TARGET",
+    "mesh-tool-session": "TRANSFORMED_TARGET",
+    "object-context-menu": "DECLARED_GENERATION",
+    "performance-fps": "DECLARED_GENERATION",
+    "physics-editor": "DECLARED_GENERATION",
+    "protected-export": "DECLARED_GENERATION",
+    "texture-atlas": "DECLARED_GENERATION",
+    "warp-alt-mirror": "TRANSFORMED_TARGET",
+    "workspace-control": "DECLARED_GENERATION"
+  }
+}

@@ -73,6 +73,8 @@ val generateVerificationSources by
             rootProject.file("scripts/preview/reviewed_host_artifacts.py"),
             rootProject.file("scripts/turboism_dev/alias_vocabulary.py"),
             rootProject.file("scripts/turboism_dev/json_io.py"),
+            rootProject.file("scripts/turboism_dev/manifest_renderer.py"),
+            rootProject.file("scripts/turboism_dev/version_sets.py"),
             rootProject.file(
                 "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes/model-update-skip.json"
             ),

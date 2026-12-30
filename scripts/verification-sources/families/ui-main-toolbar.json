@@ -1,17 +1,54 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "ui-main-toolbar",
-  "records": [ "cubism-5.0.00-ui-main-toolbar.json", "cubism-5.0.01-ui-main-toolbar.json", "cubism-5.0.02-ui-main-toolbar.json", "cubism-5.0.03-ui-main-toolbar.json", "cubism-5.0.04-ui-main-toolbar.json", "cubism-5.0.05-ui-main-toolbar.json", "cubism-5.0.06-ui-main-toolbar.json", "cubism-5.1.00-ui-main-toolbar.json", "cubism-5.1.01-ui-main-toolbar.json", "cubism-5.1.02-ui-main-toolbar.json", "cubism-5.1.03-ui-main-toolbar.json", "cubism-5.2.00-ui-main-toolbar.json", "cubism-5.2.01-ui-main-toolbar.json", "cubism-5.2.02-ui-main-toolbar.json", "cubism-5.2.03-ui-main-toolbar.json", "cubism-5.3.00-ui-main-toolbar.json", "cubism-5.3.01-ui-main-toolbar.json", "cubism-5.3.02-ui-main-toolbar.json", "cubism-5.3.03-ui-main-toolbar.json", "cubism-5.3.04-ui-main-toolbar.json", "cubism-5.3.05-ui-main-toolbar.json" ],
-  "files": [ "dev/turboism/mapping/verification/MainToolbarVerificationManifest.java" ],
+  "records": [
+    "cubism-5.0.00-ui-main-toolbar.json",
+    "cubism-5.0.01-ui-main-toolbar.json",
+    "cubism-5.0.02-ui-main-toolbar.json",
+    "cubism-5.0.03-ui-main-toolbar.json",
+    "cubism-5.0.04-ui-main-toolbar.json",
+    "cubism-5.0.05-ui-main-toolbar.json",
+    "cubism-5.0.06-ui-main-toolbar.json",
+    "cubism-5.1.00-ui-main-toolbar.json",
+    "cubism-5.1.01-ui-main-toolbar.json",
+    "cubism-5.1.02-ui-main-toolbar.json",
+    "cubism-5.1.03-ui-main-toolbar.json",
+    "cubism-5.2.00-ui-main-toolbar.json",
+    "cubism-5.2.01-ui-main-toolbar.json",
+    "cubism-5.2.02-ui-main-toolbar.json",
+    "cubism-5.2.03-ui-main-toolbar.json",
+    "cubism-5.3.00-ui-main-toolbar.json",
+    "cubism-5.3.01-ui-main-toolbar.json",
+    "cubism-5.3.02-ui-main-toolbar.json",
+    "cubism-5.3.03-ui-main-toolbar.json",
+    "cubism-5.3.04-ui-main-toolbar.json",
+    "cubism-5.3.05-ui-main-toolbar.json"
+  ],
+  "files": [
+    "dev/turboism/mapping/verification/MainToolbarVerificationManifest.java"
+  ],
   "coverage": true,
-  "packs": [ ],
-  "extraLiterals": [ ],
-  "coverageSources": [ "runtime/src/main/java/dev/turboism/ui/mesh/MeshToolbarSelectorContract.java" ],
+  "packs": [],
+  "extraLiterals": [],
+  "coverageSources": [
+    "runtime/src/main/java/dev/turboism/ui/mesh/MeshToolbarSelectorContract.java"
+  ],
   "aliases": {
     "className": "UiMainToolbarAliases",
     "prefix": "cubism.ui-main-toolbar."
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "record",
+    "className": "MainToolbarVerificationManifest",
+    "recordSlug": "ui-main-toolbar",
+    "label": "main-toolbar",
+    "javadoc": "Runtime trust root for the Cubism main-toolbar UI binding.",
+    "capabilityId": "cubism.editor-ui.main-toolbar",
+    "meshToolbarContract": "dev.turboism.ui.mesh.MeshToolbarSelectorContract",
+    "meshToolbarExcludePrefix": "cubism.mesh-toolbar.",
+    "admissionEvidence": true
   }
 }
