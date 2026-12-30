@@ -1031,7 +1031,7 @@ final class VerifiedMediaExportCommandExecutor {
                 outputIndex, startFrame, endFrame, sceneFps, outputFps);
     }
 
-    private SceneExportBounds resolveSceneExportBounds(
+    SceneExportBounds resolveSceneExportBounds(
             final Object sceneDoc,
             final int requestedWidth,
             final int requestedHeight,
@@ -1156,8 +1156,7 @@ final class VerifiedMediaExportCommandExecutor {
         }
     }
 
-    private record SceneExportBounds(
-            int width, int height, double sceneFps, double outputFps, int startFrame, int endFrame) {
+    record SceneExportBounds(int width, int height, double sceneFps, double outputFps, int startFrame, int endFrame) {
         int sceneTotalFrames() {
             return endFrame - startFrame + 1;
         }

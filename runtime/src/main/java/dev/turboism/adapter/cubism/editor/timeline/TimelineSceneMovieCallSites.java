@@ -13,6 +13,10 @@ final class TimelineSceneMovieCallSites {
     final VerifiedMethodCallSite animationFileContentSceneDocs;
     final VerifiedClassCheck sceneDocumentClass;
     final VerifiedMethodCallSite sceneDocumentSceneSource;
+    final VerifiedMethodCallSite sceneDocumentWidth;
+    final VerifiedMethodCallSite sceneDocumentSetWidth;
+    final VerifiedMethodCallSite sceneDocumentHeight;
+    final VerifiedMethodCallSite sceneDocumentSetHeight;
     final VerifiedMethodCallSite animationFileContentCurrentSceneDoc;
     final VerifiedMethodCallSite vector2X;
     final VerifiedMethodCallSite vector2Y;
@@ -137,6 +141,10 @@ final class TimelineSceneMovieCallSites {
                 bundle.bindOptional("cubism.editor-model.animation-file-content.scene-docs");
         this.sceneDocumentClass = bundle.bindClassOptional("cubism.editor-model.scene-document.class");
         this.sceneDocumentSceneSource = bundle.bindOptional("cubism.editor-model.scene-document.scene-source");
+        this.sceneDocumentWidth = bundle.bindOptional("cubism.editor-model.scene-document.width");
+        this.sceneDocumentSetWidth = bundle.bindOptional("cubism.editor-model.scene-document.set-width");
+        this.sceneDocumentHeight = bundle.bindOptional("cubism.editor-model.scene-document.height");
+        this.sceneDocumentSetHeight = bundle.bindOptional("cubism.editor-model.scene-document.set-height");
         this.animationFileContentCurrentSceneDoc =
                 bundle.bindOptional("cubism.editor-model.animation-file-content.current-scene-doc");
         this.vector2X = bundle.bindOptional("cubism.editor-model.vector2.x");
@@ -284,6 +292,22 @@ final class TimelineSceneMovieCallSites {
     VerifiedMethodCallSite sceneDocumentSceneSource() {
         return EditorTimelineCallSites.require(
                 sceneDocumentSceneSource, "cubism.editor-model.scene-document.scene-source");
+    }
+
+    VerifiedMethodCallSite sceneDocumentWidth() {
+        return EditorTimelineCallSites.require(sceneDocumentWidth, "cubism.editor-model.scene-document.width");
+    }
+
+    VerifiedMethodCallSite sceneDocumentSetWidth() {
+        return EditorTimelineCallSites.require(sceneDocumentSetWidth, "cubism.editor-model.scene-document.set-width");
+    }
+
+    VerifiedMethodCallSite sceneDocumentHeight() {
+        return EditorTimelineCallSites.require(sceneDocumentHeight, "cubism.editor-model.scene-document.height");
+    }
+
+    VerifiedMethodCallSite sceneDocumentSetHeight() {
+        return EditorTimelineCallSites.require(sceneDocumentSetHeight, "cubism.editor-model.scene-document.set-height");
     }
 
     VerifiedMethodCallSite animationFileContentCurrentSceneDoc() {
