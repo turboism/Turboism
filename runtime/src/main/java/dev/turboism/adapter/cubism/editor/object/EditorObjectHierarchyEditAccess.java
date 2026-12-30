@@ -1074,6 +1074,15 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
             Object source,
             String expectedName,
             String replacementName) {
+        /**
+         * Validates that all target fields are non-null.
+         *
+         * @param kind the target object family
+         * @param id the stable object identifier
+         * @param source the native host source object
+         * @param expectedName the expected current name
+         * @param replacementName the replacement name
+         */
         public ObjectRenameTarget {
             kind = Objects.requireNonNull(kind, "kind");
             id = Objects.requireNonNull(id, "id");
