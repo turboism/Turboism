@@ -8,8 +8,10 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.AlphaComposition;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ColorComposition;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.Parameter;
@@ -117,8 +119,8 @@ class CoreBackedCubismModelAccessTest {
             assertEquals(0.75F, part.getOpacity());
             assertEquals(-1, part.parentIndex());
             assertEquals(BlendMode.ADDITIVE, drawable.blendMode());
-            assertEquals(dev.turboism.sdk.cubism.model.ColorComposition.ADD, drawable.colorComposition());
-            assertEquals(dev.turboism.sdk.cubism.model.AlphaComposition.UNKNOWN, drawable.alphaComposition());
+            assertEquals(ColorComposition.ADD, drawable.colorComposition());
+            assertEquals(AlphaComposition.OVER, drawable.alphaComposition());
             assertEquals(7, drawable.renderOrder());
             assertEquals(new Color(1.0F, 0.5F, 0.25F, 1.0F), drawable.multiplyColor());
             assertEquals(6, drawable.vertexPositions().size());
@@ -229,15 +231,77 @@ class CoreBackedCubismModelAccessTest {
             assertThrows(IllegalStateException.class, harness.access::active);
         }
 
-        final TestCoreApiFixture.Model blendMode = model(
-                new String[0],
-                new float[0],
-                TestCoreApiFixture.Parts.empty(),
-                drawableWithFlags((byte) 0, (byte) 0, 3),
-                TestCoreApiFixture.Deformers.empty(),
-                TestCoreApiFixture.Glues.empty());
-        try (Harness harness = harness("5.3.02", blendMode)) {
-            assertThrows(IllegalStateException.class, harness.access::active);
+        for (int invalidBlendMode : new int[] {18, 5 << 8, 1 << 16, -1}) {
+            final TestCoreApiFixture.Model blendMode = model(
+                    new String[0],
+                    new float[0],
+                    TestCoreApiFixture.Parts.empty(),
+                    drawableWithFlags((byte) 0, (byte) 0, invalidBlendMode),
+                    TestCoreApiFixture.Deformers.empty(),
+                    TestCoreApiFixture.Glues.empty());
+            try (Harness harness = harness("5.3.02", blendMode)) {
+                assertThrows(
+                        IllegalStateException.class,
+                        harness.access::active,
+                        "Expected invalid 5.3 blend mode " + invalidBlendMode + " to fail closed");
+            }
+        }
+    }
+
+    @Test
+    void decodesAllFiveThreeBitPackedColorAndAlphaBlendModes() {
+        final ColorComposition[] expectedColors = {
+            ColorComposition.NORMAL,
+            ColorComposition.ADD,
+            ColorComposition.MULTIPLY,
+            ColorComposition.ADD_R2_TSL,
+            ColorComposition.ADD_R2,
+            ColorComposition.DARKEN,
+            ColorComposition.MULTIPLY_R2,
+            ColorComposition.COLORBURN_TSL,
+            ColorComposition.LINEARBURN_TSL,
+            ColorComposition.LIGHTEN,
+            ColorComposition.SCREEN,
+            ColorComposition.COLORDODGE_TSL,
+            ColorComposition.OVERLAY,
+            ColorComposition.SOFTLIGHT,
+            ColorComposition.HARDLIGHT,
+            ColorComposition.LINEARLIGHT_TSL,
+            ColorComposition.HSL_HUE,
+            ColorComposition.HSL_COLOR
+        };
+        final AlphaComposition[] expectedAlphas = {
+            AlphaComposition.OVER,
+            AlphaComposition.ATOP,
+            AlphaComposition.OUT,
+            AlphaComposition.CONJOINT,
+            AlphaComposition.DISJOINT
+        };
+        for (int colorCode = 0; colorCode < expectedColors.length; colorCode++) {
+            for (int alphaCode = 0; alphaCode < expectedAlphas.length; alphaCode++) {
+                final int packed = colorCode | (alphaCode << 8);
+                final TestCoreApiFixture.Model coreModel = model(
+                        new String[0],
+                        new float[0],
+                        TestCoreApiFixture.Parts.empty(),
+                        drawableWithFlags((byte) 0, (byte) 0, packed),
+                        TestCoreApiFixture.Deformers.empty(),
+                        TestCoreApiFixture.Glues.empty());
+                try (Harness harness = harness("5.3.02", coreModel)) {
+                    final var drawable = harness.access.active().drawables().find(new ArtMeshId("Mesh"));
+                    assertEquals(expectedColors[colorCode], drawable.colorComposition());
+                    assertEquals(expectedAlphas[alphaCode], drawable.alphaComposition());
+                    final BlendMode expectedBlend = alphaCode != 0
+                            ? BlendMode.ADVANCED
+                            : switch (colorCode) {
+                                case 0 -> BlendMode.NORMAL;
+                                case 1 -> BlendMode.ADDITIVE;
+                                case 2 -> BlendMode.MULTIPLICATIVE;
+                                default -> BlendMode.ADVANCED;
+                            };
+                    assertEquals(expectedBlend, drawable.blendMode());
+                }
+            }
         }
     }
 

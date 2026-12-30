@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.uitheme
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.8` |
+| 버전 | `0.68.9` |
 | 플러그인 ID | `dev.turboism.plugin.uitheme` |
 | 카테고리 | `appearance` |
 | 태그 | theme, colors, user-interface |

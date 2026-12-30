@@ -96,7 +96,11 @@ Mirror Relation 仅在插件沙箱数据目录中本地保存按模型的镜像�
 
 ## 更新日志
 
+
 ### 0.70.18
+
+- 将插件内部重构为 `domain/`、`service/` 和 `ui/` 子包，并将 `MirrorRelationPlugin` 拆分为职责清晰的协作类。
+### 0.70.17
 
 - 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
 

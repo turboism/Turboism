@@ -96,7 +96,11 @@ This plugin ships in preview as both a bundled release plugin and an official Pl
 
 ## Changelog
 
+
 ### 0.70.18
+
+- Reorganize plugin internals into `domain/`, `service/`, and `ui/` sub-packages and split `MirrorRelationPlugin` into cohesive collaborators.
+### 0.70.17
 
 - Migrate editor startup and model lifecycle hooks to typed `EventBus` subscriptions (`EditorStartupEvent.On`, `ProjectDocumentLifecycleEvent`).
 - Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.

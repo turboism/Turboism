@@ -802,4 +802,77 @@ final class CubismFacadeAdapters {
         }
         return resolved;
     }
+
+    static dev.turboism.sdk.cubism.motionsync.MotionSyncService.HeadlessEngineInfo motionSyncHeadlessEngineInfo(
+            final CubismFacadeImpl facade,
+            final String readPermission,
+            final dev.turboism.sdk.cubism.motionsync.MotionSyncService live,
+            final dev.turboism.sdk.cubism.motionsync.MotionSyncService unavailable) {
+        facade.requireModelRead(readPermission);
+        if (!facade.source.isHostPresent()) {
+            return unavailable.headlessEngineInfo();
+        }
+        return live.headlessEngineInfo();
+    }
+
+    static dev.turboism.sdk.cubism.motionsync.MotionSyncService.HeadlessAnalysisResult motionSyncAnalyzeHeadless(
+            final CubismFacadeImpl facade,
+            final String readPermission,
+            final dev.turboism.sdk.cubism.motionsync.MotionSyncService live,
+            final dev.turboism.sdk.cubism.motionsync.MotionSyncService unavailable,
+            final java.util.function.Function<dev.turboism.sdk.ui.UserFileHandle, java.nio.file.Path> readResolver,
+            final dev.turboism.sdk.cubism.motionsync.MotionSyncService.HeadlessAnalysisRequest request) {
+        Objects.requireNonNull(request, "request");
+        facade.requireModelRead(readPermission);
+        if (request.audioHandle().isPresent()) {
+            facade.requireFileRead(readPermission);
+        }
+        if (!facade.source.isHostPresent()) {
+            return unavailable.analyzeAudioHeadless(request);
+        }
+        return live.analyzeAudioHeadless(resolveHeadlessRequest(request, readResolver));
+    }
+
+    static java.util.concurrent.CompletionStage<
+                    dev.turboism.sdk.cubism.motionsync.MotionSyncService.HeadlessAnalysisResult>
+            motionSyncAnalyzeHeadlessAsync(
+                    final CubismFacadeImpl facade,
+                    final String readPermission,
+                    final dev.turboism.sdk.cubism.motionsync.MotionSyncService live,
+                    final dev.turboism.sdk.cubism.motionsync.MotionSyncService unavailable,
+                    final java.util.function.Function<dev.turboism.sdk.ui.UserFileHandle, java.nio.file.Path>
+                            readResolver,
+                    final dev.turboism.sdk.cubism.motionsync.MotionSyncService.HeadlessAnalysisRequest request) {
+        Objects.requireNonNull(request, "request");
+        facade.requireModelRead(readPermission);
+        if (request.audioHandle().isPresent()) {
+            facade.requireFileRead(readPermission);
+        }
+        if (!facade.source.isHostPresent()) {
+            return unavailable.analyzeAudioHeadlessAsync(request);
+        }
+        return live.analyzeAudioHeadlessAsync(resolveHeadlessRequest(request, readResolver));
+    }
+
+    private static dev.turboism.sdk.cubism.motionsync.MotionSyncService.HeadlessAnalysisRequest resolveHeadlessRequest(
+            final dev.turboism.sdk.cubism.motionsync.MotionSyncService.HeadlessAnalysisRequest request,
+            final java.util.function.Function<dev.turboism.sdk.ui.UserFileHandle, java.nio.file.Path> readResolver) {
+        if (request.audioHandle().isEmpty()) {
+            return request;
+        }
+        final java.nio.file.Path resolvedAudio =
+                readResolver.apply(request.audioHandle().get());
+        return new dev.turboism.sdk.cubism.motionsync.MotionSyncService.HeadlessAnalysisRequest(
+                Optional.of(resolvedAudio),
+                Optional.empty(),
+                Optional.empty(),
+                request.settingId(),
+                request.setting(),
+                request.mapping(),
+                request.framesPerSecond(),
+                request.startFrame(),
+                request.endFrame(),
+                request.frameStep(),
+                request.audioLevelEffectRatio());
+    }
 }

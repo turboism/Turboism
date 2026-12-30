@@ -140,7 +140,11 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ## Changelog
 
+
 ### 0.68.15
+
+- Sync localized documentation packaged in the plugin release.
+### 0.68.14
 
 - Refresh the install-and-enable section so it states the current bundled and Plugin Market delivery.
 
