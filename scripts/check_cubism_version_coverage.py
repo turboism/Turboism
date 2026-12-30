@@ -690,65 +690,6 @@ def verify_jars_against_records(
     return failures, records_checked, selectors_checked
 
 
-HOST_BINDINGS_RELATIVE = "runtime/src/main/resources/dev/turboism/mapping/host-bindings"
-HOST_TABLE_BINDINGS_GENERATOR_RELATIVE = "scripts/generate_host_table_bindings.py"
-
-
-def _check_orphan_host_mapping_resources(root: Path) -> list[str]:
-    """Fail closed when any target-classes/*.json or host-bindings/*.json has no production reference."""
-    prod_java_dirs = [
-        root / "runtime/src/main/java",
-        root / "bootstrap/src/main/java",
-    ]
-    if not any(d.is_dir() for d in prod_java_dirs):
-        return []
-
-    java_chunks: list[str] = []
-    for base in prod_java_dirs:
-        if base.is_dir():
-            for java_file in base.rglob("*.java"):
-                java_chunks.append(java_file.read_text(encoding="utf-8", errors="replace"))
-    java_corpus = "\n".join(java_chunks)
-
-    gen_path = root / HOST_TABLE_BINDINGS_GENERATOR_RELATIVE
-    gen_corpus = (
-        gen_path.read_text(encoding="utf-8", errors="replace") if gen_path.is_file() else ""
-    )
-    target_classes_corpus = java_corpus + "\n" + gen_corpus
-
-    failures: list[str] = []
-
-    target_dir = root / TARGET_CLASSES_RELATIVE
-    if target_dir.is_dir():
-        for json_path in sorted(target_dir.glob("*.json")):
-            stem = json_path.stem
-            if (
-                f'"{stem}"' not in target_classes_corpus
-                and f'"{stem}.json"' not in target_classes_corpus
-                and f"/{stem}.json" not in target_classes_corpus
-            ):
-                failures.append(
-                    f"{TARGET_CLASSES_RELATIVE}/{json_path.name}: orphaned target-classes table "
-                    "(not referenced by any production Java source or host-table binding generator)"
-                )
-
-    bindings_dir = root / HOST_BINDINGS_RELATIVE
-    if bindings_dir.is_dir():
-        for json_path in sorted(bindings_dir.glob("*.json")):
-            stem = json_path.stem
-            if (
-                f'"{stem}"' not in java_corpus
-                and f'"{stem}.json"' not in java_corpus
-                and f"/{stem}.json" not in java_corpus
-            ):
-                failures.append(
-                    f"{HOST_BINDINGS_RELATIVE}/{json_path.name}: orphaned host-bindings table "
-                    "(not referenced by any production Java source)"
-                )
-
-    return failures
-
-
 def _run_auxiliary_coverage_checks(
     root: Path,
     ordered_versions: list[str],
@@ -759,7 +700,9 @@ def _run_auxiliary_coverage_checks(
     failures: list[str] = []
     failures.extend(_check_mcp_four_way_consistency(root, ordered_versions))
     failures.extend(_check_host_table_sidecar_bindings(root))
-    failures.extend(_check_orphan_host_mapping_resources(root))
+    failures.extend(
+        _probe_mappings.check_orphan_host_mapping_resources(root, TARGET_CLASSES_RELATIVE)
+    )
     failures.extend(_probe_mappings.check_probe_host_mappings(root, ordered_versions, cubism_ref))
     failures.extend(_cmd.check_all(root, ordered_versions, version_boundaries, cubism_ref))
     return failures
