@@ -10312,6 +10312,16 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on CubismModel accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#renameObjects(Ljava/util/List;)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on CubismModel accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#renderPixels(II)Ldev/turboism/sdk/cubism/model/CubismRenderedPixels;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
