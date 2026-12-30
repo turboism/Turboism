@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 # The native folder import flow must cover the installer's four selectable languages.
 nsis = (ROOT / "packaging/windows-installer/installer.nsi").read_text(encoding="utf-8-sig")
-import_keys = {}
+import_keys: dict[str, set[str]] = {}
 for key, language in re.findall(r"^LangString (CubismImport\w+) \$\{LANG_(\w+)\}", nsis, re.M):
     if language in import_keys.setdefault(key, set()):
         raise SystemExit(f"duplicate native import localization: {key} {language}")
@@ -19,7 +19,7 @@ if len(import_keys) != 5 or any(
 ):
     raise SystemExit("native Cubism import localization keys are not in parity")
 
-plugin_page_keys = {}
+plugin_page_keys: dict[str, set[str]] = {}
 for key, language in re.findall(
     r"^LangString (Plugin(?:Selection|SelectAll)\w+) \$\{LANG_(\w+)\}", nsis, re.M
 ):
@@ -31,7 +31,7 @@ if len(plugin_page_keys) != 4 or any(
 ):
     raise SystemExit("plugin selection page localization keys are not in parity")
 
-cubism_selection_keys = {}
+cubism_selection_keys: dict[str, set[str]] = {}
 for key, language in re.findall(
     r"^LangString (Cubism(?:Selection|SelectAll)\w+) \$\{LANG_(\w+)\}", nsis, re.M
 ):
