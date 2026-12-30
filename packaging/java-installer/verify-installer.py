@@ -1963,7 +1963,7 @@ def assert_plugin_identity(payload_plugins, included_metadata, excluded_metadata
         )
 
 
-ALL_BUNDLED_IDS = []
+ALL_BUNDLED_IDS: list[str] = []
 
 
 def main():

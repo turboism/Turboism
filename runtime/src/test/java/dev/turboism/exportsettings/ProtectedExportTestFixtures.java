@@ -211,6 +211,9 @@ final class ProtectedExportTestFixtures {
         /** Injected into the staging move seam — drives real rollback paths. */
         volatile ProtectedExportStaging.MoveOp publishMoveOp;
 
+        volatile ProtectedExportStaging.TextureWatermarkExtractor textureWatermarkExtractor =
+                ProtectedExportWatermark::extractFromPng;
+
         ProtectedExportOrchestrator orchestrator;
 
         Fixture(final Path tempDir) throws IOException {
@@ -285,7 +288,8 @@ final class ProtectedExportTestFixtures {
                                 publishMoveOp != null
                                         ? publishMoveOp
                                         : (source, target) ->
-                                                Files.move(source, target, StandardCopyOption.REPLACE_EXISTING)),
+                                                Files.move(source, target, StandardCopyOption.REPLACE_EXISTING),
+                                textureWatermarkExtractor),
                         stagingRoot,
                         () -> java.util.Optional.of("dev.turboism.plugin.protected-export"),
                         "protected-export",
@@ -999,6 +1003,7 @@ final class ProtectedExportTestFixtures {
         volatile boolean extendedInterpolation;
         final Set<String> extendedInterpolationDeformerGuids = new LinkedHashSet<>();
         volatile byte[] stagedMocBytes;
+        volatile byte[] stagedTexturePngBytes;
         volatile CubismMocExport inMemoryExportResult;
         volatile Runnable onInMemoryExport;
         final AtomicInteger inMemoryExportCalls = new AtomicInteger();
@@ -2173,6 +2178,12 @@ final class ProtectedExportTestFixtures {
                     final Path modelJson = parent.resolve(staged.getName().replace(".moc3", "") + ".model3.json");
                     final StringBuilder modelRefs =
                             new StringBuilder("{\"FileReferences\":{\"Moc\":\"" + staged.getName() + "\"");
+                    if (stagedTexturePngBytes != null) {
+                        final Path texPng = parent.resolve("texture_00.png");
+                        Files.write(texPng, stagedTexturePngBytes);
+                        paths.add(texPng.toAbsolutePath().toString());
+                        modelRefs.append(",\"Textures\":[\"texture_00.png\"]");
+                    }
                     final Path physicsJson = parent.resolve(staged.getName().replace(".moc3", "") + ".physics3.json");
                     if (exportWritesPhysics && !exportedModel.physicsSettings.isEmpty()) {
                         // The user's physics output checkbox is on: the native
@@ -2271,6 +2282,12 @@ final class ProtectedExportTestFixtures {
                 final Path modelJson = parent.resolve(stagedMocFile.getName().replace(".moc3", "") + ".model3.json");
                 final StringBuilder modelRefs =
                         new StringBuilder("{\"FileReferences\":{\"Moc\":\"" + stagedMocFile.getName() + "\"");
+                if (stagedTexturePngBytes != null) {
+                    final Path texPng = parent.resolve("texture_00.png");
+                    Files.write(texPng, stagedTexturePngBytes);
+                    paths.add(texPng.toAbsolutePath().toString());
+                    modelRefs.append(",\"Textures\":[\"texture_00.png\"]");
+                }
                 final Path physicsJson =
                         parent.resolve(stagedMocFile.getName().replace(".moc3", "") + ".physics3.json");
                 if (exportWritesPhysics && !exportedModel.physicsSettings.isEmpty()) {

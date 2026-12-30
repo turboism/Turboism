@@ -496,6 +496,9 @@ final class GatewaySyncCallbackCoordinator {
     }
 
     private static boolean isSynchronousVoidInvocation(final Method method, final Object[] methodArgs) {
+        if (GatewayCallbackLifecycle.SyncVoidCallbackContracts.isSynchronousVoidInterfaceMethod(method)) {
+            return true;
+        }
         if (method != null) {
             for (Class<?> paramType : method.getParameterTypes()) {
                 if (RuntimeEventContractCatalog.isPythonSynchronousEventType(paramType)) {

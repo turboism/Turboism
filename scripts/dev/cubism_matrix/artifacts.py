@@ -53,6 +53,8 @@ def load_source_records(
     for path in sorted(verification_dir.glob("cubism-*.json")):
         doc = json.loads(path.read_text())
         match = re.match(r"cubism-(\d+\.\d+\.\d+)-(.+)\.json", path.name)
+        if match is None:
+            raise ValueError(f"unexpected verification record filename: {path.name}")
         version, family = match.group(1), match.group(2)
         families.setdefault(family, []).append((version, doc))
     for entries in families.values():
@@ -61,7 +63,10 @@ def load_source_records(
 
 
 def family_of(record_name: str) -> str:
-    return re.match(r"cubism-\d+\.\d+\.\d+-(.+)\.json", record_name).group(1)
+    match = re.match(r"cubism-\d+\.\d+\.\d+-(.+)\.json", record_name)
+    if match is None:
+        raise ValueError(f"unexpected verification record filename: {record_name}")
+    return match.group(1)
 
 
 def source_version_of(source: dict) -> str:

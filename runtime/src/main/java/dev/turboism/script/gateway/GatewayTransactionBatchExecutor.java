@@ -257,7 +257,13 @@ final class GatewayTransactionBatchExecutor {
                         && GatewayCallbackLifecycle.isActiveEdtMutationScopeMethod(ownerBinaryName, receiver, member);
                 final GatewayCallbackLifecycle.CallCallbackContext opCallbackContext = opCallbackIds == null
                         ? null
-                        : new GatewayCallbackLifecycle.CallCallbackContext(opCallbackIds, opOneShot, opActiveEdtScope);
+                        : new GatewayCallbackLifecycle.CallCallbackContext(
+                                opCallbackIds,
+                                opOneShot,
+                                opActiveEdtScope,
+                                ownerBinaryName,
+                                receiver == null ? null : receiver.getClass(),
+                                member);
                 if (opCallbackContext != null) {
                     batch.allCallbackContexts.add(opCallbackContext);
                 }
@@ -382,7 +388,13 @@ final class GatewayTransactionBatchExecutor {
                         && GatewayCallbackLifecycle.isActiveEdtMutationScopeMethod(effectiveOwner, receiver, member);
                 final GatewayCallbackLifecycle.CallCallbackContext opCallbackContext = opCallbackIds == null
                         ? null
-                        : new GatewayCallbackLifecycle.CallCallbackContext(opCallbackIds, opOneShot, opActiveEdtScope);
+                        : new GatewayCallbackLifecycle.CallCallbackContext(
+                                opCallbackIds,
+                                opOneShot,
+                                opActiveEdtScope,
+                                effectiveOwner,
+                                receiver == null ? null : receiver.getClass(),
+                                member);
                 if (opCallbackContext != null) {
                     batch.allCallbackContexts.add(opCallbackContext);
                 }

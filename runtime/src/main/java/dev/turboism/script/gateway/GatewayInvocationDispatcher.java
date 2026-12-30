@@ -237,7 +237,12 @@ final class GatewayInvocationDispatcher {
         final GatewayCallbackLifecycle.CallCallbackContext callbackContext = lazyCallbackIds == null
                 ? null
                 : new GatewayCallbackLifecycle.CallCallbackContext(
-                        lazyCallbackIds, callScopedOneShot, activeEdtMutationScope);
+                        lazyCallbackIds,
+                        callScopedOneShot,
+                        activeEdtMutationScope,
+                        ownerBinaryName,
+                        receiver == null ? null : receiver.getClass(),
+                        member);
         try {
             final GatewayCallbackLifecycle.CallCallbackContext previousCallbackContext =
                     callbackLifecycle.currentContext();
