@@ -111,16 +111,14 @@ public final class MirrorRelationHostValidationPlugin implements TurboismPlugin 
             assertions.record("documentLifecycle.subscribed", true, docSub != null, ProbeTerminal.PASS);
         }
 
-        final ObjectMirrorRelationService mirrorService =
-                context.services().require(ObjectMirrorRelationService.class);
+        final ObjectMirrorRelationService mirrorService = context.services().require(ObjectMirrorRelationService.class);
         assertions.record(
                 "mirrorService.available",
                 true,
                 mirrorService.isAvailable(),
                 mirrorService.isAvailable() ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
-        final PartsTreeCustomObjectRegistry partsTree =
-                context.services().require(PartsTreeCustomObjectRegistry.class);
+        final PartsTreeCustomObjectRegistry partsTree = context.services().require(PartsTreeCustomObjectRegistry.class);
         assertions.record(
                 "partsTreeRegistry.available",
                 true,

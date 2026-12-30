@@ -50,14 +50,11 @@ public final class ProbeAssertions {
      * @param actual observed value; rendered with {@link #singleLine(Object)}
      * @param status recorded status
      */
-    public void record(
-        final String name, final Object expected, final Object actual, final ProbeTerminal status
-    ) {
+    public void record(final String name, final Object expected, final Object actual, final ProbeTerminal status) {
         if (status == null) {
             throw new IllegalArgumentException("assertion status must not be null");
         }
-        assertions.add(new ProbeAssertion(
-            name, singleLine(expected), singleLine(actual), status));
+        assertions.add(new ProbeAssertion(name, singleLine(expected), singleLine(actual), status));
     }
 
     /** All recorded assertions in recording order. */
@@ -102,12 +99,12 @@ public final class ProbeAssertions {
      */
     public String counts() {
         return "assertions=" + size()
-            + " verdictAssertions=" + verdictCount()
-            + " pass=" + count(ProbeTerminal.PASS)
-            + " blocked=" + count(ProbeTerminal.BLOCKED)
-            + " fail=" + count(ProbeTerminal.FAIL)
-            + " skipped=" + count(ProbeTerminal.SKIPPED)
-            + " info=" + count(ProbeTerminal.INFO);
+                + " verdictAssertions=" + verdictCount()
+                + " pass=" + count(ProbeTerminal.PASS)
+                + " blocked=" + count(ProbeTerminal.BLOCKED)
+                + " fail=" + count(ProbeTerminal.FAIL)
+                + " skipped=" + count(ProbeTerminal.SKIPPED)
+                + " info=" + count(ProbeTerminal.INFO);
     }
 
     /**
@@ -123,9 +120,7 @@ public final class ProbeAssertions {
      * @param records assertion-record layout to publish
      * @param terminalKey property key of the terminal line, for example {@code status}
      */
-    public void appendPublication(
-        final StringBuilder report, final Records records, final String terminalKey
-    ) {
+    public void appendPublication(final StringBuilder report, final Records records, final String terminalKey) {
         appendCounters(report);
         if (records == Records.INDEXED) {
             appendIndexed(report);
@@ -146,34 +141,67 @@ public final class ProbeAssertions {
     }
 
     private void appendCounters(final StringBuilder report) {
-        report.append("assertions=").append(size()).append('\n')
-            .append("assertions.verdict=").append(verdictCount()).append('\n')
-            .append("assertions.pass=").append(count(ProbeTerminal.PASS)).append('\n')
-            .append("assertions.blocked=").append(count(ProbeTerminal.BLOCKED)).append('\n')
-            .append("assertions.fail=").append(count(ProbeTerminal.FAIL)).append('\n')
-            .append("assertions.skipped=").append(count(ProbeTerminal.SKIPPED)).append('\n')
-            .append("assertions.info=").append(count(ProbeTerminal.INFO)).append('\n');
+        report.append("assertions=")
+                .append(size())
+                .append('\n')
+                .append("assertions.verdict=")
+                .append(verdictCount())
+                .append('\n')
+                .append("assertions.pass=")
+                .append(count(ProbeTerminal.PASS))
+                .append('\n')
+                .append("assertions.blocked=")
+                .append(count(ProbeTerminal.BLOCKED))
+                .append('\n')
+                .append("assertions.fail=")
+                .append(count(ProbeTerminal.FAIL))
+                .append('\n')
+                .append("assertions.skipped=")
+                .append(count(ProbeTerminal.SKIPPED))
+                .append('\n')
+                .append("assertions.info=")
+                .append(count(ProbeTerminal.INFO))
+                .append('\n');
     }
 
     private void appendIndexed(final StringBuilder report) {
         for (int index = 0; index < assertions.size(); index++) {
             final ProbeAssertion assertion = assertions.get(index);
             final String prefix = "assertion." + index + '.';
-            report.append(prefix).append("name=").append(assertion.name()).append('\n')
-                .append(prefix).append("expected=")
-                .append(escapeProperty(assertion.expected())).append('\n')
-                .append(prefix).append("actual=")
-                .append(escapeProperty(assertion.actual())).append('\n')
-                .append(prefix).append("status=").append(assertion.status()).append('\n');
+            report.append(prefix)
+                    .append("name=")
+                    .append(assertion.name())
+                    .append('\n')
+                    .append(prefix)
+                    .append("expected=")
+                    .append(escapeProperty(assertion.expected()))
+                    .append('\n')
+                    .append(prefix)
+                    .append("actual=")
+                    .append(escapeProperty(assertion.actual()))
+                    .append('\n')
+                    .append(prefix)
+                    .append("status=")
+                    .append(assertion.status())
+                    .append('\n');
         }
     }
 
     private void appendNamed(final StringBuilder report) {
         for (final ProbeAssertion assertion : assertions) {
             final String prefix = "assertion." + assertion.name() + '.';
-            report.append(prefix).append("expected=").append(assertion.expected()).append('\n')
-                .append(prefix).append("actual=").append(assertion.actual()).append('\n')
-                .append(prefix).append("status=").append(assertion.status()).append('\n');
+            report.append(prefix)
+                    .append("expected=")
+                    .append(assertion.expected())
+                    .append('\n')
+                    .append(prefix)
+                    .append("actual=")
+                    .append(assertion.actual())
+                    .append('\n')
+                    .append(prefix)
+                    .append("status=")
+                    .append(assertion.status())
+                    .append('\n');
         }
     }
 

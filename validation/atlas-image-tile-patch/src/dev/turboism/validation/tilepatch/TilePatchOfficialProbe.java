@@ -19,17 +19,25 @@ public final class TilePatchOfficialProbe {
             System.exit(2);
         }
         final String profile = args.length >= 2 ? args[1] : "5303";
-        final String owner = switch (profile) {
-            case "5303" -> TilePatchTransformer.OWNER;
-            case "5203" -> TilePatchTransformer.OWNER_5203;
-            default -> { System.err.println("unknown profile: " + profile); System.exit(2); yield ""; }
-        };
+        final String owner =
+                switch (profile) {
+                    case "5303" -> TilePatchTransformer.OWNER;
+                    case "5203" -> TilePatchTransformer.OWNER_5203;
+                    default -> {
+                        System.err.println("unknown profile: " + profile);
+                        System.exit(2);
+                        yield "";
+                    }
+                };
         final String entry = owner + ".class";
         final String binaryName = owner.replace('/', '.');
         byte[] bytes;
         try (ZipFile zip = new ZipFile(args[0])) {
             ZipEntry e = zip.getEntry(entry);
-            if (e == null) { System.err.println("class not found: " + entry); System.exit(1); }
+            if (e == null) {
+                System.err.println("class not found: " + entry);
+                System.exit(1);
+            }
             try (InputStream in = zip.getInputStream(e)) {
                 bytes = in.readAllBytes();
             }
@@ -52,24 +60,27 @@ public final class TilePatchOfficialProbe {
         //  real host if a transform strips them). Re-scan patched bytes and
         //  require that method to still carry stackmap frames.
         final int[] frames = {0};
-        new org.objectweb.asm.ClassReader(out.bytes()).accept(
-            new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
-                @Override
-                public org.objectweb.asm.MethodVisitor visitMethod(
-                        int access, String name, String desc, String sig, String[] ex) {
-                    if (!name.equals("a") || !desc.equals(
-                            "(Ljava/awt/image/BufferedImage;Ljava/awt/Graphics;Ljava/awt/image/BufferedImage;IIDZ)V")) {
-                        return null;
-                    }
-                    return new org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9) {
-                        @Override
-                        public void visitFrame(int type, int nLocal, Object[] local,
-                                               int nStack, Object[] stack) {
-                            frames[0]++;
-                        }
-                    };
-                }
-            }, 0);
+        new org.objectweb.asm.ClassReader(out.bytes())
+                .accept(
+                        new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                            @Override
+                            public org.objectweb.asm.MethodVisitor visitMethod(
+                                    int access, String name, String desc, String sig, String[] ex) {
+                                if (!name.equals("a")
+                                        || !desc.equals(
+                                                "(Ljava/awt/image/BufferedImage;Ljava/awt/Graphics;Ljava/awt/image/BufferedImage;IIDZ)V")) {
+                                    return null;
+                                }
+                                return new org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                                    @Override
+                                    public void visitFrame(
+                                            int type, int nLocal, Object[] local, int nStack, Object[] stack) {
+                                        frames[0]++;
+                                    }
+                                };
+                            }
+                        },
+                        0);
         System.out.println("publicMethodFrames=" + frames[0]);
         if (frames[0] == 0) {
             System.err.println("PATCHED CLASS LOST STACKMAP FRAMES");
@@ -83,12 +94,11 @@ public final class TilePatchOfficialProbe {
         // is intentionally absent here (it arrives via system classpath in
         // the real run; resolution is lazy at first call).
         java.net.URL jarUrl = new java.io.File(args[0]).toURI().toURL();
-        java.net.URLClassLoader jarLoader = new java.net.URLClassLoader(
-            new java.net.URL[]{jarUrl}, TilePatchOfficialProbe.class.getClassLoader());
+        java.net.URLClassLoader jarLoader =
+                new java.net.URLClassLoader(new java.net.URL[] {jarUrl}, TilePatchOfficialProbe.class.getClassLoader());
         ClassLoader child = new ClassLoader(jarLoader) {
             @Override
-            protected Class<?> loadClass(String name, boolean resolve)
-                    throws ClassNotFoundException {
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
                 if (name.equals(binaryName)) {
                     synchronized (getClassLoadingLock(name)) {
                         Class<?> c = findLoadedClass(name);
@@ -114,14 +124,12 @@ public final class TilePatchOfficialProbe {
         // atlas page-hash hook must apply to the official CTextureAtlas
         byte[] atlasBytes;
         try (ZipFile zip = new ZipFile(args[0])) {
-            ZipEntry e = zip.getEntry(
-                "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas.class");
+            ZipEntry e = zip.getEntry("com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas.class");
             try (InputStream in = zip.getInputStream(e)) {
                 atlasBytes = in.readAllBytes();
             }
         }
-        byte[] hooked = TilePatchTransformer.instrumentPageHash(
-            atlasBytes, TilePatchTransformer.ATLAS_OWNER);
+        byte[] hooked = TilePatchTransformer.instrumentPageHash(atlasBytes, TilePatchTransformer.ATLAS_OWNER);
         System.out.println("atlasSha256=" + sha256(atlasBytes));
         System.out.println("atlasHookApplied=" + (hooked != null));
         if (hooked == null) {

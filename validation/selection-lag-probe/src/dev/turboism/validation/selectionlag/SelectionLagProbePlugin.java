@@ -5,8 +5,6 @@ import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.TurboismPlugin;
-
-import javax.swing.SwingUtilities;
 import java.awt.AWTEvent;
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -38,6 +36,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import javax.swing.SwingUtilities;
 
 /**
  * Task-local selection-lag diagnostic probe (S4, host-ui-regressions-v1).
@@ -70,15 +69,21 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
         long nanoTime();
     }
 
-    enum Phase { BASELINE, ACTIVATION, INTERACTION, SETTLE }
+    enum Phase {
+        BASELINE,
+        ACTIVATION,
+        INTERACTION,
+        SETTLE
+    }
 
-    enum SelectionReadStatus { SUCCESS, TIMEOUT, FAILED }
+    enum SelectionReadStatus {
+        SUCCESS,
+        TIMEOUT,
+        FAILED
+    }
 
     record SelectionEvidence(
-            List<String> selectedIds,
-            String activeArtMesh,
-            SelectionReadStatus readStatus,
-            long readDurationMillis) {
+            List<String> selectedIds, String activeArtMesh, SelectionReadStatus readStatus, long readDurationMillis) {
         boolean isSuccess() {
             return readStatus == SelectionReadStatus.SUCCESS;
         }
@@ -130,11 +135,11 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
 
     private void awaitTrigger() {
         dev.turboism.validation.SessionGate.trigger(stateDir)
-            .nanoClock(clock::nanoTime)
-            .timeoutMarker(FLAG_TIMEOUT_MARKER)
-            .warn(logger::warn)
-            .onTrigger(this::runProbe)
-            .await();
+                .nanoClock(clock::nanoTime)
+                .timeoutMarker(FLAG_TIMEOUT_MARKER)
+                .warn(logger::warn)
+                .onTrigger(this::runProbe)
+                .await();
     }
 
     // ------------------------------------------------------------------
@@ -148,14 +153,13 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
         result.hostVersion = System.getProperty("turboism.validation.hostVersion", "unknown");
         result.fixtureName = System.getProperty("turboism.validation.fixtureName", "unknown");
         result.probeStartedUtc = Instant.now().toString();
-        final long thresholdMillis =
-            Long.parseLong(System.getProperty("turboism.validation.thresholdMs", "100"));
-        final int attempts =
-            Integer.parseInt(System.getProperty("turboism.validation.attempts", "5"));
+        final long thresholdMillis = Long.parseLong(System.getProperty("turboism.validation.thresholdMs", "100"));
+        final int attempts = Integer.parseInt(System.getProperty("turboism.validation.attempts", "5"));
 
         try {
             final CubismModel model = awaitActiveModel();
-            result.modelId = onHostThread(() -> model.id() == null ? "null" : model.id().value());
+            result.modelId =
+                    onHostThread(() -> model.id() == null ? "null" : model.id().value());
             result.drawableCount = onHostThread(() -> model.drawables().all().size());
 
             final long edtThreadId = findEdtThreadId(result);
@@ -200,31 +204,34 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
             result.probeFinishedUtc = Instant.now().toString();
 
             final boolean dragWorkloadDelivered =
-                result.interactionCompletedGestures > 0 && result.interactionDragCount > 0;
+                    result.interactionCompletedGestures > 0 && result.interactionDragCount > 0;
             final boolean selectionChanged = result.selectionChangeCount > 0;
             final String selectionSummary;
             if (result.latestSelection != null && result.latestSelection.isSuccess()) {
                 if (!result.latestSelection.selectedIds().isEmpty()) {
-                    selectionSummary = "selection present (" + result.latestSelection.selectedIds().size() + " items)";
+                    selectionSummary = "selection present ("
+                            + result.latestSelection.selectedIds().size() + " items)";
                 } else {
                     selectionSummary = "selection empty";
                 }
             } else {
                 selectionSummary = "selection unknown (last read: "
-                    + (result.latestSelection != null ? result.latestSelection.readStatus() : "none") + ")";
+                        + (result.latestSelection != null ? result.latestSelection.readStatus() : "none") + ")";
             }
 
             if (dragWorkloadDelivered) {
                 result.status = "PASS";
                 result.statusReason = "drag workload delivered (" + result.interactionCompletedGestures
-                    + " gesture(s), " + result.interactionDragCount + " drag event(s)); "
-                    + (selectionChanged ? "selection change observed (" + result.selectionChangeCount + " change(s)); " : "no selection change observed; ")
-                    + selectionSummary;
+                        + " gesture(s), " + result.interactionDragCount + " drag event(s)); "
+                        + (selectionChanged
+                                ? "selection change observed (" + result.selectionChangeCount + " change(s)); "
+                                : "no selection change observed; ")
+                        + selectionSummary;
             } else {
                 result.status = "FAIL";
                 result.statusReason = "no complete drag interaction delivered to EDT (drags: "
-                    + result.interactionDragCount + ", gestures: " + result.interactionCompletedGestures
-                    + ", activation events: " + result.activationMouseEvents + ")";
+                        + result.interactionDragCount + ", gestures: " + result.interactionCompletedGestures
+                        + ", activation events: " + result.activationMouseEvents + ")";
             }
         } catch (Exception failure) {
             logger.error("SELECTION_LAG_PROBE_FAILED " + singleLine(failure), failure);
@@ -250,17 +257,17 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
         writeEvidenceJson(result);
         writeResultFile(result);
         logger.info("SELECTION_LAG_PROBE_RESULT status=" + result.status
-            + " runId=" + result.runId
-            + " modelId=" + result.modelId
-            + " drawableCount=" + result.drawableCount
-            + " activationMouseEvents=" + result.activationMouseEvents
-            + " interactionMouseEvents=" + result.interactionMouseEvents
-            + " interactionCompletedGestures=" + result.interactionCompletedGestures
-            + " interactionDragCount=" + result.interactionDragCount
-            + " selectionChanges=" + result.selectionChangeCount
-            + " overThresholdEvents=" + result.overThresholdCount
-            + " turboismFrames=" + result.turboismFrameCounts.size()
-            + " durationMillis=" + result.durationMillis);
+                + " runId=" + result.runId
+                + " modelId=" + result.modelId
+                + " drawableCount=" + result.drawableCount
+                + " activationMouseEvents=" + result.activationMouseEvents
+                + " interactionMouseEvents=" + result.interactionMouseEvents
+                + " interactionCompletedGestures=" + result.interactionCompletedGestures
+                + " interactionDragCount=" + result.interactionDragCount
+                + " selectionChanges=" + result.selectionChangeCount
+                + " overThresholdEvents=" + result.overThresholdCount
+                + " turboismFrames=" + result.turboismFrameCounts.size()
+                + " durationMillis=" + result.durationMillis);
         try {
             Thread.sleep(3_000L);
         } catch (InterruptedException interrupted) {
@@ -274,9 +281,11 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
         Exception lastFailure = null;
         while (clock.nanoTime() < deadlineNanos) {
             try {
-                final CubismModel model = onHostThread(() -> context.cubism().model().active());
+                final CubismModel model =
+                        onHostThread(() -> context.cubism().model().active());
                 if (model != null) {
-                    final boolean hasDrawables = onHostThread(() -> !model.drawables().all().isEmpty());
+                    final boolean hasDrawables =
+                            onHostThread(() -> !model.drawables().all().isEmpty());
                     if (hasDrawables) {
                         return model;
                     }
@@ -287,7 +296,7 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
             Thread.sleep(1_000L);
         }
         throw new IllegalStateException(
-            "No active model with drawables within " + MODEL_AWAIT_MAX_MILLIS + " ms", lastFailure);
+                "No active model with drawables within " + MODEL_AWAIT_MAX_MILLIS + " ms", lastFailure);
     }
 
     // ------------------------------------------------------------------
@@ -312,14 +321,11 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
         while (clock.nanoTime() < deadlineNanos) {
             final boolean readyForInput = onHostThread(() -> {
                 for (Window window : Window.getWindows()) {
-                    if (window instanceof java.awt.Dialog dialog
-                            && dialog.isShowing()
-                            && dialog.isModal()) {
+                    if (window instanceof java.awt.Dialog dialog && dialog.isShowing() && dialog.isModal()) {
                         return false;
                     }
                 }
-                final Window selected =
-                    selectTargetWindow(Window.getWindows(), result.fixtureName);
+                final Window selected = selectTargetWindow(Window.getWindows(), result.fixtureName);
                 return selected != null && selected.isEnabled();
             });
             final HostWindowEvidence evidence = findHostWindow(result.fixtureName);
@@ -392,8 +398,7 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
                         && !fixtureName.isBlank()
                         && !"unknown".equals(fixtureName)
                         && title.contains(fixtureName)) {
-                    if (fixtureFrame == null
-                            || area(bounds) > area(fixtureFrame.getBounds())) {
+                    if (fixtureFrame == null || area(bounds) > area(fixtureFrame.getBounds())) {
                         fixtureFrame = window;
                     }
                 }
@@ -436,8 +441,9 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
         return new Point(centerX, titleBarY);
     }
 
-    private void activateAndAwaitReceipt(final Robot robot, final Rectangle window,
-            final String fixtureName, final EdtSampler sampler) throws Exception {
+    private void activateAndAwaitReceipt(
+            final Robot robot, final Rectangle window, final String fixtureName, final EdtSampler sampler)
+            throws Exception {
         final Point titleBar = titleBarActivationPoint(window);
         final int centerX = window.x + window.width / 2;
         final int centerY = window.y + window.height / 2;
@@ -461,15 +467,20 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
             robot.mouseMove(centerX + 8, centerY + 8);
             robot.delay(150);
             if (sampler.activationMouseEventCount() > 0) {
-                logger.info("SELECTION_LAG_ACTIVATION_RECEIPT attempt=" + attempt
-                    + " activationMouseEvents=" + sampler.activationMouseEventCount());
+                logger.info("SELECTION_LAG_ACTIVATION_RECEIPT attempt=" + attempt + " activationMouseEvents="
+                        + sampler.activationMouseEventCount());
                 return;
             }
         }
     }
 
-    private void runInteraction(final Robot robot, final Rectangle window, final int attempts,
-            final ProbeResult result, final EdtSampler sampler) throws Exception {
+    private void runInteraction(
+            final Robot robot,
+            final Rectangle window,
+            final int attempts,
+            final ProbeResult result,
+            final EdtSampler sampler)
+            throws Exception {
         final Point[] offsets = {
             new Point(0, 0),
             new Point(window.width / 6, 0),
@@ -480,7 +491,8 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
         final int centerX = window.x + window.width / 2;
         final int centerY = window.y + window.height / 2;
 
-        SelectionEvidence priorSelection = readSelectionBestEffort(() -> context.cubismRead().selection(), EDT_TIMEOUT_MILLIS);
+        SelectionEvidence priorSelection =
+                readSelectionBestEffort(() -> context.cubismRead().selection(), EDT_TIMEOUT_MILLIS);
 
         for (int index = 0; index < Math.min(attempts, offsets.length); index++) {
             final int beforeInteractionEvents = sampler.interactionMouseEventCount();
@@ -508,7 +520,7 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
 
             // 1. Immediately read selection following drag completion:
             final SelectionEvidence afterSelection =
-                readSelectionBestEffort(() -> context.cubismRead().selection(), EDT_TIMEOUT_MILLIS);
+                    readSelectionBestEffort(() -> context.cubismRead().selection(), EDT_TIMEOUT_MILLIS);
             final boolean selectionChanged = computeSelectionChanged(priorSelection, afterSelection);
             if (selectionChanged) {
                 result.selectionChangeCount++;
@@ -520,28 +532,38 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
             final int attemptGestures = sampler.interactionCompletedGestures() - beforeGestures;
             final int attemptDrags = sampler.interactionDragCount() - beforeDrags;
 
-            final InteractionAttempt record = new InteractionAttempt(index, startX, startY,
-                attemptMillis,
-                priorSelection.selectedIds(), priorSelection.activeArtMesh(), priorSelection.readStatus().name(),
-                afterSelection.selectedIds(), afterSelection.activeArtMesh(), afterSelection.readStatus().name(),
-                afterSelection.readDurationMillis(),
-                selectionChanged, attemptEvents, attemptGestures, attemptDrags,
-                sampler.interactionMouseEventCount());
+            final InteractionAttempt record = new InteractionAttempt(
+                    index,
+                    startX,
+                    startY,
+                    attemptMillis,
+                    priorSelection.selectedIds(),
+                    priorSelection.activeArtMesh(),
+                    priorSelection.readStatus().name(),
+                    afterSelection.selectedIds(),
+                    afterSelection.activeArtMesh(),
+                    afterSelection.readStatus().name(),
+                    afterSelection.readDurationMillis(),
+                    selectionChanged,
+                    attemptEvents,
+                    attemptGestures,
+                    attemptDrags,
+                    sampler.interactionMouseEventCount());
             result.interactionAttempts.add(record);
 
             logger.info("SELECTION_LAG_ATTEMPT index=" + index
-                + " point=" + startX + "," + startY
-                + " robotMillis=" + record.robotMillis
-                + " attemptEvents=" + attemptEvents
-                + " attemptGestures=" + attemptGestures
-                + " attemptDrags=" + attemptDrags
-                + " mouseEventsTotal=" + record.mouseEventsTotal
-                + " selectedBefore=" + record.selectedObjectIdsBefore
-                + " selectedAfter=" + record.selectedObjectIdsAfter
-                + " activeArtMeshAfter=" + record.activeArtMeshAfter
-                + " selectionChanged=" + record.selectionChanged
-                + " readStatusAfter=" + record.selectionReadStatusAfter
-                + " readDurationMs=" + record.selectionReadDurationMs);
+                    + " point=" + startX + "," + startY
+                    + " robotMillis=" + record.robotMillis
+                    + " attemptEvents=" + attemptEvents
+                    + " attemptGestures=" + attemptGestures
+                    + " attemptDrags=" + attemptDrags
+                    + " mouseEventsTotal=" + record.mouseEventsTotal
+                    + " selectedBefore=" + record.selectedObjectIdsBefore
+                    + " selectedAfter=" + record.selectedObjectIdsAfter
+                    + " activeArtMeshAfter=" + record.activeArtMeshAfter
+                    + " selectionChanged=" + record.selectionChanged
+                    + " readStatusAfter=" + record.selectionReadStatusAfter
+                    + " readDurationMs=" + record.selectionReadDurationMs);
 
             priorSelection = afterSelection;
 
@@ -551,7 +573,8 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
                 switchPhase(sampler, Phase.ACTIVATION);
                 activateAndAwaitReceipt(robot, window, result.fixtureName, sampler);
                 switchPhase(sampler, Phase.INTERACTION);
-                priorSelection = readSelectionBestEffort(() -> context.cubismRead().selection(), EDT_TIMEOUT_MILLIS);
+                priorSelection =
+                        readSelectionBestEffort(() -> context.cubismRead().selection(), EDT_TIMEOUT_MILLIS);
             }
 
             final long elapsedAttemptMillis = TimeUnit.NANOSECONDS.toMillis(clock.nanoTime() - attemptStartNanos);
@@ -667,8 +690,12 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
         private ScheduledExecutorService heartbeat;
         private Thread watchdog;
 
-        EdtSampler(final long edtThreadId, final long thresholdMillis, final NanoClock clock,
-                final HostDispatcher dispatcher, final ThreadMXBean bean) {
+        EdtSampler(
+                final long edtThreadId,
+                final long thresholdMillis,
+                final NanoClock clock,
+                final HostDispatcher dispatcher,
+                final ThreadMXBean bean) {
             this.edtThreadId = edtThreadId;
             this.thresholdNanos = TimeUnit.MILLISECONDS.toNanos(thresholdMillis);
             this.clock = clock;
@@ -679,7 +706,10 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
             }
         }
 
-        EdtSampler(final long edtThreadId, final long thresholdMillis, final NanoClock clock,
+        EdtSampler(
+                final long edtThreadId,
+                final long thresholdMillis,
+                final NanoClock clock,
                 final HostDispatcher dispatcher) {
             this(edtThreadId, thresholdMillis, clock, dispatcher, ManagementFactory.getThreadMXBean());
         }
@@ -742,8 +772,8 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
                 hasCaptured = false;
             }
             awtListener = event -> onMouseEvent(event.getID());
-            Toolkit.getDefaultToolkit().addAWTEventListener(
-                awtListener, AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_MOTION_EVENT_MASK);
+            Toolkit.getDefaultToolkit()
+                    .addAWTEventListener(awtListener, AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_MOTION_EVENT_MASK);
         }
 
         void start() {
@@ -755,7 +785,7 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
                 return thread;
             });
             heartbeat.scheduleAtFixedRate(
-                this::heartbeatTick, HEARTBEAT_PERIOD_MILLIS, HEARTBEAT_PERIOD_MILLIS, TimeUnit.MILLISECONDS);
+                    this::heartbeatTick, HEARTBEAT_PERIOD_MILLIS, HEARTBEAT_PERIOD_MILLIS, TimeUnit.MILLISECONDS);
 
             watchdog = new Thread(this::watchdogLoop, "selection-lag-stack-watchdog");
             watchdog.setDaemon(true);
@@ -883,7 +913,10 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
             final long nowNanos = clock.nanoTime();
             boolean shouldCapture = false;
             synchronized (stateLock) {
-                if (running && (!hasCaptured || nowNanos - lastCaptureNanos >= TimeUnit.MILLISECONDS.toNanos(TRIGGER_COOLDOWN_MILLIS))) {
+                if (running
+                        && (!hasCaptured
+                                || nowNanos - lastCaptureNanos
+                                        >= TimeUnit.MILLISECONDS.toNanos(TRIGGER_COOLDOWN_MILLIS))) {
                     hasCaptured = true;
                     lastCaptureNanos = nowNanos;
                     shouldCapture = true;
@@ -928,7 +961,7 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
                 final List<String> turboismFrames = new ArrayList<>();
                 for (StackTraceElement frame : stack) {
                     final String line = frame.getClassName() + "." + frame.getMethodName()
-                        + (frame.getLineNumber() >= 0 ? ":" + frame.getLineNumber() : "");
+                            + (frame.getLineNumber() >= 0 ? ":" + frame.getLineNumber() : "");
                     frames.add(line);
                     if (frame.getClassName().startsWith("dev.turboism.")) {
                         turboismFrames.add(line);
@@ -939,8 +972,14 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
                     if (!running || captures.size() >= CAPTURE_LIMIT) {
                         return;
                     }
-                    captures.add(new StackCapture(Instant.now().toString(), reason, triggerMillis,
-                        capturedPhase, info.getThreadState().name(), frames, turboismFrames));
+                    captures.add(new StackCapture(
+                            Instant.now().toString(),
+                            reason,
+                            triggerMillis,
+                            capturedPhase,
+                            info.getThreadState().name(),
+                            frames,
+                            turboismFrames));
                     for (String line : turboismFrames) {
                         turboismFrameCounts.merge(line, 1, Integer::sum);
                     }
@@ -987,11 +1026,13 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
                     final PhaseStatsBuilder builder = phaseBuilders.get(value.ordinal());
                     final long[] gapSamples = builder.gapSamples.toArray();
                     final long[] latencySamples = builder.latencySamples.toArray();
-                    result.phases.put(value.name(), new PhaseStats(
-                        builder.eventCount,
-                        percentiles(gapSamples),
-                        latencySamples.length,
-                        percentiles(latencySamples)));
+                    result.phases.put(
+                            value.name(),
+                            new PhaseStats(
+                                    builder.eventCount,
+                                    percentiles(gapSamples),
+                                    latencySamples.length,
+                                    percentiles(latencySamples)));
                 }
                 result.activationMouseEvents = activationMouseEvents;
                 result.interactionMouseEvents = interactionMouseEvents;
@@ -1020,17 +1061,21 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
     // Evidence records
     // ------------------------------------------------------------------
 
-    record StackCapture(String utc, String trigger, long triggerMillis, String phase,
-            String edtState, List<String> frames, List<String> turboismFrames) {
-    }
+    record StackCapture(
+            String utc,
+            String trigger,
+            long triggerMillis,
+            String phase,
+            String edtState,
+            List<String> frames,
+            List<String> turboismFrames) {}
 
-    record PhaseStats(long eventCount, long[] eventGapMillis,
-            long heartbeatCount, long[] heartbeatLatencyMillis) {
-    }
+    record PhaseStats(long eventCount, long[] eventGapMillis, long heartbeatCount, long[] heartbeatLatencyMillis) {}
 
     record InteractionAttempt(
             int index,
-            int x, int y,
+            int x,
+            int y,
             long robotMillis,
             List<String> selectedObjectIdsBefore,
             String activeArtMeshBefore,
@@ -1043,8 +1088,7 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
             int attemptEvents,
             int attemptGestures,
             int attemptDrags,
-            int mouseEventsTotal) {
-    }
+            int mouseEventsTotal) {}
 
     static final class ProbeResult {
         String runId;
@@ -1117,34 +1161,68 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
         final Path resultFile = stateDir.getParent().resolve("selection-lag-result.properties");
         try {
             final StringBuilder report = new StringBuilder()
-                .append("schemaVersion=1\n")
-                .append("runId=").append(result.runId).append('\n')
-                .append("pluginId=dev.turboism.validation.selection-lag\n")
-                .append("hostVersion=").append(result.hostVersion).append('\n')
-                .append("fixtureName=").append(result.fixtureName).append('\n')
-                .append("modelId=").append(result.modelId).append('\n')
-                .append("drawableCount=").append(result.drawableCount).append('\n')
-                .append("edtThreadName=").append(result.edtThreadName).append('\n')
-                .append("hostWindowBounds=").append(result.hostWindowBounds).append('\n')
-                .append("interactionAttempts=").append(result.interactionAttempts.size()).append('\n')
-                .append("activationMouseEvents=").append(result.activationMouseEvents).append('\n')
-                .append("interactionMouseEvents=").append(result.interactionMouseEvents).append('\n')
-                .append("interactionCompletedGestures=").append(result.interactionCompletedGestures).append('\n')
-                .append("interactionDragCount=").append(result.interactionDragCount).append('\n')
-                .append("selectionChanges=").append(result.selectionChangeCount).append('\n')
-                .append("overThresholdEvents=").append(result.overThresholdCount).append('\n')
-                .append("turboismFrameCounts=").append(result.turboismFrameCounts.size()).append('\n')
-                .append("durationMillis=").append(result.durationMillis).append('\n')
-                .append("statusReason=").append(singleLine(result.statusReason)).append('\n')
-                .append("status=").append(result.status).append('\n');
+                    .append("schemaVersion=1\n")
+                    .append("runId=")
+                    .append(result.runId)
+                    .append('\n')
+                    .append("pluginId=dev.turboism.validation.selection-lag\n")
+                    .append("hostVersion=")
+                    .append(result.hostVersion)
+                    .append('\n')
+                    .append("fixtureName=")
+                    .append(result.fixtureName)
+                    .append('\n')
+                    .append("modelId=")
+                    .append(result.modelId)
+                    .append('\n')
+                    .append("drawableCount=")
+                    .append(result.drawableCount)
+                    .append('\n')
+                    .append("edtThreadName=")
+                    .append(result.edtThreadName)
+                    .append('\n')
+                    .append("hostWindowBounds=")
+                    .append(result.hostWindowBounds)
+                    .append('\n')
+                    .append("interactionAttempts=")
+                    .append(result.interactionAttempts.size())
+                    .append('\n')
+                    .append("activationMouseEvents=")
+                    .append(result.activationMouseEvents)
+                    .append('\n')
+                    .append("interactionMouseEvents=")
+                    .append(result.interactionMouseEvents)
+                    .append('\n')
+                    .append("interactionCompletedGestures=")
+                    .append(result.interactionCompletedGestures)
+                    .append('\n')
+                    .append("interactionDragCount=")
+                    .append(result.interactionDragCount)
+                    .append('\n')
+                    .append("selectionChanges=")
+                    .append(result.selectionChangeCount)
+                    .append('\n')
+                    .append("overThresholdEvents=")
+                    .append(result.overThresholdCount)
+                    .append('\n')
+                    .append("turboismFrameCounts=")
+                    .append(result.turboismFrameCounts.size())
+                    .append('\n')
+                    .append("durationMillis=")
+                    .append(result.durationMillis)
+                    .append('\n')
+                    .append("statusReason=")
+                    .append(singleLine(result.statusReason))
+                    .append('\n')
+                    .append("status=")
+                    .append(result.status)
+                    .append('\n');
             Files.createDirectories(resultFile.getParent());
-            Files.writeString(resultFile, report.toString(),
-                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            logger.info("SELECTION_LAG_RESULT_WRITTEN result=" + resultFile
-                + " status=" + result.status);
+            Files.writeString(
+                    resultFile, report.toString(), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            logger.info("SELECTION_LAG_RESULT_WRITTEN result=" + resultFile + " status=" + result.status);
         } catch (Exception failure) {
-            logger.error("SELECTION_LAG_RESULT_WRITE_FAILED result=" + resultFile
-                + " " + singleLine(failure), failure);
+            logger.error("SELECTION_LAG_RESULT_WRITE_FAILED result=" + resultFile + " " + singleLine(failure), failure);
         }
     }
 
@@ -1152,13 +1230,12 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
         final Path evidence = stateDir.resolve("selection-lag-evidence-" + result.runId + ".json");
         try {
             Files.createDirectories(evidence.getParent());
-            Files.writeString(evidence, toJson(result),
-                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            logger.info("SELECTION_LAG_EVIDENCE_WRITTEN evidence=" + evidence
-                + " bytes=" + Files.size(evidence));
+            Files.writeString(
+                    evidence, toJson(result), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            logger.info("SELECTION_LAG_EVIDENCE_WRITTEN evidence=" + evidence + " bytes=" + Files.size(evidence));
         } catch (Exception failure) {
-            logger.error("SELECTION_LAG_EVIDENCE_WRITE_FAILED evidence=" + evidence
-                + " " + singleLine(failure), failure);
+            logger.error(
+                    "SELECTION_LAG_EVIDENCE_WRITE_FAILED evidence=" + evidence + " " + singleLine(failure), failure);
         }
     }
 
@@ -1190,22 +1267,42 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
         json.append("  \"interactionAttempts\": [\n");
         for (int index = 0; index < result.interactionAttempts.size(); index++) {
             final InteractionAttempt attempt = result.interactionAttempts.get(index);
-            json.append("    {\"index\": ").append(attempt.index())
-                .append(", \"x\": ").append(attempt.x())
-                .append(", \"y\": ").append(attempt.y())
-                .append(", \"robotMillis\": ").append(attempt.robotMillis())
-                .append(", \"attemptEvents\": ").append(attempt.attemptEvents())
-                .append(", \"attemptGestures\": ").append(attempt.attemptGestures())
-                .append(", \"attemptDrags\": ").append(attempt.attemptDrags())
-                .append(", \"mouseEventsTotal\": ").append(attempt.mouseEventsTotal())
-                .append(", \"selectedObjectIdsBefore\": ").append(jsonArray(attempt.selectedObjectIdsBefore()))
-                .append(", \"activeArtMeshBefore\": \"").append(escape(attempt.activeArtMeshBefore())).append("\"")
-                .append(", \"selectionReadStatusBefore\": \"").append(escape(attempt.selectionReadStatusBefore())).append("\"")
-                .append(", \"selectedObjectIdsAfter\": ").append(jsonArray(attempt.selectedObjectIdsAfter()))
-                .append(", \"activeArtMeshAfter\": \"").append(escape(attempt.activeArtMeshAfter())).append("\"")
-                .append(", \"selectionReadStatusAfter\": \"").append(escape(attempt.selectionReadStatusAfter())).append("\"")
-                .append(", \"selectionReadDurationMs\": ").append(attempt.selectionReadDurationMs())
-                .append(", \"selectionChanged\": ").append(attempt.selectionChanged());
+            json.append("    {\"index\": ")
+                    .append(attempt.index())
+                    .append(", \"x\": ")
+                    .append(attempt.x())
+                    .append(", \"y\": ")
+                    .append(attempt.y())
+                    .append(", \"robotMillis\": ")
+                    .append(attempt.robotMillis())
+                    .append(", \"attemptEvents\": ")
+                    .append(attempt.attemptEvents())
+                    .append(", \"attemptGestures\": ")
+                    .append(attempt.attemptGestures())
+                    .append(", \"attemptDrags\": ")
+                    .append(attempt.attemptDrags())
+                    .append(", \"mouseEventsTotal\": ")
+                    .append(attempt.mouseEventsTotal())
+                    .append(", \"selectedObjectIdsBefore\": ")
+                    .append(jsonArray(attempt.selectedObjectIdsBefore()))
+                    .append(", \"activeArtMeshBefore\": \"")
+                    .append(escape(attempt.activeArtMeshBefore()))
+                    .append("\"")
+                    .append(", \"selectionReadStatusBefore\": \"")
+                    .append(escape(attempt.selectionReadStatusBefore()))
+                    .append("\"")
+                    .append(", \"selectedObjectIdsAfter\": ")
+                    .append(jsonArray(attempt.selectedObjectIdsAfter()))
+                    .append(", \"activeArtMeshAfter\": \"")
+                    .append(escape(attempt.activeArtMeshAfter()))
+                    .append("\"")
+                    .append(", \"selectionReadStatusAfter\": \"")
+                    .append(escape(attempt.selectionReadStatusAfter()))
+                    .append("\"")
+                    .append(", \"selectionReadDurationMs\": ")
+                    .append(attempt.selectionReadDurationMs())
+                    .append(", \"selectionChanged\": ")
+                    .append(attempt.selectionChanged());
             if (index + 1 < result.interactionAttempts.size()) {
                 json.append("},\n");
             } else {
@@ -1220,15 +1317,27 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
         for (int index = 0; index < phaseNames.size(); index++) {
             final String name = phaseNames.get(index);
             final PhaseStats stats = result.phases.get(name);
-            json.append("    \"").append(name).append("\": {")
-                .append("\"eventCount\": ").append(stats.eventCount())
-                .append(", \"eventGapMillis\": {\"p50\": ").append(stats.eventGapMillis()[0])
-                .append(", \"p95\": ").append(stats.eventGapMillis()[1])
-                .append(", \"max\": ").append(stats.eventGapMillis()[2]).append("}")
-                .append(", \"heartbeatCount\": ").append(stats.heartbeatCount())
-                .append(", \"heartbeatLatencyMillis\": {\"p50\": ").append(stats.heartbeatLatencyMillis()[0])
-                .append(", \"p95\": ").append(stats.heartbeatLatencyMillis()[1])
-                .append(", \"max\": ").append(stats.heartbeatLatencyMillis()[2]).append("}");
+            json.append("    \"")
+                    .append(name)
+                    .append("\": {")
+                    .append("\"eventCount\": ")
+                    .append(stats.eventCount())
+                    .append(", \"eventGapMillis\": {\"p50\": ")
+                    .append(stats.eventGapMillis()[0])
+                    .append(", \"p95\": ")
+                    .append(stats.eventGapMillis()[1])
+                    .append(", \"max\": ")
+                    .append(stats.eventGapMillis()[2])
+                    .append("}")
+                    .append(", \"heartbeatCount\": ")
+                    .append(stats.heartbeatCount())
+                    .append(", \"heartbeatLatencyMillis\": {\"p50\": ")
+                    .append(stats.heartbeatLatencyMillis()[0])
+                    .append(", \"p95\": ")
+                    .append(stats.heartbeatLatencyMillis()[1])
+                    .append(", \"max\": ")
+                    .append(stats.heartbeatLatencyMillis()[2])
+                    .append("}");
             if (index + 1 < phaseNames.size()) {
                 json.append("},\n");
             } else {
@@ -1240,14 +1349,22 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
         json.append("  \"stackCaptures\": [\n");
         for (int index = 0; index < result.stackCaptures.size(); index++) {
             final StackCapture capture = result.stackCaptures.get(index);
-            json.append("    {\"utc\": \"").append(capture.utc())
-                .append("\", \"trigger\": \"").append(capture.trigger())
-                .append("\", \"triggerMillis\": ").append(capture.triggerMillis())
-                .append(", \"phase\": \"").append(capture.phase())
-                .append("\", \"edtState\": \"").append(capture.edtState()).append("\",\n");
+            json.append("    {\"utc\": \"")
+                    .append(capture.utc())
+                    .append("\", \"trigger\": \"")
+                    .append(capture.trigger())
+                    .append("\", \"triggerMillis\": ")
+                    .append(capture.triggerMillis())
+                    .append(", \"phase\": \"")
+                    .append(capture.phase())
+                    .append("\", \"edtState\": \"")
+                    .append(capture.edtState())
+                    .append("\",\n");
             json.append("      \"frames\": [\n");
             for (int frameIndex = 0; frameIndex < capture.frames().size(); frameIndex++) {
-                json.append("        \"").append(escape(capture.frames().get(frameIndex))).append("\"");
+                json.append("        \"")
+                        .append(escape(capture.frames().get(frameIndex)))
+                        .append("\"");
                 if (frameIndex + 1 < capture.frames().size()) {
                     json.append(",\n");
                 } else {
@@ -1257,7 +1374,9 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
             json.append("      ],\n");
             json.append("      \"turboismFrames\": [");
             for (int frameIndex = 0; frameIndex < capture.turboismFrames().size(); frameIndex++) {
-                json.append("\"").append(escape(capture.turboismFrames().get(frameIndex))).append("\"");
+                json.append("\"")
+                        .append(escape(capture.turboismFrames().get(frameIndex)))
+                        .append("\"");
                 if (frameIndex + 1 < capture.turboismFrames().size()) {
                     json.append(", ");
                 }
@@ -1272,8 +1391,7 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
         json.append("  ],\n");
 
         json.append("  \"turboismFrameCounts\": {\n");
-        final List<Map.Entry<String, Integer>> entries =
-            new ArrayList<>(result.turboismFrameCounts.entrySet());
+        final List<Map.Entry<String, Integer>> entries = new ArrayList<>(result.turboismFrameCounts.entrySet());
         entries.sort(Map.Entry.comparingByValue(Comparator.reverseOrder()));
         for (int index = 0; index < entries.size(); index++) {
             final Map.Entry<String, Integer> entry = entries.get(index);
@@ -1310,8 +1428,10 @@ public final class SelectionLagProbePlugin implements TurboismPlugin {
     }
 
     private static String escape(final String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"")
-            .replace("\n", "\\n").replace("\r", "\\r");
+        return value.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r");
     }
 
     private static String singleLine(final Object value) {

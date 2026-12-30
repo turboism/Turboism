@@ -44,8 +44,7 @@ public final class PsdValidationContent {
         private final int targetIndex;
         private final Bounds targetBounds;
 
-        Profile(final int canvas, final int records, final int targetIndex,
-            final Bounds targetBounds) {
+        Profile(final int canvas, final int records, final int targetIndex, final Bounds targetBounds) {
             this.canvas = canvas;
             this.records = records;
             this.targetIndex = targetIndex;
@@ -62,7 +61,7 @@ public final class PsdValidationContent {
         }
     }
 
-    private PsdValidationContent() { }
+    private PsdValidationContent() {}
 
     /**
      * Returns the SHA-256 content fingerprint of the validated target layer's decoded RGB content.
@@ -103,16 +102,24 @@ public final class PsdValidationContent {
             if (channel.id >= 0 && channel.id <= 2) {
                 // Revisit only the three validated RGB channels. Keep offsets as bounded channel
                 // ranges rather than millions of boxed sample indices, including for fingerprints.
-                parseLayerChannel(psd, channel.start, channel.start + channel.declaredLength,
-                    target.width(), target.height(), target.index, channel.id, mutated, null, false);
+                parseLayerChannel(
+                        psd,
+                        channel.start,
+                        channel.start + channel.declaredLength,
+                        target.width(),
+                        target.height(),
+                        target.index,
+                        channel.id,
+                        mutated,
+                        null,
+                        false);
             }
         }
         return mutated;
     }
 
     /** Structural description returned alongside the target content digest. */
-    public record Fingerprint(String sha256, Bounds bounds, int width, int height,
-        List<Integer> channelIds) {
+    public record Fingerprint(String sha256, Bounds bounds, int width, int height, List<Integer> channelIds) {
         public Fingerprint {
             if (sha256 == null || sha256.isBlank()) {
                 throw new IllegalArgumentException("sha256 must not be blank");
@@ -130,15 +137,22 @@ public final class PsdValidationContent {
 
     /** PSD layer bounds in top, left, bottom, right order. */
     public record Bounds(int top, int left, int bottom, int right) {
-        public int width() { return right - left; }
-        public int height() { return bottom - top; }
+        public int width() {
+            return right - left;
+        }
+
+        public int height() {
+            return bottom - top;
+        }
     }
 
     /** Explicit fail-closed diagnostic for malformed or unsupported validation input. */
     public static final class ValidationException extends IllegalArgumentException {
         private static final long serialVersionUID = 1L;
 
-        public ValidationException(final String message) { super(message); }
+        public ValidationException(final String message) {
+            super(message);
+        }
     }
 
     private static ParsedDocument parse(final byte[] psd, final Profile profile) {
@@ -165,12 +179,10 @@ public final class PsdValidationContent {
         final int depth = file.u16("PSD depth");
         final int colorMode = file.u16("PSD color mode");
         if (channels != EXPECTED_CHANNEL_COUNT) {
-            throw invalid("unsupported PSD channel count %d; expected %d", channels,
-                EXPECTED_CHANNEL_COUNT);
+            throw invalid("unsupported PSD channel count %d; expected %d", channels, EXPECTED_CHANNEL_COUNT);
         }
         if (width != profile.canvas || height != profile.canvas) {
-            throw invalid("unsupported canvas %dx%d; expected %dx%d", width, height,
-                profile.canvas, profile.canvas);
+            throw invalid("unsupported canvas %dx%d; expected %dx%d", width, height, profile.canvas, profile.canvas);
         }
         if (depth != EXPECTED_DEPTH) {
             throw invalid("unsupported PSD depth %d; expected %d", depth, EXPECTED_DEPTH);
@@ -182,23 +194,19 @@ public final class PsdValidationContent {
         skipSection(file, "color mode data");
         final int resourcesStart = file.pos;
         final int resourcesLength = readLength(file, "image resources section");
-        final int resourcesEnd = checkedEnd(resourcesStart + 4, resourcesLength,
-            file.limit, "image resources section");
-        validateImageResources(new Cursor(psd, resourcesStart + 4, resourcesEnd),
-            "image resources");
+        final int resourcesEnd = checkedEnd(resourcesStart + 4, resourcesLength, file.limit, "image resources section");
+        validateImageResources(new Cursor(psd, resourcesStart + 4, resourcesEnd), "image resources");
         file.pos = resourcesEnd;
 
         final int layerMaskStart = file.pos;
         final int layerMaskLength = readLength(file, "layer and mask section");
-        final int layerMaskEnd = checkedEnd(layerMaskStart + 4, layerMaskLength,
-            file.limit, "layer and mask section");
+        final int layerMaskEnd = checkedEnd(layerMaskStart + 4, layerMaskLength, file.limit, "layer and mask section");
         final Cursor layerMask = new Cursor(psd, layerMaskStart + 4, layerMaskEnd);
         final int layerInfoStart = layerMask.pos;
         final int layerInfoLength = readLength(layerMask, "layer info section");
-        final int layerInfoEnd = checkedEnd(layerInfoStart + 4, layerInfoLength,
-            layerMask.limit, "layer info section");
-        final List<Layer> layers = parseLayerInfo(
-            new Cursor(psd, layerInfoStart + 4, layerInfoEnd), width, height, profile);
+        final int layerInfoEnd = checkedEnd(layerInfoStart + 4, layerInfoLength, layerMask.limit, "layer info section");
+        final List<Layer> layers =
+                parseLayerInfo(new Cursor(psd, layerInfoStart + 4, layerInfoEnd), width, height, profile);
         layerMask.pos = layerInfoEnd;
 
         final int globalMaskLength = readLength(layerMask, "global layer mask data");
@@ -217,11 +225,12 @@ public final class PsdValidationContent {
         Layer target = null;
         for (final Layer layer : layers) {
             final int expectedSize = profile == Profile.SEVEN_LAYER_CONTROL
-                ? (layer.index == 0 ? profile.canvas : 100)
-                : (profile.groupType(layer.index) == 0 ? profile.canvas : 0);
+                    ? (layer.index == 0 ? profile.canvas : 100)
+                    : (profile.groupType(layer.index) == 0 ? profile.canvas : 0);
             if (layer.width() != expectedSize || layer.height() != expectedSize) {
-                throw invalid("layer %d has %dx%d; expected %dx%d", layer.index,
-                    layer.width(), layer.height(), expectedSize, expectedSize);
+                throw invalid(
+                        "layer %d has %dx%d; expected %dx%d",
+                        layer.index, layer.width(), layer.height(), expectedSize, expectedSize);
             }
             if (layer.index == profile.targetIndex && profile.targetBounds.equals(layer.bounds())) {
                 if (target != null) throw invalid("target bounds occur more than once");
@@ -229,12 +238,14 @@ public final class PsdValidationContent {
             }
         }
         if (target == null) {
-            throw invalid("target layer %d with bounds %s was not uniquely identified",
-                profile.targetIndex, profile.targetBounds);
+            throw invalid(
+                    "target layer %d with bounds %s was not uniquely identified",
+                    profile.targetIndex, profile.targetBounds);
         }
         for (final Layer layer : layers) {
             if (profile == Profile.SEVEN_LAYER_CONTROL
-                && profile.targetBounds.equals(layer.bounds()) && layer != target) {
+                    && profile.targetBounds.equals(layer.bounds())
+                    && layer != target) {
                 throw invalid("target bounds occur on an unexpected layer index %d", layer.index);
             }
         }
@@ -244,12 +255,11 @@ public final class PsdValidationContent {
         return new ParsedDocument(target);
     }
 
-    private static List<Layer> parseLayerInfo(final Cursor layer, final int canvasWidth,
-        final int canvasHeight, final Profile profile) {
+    private static List<Layer> parseLayerInfo(
+            final Cursor layer, final int canvasWidth, final int canvasHeight, final Profile profile) {
         final int layerCount = layer.s16("layer count");
         if (layerCount != profile.records) {
-            throw invalid("unsupported layer count %d; expected %d", layerCount,
-                profile.records);
+            throw invalid("unsupported layer count %d; expected %d", layerCount, profile.records);
         }
         final List<Layer> layers = new ArrayList<>(layerCount);
         for (int index = 0; index < layerCount; index++) {
@@ -262,30 +272,26 @@ public final class PsdValidationContent {
                 throw invalid("group record %d must have empty bounds", index);
             }
             if (!group && (right <= left || bottom <= top)) {
-                throw invalid("layer %d has non-positive bounds (%d,%d)-(%d,%d)", index,
-                    left, top, right, bottom);
+                throw invalid("layer %d has non-positive bounds (%d,%d)-(%d,%d)", index, left, top, right, bottom);
             }
             if (top < 0 || left < 0 || bottom > canvasHeight || right > canvasWidth) {
-                throw invalid("layer %d bounds (%d,%d)-(%d,%d) exceed canvas", index,
-                    left, top, right, bottom);
+                throw invalid("layer %d bounds (%d,%d)-(%d,%d) exceed canvas", index, left, top, right, bottom);
             }
             final int channelCount = layer.u16("layer channel count");
             if (channelCount != EXPECTED_CHANNEL_COUNT) {
-                throw invalid("layer %d has %d channels; expected %d", index, channelCount,
-                    EXPECTED_CHANNEL_COUNT);
+                throw invalid("layer %d has %d channels; expected %d", index, channelCount, EXPECTED_CHANNEL_COUNT);
             }
             final List<Channel> channels = new ArrayList<>(channelCount);
             for (int channelIndex = 0; channelIndex < channelCount; channelIndex++) {
                 final int id = layer.s16("layer channel id");
                 if (id != EXPECTED_CHANNEL_IDS[channelIndex]) {
-                    throw invalid("layer %d channel %d has id %d; expected %d", index,
-                        channelIndex, id, EXPECTED_CHANNEL_IDS[channelIndex]);
+                    throw invalid(
+                            "layer %d channel %d has id %d; expected %d",
+                            index, channelIndex, id, EXPECTED_CHANNEL_IDS[channelIndex]);
                 }
-                final int length = readLength(layer,
-                    "layer " + index + " channel " + id + " data");
+                final int length = readLength(layer, "layer " + index + " channel " + id + " data");
                 if (length < 2) {
-                    throw invalid("layer %d channel %d data is shorter than compression field",
-                        index, id);
+                    throw invalid("layer %d channel %d data is shorter than compression field", index, id);
                 }
                 channels.add(new Channel(id, length));
             }
@@ -297,10 +303,9 @@ public final class PsdValidationContent {
             layer.skip(4, "layer blend attributes"); // opacity, clipping, flags, filler
             final int extraLength = readLength(layer, "layer extra data");
             final int extraStart = layer.pos;
-            final int extraEnd = checkedEnd(extraStart, extraLength, layer.limit,
-                "layer extra data");
-            validateLayerExtra(new Cursor(layer.bytes, extraStart, extraEnd),
-                "layer " + index + " extra data", profile, index);
+            final int extraEnd = checkedEnd(extraStart, extraLength, layer.limit, "layer extra data");
+            validateLayerExtra(
+                    new Cursor(layer.bytes, extraStart, extraEnd), "layer " + index + " extra data", profile, index);
             layer.pos = extraEnd;
             layers.add(new Layer(index, top, left, bottom, right, channels));
         }
@@ -308,17 +313,21 @@ public final class PsdValidationContent {
         for (final Layer parsedLayer : layers) {
             for (final Channel channel : parsedLayer.channels) {
                 final int start = layer.pos;
-                final int end = checkedEnd(start, channel.declaredLength, layer.limit,
-                    "layer channel data");
-                final boolean collect = parsedLayer.index == profile.targetIndex
-                    && channel.id >= 0 && channel.id <= 2;
-                final byte[] decodedSamples = collect
-                    ? new byte[parsedLayer.width() * parsedLayer.height()] : null;
+                final int end = checkedEnd(start, channel.declaredLength, layer.limit, "layer channel data");
+                final boolean collect = parsedLayer.index == profile.targetIndex && channel.id >= 0 && channel.id <= 2;
+                final byte[] decodedSamples = collect ? new byte[parsedLayer.width() * parsedLayer.height()] : null;
                 channel.start = start;
-                parseLayerChannel(layer.bytes, start, end, parsedLayer.width(),
-                    parsedLayer.height(), parsedLayer.index, channel.id,
-                    null, decodedSamples,
-                    profile.groupType(parsedLayer.index) != 0);
+                parseLayerChannel(
+                        layer.bytes,
+                        start,
+                        end,
+                        parsedLayer.width(),
+                        parsedLayer.height(),
+                        parsedLayer.index,
+                        channel.id,
+                        null,
+                        decodedSamples,
+                        profile.groupType(parsedLayer.index) != 0);
                 channel.decodedSamples = decodedSamples;
                 layer.pos = end;
             }
@@ -329,8 +338,8 @@ public final class PsdValidationContent {
         return layers;
     }
 
-    private static void validateLayerExtra(final Cursor extra, final String label,
-        final Profile profile, final int layerIndex) {
+    private static void validateLayerExtra(
+            final Cursor extra, final String label, final Profile profile, final int layerIndex) {
         final int maskLength = readLength(extra, label + " mask");
         extra.skip(maskLength, label + " mask");
         final int blendingRangesLength = readLength(extra, label + " blending ranges");
@@ -348,8 +357,8 @@ public final class PsdValidationContent {
         }
     }
 
-    private static void validateF1LayerInfo(final Cursor section, final String label,
-        final int layerIndex, final int expectedGroupType) {
+    private static void validateF1LayerInfo(
+            final Cursor section, final String label, final int layerIndex, final int expectedGroupType) {
         Integer layerId = null;
         Integer groupType = null;
         while (section.remaining() > 0) {
@@ -379,8 +388,7 @@ public final class PsdValidationContent {
     private static void validateAdditionalInfo(final Cursor section, final String label) {
         while (section.remaining() > 0) {
             if (section.remaining() < 12) {
-                throw invalid("%s has a truncated additional-info header at byte %d", label,
-                    section.pos);
+                throw invalid("%s has a truncated additional-info header at byte %d", label, section.pos);
             }
             final String signature = section.ascii(4, label + " signature");
             if (!signature.equals("8BIM") && !signature.equals("8B64")) {
@@ -395,8 +403,7 @@ public final class PsdValidationContent {
     private static void validateImageResources(final Cursor resources, final String label) {
         while (resources.remaining() > 0) {
             if (resources.remaining() < 12) {
-                throw invalid("%s has a truncated resource header at byte %d", label,
-                    resources.pos);
+                throw invalid("%s has a truncated resource header at byte %d", label, resources.pos);
             }
             final String signature = resources.ascii(4, label + " signature");
             if (!signature.equals("8BIM") && !signature.equals("MeSa")) {
@@ -415,12 +422,19 @@ public final class PsdValidationContent {
         }
     }
 
-    private static void parseLayerChannel(final byte[] bytes, final int start, final int end,
-        final int width, final int height, final int layerIndex, final int channelId,
-        final byte[] mutation, final byte[] decodedSamples, final boolean group) {
+    private static void parseLayerChannel(
+            final byte[] bytes,
+            final int start,
+            final int end,
+            final int width,
+            final int height,
+            final int layerIndex,
+            final int channelId,
+            final byte[] mutation,
+            final byte[] decodedSamples,
+            final boolean group) {
         final Cursor channel = new Cursor(bytes, start, end);
-        final int compression = channel.u16("layer " + layerIndex + " channel " + channelId
-            + " compression");
+        final int compression = channel.u16("layer " + layerIndex + " channel " + channelId + " compression");
         if (group) {
             if (compression != 0 || width != 0 || height != 0 || channel.remaining() != 0) {
                 throw invalid("F1 group record %d has nonempty channel data", layerIndex);
@@ -428,8 +442,9 @@ public final class PsdValidationContent {
             return;
         }
         if (compression != EXPECTED_RLE1) {
-            throw invalid("layer %d channel %d uses compression %d; only RLE1 is supported",
-                layerIndex, channelId, compression);
+            throw invalid(
+                    "layer %d channel %d uses compression %d; only RLE1 is supported",
+                    layerIndex, channelId, compression);
         }
         final int[] rowLengths = new int[height];
         for (int row = 0; row < height; row++) {
@@ -437,21 +452,26 @@ public final class PsdValidationContent {
         }
         for (int row = 0; row < height; row++) {
             final int rowStart = channel.pos;
-            final int rowEnd = checkedEnd(rowStart, rowLengths[row], channel.limit,
-                "layer row data");
-            decodePackBits(bytes, rowStart, rowEnd, width, mutation,
-                decodedSamples, row * width,
-                "layer " + layerIndex + " channel " + channelId + " row " + row);
+            final int rowEnd = checkedEnd(rowStart, rowLengths[row], channel.limit, "layer row data");
+            decodePackBits(
+                    bytes,
+                    rowStart,
+                    rowEnd,
+                    width,
+                    mutation,
+                    decodedSamples,
+                    row * width,
+                    "layer " + layerIndex + " channel " + channelId + " row " + row);
             channel.pos = rowEnd;
         }
         if (channel.pos != channel.limit) {
-            throw invalid("layer %d channel %d has %d unread RLE bytes", layerIndex, channelId,
-                channel.limit - channel.pos);
+            throw invalid(
+                    "layer %d channel %d has %d unread RLE bytes", layerIndex, channelId, channel.limit - channel.pos);
         }
     }
 
-    private static void validateComposite(final Cursor file, final int width, final int height,
-        final int channelCount) {
+    private static void validateComposite(
+            final Cursor file, final int width, final int height, final int channelCount) {
         final int start = file.pos;
         if (file.remaining() < 2) throw invalid("composite image is missing compression");
         final Cursor composite = new Cursor(file.bytes, start, file.limit);
@@ -466,10 +486,17 @@ public final class PsdValidationContent {
         for (int channel = 0; channel < channelCount; channel++) {
             for (int row = 0; row < height; row++) {
                 final int rowStart = composite.pos;
-                final int rowEnd = checkedEnd(rowStart,
-                    rowLengths[channel * height + row], composite.limit, "composite row data");
-                decodePackBits(file.bytes, rowStart, rowEnd, width, null, null, 0,
-                    "composite channel " + channel + " row " + row);
+                final int rowEnd =
+                        checkedEnd(rowStart, rowLengths[channel * height + row], composite.limit, "composite row data");
+                decodePackBits(
+                        file.bytes,
+                        rowStart,
+                        rowEnd,
+                        width,
+                        null,
+                        null,
+                        0,
+                        "composite channel " + channel + " row " + row);
                 composite.pos = rowEnd;
             }
         }
@@ -479,9 +506,15 @@ public final class PsdValidationContent {
         file.pos = composite.pos;
     }
 
-    private static void decodePackBits(final byte[] bytes, final int start, final int end,
-        final int expectedSamples, final byte[] mutation,
-        final byte[] decodedSamples, final int decodedOffset, final String label) {
+    private static void decodePackBits(
+            final byte[] bytes,
+            final int start,
+            final int end,
+            final int expectedSamples,
+            final byte[] mutation,
+            final byte[] decodedSamples,
+            final int decodedOffset,
+            final String label) {
         int pos = start;
         int decoded = 0;
         while (pos < end) {
@@ -522,8 +555,7 @@ public final class PsdValidationContent {
             }
         }
         if (decoded != expectedSamples) {
-            throw invalid("%s decodes %d samples; expected %d", label, decoded,
-                expectedSamples);
+            throw invalid("%s decodes %d samples; expected %d", label, decoded, expectedSamples);
         }
     }
 
@@ -548,11 +580,15 @@ public final class PsdValidationContent {
                 digest.update(channel.decodedSamples);
             }
         }
-        return new Fingerprint(hex(digest.digest()), document.target.bounds(),
-            document.target.width(), document.target.height(),
-            document.target.channels.stream()
-                .filter(channel -> channel.id >= 0 && channel.id <= 2)
-                .map(channel -> channel.id).toList());
+        return new Fingerprint(
+                hex(digest.digest()),
+                document.target.bounds(),
+                document.target.width(),
+                document.target.height(),
+                document.target.channels.stream()
+                        .filter(channel -> channel.id >= 0 && channel.id <= 2)
+                        .map(channel -> channel.id)
+                        .toList());
     }
 
     private static void updateInt(final MessageDigest digest, final int value) {
@@ -585,14 +621,12 @@ public final class PsdValidationContent {
     private static int readLength(final Cursor cursor, final String label) {
         final long length = cursor.u32(label + " length");
         if (length > Integer.MAX_VALUE || length > cursor.remaining()) {
-            throw invalid("%s length %d exceeds remaining bytes %d", label, length,
-                cursor.remaining());
+            throw invalid("%s length %d exceeds remaining bytes %d", label, length, cursor.remaining());
         }
         return (int) length;
     }
 
-    private static int checkedEnd(final int start, final int length, final int limit,
-        final String label) {
+    private static int checkedEnd(final int start, final int length, final int limit, final String label) {
         if (length < 0 || start < 0 || start > limit - length) {
             throw invalid("%s exceeds section boundary", label);
         }
@@ -609,13 +643,11 @@ public final class PsdValidationContent {
         return (value + 3) & ~3;
     }
 
-    private static void requireSignature(final Cursor cursor, final String expected,
-        final String label) {
+    private static void requireSignature(final Cursor cursor, final String expected, final String label) {
         requireAscii(cursor, expected, label);
     }
 
-    private static void requireAscii(final Cursor cursor, final String expected,
-        final String label) {
+    private static void requireAscii(final Cursor cursor, final String expected, final String label) {
         final String actual = cursor.ascii(expected.length(), label);
         if (!actual.equals(expected)) throw invalid("%s is %s; expected %s", label, actual, expected);
     }
@@ -644,8 +676,13 @@ public final class PsdValidationContent {
         private final int right;
         private final List<Channel> channels;
 
-        private Layer(final int index, final int top, final int left, final int bottom,
-            final int right, final List<Channel> channels) {
+        private Layer(
+                final int index,
+                final int top,
+                final int left,
+                final int bottom,
+                final int right,
+                final List<Channel> channels) {
             this.index = index;
             this.top = top;
             this.left = left;
@@ -654,9 +691,17 @@ public final class PsdValidationContent {
             this.channels = channels;
         }
 
-        private int width() { return right - left; }
-        private int height() { return bottom - top; }
-        private Bounds bounds() { return new Bounds(top, left, bottom, right); }
+        private int width() {
+            return right - left;
+        }
+
+        private int height() {
+            return bottom - top;
+        }
+
+        private Bounds bounds() {
+            return new Bounds(top, left, bottom, right);
+        }
     }
 
     private static final class Channel {
@@ -685,7 +730,9 @@ public final class PsdValidationContent {
             this.limit = limit;
         }
 
-        private int remaining() { return limit - pos; }
+        private int remaining() {
+            return limit - pos;
+        }
 
         private void require(final int length, final String label) {
             if (length < 0 || length > remaining()) {
@@ -713,9 +760,9 @@ public final class PsdValidationContent {
         private long u32(final String label) {
             require(4, label);
             final long value = ((long) (bytes[pos] & 0xff) << 24)
-                | ((long) (bytes[pos + 1] & 0xff) << 16)
-                | ((long) (bytes[pos + 2] & 0xff) << 8)
-                | (bytes[pos + 3] & 0xffL);
+                    | ((long) (bytes[pos + 1] & 0xff) << 16)
+                    | ((long) (bytes[pos + 2] & 0xff) << 8)
+                    | (bytes[pos + 3] & 0xffL);
             pos += 4;
             return value;
         }

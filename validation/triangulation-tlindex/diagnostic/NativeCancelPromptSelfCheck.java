@@ -12,6 +12,7 @@ import javax.swing.UIManager;
 public final class NativeCancelPromptSelfCheck {
     private static final String MESSAGE = "Own fixture mesh cancellation";
     private static int checks;
+
     private NativeCancelPromptSelfCheck() {}
 
     private record Prompt(JOptionPane pane, JDialog dialog, JButton yes, JButton cancel) {}
@@ -19,10 +20,21 @@ public final class NativeCancelPromptSelfCheck {
     private static Prompt prompt(JFrame owner, AtomicInteger clicks, String message) {
         JButton yes = new JButton(UIManager.getString("OptionPane.yesButtonText") + " (Y)");
         JButton cancel = new JButton(UIManager.getString("OptionPane.cancelButtonText") + " (C)");
-        JOptionPane pane = new JOptionPane(message, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION,
-            null, new Object[] {yes, cancel}, yes);
-        yes.addActionListener(event -> { clicks.incrementAndGet(); pane.setValue(yes); });
-        cancel.addActionListener(event -> { clicks.addAndGet(100); pane.setValue(cancel); });
+        JOptionPane pane = new JOptionPane(
+                message,
+                JOptionPane.PLAIN_MESSAGE,
+                JOptionPane.OK_CANCEL_OPTION,
+                null,
+                new Object[] {yes, cancel},
+                yes);
+        yes.addActionListener(event -> {
+            clicks.incrementAndGet();
+            pane.setValue(yes);
+        });
+        cancel.addActionListener(event -> {
+            clicks.addAndGet(100);
+            pane.setValue(cancel);
+        });
         return new Prompt(pane, pane.createDialog(owner, "Own modal fixture"), yes, cancel);
     }
 
@@ -34,12 +46,20 @@ public final class NativeCancelPromptSelfCheck {
     private static void modalCase(JFrame owner, JFrame foreign, String kind) {
         AtomicInteger clicks = new AtomicInteger();
         Prompt before = kind.equals("baseline") ? prompt(owner, clicks, MESSAGE) : null;
-        NativeCancelPrompt responder = new NativeCancelPrompt(owner, MESSAGE, () -> {
-            if (kind.equals("context")) throw new IllegalStateException("own document changed");
-            if (kind.equals("context-error")) throw new AssertionError("own observer error");
-        }, kind.equals("foreign") || kind.equals("baseline") ? 100 : 1_000);
-        Prompt p = before != null ? before : prompt(kind.equals("foreign") ? foreign : owner, clicks,
-            kind.equals("unknown") ? "Own unsaved-changes prompt" : MESSAGE);
+        NativeCancelPrompt responder = new NativeCancelPrompt(
+                owner,
+                MESSAGE,
+                () -> {
+                    if (kind.equals("context")) throw new IllegalStateException("own document changed");
+                    if (kind.equals("context-error")) throw new AssertionError("own observer error");
+                },
+                kind.equals("foreign") || kind.equals("baseline") ? 100 : 1_000);
+        Prompt p = before != null
+                ? before
+                : prompt(
+                        kind.equals("foreign") ? foreign : owner,
+                        clicks,
+                        kind.equals("unknown") ? "Own unsaved-changes prompt" : MESSAGE);
         Prompt duplicate = kind.equals("duplicate-dialogs") ? prompt(owner, clicks, MESSAGE) : null;
         if (kind.equals("disabled")) p.cancel().setEnabled(false);
         if (kind.equals("wrong-default")) p.pane().setInitialValue(p.cancel());
@@ -63,7 +83,8 @@ public final class NativeCancelPromptSelfCheck {
         int answers = -1;
         try (responder) {
             watchdog.start();
-            if (duplicate != null) SwingUtilities.invokeLater(() -> duplicate.dialog().setVisible(true));
+            if (duplicate != null)
+                SwingUtilities.invokeLater(() -> duplicate.dialog().setVisible(true));
             p.dialog().setVisible(true);
             answers = responder.requireSuccess();
             success = true;
@@ -83,14 +104,30 @@ public final class NativeCancelPromptSelfCheck {
     private static void run() {
         JFrame owner = new JFrame("Own task fixture");
         JFrame foreign = new JFrame("Own foreign fixture");
-        owner.setSize(280, 120); owner.setVisible(true);
-        foreign.setSize(280, 120); foreign.setVisible(true);
+        owner.setSize(280, 120);
+        owner.setVisible(true);
+        foreign.setSize(280, 120);
+        foreign.setVisible(true);
         try {
-            for (String kind : new String[] {"valid", "unknown", "foreign", "baseline", "disabled",
-                    "wrong-default", "wrong-type", "duplicate-yes", "extra-button", "duplicate-panes",
-                    "duplicate-dialogs", "context", "context-error"}) modalCase(owner, foreign, kind);
+            for (String kind : new String[] {
+                "valid",
+                "unknown",
+                "foreign",
+                "baseline",
+                "disabled",
+                "wrong-default",
+                "wrong-type",
+                "duplicate-yes",
+                "extra-button",
+                "duplicate-panes",
+                "duplicate-dialogs",
+                "context",
+                "context-error"
+            }) modalCase(owner, foreign, kind);
             NativeCancelPrompt noPrompt = new NativeCancelPrompt(owner, MESSAGE, () -> {}, 1_000);
-            try (noPrompt) { check(noPrompt.requireSuccess() == 0, "no prompt must require no answer"); }
+            try (noPrompt) {
+                check(noPrompt.requireSuccess() == 0, "no prompt must require no answer");
+            }
             check(noPrompt.released(), "no-prompt lifecycle");
             AssertionError marker = new AssertionError("own native failure");
             NativeCancelPrompt nativeFailure = new NativeCancelPrompt(owner, MESSAGE, () -> {}, 1_000);
@@ -101,13 +138,14 @@ public final class NativeCancelPromptSelfCheck {
             }
             check(nativeFailure.released(), "native exception lifecycle");
         } finally {
-            owner.dispose(); foreign.dispose();
+            owner.dispose();
+            foreign.dispose();
         }
     }
 
     public static void main(String[] ignored) throws Exception {
         SwingUtilities.invokeAndWait(NativeCancelPromptSelfCheck::run);
         System.out.println("NATIVE_CANCEL_PROMPT_MODAL_SELFCHECK PASS checks=" + checks
-            + " officialClassesExecuted=false nativeHostLaunched=false");
+                + " officialClassesExecuted=false nativeHostLaunched=false");
     }
 }
