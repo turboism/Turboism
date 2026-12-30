@@ -839,21 +839,6 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     /** Table flag id stating whether the generation exposes the subset affecter update. */
     static final String SUPPORTS_SUBSET_AFFECTERS_FLAG = "supportsSubsetAffecters";
 
-    /** Table value id naming the action pack owner. */
-    static final String ACTION_PACK_OWNER_VALUE = "actionPackOwner";
-
-    /** Table value id naming the action pack base owner. */
-    static final String ACTION_PACK_BASE_OWNER_VALUE = "actionPackBaseOwner";
-
-    /** Table value id naming the {@code CDeformerGuid} companion. */
-    static final String DEFORMER_GUID_COMPANION_OWNER_VALUE = "deformerGuidCompanionOwner";
-
-    /** Table value id naming the {@code CoordType} companion. */
-    static final String COORD_TYPE_COMPANION_OWNER_VALUE = "coordTypeCompanionOwner";
-
-    /** Table value id naming the {@code KeyFormMorphTarget} companion. */
-    static final String KEYFORM_MORPH_COMPANION_OWNER_VALUE = "keyformMorphCompanionOwner";
-
     /** Table value id naming the copy information holder owner. */
     static final String COPY_INFO_OWNER_VALUE = "copyInfoOwner";
 
@@ -865,12 +850,6 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
 
     /** Table value id naming the canvas-to-local transform interface. */
     static final String TRANSFORM_INTERFACE_OWNER_VALUE = "transformInterfaceOwner";
-
-    /** Table value id naming the warp deformer helper {@code warp.o}. */
-    static final String WARP_O_OWNER_VALUE = "warpOOwner";
-
-    /** Table value id naming the form animation holder {@code formAnimation.t}. */
-    static final String FORM_ANIM_T_OWNER_VALUE = "formAnimTOwner";
 
     /** Table value id naming the morph target helper {@code morphTarget.C}. */
     static final String MORPH_C_OWNER_VALUE = "morphCOwner";

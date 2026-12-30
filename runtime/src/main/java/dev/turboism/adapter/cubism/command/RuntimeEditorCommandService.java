@@ -250,6 +250,9 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         if (semanticOperation == null || semanticLifecycle == null) {
             return executeCommand(command);
         }
+        if (isVetoGuardedCommand(command) && DeferredSemanticLifecycleScope.isVetoGuarded(adapter)) {
+            return runDeferredSemantic(semanticOperation, command.id(), () -> executeCommand(command));
+        }
         return semanticLifecycle.runWithOutcome(
                 semanticOperation,
                 CubismOperationOrigin.TURBOISM_API,
@@ -573,19 +576,35 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             final CubismOperation semanticOperation,
             final String commandId,
             final Supplier<EditorCommandResult> action) {
-        final AtomicBoolean claimed = new AtomicBoolean(false);
-        final EditorCommandResult outcome = DeferredSemanticLifecycleScope.withDeferredSemantic(
-                admittedOutcome -> {
-                    claimed.set(true);
-                    semanticLifecycle.runWithOutcome(
-                            semanticOperation,
-                            CubismOperationOrigin.TURBOISM_API,
-                            Optional.of(commandId),
-                            admittedOutcome::getAsBoolean,
-                            Boolean::booleanValue);
-                },
-                action);
-        if (outcome != null && outcome.executed() && !claimed.get()) {
+        final AtomicBoolean claimedSync = new AtomicBoolean(false);
+        final SemanticOperationLifecycleCoordinator.DeferredInvocation deferred = semanticLifecycle.beginDeferred(
+                semanticOperation, CubismOperationOrigin.TURBOISM_API, Optional.of(commandId));
+        final EditorCommandResult outcome;
+        try {
+            outcome = DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    admittedOutcome -> {
+                        claimedSync.set(true);
+                        semanticLifecycle.runWithOutcome(
+                                semanticOperation,
+                                CubismOperationOrigin.TURBOISM_API,
+                                Optional.of(commandId),
+                                admittedOutcome::getAsBoolean,
+                                Boolean::booleanValue);
+                    },
+                    () -> semanticLifecycle.activateBefore(deferred),
+                    semanticOperation,
+                    action);
+        } catch (Throwable failure) {
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            semanticLifecycle.complete(deferred, false);
+            throw failure;
+        }
+        final boolean executed = outcome != null && outcome.executed();
+        if (deferred.isBeforePublished()) {
+            semanticLifecycle.complete(deferred, executed);
+            return outcome;
+        }
+        if (executed && !claimedSync.get()) {
             semanticLifecycle.runWithOutcome(
                     semanticOperation,
                     CubismOperationOrigin.TURBOISM_API,
@@ -596,9 +615,21 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         return outcome;
     }
 
+    private static boolean isVetoGuardedCommand(final EditorCommand command) {
+        return switch (command) {
+            case COPY, CUT, PASTE, UNDO, REDO, SAVE, NEW_MODEL -> true;
+            default -> false;
+        };
+    }
+
     private static boolean isVetoGuardedFileCommand(final EditorFileCommand command) {
         return switch (command) {
-            case REIMPORT_PSD, REPLACE_MODEL, REPLACE_MODEL_RESOURCE, MODELING_TEMPLATE, EXPORT_EMBEDDED_MODEL -> true;
+            case SAVE_AS,
+                    REIMPORT_PSD,
+                    REPLACE_MODEL,
+                    REPLACE_MODEL_RESOURCE,
+                    MODELING_TEMPLATE,
+                    EXPORT_EMBEDDED_MODEL -> true;
             default -> false;
         };
     }
@@ -932,6 +963,23 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
             return false;
         }
+    }
+
+    static EditorCommandResult.Status executedOrRejected() {
+        return DeferredSemanticLifecycleScope.wasVetoed()
+                ? EditorCommandResult.Status.REJECTED
+                : EditorCommandResult.Status.EXECUTED;
+    }
+
+    static EditorCommandResult saveAsResult(final String commandId, final boolean saved) {
+        if (saved) {
+            return result(commandId, EditorCommandResult.Status.EXECUTED);
+        }
+        return result(
+                commandId,
+                DeferredSemanticLifecycleScope.wasVetoed()
+                        ? EditorCommandResult.Status.REJECTED
+                        : EditorCommandResult.Status.FAILED);
     }
 
     private static EditorCommandResult result(final EditorCommand command, final EditorCommandResult.Status status) {
