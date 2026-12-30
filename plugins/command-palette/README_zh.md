@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.13
+version: 0.68.14
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.13` |
+| 版本 | `0.68.14` |
 | 插件 ID | `dev.turboism.plugin.command-palette` |
 | 分类 | `workflow` |
 | 标签 | launcher, commands, shortcut |
@@ -118,6 +118,10 @@ interface: swing
 | 按 Enter 后命令或操作未执行 | 查看宿主日志；当执行被拒绝或失败时会记录结果状态。 |
 
 ## 更新日志
+
+### 0.68.14
+
+- 将过期模型实体的索引重建移出 Swing EDT，改由 `PluginTaskScheduler` 异步单飞执行并加入世代校验；将完整目录重排替换为线性归并，并用事件驱动的 `SwingUtilities.invokeLater` 合并重排替代 80ms 定时器。
 
 ### 0.68.13
 
