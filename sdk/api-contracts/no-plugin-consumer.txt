@@ -15,7 +15,6 @@ dev.turboism.sdk.config.ConfigValue
 dev.turboism.sdk.config.ConfigValueSource
 dev.turboism.sdk.cubism.ActiveReadProjections
 dev.turboism.sdk.cubism.CubismActivitySnapshot
-dev.turboism.sdk.cubism.DeformerType
 dev.turboism.sdk.cubism.DocumentKind
 dev.turboism.sdk.cubism.EditorExitResult
 dev.turboism.sdk.cubism.EditorLifecycleSnapshot
