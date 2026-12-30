@@ -7,7 +7,8 @@ import java.util.Random;
 
 /** Owned metadata prototype only; production edge buckets remain ArrayLists. */
 public final class PrimitiveEdgeTableSelfCheck {
-    private PrimitiveEdgeTableSelfCheck() { }
+    private PrimitiveEdgeTableSelfCheck() {}
+
     private static long checks;
 
     static final class Table {
@@ -100,8 +101,15 @@ public final class PrimitiveEdgeTableSelfCheck {
     }
 
     static final class Hostile {
-        @Override public boolean equals(Object other) { throw new AssertionError("value equality called"); }
-        @Override public int hashCode() { throw new AssertionError("value hashing called"); }
+        @Override
+        public boolean equals(Object other) {
+            throw new AssertionError("value equality called");
+        }
+
+        @Override
+        public int hashCode() {
+            throw new AssertionError("value hashing called");
+        }
     }
 
     private static void require(boolean condition, String message) {
@@ -136,14 +144,17 @@ public final class PrimitiveEdgeTableSelfCheck {
     public static void main(String[] args) {
         Table actual = new Table();
         Map<Long, Object> expected = new HashMap<>();
-        long[] extremes = {0, -1, Long.MIN_VALUE, Long.MAX_VALUE, 0x80000000ffffffffL,
-            0xffffffff80000000L, 1L << 32, -1L << 32};
+        long[] extremes = {
+            0, -1, Long.MIN_VALUE, Long.MAX_VALUE, 0x80000000ffffffffL, 0xffffffff80000000L, 1L << 32, -1L << 32
+        };
         for (long key : extremes) {
             Object value = new Hostile();
             require(actual.put(key, value) == expected.put(key, value), "extreme put");
         }
         compare(actual, expected);
-        actual.clear(); expected.clear(); compare(actual, expected);
+        actual.clear();
+        expected.clear();
+        compare(actual, expected);
         // Force a cluster that wraps the initial array; remove each possible position.
         long[] colliding = new long[10];
         int count = 0;
@@ -153,11 +164,13 @@ public final class PrimitiveEdgeTableSelfCheck {
         for (int victim = 0; victim < colliding.length; victim++) {
             for (long key : colliding) {
                 Object value = new Hostile();
-                actual.put(key, value); expected.put(key, value);
+                actual.put(key, value);
+                expected.put(key, value);
             }
             require(actual.remove(colliding[victim]) == expected.remove(colliding[victim]), "wrapped deletion");
             compare(actual, expected);
-            actual.clear(); expected.clear();
+            actual.clear();
+            expected.clear();
         }
         Random random = new Random(0x7072696d69746976L);
         long[] keys = new long[8192];
@@ -173,10 +186,16 @@ public final class PrimitiveEdgeTableSelfCheck {
                 default -> require(actual.get(key) == expected.get(key), "random get");
             }
             if (i % 1024 == 0) compare(actual, expected);
-            if (i % 40_000 == 0) { actual.clear(); expected.clear(); compare(actual, expected); }
+            if (i % 40_000 == 0) {
+                actual.clear();
+                expected.clear();
+                compare(actual, expected);
+            }
         }
         compare(actual, expected);
-        actual.clear(); expected.clear(); compare(actual, expected);
+        actual.clear();
+        expected.clear();
+        compare(actual, expected);
         try {
             actual.put(0, null);
             throw new AssertionError("null value accepted");
@@ -184,6 +203,6 @@ public final class PrimitiveEdgeTableSelfCheck {
             compare(actual, expected);
         }
         System.out.println("PASS primitive edge metadata checks=" + checks
-            + "; owned prototype only, no full-index or host performance claim");
+                + "; owned prototype only, no full-index or host performance claim");
     }
 }

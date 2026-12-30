@@ -30,17 +30,26 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
     private volatile boolean capturePending;
     private FrameReadback captured;
     private Throwable captureFailure;
-    private long queries, nativeQueries, skippedQueries, shadowQueries, shadowMismatches,
-        glErrors, failures, draws, frames, completedFrames;
+    private long queries,
+            nativeQueries,
+            skippedQueries,
+            shadowQueries,
+            shadowMismatches,
+            glErrors,
+            failures,
+            draws,
+            frames,
+            completedFrames;
     private boolean inDisplay;
 
     UniformLocationTrial(Class<?> api, Object downstream, boolean shadow) throws Exception {
-        if (!api.isInterface() || !api.isInstance(downstream)) throw new IllegalArgumentException("invalid GL interface");
+        if (!api.isInterface() || !api.isInstance(downstream))
+            throw new IllegalArgumentException("invalid GL interface");
         this.downstream = downstream;
         this.api = api;
         this.shadow = shadow;
         contextGetter = api.getMethod("getContext");
-        pipeline = Proxy.newProxyInstance(api.getClassLoader(), new Class<?>[]{api}, this);
+        pipeline = Proxy.newProxyInstance(api.getClassLoader(), new Class<?>[] {api}, this);
     }
 
     static UniformLocationTrial attach(Component drawable, boolean shadow) throws Exception {
@@ -52,7 +61,8 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
         Method get = auto.getMethod("getGL"), set = auto.getMethod("setGL", gl);
         UniformLocationTrial trial = new UniformLocationTrial(api, get.invoke(drawable), shadow);
         trial.drawable = drawable;
-        trial.getGl = get; trial.setGl = set;
+        trial.getGl = get;
+        trial.setGl = set;
         trial.removeListener = auto.getMethod("removeGLEventListener", listener);
         trial.beforeListener = trial.listener(loader, listener, true);
         trial.afterListener = trial.listener(loader, listener, false);
@@ -69,66 +79,117 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
     }
 
     private Object listener(ClassLoader loader, Class<?> api, boolean before) {
-        return Proxy.newProxyInstance(loader, new Class<?>[]{api}, (proxy, method, args) -> {
+        return Proxy.newProxyInstance(loader, new Class<?>[] {api}, (proxy, method, args) -> {
             if (method.getDeclaringClass() == Object.class) return objectMethod(proxy, method, args);
             if (method.getName().equals("display")) {
-                if (args == null || args[0] != drawable) { cache.fault(); failures++; return null; }
-                if (before) beginFrame(); else endFrame();
+                if (args == null || args[0] != drawable) {
+                    cache.fault();
+                    failures++;
+                    return null;
+                }
+                if (before) beginFrame();
+                else endFrame();
             } else if (method.getName().equals("dispose")) endFrame();
             return null;
         });
     }
 
-    void setEnabled(boolean value) { cache.end(); values.end(); enabled = value; }
-    void setValuesEnabled(boolean value) { values.end(); valuesEnabled = value; }
+    void setEnabled(boolean value) {
+        cache.end();
+        values.end();
+        enabled = value;
+    }
+
+    void setValuesEnabled(boolean value) {
+        values.end();
+        valuesEnabled = value;
+    }
+
     void beginFrame() throws Exception {
-        if (inDisplay) { cache.fault(); values.fault(); failures++; }
+        if (inDisplay) {
+            cache.fault();
+            values.fault();
+            failures++;
+        }
         inDisplay = true;
         frames++;
         if (enabled) {
             Object context = contextGetter.invoke(downstream);
             cache.begin(context);
-            if (valuesEnabled) values.begin(context); else values.end();
-        } else { cache.end(); values.end(); }
+            if (valuesEnabled) values.begin(context);
+            else values.end();
+        } else {
+            cache.end();
+            values.end();
+        }
     }
+
     void endFrame() {
-        if (inDisplay) { completedFrames++; inDisplay = false; }
-        cache.end(); values.end();
+        if (inDisplay) {
+            completedFrames++;
+            inDisplay = false;
+        }
+        cache.end();
+        values.end();
     }
-    Object wrapped() { return pipeline; }
-    void requestReadback() { captured = null; captureFailure = null; capturePending = true; }
+
+    Object wrapped() {
+        return pipeline;
+    }
+
+    void requestReadback() {
+        captured = null;
+        captureFailure = null;
+        capturePending = true;
+    }
+
     FrameReadback takeReadback() {
         if (captureFailure != null || captured == null) {
             throw new IllegalStateException("native GL frame readback unavailable", captureFailure);
         }
         FrameReadback result = captured;
         captured = null;
-        if (result.distinctPixels() < 2) throw new IllegalStateException("uniform/blank framebuffer is not valid parity evidence");
+        if (result.distinctPixels() < 2)
+            throw new IllegalStateException("uniform/blank framebuffer is not valid parity evidence");
         return result;
     }
+
     private int packInteger(int key) throws Exception {
         int[] value = new int[1];
-        api.getMethod("glGetIntegerv", int.class, int[].class, int.class)
-            .invoke(downstream, key, value, 0);
+        api.getMethod("glGetIntegerv", int.class, int[].class, int.class).invoke(downstream, key, value, 0);
         return value[0];
     }
+
     private void capture(Object[] args) {
         capturePending = false;
         try {
             if (args == null || args.length != 7 || !(args[6] instanceof java.nio.Buffer buffer)) {
                 throw new IllegalStateException("readback uses unsupported overload");
             }
-            captured = FrameReadback.capture(buffer, (Integer) args[2], (Integer) args[3],
-                (Integer) args[4], (Integer) args[5], packInteger(3330), packInteger(3333),
-                packInteger(3332), packInteger(3331));
-        } catch (Throwable failure) { captureFailure = failure; }
+            captured = FrameReadback.capture(
+                    buffer,
+                    (Integer) args[2],
+                    (Integer) args[3],
+                    (Integer) args[4],
+                    (Integer) args[5],
+                    packInteger(3330),
+                    packInteger(3333),
+                    packInteger(3332),
+                    packInteger(3331));
+        } catch (Throwable failure) {
+            captureFailure = failure;
+        }
     }
 
-    @Override public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+    @Override
+    public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
         if (method.getDeclaringClass() == Object.class) return objectMethod(proxy, method, args);
         String name = method.getName();
-        boolean query = name.equals("glGetUniformLocation") && args != null && args.length == 2
-            && args[0] instanceof Integer && (args[1] == null || args[1] instanceof String);
+        boolean query = name.equals("glGetUniformLocation")
+                && args != null
+                && args.length == 2
+                && args[0] instanceof Integer
+                && (args[1] == null || args[1] instanceof String);
         Object context = null;
         Integer cached = null;
         if (query) {
@@ -136,7 +197,10 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
             if (enabled) {
                 context = contextGetter.invoke(downstream);
                 cached = cache.lookup(context, (Integer) args[0], (String) args[1]);
-                if (cached != null && !shadow) { skippedQueries++; return cached; }
+                if (cached != null && !shadow) {
+                    skippedQueries++;
+                    return cached;
+                }
             }
             nativeQueries++;
         }
@@ -149,10 +213,12 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
         if (enabled && valuesEnabled && observesUniformState(name)) {
             try {
                 if (values.before(contextGetter.invoke(downstream), name, args) && uniformWrite) {
-                    skippedUniformWrites++; return null;
+                    skippedUniformWrites++;
+                    return null;
                 }
             } catch (Throwable observationFailure) {
-                values.fault(); failures++; // Native invocation still executes.
+                values.fault();
+                failures++; // Native invocation still executes.
             }
         }
         if (uniformWrite) nativeUniformWrites++;
@@ -162,7 +228,10 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
             if (query && enabled && result instanceof Integer location) {
                 if (cached != null) {
                     shadowQueries++;
-                    if (!cached.equals(location)) { shadowMismatches++; cache.fault(); }
+                    if (!cached.equals(location)) {
+                        shadowMismatches++;
+                        cache.fault();
+                    }
                 } else cache.queried(context, (Integer) args[0], (String) args[1], location);
             } else if (name.equals("glGetError") && result instanceof Integer error) {
                 if (error != 0) glErrors++;
@@ -170,20 +239,28 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
                 values.checkedError(error);
             }
             if (name.equals("glDrawElements") || name.equals("glDrawArrays")) draws++;
-            if (result == downstream && name.startsWith("getGL") && method.getReturnType().isInstance(proxy)) return proxy;
+            if (result == downstream
+                    && name.startsWith("getGL")
+                    && method.getReturnType().isInstance(proxy)) return proxy;
             return result;
         } catch (InvocationTargetException failure) {
-            cache.fault(); values.fault(); failures++;
+            cache.fault();
+            values.fault();
+            failures++;
             throw failure.getCause();
         }
     }
 
     private static boolean observesUniformState(String name) {
-        return name.startsWith("glUniform") || name.startsWith("glProgramUniform")
-            || name.equals("glUseProgram") || name.equals("glLinkProgram")
-            || name.equals("glProgramBinary") || name.equals("glDeleteProgram")
-            || name.equals("glBindProgramPipeline") || name.equals("glActiveShaderProgram")
-            || name.equals("glUseProgramStages");
+        return name.startsWith("glUniform")
+                || name.startsWith("glProgramUniform")
+                || name.equals("glUseProgram")
+                || name.equals("glLinkProgram")
+                || name.equals("glProgramBinary")
+                || name.equals("glDeleteProgram")
+                || name.equals("glBindProgramPipeline")
+                || name.equals("glActiveShaderProgram")
+                || name.equals("glUseProgramStages");
     }
 
     private static Object objectMethod(Object proxy, Method method, Object[] args) {
@@ -197,24 +274,40 @@ final class UniformLocationTrial implements InvocationHandler, AutoCloseable {
 
     Map<String, Long> snapshot() {
         Map<String, Long> result = new LinkedHashMap<>(cache.snapshot());
-        result.put("queries", queries); result.put("nativeQueries", nativeQueries);
-        result.put("skippedQueries", skippedQueries); result.put("shadowQueries", shadowQueries);
-        result.put("shadowMismatches", shadowMismatches); result.put("glErrors", glErrors);
-        result.put("failures", failures); result.put("draws", draws); result.put("displayFrames", frames);
+        result.put("queries", queries);
+        result.put("nativeQueries", nativeQueries);
+        result.put("skippedQueries", skippedQueries);
+        result.put("shadowQueries", shadowQueries);
+        result.put("shadowMismatches", shadowMismatches);
+        result.put("glErrors", glErrors);
+        result.put("failures", failures);
+        result.put("draws", draws);
+        result.put("displayFrames", frames);
         result.put("completedDisplayFrames", completedFrames);
-        result.put("uniformWrites", uniformWrites); result.put("nativeUniformWrites", nativeUniformWrites);
+        result.put("uniformWrites", uniformWrites);
+        result.put("nativeUniformWrites", nativeUniformWrites);
         result.put("skippedUniformWrites", skippedUniformWrites);
         values.snapshot().forEach((key, value) -> result.put("valueCache." + key, value));
         return result;
     }
+
     void requireValid() {
-        if (queries == 0 || draws == 0 || failures != 0 || glErrors != 0 || shadowMismatches != 0
-            || (shadow ? shadowQueries == 0 : skippedQueries == 0)) {
+        if (queries == 0
+                || draws == 0
+                || failures != 0
+                || glErrors != 0
+                || shadowMismatches != 0
+                || (shadow ? shadowQueries == 0 : skippedQueries == 0)) {
             throw new IllegalStateException("uniform trial invalid: " + snapshot());
         }
     }
-    @Override public void close() throws Exception {
-        enabled = false; valuesEnabled = false; cache.end(); values.end();
+
+    @Override
+    public void close() throws Exception {
+        enabled = false;
+        valuesEnabled = false;
+        cache.end();
+        values.end();
         if (drawable == null) return;
         removeListener.invoke(drawable, beforeListener);
         removeListener.invoke(drawable, afterListener);

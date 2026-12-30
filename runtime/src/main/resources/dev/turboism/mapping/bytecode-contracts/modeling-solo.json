@@ -1,0 +1,51 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "modeling-solo",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "updateSoloState": {
+      "owner": "@targetTable:modeling-solo#modelingViewInternalName",
+      "method": "updateSoloState",
+      "descriptor": "()V",
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "expectedShapeSha256": "05c260491fcb91d899999d9ce2fa41d53e6ea8066740769d86252bbfd6346b5c"
+    },
+    "setEnableApplyOpacityForSolo": {
+      "owner": "@targetTable:modeling-solo#modelingViewInternalName",
+      "method": "setEnableApplyOpacityForSolo",
+      "descriptor": "(Z)V",
+      "supportedSince": "5.3.00",
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "expectedShapeSha256": "53e857cbd35e80da45e6b10203fd098b782f4811743a56bf031ead647674cfee"
+    },
+    "setEnableApplyColorForSolo": {
+      "owner": "@targetTable:modeling-solo#modelingViewInternalName",
+      "method": "setEnableApplyColorForSolo",
+      "descriptor": "(Z)V",
+      "supportedSince": "5.3.00",
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "expectedShapeSha256": "38268aa3ad33f07e2ce9cacce9c67394acdfc0758843003c13345311ea47834b"
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.modeling.ModelingSoloHookTransformer",
+    "description": "Reviewed native CEViewContext_ModelingView solo state update (5.0.00-5.3.05) and 5.3.00+ display-control setter exit hooks."
+  }
+}

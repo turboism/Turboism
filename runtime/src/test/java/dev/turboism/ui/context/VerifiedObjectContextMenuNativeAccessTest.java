@@ -153,6 +153,62 @@ class VerifiedObjectContextMenuNativeAccessTest {
         assertEquals(List.of("First"), firstMenu.labels());
     }
 
+    @Test
+    void augmentsAndCleansUpPhysicsTableSwingPopupMenu() {
+        final VerifiedObjectContextMenuNativeAccess access =
+                new VerifiedObjectContextMenuNativeAccess(resolver(), 11, () -> "model-doc", () -> Locale.ENGLISH);
+        final VerifiedObjectContextMenuHostOperations host =
+                new VerifiedObjectContextMenuHostOperations(access, access);
+        final List<ContextMenuSelection> receivedSelections = new ArrayList<>();
+        final List<String> receivedActions = new ArrayList<>();
+        host.addItem(
+                new ContextMenuContributionDescriptor(
+                        "physics-plugin",
+                        "physics.output.tune",
+                        "action.tune",
+                        "Tune Output",
+                        null,
+                        ContextMenuRegistry.Location.PHYSICS_OUTPUT_TABLE,
+                        Set.of(ContextMenuRegistry.ObjectKind.PHYSICS_OUTPUT_ROW),
+                        5),
+                (selection, actionId) -> {
+                    receivedSelections.add(selection);
+                    receivedActions.add(actionId);
+                });
+
+        final javax.swing.JTable table = new javax.swing.JTable(3, 2);
+        table.setRowSelectionInterval(1, 2);
+        final JPopupMenu popup = new JPopupMenu();
+        popup.add(new javax.swing.JMenuItem("Native Copy"));
+        table.setComponentPopupMenu(popup);
+
+        assertTrue(PhysicsTableContextMenuHook.attach(
+                table, ContextMenuRegistry.Location.PHYSICS_OUTPUT_TABLE, () -> "PhysicsSetting1"));
+
+        try (var ignored = NativeObjectContextMenuBridge.install(host)) {
+            final javax.swing.event.PopupMenuEvent event = new javax.swing.event.PopupMenuEvent(popup);
+            for (final var listener : popup.getPopupMenuListeners()) {
+                listener.popupMenuWillBecomeVisible(event);
+            }
+            assertEquals(3, popup.getComponentCount(), "native item + separator + contributed item");
+            assertInstanceOf(JSeparator.class, popup.getComponent(1));
+            final javax.swing.JMenuItem contributed =
+                    assertInstanceOf(javax.swing.JMenuItem.class, popup.getComponent(2));
+            assertEquals("Tune Output", contributed.getText());
+
+            contributed.doClick();
+            assertEquals(List.of("action.tune"), receivedActions);
+            assertEquals(1, receivedSelections.size());
+            assertEquals("PhysicsSetting1", receivedSelections.get(0).physicsGroupId());
+            assertEquals(List.of(1, 2), receivedSelections.get(0).selectedRowIndices());
+
+            for (final var listener : popup.getPopupMenuListeners()) {
+                listener.popupMenuWillBecomeInvisible(event);
+            }
+            assertEquals(1, popup.getComponentCount(), "contributed entries must be stripped on popup close");
+        }
+    }
+
     private static ContextMenuContributionDescriptor descriptor(
             final String id,
             final ContextMenuRegistry.ContextMenuEntry entry,

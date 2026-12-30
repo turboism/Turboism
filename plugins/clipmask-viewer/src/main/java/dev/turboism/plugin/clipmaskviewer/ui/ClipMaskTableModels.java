@@ -2,9 +2,11 @@ package dev.turboism.plugin.clipmaskviewer.ui;
 
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskRecordAdapter;
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskViewerState;
+import dev.turboism.sdk.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService.ClipMaskRecord;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -13,15 +15,15 @@ import javax.swing.table.AbstractTableModel;
 /**
  * Models of the two table views of the viewer, as pure models with no component.
  *
- * <p>The mask-first table shows the masking ArtMesh name, the mask ID, and the list of ArtMeshes
- * that use the mask. The user-first table shows the user ArtMesh name, the user ID, and its mask
+ * <p>The mask-first table shows the masking object name, ID, target type, and the list of objects
+ * that use the mask. The user-first table shows the user object name, ID, target type, and its mask
  * list in the original order, with a duplicate bucket on top.</p>
  */
 public final class ClipMaskTableModels {
 
     private ClipMaskTableModels() {}
 
-    /** Mask-first model: one row per distinct ArtMesh that another ArtMesh uses as a mask. */
+    /** Mask-first model: one row per distinct mask referenced by at least one visible target. */
     public static final class MaskPrimaryTableModel extends AbstractTableModel {
         /** State. */
         private final ClipMaskViewerState state;
@@ -31,6 +33,8 @@ public final class ClipMaskTableModels {
         private final List<String> maskGuids = new ArrayList<>();
         /** Highlighted guids. */
         private Set<String> highlightedGuids = Set.of();
+        /** Allowed target kinds for users referencing a mask. */
+        private Set<ClipMaskTargetKind> allowedTargetKinds = EnumSet.allOf(ClipMaskTargetKind.class);
 
         /**
          * Creates a new {@code MaskPrimaryTableModel} instance.
@@ -45,6 +49,19 @@ public final class ClipMaskTableModels {
         }
 
         /**
+         * Replaces the set of visible target kinds and refreshes the table. {@code null} resets to
+         * all target kinds. The call must run on the EDT.
+         *
+         * @param kinds allowed target kinds, or {@code null} for all
+         */
+        public void setAllowedTargetKinds(final Set<ClipMaskTargetKind> kinds) {
+            this.allowedTargetKinds = kinds == null
+                    ? EnumSet.allOf(ClipMaskTargetKind.class)
+                    : (kinds.isEmpty() ? EnumSet.noneOf(ClipMaskTargetKind.class) : EnumSet.copyOf(kinds));
+            fireRefresh();
+        }
+
+        /**
          * Re-reads the mask row set from the state and notifies the table to refresh. The row order
          * follows the key order of {@code maskUsers()}, and an unloaded state clears to zero rows.
          * The call must run on the EDT.
@@ -52,9 +69,29 @@ public final class ClipMaskTableModels {
         public void fireRefresh() {
             maskGuids.clear();
             if (state.maskUsers() != null) {
-                maskGuids.addAll(state.maskUsers().keySet());
+                for (var entry : state.maskUsers().entrySet()) {
+                    if (!visibleUsersForMask(entry.getValue()).isEmpty()) {
+                        maskGuids.add(entry.getKey());
+                    }
+                }
             }
             fireTableDataChanged();
+        }
+
+        private List<ClipMaskRecord> visibleUsersForMask(final List<ClipMaskRecord> users) {
+            if (users == null || users.isEmpty() || allowedTargetKinds.isEmpty()) {
+                return List.of();
+            }
+            if (allowedTargetKinds.size() == ClipMaskTargetKind.values().length) {
+                return users;
+            }
+            final List<ClipMaskRecord> filtered = new ArrayList<>();
+            for (ClipMaskRecord user : users) {
+                if (user != null && allowedTargetKinds.contains(user.targetKind())) {
+                    filtered.add(user);
+                }
+            }
+            return filtered;
         }
 
         /**
@@ -112,7 +149,7 @@ public final class ClipMaskTableModels {
 
         @Override
         public int getColumnCount() {
-            return 3;
+            return 4;
         }
 
         @Override
@@ -120,6 +157,7 @@ public final class ClipMaskTableModels {
             return switch (column) {
                 case 0 -> localization.text("table.mask.column");
                 case 1 -> localization.text("table.id");
+                case 2 -> localization.text("table.type.column");
                 default -> localization.text("table.masks.column");
             };
         }
@@ -135,8 +173,14 @@ public final class ClipMaskTableModels {
                 final String id = mask == null ? null : mask.id();
                 return id == null || id.isBlank() ? localization.text("value.none") : id;
             }
-            final List<ClipMaskRecord> users = state.maskUsers().get(maskGuid);
-            if (users == null || users.isEmpty()) {
+            if (columnIndex == 2) {
+                return mask == null
+                        ? localization.text("value.none")
+                        : ClipMaskRecordAdapter.targetKindLabel(mask.targetKind(), localization);
+            }
+            final List<ClipMaskRecord> users =
+                    visibleUsersForMask(state.maskUsers().get(maskGuid));
+            if (users.isEmpty()) {
                 return localization.text("value.none");
             }
             final StringBuilder sb = new StringBuilder();
@@ -155,7 +199,7 @@ public final class ClipMaskTableModels {
         }
     }
 
-    /** User-first model: one row per ArtMesh that holds a mask, with a suspected duplicate bucket on top. */
+    /** User-first model: one row per target that holds a mask, with a suspected duplicate bucket on top. */
     public static final class UserPrimaryTableModel extends AbstractTableModel {
         /** State. */
         private final ClipMaskViewerState state;
@@ -165,6 +209,8 @@ public final class ClipMaskTableModels {
         private final List<ClipMaskRecord> users = new ArrayList<>();
         /** Highlighted guids. */
         private Set<String> highlightedGuids = Set.of();
+        /** Allowed target kinds. */
+        private Set<ClipMaskTargetKind> allowedTargetKinds = EnumSet.allOf(ClipMaskTargetKind.class);
 
         /**
          * Creates a new {@code UserPrimaryTableModel} instance.
@@ -179,15 +225,29 @@ public final class ClipMaskTableModels {
         }
 
         /**
+         * Replaces the set of visible target kinds and refreshes the table. {@code null} resets to
+         * all target kinds. The call must run on the EDT.
+         *
+         * @param kinds allowed target kinds, or {@code null} for all
+         */
+        public void setAllowedTargetKinds(final Set<ClipMaskTargetKind> kinds) {
+            this.allowedTargetKinds = kinds == null
+                    ? EnumSet.allOf(ClipMaskTargetKind.class)
+                    : (kinds.isEmpty() ? EnumSet.noneOf(ClipMaskTargetKind.class) : EnumSet.copyOf(kinds));
+            fireRefresh();
+        }
+
+        /**
          * Re-reads the user row set from the state and notifies the table to refresh. Only records
-         * that hold a mask stay, a record inside a suspected duplicate bucket comes first, and the
-         * rest sort by display name in dictionary order. The call must run on the EDT.
+         * that hold a mask and match the allowed target kinds stay, a record inside a suspected
+         * duplicate bucket comes first, and the rest sort by display name in dictionary order. The
+         * call must run on the EDT.
          */
         public void fireRefresh() {
             users.clear();
-            if (state.records() != null) {
+            if (state.records() != null && !allowedTargetKinds.isEmpty()) {
                 for (ClipMaskRecord record : state.records()) {
-                    if (record != null && record.hasMasks()) {
+                    if (record != null && record.hasMasks() && allowedTargetKinds.contains(record.targetKind())) {
                         users.add(record);
                     }
                 }
@@ -249,7 +309,7 @@ public final class ClipMaskTableModels {
 
         @Override
         public int getColumnCount() {
-            return 3;
+            return 4;
         }
 
         @Override
@@ -257,6 +317,7 @@ public final class ClipMaskTableModels {
             return switch (column) {
                 case 0 -> localization.text("table.user.column");
                 case 1 -> localization.text("table.id");
+                case 2 -> localization.text("table.type.column");
                 default -> localization.text("table.users.column");
             };
         }
@@ -271,6 +332,9 @@ public final class ClipMaskTableModels {
             if (columnIndex == 1) {
                 final String id = user.id();
                 return id == null || id.isBlank() ? localization.text("value.none") : id;
+            }
+            if (columnIndex == 2) {
+                return ClipMaskRecordAdapter.targetKindLabel(user.targetKind(), localization);
             }
             if (user.orderedMaskGuids().isEmpty()) {
                 return localization.text("value.none");

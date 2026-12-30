@@ -8,6 +8,7 @@ public final class IdentityAbsenceScanSelfCheck {
     private static final int CAPACITY = 4096;
     private static int checks;
     private static volatile int consumed;
+
     private IdentityAbsenceScanSelfCheck() {}
 
     private static final class Scratch {
@@ -18,9 +19,18 @@ public final class IdentityAbsenceScanSelfCheck {
     private static final class Triangle {
         int equalityKey;
         int equalityCalls;
-        Triangle(int key) { equalityKey = key; }
-        @Override public int hashCode() { return 1; }
-        @Override public boolean equals(Object other) {
+
+        Triangle(int key) {
+            equalityKey = key;
+        }
+
+        @Override
+        public int hashCode() {
+            return 1;
+        }
+
+        @Override
+        public boolean equals(Object other) {
             equalityCalls++;
             return other instanceof Triangle triangle && equalityKey == triangle.equalityKey;
         }
@@ -57,11 +67,9 @@ public final class IdentityAbsenceScanSelfCheck {
                 for (int i = 0; i < size; i++) if (array[i] == first) return false;
             } else if (pending.length == 2) {
                 Object first = pending[0], second = pending[1];
-                for (int i = 0; i < size; i++)
-                    if (array[i] == first || array[i] == second) return false;
+                for (int i = 0; i < size; i++) if (array[i] == first || array[i] == second) return false;
             } else {
-                for (int i = 0; i < size; i++)
-                    for (Object argument : pending) if (array[i] == argument) return false;
+                for (int i = 0; i < size; i++) for (Object argument : pending) if (array[i] == argument) return false;
             }
             return true;
         } finally {
@@ -86,31 +94,47 @@ public final class IdentityAbsenceScanSelfCheck {
         for (int size : new int[] {0, 1, 2, 17, 128, 2048, 4096, 4097}) {
             LinkedHashSet<Object> set = new LinkedHashSet<>();
             Object[] objects = new Object[size];
-            for (int i = 0; i < size; i++) { objects[i] = new Object(); set.add(objects[i]); }
+            for (int i = 0; i < size; i++) {
+                objects[i] = new Object();
+                set.add(objects[i]);
+            }
             for (int count : new int[] {1, 2, 8}) {
                 Object[] pending = new Object[count];
                 for (int i = 0; i < count; i++) pending[i] = new Object();
                 control(set, pending, scratch);
                 if (size > 0) {
-                    pending[count - 1] = objects[size - 1]; control(set, pending, scratch);
-                    pending[0] = objects[0]; control(set, pending, scratch);
+                    pending[count - 1] = objects[size - 1];
+                    control(set, pending, scratch);
+                    pending[0] = objects[0];
+                    control(set, pending, scratch);
                 }
             }
-            set.add(null); control(set, new Object[] {null}, scratch);
-            set.remove(null); control(set, new Object[] {null}, scratch);
+            set.add(null);
+            control(set, new Object[] {null}, scratch);
+            set.remove(null);
+            control(set, new Object[] {null}, scratch);
         }
         LinkedHashSet<Object> subclass = new LinkedHashSet<>() {
             private static final long serialVersionUID = 1L;
-            @Override public <T> T[] toArray(T[] array) { throw new AssertionError("subclass array path"); }
+
+            @Override
+            public <T> T[] toArray(T[] array) {
+                throw new AssertionError("subclass array path");
+            }
         };
-        subclass.add(new Object()); control(subclass, new Object[] {new Object()}, scratch);
+        subclass.add(new Object());
+        control(subclass, new Object[] {new Object()}, scratch);
         scratch.busy = true;
         require(arrayProof(subclass, new Object[] {new Object()}, scratch));
-        require(scratch.busy); scratch.busy = false;
+        require(scratch.busy);
+        scratch.busy = false;
         for (int victim = 0; victim < 32; victim++) {
             LinkedHashSet<Triangle> set = new LinkedHashSet<>();
             Triangle[] triangles = new Triangle[32];
-            for (int i = 0; i < 32; i++) { triangles[i] = new Triangle(i); set.add(triangles[i]); }
+            for (int i = 0; i < 32; i++) {
+                triangles[i] = new Triangle(i);
+                set.add(triangles[i]);
+            }
             for (Triangle triangle : triangles) triangle.equalityKey = 0;
             require(set.remove(triangles[victim])); // Keep the actual collision-tree victim.
             for (Triangle triangle : triangles) triangle.equalityCalls = 0;
@@ -118,13 +142,13 @@ public final class IdentityAbsenceScanSelfCheck {
             for (Triangle triangle : triangles) require(triangle.equalityCalls == 0);
         }
         LinkedHashSet<Object> first = new LinkedHashSet<>(), second = new LinkedHashSet<>();
-        Object shared = new Object(); first.add(shared);
+        Object shared = new Object();
+        first.add(shared);
         control(first, new Object[] {shared}, scratch);
         control(second, new Object[] {shared}, scratch);
     }
 
-    private static long run(LinkedHashSet<?> set, Object[] pending, Scratch scratch,
-            boolean array, int iterations) {
+    private static long run(LinkedHashSet<?> set, Object[] pending, Scratch scratch, boolean array, int iterations) {
         long start = System.nanoTime();
         int hits = 0;
         for (int i = 0; i < iterations; i++)
@@ -163,12 +187,21 @@ public final class IdentityAbsenceScanSelfCheck {
                     long allocatedB = bean.getThreadAllocatedBytes(thread) - before;
                     baseline[round] = candidateFirst ? b : a;
                     candidate[round] = candidateFirst ? a : b;
-                    System.out.printf("ROUND size=%d pending=%d round=%d iterations=%d iteratorNs=%d arrayNs=%d iteratorBytes=%d arrayBytes=%d%n",
-                            size, count, round, iterations, baseline[round], candidate[round],
-                            candidateFirst ? allocatedB : allocatedA, candidateFirst ? allocatedA : allocatedB);
+                    System.out.printf(
+                            "ROUND size=%d pending=%d round=%d iterations=%d iteratorNs=%d arrayNs=%d iteratorBytes=%d arrayBytes=%d%n",
+                            size,
+                            count,
+                            round,
+                            iterations,
+                            baseline[round],
+                            candidate[round],
+                            candidateFirst ? allocatedB : allocatedA,
+                            candidateFirst ? allocatedA : allocatedB);
                 }
-                Arrays.sort(baseline); Arrays.sort(candidate);
-                System.out.printf("MEDIAN size=%d pending=%d iteratorNs=%d arrayNs=%d changePercent=%.3f%n",
+                Arrays.sort(baseline);
+                Arrays.sort(candidate);
+                System.out.printf(
+                        "MEDIAN size=%d pending=%d iteratorNs=%d arrayNs=%d changePercent=%.3f%n",
                         size, count, baseline[2], candidate[2], (100.0 * candidate[2] / baseline[2]) - 100.0);
                 for (Object entry : scratch.values) require(entry == null);
             }

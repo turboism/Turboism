@@ -9,7 +9,7 @@ public final class CompactEdgeBucketSelfCheck {
     private static long checks;
     private static volatile Object[] allocationSink;
 
-    private CompactEdgeBucketSelfCheck() { }
+    private CompactEdgeBucketSelfCheck() {}
 
     static final class Bucket {
         private Object first;
@@ -17,7 +17,9 @@ public final class CompactEdgeBucketSelfCheck {
         private Object[] overflow;
         private int size;
 
-        int size() { return size; }
+        int size() {
+            return size;
+        }
 
         void add(final Object value) {
             if (size == 0) first = value;
@@ -84,17 +86,33 @@ public final class CompactEdgeBucketSelfCheck {
     }
 
     private static final class Hostile {
-        @Override public boolean equals(final Object ignored) { throw new AssertionError("equals invoked"); }
-        @Override public int hashCode() { throw new AssertionError("hashCode invoked"); }
+        @Override
+        public boolean equals(final Object ignored) {
+            throw new AssertionError("equals invoked");
+        }
+
+        @Override
+        public int hashCode() {
+            throw new AssertionError("hashCode invoked");
+        }
     }
 
     private static final class EqualValue {
         private final int value;
-        EqualValue(final int value) { this.value = value; }
-        @Override public boolean equals(final Object other) {
+
+        EqualValue(final int value) {
+            this.value = value;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
             return other instanceof EqualValue equal && equal.value == value;
         }
-        @Override public int hashCode() { return value; }
+
+        @Override
+        public int hashCode() {
+            return value;
+        }
     }
 
     private static void require(final boolean condition, final String label) {
@@ -133,8 +151,9 @@ public final class CompactEdgeBucketSelfCheck {
     }
 
     private static void fixtures() {
-        final Object[] pool = {new Hostile(), new Hostile(), null, new EqualValue(1), new EqualValue(1),
-                               new EqualValue(2), new Object()};
+        final Object[] pool = {
+            new Hostile(), new Hostile(), null, new EqualValue(1), new EqualValue(1), new EqualValue(2), new Object()
+        };
         for (int count = 0; count <= 32; count++) {
             for (int victim = -1; victim < count; victim++) {
                 final Bucket bucket = new Bucket();
@@ -186,8 +205,8 @@ public final class CompactEdgeBucketSelfCheck {
         }
     }
 
-    private static long allocate(final ThreadMXBean bean, final int size, final boolean compact,
-                                 final int repetitions) {
+    private static long allocate(
+            final ThreadMXBean bean, final int size, final boolean compact, final int repetitions) {
         final Object[] retained = new Object[repetitions];
         final Object value = new Object();
         final long thread = Thread.currentThread().getId();
@@ -221,8 +240,8 @@ public final class CompactEdgeBucketSelfCheck {
             allocate(bean, size, true, repetitions);
             final long baseline = allocate(bean, size, false, repetitions);
             final long compact = allocate(bean, size, true, repetitions);
-            System.out.println("ALLOCATION size=" + size + " repetitions=" + repetitions
-                    + " baselineBytes=" + baseline + " compactBytes=" + compact);
+            System.out.println("ALLOCATION size=" + size + " repetitions=" + repetitions + " baselineBytes=" + baseline
+                    + " compactBytes=" + compact);
         }
         allocationSink = null;
     }

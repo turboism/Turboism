@@ -173,4 +173,48 @@ class ContextMenuRegistryVisibleWhenTest {
         assertEquals(ContextMenuRegistry.Location.DEFORMER_TAB, contribution.location());
         assertEquals(KINDS, contribution.objectKinds());
     }
+
+    @Test
+    void physicsTableLocationsValidateObjectKindsAndCarryGroupAndRowMetadata() {
+        final ContextMenuRegistry.ContextMenuContribution pendulum = new ContextMenuRegistry.ContextMenuContribution(
+                "physics.pendulum.copy",
+                "action.copy",
+                "Copy Pendulum",
+                null,
+                ContextMenuRegistry.Location.PHYSICS_PENDULUM_TABLE,
+                Set.of(ContextMenuRegistry.ObjectKind.PHYSICS_PENDULUM_ROW),
+                10);
+        assertEquals("physics-pendulum-table", pendulum.context());
+
+        final ContextMenuRegistry.ContextMenuContribution output = new ContextMenuRegistry.ContextMenuContribution(
+                "physics.output.scale",
+                "action.scale",
+                "Scale Output",
+                null,
+                ContextMenuRegistry.Location.PHYSICS_OUTPUT_TABLE,
+                Set.of(ContextMenuRegistry.ObjectKind.PHYSICS_OUTPUT_ROW),
+                10);
+        assertEquals("physics-output-table", output.context());
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> new ContextMenuRegistry.ContextMenuContribution(
+                        "bad",
+                        "action.bad",
+                        "Bad",
+                        null,
+                        ContextMenuRegistry.Location.PHYSICS_PENDULUM_TABLE,
+                        Set.of(ContextMenuRegistry.ObjectKind.PHYSICS_OUTPUT_ROW),
+                        10));
+
+        final ContextMenuSelection selection = ContextMenuSelection.forPhysicsTable(
+                1L, "model-1", ContextMenuRegistry.Location.PHYSICS_OUTPUT_TABLE, "PhysicsSetting1", List.of(0, 2));
+        assertEquals("PhysicsSetting1", selection.physicsGroupId());
+        assertEquals(List.of(0, 2), selection.selectedRowIndices());
+        assertEquals(2, selection.items().size());
+        assertEquals(
+                ContextMenuRegistry.ObjectKind.PHYSICS_OUTPUT_ROW,
+                selection.items().get(0).kind());
+        assertEquals("PhysicsSetting1:0", selection.items().get(0).id());
+    }
 }

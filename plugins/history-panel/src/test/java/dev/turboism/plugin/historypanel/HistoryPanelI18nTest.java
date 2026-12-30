@@ -9,11 +9,13 @@ import dev.turboism.plugin.historypanel.service.HistoryPanelService;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryEntryId;
 import dev.turboism.sdk.cubism.history.HistoryMoveResult;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
+import dev.turboism.sdk.cubism.history.HistoryRelationChange;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
@@ -631,6 +633,85 @@ class HistoryPanelI18nTest {
                     "locale " + id + " fell back to post-state-unavailable: " + renderedEmpty);
             assertFalse(renderedEmpty.contains("history.entry."), "locale " + id + " leaked raw key: " + renderedEmpty);
         }
+    }
+
+    @Test
+    void artPathPartMembershipRendersParentIconAndLocalizedRelationInEveryLocale() throws IOException {
+        final HistoryTarget artPath = new HistoryTarget("ART_PATH", Optional.of("art-path-1"), Optional.of("Outline"));
+        final HistoryTarget oldPart = new HistoryTarget("PART", Optional.of("part-old"), Optional.of("OldPart"));
+        final HistoryTarget newPart = new HistoryTarget("PART", Optional.of("part-new"), Optional.of("NewPart"));
+        final HistoryRelationChange.Endpoint oldEndpoint =
+                new HistoryRelationChange.Endpoint(HistoryRelationChange.State.TARGET, Optional.of(oldPart));
+        final HistoryRelationChange.Endpoint newEndpoint =
+                new HistoryRelationChange.Endpoint(HistoryRelationChange.State.TARGET, Optional.of(newPart));
+        final HistoryRelationChange.Endpoint rootEndpoint =
+                new HistoryRelationChange.Endpoint(HistoryRelationChange.State.ROOT, Optional.empty());
+
+        final HistoryEntryDetail reparent = relationDetail(artPath, oldEndpoint, newEndpoint);
+        final HistoryEntryDetail join = relationDetail(artPath, rootEndpoint, newEndpoint);
+        final HistoryEntryDetail detach = relationDetail(artPath, oldEndpoint, rootEndpoint);
+
+        for (final String id : CATALOGS.keySet()) {
+            final Properties catalog = readCatalog(id);
+            final Locale locale = "messages".equals(id) ? Locale.ENGLISH : Locale.forLanguageTag(id.replace('_', '-'));
+            final PluginLocalization localization = new CatalogLocalization(locale, catalog);
+            final HistoryPanelService service = new HistoryPanelService(
+                    new EmptyHistory(), new NoopUiHost(), new NoopScheduler(), new NoopLogger(), localization);
+
+            final String partIcon = catalog.getProperty("history.icon.part");
+            final String genericEdit = catalog.getProperty("history.entry.fallback.edit");
+            final String genericPartial = catalog.getProperty("history.entry.fallback.partial");
+            final String particle = "ko".equals(locale.getLanguage()) ? "를" : "";
+            final String expectedJoin = "Outline"
+                    + catalog.getProperty("history.relation.part-membership.join")
+                            .replace("{0}", particle)
+                            .replace("{1}", partIcon + " NewPart");
+            final String expectedDetach = "Outline"
+                    + catalog.getProperty("history.relation.part-membership.detach")
+                            .replace("{0}", particle)
+                            .replace("{1}", partIcon + " OldPart");
+
+            final String renderedReparent = service.entryActionLabel(entryOf(reparent));
+            final String renderedJoin = service.entryActionLabel(entryOf(join));
+            final String renderedDetach = service.entryActionLabel(entryOf(detach));
+
+            assertEquals(expectedJoin, renderedReparent, "locale " + id + " reparent mismatch");
+            assertEquals(expectedJoin, renderedJoin, "locale " + id + " join mismatch");
+            assertEquals(expectedDetach, renderedDetach, "locale " + id + " detach mismatch");
+            for (final String rendered : List.of(renderedReparent, renderedJoin, renderedDetach)) {
+                assertTrue(rendered.contains(partIcon), "locale " + id + " missing parent Part icon: " + rendered);
+                assertFalse(rendered.contains(genericEdit), "locale " + id + " fell back to generic edit: " + rendered);
+                assertFalse(
+                        rendered.contains(genericPartial),
+                        "locale " + id + " fell back to generic partial: " + rendered);
+                assertFalse(rendered.contains("ART_PATH"), "locale " + id + " leaked raw ART_PATH type: " + rendered);
+                assertFalse(rendered.contains("history."), "locale " + id + " leaked raw i18n key: " + rendered);
+            }
+        }
+    }
+
+    private static HistoryEntryDetail relationDetail(
+            final HistoryTarget child,
+            final HistoryRelationChange.Endpoint before,
+            final HistoryRelationChange.Endpoint after) {
+        final HistoryRelationChange relation =
+                new HistoryRelationChange(HistoryRelationChange.Kind.PART_MEMBERSHIP, before, after);
+        final HistoryChange change = new HistoryChange(
+                HistoryChange.Operation.SET,
+                Optional.of(0),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()),
+                Optional.of(relation));
+        return new HistoryEntryDetail(
+                "Move ArtPath part",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(child),
+                List.of(change),
+                Optional.empty(),
+                Optional.empty());
     }
 
     private static HistoryEntry entryOf(final HistoryEntryDetail detail) {

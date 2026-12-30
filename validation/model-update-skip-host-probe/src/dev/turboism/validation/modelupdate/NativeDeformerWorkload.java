@@ -21,7 +21,6 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javax.swing.JComponent;
-import javax.swing.SwingUtilities;
 
 /**
  * Real-machine human-simulated Warp Deformer interaction workload on Cubism 5.3.04:
@@ -72,16 +71,20 @@ final class NativeDeformerWorkload {
         final StringBuilder report = new StringBuilder("schemaVersion=1\n")
                 .append("workload=native-deformer-move-and-deform\n")
                 .append("authoringDriver=real-awt-mouse-events-on-gljpanel\n")
-                .append("calibration=").append(calibration).append('\n');
+                .append("calibration=")
+                .append(calibration)
+                .append('\n');
         Files.writeString(state.resolve(REPORT_FILE), report + "status=PREPARING\n");
 
         try {
             try (PreparationWatchdog preparation = new PreparationWatchdog(state, 45_000L)) {
                 preparation.stage("discover");
-                edt(() -> {
-                    discover();
-                    return null;
-                }, 180L);
+                edt(
+                        () -> {
+                            discover();
+                            return null;
+                        },
+                        180L);
                 preparation.stage("focus");
                 acquireFocus();
                 preparation.stage("attach-counter");
@@ -92,15 +95,33 @@ final class NativeDeformerWorkload {
                     return null;
                 });
                 preparation.stage("select-warp-deformer");
-                edt(() -> {
-                    selectTargetWarpDeformer();
-                    return null;
-                }, 60L);
-                report.append("width=").append(width).append("\nheight=").append(height).append('\n')
-                        .append("targetWarpId=").append(targetWarpId).append('\n')
-                        .append("moveHandlePoint=").append(movePoint.x).append(',').append(movePoint.y).append('\n')
-                        .append("deformControlPoint=").append(deformPoint.x).append(',').append(deformPoint.y).append('\n')
-                        .append("deformControlPointIndex=").append(deformPointIndex).append('\n');
+                edt(
+                        () -> {
+                            selectTargetWarpDeformer();
+                            return null;
+                        },
+                        60L);
+                report.append("width=")
+                        .append(width)
+                        .append("\nheight=")
+                        .append(height)
+                        .append('\n')
+                        .append("targetWarpId=")
+                        .append(targetWarpId)
+                        .append('\n')
+                        .append("moveHandlePoint=")
+                        .append(movePoint.x)
+                        .append(',')
+                        .append(movePoint.y)
+                        .append('\n')
+                        .append("deformControlPoint=")
+                        .append(deformPoint.x)
+                        .append(',')
+                        .append(deformPoint.y)
+                        .append('\n')
+                        .append("deformControlPointIndex=")
+                        .append(deformPointIndex)
+                        .append('\n');
                 preparation.stage("ready");
             }
             report.append("preparationWatcherStopped=true\n");
@@ -150,11 +171,8 @@ final class NativeDeformerWorkload {
     }
 
     private void executeDeformerGesture(
-            final String mode,
-            final Point startPt,
-            final int steps,
-            final StringBuilder report,
-            final String prefix) throws Exception {
+            final String mode, final Point startPt, final int steps, final StringBuilder report, final String prefix)
+            throws Exception {
         drain();
         final float[] beforeKeyform = edt(this::readCurrentKeyformPositions);
         final float[] beforeCalculated = edt(this::readCalculatedPositions);
@@ -182,7 +200,12 @@ final class NativeDeformerWorkload {
                     requireFocus();
                     mouse(MouseEvent.MOUSE_MOVED, startPt.x, startPt.y, 0, MouseEvent.NOBUTTON);
                     mouseDown = true;
-                    mouse(MouseEvent.MOUSE_PRESSED, startPt.x, startPt.y, InputEvent.BUTTON1_DOWN_MASK, MouseEvent.BUTTON1);
+                    mouse(
+                            MouseEvent.MOUSE_PRESSED,
+                            startPt.x,
+                            startPt.y,
+                            InputEvent.BUTTON1_DOWN_MASK,
+                            MouseEvent.BUTTON1);
                     return null;
                 });
                 drain();
@@ -203,13 +226,12 @@ final class NativeDeformerWorkload {
                     mouse(MouseEvent.MOUSE_DRAGGED, x, y, InputEvent.BUTTON1_DOWN_MASK, MouseEvent.NOBUTTON);
                     return new long[] {entered, System.nanoTime()};
                 });
-                final long[] barrier = edt(() -> new long[] {
-                    hook.snapshot().getOrDefault("completedDisplayFrames", 0L),
-                    System.nanoTime()
-                });
+                final long[] barrier = edt(() ->
+                        new long[] {hook.snapshot().getOrDefault("completedDisplayFrames", 0L), System.nanoTime()});
                 final long returned = System.nanoTime();
                 if (barrier[0] <= framesBeforeStep) {
-                    throw new IllegalStateException("deformer " + mode + " drag step produced no native paint: " + step);
+                    throw new IllegalStateException(
+                            "deformer " + mode + " drag step produced no native paint: " + step);
                 }
                 samples[step] = returned - sent;
                 handlers[step] = eventTiming[1] - eventTiming[0];
@@ -295,24 +317,74 @@ final class NativeDeformerWorkload {
             final long completedFrames = completedAfter[0] - completedBefore[0];
             final double fps = elapsed[0] > 0L ? (completedFrames * 1_000_000_000.0 / elapsed[0]) : 0.0;
 
-            report.append(prefix).append("mode=").append(mode).append('\n')
-                    .append(prefix).append("samples=").append(steps).append('\n')
-                    .append(prefix).append("completedDisplayFrames=").append(completedFrames).append('\n')
-                    .append(prefix).append("elapsedNanos=").append(elapsed[0]).append('\n')
-                    .append(prefix).append("renderFramesPerSecond=").append(fps).append('\n')
-                    .append(prefix).append("meanNanos=").append(total / steps).append('\n')
-                    .append(prefix).append("meanHandlerNanos=").append(handlerTotal / steps).append('\n')
-                    .append(prefix).append("meanRepaintBarrierNanos=").append(repaintTotal / steps).append('\n')
-                    .append(prefix).append("p50Nanos=").append(CanvasWheelWorkload.percentile(sorted, 0.50)).append('\n')
-                    .append(prefix).append("p95Nanos=").append(CanvasWheelWorkload.percentile(sorted, 0.95)).append('\n')
-                    .append(prefix).append("maxNanos=").append(sorted[sorted.length - 1]).append('\n')
-                    .append(prefix).append("undoNanos=").append(undoNanos).append('\n')
-                    .append(prefix).append("redoNanos=").append(redoNanos).append('\n')
-                    .append(prefix).append("totalVertices=").append(beforeKeyform.length / 2).append('\n')
-                    .append(prefix).append("movedVertices=").append(movedVertexCount).append('\n')
-                    .append(prefix).append("allVerticesMoved=").append(allMoved).append('\n')
-                    .append(prefix).append("visiblePixelsChanged=true\n")
-                    .append(prefix).append("undoRedoBitwiseRestored=true\n");
+            report.append(prefix)
+                    .append("mode=")
+                    .append(mode)
+                    .append('\n')
+                    .append(prefix)
+                    .append("samples=")
+                    .append(steps)
+                    .append('\n')
+                    .append(prefix)
+                    .append("completedDisplayFrames=")
+                    .append(completedFrames)
+                    .append('\n')
+                    .append(prefix)
+                    .append("elapsedNanos=")
+                    .append(elapsed[0])
+                    .append('\n')
+                    .append(prefix)
+                    .append("renderFramesPerSecond=")
+                    .append(fps)
+                    .append('\n')
+                    .append(prefix)
+                    .append("meanNanos=")
+                    .append(total / steps)
+                    .append('\n')
+                    .append(prefix)
+                    .append("meanHandlerNanos=")
+                    .append(handlerTotal / steps)
+                    .append('\n')
+                    .append(prefix)
+                    .append("meanRepaintBarrierNanos=")
+                    .append(repaintTotal / steps)
+                    .append('\n')
+                    .append(prefix)
+                    .append("p50Nanos=")
+                    .append(CanvasWheelWorkload.percentile(sorted, 0.50))
+                    .append('\n')
+                    .append(prefix)
+                    .append("p95Nanos=")
+                    .append(CanvasWheelWorkload.percentile(sorted, 0.95))
+                    .append('\n')
+                    .append(prefix)
+                    .append("maxNanos=")
+                    .append(sorted[sorted.length - 1])
+                    .append('\n')
+                    .append(prefix)
+                    .append("undoNanos=")
+                    .append(undoNanos)
+                    .append('\n')
+                    .append(prefix)
+                    .append("redoNanos=")
+                    .append(redoNanos)
+                    .append('\n')
+                    .append(prefix)
+                    .append("totalVertices=")
+                    .append(beforeKeyform.length / 2)
+                    .append('\n')
+                    .append(prefix)
+                    .append("movedVertices=")
+                    .append(movedVertexCount)
+                    .append('\n')
+                    .append(prefix)
+                    .append("allVerticesMoved=")
+                    .append(allMoved)
+                    .append('\n')
+                    .append(prefix)
+                    .append("visiblePixelsChanged=true\n")
+                    .append(prefix)
+                    .append("undoRedoBitwiseRestored=true\n");
 
             appendStatsDelta(report, prefix + "clipMaskDedupe.", dedupeBefore, statsSlot(CLIPMASK_DEDUPE_STATS));
             appendStatsDelta(report, prefix + "clipMaskScissor.", scissorBefore, statsSlot(CLIPMASK_SCISSOR_STATS));
@@ -422,11 +494,7 @@ final class NativeDeformerWorkload {
         final List<?> pts = (List<?>) call(boundingBox, "getPt", new Class<?>[] {boolean.class}, true);
         if (pts == null || pts.size() < 4) return null;
         final Object moveDocPos = call(
-                boundingBox,
-                "getDragMovePos",
-                new Class<?>[] {actionManagerNClass, List.class},
-                actionManager,
-                pts);
+                boundingBox, "getDragMovePos", new Class<?>[] {actionManagerNClass, List.class}, actionManager, pts);
         final Object mapped = call(cameraManager, "documentToComponent", new Class<?>[] {vector2Type}, moveDocPos);
         final float mx = number(call(mapped, "getX"));
         final float my = number(call(mapped, "getY"));
@@ -437,8 +505,8 @@ final class NativeDeformerWorkload {
 
         // Hover at (x, y) and verify boundingBox.getActionFor returns 100 (DRAG_MOVE)
         mouse(MouseEvent.MOUSE_MOVED, x, y, 0, MouseEvent.NOBUTTON);
-        final Object action = getActionForDefault.invoke(
-                null, boundingBox, actionManager, null, false, false, false, 30, null);
+        final Object action =
+                getActionForDefault.invoke(null, boundingBox, actionManager, null, false, false, false, 30, null);
         final int code = ((Number) call(action, "a")).intValue();
         return code == 100 ? new Point(x, y) : null;
     }
@@ -458,8 +526,8 @@ final class NativeDeformerWorkload {
 
             // Hover at (x, y) and verify boundingBox does NOT intercept this point (code == 0)
             mouse(MouseEvent.MOUSE_MOVED, x, y, 0, MouseEvent.NOBUTTON);
-            final Object action = getActionForDefault.invoke(
-                    null, boundingBox, actionManager, null, false, false, false, 30, null);
+            final Object action =
+                    getActionForDefault.invoke(null, boundingBox, actionManager, null, false, false, false, 30, null);
             final int code = ((Number) call(action, "a")).intValue();
             if (code == 0) {
                 return new int[] {x, y, idx};
@@ -491,7 +559,9 @@ final class NativeDeformerWorkload {
     private void discover() throws Exception {
         final List<Frame> matching = new ArrayList<>();
         for (Window w : Window.getWindows()) {
-            if (w instanceof Frame frame && frame.isShowing() && frame.getTitle().contains(fixture)) {
+            if (w instanceof Frame frame
+                    && frame.isShowing()
+                    && frame.getTitle().contains(fixture)) {
                 matching.add(frame);
             }
         }
@@ -548,36 +618,38 @@ final class NativeDeformerWorkload {
     }
 
     private void acquireFocus() throws Exception {
-        final var acquisition = NativeInteractionFocus.acquire(new NativeInteractionFocus.Driver() {
-            @Override
-            public NativeInteractionFocus.State observe() throws Exception {
-                return edt(() -> NativeInteractionFocus.observe(canvas, window));
-            }
+        final var acquisition = NativeInteractionFocus.acquire(
+                new NativeInteractionFocus.Driver() {
+                    @Override
+                    public NativeInteractionFocus.State observe() throws Exception {
+                        return edt(() -> NativeInteractionFocus.observe(canvas, window));
+                    }
 
-            @Override
-            public void requestWindow() throws Exception {
-                edt(() -> {
-                    window.toFront();
-                    window.requestFocus();
-                    return null;
-                });
-            }
+                    @Override
+                    public void requestWindow() throws Exception {
+                        edt(() -> {
+                            window.toFront();
+                            window.requestFocus();
+                            return null;
+                        });
+                    }
 
-            @Override
-            public boolean requestCanvas() throws Exception {
-                return edt(() -> canvas.requestFocusInWindow());
-            }
+                    @Override
+                    public boolean requestCanvas() throws Exception {
+                        return edt(() -> canvas.requestFocusInWindow());
+                    }
 
-            @Override
-            public void pause() throws InterruptedException {
-                Thread.sleep(50L);
-            }
+                    @Override
+                    public void pause() throws InterruptedException {
+                        Thread.sleep(50L);
+                    }
 
-            @Override
-            public long nanoTime() {
-                return System.nanoTime();
-            }
-        }, TimeUnit.SECONDS.toNanos(3L));
+                    @Override
+                    public long nanoTime() {
+                        return System.nanoTime();
+                    }
+                },
+                TimeUnit.SECONDS.toNanos(3L));
         focusPreparation = acquisition.diagnostics();
         if (!acquisition.acquired()) {
             throw NativeInteractionFocus.refused(state, focusPreparation, acquisition.last());
@@ -595,9 +667,10 @@ final class NativeDeformerWorkload {
         final Point origin = canvas.getLocationOnScreen();
         lastX = x;
         lastY = y;
-        final int clicks = (id == MouseEvent.MOUSE_PRESSED
-                || id == MouseEvent.MOUSE_RELEASED
-                || id == MouseEvent.MOUSE_CLICKED) ? 1 : 0;
+        final int clicks =
+                (id == MouseEvent.MOUSE_PRESSED || id == MouseEvent.MOUSE_RELEASED || id == MouseEvent.MOUSE_CLICKED)
+                        ? 1
+                        : 0;
         canvas.dispatchEvent(new MouseEvent(
                 canvas,
                 id,
@@ -654,8 +727,7 @@ final class NativeDeformerWorkload {
         return call(receiver, name, new Class<?>[0]);
     }
 
-    private static Object call(
-            final Object receiver, final String name, final Class<?>[] types, final Object... args)
+    private static Object call(final Object receiver, final String name, final Class<?>[] types, final Object... args)
             throws Exception {
         try {
             return receiver.getClass().getMethod(name, types).invoke(receiver, args);

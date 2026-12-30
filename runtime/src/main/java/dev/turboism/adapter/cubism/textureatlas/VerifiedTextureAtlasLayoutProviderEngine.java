@@ -677,10 +677,9 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             List<TextureAtlasPlacement> rectangles,
             List<dev.turboism.sdk.cubism.textureatlas.TextureAtlasPageSize> sizes,
             List<dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlan> polygons) {
-        // The plan contract requires a page even before the model has an atlas. This
-        // empty planning canvas is read-only; apply stages the actual output pages in
-        // the same Undo transaction as their placements, without native initial packing.
+        // Return a read-only planning page before the model has native atlas pages.
         if (sizes.isEmpty()) return new TextureAtlasLayoutPlan(width, height, 1, List.of());
+        final List<String> uniqueNames = TextureAtlasAuthoringState.deduplicatePageNames(names);
         try {
             if (rectangles.size()
                     != polygons.stream()
@@ -691,13 +690,14 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             return new TextureAtlasLayoutPlan(
                     width,
                     height,
-                    names.size(),
-                    names,
+                    uniqueNames.size(),
+                    uniqueNames,
                     rectangles,
                     1D,
                     sizes.stream().distinct().count() == 1 ? List.of() : sizes);
         } catch (IllegalArgumentException overlappingBounds) {
-            return new TextureAtlasLayoutPlan(width, height, names.size(), names, List.of(), 1D, sizes, polygons);
+            return new TextureAtlasLayoutPlan(
+                    width, height, uniqueNames.size(), uniqueNames, List.of(), 1D, sizes, polygons);
         }
     }
 

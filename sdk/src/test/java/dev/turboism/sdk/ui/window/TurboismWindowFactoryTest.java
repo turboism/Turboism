@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.awt.Dialog;
 import java.awt.GraphicsEnvironment;
 import java.awt.Image;
 import java.awt.image.BufferedImage;
@@ -228,6 +229,33 @@ class TurboismWindowFactoryTest {
                 if (modal[0] != null) modal[0].dispose();
                 if (modeless[0] != null) modeless[0].dispose();
                 if (editor[0] != null) editor[0].dispose();
+            });
+        }
+    }
+
+    @Test
+    void modalExclusionAppliesApplicationExcludeToDialogsAndFrames() throws Exception {
+        TurboismWindowFactory.applyModalExclusion(null, true);
+        assumeFalse(GraphicsEnvironment.isHeadless(), "requires a non-headless display");
+        final JDialog[] excludedDialog = new JDialog[1];
+        final JDialog[] defaultDialog = new JDialog[1];
+        final JFrame[] excludedFrame = new JFrame[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                excludedDialog[0] = TurboismWindowFactory.dialog(null, "Excluded Tool", false, true);
+                defaultDialog[0] = TurboismWindowFactory.dialog(null, "Default Tool", false);
+                excludedFrame[0] = TurboismWindowFactory.frame("Excluded Frame", true);
+                assertEquals(Dialog.ModalExclusionType.APPLICATION_EXCLUDE, excludedDialog[0].getModalExclusionType());
+                assertEquals(Dialog.ModalExclusionType.NO_EXCLUDE, defaultDialog[0].getModalExclusionType());
+                assertEquals(Dialog.ModalExclusionType.APPLICATION_EXCLUDE, excludedFrame[0].getModalExclusionType());
+                TurboismWindowFactory.applyModalExclusion(excludedDialog[0], false);
+                assertEquals(Dialog.ModalExclusionType.NO_EXCLUDE, excludedDialog[0].getModalExclusionType());
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (excludedDialog[0] != null) excludedDialog[0].dispose();
+                if (defaultDialog[0] != null) defaultDialog[0].dispose();
+                if (excludedFrame[0] != null) excludedFrame[0].dispose();
             });
         }
     }

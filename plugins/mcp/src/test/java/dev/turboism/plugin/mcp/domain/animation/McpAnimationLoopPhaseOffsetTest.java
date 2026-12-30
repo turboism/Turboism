@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain.animation;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
@@ -12,6 +13,7 @@ import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetResult;
+import dev.turboism.sdk.cubism.animation.AnimationLoopUnclosedPolicy;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationCurveTools;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
@@ -170,6 +172,32 @@ class McpAnimationLoopPhaseOffsetTest {
         final var support = tool.versionSupport();
         assertTrue(support.supportedVersions().contains("5.0.00"), "must admit 5.0.00");
         assertTrue(support.supportedVersions().contains("5.3.05"), "must admit 5.3.05");
+    }
+
+    @Test
+    void sharedCodecValidatesEnumsAndOptionalBooleanConsistently() {
+        assertEquals(
+                AnimationLoopUnclosedPolicy.AUTO_CLOSE,
+                McpAnimationValueCodec.parseEnum(
+                        "auto_close", AnimationLoopUnclosedPolicy.class, "unclosedLoopPolicy"));
+        final IllegalArgumentException badEnum = assertThrows(
+                IllegalArgumentException.class,
+                () -> McpAnimationValueCodec.parseEnum(
+                        "BOGUS", AnimationLoopUnclosedPolicy.class, "unclosedLoopPolicy"));
+        assertEquals("Unsupported unclosedLoopPolicy: BOGUS", badEnum.getMessage());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> McpAnimationValueCodec.parseEnum(null, AnimationLoopUnclosedPolicy.class, "unclosedLoopPolicy"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> McpAnimationValueCodec.parseEnum(123, AnimationLoopUnclosedPolicy.class, "unclosedLoopPolicy"));
+
+        assertFalse(McpAnimationValueCodec.optionalBoolean(null, false));
+        assertTrue(McpAnimationValueCodec.optionalBoolean(null, true));
+        assertTrue(McpAnimationValueCodec.optionalBoolean(Boolean.TRUE, false));
+        final IllegalArgumentException badBool = assertThrows(
+                IllegalArgumentException.class, () -> McpAnimationValueCodec.optionalBoolean("true", false));
+        assertEquals("Expected boolean value", badBool.getMessage());
     }
 
     private static final class Fixture {

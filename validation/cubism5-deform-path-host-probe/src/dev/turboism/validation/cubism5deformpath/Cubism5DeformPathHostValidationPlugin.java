@@ -85,7 +85,9 @@ public final class Cubism5DeformPathHostValidationPlugin implements TurboismPlug
         final DeformPathService service = context.cubism().deformPaths();
         final DeformPathService.Inspection inspection = service.inspect(Optional.empty());
         report.append("deformPath.available=").append(inspection.available()).append('\n');
-        report.append("deformPath.pathSetCount=").append(inspection.pathSets().size()).append('\n');
+        report.append("deformPath.pathSetCount=")
+                .append(inspection.pathSets().size())
+                .append('\n');
         assertions.record(
                 "deformPath.inspect.available",
                 true,
@@ -94,8 +96,12 @@ public final class Cubism5DeformPathHostValidationPlugin implements TurboismPlug
 
         final DeformPathService.TargetInspection targetInspection =
                 service.inspectTarget(DeformPathService.InspectRequest.all());
-        report.append("deformPath.targetAvailable=").append(targetInspection.available()).append('\n');
-        report.append("deformPath.targetPathSetCount=").append(targetInspection.pathSets().size()).append('\n');
+        report.append("deformPath.targetAvailable=")
+                .append(targetInspection.available())
+                .append('\n');
+        report.append("deformPath.targetPathSetCount=")
+                .append(targetInspection.pathSets().size())
+                .append('\n');
         assertions.record(
                 "deformPath.inspectTarget.available",
                 true,

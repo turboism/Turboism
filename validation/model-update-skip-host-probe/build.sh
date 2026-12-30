@@ -10,6 +10,7 @@ PROBE_JAVAC_FLAGS=(-encoding UTF-8)
 base=validation/model-update-skip-host-probe/src/dev/turboism/validation/modelupdate
 probe_build_plugin_jar validation/model-update-skip-host-probe \
   build/model-update-skip-host-validation-exerciser.jar \
+  validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java \
   "$base/ModelUpdateSkipHostProbePlugin.java" \
   "$base/CanvasWheelWorkload.java" \
   "$base/HumanTrace.java" \
