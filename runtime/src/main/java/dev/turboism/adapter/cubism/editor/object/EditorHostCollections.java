@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.object;
 
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandles;
 import java.util.Collection;
 import java.util.List;
 
@@ -16,7 +16,7 @@ public final class EditorHostCollections {
      * @param unavailableMessage unavailable message
      */
     public static Collection<Object> asMutableCollection(final Object value, final String unavailableMessage) {
-        return ReflectAccess.asMutableCollection(value, unavailableMessage);
+        return HostHandles.asMutableCollection(value, unavailableMessage);
     }
 
     /**

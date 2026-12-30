@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.modeling;
 
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.mapping.verification.ModelingSoloVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.Color;
@@ -9,7 +9,7 @@ import dev.turboism.sdk.cubism.modeling.ModelingSoloService;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloState;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloUpdateRequest;
-import java.lang.reflect.InvocationTargetException;
+import dev.turboism.ui.host.EdtDispatch;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -20,10 +20,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.WeakHashMap;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import javax.swing.SwingUtilities;
 
 /**
  * Verified runtime accessor for Cubism's native modeling-view solo mode.
@@ -134,7 +132,7 @@ public final class EditorModelingSoloAccess
                 needsSoloStateSync = true;
             }
             if (resolvedTargets != null) {
-                final Collection<Object> targetSet = ReflectAccess.asMutableCollection(
+                final Collection<Object> targetSet = HostHandles.asMutableCollection(
                         sites.getSoloTargetObjects().invoke(view),
                         "Host CEViewContext_ModelingView.getSoloTargetObjects() returned null.");
                 targetSet.clear();
@@ -213,36 +211,7 @@ public final class EditorModelingSoloAccess
     }
 
     private static <T> T dispatchOnEdt(final String label, final Supplier<T> task) {
-        if (SwingUtilities.isEventDispatchThread()) {
-            return task.get();
-        }
-        final AtomicReference<T> result = new AtomicReference<>();
-        final AtomicReference<RuntimeException> failure = new AtomicReference<>();
-        try {
-            SwingUtilities.invokeAndWait(() -> {
-                try {
-                    result.set(task.get());
-                } catch (final RuntimeException ex) {
-                    failure.set(ex);
-                }
-            });
-        } catch (final InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while dispatching " + label + " on Swing EDT.", interrupted);
-        } catch (final InvocationTargetException invocation) {
-            final Throwable cause = invocation.getCause();
-            if (cause instanceof RuntimeException runtime) {
-                throw runtime;
-            }
-            if (cause instanceof Error error) {
-                throw error;
-            }
-            throw new IllegalStateException("EDT dispatch failed for " + label + ".", cause);
-        }
-        if (failure.get() != null) {
-            throw failure.get();
-        }
-        return result.get();
+        return EdtDispatch.call(label, task::get);
     }
 
     private void publishIfChanged(
