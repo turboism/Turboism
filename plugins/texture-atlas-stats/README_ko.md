@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-stats
-version: 0.68.11
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism의 네이티브 텍스처 아틀라스 편집기에 전체 및 현재 텍
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.11` |
+| 버전 | `0.68.10` |
 | 플러그인 ID | `dev.turboism.plugin.texture-atlas-stats` |
 | 카테고리 | `analysis` |
 | 태그 | texture-atlas, metrics, inspection |
@@ -105,10 +105,6 @@ Cubism의 네이티브 텍스처 아틀라스 편집기에 전체 및 현재 텍
 | 사용 불가 텍스트가 표시됨 | Turboism 로그에서 텍스처 아틀라스 세션 읽기 오류를 확인하세요. |
 
 ## 변경 이력
-
-### 0.68.11
-
-- 패키징된 플러그인 아티팩트를 라이브 플러그인 카탈로그와 맞추기 위해 패치 버전을 올렸습니다.
 
 ### 0.68.10
 

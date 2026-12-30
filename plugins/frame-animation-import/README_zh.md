@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.frame-animation-import
-version: 0.68.10
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 属性 | 内容 |
 |---|---|
-| 版本 | `0.68.10` |
+| 版本 | `0.68.9` |
 | 插件 ID | `dev.turboism.plugin.frame-animation-import` |
 | 分类 | `modeling` (建模) |
 | 标签 | animation, frame-animation, sprite-sheet, parameter |
@@ -116,10 +116,6 @@ interface: swing
 | 导入操作失败 | 查看状态通知与运行时日志排查具体校验信息。 |
 
 ## 更新日志
-
-### 0.68.10
-
-- 递增修订版本号，使打包的插件产物与线上插件目录保持一致。
 
 ### 0.68.9
 

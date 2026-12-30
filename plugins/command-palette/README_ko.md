@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.14
+version: 0.68.13
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.14` |
+| 버전 | `0.68.13` |
 | 플러그인 ID | `dev.turboism.plugin.command-palette` |
 | 카테고리 | `workflow` |
 | 태그 | launcher, commands, shortcut |
@@ -117,10 +117,6 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 | `Enter`를 눌러도 실행되지 않음 | 호스트 로그에서 거부 또는 실패 상태와 감사 로그를 확인하십시오. |
 
 ## 변경 이력
-
-### 0.68.14
-
-- 패키징된 플러그인 아티팩트를 라이브 플러그인 카탈로그와 맞추기 위해 패치 버전을 올렸습니다.
 
 ### 0.68.13
 

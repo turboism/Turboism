@@ -153,7 +153,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ### 0.1.7
 
-- Bump patch version to align packaged plugin artifact with the live plugin catalog.
+- Use the standard binary confirmation dialog (`confirmDialog`) with accurate keyform warning text, distinguish multi-selection with a dedicated warning, and localize in-progress and completion status notifications across all six locales.
 
 ### 0.1.6
 

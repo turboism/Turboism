@@ -17,8 +17,6 @@ public final class ExtendedInterpolationSync {
 
     private static final String EXTENSION_CLASS_NAME =
             "com.live2d.cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension";
-    private static final String EXTENSIONS_ALIAS = "cubism.editor-model.parameter-controllable-source.extensions";
-    private static final String EXTENSION_CLASS_ALIAS = "cubism.editor-model.extended-interpolation.class";
     private static final String GET_EXTENSIONS_METHOD = hostSymbol("controllableSource.getExtensions");
     private static final String GET_MORPH_TARGET_SET_METHOD =
             hostSymbol("extendedInterpolation.getExtendedKeyformMorphTargetSet");

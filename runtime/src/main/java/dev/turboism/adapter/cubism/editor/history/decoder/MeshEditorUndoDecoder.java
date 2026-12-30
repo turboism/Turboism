@@ -31,7 +31,6 @@ final class MeshEditorUndoDecoder {
     private static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
 
     private static final String EDITABLE_MESH_CLASS = "cubism.editor-model.editable-mesh.class";
-    private static final String EDITABLE_MESH_GUID = "cubism.editor-model.editable-mesh.mesh-guid";
     private static final String EDITABLE_MESH_POINT_COUNT = "cubism.editor-model.editable-mesh.point-count";
     private static final String EDITABLE_MESH_POINTS = "cubism.editor-model.editable-mesh.points";
     private static final String EDITABLE_MESH_EDGES = "cubism.editor-model.editable-mesh.edges";
@@ -45,8 +44,6 @@ final class MeshEditorUndoDecoder {
     private static final String STROKE_DATA_STROKED_PATHS = "cubism.editor-model.stroke-data.stroked-paths";
     private static final String STROKE_DATA_MERGED_PATH = "cubism.editor-model.stroke-data.merged-path";
     private static final String STROKE_DATA_WEIGHT_INFO = "cubism.editor-model.stroke-data.weight-info";
-
-    private static final String GUID_VALUE = "cubism.editor-model.guid.value";
 
     private enum MeshPayloadKind {
         EDITABLE_MESH,

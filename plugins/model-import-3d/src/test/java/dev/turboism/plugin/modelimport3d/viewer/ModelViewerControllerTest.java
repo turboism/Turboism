@@ -203,4 +203,120 @@ class ModelViewerControllerTest {
             releaseOld.countDown();
         }
     }
+
+    @Test
+    void continuousDragReusesFrameBuffersInSteadyState() throws Exception {
+        ViewerScene scene = simpleQuadScene(1f, 0f, 0f);
+        Set<BufferedImage> distinctImages = Collections.newSetFromMap(new IdentityHashMap<>());
+        AtomicReference<CountDownLatch> nextFrameLatch = new AtomicReference<>(new CountDownLatch(1));
+        AtomicBoolean offEdt = new AtomicBoolean();
+        AtomicInteger frameCount = new AtomicInteger();
+
+        var view = new ModelViewerController.View() {
+            @Override
+            public void status(String message) {}
+
+            @Override
+            public void loaded(ViewerScene.Stats stats) {}
+
+            @Override
+            public void frame(BufferedImage image) {
+                if (!SwingUtilities.isEventDispatchThread()) offEdt.set(true);
+                distinctImages.add(image);
+                frameCount.incrementAndGet();
+                nextFrameLatch.get().countDown();
+            }
+        };
+
+        try (var controller = new ModelViewerController(
+                UserFileAccessService.unavailable(),
+                view,
+                key -> key,
+                error -> fail(error),
+                (bytes, cancelled) -> scene,
+                ModelViewerController.softwareRenderer(new SoftwareModelRenderer(), 128, 128, 1.0))) {
+            controller.load(scene);
+            assertTrue(nextFrameLatch.get().await(5, TimeUnit.SECONDS));
+
+            // Simulate 20 sequential interactive drag frames
+            for (int i = 0; i < 20; i++) {
+                CountDownLatch latch = new CountDownLatch(1);
+                nextFrameLatch.set(latch);
+                controller.rotate(0.05, 0.02);
+                assertTrue(latch.await(5, TimeUnit.SECONDS), "Timed out awaiting frame " + i);
+            }
+            SwingUtilities.invokeAndWait(() -> {});
+            assertFalse(offEdt.get());
+            assertTrue(frameCount.get() >= 21);
+            assertTrue(
+                    distinctImages.size() <= 3,
+                    "Expected steady-state frame reuse with <= 3 pooled buffers, got: " + distinctImages.size());
+        }
+    }
+
+    @Test
+    void concurrentModelSwitchAndCloseKeepFramePoolSafe() throws Exception {
+        ViewerScene redScene = simpleQuadScene(1f, 0f, 0f);
+        ViewerScene greenScene = simpleQuadScene(0f, 1f, 0f);
+        AtomicInteger failures = new AtomicInteger();
+        AtomicReference<BufferedImage> latestFrame = new AtomicReference<>();
+        CountDownLatch gotFrame = new CountDownLatch(1);
+
+        var view = new ModelViewerController.View() {
+            @Override
+            public void status(String message) {
+                if ("viewer.failed".equals(message)) failures.incrementAndGet();
+            }
+
+            @Override
+            public void loaded(ViewerScene.Stats stats) {}
+
+            @Override
+            public void frame(BufferedImage image) {
+                latestFrame.set(image);
+                gotFrame.countDown();
+            }
+        };
+
+        var controller = new ModelViewerController(
+                UserFileAccessService.unavailable(),
+                view,
+                key -> key,
+                error -> failures.incrementAndGet(),
+                (bytes, cancelled) -> bytes[0] == 1 ? redScene : greenScene,
+                ModelViewerController.softwareRenderer(new SoftwareModelRenderer(), 64, 64, 1.0));
+        try {
+            controller.load(redScene);
+            assertTrue(gotFrame.await(5, TimeUnit.SECONDS));
+            for (int i = 0; i < 15; i++) {
+                controller.rotate(0.1, -0.05);
+                controller.geometry((i & 1) == 0);
+                controller.load((i & 1) == 0 ? greenScene : redScene);
+            }
+        } finally {
+            controller.close();
+        }
+        SwingUtilities.invokeAndWait(() -> {});
+        for (int i = 0; i < 200 && !controller.isTerminated(); i++) {
+            Thread.sleep(10);
+        }
+        assertTrue(controller.isClosed());
+        assertTrue(controller.isTerminated());
+        assertEquals(0, failures.get());
+        assertNotNull(latestFrame.get());
+    }
+
+    private static ViewerScene simpleQuadScene(float r, float g, float b) {
+        float[] positions = {-1f, -1f, 0f, 1f, -1f, 0f, 1f, 1f, 0f, -1f, 1f, 0f};
+        int[] indices = {0, 1, 2, 0, 2, 3};
+        ViewerScene.Mesh mesh = new ViewerScene.Mesh("quad", positions, null, null, null, null, indices, 0);
+        ViewerScene.Material mat = new ViewerScene.Material(
+                "mat", new float[] {r, g, b, 1f}, -1, -1, new float[] {0f, 0f, 0f}, "OPAQUE", 0.5f, true, true);
+        return new ViewerScene(
+                List.of(mesh),
+                List.of(mat),
+                List.of(),
+                new ViewerScene.Bounds(-1f, -1f, 0f, 1f, 1f, 0f),
+                new ViewerScene.Stats(10, 1, 2, 1, 0, 0, 0));
+    }
 }

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.13
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.13` |
+| 버전 | `0.68.12` |
 | 플러그인 ID | `dev.turboism.plugin.webdav` |
 | 카테고리 | `workflow` |
 | 태그 | backup, webdav, automation |
@@ -111,10 +111,6 @@ interface: swing
 | 업그레이드 후 WebDAV 항목이 두 개 표시됨 | 플러그인이 `plugins/webdav-backup.jar`로 이름이 변경되었습니다. 관리형 업그레이드는 내장 플러그인 ID를 기준으로 이름 변경 전의 오래된 `backup.jar`를 삭제하며, 이전 ID `dev.turboism.plugin.backup`은 런타임에서 거부됩니다. 설치 프로그램이 잠긴 파일을 제거하지 못한 경우에만 남은 `backup.jar`를 수동으로 삭제하세요. |
 
 ## 변경 이력
-
-### 0.68.13
-
-- 패키징된 플러그인 아티팩트를 라이브 플러그인 카탈로그와 맞추기 위해 패치 버전을 올렸습니다.
 
 ### 0.68.12
 
