@@ -75,6 +75,8 @@ class ProtectedExportHostVocabularyTest {
                             .orElseThrow(),
                     required,
                     "version " + version + " roster must match ProtectedExportVerificationManifest");
+            // Closed security allowlist contract: each frozen Cubism Editor release line admits an exact,
+            // audited protected-export alias roster and feature-gate count so accidental expansion fails closed.
             if (version.startsWith("5.0.")) {
                 assertEquals(211, required.size(), "5.0.x roster size for " + version);
                 assertEquals(8, gates.size(), "5.0.x feature gate count for " + version);

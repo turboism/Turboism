@@ -1117,7 +1117,10 @@ final class NativeUndoManagerTransformerTest {
                     swingTransformer.successfulTransformationCount(),
                     "Cubism " + version);
         }
-        assertEquals(21, verifiedVersions, "all 21 reviewed Cubism JARs should be verified");
+        assertEquals(
+                ReviewedHostArtifacts.reviewedCubismVersions().size(),
+                verifiedVersions,
+                "all reviewed Cubism JARs should be verified");
     }
 
     private static byte[] readJarClass(final JarFile jar, final String internalName) throws IOException {

@@ -474,9 +474,12 @@ final class McpSdkCoverageGuardTest {
     void productionToolCatalogEnforcesExactMatrixVersionScopingAndKnownBoundaries() {
         final McpToolCatalog catalog = buildProductionCatalog();
         final List<String> all21 = McpVersionMatrix.reviewedVersions();
-        assertEquals(21, all21.size());
+        assertEquals(
+                dev.turboism.plugin.mcp.support.ReviewedVersions.since("5.0.00").stream()
+                        .sorted()
+                        .toList(),
+                all21);
         assertEquals("5.0.00", all21.get(0));
-        assertEquals("5.3.05", all21.get(all21.size() - 1));
 
         final Set<String> allowUnscoped =
                 Set.of(McpTransactionDomain.TRANSACTION_EXECUTE, McpCapabilitiesDomain.CAPABILITIES_READ);

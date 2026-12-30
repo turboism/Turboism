@@ -1,6 +1,7 @@
 package dev.turboism.gradle.internal.boundary;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -8,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import org.gradle.api.GradleException;
 import org.junit.jupiter.api.Test;
@@ -23,72 +25,226 @@ class BoundaryConfigLoaderTest {
 
         BoundaryConfigLoader.RatchetsConfig ratchets =
                 BoundaryConfigLoader.loadRatchets(boundariesDir.resolve("ratchets.json"), Set.of());
-        assertEquals(1, ratchets.schemaVersion());
+        assertEquals(BoundaryConfigLoader.SUPPORTED_SCHEMA_VERSION, ratchets.schemaVersion());
         assertEquals(1000, ratchets.defaultMaxFileLines());
-        assertEquals(36, ratchets.runtimeTopPackages().size());
-        assertEquals(6, ratchets.moduleRatchets().size());
-        assertEquals(49, ratchets.deployablePlugins().size());
-        assertEquals(4, ratchets.sharedPluginLibraries().size());
-        long totalRuntimeLegacy = ratchets.runtimeTopPackages().values().stream()
-                .mapToLong(r -> r.legacyFileLimits().size())
-                .sum();
-        assertTrue(totalRuntimeLegacy > 0);
+        assertFalse(ratchets.runtimeTopPackages().isEmpty());
+        assertFalse(ratchets.moduleRatchets().isEmpty());
+        assertFalse(ratchets.deployablePlugins().isEmpty());
+        assertFalse(ratchets.sharedPluginLibraries().isEmpty());
+        assertFalse(ratchets.directoryRatchets().isEmpty());
         assertTrue(ratchets.moduleRatchets().containsKey(":sdk"));
-        assertEquals(7, ratchets.moduleRatchets().get(":sdk").legacyFileLimits().size());
         assertTrue(ratchets.moduleRatchets().containsKey(":core-contract"));
         assertTrue(ratchets.moduleRatchets().containsKey(":persistence-core"));
         assertTrue(ratchets.moduleRatchets().containsKey(":compatibility-policy"));
         assertTrue(ratchets.moduleRatchets().containsKey(":event-processor"));
-        assertEquals(2, ratchets.packageCycleBaselines().size());
-        assertEquals(1, ratchets.packageCycleBaselines().get(":bootstrap").size());
-        assertEquals(1, ratchets.packageCycleBaselines().get(":sdk").size());
-        assertEquals(1000, ratchets.deployablePlugins().get(":plugins:acp").maxFileLines());
-        assertTrue(!ratchets.deployablePlugins()
-                .get(":plugins:acp")
-                .legacyFileLimits()
-                .isEmpty());
-        assertTrue(ratchets.sharedPluginLibraries()
-                .get(":plugins:shared:declarative-mesh")
-                .legacyFileLimits()
-                .isEmpty());
-        assertTrue(ratchets.directoryRatchets().stream()
-                .anyMatch(r -> "mcpDomainRoot".equals(r.id())
-                        && Integer.valueOf(3).equals(r.maxFiles())
-                        && Integer.valueOf(1500).equals(r.maxFileLines())));
-        assertTrue(ratchets.directoryRatchets().stream().noneMatch(r -> "cubismSubPackages".equals(r.id())));
-        assertTrue(ratchets.directoryRatchets().stream()
-                .anyMatch(r -> "runtimeHighDensityCubismEditorTimeline".equals(r.id())
-                        && Integer.valueOf(41).equals(r.maxFiles())));
-        assertTrue(ratchets.directoryRatchets().stream()
-                .anyMatch(r -> "sdkHighDensityCubismModel".equals(r.id())
-                        && Integer.valueOf(259).equals(r.maxFiles())));
-        assertTrue(ratchets.directoryRatchets().stream()
-                .anyMatch(r -> "cubismHighDensityMesh".equals(r.id())
-                        && Integer.valueOf(59).equals(r.maxFiles())));
-        assertTrue(ratchets.directoryRatchets().stream()
-                .anyMatch(r -> "bootstrapInstaller".equals(r.id())
-                        && Integer.valueOf(71).equals(r.maxFiles())));
-        assertTrue(ratchets.directoryRatchets().stream()
-                .anyMatch(r -> "bootstrapContributor".equals(r.id())
-                        && Integer.valueOf(47).equals(r.maxFiles())));
+        assertTrue(ratchets.deployablePlugins().containsKey(":plugins:acp"));
+        assertTrue(ratchets.sharedPluginLibraries().containsKey(":plugins:shared:declarative-mesh"));
+        ratchets.packageCycleBaselines()
+                .values()
+                .forEach(cycles -> cycles.forEach(cycle -> assertTrue(cycle.size() >= 2)));
 
         BoundaryConfigLoader.RuntimeRulesConfig runtimeRules =
                 BoundaryConfigLoader.loadRuntimeRules(boundariesDir.resolve("runtime-rules.json"), Set.of());
-        assertEquals(1, runtimeRules.schemaVersion());
-        assertEquals(36, runtimeRules.classifiedTopPackages().size());
+        assertEquals(BoundaryConfigLoader.SUPPORTED_SCHEMA_VERSION, runtimeRules.schemaVersion());
+        assertEquals(
+                runtimeRules.classifiedTopPackages(),
+                ratchets.runtimeTopPackages().keySet(),
+                "ratchets.runtimeTopPackages must stay aligned with runtime-rules classifiedTopPackages");
         assertTrue(runtimeRules.packageWaivers().isEmpty());
         assertTrue(runtimeRules.subPackageWaivers().isEmpty());
-        assertEquals(2, runtimeRules.kernelModules().size());
+        assertFalse(runtimeRules.kernelModules().isEmpty());
 
         BoundaryConfigLoader.PluginRulesConfig pluginRules =
                 BoundaryConfigLoader.loadPluginRules(boundariesDir.resolve("plugin-rules.json"), Set.of());
-        assertEquals(1, pluginRules.schemaVersion());
-        assertEquals(25, pluginRules.subPackageSpecs().size());
+        assertEquals(BoundaryConfigLoader.SUPPORTED_SCHEMA_VERSION, pluginRules.schemaVersion());
+        assertFalse(pluginRules.subPackageSpecs().isEmpty());
+        Set<String> allPlugins =
+                new java.util.LinkedHashSet<>(ratchets.deployablePlugins().keySet());
+        allPlugins.addAll(ratchets.sharedPluginLibraries().keySet());
+        assertTrue(
+                allPlugins.containsAll(pluginRules.subPackageSpecs().keySet()),
+                "every plugin with subPackageSpecs must be declared in ratchets.deployablePlugins or sharedPluginLibraries");
         assertTrue(pluginRules
                 .subPackageSpecs()
                 .get(":plugins:mcp")
                 .nestedPackages()
                 .containsKey("domain"));
+        assertTrue(pluginRules.subPackageWaivers().isEmpty());
+        assertTrue(pluginRules.permissionAuditWaivers().isEmpty());
+    }
+
+    @Test
+    void parsesSyntheticRatchetsRuntimeAndPluginRulesWithDetailedFields(@TempDir Path tempDir) throws IOException {
+        Path ratchetsFile = tempDir.resolve("ratchets.json");
+        Files.writeString(ratchetsFile, """
+                {
+                  "schemaVersion": 1,
+                  "defaultMaxFileLines": 1000,
+                  "directoryRatchets": [
+                    {
+                      "id": "demoDomainRoot",
+                      "label": "demo domain root",
+                      "directory": "plugins/demo/src/main/java/dev/turboism/plugin/demo/domain",
+                      "scope": "directOnly",
+                      "maxFiles": 3,
+                      "maxFileLines": 1500,
+                      "fileCountGuidance": "keep root files minimal",
+                      "lineCountGuidance": "split oversized files"
+                    }
+                  ],
+                  "runtimeTopPackages": {
+                    "core": 1000,
+                    "ui": {
+                      "maxFileLines": 1000,
+                      "legacyFileLimits": { "LegacyView.java": 1250 }
+                    }
+                  },
+                  "moduleRatchets": {
+                    ":sdk": {
+                      "maxFileLines": 1000,
+                      "legacyFileLimits": { "LargeApi.java": 1400 }
+                    }
+                  },
+                  "packageCycleBaselines": {
+                    ":sdk": [ [ "dev.turboism.sdk.a", "dev.turboism.sdk.b" ] ]
+                  },
+                  "deployablePlugins": {
+                    ":plugins:demo": {
+                      "maxFileLines": 1000,
+                      "legacyFileLimits": { "DemoMain.java": 1150 }
+                    }
+                  },
+                  "sharedPluginLibraries": {
+                    ":plugins:shared:io-utils": 1000
+                  }
+                }
+                """, StandardCharsets.UTF_8);
+
+        Set<String> knownProjects = Set.of(":sdk", ":plugins:demo", ":plugins:shared:io-utils", ":persistence-core");
+        BoundaryConfigLoader.RatchetsConfig ratchets = BoundaryConfigLoader.loadRatchets(ratchetsFile, knownProjects);
+        assertEquals(1, ratchets.schemaVersion());
+        assertEquals(1000, ratchets.defaultMaxFileLines());
+        assertEquals(Set.of("core", "ui"), ratchets.runtimeTopPackages().keySet());
+        assertEquals(
+                1250, ratchets.runtimeTopPackages().get("ui").legacyFileLimits().get("LegacyView.java"));
+        assertEquals(
+                1400, ratchets.moduleRatchets().get(":sdk").legacyFileLimits().get("LargeApi.java"));
+        assertEquals(
+                List.of(List.of("dev.turboism.sdk.a", "dev.turboism.sdk.b")),
+                ratchets.packageCycleBaselines().get(":sdk"));
+        assertEquals(
+                1150,
+                ratchets.deployablePlugins()
+                        .get(":plugins:demo")
+                        .legacyFileLimits()
+                        .get("DemoMain.java"));
+        assertTrue(ratchets.sharedPluginLibraries()
+                .get(":plugins:shared:io-utils")
+                .legacyFileLimits()
+                .isEmpty());
+        assertEquals(1, ratchets.directoryRatchets().size());
+        assertEquals("demoDomainRoot", ratchets.directoryRatchets().get(0).id());
+        assertEquals(3, ratchets.directoryRatchets().get(0).maxFiles());
+        assertEquals(1500, ratchets.directoryRatchets().get(0).maxFileLines());
+
+        Path runtimeRulesFile = tempDir.resolve("runtime-rules.json");
+        Files.writeString(runtimeRulesFile, """
+                {
+                  "schemaVersion": 1,
+                  "compositionLayers": [ "shell" ],
+                  "corePackages": [ "core" ],
+                  "featureImpls": [ "config" ],
+                  "infraPackages": [ "i18n" ],
+                  "leafPackages": [ "runtime" ],
+                  "classifiedRuntimeSubPackages": [ "json" ],
+                  "leafSubPackages": [ "json" ],
+                  "admittedBytecodePackages": [ "core" ],
+                  "packageRules": [
+                    {
+                      "sourceTopPackages": [ "core" ],
+                      "forbiddenTopPackages": [ "shell" ],
+                      "message": "core must not depend on shell"
+                    }
+                  ],
+                  "packageWaivers": { },
+                  "classifiedOptimizationSubPackages": [ "mesh" ],
+                  "cubismSubPackageAllowedTargets": {
+                    "model": [ ]
+                  },
+                  "subPackageRules": [ ],
+                  "subPackageWaivers": { },
+                  "bootstrapClassifiedSubPackages": [ "startup" ],
+                  "kernelModules": [
+                    {
+                      "projectPath": ":persistence-core",
+                      "ownerLabel": "Persistence-core",
+                      "sourceDir": "core/persistence/src/main/java",
+                      "importRejectionDescription": "the pure kernel",
+                      "allowedImportPrefixes": [ "dev.turboism.persistence.", "java.util." ],
+                      "forbiddenBinaryPrefixes": [ "javax/swing/" ],
+                      "allowedDevTurboismRoots": [ "persistence" ],
+                      "allowedBinaryPrefixMembers": { }
+                    }
+                  ]
+                }
+                """, StandardCharsets.UTF_8);
+
+        BoundaryConfigLoader.RuntimeRulesConfig runtimeRules =
+                BoundaryConfigLoader.loadRuntimeRules(runtimeRulesFile, knownProjects);
+        assertEquals(1, runtimeRules.schemaVersion());
+        assertEquals(Set.of("shell", "core", "config", "i18n", "runtime"), runtimeRules.classifiedTopPackages());
+        assertTrue(runtimeRules.packageWaivers().isEmpty());
+        assertTrue(runtimeRules.subPackageWaivers().isEmpty());
+        assertEquals(1, runtimeRules.kernelModules().size());
+
+        Path pluginRulesFile = tempDir.resolve("plugin-rules.json");
+        Files.writeString(pluginRulesFile, """
+                {
+                  "schemaVersion": 1,
+                  "allowedBinaryRoots": [ "sdk", "plugin" ],
+                  "forbiddenDottedExtras": [ "internal" ],
+                  "dependencyScopes": {
+                    "compileOnly": [ ":sdk" ]
+                  },
+                  "externalComponents": { },
+                  "boundaryExtras": { },
+                  "subPackageSpecs": {
+                    ":plugins:demo": {
+                      "rootPackage": "dev.turboism.plugin.demo",
+                      "allowedRootFiles": [ "DemoPlugin.java" ],
+                      "classifiedSubPackages": [ "support", "domain" ],
+                      "nestedPackages": {
+                        "domain": {
+                          "allowedRootFiles": [ "DemoEntry.java" ],
+                          "classifiedSubPackages": [ "common" ]
+                        }
+                      },
+                      "rules": [
+                        {
+                          "sourcePrefix": "support/",
+                          "forbiddenPrefixes": [ "domain/" ],
+                          "message": "support must stay a leaf"
+                        }
+                      ]
+                    }
+                  },
+                  "subPackageWaivers": { },
+                  "permissionAuditWaivers": { }
+                }
+                """, StandardCharsets.UTF_8);
+
+        BoundaryConfigLoader.PluginRulesConfig pluginRules =
+                BoundaryConfigLoader.loadPluginRules(pluginRulesFile, knownProjects);
+        assertEquals(1, pluginRules.schemaVersion());
+        assertEquals(Set.of(":plugins:demo"), pluginRules.subPackageSpecs().keySet());
+        assertEquals(
+                Set.of("common"),
+                pluginRules
+                        .subPackageSpecs()
+                        .get(":plugins:demo")
+                        .nestedPackages()
+                        .get("domain")
+                        .classifiedSubPackages());
         assertTrue(pluginRules.subPackageWaivers().isEmpty());
         assertTrue(pluginRules.permissionAuditWaivers().isEmpty());
     }

@@ -281,7 +281,10 @@ class TextureAtlasProjectionOutlineCacheTest {
     void allReviewedCubismVersionsReuseCachedOutlinesAcrossCurrentAndApply() {
         final Set<String> allVersions =
                 ReviewedResourceTable.supportedVersions("host-symbols", "textureAtlasNativeInvocation.supportedSince");
-        assertEquals(21, allVersions.size(), "expected all 21 reviewed Cubism versions (5.0.00-5.3.05)");
+        assertEquals(
+                dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions(),
+                allVersions,
+                "expected all reviewed Cubism versions");
         for (final String version : allVersions) {
             final VerifiedTextureAtlasSelectorContract.Profile profile = profile(version);
             final MutableFixture fixture = new MutableFixture(2, 1);

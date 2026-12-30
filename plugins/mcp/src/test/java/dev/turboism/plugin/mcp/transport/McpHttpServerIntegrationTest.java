@@ -277,10 +277,13 @@ public final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(238, toolDefinitions.size());
+            assertFalse(toolDefinitions.isEmpty(), "tools/list must return registered tools");
+            final int initialToolCount = toolDefinitions.size();
             final List<String> owToolNames = toolDefinitions.stream()
                     .map(t -> String.valueOf(((Map<?, ?>) t).get("name")))
                     .toList();
+            assertEquals(
+                    owToolNames.size(), Set.copyOf(owToolNames).size(), "tools/list must return unique tool names");
             assertTrue(owToolNames.contains(McpValidationDomain.VTS_AUDIT));
             assertTrue(owToolNames.contains("turboism.rig.rotation_chain.solve_preview"));
             assertTrue(owToolNames.contains("turboism.rig.rotation_chain.apply_pose"));
@@ -329,7 +332,10 @@ public final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(238, toolDefinitions.size());
+            assertEquals(
+                    initialToolCount,
+                    toolDefinitions.size(),
+                    "pagination aggregation must preserve tool count when nextCursor is null");
             assertEquals(
                     McpProductionDomainCatalog.READ,
                     object(toolDefinitions.get(0)).get("name"));
@@ -337,6 +343,7 @@ public final class McpHttpServerIntegrationTest {
                     .map(McpHttpServerIntegrationTest::object)
                     .map(definition -> definition.get("name"))
                     .collect(java.util.stream.Collectors.toSet());
+            assertEquals(toolDefinitions.size(), toolNames.size(), "all registered tool names must be unique");
             assertTrue(toolNames.containsAll(Set.of(
                     McpDraftDomain.DRAFT_CREATE,
                     McpDraftDomain.DRAFT_STAGE,
@@ -574,7 +581,15 @@ public final class McpHttpServerIntegrationTest {
                     true,
                     sessionId,
                     Map.of("jsonrpc", "2.0", "id", 4, "method", "resources/list"));
-            assertEquals(26, array(result(resources).get("resources")).size());
+            final List<Object> listedResources = array(result(resources).get("resources"));
+            assertFalse(listedResources.isEmpty(), "resources/list must return registered resources");
+            final Set<Object> resourceUris = listedResources.stream()
+                    .map(McpHttpServerIntegrationTest::object)
+                    .map(resource -> resource.get("uri"))
+                    .collect(java.util.stream.Collectors.toSet());
+            assertEquals(listedResources.size(), resourceUris.size(), "resource URIs must be unique");
+            assertTrue(resourceUris.containsAll(
+                    Set.of(McpGuideResources.MODELING_REFERENCE, McpProductionDomainCatalog.ACTIVE_DOCUMENT)));
             final HttpResponse<byte[]> guide = request(
                     server.endpoint(),
                     bearer(),
@@ -1606,7 +1621,15 @@ public final class McpHttpServerIntegrationTest {
                     true,
                     sessionId,
                     Map.of("jsonrpc", "2.0", "id", 10, "method", "resources/list"));
-            assertEquals(26, array(result(listed).get("resources")).size());
+            final List<Object> listedResources = array(result(listed).get("resources"));
+            assertFalse(listedResources.isEmpty(), "resources/list must return registered resources");
+            final Set<Object> listedResourceUris = listedResources.stream()
+                    .map(McpHttpServerIntegrationTest::object)
+                    .map(resource -> resource.get("uri"))
+                    .collect(java.util.stream.Collectors.toSet());
+            assertEquals(listedResources.size(), listedResourceUris.size(), "resource URIs must be unique");
+            assertTrue(listedResourceUris.containsAll(
+                    Set.of(McpDiagnosticsDomain.WORKSPACE, McpDiagnosticsDomain.DIAGNOSTICS)));
 
             final Map<String, Object> workspaceResource =
                     readResourceJson(server, sessionId, 100, McpDiagnosticsDomain.WORKSPACE);

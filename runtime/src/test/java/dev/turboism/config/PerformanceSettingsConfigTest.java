@@ -113,7 +113,16 @@ class PerformanceSettingsConfigTest {
             PerformanceSettingsConfig.save(repository, field, value);
         }
         var first = PerformanceSettingsConfig.load(home, ignored -> {});
-        assertEquals(51, Field.values().length);
+        final long nativeOptimizationFields = java.util.Arrays.stream(Field.values())
+                .filter(Field::nativeOptimization)
+                .count();
+        assertEquals(
+                dev.turboism.config.optimization.OptimizationCatalog.persisted().size(),
+                nativeOptimizationFields,
+                "native optimization fields must stay aligned with OptimizationCatalog.persisted()");
+        assertTrue(
+                Field.values().length > nativeOptimizationFields,
+                "performance settings must include both JVM/launcher fields and native optimization fields");
         for (Field field : Field.values()) {
             assertEquals("global-config", first.value(field).source());
             assertEquals(
