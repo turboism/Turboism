@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.EditorRawImagePsdReimportAccess;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
@@ -516,12 +517,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         static final String EXTENDED_MORPH_CONSTRAINT_FIND = "cubism.editor-command.extended.morph-constraint-set.find";
         static final String EXTENDED_MORPH_CONSTRAINT_REMOVE =
                 "cubism.editor-command.extended.morph-constraint-set.remove";
-        static final String EXTENDED_MORPH_CONSTRAINT_REMOVE_ENTRY =
-                "cubism.editor-command.extended.morph-constraint-set.remove-entry";
-        static final String EXTENDED_MORPH_CONSTRAINT_GET_PARAMETER_VALUE =
-                "cubism.editor-command.extended.morph-constraint.get-constraint-parameter-value";
-        static final String EXTENDED_MORPH_CONSTRAINT_GET_BLEND_WEIGHT =
-                "cubism.editor-command.extended.morph-constraint.get-blend-weight";
         static final String EXTENDED_PARAMETER_GROUP_GET_NAME =
                 "cubism.editor-command.extended.parameter-group.get-name";
         static final String EXTENDED_PARAMETER_GROUP_SET_NAME =
@@ -1114,6 +1109,16 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
      */
     void bindMeshEditCommandLifecycle(final VerifiedEditorCommandAdapter.MeshEditCommandLifecycle lifecycle) {
         state.bindMeshEditCommandLifecycle(lifecycle);
+    }
+
+    void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
+        bindParameterStructureLifecycleEvents(events, null);
+    }
+
+    void bindParameterStructureLifecycleEvents(
+            final ParameterStructureLifecycleEvents events,
+            final java.util.function.Supplier<String> modelIdentitySupplier) {
+        state.bindParameterStructureLifecycleEvents(events, modelIdentitySupplier);
     }
 
     EditorCommandResult execute(final EditorParameterizedRequest request) {

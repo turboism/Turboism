@@ -10,7 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.constraint.VerifiedMorphTargetConstraintSupport;
 import dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
@@ -47,7 +49,9 @@ import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogReque
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AutoYure;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -70,10 +74,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 final class VerifiedExtendedEditorCommandsTest {
@@ -262,24 +268,27 @@ final class VerifiedExtendedEditorCommandsTest {
                     "remove",
                     "(Ljava/lang/Iterable;)V"
                 }),
-                Map.entry(Aliases.EXTENDED_MORPH_CONSTRAINT_REMOVE_ENTRY, new String[] {
+                Map.entry(VerifiedMorphTargetConstraintSupport.EXTENDED_MORPH_CONSTRAINT_REMOVE_ENTRY, new String[] {
                     "method",
                     "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraintSet",
                     "remove",
                     "(Lcom/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraint;)V"
                 }),
-                Map.entry(Aliases.EXTENDED_MORPH_CONSTRAINT_GET_PARAMETER_VALUE, new String[] {
-                    "method",
-                    "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraint",
-                    "getConstraintParameterValue",
-                    "()F"
-                }),
-                Map.entry(Aliases.EXTENDED_MORPH_CONSTRAINT_GET_BLEND_WEIGHT, new String[] {
-                    "method",
-                    "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraint",
-                    "getBlendWeight",
-                    "()F"
-                }),
+                Map.entry(
+                        VerifiedMorphTargetConstraintSupport.EXTENDED_MORPH_CONSTRAINT_GET_PARAMETER_VALUE,
+                        new String[] {
+                            "method",
+                            "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraint",
+                            "getConstraintParameterValue",
+                            "()F"
+                        }),
+                Map.entry(
+                        VerifiedMorphTargetConstraintSupport.EXTENDED_MORPH_CONSTRAINT_GET_BLEND_WEIGHT, new String[] {
+                            "method",
+                            "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraint",
+                            "getBlendWeight",
+                            "()F"
+                        }),
                 Map.entry(Aliases.EXTENDED_MODEL_SOURCE_GET_TEXTURE_MANAGER, new String[] {
                     "method",
                     "com/live2d/cubism/doc/model/CModelSource",
@@ -824,6 +833,143 @@ final class VerifiedExtendedEditorCommandsTest {
         assertEquals("Updated brows", host.groups.get(1).description());
         assertTrue(host.paramInstanceUpdated > paramUpdatesBeforeFailure);
         assertTrue(host.updateParameterCalls > panelUpdatesBeforeFailure);
+    }
+
+    @Test
+    void parameterGroupSettingRenamesPublishLifecycleEventsAndHonorBeforeVeto() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ParameterStructureLifecycleEvents lifecycleEvents = new ParameterStructureLifecycleEvents();
+            lifecycleEvents.attachEventBroker(broker);
+
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final List<ParameterStructureLifecycleEvent> observed = new CopyOnWriteArrayList<>();
+            final AtomicBoolean shouldVeto = new AtomicBoolean(true);
+            final CountDownLatch[] settled = {new CountDownLatch(1)};
+
+            final RuntimeEventBroker.Owner vetoOwner = broker.admit("param-group.veto");
+            broker.subscribe(vetoOwner.key(), ParameterStructureLifecycleEvent.BeforeVeto.class, event -> {
+                observed.add(event);
+                phases.add("BEFORE_VETO:"
+                        + event.groupId().map(ParameterGroupId::value).orElse(""));
+                if (shouldVeto.get()) {
+                    event.cancel("group rename blocked");
+                }
+            });
+            vetoOwner.activate();
+
+            final RuntimeEventBroker.Owner obsOwner = broker.admit("param-group.obs");
+            broker.subscribe(obsOwner.key(), ParameterStructureLifecycleEvent.Before.class, event -> {
+                observed.add(event);
+                phases.add(
+                        "BEFORE:" + event.groupId().map(ParameterGroupId::value).orElse(""));
+            });
+            broker.subscribe(obsOwner.key(), ParameterStructureLifecycleEvent.On.class, event -> {
+                observed.add(event);
+                phases.add("ON:" + event.groupId().map(ParameterGroupId::value).orElse(""));
+            });
+            broker.subscribe(obsOwner.key(), ParameterStructureLifecycleEvent.After.class, event -> {
+                observed.add(event);
+                phases.add(
+                        "AFTER:" + event.groupId().map(ParameterGroupId::value).orElse("") + ":" + event.succeeded());
+                settled[0].countDown();
+            });
+            obsOwner.activate();
+
+            final FakeHost host = new FakeHost();
+            final VerifiedParameterSettingsCommandExecutor executor = host.parameterSettingsExecutor();
+            executor.bindParameterStructureLifecycleEvents(lifecycleEvents, () -> "model-canonical-1");
+
+            // 1. Vetoed rename: REJECTED, zero host mutations, zero undo entries, zero Before/On/After.
+            final int undoPosBeforeVeto = host.undoPosition;
+            final EditorCommandResult vetoed = execute(
+                    executor,
+                    new EditorParameterGroupSettingRequest(
+                            "ParamGroup2", "Brows Blocked", "Blocked desc", "ParamGroupBlocked"));
+            assertEquals(EditorCommandResult.Status.REJECTED, vetoed.status());
+            assertEquals("ParamGroup2", host.groups.get(1).getId().getIdString());
+            assertEquals("Brows", host.groups.get(1).name());
+            assertEquals("Brow parameters", host.groups.get(1).description());
+            assertEquals(undoPosBeforeVeto, host.undoPosition, "vetoed rename must not record undo entries");
+            assertEquals(List.of("BEFORE_VETO:ParamGroup2"), List.copyOf(phases));
+            assertEquals(
+                    ParameterStructureLifecycleEvent.Operation.RENAME_GROUP,
+                    observed.get(0).operation());
+            assertEquals("model-canonical-1", observed.get(0).modelIdentity());
+            assertEquals(Optional.of("Brows Blocked"), observed.get(0).groupName());
+
+            // 2. Admitted rename of both ID and name: BeforeVeto & Before report old ID, On & After report new ID.
+            phases.clear();
+            observed.clear();
+            shouldVeto.set(false);
+            settled[0] = new CountDownLatch(1);
+            final EditorCommandResult renamed = execute(
+                    executor,
+                    new EditorParameterGroupSettingRequest(
+                            "ParamGroup2", "Brows Renamed", "Updated desc", "ParamGroupBrows"));
+            assertEquals(EditorCommandResult.Status.EXECUTED, renamed.status());
+            assertTrue(settled[0].await(5, TimeUnit.SECONDS), "expected ParameterStructureLifecycleEvent.After");
+            assertEquals(
+                    List.of(
+                            "BEFORE_VETO:ParamGroup2",
+                            "BEFORE:ParamGroup2",
+                            "ON:ParamGroupBrows",
+                            "AFTER:ParamGroupBrows:true"),
+                    List.copyOf(phases));
+            assertTrue(observed.stream()
+                    .allMatch(e -> e.operation() == ParameterStructureLifecycleEvent.Operation.RENAME_GROUP));
+            assertTrue(observed.stream().allMatch(e -> "model-canonical-1".equals(e.modelIdentity())));
+            assertTrue(
+                    observed.stream().allMatch(e -> Optional.of("Brows Renamed").equals(e.groupName())));
+
+            // 3. Description-only edit does not publish ParameterStructureLifecycleEvent.
+            phases.clear();
+            observed.clear();
+            final EditorCommandResult descOnly = execute(
+                    executor,
+                    new EditorParameterGroupSettingRequest(
+                            "ParamGroupBrows", "Brows Renamed", "Description only update"));
+            assertEquals(EditorCommandResult.Status.EXECUTED, descOnly.status());
+            assertEquals("Description only update", host.groups.get(1).description());
+            assertTrue(phases.isEmpty(), "description-only edit must not publish ParameterStructureLifecycleEvent");
+
+            // 4. Failed rename rolls back and publishes After(succeeded=false) with old ID.
+            phases.clear();
+            observed.clear();
+            settled[0] = new CountDownLatch(1);
+            host.failOnGroupDescriptionWrite = true;
+            assertThrows(
+                    RuntimeException.class,
+                    () -> execute(
+                            executor,
+                            new EditorParameterGroupSettingRequest(
+                                    "ParamGroupBrows", "Will Rollback", "Failing desc", "ParamGroupFail")));
+            host.failOnGroupDescriptionWrite = false;
+            assertTrue(settled[0].await(5, TimeUnit.SECONDS), "expected failed After event");
+            assertEquals(
+                    List.of("BEFORE_VETO:ParamGroupBrows", "BEFORE:ParamGroupBrows", "AFTER:ParamGroupBrows:false"),
+                    List.copyOf(phases));
+            assertEquals("ParamGroupBrows", host.groups.get(1).getId().getIdString());
+            assertEquals("Brows Renamed", host.groups.get(1).name());
+
+            // 5. Throwing modelIdentitySupplier falls back to a non-blank safe identity.
+            phases.clear();
+            observed.clear();
+            settled[0] = new CountDownLatch(1);
+            executor.bindParameterStructureLifecycleEvents(lifecycleEvents, () -> {
+                throw new IllegalStateException("no canonical model identity");
+            });
+            final EditorCommandResult fallbackRename = execute(
+                    executor,
+                    new EditorParameterGroupSettingRequest("ParamGroupBrows", "Brows Fallback", "Fallback desc"));
+            assertEquals(EditorCommandResult.Status.EXECUTED, fallbackRename.status());
+            assertTrue(settled[0].await(5, TimeUnit.SECONDS), "expected fallback rename After event");
+            assertFalse(observed.isEmpty());
+            assertTrue(observed.stream().allMatch(e -> !e.modelIdentity().isBlank()));
+        } finally {
+            scheduler.shutdown();
+        }
     }
 
     @Test
@@ -2694,6 +2840,11 @@ final class VerifiedExtendedEditorCommandsTest {
             return parameterSettingsExecutor(true, true);
         }
 
+        VerifiedEditorCommandAdapter commandAdapter() {
+            return new VerifiedEditorCommandAdapter(
+                    baseResolver(), null, null, null, modelingResolver(), null, null, extendedResolver(), null, null);
+        }
+
         VerifiedParameterSettingsCommandExecutor parameterSettingsExecutor(
                 final boolean definitionWriteAuthorized, final boolean metadataSelectorsPresent) {
             final VerifiedMemberResolver modelResolver =
@@ -3477,19 +3628,19 @@ final class VerifiedExtendedEditorCommandsTest {
                             "(Ljava/lang/Iterable;)V",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_MORPH_CONSTRAINT_REMOVE_ENTRY,
+                            VerifiedMorphTargetConstraintSupport.EXTENDED_MORPH_CONSTRAINT_REMOVE_ENTRY,
                             constraintSet,
                             "remove",
                             "(L" + internal(FakeConstraint.class) + ";)V",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_MORPH_CONSTRAINT_GET_PARAMETER_VALUE,
+                            VerifiedMorphTargetConstraintSupport.EXTENDED_MORPH_CONSTRAINT_GET_PARAMETER_VALUE,
                             internal(FakeConstraint.class),
                             "getConstraintParameterValue",
                             "()F",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_MORPH_CONSTRAINT_GET_BLEND_WEIGHT,
+                            VerifiedMorphTargetConstraintSupport.EXTENDED_MORPH_CONSTRAINT_GET_BLEND_WEIGHT,
                             internal(FakeConstraint.class),
                             "getBlendWeight",
                             "()F",

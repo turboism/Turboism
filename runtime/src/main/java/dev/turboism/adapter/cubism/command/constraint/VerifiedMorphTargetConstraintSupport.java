@@ -22,6 +22,18 @@ public final class VerifiedMorphTargetConstraintSupport {
     /** Readback floating-point comparison tolerance for persisted blend weights. */
     public static final float WEIGHT_TOLERANCE = 1e-5f;
 
+    /** Selector alias for single-entry {@code MorphTargetBlendWeightConstraintSet.remove}. */
+    public static final String EXTENDED_MORPH_CONSTRAINT_REMOVE_ENTRY =
+            "cubism.editor-command.extended.morph-constraint-set.remove-entry";
+
+    /** Selector alias for {@code MorphTargetBlendWeightConstraint.getConstraintParameterValue}. */
+    public static final String EXTENDED_MORPH_CONSTRAINT_GET_PARAMETER_VALUE =
+            "cubism.editor-command.extended.morph-constraint.get-constraint-parameter-value";
+
+    /** Selector alias for {@code MorphTargetBlendWeightConstraint.getBlendWeight}. */
+    public static final String EXTENDED_MORPH_CONSTRAINT_GET_BLEND_WEIGHT =
+            "cubism.editor-command.extended.morph-constraint.get-blend-weight";
+
     /**
      * Prebound verified call-site handles used for morph-target constraint selection and readback.
      *

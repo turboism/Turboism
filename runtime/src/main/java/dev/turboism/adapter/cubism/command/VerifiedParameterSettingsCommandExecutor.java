@@ -3,6 +3,9 @@ package dev.turboism.adapter.cubism.command;
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.constraint.VerifiedMorphTargetConstraintSupport;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterDefinitionWriteAccess;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedAccessException;
@@ -18,6 +21,8 @@ import dev.turboism.sdk.cubism.command.EditorParameterSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorPasteBlendSettingRequest;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
+import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Parameter;
@@ -28,6 +33,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -74,6 +80,7 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             Aliases.EXTENDED_BOOKMARK_SET_HIDE_LABEL);
 
     private static final String EXTENDED_UNDO_LISTENER_CLASS = "cubism.editor-command.extended.undo-listener.class";
+    private static final String PARAMETER_GROUP_UNDO_LABEL = "Edit Parameter Group";
 
     private static final Set<String> PARAMETER_GROUP_ALIASES = Set.of(
             Aliases.EXTENDED_PARAMETER_GROUP_GET_NAME,
@@ -136,9 +143,9 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             Aliases.EXTENDED_MORPH_CONSTRAINT_TRY_ADD,
             Aliases.EXTENDED_MORPH_CONSTRAINT_FIND,
             Aliases.EXTENDED_MORPH_CONSTRAINT_REMOVE,
-            Aliases.EXTENDED_MORPH_CONSTRAINT_REMOVE_ENTRY,
-            Aliases.EXTENDED_MORPH_CONSTRAINT_GET_PARAMETER_VALUE,
-            Aliases.EXTENDED_MORPH_CONSTRAINT_GET_BLEND_WEIGHT,
+            VerifiedMorphTargetConstraintSupport.EXTENDED_MORPH_CONSTRAINT_REMOVE_ENTRY,
+            VerifiedMorphTargetConstraintSupport.EXTENDED_MORPH_CONSTRAINT_GET_PARAMETER_VALUE,
+            VerifiedMorphTargetConstraintSupport.EXTENDED_MORPH_CONSTRAINT_GET_BLEND_WEIGHT,
             "cubism.editor-command.extended.morph-constraint-set.create-undo-default",
             Aliases.EXTENDED_MORPH_TARGET_SET_GET_CONSTRAINT_SET,
             "cubism.editor-command.extended.morph-target-utils.instance",
@@ -160,7 +167,6 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
                     EditorParameterDefinitionWriteSelectorContract.METADATA_ALIASES.stream())
             .collect(Collectors.toUnmodifiableSet());
 
-    private static final String PARAMETER_GROUP_UNDO_LABEL = "Edit Parameter Group";
     private static final String MORPH_CONSTRAINT_UNDO_LABEL = "Edit Morph Target Constraint";
 
     private final VerifiedCommandSupport support;
@@ -168,6 +174,8 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
     private final VerifiedMemberResolver modelingCommandResolver;
     private final VerifiedMemberResolver editorModelResolver;
     private final Supplier<CubismModel> activeModelSupplier;
+    private volatile ParameterStructureLifecycleEvents parameterStructureLifecycleEvents;
+    private volatile Supplier<String> modelIdentitySupplier;
 
     VerifiedParameterSettingsCommandExecutor(
             final VerifiedCommandSupport support,
@@ -187,6 +195,12 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         this.modelingCommandResolver = modelingCommandResolver;
         this.editorModelResolver = editorModelResolver;
         this.activeModelSupplier = activeModelSupplier;
+    }
+
+    void bindParameterStructureLifecycleEvents(
+            final ParameterStructureLifecycleEvents events, final Supplier<String> modelIdentitySupplier) {
+        this.parameterStructureLifecycleEvents = Objects.requireNonNull(events, "events");
+        this.modelIdentitySupplier = modelIdentitySupplier;
     }
 
     private GeneratedCommandExtendedCallSites ext(final VerifiedMemberResolver extended) {
@@ -257,164 +271,8 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
     }
 
-    private static final Set<String> PASTE_BLEND_V50_ALIASES = Set.of(
-            Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_CLASS,
-            Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_CTOR,
-            Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_LOAD,
-            Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_SAVE,
-            Aliases.EXTENDED_PASTE_BLEND_V50_GET_BLEND_SETTING,
-            Aliases.EXTENDED_PASTE_BLEND_V50_GET_WEIGHT100,
-            Aliases.EXTENDED_PASTE_BLEND_V50_SET_WEIGHT100);
-
-    private static final Set<String> PASTE_BLEND_V52_ALIASES = Set.of(
-            Aliases.EXTENDED_PASTE_BLEND_V52_MANAGER_INSTANCE,
-            Aliases.EXTENDED_PASTE_BLEND_V52_MANAGER_GET_DATA,
-            Aliases.EXTENDED_PASTE_BLEND_V52_DATA_GET_WEIGHT,
-            Aliases.EXTENDED_PASTE_BLEND_V52_DATA_SET_WEIGHT,
-            Aliases.EXTENDED_PASTE_BLEND_V52_DATA_GET_OVERWRITE,
-            Aliases.EXTENDED_PASTE_BLEND_V52_DATA_SET_OVERWRITE,
-            Aliases.EXTENDED_PASTE_BLEND_V52_STATE_FIELD,
-            Aliases.EXTENDED_PASTE_BLEND_V52_STATE_GET_WEIGHT,
-            Aliases.EXTENDED_PASTE_BLEND_V52_STATE_SET_WEIGHT,
-            Aliases.EXTENDED_PASTE_BLEND_V52_STATE_GET_FLAG,
-            Aliases.EXTENDED_PASTE_BLEND_V52_STATE_SET_FLAG);
-
-    private static final float WEIGHT_EPSILON = 1e-4f;
-    private static final float WEIGHT100_EPSILON = 0.01f;
-
     private EditorCommandResult pasteBlendSetting(final EditorPasteBlendSettingRequest request) {
-        final VerifiedMemberResolver extended = extendedCommandResolver;
-        if (extended == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
-        }
-        if (!request.command().supports(extended.cubismVersion())) {
-            return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
-        }
-        final boolean hasV52 = extended.authorizesFeature(
-                EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
-                EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
-                PASTE_BLEND_V52_ALIASES);
-        final boolean hasV50 = !hasV52
-                && extended.authorizesFeature(
-                        EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
-                        EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
-                        PASTE_BLEND_V50_ALIASES);
-        if (!hasV52 && !hasV50) {
-            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
-        }
-        final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
-        final VerifiedMemberResolver resolver = support.resolver();
-        if ((Boolean) support.callSites(resolver).canvasIsEditing().invoke(context.editMode())) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        if (hasV52) {
-            return applyPasteBlendSettingV52(extended, request);
-        }
-        return applyPasteBlendSettingV50(extended, request);
-    }
-
-    private EditorCommandResult applyPasteBlendSettingV52(
-            final VerifiedMemberResolver extended, final EditorPasteBlendSettingRequest request) {
-        final Object manager =
-                ext(extended).extendedPasteBlendV52ManagerInstance().readStatic();
-        if (manager == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        final Object data = ext(extended).extendedPasteBlendV52ManagerGetData().invoke(manager);
-        final Object state = ext(extended).extendedPasteBlendV52StateField().readStatic();
-        if (data == null || state == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        final float prevWeight =
-                (Float) ext(extended).extendedPasteBlendV52DataGetWeight().invoke(data);
-        final boolean prevOverwrite =
-                (Boolean) ext(extended).extendedPasteBlendV52DataGetOverwrite().invoke(data);
-        final float prevStateWeight =
-                (Float) ext(extended).extendedPasteBlendV52StateGetWeight().invoke(state);
-        final boolean prevStateFlag =
-                (Boolean) ext(extended).extendedPasteBlendV52StateGetFlag().invoke(state);
-        try {
-            ext(extended).extendedPasteBlendV52DataSetWeight().invoke(data, request.blendWeight());
-            ext(extended).extendedPasteBlendV52DataSetOverwrite().invoke(data, request.overwriteKeyform());
-            ext(extended).extendedPasteBlendV52StateSetWeight().invoke(state, request.blendWeight());
-            ext(extended).extendedPasteBlendV52StateSetFlag().invoke(state, request.overwriteKeyform());
-
-            final float actualWeight =
-                    (Float) ext(extended).extendedPasteBlendV52DataGetWeight().invoke(data);
-            final boolean actualOverwrite = (Boolean)
-                    ext(extended).extendedPasteBlendV52DataGetOverwrite().invoke(data);
-            final float actualStateWeight =
-                    (Float) ext(extended).extendedPasteBlendV52StateGetWeight().invoke(state);
-            final boolean actualStateFlag =
-                    (Boolean) ext(extended).extendedPasteBlendV52StateGetFlag().invoke(state);
-            if (Math.abs(actualWeight - request.blendWeight()) > WEIGHT_EPSILON
-                    || actualOverwrite != request.overwriteKeyform()
-                    || Math.abs(actualStateWeight - request.blendWeight()) > WEIGHT_EPSILON
-                    || actualStateFlag != request.overwriteKeyform()) {
-                throw new IllegalStateException("Paste-blend setting readback mismatch: weight=" + actualWeight
-                        + ", overwrite=" + actualOverwrite + ", stateWeight=" + actualStateWeight + ", stateFlag="
-                        + actualStateFlag);
-            }
-        } catch (RuntimeException | Error failure) {
-            // @containment-exempt: restore previous paste-blend state on failure
-            try {
-                ext(extended).extendedPasteBlendV52DataSetWeight().invoke(data, prevWeight);
-                ext(extended).extendedPasteBlendV52DataSetOverwrite().invoke(data, prevOverwrite);
-                ext(extended).extendedPasteBlendV52StateSetWeight().invoke(state, prevStateWeight);
-                ext(extended).extendedPasteBlendV52StateSetFlag().invoke(state, prevStateFlag);
-            } catch (RuntimeException | Error rollbackFailure) {
-                // @containment-exempt: fatal prioritized before rethrow
-                throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
-            }
-            throw failure;
-        }
-        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
-    }
-
-    private EditorCommandResult applyPasteBlendSettingV50(
-            final VerifiedMemberResolver extended, final EditorPasteBlendSettingRequest request) {
-        if (request.overwriteKeyform()) {
-            return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
-        }
-        final Object setting = ext(extended).extendedPasteBlendV50SettingCtor().construct();
-        ext(extended).extendedPasteBlendV50SettingLoad().invoke(setting);
-        final Object blendSetting =
-                ext(extended).extendedPasteBlendV50GetBlendSetting().invoke(setting);
-        if (blendSetting == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        final float prevWeight100 =
-                (Float) ext(extended).extendedPasteBlendV50GetWeight100().invoke(blendSetting);
-        final float targetWeight100 = request.blendWeight() * 100.0f;
-        try {
-            ext(extended).extendedPasteBlendV50SetWeight100().invoke(blendSetting, targetWeight100);
-            ext(extended).extendedPasteBlendV50SettingSave().invoke(setting);
-
-            final Object readbackSetting =
-                    ext(extended).extendedPasteBlendV50SettingCtor().construct();
-            ext(extended).extendedPasteBlendV50SettingLoad().invoke(readbackSetting);
-            final Object readbackBlend =
-                    ext(extended).extendedPasteBlendV50GetBlendSetting().invoke(readbackSetting);
-            if (readbackBlend == null) {
-                throw new IllegalStateException("Paste-blend setting readback returned null blendSetting");
-            }
-            final float actualWeight100 =
-                    (Float) ext(extended).extendedPasteBlendV50GetWeight100().invoke(readbackBlend);
-            if (Math.abs(actualWeight100 - targetWeight100) > WEIGHT100_EPSILON) {
-                throw new IllegalStateException("Paste-blend setting readback mismatch: weight100=" + actualWeight100);
-            }
-        } catch (RuntimeException | Error failure) {
-            // @containment-exempt: restore previous paste-blend config on failure
-            try {
-                ext(extended).extendedPasteBlendV50SetWeight100().invoke(blendSetting, prevWeight100);
-                ext(extended).extendedPasteBlendV50SettingSave().invoke(setting);
-            } catch (RuntimeException | Error rollbackFailure) {
-                // @containment-exempt: fatal prioritized before rethrow
-                throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
-            }
-            throw failure;
-        }
-        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+        return PasteBlendSettingHandler.execute(support, extendedCommandResolver, request);
     }
 
     private EditorCommandResult parameterBookmarkSetting(final EditorParameterBookmarkSettingRequest request) {
@@ -553,6 +411,56 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
                 (String) ext(extended).extendedParameterGroupGetName().invoke(group);
         final String oldDescription =
                 (String) ext(extended).extendedParameterGroupGetDescription().invoke(group);
+        final Object resolvedNewGroupIdObj = newGroupIdObj;
+        final Supplier<EditorCommandResult> writeAction = () -> applyParameterGroupMutation(
+                extended,
+                context,
+                request,
+                group,
+                targetGroupId,
+                renamingId,
+                resolvedNewGroupIdObj,
+                oldId,
+                oldName,
+                oldDescription);
+        final boolean renamingGroup = renamingId || !Objects.equals(oldName, request.name());
+        final ParameterStructureLifecycleEvents events = parameterStructureLifecycleEvents;
+        if (renamingGroup && events != null) {
+            final String effectiveOldId = oldId != null && !oldId.isBlank() ? oldId : request.groupId();
+            final String modelIdentity = resolveModelIdentity(context.modelSource());
+            final Optional<ParameterGroupId> beforeGroupId = Optional.of(new ParameterGroupId(effectiveOldId));
+            final Optional<ParameterGroupId> afterGroupId = Optional.of(new ParameterGroupId(targetGroupId));
+            final Optional<String> groupName = Optional.of(request.name());
+            try {
+                return events.runVetoedLifecycle(
+                        ParameterStructureLifecycleEvent.Operation.RENAME_GROUP,
+                        modelIdentity,
+                        List.of(),
+                        beforeGroupId,
+                        afterGroupId,
+                        groupName,
+                        PARAMETER_GROUP_UNDO_LABEL,
+                        writeAction,
+                        result -> result != null && result.executed());
+            } catch (final ParameterStructureVetoedException vetoed) {
+                return new EditorCommandResult(EditorCommandResult.Status.REJECTED, request.commandId());
+            }
+        }
+        return DeferredSemanticLifecycleScope.enterIfPresent(
+                writeAction, result -> result != null && result.executed());
+    }
+
+    private EditorCommandResult applyParameterGroupMutation(
+            final VerifiedMemberResolver extended,
+            final VerifiedCommandSupport.ModelingContext context,
+            final EditorParameterGroupSettingRequest request,
+            final Object group,
+            final String targetGroupId,
+            final boolean renamingId,
+            final Object newGroupIdObj,
+            final String oldId,
+            final String oldName,
+            final String oldDescription) {
         final int undoPosBefore = support.undoPosition(context.editMode());
         try {
             final Object groupUndo = support.beginCanvasEdit(context, PARAMETER_GROUP_UNDO_LABEL);
@@ -597,6 +505,67 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             });
         }
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+    }
+
+    private String resolveModelIdentity(final Object modelSource) {
+        final Supplier<String> supplier = this.modelIdentitySupplier;
+        if (supplier != null) {
+            try {
+                final String identity = supplier.get();
+                if (identity != null && !identity.isBlank()) {
+                    return identity;
+                }
+            } catch (final RuntimeException ignored) {
+                // Fall back to process-local model identity when the canonical supplier is unavailable.
+            }
+        }
+        return "editor-model:" + Integer.toHexString(System.identityHashCode(modelSource));
+    }
+
+    private boolean isValidAndUniqueGroupId(
+            final VerifiedMemberResolver extended, final Object modelSource, final String candidateId) {
+        final Object modelHandler =
+                ext(extended).extendedModelSourceGetHandler().invoke(modelSource);
+        if (modelHandler == null) {
+            return false;
+        }
+        final Object idMap = ext(extended).extendedModelHandlerGetIdMap().invoke(modelHandler);
+        if (idMap == null) {
+            return false;
+        }
+        final Object okResult = ext(extended).extendedModelHandlerIdCheckOk().readStatic();
+        if (okResult == null) {
+            return false;
+        }
+        final Object checkResult =
+                ext(extended).extendedModelHandlerValidateId().invoke(modelHandler, candidateId, Boolean.FALSE, idMap);
+        return okResult.equals(checkResult);
+    }
+
+    private String parameterGroupIdString(final VerifiedMemberResolver extended, final Object group) {
+        final Object idObj = ext(extended).extendedParameterGroupGetId().invoke(group);
+        return idObj == null
+                ? null
+                : (String) ext(extended).extendedIdGetIdString().invoke(idObj);
+    }
+
+    private void syncParameterGroupState(
+            final VerifiedMemberResolver extended, final VerifiedCommandSupport.ModelingContext context) {
+        ext(extended).extendedModelSourceUpdateParamInstance().invoke(context.modelSource(), Boolean.TRUE);
+        final Object viewContext = context.viewContext();
+        if (viewContext == null) {
+            return;
+        }
+        final Object completePack =
+                ext(extended).extendedViewContextGetCompletePack().invoke(viewContext);
+        if (completePack == null) {
+            return;
+        }
+        final Object updateManager =
+                ext(extended).extendedCompletePackGetUpdateManager().invoke(completePack);
+        if (updateManager != null) {
+            ext(extended).extendedUpdateManagerUpdateParameter().invoke(updateManager, Boolean.FALSE);
+        }
     }
 
     private EditorCommandResult parameterSetting(final EditorParameterSettingRequest request) {
@@ -897,33 +866,6 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         return null;
     }
 
-    private boolean isValidAndUniqueGroupId(
-            final VerifiedMemberResolver extended, final Object modelSource, final String candidateId) {
-        final Object modelHandler =
-                ext(extended).extendedModelSourceGetHandler().invoke(modelSource);
-        if (modelHandler == null) {
-            return false;
-        }
-        final Object idMap = ext(extended).extendedModelHandlerGetIdMap().invoke(modelHandler);
-        if (idMap == null) {
-            return false;
-        }
-        final Object okResult = ext(extended).extendedModelHandlerIdCheckOk().readStatic();
-        if (okResult == null) {
-            return false;
-        }
-        final Object checkResult =
-                ext(extended).extendedModelHandlerValidateId().invoke(modelHandler, candidateId, Boolean.FALSE, idMap);
-        return okResult.equals(checkResult);
-    }
-
-    private String parameterGroupIdString(final VerifiedMemberResolver extended, final Object group) {
-        final Object idObj = ext(extended).extendedParameterGroupGetId().invoke(group);
-        return idObj == null
-                ? null
-                : (String) ext(extended).extendedIdGetIdString().invoke(idObj);
-    }
-
     private void registerUndoRedoSyncListener(
             final VerifiedMemberResolver extended, final Object groupUndo, final Runnable onUndoOrRedo) {
         final Object listener = extended.createFunctionalProxy(EXTENDED_UNDO_LISTENER_CLASS, ignored -> {
@@ -931,24 +873,5 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             return null;
         });
         ext(extended).extendedUndoableAddListener().invoke(groupUndo, listener);
-    }
-
-    private void syncParameterGroupState(
-            final VerifiedMemberResolver extended, final VerifiedCommandSupport.ModelingContext context) {
-        ext(extended).extendedModelSourceUpdateParamInstance().invoke(context.modelSource(), Boolean.TRUE);
-        final Object viewContext = context.viewContext();
-        if (viewContext == null) {
-            return;
-        }
-        final Object completePack =
-                ext(extended).extendedViewContextGetCompletePack().invoke(viewContext);
-        if (completePack == null) {
-            return;
-        }
-        final Object updateManager =
-                ext(extended).extendedCompletePackGetUpdateManager().invoke(completePack);
-        if (updateManager != null) {
-            ext(extended).extendedUpdateManagerUpdateParameter().invoke(updateManager, Boolean.FALSE);
-        }
     }
 }
