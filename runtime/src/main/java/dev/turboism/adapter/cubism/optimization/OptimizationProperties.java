@@ -9,6 +9,9 @@ public final class OptimizationProperties {
     /** Opt-in property gating warp-deform / edit-drag responsiveness optimizations. */
     public static final String EDIT_DRAG_RESPONSIVENESS_ENABLE = "turboism.optimization.warpDeformEditAcceleration";
 
+    /** Production preference property controlling deferred GL error checks. */
+    public static final String DEFERRED_GL_ERROR_ENABLE_PROPERTY = "turboism.optimization.mesaGlThread";
+
     /** Published {@link java.util.concurrent.atomic.AtomicBoolean} slot signaling a skipped model update frame. */
     public static final String MODEL_UPDATE_SKIPPED_FRAME = "turboism.model-update-skip.frame-skipped";
 

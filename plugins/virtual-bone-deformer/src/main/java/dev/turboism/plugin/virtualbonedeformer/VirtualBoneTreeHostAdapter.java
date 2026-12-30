@@ -62,6 +62,11 @@ final class VirtualBoneTreeHostAdapter implements VirtualBoneTreeCoordinator.Hos
     }
 
     @Override
+    public boolean confirmDialog(final String dialogId, final String title, final String body) {
+        return plugin.confirmDialog(dialogId, title, body);
+    }
+
+    @Override
     public PanelView buildInspectorView(final VirtualBoneRig rig, final BoneDefinition bone) {
         return VirtualBoneInspectorView.build(rig, bone, i18n);
     }
@@ -80,14 +85,20 @@ final class VirtualBoneTreeHostAdapter implements VirtualBoneTreeCoordinator.Hos
         final VirtualBoneInspectorActions.ActionOutcome outcome =
                 VirtualBoneInspectorActions.apply(rig, bone, actionId, event);
         outcome.updatedRig().ifPresent(plugin::upsertRig);
-        outcome.warning()
-                .ifPresent(warning -> statusNotifier.accept(
-                        "WARNING", i18n.format(warning.messageKey(), i18n.text(warning.fieldKey()))));
+        outcome.warning().ifPresent(warning -> {
+            statusNotifier.accept("WARNING", i18n.format(warning.messageKey(), i18n.text(warning.fieldKey())));
+            plugin.syncTrees(rig.modelGuid());
+        });
     }
 
     @Override
     public String inspectorActionDetachParent() {
         return VirtualBoneInspectorView.ACTION_DETACH_PARENT;
+    }
+
+    @Override
+    public String inspectorActionClearNativeChildren() {
+        return VirtualBoneInspectorView.ACTION_CLEAR_NATIVE_CHILDREN;
     }
 
     @Override
