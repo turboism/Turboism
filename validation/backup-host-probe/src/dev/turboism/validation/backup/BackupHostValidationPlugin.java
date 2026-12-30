@@ -19,8 +19,6 @@ import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
-
-import javax.swing.SwingUtilities;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -44,10 +42,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
+import javax.swing.SwingUtilities;
 
 /**
  * Task-local exerciser for the native auto-backup manager takeover on an exact
@@ -130,8 +128,8 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
         }
         final String hostVersion = runtimeReportVersion();
         logger.info("BACKUP_EXERCISER_READY hostVersion=" + hostVersion
-            + " modelId=" + safeModelId(model)
-            + " drawables=" + onHostThread(() -> model.drawables().all().size()));
+                + " modelId=" + safeModelId(model)
+                + " drawables=" + onHostThread(() -> model.drawables().all().size()));
         runMatrix(model, hostVersion, failures);
     }
 
@@ -150,14 +148,16 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
         String lastFailure = "none";
         while (System.currentTimeMillis() < deadline) {
             try {
-                final CubismModel model = onHostThread(() -> context.cubism().model().active());
-                final boolean hasDrawables = onHostThread(() -> !model.drawables().all().isEmpty());
+                final CubismModel model =
+                        onHostThread(() -> context.cubism().model().active());
+                final boolean hasDrawables =
+                        onHostThread(() -> !model.drawables().all().isEmpty());
                 final boolean reportReady = activeRuntimeReportPresent();
                 if (hasDrawables && reportReady) {
                     logger.info("BACKUP_EXERCISER_MODEL_READY elapsedMs="
-                        + (System.currentTimeMillis() - started)
-                        + " reportReady=" + reportReady
-                        + " modelId=" + safeModelId(model));
+                            + (System.currentTimeMillis() - started)
+                            + " reportReady=" + reportReady
+                            + " modelId=" + safeModelId(model));
                     return model;
                 }
                 if (!hasDrawables) {
@@ -170,13 +170,13 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
             if (elapsed >= MODEL_WAIT_WARN_MILLIS && !warnedAt60s) {
                 warnedAt60s = true;
                 logger.warn("BACKUP_EXERCISER_MODEL_WAIT elapsedMs=" + elapsed
-                    + " lastFailure=" + lastFailure
-                    + " activeDocumentDiagnostic=" + activeDocumentDiagnostic());
+                        + " lastFailure=" + lastFailure
+                        + " activeDocumentDiagnostic=" + activeDocumentDiagnostic());
             } else if (elapsed >= MODEL_WAIT_WARN_2_MILLIS && !warnedAt150s) {
                 warnedAt150s = true;
                 logger.warn("BACKUP_EXERCISER_MODEL_WAIT elapsedMs=" + elapsed
-                    + " lastFailure=" + lastFailure
-                    + " activeDocumentDiagnostic=" + activeDocumentDiagnostic());
+                        + " lastFailure=" + lastFailure
+                        + " activeDocumentDiagnostic=" + activeDocumentDiagnostic());
             }
             try {
                 Thread.sleep(SETTLE_STEP_MILLIS);
@@ -186,8 +186,8 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
                 return null;
             }
         }
-        logger.warn("BACKUP_EXERCISER_MODEL_TIMEOUT lastFailure=" + lastFailure
-            + " activeDocumentDiagnostic=" + activeDocumentDiagnostic());
+        logger.warn("BACKUP_EXERCISER_MODEL_TIMEOUT lastFailure=" + lastFailure + " activeDocumentDiagnostic="
+                + activeDocumentDiagnostic());
         return null;
     }
 
@@ -199,9 +199,9 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
     private String activeDocumentDiagnostic() {
         try {
             final Optional<DocumentSnapshot> document = context.cubism().activeDocument();
-            return document
-                .map(value -> "present=true class=" + value.getClass().getName())
-                .orElse("present=false class=null");
+            return document.map(
+                            value -> "present=true class=" + value.getClass().getName())
+                    .orElse("present=false class=null");
         } catch (RuntimeException failure) {
             return "error=" + failure.getClass().getName();
         }
@@ -212,8 +212,8 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
         try {
             final String json = Files.readString(report);
             return json.contains("\"identityState\":\"MATCHED\"")
-                && json.contains("\"adapterState\":\"READY\"")
-                && json.contains("\"runtimeState\":\"RUNNING\"");
+                    && json.contains("\"adapterState\":\"READY\"")
+                    && json.contains("\"runtimeState\":\"RUNNING\"");
         } catch (IOException unavailable) {
             return false;
         }
@@ -247,7 +247,9 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
         logger.info("BACKUP_VALIDATION_BEGIN hostVersion=" + hostVersion);
         WebDavProbe webDav = null;
         try {
-            final EditorAutoBackupService backup = context.services().find(EditorAutoBackupService.class).orElse(EditorAutoBackupService.unavailable());
+            final EditorAutoBackupService backup = context.services()
+                    .find(EditorAutoBackupService.class)
+                    .orElse(EditorAutoBackupService.unavailable());
             identityBanner(hostVersion, model, failures);
             settingsRead(backup, failures);
             final EditorAutoBackupSettings originalSettings = backup.settings();
@@ -256,8 +258,7 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
             final String fixtureHashBefore = fixture == null ? "missing" : sha256(fixture);
             webDav = webDavSyncFlow(backup, failures);
             backupNowFlow(backup, model, fixture, webDav, failures);
-            final boolean pluginExpected =
-                "1".equals(System.getProperty(WEBDAV_EXPECT_PLUGIN_PROPERTY, ""));
+            final boolean pluginExpected = "1".equals(System.getProperty(WEBDAV_EXPECT_PLUGIN_PROPERTY, ""));
             if (pluginExpected && webDav != null) {
                 pluginSaveUploadFlow(backup, model, fixture, webDav, failures);
             }
@@ -276,8 +277,8 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
                     failures.add("fixture hash changed: " + fixtureHashBefore + " -> " + fixtureHashAfter);
                 } else {
                     logger.info("BACKUP_FIXTURE_HASH before=" + fixtureHashBefore
-                        + " after=" + fixtureHashAfter
-                        + " savePhase=" + pluginExpected);
+                            + " after=" + fixtureHashAfter
+                            + " savePhase=" + pluginExpected);
                 }
             }
             restoreSettings(backup, originalSettings, failures);
@@ -291,8 +292,8 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
         }
         final boolean pass = failures.isEmpty();
         writeResult(pass, "full", failures);
-        logger.info("BACKUP_VALIDATION_RESULT status=" + (pass ? "PASS" : "FAIL")
-            + " hostVersion=" + hostVersion + " failures=" + failures.size());
+        logger.info("BACKUP_VALIDATION_RESULT status=" + (pass ? "PASS" : "FAIL") + " hostVersion=" + hostVersion
+                + " failures=" + failures.size());
         for (String failure : failures) {
             logger.warn("BACKUP_VALIDATION_FAILURE " + failure);
         }
@@ -304,15 +305,18 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
         Runtime.getRuntime().exit(pass ? 0 : 2);
     }
 
-    private void identityBanner(final String hostVersion, final CubismModel model,
-                                final List<String> failures) {
+    private void identityBanner(final String hostVersion, final CubismModel model, final List<String> failures) {
         try {
-            final EditorAutoBackupSettings settings = context.services().find(EditorAutoBackupService.class).orElse(EditorAutoBackupService.unavailable()).settings();
+            final EditorAutoBackupSettings settings = context.services()
+                    .find(EditorAutoBackupService.class)
+                    .orElse(EditorAutoBackupService.unavailable())
+                    .settings();
             logger.info("BACKUP_IDENTITY hostVersion=" + hostVersion
-                + " modelId=" + safeModelId(model)
-                + " drawables=" + onHostThread(() -> model.drawables().all().size())
-                + " serviceAvailable=true backupDir=" + settings.backupDirDisplay().orElse(null)
-                + " interval=" + settings.intervalMinutes() + " maxMB=" + settings.maxMB());
+                    + " modelId=" + safeModelId(model)
+                    + " drawables=" + onHostThread(() -> model.drawables().all().size())
+                    + " serviceAvailable=true backupDir="
+                    + settings.backupDirDisplay().orElse(null)
+                    + " interval=" + settings.intervalMinutes() + " maxMB=" + settings.maxMB());
         } catch (RuntimeException failure) {
             failures.add("identity banner failed: " + failure.getClass().getSimpleName());
         }
@@ -335,8 +339,8 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
                 }
             }
             logger.info("BACKUP_SETTINGS_READ enabled=" + settings.enabled()
-                + " interval=" + settings.intervalMinutes() + " maxMB=" + settings.maxMB()
-                + " backupDir=" + backupDir);
+                    + " interval=" + settings.intervalMinutes() + " maxMB=" + settings.maxMB()
+                    + " backupDir=" + backupDir);
         } catch (RuntimeException failure) {
             failures.add("settings read failed: " + failure.getClass().getSimpleName());
         }
@@ -350,15 +354,14 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
      */
     private void settingsWriteReadback(final EditorAutoBackupService backup, final List<String> failures) {
         try {
-            final EditorAutoBackupSettings updated = backup.updateSettings(
-                new EditorAutoBackupSettings(true, 3, 128, Optional.empty())
-            );
+            final EditorAutoBackupSettings updated =
+                    backup.updateSettings(new EditorAutoBackupSettings(true, 3, 128, Optional.empty()));
             if (updated.intervalMinutes() != 3 || updated.maxMB() != 128) {
                 failures.add("settings write-readback mismatch: " + updated);
                 return;
             }
             logger.info("BACKUP_SETTINGS_WRITE_READBACK interval=3 readback=" + updated.intervalMinutes()
-                + " (manager roundtrip is the persistence evidence)");
+                    + " (manager roundtrip is the persistence evidence)");
             // On-disk evidence is BEST-EFFORT diagnostic only: this host build
             // never writes the FileSetting key to disk mid-session (no UUConfig
             // file, no host log line — prior 'log evidence' hits were the
@@ -371,19 +374,19 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
         }
     }
 
-    private void restoreSettings(final EditorAutoBackupService backup,
-                                 final EditorAutoBackupSettings original,
-                                 final List<String> failures) {
+    private void restoreSettings(
+            final EditorAutoBackupService backup,
+            final EditorAutoBackupSettings original,
+            final List<String> failures) {
         try {
             final EditorAutoBackupSettings restored = backup.updateSettings(original);
             if (restored.intervalMinutes() != original.intervalMinutes()
-                || restored.maxMB() != original.maxMB()
-                || restored.enabled() != original.enabled()) {
-                failures.add("settings restore readback mismatch: restored=" + restored
-                    + " expected=" + original);
+                    || restored.maxMB() != original.maxMB()
+                    || restored.enabled() != original.enabled()) {
+                failures.add("settings restore readback mismatch: restored=" + restored + " expected=" + original);
             }
-            logger.info("BACKUP_SETTINGS_RESTORED interval=" + restored.intervalMinutes()
-                + " maxMB=" + restored.maxMB() + " enabled=" + restored.enabled());
+            logger.info("BACKUP_SETTINGS_RESTORED interval=" + restored.intervalMinutes() + " maxMB=" + restored.maxMB()
+                    + " enabled=" + restored.enabled());
         } catch (RuntimeException failure) {
             failures.add("settings restore failed: " + failure.getClass().getSimpleName());
         }
@@ -402,27 +405,26 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
             boolean containsKey = false;
             if (exists) {
                 try {
-                    containsKey = Files.readString(log, StandardCharsets.ISO_8859_1)
-                        .contains(UU_KEY);
+                    containsKey =
+                            Files.readString(log, StandardCharsets.ISO_8859_1).contains(UU_KEY);
                 } catch (IOException | OutOfMemoryError unavailable) {
                     containsKey = false;
                 }
             }
-            logger.info("BACKUP_UUCONFIG_LOG_DIAGNOSTIC path=" + log
-                + " exists=" + exists + " containsKey=" + containsKey);
+            logger.info(
+                    "BACKUP_UUCONFIG_LOG_DIAGNOSTIC path=" + log + " exists=" + exists + " containsKey=" + containsKey);
         } else {
             logger.info("BACKUP_UUCONFIG_LOG_DIAGNOSTIC path=null exists=false containsKey=false");
         }
         final GlobDiagnostic glob = locateUuConfigFileDiagnostic(UU_KEY);
         logger.info("BACKUP_UUCONFIG_FILE_DIAGNOSTIC userHome=" + glob.userHome
-            + " examined=" + glob.examined
-            + " found=" + glob.found
-            + (glob.path != null ? " path=" + glob.path : ""));
+                + " examined=" + glob.examined
+                + " found=" + glob.found
+                + (glob.path != null ? " path=" + glob.path : ""));
     }
 
     /** Result of the secondary user-home glob diagnostic. */
-    record GlobDiagnostic(String userHome, int examined, boolean found, String path) {
-    }
+    record GlobDiagnostic(String userHome, int examined, boolean found, String path) {}
 
     /**
      * Bounded glob under the user profile for a text file containing the given
@@ -437,36 +439,33 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
         final int maxDepth = 10;
         final int maxFiles = 2_000;
         final long maxBytes = 8_000_000L;
-        final java.util.concurrent.atomic.AtomicInteger examined =
-            new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger examined = new java.util.concurrent.atomic.AtomicInteger();
         try (Stream<Path> stream = Files.walk(root, maxDepth)) {
-            final Optional<Path> found = stream
-                .filter(Files::isRegularFile)
-                .filter(path -> !path.getFileName().toString().endsWith(".jar"))
-                .filter(path -> {
-                    try {
-                        return Files.size(path) <= maxBytes;
-                    } catch (IOException unavailable) {
-                        return false;
-                    }
-                })
-                .limit(maxFiles)
-                .filter(path -> examined.incrementAndGet() <= maxFiles)
-                .filter(path -> {
-                    try {
-                        final String content = Files.readString(path, StandardCharsets.ISO_8859_1);
-                        return content.contains(key);
-                    } catch (IOException | OutOfMemoryError unavailable) {
-                        return false;
-                    }
-                })
-                .findFirst();
+            final Optional<Path> found = stream.filter(Files::isRegularFile)
+                    .filter(path -> !path.getFileName().toString().endsWith(".jar"))
+                    .filter(path -> {
+                        try {
+                            return Files.size(path) <= maxBytes;
+                        } catch (IOException unavailable) {
+                            return false;
+                        }
+                    })
+                    .limit(maxFiles)
+                    .filter(path -> examined.incrementAndGet() <= maxFiles)
+                    .filter(path -> {
+                        try {
+                            final String content = Files.readString(path, StandardCharsets.ISO_8859_1);
+                            return content.contains(key);
+                        } catch (IOException | OutOfMemoryError unavailable) {
+                            return false;
+                        }
+                    })
+                    .findFirst();
             return new GlobDiagnostic(
-                root.toString(),
-                examined.get(),
-                found.isPresent(),
-                found.map(Path::toString).orElse(null)
-            );
+                    root.toString(),
+                    examined.get(),
+                    found.isPresent(),
+                    found.map(Path::toString).orElse(null));
         } catch (IOException walkFailure) {
             return new GlobDiagnostic(root.toString(), examined.get(), false, null);
         }
@@ -487,26 +486,22 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
     }
 
     private void backupNowFlow(
-        final EditorAutoBackupService backup,
-        final CubismModel model,
-        final Path fixture,
-        final WebDavProbe webDav,
-        final List<String> failures
-    ) {
+            final EditorAutoBackupService backup,
+            final CubismModel model,
+            final Path fixture,
+            final WebDavProbe webDav,
+            final List<String> failures) {
         try {
             final List<EditorAutoBackupStatus> before = backup.statuses();
             final long beforeLatestBackup = before.stream()
-                .mapToLong(EditorAutoBackupStatus::lastAutoBackupTimeMillis)
-                .max()
-                .orElse(0L);
+                    .mapToLong(EditorAutoBackupStatus::lastAutoBackupTimeMillis)
+                    .max()
+                    .orElse(0L);
             dirtyModel(model, failures);
-            final Registration registration = webDav == null
-                ? null
-                : backup.registerSyncTarget(webDav.target);
+            final Registration registration = webDav == null ? null : backup.registerSyncTarget(webDav.target);
             final BackupRunResult event;
             try {
-                event = backup.backupNow().toCompletableFuture()
-                    .get(120, TimeUnit.SECONDS);
+                event = backup.backupNow().toCompletableFuture().get(120, TimeUnit.SECONDS);
             } catch (java.util.concurrent.TimeoutException timeout) {
                 failures.add("backupNow timed out after 120s");
                 return;
@@ -524,21 +519,20 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
                 if (artifact.sizeBytes() <= 0 || !artifactReadable(artifact)) {
                     failures.add("artifact is missing or empty: " + artifact.fileName());
                 } else {
-                    logger.info("BACKUP_ARTIFACT file=" + artifact.fileName()
-                        + " bytes=" + artifact.sizeBytes());
+                    logger.info("BACKUP_ARTIFACT file=" + artifact.fileName() + " bytes=" + artifact.sizeBytes());
                 }
             }
             final List<EditorAutoBackupStatus> after = backup.statuses();
             final long afterLatestBackup = after.stream()
-                .mapToLong(EditorAutoBackupStatus::lastAutoBackupTimeMillis)
-                .max()
-                .orElse(0L);
+                    .mapToLong(EditorAutoBackupStatus::lastAutoBackupTimeMillis)
+                    .max()
+                    .orElse(0L);
             if (afterLatestBackup <= beforeLatestBackup) {
-                failures.add("lastAutoBackupTime did not advance: before=" + beforeLatestBackup
-                    + " after=" + afterLatestBackup);
+                failures.add("lastAutoBackupTime did not advance: before=" + beforeLatestBackup + " after="
+                        + afterLatestBackup);
             } else {
-                logger.info("BACKUP_LAST_AUTO_BACKUP_TIME_ADVANCED before=" + beforeLatestBackup
-                    + " after=" + afterLatestBackup);
+                logger.info("BACKUP_LAST_AUTO_BACKUP_TIME_ADVANCED before=" + beforeLatestBackup + " after="
+                        + afterLatestBackup);
             }
             if (fixture != null) {
                 final String hash = sha256(fixture);
@@ -548,8 +542,8 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
                 final String expected = artifacts.get(0).fileName();
                 final List<RequestRecord> puts = webDav.putsUnder("/turboism-backup-probe/", expected);
                 if (puts.isEmpty()) {
-                    failures.add("webdav mock did not receive the matching PUT for " + expected
-                        + "; received=" + webDav.receivedPuts);
+                    failures.add("webdav mock did not receive the matching PUT for " + expected + "; received="
+                            + webDav.receivedPuts);
                 } else {
                     final RequestRecord success = puts.get(puts.size() - 1);
                     final String artifactSha = sha256Stream(artifacts.get(0));
@@ -557,26 +551,26 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
                         failures.add("webdav backupNow PUT did not succeed: status=" + success.status);
                     }
                     if (!success.sha256.equals(artifactSha)) {
-                        failures.add("webdav backupNow PUT bytes differ from artifact: put="
-                            + success.sha256 + " artifact=" + artifactSha);
+                        failures.add("webdav backupNow PUT bytes differ from artifact: put=" + success.sha256
+                                + " artifact=" + artifactSha);
                     }
                     if (success.contentLengthHeader != artifacts.get(0).sizeBytes()
-                        || success.bodyBytes != artifacts.get(0).sizeBytes()) {
+                            || success.bodyBytes != artifacts.get(0).sizeBytes()) {
                         failures.add("webdav backupNow PUT length mismatch: contentLength="
-                            + success.contentLengthHeader + " bodyBytes=" + success.bodyBytes
-                            + " artifact=" + artifacts.get(0).sizeBytes());
+                                + success.contentLengthHeader + " bodyBytes=" + success.bodyBytes
+                                + " artifact=" + artifacts.get(0).sizeBytes());
                     }
                     logger.info("BACKUP_WEBDAV_PUT_MATCHED file=" + expected
-                        + " attempts=" + puts.size()
-                        + " sha256=" + success.sha256
-                        + " contentLength=" + success.contentLengthHeader
-                        + " bodyBytes=" + success.bodyBytes);
+                            + " attempts=" + puts.size()
+                            + " sha256=" + success.sha256
+                            + " contentLength=" + success.contentLengthHeader
+                            + " bodyBytes=" + success.bodyBytes);
                     if (puts.size() < 2 || puts.get(0).status != 500) {
                         failures.add("webdav 500-injection retry was not exercised: puts=" + puts.size());
                     } else {
                         logger.info("BACKUP_WEBDAV_RETRY_OK puts=" + puts.size()
-                            + " first=" + puts.get(0).status + " final=" + success.status
-                            + " reopenedStreamBytes=" + success.bodyBytes);
+                                + " first=" + puts.get(0).status + " final=" + success.status
+                                + " reopenedStreamBytes=" + success.bodyBytes);
                     }
                 }
             }
@@ -600,17 +594,17 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
     private void dirtyModel(final CubismModel model, final List<String> failures) {
         try {
             final Parameter parameter = onHostThread(() -> model.parameters().all().stream()
-                .filter(candidate -> !candidate.isBlendShape())
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException(
-                    "the fixture model exposes no non-blend-shape parameters")));
+                    .filter(candidate -> !candidate.isBlendShape())
+                    .findFirst()
+                    .orElseThrow(() ->
+                            new IllegalStateException("the fixture model exposes no non-blend-shape parameters")));
             final String parameterId = onHostThread(() -> parameter.id().value());
             final float before = onHostThread(parameter::getValue);
             final float minimum = onHostThread(parameter::getMinimumValue);
             final float maximum = onHostThread(parameter::getMaximumValue);
             if (minimum >= maximum) {
-                failures.add("parameter has no writable range: id=" + parameterId
-                    + " min=" + minimum + " max=" + maximum);
+                failures.add(
+                        "parameter has no writable range: id=" + parameterId + " min=" + minimum + " max=" + maximum);
                 return;
             }
             final float midpoint = (minimum + maximum) / 2.0f;
@@ -620,14 +614,15 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
                 return null;
             });
             final float after = onHostThread(parameter::getValue);
-            logger.info("BACKUP_DIRTIED parameter=" + parameterId
-                + " before=" + before + " target=" + target + " after=" + after);
+            logger.info("BACKUP_DIRTIED parameter=" + parameterId + " before=" + before + " target=" + target
+                    + " after=" + after);
             if (Math.abs(after - target) > 0.0001f) {
-                failures.add("parameter write did not stick: id=" + parameterId
-                    + " target=" + target + " after=" + after);
+                failures.add(
+                        "parameter write did not stick: id=" + parameterId + " target=" + target + " after=" + after);
             }
         } catch (RuntimeException failure) {
-            failures.add("dirty via Parameter.setValue failed: " + failure.getClass().getName());
+            failures.add(
+                    "dirty via Parameter.setValue failed: " + failure.getClass().getName());
         }
     }
 
@@ -653,7 +648,8 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
         try {
             final int port = (int) parseLongProperty(WEBDAV_PORT_PROPERTY, 0L);
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
-            server.createContext("/", exchange -> handleWebDav(exchange, receivedPuts, records, injectedCollections, sequence));
+            server.createContext(
+                    "/", exchange -> handleWebDav(exchange, receivedPuts, records, injectedCollections, sequence));
             server.setExecutor(Executors.newCachedThreadPool());
             server.start();
             logger.info("BACKUP_WEBDAV_SERVER port=" + server.getAddress().getPort());
@@ -663,21 +659,21 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
         }
         try {
             final WebDavConfig config = new WebDavConfig(
-                true,
-                URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
-                "probe-user",
-                "probe-pass",
-                "/turboism-backup-probe",
-                true,
-                2,
-                50L,
-                10
-            );
-            final WebDavSyncTarget target = new WebDavSyncTarget(config,
-                reason -> logger.warn("BACKUP_WEBDAV_DIAG " + reason));
+                    true,
+                    URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
+                    "probe-user",
+                    "probe-pass",
+                    "/turboism-backup-probe",
+                    true,
+                    2,
+                    50L,
+                    10);
+            final WebDavSyncTarget target =
+                    new WebDavSyncTarget(config, reason -> logger.warn("BACKUP_WEBDAV_DIAG " + reason));
             return new WebDavProbe(target, receivedPuts, records, server);
         } catch (RuntimeException failure) {
-            failures.add("webdav target construction failed: " + failure.getClass().getSimpleName());
+            failures.add(
+                    "webdav target construction failed: " + failure.getClass().getSimpleName());
             server.stop(0);
             return null;
         }
@@ -685,9 +681,13 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
 
     /** One observed HTTP request on the recording mock. */
     record RequestRecord(
-        long sequence, String method, String path, long contentLengthHeader,
-        long bodyBytes, String sha256, int status) {
-    }
+            long sequence,
+            String method,
+            String path,
+            long contentLengthHeader,
+            long bodyBytes,
+            String sha256,
+            int status) {}
 
     private static final class WebDavProbe {
         final WebDavSyncTarget target;
@@ -695,8 +695,11 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
         final List<RequestRecord> records;
         final HttpServer server;
 
-        WebDavProbe(final WebDavSyncTarget target, final List<String> receivedPuts,
-                    final List<RequestRecord> records, final HttpServer server) {
+        WebDavProbe(
+                final WebDavSyncTarget target,
+                final List<String> receivedPuts,
+                final List<RequestRecord> records,
+                final HttpServer server) {
             this.target = target;
             this.receivedPuts = receivedPuts;
             this.records = records;
@@ -707,8 +710,7 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
         List<RequestRecord> putsUnder(final String prefix, final String fileName) {
             final List<RequestRecord> matched = new ArrayList<>();
             for (RequestRecord record : records) {
-                if ("PUT".equals(record.method) && record.path.startsWith(prefix)
-                    && record.path.endsWith(fileName)) {
+                if ("PUT".equals(record.method) && record.path.startsWith(prefix) && record.path.endsWith(fileName)) {
                     matched.add(record);
                 }
             }
@@ -724,12 +726,12 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
     }
 
     private static void handleWebDav(
-        final HttpExchange exchange,
-        final List<String> receivedPuts,
-        final List<RequestRecord> records,
-        final Set<String> injectedCollections,
-        final AtomicLong sequence
-    ) throws IOException {
+            final HttpExchange exchange,
+            final List<String> receivedPuts,
+            final List<RequestRecord> records,
+            final Set<String> injectedCollections,
+            final AtomicLong sequence)
+            throws IOException {
         final String method = exchange.getRequestMethod();
         final String path = exchange.getRequestURI().getPath();
         // Drain and hash the request body in bounded chunks so a large upload
@@ -745,8 +747,8 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
             }
         }
         final String sha256 = hex(digest.digest());
-        final long contentLengthHeader = parseLongSafe(
-            exchange.getRequestHeaders().getFirst("Content-Length"), -1L);
+        final long contentLengthHeader =
+                parseLongSafe(exchange.getRequestHeaders().getFirst("Content-Length"), -1L);
         final int status;
         switch (method) {
             case "MKCOL" -> status = 405; // collection already exists
@@ -763,7 +765,7 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
             default -> status = 501;
         }
         records.add(new RequestRecord(
-            sequence.incrementAndGet(), method, path, contentLengthHeader, bodyBytes, sha256, status));
+                sequence.incrementAndGet(), method, path, contentLengthHeader, bodyBytes, sha256, status));
         exchange.sendResponseHeaders(status, -1);
         exchange.close();
     }
@@ -780,12 +782,11 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
      * earlier {@code backupNow} product included) survive untouched.
      */
     private void pluginSaveUploadFlow(
-        final EditorAutoBackupService backup,
-        final CubismModel model,
-        final Path fixture,
-        final WebDavProbe webDav,
-        final List<String> failures
-    ) {
+            final EditorAutoBackupService backup,
+            final CubismModel model,
+            final Path fixture,
+            final WebDavProbe webDav,
+            final List<String> failures) {
         // Captured before any save so the task-scoped copy can be restored in
         // the finally block regardless of where the phase fails.
         final byte[] fixtureBytes = fixture == null ? null : readAll(fixture);
@@ -795,28 +796,27 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
             return;
         }
         try {
-            final String pluginCollection =
-                System.getProperty(WEBDAV_PLUGIN_PATH_PROPERTY, "/turboism-backup") + "/";
+            final String pluginCollection = System.getProperty(WEBDAV_PLUGIN_PATH_PROPERTY, "/turboism-backup") + "/";
             if (!awaitRuntimeLogLine(
-                line -> line.contains(WEBDAV_PLUGIN_ID)
-                    && line.contains("WEBDAV_TARGET_READY")
-                    && line.contains("127.0.0.1:" + webDav.server.getAddress().getPort()),
-                90_000L)) {
+                    line -> line.contains(WEBDAV_PLUGIN_ID)
+                            && line.contains("WEBDAV_TARGET_READY")
+                            && line.contains(
+                                    "127.0.0.1:" + webDav.server.getAddress().getPort()),
+                    90_000L)) {
                 failures.add("webdav plugin target never became ready (WEBDAV_TARGET_READY absent)");
                 return;
             }
-            logger.info("BACKUP_PLUGIN_TARGET_READY port=" + webDav.server.getAddress().getPort());
+            logger.info("BACKUP_PLUGIN_TARGET_READY port="
+                    + webDav.server.getAddress().getPort());
             final Map<String, String> artifactsBefore = artifactSnapshot(backup, failures);
             // The save deliberately rewrites the copied fixture; the runner
             // verifies the copy's hash, so the original bytes are restored
             // after every assertion has consumed the post-save content.
             dirtyModel(model, failures);
-            final EditorCommandService commands = context.services()
-                .find(EditorCommandService.class)
-                .orElse(EditorCommandService.unavailable());
+            final EditorCommandService commands =
+                    context.services().find(EditorCommandService.class).orElse(EditorCommandService.unavailable());
             final EditorCommandResult saveResult = commands.execute(EditorCommand.SAVE);
-            logger.info("BACKUP_SAVE_COMMAND status=" + saveResult.status()
-                + " command=" + saveResult.commandId());
+            logger.info("BACKUP_SAVE_COMMAND status=" + saveResult.status() + " command=" + saveResult.commandId());
             if (!saveResult.executed()) {
                 failures.add("SAVE command was not executed: status=" + saveResult.status());
                 return;
@@ -829,53 +829,50 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
             final RequestRecord first = pluginPuts.get(0);
             final RequestRecord success = pluginPuts.get(pluginPuts.size() - 1);
             if (pluginPuts.size() != 2 || first.status != 500) {
-                failures.add("plugin PUT retry shape unexpected: puts="
-                    + describePuts(pluginPuts));
+                failures.add("plugin PUT retry shape unexpected: puts=" + describePuts(pluginPuts));
             }
             final String fixtureHashPostSave = fixture == null ? "missing" : sha256(fixture);
             if (!success.sha256.equals(fixtureHashPostSave)) {
-                failures.add("plugin PUT bytes differ from saved fixture: put=" + success.sha256
-                    + " fixture=" + fixtureHashPostSave);
+                failures.add("plugin PUT bytes differ from saved fixture: put=" + success.sha256 + " fixture="
+                        + fixtureHashPostSave);
             }
             final long fixtureSize = fixture == null ? -1L : fileSize(fixture);
             if (success.contentLengthHeader != success.bodyBytes
-                || (fixtureSize >= 0 && success.bodyBytes != fixtureSize)) {
-                failures.add("plugin PUT length mismatch: contentLength=" + success.contentLengthHeader
-                    + " bodyBytes=" + success.bodyBytes + " fixtureSize=" + fixtureSize);
+                    || (fixtureSize >= 0 && success.bodyBytes != fixtureSize)) {
+                failures.add("plugin PUT length mismatch: contentLength=" + success.contentLengthHeader + " bodyBytes="
+                        + success.bodyBytes + " fixtureSize=" + fixtureSize);
             }
             logger.info("BACKUP_PLUGIN_PUT_OK path=" + success.path
-                + " attempts=" + pluginPuts.size()
-                + " sha256=" + success.sha256
-                + " contentLength=" + success.contentLengthHeader
-                + " bodyBytes=" + success.bodyBytes
-                + " fixtureSha256=" + fixtureHashPostSave
-                + " fixtureChanged=" + !fixtureHashPreSave.equals(fixtureHashPostSave));
+                    + " attempts=" + pluginPuts.size()
+                    + " sha256=" + success.sha256
+                    + " contentLength=" + success.contentLengthHeader
+                    + " bodyBytes=" + success.bodyBytes
+                    + " fixtureSha256=" + fixtureHashPostSave
+                    + " fixtureChanged=" + !fixtureHashPreSave.equals(fixtureHashPostSave));
             if (!awaitRuntimeLogLine(
-                line -> line.contains(WEBDAV_PLUGIN_ID) && line.contains("WEBDAV_SYNC_COMPLETED"),
-                120_000L)) {
+                    line -> line.contains(WEBDAV_PLUGIN_ID) && line.contains("WEBDAV_SYNC_COMPLETED"), 120_000L)) {
                 failures.add("webdav plugin never logged WEBDAV_SYNC_COMPLETED");
             }
             if (!awaitRuntimeLogLine(
-                line -> line.contains(WEBDAV_PLUGIN_ID) && line.contains("WEBDAV_TEMP_CLEANUP"),
-                120_000L)) {
+                    line -> line.contains(WEBDAV_PLUGIN_ID) && line.contains("WEBDAV_TEMP_CLEANUP"), 120_000L)) {
                 failures.add("webdav plugin never logged WEBDAV_TEMP_CLEANUP (temp artifact not discarded)");
             }
             final List<String> tempLeftovers = listTempBackupDirs();
             if (!tempLeftovers.isEmpty()) {
                 failures.add("turboism-backup-* temp directories remain: " + tempLeftovers);
             } else {
-                logger.info("BACKUP_TEMP_ARTIFACTS_CLEAN tmpdir="
-                    + System.getProperty("java.io.tmpdir"));
+                logger.info("BACKUP_TEMP_ARTIFACTS_CLEAN tmpdir=" + System.getProperty("java.io.tmpdir"));
             }
             final Map<String, String> artifactsAfter = artifactSnapshot(backup, failures);
             if (!artifactsBefore.equals(artifactsAfter)) {
                 failures.add("host backup directory artifacts changed across the save-triggered flow: before="
-                    + artifactsBefore.keySet() + " after=" + artifactsAfter.keySet());
+                        + artifactsBefore.keySet() + " after=" + artifactsAfter.keySet());
             } else {
                 logger.info("BACKUP_HOST_DIR_PRESERVED artifacts=" + artifactsAfter.keySet());
             }
         } catch (RuntimeException failure) {
-            failures.add("save-triggered plugin flow failed: " + failure.getClass().getName());
+            failures.add(
+                    "save-triggered plugin flow failed: " + failure.getClass().getName());
         } finally {
             if (fixtureBytes != null) {
                 restoreFixture(fixture, fixtureBytes, fixtureHashPreSave, failures);
@@ -890,13 +887,11 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
      * fixture is never touched — only the task-scoped copy.
      */
     private void restoreFixture(
-        final Path fixture, final byte[] original, final String expectedHash,
-        final List<String> failures) {
+            final Path fixture, final byte[] original, final String expectedHash, final List<String> failures) {
         try {
             Files.write(fixture, original);
             final String restored = sha256(fixture);
-            logger.info("BACKUP_FIXTURE_RESTORED sha256=" + restored
-                + " matches=" + restored.equals(expectedHash));
+            logger.info("BACKUP_FIXTURE_RESTORED sha256=" + restored + " matches=" + restored.equals(expectedHash));
             if (!restored.equals(expectedHash)) {
                 failures.add("fixture restore produced a different hash: " + restored);
             }
@@ -915,7 +910,7 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
 
     /** Waits for the first successful PUT under the plugin collection; returns all its PUT records. */
     private List<RequestRecord> awaitPluginPut(
-        final WebDavProbe webDav, final String collectionPrefix, final long timeoutMillis) {
+            final WebDavProbe webDav, final String collectionPrefix, final long timeoutMillis) {
         final long deadline = System.currentTimeMillis() + timeoutMillis;
         while (System.currentTimeMillis() < deadline) {
             final List<RequestRecord> puts = new ArrayList<>();
@@ -953,8 +948,7 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
         final Map<String, String> snapshot = new LinkedHashMap<>();
         try {
             for (BackupArtifactHandle artifact : backup.artifacts()) {
-                snapshot.put(artifact.fileName(),
-                    artifact.sizeBytes() + ":" + sha256Stream(artifact));
+                snapshot.put(artifact.fileName(), artifact.sizeBytes() + ":" + sha256Stream(artifact));
             }
         } catch (RuntimeException failure) {
             failures.add("artifact snapshot failed: " + failure.getClass().getSimpleName());
@@ -972,11 +966,10 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
      * artifacts are never touched.
      */
     private void heapUploadObservationFlow(
-        final EditorAutoBackupService backup,
-        final WebDavProbe webDav,
-        final long bytes,
-        final List<String> failures
-    ) {
+            final EditorAutoBackupService backup,
+            final WebDavProbe webDav,
+            final long bytes,
+            final List<String> failures) {
         Path heapFile = null;
         try {
             final String backupDirText = backup.settings().backupDirDisplay().orElse(null);
@@ -991,18 +984,20 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
             final long baseline = heapUsed();
             final AtomicLong peak = new AtomicLong(baseline);
             final AtomicBoolean sampling = new AtomicBoolean(true);
-            final Thread sampler = new Thread(() -> {
-                while (sampling.get()) {
-                    final long used = heapUsed();
-                    peak.accumulateAndGet(used, Math::max);
-                    try {
-                        Thread.sleep(25L);
-                    } catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                        return;
-                    }
-                }
-            }, "backup-heap-sampler");
+            final Thread sampler = new Thread(
+                    () -> {
+                        while (sampling.get()) {
+                            final long used = heapUsed();
+                            peak.accumulateAndGet(used, Math::max);
+                            try {
+                                Thread.sleep(25L);
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                                return;
+                            }
+                        }
+                    },
+                    "backup-heap-sampler");
             sampler.setDaemon(true);
             sampler.start();
             RuntimeException uploadFailure = null;
@@ -1028,24 +1023,25 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
             final long peakDelta = peak.get() - baseline;
             settleHeap();
             final long postGc = heapUsed();
-            final List<RequestRecord> puts =
-                webDav.putsUnder("/turboism-backup-probe/", heapFile.getFileName().toString());
+            final List<RequestRecord> puts = webDav.putsUnder(
+                    "/turboism-backup-probe/", heapFile.getFileName().toString());
             final String observedSha = puts.isEmpty() ? "<none>" : puts.get(puts.size() - 1).sha256;
             logger.info("BACKUP_HEAP_OBSERVATION bytes=" + bytes
-                + " baselineHeap=" + baseline
-                + " peakHeap=" + peak.get()
-                + " peakDelta=" + peakDelta
-                + " postGcHeap=" + postGc
-                + " putRecords=" + puts.size()
-                + " putSha256=" + observedSha);
+                    + " baselineHeap=" + baseline
+                    + " peakHeap=" + peak.get()
+                    + " peakDelta=" + peakDelta
+                    + " postGcHeap=" + postGc
+                    + " putRecords=" + puts.size()
+                    + " putSha256=" + observedSha);
             if (uploadFailure != null) {
-                failures.add("heap phase upload failed: " + uploadFailure.getClass().getSimpleName());
+                failures.add(
+                        "heap phase upload failed: " + uploadFailure.getClass().getSimpleName());
             } else if (puts.isEmpty() || !expectedSha.equals(observedSha)) {
-                failures.add("heap phase PUT bytes differ from generated artifact: expected="
-                    + expectedSha + " observed=" + observedSha);
+                failures.add("heap phase PUT bytes differ from generated artifact: expected=" + expectedSha
+                        + " observed=" + observedSha);
             } else if (peakDelta >= bytes) {
-                failures.add("heap grew by the full artifact size during upload: peakDelta="
-                    + peakDelta + " bytes=" + bytes);
+                failures.add("heap grew by the full artifact size during upload: peakDelta=" + peakDelta + " bytes="
+                        + bytes);
             }
         } catch (IOException | RuntimeException | InterruptedException failure) {
             if (failure instanceof InterruptedException) {
@@ -1073,8 +1069,7 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
      */
     private void permissionAuditFlow(final List<String> failures) {
         try {
-            final Path report = stateDir.getParent().getParent()
-                .resolve("state/runtime/plugin-load-report.json");
+            final Path report = stateDir.getParent().getParent().resolve("state/runtime/plugin-load-report.json");
             if (Files.isRegularFile(report)) {
                 String json;
                 try {
@@ -1087,15 +1082,12 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
                 } else {
                     final int start = json.indexOf("\"pluginId\":\"" + WEBDAV_PLUGIN_ID + "\"");
                     final int end = json.indexOf("\"pluginId\"", start + 1);
-                    final String entry = start < 0 ? ""
-                        : json.substring(start, end < 0 ? json.length() : end);
-                    if (!entry.contains("\"lifecycleState\":\"ENABLED\"")
-                        || !entry.contains("\"failures\":[]")) {
-                        failures.add("plugin-load-report entry for " + WEBDAV_PLUGIN_ID
-                            + " is not cleanly ENABLED");
+                    final String entry = start < 0 ? "" : json.substring(start, end < 0 ? json.length() : end);
+                    if (!entry.contains("\"lifecycleState\":\"ENABLED\"") || !entry.contains("\"failures\":[]")) {
+                        failures.add("plugin-load-report entry for " + WEBDAV_PLUGIN_ID + " is not cleanly ENABLED");
                     } else {
                         logger.info("BACKUP_PLUGIN_LOAD_REPORT contains=" + WEBDAV_PLUGIN_ID
-                            + " lifecycleState=ENABLED failures=0");
+                                + " lifecycleState=ENABLED failures=0");
                     }
                 }
             } else {
@@ -1106,21 +1098,22 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
             int failed = 0;
             for (String line : pluginLines) {
                 final String lowered = line.toLowerCase(java.util.Locale.ROOT);
-                if (lowered.contains("permission") || lowered.contains("denied")
-                    || lowered.contains("missing required")) {
+                if (lowered.contains("permission")
+                        || lowered.contains("denied")
+                        || lowered.contains("missing required")) {
                     denied++;
                 }
-                if (line.contains("WEBDAV_SYNC_FAILED") || line.contains("SAVE_BACKUP_FAILED")
-                    || line.contains("WEBDAV_TEMP_CLEANUP_FAILED")
-                    || line.contains("WEBDAV_TARGET_UNAVAILABLE")) {
+                if (line.contains("WEBDAV_SYNC_FAILED")
+                        || line.contains("SAVE_BACKUP_FAILED")
+                        || line.contains("WEBDAV_TEMP_CLEANUP_FAILED")
+                        || line.contains("WEBDAV_TARGET_UNAVAILABLE")) {
                     failed++;
                 }
             }
-            logger.info("BACKUP_PLUGIN_AUDIT lines=" + pluginLines.size()
-                + " denied=" + denied + " failed=" + failed);
+            logger.info("BACKUP_PLUGIN_AUDIT lines=" + pluginLines.size() + " denied=" + denied + " failed=" + failed);
             if (denied > 0 || failed > 0) {
-                failures.add("webdav plugin produced " + denied + " permission-denied and "
-                    + failed + " failed log lines");
+                failures.add(
+                        "webdav plugin produced " + denied + " permission-denied and " + failed + " failed log lines");
             }
         } catch (RuntimeException failure) {
             failures.add("permission audit failed: " + failure.getClass().getSimpleName());
@@ -1134,11 +1127,10 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
             return List.of("<no java.io.tmpdir>");
         }
         try (Stream<Path> stream = Files.list(Path.of(tmp))) {
-            return stream
-                .map(path -> path.getFileName().toString())
-                .filter(name -> name.startsWith("turboism-backup-"))
-                .sorted()
-                .toList();
+            return stream.map(path -> path.getFileName().toString())
+                    .filter(name -> name.startsWith("turboism-backup-"))
+                    .sorted()
+                    .toList();
         } catch (IOException failure) {
             return List.of("<unreadable:" + failure.getClass().getSimpleName() + ">");
         }
@@ -1151,17 +1143,16 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
             return null;
         }
         try (Stream<Path> stream = Files.walk(logs, 2)) {
-            return stream
-                .filter(path -> path.getFileName().toString().endsWith(".log"))
-                .filter(Files::isRegularFile)
-                .max(java.util.Comparator.comparing(path -> {
-                    try {
-                        return Files.getLastModifiedTime(path);
-                    } catch (IOException failure) {
-                        return java.nio.file.attribute.FileTime.fromMillis(0L);
-                    }
-                }))
-                .orElse(null);
+            return stream.filter(path -> path.getFileName().toString().endsWith(".log"))
+                    .filter(Files::isRegularFile)
+                    .max(java.util.Comparator.comparing(path -> {
+                        try {
+                            return Files.getLastModifiedTime(path);
+                        } catch (IOException failure) {
+                            return java.nio.file.attribute.FileTime.fromMillis(0L);
+                        }
+                    }))
+                    .orElse(null);
         } catch (IOException failure) {
             return null;
         }
@@ -1186,7 +1177,7 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
     }
 
     private boolean awaitRuntimeLogLine(
-        final java.util.function.Predicate<String> predicate, final long timeoutMillis) {
+            final java.util.function.Predicate<String> predicate, final long timeoutMillis) {
         final long deadline = System.currentTimeMillis() + timeoutMillis;
         while (System.currentTimeMillis() < deadline) {
             if (!runtimeLogLines(predicate).isEmpty()) {
@@ -1206,21 +1197,32 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
     private void writeRequestLog(final WebDavProbe webDav) {
         final StringBuilder out = new StringBuilder();
         for (RequestRecord record : webDav.records) {
-            out.append("{\"seq\":").append(record.sequence)
-                .append(",\"method\":\"").append(record.method).append('"')
-                .append(",\"path\":\"").append(jsonEscape(record.path)).append('"')
-                .append(",\"contentLength\":").append(record.contentLengthHeader)
-                .append(",\"bodyBytes\":").append(record.bodyBytes)
-                .append(",\"sha256\":\"").append(record.sha256).append('"')
-                .append(",\"status\":").append(record.status)
-                .append("}\n");
+            out.append("{\"seq\":")
+                    .append(record.sequence)
+                    .append(",\"method\":\"")
+                    .append(record.method)
+                    .append('"')
+                    .append(",\"path\":\"")
+                    .append(jsonEscape(record.path))
+                    .append('"')
+                    .append(",\"contentLength\":")
+                    .append(record.contentLengthHeader)
+                    .append(",\"bodyBytes\":")
+                    .append(record.bodyBytes)
+                    .append(",\"sha256\":\"")
+                    .append(record.sha256)
+                    .append('"')
+                    .append(",\"status\":")
+                    .append(record.status)
+                    .append("}\n");
         }
         try {
             Files.writeString(stateDir.resolve(REQUEST_LOG), out.toString(), StandardCharsets.UTF_8);
-            logger.info("BACKUP_WEBDAV_REQUEST_LOG records=" + webDav.records.size()
-                + " path=" + stateDir.resolve(REQUEST_LOG));
+            logger.info("BACKUP_WEBDAV_REQUEST_LOG records=" + webDav.records.size() + " path="
+                    + stateDir.resolve(REQUEST_LOG));
         } catch (IOException failure) {
-            logger.warn("BACKUP_WEBDAV_REQUEST_LOG_WRITE_FAILED " + failure.getClass().getSimpleName());
+            logger.warn("BACKUP_WEBDAV_REQUEST_LOG_WRITE_FAILED "
+                    + failure.getClass().getSimpleName());
         }
     }
 
@@ -1325,17 +1327,25 @@ public final class BackupHostValidationPlugin implements TurboismPlugin {
 
     private boolean writeResult(final boolean pass, final String phase, final List<String> failures) {
         final StringBuilder result = new StringBuilder()
-            .append("status=").append(pass ? "PASS" : "FAIL").append('\n')
-            .append("phase=").append(phase).append('\n')
-            .append("failures=").append(failures.size()).append('\n');
+                .append("status=")
+                .append(pass ? "PASS" : "FAIL")
+                .append('\n')
+                .append("phase=")
+                .append(phase)
+                .append('\n')
+                .append("failures=")
+                .append(failures.size())
+                .append('\n');
         for (int index = 0; index < failures.size(); index++) {
-            result.append("failure.").append(index).append('=')
-                .append(failures.get(index).replace('\n', ' ')).append('\n');
+            result.append("failure.")
+                    .append(index)
+                    .append('=')
+                    .append(failures.get(index).replace('\n', ' '))
+                    .append('\n');
         }
         try {
             Files.writeString(stateDir.resolve(RESULT), result);
-            logger.info("BACKUP_RESULT_FILE status=" + (pass ? "PASS" : "FAIL")
-                + " path=" + stateDir.resolve(RESULT));
+            logger.info("BACKUP_RESULT_FILE status=" + (pass ? "PASS" : "FAIL") + " path=" + stateDir.resolve(RESULT));
             return true;
         } catch (IOException failure) {
             return false;

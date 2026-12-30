@@ -33,12 +33,10 @@ public final class TilePatchHarness {
         Class<?> patchedG;
         if (mode.equals("manual")) {
             byte[] fixtureBytes;
-            try (var in = TilePatchHarness.class.getClassLoader()
-                    .getResourceAsStream("com/live2d/util/f/g.class")) {
+            try (var in = TilePatchHarness.class.getClassLoader().getResourceAsStream("com/live2d/util/f/g.class")) {
                 fixtureBytes = in.readAllBytes();
             }
-            TilePatchTransformer.Outcome out =
-                TilePatchTransformer.patch(fixtureBytes, TilePatchTransformer.OWNER);
+            TilePatchTransformer.Outcome out = TilePatchTransformer.patch(fixtureBytes, TilePatchTransformer.OWNER);
             if (!out.patched()) {
                 System.err.println("FAIL: fixture did not patch, anchors=" + out.anchors());
                 System.exit(1);
@@ -48,8 +46,7 @@ public final class TilePatchHarness {
             // fixture on the classpath and silently skip the candidate.
             ClassLoader child = new ClassLoader(TilePatchHarness.class.getClassLoader()) {
                 @Override
-                protected Class<?> loadClass(String name, boolean resolve)
-                        throws ClassNotFoundException {
+                protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
                     synchronized (getClassLoadingLock(name)) {
                         if (name.equals("com.live2d.util.f.g")) {
                             Class<?> c = findLoadedClass(name);
@@ -67,13 +64,13 @@ public final class TilePatchHarness {
             patchedG = Class.forName("com.live2d.util.f.g");
         }
         Object patchedInst = patchedG.getDeclaredField("a").get(null);
-        Method draw = patchedG.getMethod("draw",
-            BufferedImage.class, Graphics2D.class, BufferedImage.class, int.class, int.class);
+        Method draw = patchedG.getMethod(
+                "draw", BufferedImage.class, Graphics2D.class, BufferedImage.class, int.class, int.class);
 
         Class<?> origG = Class.forName("com.live2d.util.f.gorig");
         Object origInst = origG.getDeclaredField("a").get(null);
-        Method origDraw = origG.getMethod("draw",
-            BufferedImage.class, Graphics2D.class, BufferedImage.class, int.class, int.class);
+        Method origDraw = origG.getMethod(
+                "draw", BufferedImage.class, Graphics2D.class, BufferedImage.class, int.class, int.class);
 
         int diffs = 0;
         for (int c = 0; c < cases; c++) {
@@ -88,24 +85,26 @@ public final class TilePatchHarness {
             BufferedImage pa = randomPage(rng, pw, ph);
             BufferedImage pb = copy(pa);
 
-            Graphics2D gA = pa.createGraphics(); gA.setTransform(t);
+            Graphics2D gA = pa.createGraphics();
+            gA.setTransform(t);
             origDraw.invoke(origInst, pa, gA, src, x, y);
             gA.dispose();
 
-            Graphics2D gB = pb.createGraphics(); gB.setTransform(t);
+            Graphics2D gB = pb.createGraphics();
+            gB.setTransform(t);
             draw.invoke(patchedInst, pb, gB, src, x, y);
             gB.dispose();
 
             int d = diffCount(pa, pb);
             if (d > 0) {
                 diffs++;
-                System.out.printf("DIFF case=%d page=%dx%d src=%dx%d pos=(%d,%d) T=%s diffPx=%d%n",
-                    c, pw, ph, sw, sh, x, y, t, d);
+                System.out.printf(
+                        "DIFF case=%d page=%dx%d src=%dx%d pos=(%d,%d) T=%s diffPx=%d%n",
+                        c, pw, ph, sw, sh, x, y, t, d);
             }
         }
         long draws = probeField("DRAWS"), skipped = probeField("SKIPPED");
-        System.out.printf("cases=%d diffs=%d probeDraws=%d probeSkipped=%d%n",
-            cases, diffs, draws, skipped);
+        System.out.printf("cases=%d diffs=%d probeDraws=%d probeSkipped=%d%n", cases, diffs, draws, skipped);
         // The delegate must actually have run (counters moved) — otherwise the
         // comparison silently tested unpatched-vs-unpatched.
         if (draws + skipped == 0) {
@@ -125,17 +124,32 @@ public final class TilePatchHarness {
     private static AffineTransform randomTransform(Random rng) {
         AffineTransform t = new AffineTransform();
         switch (rng.nextInt(6)) {
-            case 0: break;
-            case 1: t.translate(rng.nextInt(200) - 100, rng.nextInt(200) - 100); break;
-            case 2: { double s = 0.2 + rng.nextDouble() * 2.8;
-                      t.translate(rng.nextInt(200) - 100, rng.nextInt(200) - 100);
-                      t.scale(s, s); break; }
-            case 3: { t.translate(rng.nextDouble() * 200 - 100, rng.nextDouble() * 200 - 100);
-                      t.scale(0.2 + rng.nextDouble() * 2.0, 0.2 + rng.nextDouble() * 2.0); break; }
-            case 4: { t.translate(rng.nextInt(300), rng.nextInt(300));
-                      t.rotate(rng.nextDouble() * Math.PI * 2); break; }
-            default: { t.translate(rng.nextInt(300), rng.nextInt(300));
-                       t.shear(rng.nextDouble() * 0.8 - 0.4, rng.nextDouble() * 0.8 - 0.4); break; }
+            case 0:
+                break;
+            case 1:
+                t.translate(rng.nextInt(200) - 100, rng.nextInt(200) - 100);
+                break;
+            case 2: {
+                double s = 0.2 + rng.nextDouble() * 2.8;
+                t.translate(rng.nextInt(200) - 100, rng.nextInt(200) - 100);
+                t.scale(s, s);
+                break;
+            }
+            case 3: {
+                t.translate(rng.nextDouble() * 200 - 100, rng.nextDouble() * 200 - 100);
+                t.scale(0.2 + rng.nextDouble() * 2.0, 0.2 + rng.nextDouble() * 2.0);
+                break;
+            }
+            case 4: {
+                t.translate(rng.nextInt(300), rng.nextInt(300));
+                t.rotate(rng.nextDouble() * Math.PI * 2);
+                break;
+            }
+            default: {
+                t.translate(rng.nextInt(300), rng.nextInt(300));
+                t.shear(rng.nextDouble() * 0.8 - 0.4, rng.nextDouble() * 0.8 - 0.4);
+                break;
+            }
         }
         return t;
     }
@@ -146,13 +160,14 @@ public final class TilePatchHarness {
         int mode = rng.nextInt(5);
         for (int i = 0; i < px.length; i++) {
             int r = rng.nextInt(256), g = rng.nextInt(256), b = rng.nextInt(256);
-            int a = switch (mode) {
-                case 0 -> 255;
-                case 1 -> 0;
-                case 2 -> (i % w == 0 || i % w == w - 1 || i / w == 0 || i / w == h - 1) ? 0 : 255;
-                case 3 -> rng.nextInt(256);
-                default -> rng.nextBoolean() ? 0 : 255;
-            };
+            int a =
+                    switch (mode) {
+                        case 0 -> 255;
+                        case 1 -> 0;
+                        case 2 -> (i % w == 0 || i % w == w - 1 || i / w == 0 || i / w == h - 1) ? 0 : 255;
+                        case 3 -> rng.nextInt(256);
+                        default -> rng.nextBoolean() ? 0 : 255;
+                    };
             px[i] = (a << 24) | (r << 16) | (g << 8) | b;
         }
         return bi;
@@ -161,8 +176,7 @@ public final class TilePatchHarness {
     private static BufferedImage randomPage(Random rng, int w, int h) {
         BufferedImage bi = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         int[] px = ((DataBufferInt) bi.getRaster().getDataBuffer()).getData();
-        for (int i = 0; i < px.length; i++)
-            px[i] = rng.nextInt(256) << 24 | rng.nextInt(0x1000000);
+        for (int i = 0; i < px.length; i++) px[i] = rng.nextInt(256) << 24 | rng.nextInt(0x1000000);
         return bi;
     }
 

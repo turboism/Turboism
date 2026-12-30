@@ -3,7 +3,6 @@ package dev.turboism.validation.startup;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.TurboismPlugin;
-
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -55,10 +54,8 @@ public final class StartupSuppressionHostValidationPlugin implements TurboismPlu
     private static final long SETTLE_STEP_MILLIS = 2_000L;
     private static final long PASS_SETTLE_MILLIS = 3_000L;
     private static final List<String> REVIEWED_HOST_VERSIONS = List.of(
-        "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06",
-        "5.1.00", "5.1.01", "5.1.02", "5.1.03",
-        "5.2.00", "5.2.01", "5.2.02", "5.2.03",
-        "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04");
+            "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02",
+            "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04");
 
     private PluginLogger logger;
     private Path stateDir;
@@ -79,9 +76,8 @@ public final class StartupSuppressionHostValidationPlugin implements TurboismPlu
             return;
         }
         final String version = awaitReviewedRuntimeVersion().orElse("unknown");
-        logger.info("STARTUP_SUPPRESSION_VALIDATION_READY"
-            + " hostApplication=" + HOST_APP
-            + " hostVersion=" + version);
+        logger.info(
+                "STARTUP_SUPPRESSION_VALIDATION_READY" + " hostApplication=" + HOST_APP + " hostVersion=" + version);
 
         final List<String> failures = new ArrayList<>();
         final String splashResult = assertSplashSuppressed(application.orElseThrow(), failures);
@@ -94,11 +90,7 @@ public final class StartupSuppressionHostValidationPlugin implements TurboismPlu
         final long deadline = System.currentTimeMillis() + CLASS_READY_TIMEOUT_MILLIS;
         while (System.currentTimeMillis() < deadline) {
             try {
-                final Class<?> application = Class.forName(
-                    HOST_APP,
-                    true,
-                    ClassLoader.getSystemClassLoader()
-                );
+                final Class<?> application = Class.forName(HOST_APP, true, ClassLoader.getSystemClassLoader());
                 final Field singleton = application.getField(HOST_APP_INSTANCE_FIELD);
                 if (singleton.get(null) != null) {
                     return Optional.of(application);
@@ -130,8 +122,8 @@ public final class StartupSuppressionHostValidationPlugin implements TurboismPlu
             try {
                 final String json = Files.readString(report);
                 final boolean ready = json.contains("\"identityState\":\"MATCHED\"")
-                    && json.contains("\"adapterState\":\"READY\"")
-                    && json.contains("\"runtimeState\":\"RUNNING\"");
+                        && json.contains("\"adapterState\":\"READY\"")
+                        && json.contains("\"runtimeState\":\"RUNNING\"");
                 if (ready) {
                     for (String reviewed : REVIEWED_HOST_VERSIONS) {
                         if (json.contains("\"version\":\"" + reviewed + "\"")) {
@@ -165,7 +157,8 @@ public final class StartupSuppressionHostValidationPlugin implements TurboismPlu
      */
     private String assertSplashSuppressed(final Class<?> application, final List<String> failures) {
         try {
-            final Object instance = application.getField(HOST_APP_INSTANCE_FIELD).get(null);
+            final Object instance =
+                    application.getField(HOST_APP_INSTANCE_FIELD).get(null);
             final Method splash = splashFactory(application);
             splash.setAccessible(true);
             final Object result = splash.invoke(instance);
@@ -194,14 +187,13 @@ public final class StartupSuppressionHostValidationPlugin implements TurboismPlu
                     && method.getReturnType().getName().startsWith(SPLASH_WINDOW_PACKAGE)) {
                 if (found != null) {
                     throw new NoSuchMethodException(
-                        "multiple zero-arg " + SPLASH_WINDOW_PACKAGE + "* factories on " + HOST_APP);
+                            "multiple zero-arg " + SPLASH_WINDOW_PACKAGE + "* factories on " + HOST_APP);
                 }
                 found = method;
             }
         }
         if (found == null) {
-            throw new NoSuchMethodException(
-                "no zero-arg " + SPLASH_WINDOW_PACKAGE + "* factory on " + HOST_APP);
+            throw new NoSuchMethodException("no zero-arg " + SPLASH_WINDOW_PACKAGE + "* factory on " + HOST_APP);
         }
         return found;
     }
@@ -210,39 +202,51 @@ public final class StartupSuppressionHostValidationPlugin implements TurboismPlu
         try {
             application.getMethod(STARTUP_METHOD, String[].class);
         } catch (NoSuchMethodException | RuntimeException failure) {
-            failures.add("startup-method-present expected=a(String[]) missing=" + failure.getClass().getSimpleName());
+            failures.add("startup-method-present expected=a(String[]) missing="
+                    + failure.getClass().getSimpleName());
         }
     }
 
     private void writeResult(
-        final String terminal,
-        final String hostVersion,
-        final String splashActual,
-        final List<String> failures
-    ) {
+            final String terminal, final String hostVersion, final String splashActual, final List<String> failures) {
         final StringBuilder result = new StringBuilder()
-            .append("schemaVersion=1\n")
-            .append("pluginId=").append(PLUGIN_ID).append('\n')
-            .append("terminal=").append(terminal).append('\n')
-            .append("hostVersion=").append(hostVersion).append('\n')
-            .append("splash.assertion=splash-suppressed\n")
-            .append("splash.expected=null\n")
-            .append("splash.actual=").append(splashActual).append('\n')
-            .append("splash.status=").append("null".equals(splashActual) ? "PASS" : "FAIL").append('\n')
-            .append("updateCheck.assertion=update-check-call-removed-by-atomic-transform\n")
-            .append("updateCheck.evidence=STARTUP_SUPPRESSION_TRANSFORM_TRANSFORMED-in-cubism-console\n")
-            .append("information.assertion=information-call-removed-by-atomic-transform\n")
-            .append("information.evidence=STARTUP_SUPPRESSION_TRANSFORM_TRANSFORMED-in-cubism-console\n")
-            .append("failures=").append(failures.size()).append('\n');
+                .append("schemaVersion=1\n")
+                .append("pluginId=")
+                .append(PLUGIN_ID)
+                .append('\n')
+                .append("terminal=")
+                .append(terminal)
+                .append('\n')
+                .append("hostVersion=")
+                .append(hostVersion)
+                .append('\n')
+                .append("splash.assertion=splash-suppressed\n")
+                .append("splash.expected=null\n")
+                .append("splash.actual=")
+                .append(splashActual)
+                .append('\n')
+                .append("splash.status=")
+                .append("null".equals(splashActual) ? "PASS" : "FAIL")
+                .append('\n')
+                .append("updateCheck.assertion=update-check-call-removed-by-atomic-transform\n")
+                .append("updateCheck.evidence=STARTUP_SUPPRESSION_TRANSFORM_TRANSFORMED-in-cubism-console\n")
+                .append("information.assertion=information-call-removed-by-atomic-transform\n")
+                .append("information.evidence=STARTUP_SUPPRESSION_TRANSFORM_TRANSFORMED-in-cubism-console\n")
+                .append("failures=")
+                .append(failures.size())
+                .append('\n');
         for (int index = 0; index < failures.size(); index++) {
-            result.append("failure.").append(index).append('=')
-                .append(failures.get(index).replace('\n', ' ')).append('\n');
+            result.append("failure.")
+                    .append(index)
+                    .append('=')
+                    .append(failures.get(index).replace('\n', ' '))
+                    .append('\n');
         }
         try {
             Files.writeString(stateDir.resolve(RESULT), result);
         } catch (java.io.IOException failure) {
             logger.warn("STARTUP_SUPPRESSION_VALIDATION_RESULT_WRITE_FAILED "
-                + failure.getClass().getSimpleName());
+                    + failure.getClass().getSimpleName());
         }
     }
 
@@ -253,9 +257,9 @@ public final class StartupSuppressionHostValidationPlugin implements TurboismPlu
             logger.warn("STARTUP_SUPPRESSION_VALIDATION_FAILURE " + failure);
         }
         logger.info("STARTUP_SUPPRESSION_VALIDATION_RESULT status=" + terminal
-            + " hostVersion=" + hostVersion
-            + " splashExpected=null splashActual=" + splashActual
-            + " failures=" + failures.size());
+                + " hostVersion=" + hostVersion
+                + " splashExpected=null splashActual=" + splashActual
+                + " failures=" + failures.size());
         Runtime.getRuntime().exit(failures.isEmpty() ? 0 : 2);
     }
 }

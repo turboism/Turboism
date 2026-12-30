@@ -122,10 +122,10 @@ final class FixedEdt {
     private FixedEdt() {}
 
     /** Read-only query: a bounded start wait plus a bounded post-start run. */
-    static <T> T call(final Callable<T> action, final Operation operation,
-                      final StageEvidence evidence) throws Exception {
-        return callWithin(action, operation, evidence,
-            TimeUnit.SECONDS.toMillis(ShadowSceneContract.EDT_QUERY_TIMEOUT_SECONDS));
+    static <T> T call(final Callable<T> action, final Operation operation, final StageEvidence evidence)
+            throws Exception {
+        return callWithin(
+                action, operation, evidence, TimeUnit.SECONDS.toMillis(ShadowSceneContract.EDT_QUERY_TIMEOUT_SECONDS));
     }
 
     /**
@@ -137,9 +137,12 @@ final class FixedEdt {
      * callback is not cancellable, so a caller that owns a long host action passes its own
      * remaining run budget instead of the fixed query budget.</p>
      */
-    static <T> T callWithin(final Callable<T> action, final Operation operation,
-                            final StageEvidence evidence, final long completionMillis)
-                            throws Exception {
+    static <T> T callWithin(
+            final Callable<T> action,
+            final Operation operation,
+            final StageEvidence evidence,
+            final long completionMillis)
+            throws Exception {
         final long startedNanos = System.nanoTime();
         if (evidence != null) evidence.onEdtQueued(operation);
         if (SwingUtilities.isEventDispatchThread()) {
@@ -147,14 +150,12 @@ final class FixedEdt {
             try {
                 final T value = action.call();
                 if (evidence != null) {
-                    evidence.onEdtEnded(operation, State.COMPLETED, "COMPLETED",
-                        elapsedMillis(startedNanos));
+                    evidence.onEdtEnded(operation, State.COMPLETED, "COMPLETED", elapsedMillis(startedNanos));
                 }
                 return value;
             } catch (Throwable caught) {
                 if (evidence != null) {
-                    evidence.onEdtEnded(operation, State.COMPLETED, "EXCEPTION",
-                        elapsedMillis(startedNanos));
+                    evidence.onEdtEnded(operation, State.COMPLETED, "EXCEPTION", elapsedMillis(startedNanos));
                 }
                 throwFailure(caught, operation.name());
                 return null;
@@ -168,8 +169,11 @@ final class FixedEdt {
     }
 
     /** Post one callback without waiting; the caller owns both barriers. */
-    static <T> void post(final Invocation<T> invocation, final Operation operation,
-                         final StageEvidence evidence, final long startedNanos) {
+    static <T> void post(
+            final Invocation<T> invocation,
+            final Operation operation,
+            final StageEvidence evidence,
+            final long startedNanos) {
         try {
             SwingUtilities.invokeLater(() -> {
                 if (!invocation.tryStart()) {
@@ -183,9 +187,11 @@ final class FixedEdt {
                     invocation.executeStarted();
                     final Throwable caught = invocation.failure();
                     if (evidence != null) {
-                        evidence.onEdtEnded(operation, State.COMPLETED,
-                            caught == null ? "COMPLETED" : "EXCEPTION",
-                            elapsedMillis(startedNanos));
+                        evidence.onEdtEnded(
+                                operation,
+                                State.COMPLETED,
+                                caught == null ? "COMPLETED" : "EXCEPTION",
+                                elapsedMillis(startedNanos));
                     }
                 } finally {
                     invocation.completeStarted();
@@ -194,15 +200,14 @@ final class FixedEdt {
         } catch (Throwable caught) {
             invocation.failBeforeDispatch(caught);
             if (evidence != null) {
-                evidence.onEdtEnded(operation, State.COMPLETED, "EXCEPTION",
-                    elapsedMillis(startedNanos));
+                evidence.onEdtEnded(operation, State.COMPLETED, "EXCEPTION", elapsedMillis(startedNanos));
             }
         }
     }
 
     /** Wait only for a queued callback to start; a queued timeout is host EDT contention. */
-    static <T> void awaitStarted(final Invocation<T> invocation, final Operation operation,
-                                 final StageEvidence evidence) throws Exception {
+    static <T> void awaitStarted(
+            final Invocation<T> invocation, final Operation operation, final StageEvidence evidence) throws Exception {
         try {
             if (!invocation.awaitStarted(ShadowSceneContract.EDT_START_TIMEOUT_SECONDS)) {
                 final State state = invocation.timeoutIfQueued();
@@ -213,15 +218,17 @@ final class FixedEdt {
             final State state = invocation.timeoutIfQueued();
             if (evidence != null) evidence.onEdtWaitInterrupted(operation, state);
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("EDT operation interrupted: " + operation
-                + " state=" + state, interrupted);
+            throw new IllegalStateException("EDT operation interrupted: " + operation + " state=" + state, interrupted);
         }
     }
 
     /** Wait for a started callback to finish inside the caller's own budget. */
-    static <T> T awaitCompleted(final Invocation<T> invocation, final Operation operation,
-                               final StageEvidence evidence, final long completionMillis)
-                               throws Exception {
+    static <T> T awaitCompleted(
+            final Invocation<T> invocation,
+            final Operation operation,
+            final StageEvidence evidence,
+            final long completionMillis)
+            throws Exception {
         try {
             if (!invocation.awaitCompletedMillis(completionMillis)) {
                 final State state = invocation.timeoutIfQueued();
@@ -232,8 +239,7 @@ final class FixedEdt {
             final State state = invocation.timeoutIfQueued();
             if (evidence != null) evidence.onEdtWaitInterrupted(operation, state);
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("EDT operation interrupted: " + operation
-                + " state=" + state, interrupted);
+            throw new IllegalStateException("EDT operation interrupted: " + operation + " state=" + state, interrupted);
         }
         throwFailure(invocation.failure(), operation.name());
         return invocation.value();

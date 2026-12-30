@@ -2,14 +2,6 @@ package dev.turboism.validation.externalpsd;
 
 import static dev.turboism.validation.externalpsd.TempExportTracker.addSuppressed;
 
-import javax.swing.JMenuItem;
-import javax.swing.JPopupMenu;
-import javax.swing.JTable;
-import javax.swing.JTree;
-import javax.swing.MenuElement;
-import javax.swing.MenuSelectionManager;
-import javax.swing.SwingUtilities;
-import javax.swing.table.TableCellRenderer;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
@@ -32,6 +24,14 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.JMenuItem;
+import javax.swing.JPopupMenu;
+import javax.swing.JTable;
+import javax.swing.JTree;
+import javax.swing.MenuElement;
+import javax.swing.MenuSelectionManager;
+import javax.swing.SwingUtilities;
+import javax.swing.table.TableCellRenderer;
 
 /**
  * Native Swing row discovery, popup capture, and synthetic click dispatch for the host UI.
@@ -49,8 +49,7 @@ final class GuiRowDispatch {
         SwingUtilities.invokeAndWait(action);
     }
 
-    static void recordGuiTargetState(final Properties result, final String phase,
-        final GuiTargetState state) {
+    static void recordGuiTargetState(final Properties result, final String phase, final GuiTargetState state) {
         final String prefix = "gui." + phase + ".";
         result.setProperty(prefix + "observed", Boolean.toString(state.observed()));
         result.setProperty(prefix + "documentId", state.documentId());
@@ -67,8 +66,8 @@ final class GuiRowDispatch {
         }
     }
 
-    static boolean acceptsAutoImport(final GuiTargetState before,
-        final GuiTargetState after, final String expectedRaw) {
+    static boolean acceptsAutoImport(
+            final GuiTargetState before, final GuiTargetState after, final String expectedRaw) {
         // Kept as a named negative seam for old result consumers. The wrapper's replaced flag is
         // not native application evidence, even when the raw ID happens to remain unchanged.
         return false;
@@ -79,24 +78,34 @@ final class GuiRowDispatch {
      * export of the observed current raw has the exact RGB fingerprint written to the issued
      * session file. The wrapper's replaced bit is intentionally not part of this proof.
      */
-    static boolean acceptsNativeGuiApplication(final GuiTargetState before,
-        final GuiTargetState after, final TargetResolution.TargetIdentity expectedStable,
-        final PsdValidationContent.Fingerprint written,
-        final PsdValidationContent.Fingerprint freshCurrent) {
-        return before != null && after != null && before.observed() && after.observed()
-            && !before.rawReplaced()
-            && TargetResolution.targetIdentityMatches(expectedStable, before.identity())
-            && TargetResolution.stableTargetIdentityMatches(expectedStable, after.identity())
-            && !RawExportCoordination.UNAVAILABLE_VALUE.equals(after.raw())
-            && written != null && freshCurrent != null && written.equals(freshCurrent);
+    static boolean acceptsNativeGuiApplication(
+            final GuiTargetState before,
+            final GuiTargetState after,
+            final TargetResolution.TargetIdentity expectedStable,
+            final PsdValidationContent.Fingerprint written,
+            final PsdValidationContent.Fingerprint freshCurrent) {
+        return before != null
+                && after != null
+                && before.observed()
+                && after.observed()
+                && !before.rawReplaced()
+                && TargetResolution.targetIdentityMatches(expectedStable, before.identity())
+                && TargetResolution.stableTargetIdentityMatches(expectedStable, after.identity())
+                && !RawExportCoordination.UNAVAILABLE_VALUE.equals(after.raw())
+                && written != null
+                && freshCurrent != null
+                && written.equals(freshCurrent);
     }
 
-    static boolean sameGuiTarget(final GuiTargetState before,
-        final GuiTargetState after, final TargetResolution.TargetIdentity expectedStable) {
-        return before.observed() && after.observed()
-            && TargetResolution.stableTargetIdentityMatches(expectedStable, before.identity())
-            && TargetResolution.stableTargetIdentityMatches(expectedStable, after.identity())
-            && !RawExportCoordination.UNAVAILABLE_VALUE.equals(after.raw());
+    static boolean sameGuiTarget(
+            final GuiTargetState before,
+            final GuiTargetState after,
+            final TargetResolution.TargetIdentity expectedStable) {
+        return before.observed()
+                && after.observed()
+                && TargetResolution.stableTargetIdentityMatches(expectedStable, before.identity())
+                && TargetResolution.stableTargetIdentityMatches(expectedStable, after.identity())
+                && !RawExportCoordination.UNAVAILABLE_VALUE.equals(after.raw());
     }
 
     /**
@@ -105,44 +114,55 @@ final class GuiRowDispatch {
      */
     sealed interface RowWidget {
         String name();
+
         List<CapturedRow> captureRows() throws Exception;
+
         RowAttempt rightClick(CapturedRow row) throws Exception;
     }
 
     record TreeWidget(JTree tree) implements RowWidget {
-        public String name() { return tree.getClass().getName(); }
+        public String name() {
+            return tree.getClass().getName();
+        }
+
         public List<CapturedRow> captureRows() throws Exception {
             final AtomicReference<List<CapturedRow>> rows = new AtomicReference<>(List.of());
-            SwingUtilities.invokeAndWait(() -> rows.set(captureRowsOnEdt(
-                tree, RowKind.TREE)));
+            SwingUtilities.invokeAndWait(() -> rows.set(captureRowsOnEdt(tree, RowKind.TREE)));
             return rows.get();
         }
+
         public RowAttempt rightClick(final CapturedRow row) throws Exception {
             return rightClickRow(row);
         }
     }
 
     record TableWidget(javax.swing.JTable table) implements RowWidget {
-        public String name() { return table.getClass().getName(); }
+        public String name() {
+            return table.getClass().getName();
+        }
+
         public List<CapturedRow> captureRows() throws Exception {
             final AtomicReference<List<CapturedRow>> rows = new AtomicReference<>(List.of());
-            SwingUtilities.invokeAndWait(() -> rows.set(captureRowsOnEdt(
-                table, RowKind.TABLE)));
+            SwingUtilities.invokeAndWait(() -> rows.set(captureRowsOnEdt(table, RowKind.TABLE)));
             return rows.get();
         }
+
         public RowAttempt rightClick(final CapturedRow row) throws Exception {
             return rightClickRow(row);
         }
     }
 
     record ListWidget(javax.swing.JList<?> list) implements RowWidget {
-        public String name() { return list.getClass().getName(); }
+        public String name() {
+            return list.getClass().getName();
+        }
+
         public List<CapturedRow> captureRows() throws Exception {
             final AtomicReference<List<CapturedRow>> rows = new AtomicReference<>(List.of());
-            SwingUtilities.invokeAndWait(() -> rows.set(captureRowsOnEdt(
-                list, RowKind.LIST)));
+            SwingUtilities.invokeAndWait(() -> rows.set(captureRowsOnEdt(list, RowKind.LIST)));
             return rows.get();
         }
+
         public RowAttempt rightClick(final CapturedRow row) throws Exception {
             return rightClickRow(row);
         }
@@ -175,8 +195,7 @@ final class GuiRowDispatch {
      * {@link #dispatchCapturedRow(CapturedRow, boolean)} is made on the EDT; returning to the
      * worker between retries gives a replacement table a chance to become visible.
      */
-    static RowAttempt rowAttempt(PopupAttempt attempt, final CapturedRow captured)
-        throws Exception {
+    static RowAttempt rowAttempt(PopupAttempt attempt, final CapturedRow captured) throws Exception {
         final AtomicReference<RowDispatchResult> rowOutcome = new AtomicReference<>();
         final AtomicReference<RightClickDispatchException> dispatchFailure = new AtomicReference<>();
         final AtomicReference<PopupAttempt> popupAttempt = new AtomicReference<>(attempt);
@@ -184,10 +203,8 @@ final class GuiRowDispatch {
         final int attempts = runBoundedRowDispatches(attemptNumber -> {
             rowOutcome.set(null);
             try {
-                final boolean triggerOnPress = popupTriggerOnPress(
-                    System.getProperty("os.name", ""));
-                SwingUtilities.invokeAndWait(() -> rowOutcome.set(
-                    dispatchCapturedRow(captured, triggerOnPress)));
+                final boolean triggerOnPress = popupTriggerOnPress(System.getProperty("os.name", ""));
+                SwingUtilities.invokeAndWait(() -> rowOutcome.set(dispatchCapturedRow(captured, triggerOnPress)));
             } catch (InvocationTargetException wrapped) {
                 if (wrapped.getCause() instanceof RightClickDispatchException failure) {
                     dispatchFailure.set(failure);
@@ -198,8 +215,7 @@ final class GuiRowDispatch {
 
             final RowDispatchResult result = rowOutcome.get();
             if (result == null || !result.retryable()) return false;
-            retryReasons.add("attempt=" + attemptNumber + " phase=" + result.phase()
-                + " reason=" + result.reason());
+            retryReasons.add("attempt=" + attemptNumber + " phase=" + result.phase() + " reason=" + result.reason());
             if (attemptNumber < MAX_ROW_DISPATCH_ATTEMPTS) {
                 final PopupAttempt retryPopup = dismissPopup();
                 popupAttempt.set(mergePopupAttempts(popupAttempt.get(), retryPopup));
@@ -210,29 +226,31 @@ final class GuiRowDispatch {
         final RowDispatchResult rowResult = rowOutcome.get();
         final RightClickDispatchException failure = dispatchFailure.get();
         final String dispatchDiagnostic = rowResult != null
-            ? rowResult.dispatch().diagnostic()
-            : failure != null
-                ? failure.dispatch().diagnostic()
-                : "not-dispatched";
+                ? rowResult.dispatch().diagnostic()
+                : failure != null ? failure.dispatch().diagnostic() : "not-dispatched";
         final String failureTrace = failure == null ? "" : stackTrace(failure);
         final String diagnostic = "capture=" + captured.diagnostic()
-            + " attempts=" + attempts
-            + " dispatchRow=" + (rowResult == null ? -1 : rowResult.row())
-            + " dispatchComponent=" + (rowResult == null ? "" : rowResult.component())
-            + " retryLimit=" + MAX_ROW_DISPATCH_ATTEMPTS
-            + " retryReasons=" + retryReasons
-            + " " + dispatchDiagnostic
-            + (failureTrace.isBlank() ? "" : " dispatchExceptionTrace=" + failureTrace)
-            + " popupCount=" + popup.popupCount()
-            + " popupMaxCount=" + popup.maxPopupCount()
-            + " " + popup.diagnostic();
-        return new RowAttempt(popup.popup(), popup.popupCount(), diagnostic, failureTrace,
-            rowResult == null ? -1 : rowResult.row(),
-            rowResult == null ? "" : rowResult.component(), false);
+                + " attempts=" + attempts
+                + " dispatchRow=" + (rowResult == null ? -1 : rowResult.row())
+                + " dispatchComponent=" + (rowResult == null ? "" : rowResult.component())
+                + " retryLimit=" + MAX_ROW_DISPATCH_ATTEMPTS
+                + " retryReasons=" + retryReasons
+                + " " + dispatchDiagnostic
+                + (failureTrace.isBlank() ? "" : " dispatchExceptionTrace=" + failureTrace)
+                + " popupCount=" + popup.popupCount()
+                + " popupMaxCount=" + popup.maxPopupCount()
+                + " " + popup.diagnostic();
+        return new RowAttempt(
+                popup.popup(),
+                popup.popupCount(),
+                diagnostic,
+                failureTrace,
+                rowResult == null ? -1 : rowResult.row(),
+                rowResult == null ? "" : rowResult.component(),
+                false);
     }
 
-    static RowDispatchResult dispatchCapturedRow(final CapturedRow captured,
-        final boolean triggerOnPress) {
+    static RowDispatchResult dispatchCapturedRow(final CapturedRow captured, final boolean triggerOnPress) {
         RowResolution selection = resolveActiveRow(captured);
         if (!selection.available()) {
             return RowDispatchResult.retry(captured, "before-left", selection.reason());
@@ -253,36 +271,37 @@ final class GuiRowDispatch {
         final String prefix = rowDispatchPrefix(captured, selected);
         try {
             final RightClickDispatch dispatch = dispatchRightClickAfterSelection(
-                selected.component(), centerX(selected.bounds()), centerY(selected.bounds()),
-                triggerOnPress, prefix, () -> {
-                    final RowResolution resolved = resolveActiveRow(captured);
-                    afterSelection.set(resolved);
-                    if (!resolved.available()) return null;
-                    final CurrentRow row = resolved.row();
-                    return new DispatchTarget(row.component(), centerX(row.bounds()),
-                        centerY(row.bounds()));
-                });
+                    selected.component(),
+                    centerX(selected.bounds()),
+                    centerY(selected.bounds()),
+                    triggerOnPress,
+                    prefix,
+                    () -> {
+                        final RowResolution resolved = resolveActiveRow(captured);
+                        afterSelection.set(resolved);
+                        if (!resolved.available()) return null;
+                        final CurrentRow row = resolved.row();
+                        return new DispatchTarget(row.component(), centerX(row.bounds()), centerY(row.bounds()));
+                    });
             final CurrentRow dispatched = afterSelection.get().row();
             return RowDispatchResult.success(dispatch, dispatched);
         } catch (RowRelocationException retry) {
             final RowResolution resolved = afterSelection.get();
-            final String reason = resolved == null
-                ? retry.getMessage() : resolved.reason();
+            final String reason = resolved == null ? retry.getMessage() : resolved.reason();
             return RowDispatchResult.retry(captured, "after-left", reason);
         }
     }
 
-    static String rowDispatchPrefix(final CapturedRow captured,
-        final CurrentRow selection) {
+    static String rowDispatchPrefix(final CapturedRow captured, final CurrentRow selection) {
         return "captureWidget=" + captured.widgetIdentity()
-            + " captureRow=" + captured.row()
-            + " captureWindow=" + captured.windowIdentity()
-            + " captureRowKey=" + captured.rowKeyDiagnostic()
-            + " captureBounds=" + captured.bounds()
-            + " selectionWidget=" + componentIdentity(selection.component())
-            + " selectionState=" + componentState(selection.component())
-            + " selectionRow=" + selection.row()
-            + " selectionBounds=" + boundsMarker(selection.bounds()) + " ";
+                + " captureRow=" + captured.row()
+                + " captureWindow=" + captured.windowIdentity()
+                + " captureRowKey=" + captured.rowKeyDiagnostic()
+                + " captureBounds=" + captured.bounds()
+                + " selectionWidget=" + componentIdentity(selection.component())
+                + " selectionState=" + componentState(selection.component())
+                + " selectionRow=" + selection.row()
+                + " selectionBounds=" + boundsMarker(selection.bounds()) + " ";
     }
 
     static int centerX(final Rectangle bounds) {
@@ -295,21 +314,44 @@ final class GuiRowDispatch {
 
     static void dispatchLeftClick(final Component target, final int x, final int y) {
         final long now = System.currentTimeMillis();
-        target.dispatchEvent(new MouseEvent(target, MouseEvent.MOUSE_PRESSED, now,
-            InputEvent.BUTTON1_DOWN_MASK, x, y, 1, false, MouseEvent.BUTTON1));
-        target.dispatchEvent(new MouseEvent(target, MouseEvent.MOUSE_RELEASED, now,
-            InputEvent.BUTTON1_DOWN_MASK, x, y, 1, false, MouseEvent.BUTTON1));
-        target.dispatchEvent(new MouseEvent(target, MouseEvent.MOUSE_CLICKED, now,
-            InputEvent.BUTTON1_DOWN_MASK, x, y, 1, false, MouseEvent.BUTTON1));
+        target.dispatchEvent(new MouseEvent(
+                target,
+                MouseEvent.MOUSE_PRESSED,
+                now,
+                InputEvent.BUTTON1_DOWN_MASK,
+                x,
+                y,
+                1,
+                false,
+                MouseEvent.BUTTON1));
+        target.dispatchEvent(new MouseEvent(
+                target,
+                MouseEvent.MOUSE_RELEASED,
+                now,
+                InputEvent.BUTTON1_DOWN_MASK,
+                x,
+                y,
+                1,
+                false,
+                MouseEvent.BUTTON1));
+        target.dispatchEvent(new MouseEvent(
+                target,
+                MouseEvent.MOUSE_CLICKED,
+                now,
+                InputEvent.BUTTON1_DOWN_MASK,
+                x,
+                y,
+                1,
+                false,
+                MouseEvent.BUTTON1));
     }
 
     static RightClickDispatch dispatchRightClick(final Component target, final int x, final int y) {
-        return dispatchRightClick(target, x, y,
-            popupTriggerOnPress(System.getProperty("os.name", "")));
+        return dispatchRightClick(target, x, y, popupTriggerOnPress(System.getProperty("os.name", "")));
     }
 
-    static RightClickDispatch dispatchRightClick(final Component target, final int x, final int y,
-        final boolean triggerOnPress) {
+    static RightClickDispatch dispatchRightClick(
+            final Component target, final int x, final int y, final boolean triggerOnPress) {
         dispatchLeftClick(target, x, y);
         return dispatchRightClickEvents(target, x, y, triggerOnPress, "");
     }
@@ -319,46 +361,74 @@ final class GuiRowDispatch {
      * a fresh target, so a host table replacement between the two phases cannot receive the right
      * click merely because it was the object captured before selection.
      */
-    static RightClickDispatch dispatchRightClickAfterSelection(final Component selectionTarget,
-        final int selectionX, final int selectionY, final boolean triggerOnPress,
-        final java.util.function.Supplier<DispatchTarget> refreshedTarget) {
-        return dispatchRightClickAfterSelection(selectionTarget, selectionX, selectionY,
-            triggerOnPress, "", refreshedTarget);
+    static RightClickDispatch dispatchRightClickAfterSelection(
+            final Component selectionTarget,
+            final int selectionX,
+            final int selectionY,
+            final boolean triggerOnPress,
+            final java.util.function.Supplier<DispatchTarget> refreshedTarget) {
+        return dispatchRightClickAfterSelection(
+                selectionTarget, selectionX, selectionY, triggerOnPress, "", refreshedTarget);
     }
 
     static RightClickDispatch dispatchRightClickAfterSelection(
-        final Component selectionTarget, final int selectionX, final int selectionY,
-        final boolean triggerOnPress, final String diagnosticPrefix,
-        final java.util.function.Supplier<DispatchTarget> refreshedTarget) {
+            final Component selectionTarget,
+            final int selectionX,
+            final int selectionY,
+            final boolean triggerOnPress,
+            final String diagnosticPrefix,
+            final java.util.function.Supplier<DispatchTarget> refreshedTarget) {
         try {
             dispatchLeftClick(selectionTarget, selectionX, selectionY);
         } catch (RuntimeException failure) {
             final RightClickDispatch dispatch = new RightClickDispatch(diagnosticPrefix
-                + "selectionTarget=" + componentState(selectionTarget)
-                + " selectionCoordinates=(" + selectionX + ',' + selectionY + ')');
-            throw new RightClickDispatchException(dispatch,
-                List.of(new DispatchFailure("MOUSE_LEFT", failure)));
+                    + "selectionTarget=" + componentState(selectionTarget)
+                    + " selectionCoordinates=(" + selectionX + ',' + selectionY + ')');
+            throw new RightClickDispatchException(dispatch, List.of(new DispatchFailure("MOUSE_LEFT", failure)));
         }
         final DispatchTarget target = refreshedTarget.get();
         if (target == null || target.component() == null) {
-            throw new RowRelocationException(
-                "active row could not be revalidated after the selection click");
+            throw new RowRelocationException("active row could not be revalidated after the selection click");
         }
-        return dispatchRightClickEvents(target.component(), target.x(), target.y(),
-            triggerOnPress, diagnosticPrefix
-                + " dispatchWidget=" + componentIdentity(target.component())
-                + " dispatchState=" + componentState(target.component())
-                + " dispatchCoordinates=(" + target.x() + ',' + target.y() + ") "
-                + (target.diagnostic().isBlank() ? "" : target.diagnostic() + " "));
+        return dispatchRightClickEvents(
+                target.component(),
+                target.x(),
+                target.y(),
+                triggerOnPress,
+                diagnosticPrefix
+                        + " dispatchWidget=" + componentIdentity(target.component())
+                        + " dispatchState=" + componentState(target.component())
+                        + " dispatchCoordinates=(" + target.x() + ',' + target.y() + ") "
+                        + (target.diagnostic().isBlank() ? "" : target.diagnostic() + " "));
     }
 
-    static RightClickDispatch dispatchRightClickEvents(final Component target,
-        final int x, final int y, final boolean triggerOnPress, final String diagnosticPrefix) {
+    static RightClickDispatch dispatchRightClickEvents(
+            final Component target,
+            final int x,
+            final int y,
+            final boolean triggerOnPress,
+            final String diagnosticPrefix) {
         final long now = System.currentTimeMillis();
-        final MouseEvent pressed = new MouseEvent(target, MouseEvent.MOUSE_PRESSED, now,
-            InputEvent.BUTTON3_DOWN_MASK, x, y, 1, triggerOnPress, MouseEvent.BUTTON3);
-        final MouseEvent released = new MouseEvent(target, MouseEvent.MOUSE_RELEASED, now,
-            InputEvent.BUTTON3_DOWN_MASK, x, y, 1, !triggerOnPress, MouseEvent.BUTTON3);
+        final MouseEvent pressed = new MouseEvent(
+                target,
+                MouseEvent.MOUSE_PRESSED,
+                now,
+                InputEvent.BUTTON3_DOWN_MASK,
+                x,
+                y,
+                1,
+                triggerOnPress,
+                MouseEvent.BUTTON3);
+        final MouseEvent released = new MouseEvent(
+                target,
+                MouseEvent.MOUSE_RELEASED,
+                now,
+                InputEvent.BUTTON3_DOWN_MASK,
+                x,
+                y,
+                1,
+                !triggerOnPress,
+                MouseEvent.BUTTON3);
         final List<DispatchFailure> failures = new ArrayList<>();
         try {
             target.dispatchEvent(pressed);
@@ -371,7 +441,7 @@ final class GuiRowDispatch {
             failures.add(new DispatchFailure("MOUSE_RELEASED", failure));
         }
         final RightClickDispatch dispatch = new RightClickDispatch(diagnosticPrefix
-            + "synthetic=" + mouseEventMarker(pressed) + "," + mouseEventMarker(released)
+                + "synthetic=" + mouseEventMarker(pressed) + "," + mouseEventMarker(released)
                 + " triggerPhase=" + (triggerOnPress ? "MOUSE_PRESSED" : "MOUSE_RELEASED")
                 + " target=" + componentState(target)
                 + " renderer=" + rendererState(target, x, y)
@@ -393,27 +463,27 @@ final class GuiRowDispatch {
             final AtomicReference<PopupSnapshot> snapshot = new AtomicReference<>();
             SwingUtilities.invokeAndWait(() -> {
                 final List<JPopupMenu> visibleAfter = popupMenus(true);
-                final JPopupMenu associated = popupForAttempt(
-                    attempt.visibleBefore(), attempt.dismissed(), visibleAfter);
-                snapshot.set(new PopupSnapshot(associated, visibleAfter.size(),
-                    popupAssociation(attempt, associated), popupMarkers(visibleAfter)));
+                final JPopupMenu associated =
+                        popupForAttempt(attempt.visibleBefore(), attempt.dismissed(), visibleAfter);
+                snapshot.set(new PopupSnapshot(
+                        associated,
+                        visibleAfter.size(),
+                        popupAssociation(attempt, associated),
+                        popupMarkers(visibleAfter)));
             });
             last = snapshot.get();
             maxPopupCount = Math.max(maxPopupCount, last.popupCount());
-            polls.add("poll=" + poll + " popupCount=" + last.popupCount()
-                + " association=" + last.association() + " menus=" + last.markers());
+            polls.add("poll=" + poll + " popupCount=" + last.popupCount() + " association=" + last.association()
+                    + " menus=" + last.markers());
             if (last.popup() != null) {
-                return new PopupCapture(last.popup(), last.popupCount(), maxPopupCount,
-                    popupDiagnostic(polls));
+                return new PopupCapture(last.popup(), last.popupCount(), maxPopupCount, popupDiagnostic(polls));
             }
             Thread.sleep(150);
         }
-        return new PopupCapture(null, last.popupCount(), maxPopupCount,
-            popupDiagnostic(polls));
+        return new PopupCapture(null, last.popupCount(), maxPopupCount, popupDiagnostic(polls));
     }
 
-    static String popupAssociation(final PopupAttempt attempt,
-        final JPopupMenu popup) {
+    static String popupAssociation(final PopupAttempt attempt, final JPopupMenu popup) {
         if (popup == null) return "none";
         if (containsIdentity(attempt.dismissed(), popup)) return "reused-dismissed";
         if (containsIdentity(attempt.visibleBefore(), popup)) return "stale-visible-before";
@@ -422,8 +492,8 @@ final class GuiRowDispatch {
 
     static String popupDiagnostic(final List<String> polls) {
         if (polls.isEmpty()) return "popupPolls=0";
-        return "popupPolls=" + polls.size() + " last=" + polls.get(polls.size() - 1)
-            + " history=" + String.join(" || ", polls);
+        return "popupPolls=" + polls.size() + " last=" + polls.get(polls.size() - 1) + " history="
+                + String.join(" || ", polls);
     }
 
     static String popupMarkers(final List<JPopupMenu> popups) {
@@ -442,8 +512,7 @@ final class GuiRowDispatch {
         return marker.toString();
     }
 
-    static void appendMenuComponents(final Container container,
-        final StringBuilder marker, final int depth) {
+    static void appendMenuComponents(final Container container, final StringBuilder marker, final int depth) {
         marker.append('[');
         final Component[] components = container.getComponents();
         for (int index = 0; index < components.length; index++) {
@@ -461,34 +530,34 @@ final class GuiRowDispatch {
     static String menuComponentMarker(final Component component) {
         final StringBuilder marker = new StringBuilder(componentState(component));
         if (component instanceof JMenuItem item) {
-            marker.append(" menuItem=true text=").append(quoted(item.getText()))
-                .append(" actionCommand=").append(quoted(item.getActionCommand()));
+            marker.append(" menuItem=true text=")
+                    .append(quoted(item.getText()))
+                    .append(" actionCommand=")
+                    .append(quoted(item.getActionCommand()));
         }
         return marker.toString();
     }
 
     static String quoted(final String value) {
         if (value == null) return "<null>";
-        return "'" + value.replace("\\", "\\\\")
-            .replace("\r", "\\r").replace("\n", "\\n") + "'";
+        return "'" + value.replace("\\", "\\\\").replace("\r", "\\r").replace("\n", "\\n") + "'";
     }
 
     static String componentIdentity(final Component component) {
         if (component == null) return "null";
-        return component.getClass().getName() + '@'
-            + Integer.toHexString(System.identityHashCode(component));
+        return component.getClass().getName() + '@' + Integer.toHexString(System.identityHashCode(component));
     }
 
     static String componentState(final Component component) {
         if (component == null) return "null";
         final Container parent = component.getParent();
         return componentIdentity(component)
-            + "{visible=" + component.isVisible()
-            + ",showing=" + component.isShowing()
-            + ",displayable=" + component.isDisplayable()
-            + ",enabled=" + component.isEnabled()
-            + ",parent=" + componentIdentity(parent)
-            + ",locationOnScreen=" + locationOnScreen(component) + '}';
+                + "{visible=" + component.isVisible()
+                + ",showing=" + component.isShowing()
+                + ",displayable=" + component.isDisplayable()
+                + ",enabled=" + component.isEnabled()
+                + ",parent=" + componentIdentity(parent)
+                + ",locationOnScreen=" + locationOnScreen(component) + '}';
     }
 
     static String locationOnScreen(final Component component) {
@@ -518,19 +587,17 @@ final class GuiRowDispatch {
             final TableCellRenderer renderer = table.getCellRenderer(row, column);
             final Component prepared = table.prepareRenderer(renderer, row, column);
             return "cell=" + row + "," + column
-                + " renderer=" + rendererIdentity(renderer)
-                + " prepared=" + componentState(prepared);
+                    + " renderer=" + rendererIdentity(renderer)
+                    + " prepared=" + componentState(prepared);
         } catch (RuntimeException failure) {
-            return "cell=" + row + "," + column
-                + " rendererError=" + failure;
+            return "cell=" + row + "," + column + " rendererError=" + failure;
         }
     }
 
     static String rendererIdentity(final TableCellRenderer renderer) {
         if (renderer == null) return "null";
         if (renderer instanceof Component component) return componentIdentity(component);
-        return renderer.getClass().getName() + '@'
-            + Integer.toHexString(System.identityHashCode(renderer));
+        return renderer.getClass().getName() + '@' + Integer.toHexString(System.identityHashCode(renderer));
     }
 
     static String pointerState() {
@@ -546,11 +613,11 @@ final class GuiRowDispatch {
 
     static String mouseEventMarker(final MouseEvent event) {
         return "{" + mouseEventName(event.getID())
-            + ",local=(" + event.getX() + ',' + event.getY() + ')'
-            + ",screen=(" + event.getXOnScreen() + ',' + event.getYOnScreen() + ')'
-            + ",button=" + event.getButton()
-            + ",popupTrigger=" + event.isPopupTrigger()
-            + ",source=" + componentIdentity(event.getComponent()) + '}';
+                + ",local=(" + event.getX() + ',' + event.getY() + ')'
+                + ",screen=(" + event.getXOnScreen() + ',' + event.getYOnScreen() + ')'
+                + ",button=" + event.getButton()
+                + ",popupTrigger=" + event.isPopupTrigger()
+                + ",source=" + componentIdentity(event.getComponent()) + '}';
     }
 
     static String mouseEventName(final int id) {
@@ -568,8 +635,7 @@ final class GuiRowDispatch {
         return trace.toString();
     }
 
-    record GuiClick(boolean clicked, String diagnostic) {
-    }
+    record GuiClick(boolean clicked, String diagnostic) {}
 
     static List<RowWidget> visibleRowWidgets() throws Exception {
         final AtomicReference<List<RowWidget>> found = new AtomicReference<>(List.of());
@@ -583,16 +649,13 @@ final class GuiRowDispatch {
         return found.get();
     }
 
-    static void collectRowWidgets(final Container container,
-        final List<RowWidget> widgets) {
+    static void collectRowWidgets(final Container container, final List<RowWidget> widgets) {
         for (final Component component : container.getComponents()) {
             if (component instanceof JTree tree && isLiveComponent(tree)) {
                 widgets.add(new TreeWidget(tree));
-            } else if (component instanceof javax.swing.JList<?> list
-                && isLiveComponent(list)) {
+            } else if (component instanceof javax.swing.JList<?> list && isLiveComponent(list)) {
                 widgets.add(new ListWidget(list));
-            } else if (component instanceof javax.swing.JTable table
-                && isLiveComponent(table)) {
+            } else if (component instanceof javax.swing.JTable table && isLiveComponent(table)) {
                 // CTreeTable hosts a JTree inside a JTable; the table receives the clicks.
                 widgets.add(new TableWidget(table));
             }
@@ -603,13 +666,11 @@ final class GuiRowDispatch {
     }
 
     static boolean isLiveComponent(final Component component) {
-        return component != null && component.isShowing() && component.isDisplayable()
-            && component.getParent() != null;
+        return component != null && component.isShowing() && component.isDisplayable() && component.getParent() != null;
     }
 
     /** Captures row keys and bounds without calling a renderer, and must run on the EDT. */
-    static List<CapturedRow> captureRowsOnEdt(final Component component,
-        final RowKind kind) {
+    static List<CapturedRow> captureRowsOnEdt(final Component component, final RowKind kind) {
         // The widget was discovered while showing, but may be detached by the time this
         // snapshot runs. Keep its row key/bounds for relocation diagnostics; live validation is
         // intentionally performed again by resolveActiveRow immediately before dispatch.
@@ -630,12 +691,17 @@ final class GuiRowDispatch {
         return List.copyOf(rows);
     }
 
-    static CapturedRow capturedRow(final Component component, final RowKind kind,
-        final int row, final Rectangle bounds, final RowKey key) {
-        return new CapturedRow(kind, component.getClass().getName(),
-            componentIdentity(component), componentIdentity(
-                SwingUtilities.getWindowAncestor(component)), row,
-            key.value(), key.available(), boundsMarker(bounds));
+    static CapturedRow capturedRow(
+            final Component component, final RowKind kind, final int row, final Rectangle bounds, final RowKey key) {
+        return new CapturedRow(
+                kind,
+                component.getClass().getName(),
+                componentIdentity(component),
+                componentIdentity(SwingUtilities.getWindowAncestor(component)),
+                row,
+                key.value(),
+                key.available(),
+                boundsMarker(bounds));
     }
 
     static int rowCount(final Component component, final RowKind kind) {
@@ -646,8 +712,7 @@ final class GuiRowDispatch {
         };
     }
 
-    static Rectangle rowBounds(final Component component, final RowKind kind,
-        final int row) {
+    static Rectangle rowBounds(final Component component, final RowKind kind, final int row) {
         return switch (kind) {
             case TREE -> ((JTree) component).getRowBounds(row);
             case TABLE -> {
@@ -741,8 +806,8 @@ final class GuiRowDispatch {
         for (int index = prefix.length(); index < text.length(); index++) {
             final char character = text.charAt(index);
             final boolean hex = character >= '0' && character <= '9'
-                || character >= 'a' && character <= 'f'
-                || character >= 'A' && character <= 'F';
+                    || character >= 'a' && character <= 'f'
+                    || character >= 'A' && character <= 'F';
             if (!hex) return false;
         }
         return true;
@@ -756,23 +821,20 @@ final class GuiRowDispatch {
         return rows;
     }
 
-    static void collectCurrentRows(final Container container,
-        final List<CurrentRow> rows) {
+    static void collectCurrentRows(final Container container, final List<CurrentRow> rows) {
         for (final Component component : container.getComponents()) {
             if (component instanceof JTree tree && isLiveComponent(tree)) {
                 addCurrentRows(tree, RowKind.TREE, rows);
             } else if (component instanceof JTable table && isLiveComponent(table)) {
                 addCurrentRows(table, RowKind.TABLE, rows);
-            } else if (component instanceof javax.swing.JList<?> list
-                && isLiveComponent(list)) {
+            } else if (component instanceof javax.swing.JList<?> list && isLiveComponent(list)) {
                 addCurrentRows(list, RowKind.LIST, rows);
             }
             if (component instanceof Container child) collectCurrentRows(child, rows);
         }
     }
 
-    static void addCurrentRows(final Component component, final RowKind kind,
-        final List<CurrentRow> rows) {
+    static void addCurrentRows(final Component component, final RowKind kind, final List<CurrentRow> rows) {
         for (final CapturedRow row : captureRowsOnEdt(component, kind)) {
             final Rectangle bounds = rowBounds(component, kind, row.row());
             if (validBounds(bounds)) rows.add(new CurrentRow(row, component, bounds));
@@ -786,43 +848,40 @@ final class GuiRowDispatch {
     }
 
     /** Package-private seam for testing the production resolver with a deterministic live-row set. */
-    static RowResolution resolveActiveRowForTest(final CapturedRow captured,
-        final List<CurrentRow> currentRows) {
+    static RowResolution resolveActiveRowForTest(final CapturedRow captured, final List<CurrentRow> currentRows) {
         return resolveActiveRow(captured, currentRows);
     }
 
-    static RowResolution resolveActiveRow(final CapturedRow captured,
-        final List<CurrentRow> allRows) {
+    static RowResolution resolveActiveRow(final CapturedRow captured, final List<CurrentRow> allRows) {
         if (captured == null) return RowResolution.unavailable("captured row is unavailable");
         final List<CurrentRow> all = allRows == null ? List.of() : allRows;
         final List<CurrentRow> sameWidgetType = all.stream()
-            .filter(row -> row.descriptor().kind() == captured.kind())
-            .filter(row -> row.descriptor().widgetClass().equals(captured.widgetClass()))
-            .toList();
+                .filter(row -> row.descriptor().kind() == captured.kind())
+                .filter(row -> row.descriptor().widgetClass().equals(captured.widgetClass()))
+                .toList();
         if (sameWidgetType.isEmpty()) {
             return RowResolution.unavailable("no live widget of captured type");
         }
 
         final List<CurrentRow> sameWindow = sameWidgetType.stream()
-            .filter(row -> row.descriptor().windowIdentity().equals(captured.windowIdentity()))
-            .toList();
+                .filter(row -> row.descriptor().windowIdentity().equals(captured.windowIdentity()))
+                .toList();
         if (sameWindow.isEmpty()) {
             return RowResolution.unavailable("no live row in captured window");
         }
         final List<CurrentRow> candidates = sameWindow;
         if (!captured.rowKeyAvailable()) {
-            return RowResolution.unavailable(
-                "captured row has no stable key; row index reuse is refused");
+            return RowResolution.unavailable("captured row has no stable key; row index reuse is refused");
         }
 
         final List<CurrentRow> keyed = candidates.stream()
-            .filter(row -> row.descriptor().rowKeyAvailable())
-            .filter(row -> row.descriptor().rowKey().equals(captured.rowKey()))
-            .toList();
+                .filter(row -> row.descriptor().rowKeyAvailable())
+                .filter(row -> row.descriptor().rowKey().equals(captured.rowKey()))
+                .toList();
         final List<CurrentRow> sameIdentity = keyed.stream()
-            .filter(row -> row.descriptor().widgetIdentity().equals(captured.widgetIdentity()))
-            .filter(row -> row.row() == captured.row())
-            .toList();
+                .filter(row -> row.descriptor().widgetIdentity().equals(captured.widgetIdentity()))
+                .filter(row -> row.row() == captured.row())
+                .toList();
         if (sameIdentity.size() == 1) return RowResolution.available(sameIdentity.get(0));
         if (sameIdentity.size() > 1) {
             return RowResolution.unavailable("captured widget has ambiguous matching rows");
@@ -835,8 +894,9 @@ final class GuiRowDispatch {
     }
 
     static String boundsMarker(final Rectangle bounds) {
-        return bounds == null ? "null"
-            : "(" + bounds.x + ',' + bounds.y + ',' + bounds.width + ',' + bounds.height + ')';
+        return bounds == null
+                ? "null"
+                : "(" + bounds.x + ',' + bounds.y + ',' + bounds.width + ',' + bounds.height + ')';
     }
 
     /**
@@ -853,8 +913,10 @@ final class GuiRowDispatch {
                 for (final Window window : Window.getWindows()) {
                     if (!window.isShowing()) continue;
                     text.append("window(").append(window.getClass().getSimpleName());
-                    if (window instanceof Frame frame) text.append(":'").append(frame.getTitle()).append('\'');
-                    if (window instanceof Dialog dialog) text.append(":'").append(dialog.getTitle()).append('\'');
+                    if (window instanceof Frame frame)
+                        text.append(":'").append(frame.getTitle()).append('\'');
+                    if (window instanceof Dialog dialog)
+                        text.append(":'").append(dialog.getTitle()).append('\'');
                     text.append(") ");
                     collectWidgetNames(window, counts);
                 }
@@ -870,8 +932,7 @@ final class GuiRowDispatch {
         return digest.get();
     }
 
-    static void collectWidgetNames(final Container container,
-        final Map<String, Integer> counts) {
+    static void collectWidgetNames(final Container container, final Map<String, Integer> counts) {
         for (final Component component : container.getComponents()) {
             if (component.isShowing()) {
                 counts.merge(component.getClass().getName(), 1, Integer::sum);
@@ -885,8 +946,7 @@ final class GuiRowDispatch {
     static List<JPopupMenu> popupMenus(final boolean visibleOnly) {
         final List<JPopupMenu> popups = new ArrayList<>();
         for (final MenuElement element : MenuSelectionManager.defaultManager().getSelectedPath()) {
-            if (element instanceof JPopupMenu popup
-                && (!visibleOnly || popup.isVisible())) {
+            if (element instanceof JPopupMenu popup && (!visibleOnly || popup.isVisible())) {
                 addPopup(popups, popup);
             }
         }
@@ -896,11 +956,9 @@ final class GuiRowDispatch {
         return popups;
     }
 
-    static void collectPopupMenus(final Container container,
-        final List<JPopupMenu> popups, final boolean visibleOnly) {
+    static void collectPopupMenus(final Container container, final List<JPopupMenu> popups, final boolean visibleOnly) {
         for (final Component component : container.getComponents()) {
-            if (component instanceof JPopupMenu popup
-                && (!visibleOnly || popup.isVisible())) {
+            if (component instanceof JPopupMenu popup && (!visibleOnly || popup.isVisible())) {
                 addPopup(popups, popup);
             }
             if (component instanceof Container child) {
@@ -916,8 +974,10 @@ final class GuiRowDispatch {
         popups.add(candidate);
     }
 
-    static JPopupMenu popupForAttempt(final List<JPopupMenu> visibleBefore,
-        final List<JPopupMenu> dismissed, final List<JPopupMenu> visibleAfter) {
+    static JPopupMenu popupForAttempt(
+            final List<JPopupMenu> visibleBefore,
+            final List<JPopupMenu> dismissed,
+            final List<JPopupMenu> visibleAfter) {
         for (final JPopupMenu popup : visibleAfter) {
             if (!containsIdentity(visibleBefore, popup) || containsIdentity(dismissed, popup)) {
                 return popup;
@@ -926,21 +986,19 @@ final class GuiRowDispatch {
         return null;
     }
 
-    static boolean containsIdentity(final List<JPopupMenu> popups,
-        final JPopupMenu candidate) {
+    static boolean containsIdentity(final List<JPopupMenu> popups, final JPopupMenu candidate) {
         for (final JPopupMenu popup : popups) {
             if (popup == candidate) return true;
         }
         return false;
     }
 
-    static JMenuItem findItem(final JPopupMenu popup, final Set<String> labels,
-        final Set<String> seen) {
+    static JMenuItem findItem(final JPopupMenu popup, final Set<String> labels, final Set<String> seen) {
         return findItem(popup, labels, seen, 0);
     }
 
-    static JMenuItem findItem(final Container container, final Set<String> labels,
-        final Set<String> seen, final int depth) {
+    static JMenuItem findItem(
+            final Container container, final Set<String> labels, final Set<String> seen, final int depth) {
         if (depth > 4) return null;
         for (final Component component : container.getComponents()) {
             if (component instanceof JMenuItem item) {
@@ -955,14 +1013,13 @@ final class GuiRowDispatch {
         return null;
     }
 
-    static PopupAttempt mergePopupAttempts(final PopupAttempt first,
-        final PopupAttempt second) {
-        return new PopupAttempt(mergePopupLists(first.visibleBefore(), second.visibleBefore()),
-            mergePopupLists(first.dismissed(), second.dismissed()));
+    static PopupAttempt mergePopupAttempts(final PopupAttempt first, final PopupAttempt second) {
+        return new PopupAttempt(
+                mergePopupLists(first.visibleBefore(), second.visibleBefore()),
+                mergePopupLists(first.dismissed(), second.dismissed()));
     }
 
-    static List<JPopupMenu> mergePopupLists(final List<JPopupMenu> first,
-        final List<JPopupMenu> second) {
+    static List<JPopupMenu> mergePopupLists(final List<JPopupMenu> first, final List<JPopupMenu> second) {
         final List<JPopupMenu> merged = new ArrayList<>(first.size() + second.size());
         for (final JPopupMenu popup : first) {
             if (!containsIdentity(merged, popup)) merged.add(popup);
@@ -982,9 +1039,8 @@ final class GuiRowDispatch {
             // Clearing the selection can repost or retain a host-owned popup; enforce the close
             // after the manager has processed the selected path as well.
             for (final JPopupMenu popup : visibleBefore) popup.setVisible(false);
-            final List<JPopupMenu> dismissed = visibleBefore.stream()
-                .filter(popup -> !popup.isVisible())
-                .toList();
+            final List<JPopupMenu> dismissed =
+                    visibleBefore.stream().filter(popup -> !popup.isVisible()).toList();
             attempt.set(new PopupAttempt(List.copyOf(visibleBefore), dismissed));
         });
         return attempt.get();
@@ -994,22 +1050,24 @@ final class GuiRowDispatch {
         SwingUtilities.invokeAndWait(item::doClick);
     }
 
-    record PopupAttempt(List<JPopupMenu> visibleBefore,
-        List<JPopupMenu> dismissed) {}
+    record PopupAttempt(List<JPopupMenu> visibleBefore, List<JPopupMenu> dismissed) {}
 
-    record PopupSnapshot(JPopupMenu popup, int popupCount,
-        String association, String markers) {}
+    record PopupSnapshot(JPopupMenu popup, int popupCount, String association, String markers) {}
 
-    record PopupCapture(JPopupMenu popup, int popupCount, int maxPopupCount,
-        String diagnostic) {
+    record PopupCapture(JPopupMenu popup, int popupCount, int maxPopupCount, String diagnostic) {
         PopupCapture {
             diagnostic = diagnostic == null ? "" : diagnostic;
         }
     }
 
-    record RowAttempt(JPopupMenu popup, int popupCount, String diagnostic,
-        String dispatchFailureTrace, int dispatchRow, String dispatchComponent,
-        boolean terminalRejection) {
+    record RowAttempt(
+            JPopupMenu popup,
+            int popupCount,
+            String diagnostic,
+            String dispatchFailureTrace,
+            int dispatchRow,
+            String dispatchComponent,
+            boolean terminalRejection) {
         RowAttempt {
             diagnostic = diagnostic == null ? "" : diagnostic;
             dispatchFailureTrace = dispatchFailureTrace == null ? "" : dispatchFailureTrace;
@@ -1018,7 +1076,9 @@ final class GuiRowDispatch {
     }
 
     enum RowKind {
-        TREE, TABLE, LIST
+        TREE,
+        TABLE,
+        LIST
     }
 
     record RowKey(String value, boolean available) {
@@ -1035,8 +1095,15 @@ final class GuiRowDispatch {
         }
     }
 
-    record CapturedRow(RowKind kind, String widgetClass, String widgetIdentity,
-        String windowIdentity, int row, String rowKey, boolean rowKeyAvailable, String bounds) {
+    record CapturedRow(
+            RowKind kind,
+            String widgetClass,
+            String widgetIdentity,
+            String windowIdentity,
+            int row,
+            String rowKey,
+            boolean rowKeyAvailable,
+            String bounds) {
         CapturedRow {
             widgetClass = widgetClass == null ? "" : widgetClass;
             widgetIdentity = widgetIdentity == null ? "" : widgetIdentity;
@@ -1046,22 +1113,23 @@ final class GuiRowDispatch {
         }
 
         String rowKeyDiagnostic() {
-            return rowKeyAvailable
-                ? "available#" + Integer.toHexString(rowKey.hashCode()) : "unavailable";
+            return rowKeyAvailable ? "available#" + Integer.toHexString(rowKey.hashCode()) : "unavailable";
         }
 
         String diagnostic() {
             return "widget=" + widgetIdentity
-                + " class=" + widgetClass
-                + " window=" + windowIdentity
-                + " row=" + row
-                + " rowKey=" + rowKeyDiagnostic()
-                + " bounds=" + bounds;
+                    + " class=" + widgetClass
+                    + " window=" + windowIdentity
+                    + " row=" + row
+                    + " rowKey=" + rowKeyDiagnostic()
+                    + " bounds=" + bounds;
         }
     }
 
     record CurrentRow(CapturedRow descriptor, Component component, Rectangle bounds) {
-        int row() { return descriptor.row(); }
+        int row() {
+            return descriptor.row();
+        }
     }
 
     record RowResolution(CurrentRow row, String reason) {
@@ -1073,7 +1141,9 @@ final class GuiRowDispatch {
             return new RowResolution(null, reason == null ? "unknown" : reason);
         }
 
-        boolean available() { return row != null; }
+        boolean available() {
+            return row != null;
+        }
     }
 
     /** Coordinates and component chosen immediately before a popup-trigger dispatch. */
@@ -1087,41 +1157,52 @@ final class GuiRowDispatch {
         }
     }
 
-    record RowDispatchResult(RightClickDispatch dispatch, int row, String component,
-        boolean retryable, String phase, String reason, boolean terminalRejection) {
-        static RowDispatchResult success(final RightClickDispatch dispatch,
-            final CurrentRow row) {
-            return new RowDispatchResult(dispatch, row.row(), componentIdentity(row.component()),
-                false, "", "", false);
+    record RowDispatchResult(
+            RightClickDispatch dispatch,
+            int row,
+            String component,
+            boolean retryable,
+            String phase,
+            String reason,
+            boolean terminalRejection) {
+        static RowDispatchResult success(final RightClickDispatch dispatch, final CurrentRow row) {
+            return new RowDispatchResult(dispatch, row.row(), componentIdentity(row.component()), false, "", "", false);
         }
 
-        static RowDispatchResult success(final RightClickDispatch dispatch,
-            final ExactHostRowDispatch.ExactCurrentRow row) {
-            return new RowDispatchResult(dispatch, row.descriptor().viewRow(),
-                componentIdentity(row.component()), false, "", "", false);
+        static RowDispatchResult success(
+                final RightClickDispatch dispatch, final ExactHostRowDispatch.ExactCurrentRow row) {
+            return new RowDispatchResult(
+                    dispatch, row.descriptor().viewRow(), componentIdentity(row.component()), false, "", "", false);
         }
 
-        static RowDispatchResult retry(final CapturedRow captured, final String phase,
-            final String reason) {
+        static RowDispatchResult retry(final CapturedRow captured, final String phase, final String reason) {
             return retry(captured.diagnostic(), phase, reason);
         }
 
-        static RowDispatchResult retry(final String captureDiagnostic, final String phase,
-            final String reason) {
+        static RowDispatchResult retry(final String captureDiagnostic, final String phase, final String reason) {
             final String actual = reason == null || reason.isBlank() ? "unknown" : reason;
             return new RowDispatchResult(
-                RightClickDispatch.notDispatched("capture=" + captureDiagnostic
-                    + " phase=" + phase + " reason=" + actual),
-                -1, "", true, phase, actual, false);
+                    RightClickDispatch.notDispatched(
+                            "capture=" + captureDiagnostic + " phase=" + phase + " reason=" + actual),
+                    -1,
+                    "",
+                    true,
+                    phase,
+                    actual,
+                    false);
         }
 
-        static RowDispatchResult rejected(final String captureDiagnostic, final String phase,
-            final String reason) {
+        static RowDispatchResult rejected(final String captureDiagnostic, final String phase, final String reason) {
             final String actual = reason == null || reason.isBlank() ? "unknown" : reason;
             return new RowDispatchResult(
-                RightClickDispatch.notDispatched("capture=" + captureDiagnostic
-                    + " phase=" + phase + " reason=" + actual),
-                -1, "", false, phase, actual, true);
+                    RightClickDispatch.notDispatched(
+                            "capture=" + captureDiagnostic + " phase=" + phase + " reason=" + actual),
+                    -1,
+                    "",
+                    false,
+                    phase,
+                    actual,
+                    true);
         }
     }
 
@@ -1151,59 +1232,97 @@ final class GuiRowDispatch {
     static final class RightClickDispatchException extends RuntimeException {
         final RightClickDispatch dispatch;
 
-        RightClickDispatchException(final RightClickDispatch dispatch,
-            final List<DispatchFailure> failures) {
-            super("right-click dispatch failed phases="
-                + failures.stream().map(DispatchFailure::phase).toList()
-                + " " + dispatch.diagnostic(), phaseFailure(failures.get(0)));
+        RightClickDispatchException(final RightClickDispatch dispatch, final List<DispatchFailure> failures) {
+            super(
+                    "right-click dispatch failed phases="
+                            + failures.stream().map(DispatchFailure::phase).toList()
+                            + " " + dispatch.diagnostic(),
+                    phaseFailure(failures.get(0)));
             this.dispatch = dispatch;
             for (int index = 1; index < failures.size(); index++) {
                 addSuppressed(phaseFailure(failures.get(index)));
             }
         }
 
-        RightClickDispatch dispatch() { return dispatch; }
+        RightClickDispatch dispatch() {
+            return dispatch;
+        }
     }
 
     static RuntimeException phaseFailure(final DispatchFailure failure) {
-        return new RuntimeException("right-click " + failure.phase() + " dispatch failed",
-            failure.error());
+        return new RuntimeException("right-click " + failure.phase() + " dispatch failed", failure.error());
     }
 
-    record GuiTargetState(boolean observed, TargetResolution.TargetIdentity identity,
-        boolean rawReplaced, String diagnostic) {
+    record GuiTargetState(
+            boolean observed, TargetResolution.TargetIdentity identity, boolean rawReplaced, String diagnostic) {
         GuiTargetState {
             identity = identity == null ? TargetResolution.TargetIdentity.unavailable() : identity;
             diagnostic = diagnostic == null ? "" : diagnostic;
         }
 
         /** Compact unavailable/negative seam retained for old offline Swing fixtures. */
-        GuiTargetState(final boolean observed, final String binding, final long generation,
-            final String raw, final boolean rawReplaced, final String diagnostic) {
-            this(observed, new TargetResolution.TargetIdentity(
-                RawExportCoordination.UNAVAILABLE_VALUE, RawExportCoordination.UNAVAILABLE_VALUE, binding, generation,
-                RawExportCoordination.UNAVAILABLE_VALUE, RawExportCoordination.UNAVAILABLE_VALUE, raw), rawReplaced, diagnostic);
+        GuiTargetState(
+                final boolean observed,
+                final String binding,
+                final long generation,
+                final String raw,
+                final boolean rawReplaced,
+                final String diagnostic) {
+            this(
+                    observed,
+                    new TargetResolution.TargetIdentity(
+                            RawExportCoordination.UNAVAILABLE_VALUE,
+                            RawExportCoordination.UNAVAILABLE_VALUE,
+                            binding,
+                            generation,
+                            RawExportCoordination.UNAVAILABLE_VALUE,
+                            RawExportCoordination.UNAVAILABLE_VALUE,
+                            raw),
+                    rawReplaced,
+                    diagnostic);
         }
 
-        String documentId() { return identity.documentId(); }
-        String modelId() { return identity.modelId(); }
-        String binding() { return identity.binding(); }
-        long generation() { return identity.generation(); }
-        String modelImageId() { return identity.modelImageId(); }
-        String artMeshId() { return identity.artMeshId(); }
-        String raw() { return identity.rawId(); }
+        String documentId() {
+            return identity.documentId();
+        }
+
+        String modelId() {
+            return identity.modelId();
+        }
+
+        String binding() {
+            return identity.binding();
+        }
+
+        long generation() {
+            return identity.generation();
+        }
+
+        String modelImageId() {
+            return identity.modelImageId();
+        }
+
+        String artMeshId() {
+            return identity.artMeshId();
+        }
+
+        String raw() {
+            return identity.rawId();
+        }
 
         static GuiTargetState unobserved(final String diagnostic) {
             return new GuiTargetState(false, TargetResolution.TargetIdentity.unavailable(), false, diagnostic);
         }
     }
 
-    record GuiNativeApplicationObservation(boolean applied, boolean stale,
-        GuiTargetState after, PsdValidationContent.Fingerprint freshCurrentRgb,
-        String diagnostic) {
+    record GuiNativeApplicationObservation(
+            boolean applied,
+            boolean stale,
+            GuiTargetState after,
+            PsdValidationContent.Fingerprint freshCurrentRgb,
+            String diagnostic) {
         GuiNativeApplicationObservation {
-            after = after == null
-                ? GuiTargetState.unobserved("GUI target observation unavailable") : after;
+            after = after == null ? GuiTargetState.unobserved("GUI target observation unavailable") : after;
             diagnostic = diagnostic == null ? "" : diagnostic;
         }
     }

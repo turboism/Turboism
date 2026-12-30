@@ -15,13 +15,13 @@ final class AtomicReplaceFileControl {
     private static final byte[] OLD = {1, 2, 3};
     private static final byte[] NEW = {4, 5, 6};
 
-    private AtomicReplaceFileControl() { }
+    private AtomicReplaceFileControl() {}
 
     static void observe(Properties result, Path issuedPsd) {
         final String prefix = "atomicFileControl.";
         result.setProperty(prefix + "status", "UNAVAILABLE");
-        result.setProperty(prefix + "semantics",
-            "independent small files; each pair moved once; no issued PSD mutation or retry");
+        result.setProperty(
+                prefix + "semantics", "independent small files; each pair moved once; no issued PSD mutation or retry");
         final long started = System.nanoTime();
         final long deadline = started + 2_000_000_000L;
         try {
@@ -29,8 +29,7 @@ final class AtomicReplaceFileControl {
             if (parent == null || !parent.toRealPath().equals(parent))
                 throw new IOException("control parent is not canonical");
             final Path root = Files.createTempDirectory(parent, "atomic-file-control-");
-            if (!root.toRealPath().equals(root))
-                throw new IOException("control directory identity changed");
+            if (!root.toRealPath().equals(root)) throw new IOException("control directory identity changed");
             result.setProperty(prefix + "directory", root.getFileName().toString());
             for (String mode : new String[] {"unopened", "heldRead", "closedRead"}) {
                 if (System.nanoTime() >= deadline) throw new IOException("control deadline exhausted");
@@ -39,15 +38,15 @@ final class AtomicReplaceFileControl {
                 Files.write(target, OLD, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
                 Files.write(incoming, NEW, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
                 if (mode.equals("heldRead")) {
-                    try (FileChannel owned = FileChannel.open(target,
-                        StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+                    try (FileChannel owned =
+                            FileChannel.open(target, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
                         if (!owned.isOpen()) throw new IOException("control channel not open");
                         moveOnce(result, prefix + mode + ".", incoming, target);
                     }
                 } else {
                     if (mode.equals("closedRead")) {
-                        try (FileChannel owned = FileChannel.open(target,
-                            StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+                        try (FileChannel owned =
+                                FileChannel.open(target, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
                             if (!owned.isOpen()) throw new IOException("control channel not open");
                         }
                     }
@@ -55,8 +54,7 @@ final class AtomicReplaceFileControl {
                 }
                 final boolean moved = "MOVED".equals(result.getProperty(prefix + mode + ".status"));
                 final boolean expected = Arrays.equals(Files.readAllBytes(target), moved ? NEW : OLD)
-                    && (moved ? !Files.exists(incoming)
-                        : Arrays.equals(Files.readAllBytes(incoming), NEW));
+                        && (moved ? !Files.exists(incoming) : Arrays.equals(Files.readAllBytes(incoming), NEW));
                 result.setProperty(prefix + mode + ".contentConsistent", Boolean.toString(expected));
                 if (!expected) throw new IOException("unexpected control file contents");
             }
