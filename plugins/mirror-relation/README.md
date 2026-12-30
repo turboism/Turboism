@@ -96,10 +96,10 @@ This plugin ships in preview as both a bundled release plugin and an official Pl
 
 ## Changelog
 
+
 ### 0.70.18
 
-- Bump patch version for repackaged plugin artifacts aligned with the current SDK release.
-
+- Reorganize plugin internals into `domain/`, `service/`, and `ui/` sub-packages and split `MirrorRelationPlugin` into cohesive collaborators.
 ### 0.70.17
 
 - Migrate editor startup and model lifecycle hooks to typed `EventBus` subscriptions (`EditorStartupEvent.On`, `ProjectDocumentLifecycleEvent`).

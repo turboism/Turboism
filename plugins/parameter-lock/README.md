@@ -134,10 +134,10 @@ No telemetry is sent by this plugin.
 
 ## Changelog
 
+
 ### 0.68.9
 
-- Bump patch version for repackaged plugin artifacts aligned with the current SDK release.
-
+- Sync internal hierarchy index updates and localized documentation packaged in the plugin release.
 ### 0.68.8
 
 - Ship the plugin in the standard installer archive alongside Plugin Market publication.
