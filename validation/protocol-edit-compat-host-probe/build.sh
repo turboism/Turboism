@@ -9,7 +9,6 @@ set -euo pipefail
 # relying on a transitive classpath.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../shared/probe-build.sh"
 
-PROBE_JAVAC_FLAGS=(-encoding UTF-8)
 helper_root="testing/integration-tests/src/test/java/dev/turboism/tests/plugin"
 probe_build_plugin_jar validation/protocol-edit-compat-host-probe \
   build/edit-protocol-host-validation-probe.jar \

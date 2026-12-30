@@ -80,7 +80,7 @@ probe_build_plugin_jar() {
   out="$(mktemp -d)"
   PROBE_TEMP_DIRS+=("$out")
   trap 'rm -rf "${PROBE_TEMP_DIRS[@]}"' EXIT
-  javac --release 17 "${PROBE_JAVAC_FLAGS[@]}" -cp "$sdk_jar" -d "$out" "${sources[@]}"
+  javac --release 17 -encoding UTF-8 "${PROBE_JAVAC_FLAGS[@]}" -cp "$sdk_jar" -d "$out" "${sources[@]}"
   cp -r "$PROBE_ROOT/$base/src/META-INF" "$out/"
   if [[ "$include_host_mappings" == "1" ]]; then
     mkdir -p "$out/META-INF/turboism"
