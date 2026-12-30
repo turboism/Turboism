@@ -61,6 +61,8 @@ public final class McpMotionSyncDomain {
     public static final String IO = "turboism.motion_sync.io";
     /** Constant or field for ow preview. */
     public static final String OW_PREVIEW = "turboism.motion_sync.ow_preview";
+    /** Constant or field for headless audio analysis. */
+    public static final String ANALYZE_HEADLESS = "turboism.motion_sync.analyze_headless";
 
     /** Constant or field for op replace. */
     public static final String OP_REPLACE = "replace";
@@ -96,6 +98,10 @@ public final class McpMotionSyncDomain {
     public static final String OP_OW_CONTROL = "control";
     /** Constant or field for op ow analyzed result. */
     public static final String OP_OW_ANALYZED_RESULT = "analyzed_result";
+    /** Constant or field for op headless engine info. */
+    public static final String OP_HEADLESS_ENGINE_INFO = "engine_info";
+    /** Constant or field for op headless analyze. */
+    public static final String OP_HEADLESS_ANALYZE = "analyze";
 
     static final List<String> OPERATIONS = List.of(OP_REPLACE, OP_BAKE);
     static final List<String> PRESET_OPERATIONS = List.of(
@@ -111,6 +117,7 @@ public final class McpMotionSyncDomain {
     static final List<String> IO_OPERATIONS = List.of(OP_IO_EXPORT_JSON, OP_IO_IMPORT_JSON);
     static final List<String> OW_OPERATIONS =
             List.of(OP_OW_STATE, OP_OW_LOAD_AUDIO, OP_OW_CONTROL, OP_OW_ANALYZED_RESULT);
+    static final List<String> HEADLESS_OPERATIONS = List.of(OP_HEADLESS_ENGINE_INFO, OP_HEADLESS_ANALYZE);
     static final List<String> OW_CONTROL_ACTIONS =
             List.of("RESTART", "RESUME", "STOP", "CLOSE_CLIP", "RESET_POSITION", "CLEAR", "SYNC_STATE");
 
@@ -388,7 +395,32 @@ public final class McpMotionSyncDomain {
                                                 analyzedVersions,
                                                 "Reads structured OWData_MotionSync#getAnalyzedResult frame samples on Cubism 5.2.00+."))),
                         execution,
-                        this::owPreview)));
+                        this::owPreview),
+                McpRegisteredTool.typed(
+                        analyzeHeadlessDefinition(),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.DIRECT,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.motionsync.analyze_headless",
+                                allVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_HEADLESS_ENGINE_INFO,
+                                                McpOperationEffect.READ,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allVersions,
+                                                "Queries availability and version metadata for the headless native MotionSync CRI engine on Cubism 5.0.00+."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_HEADLESS_ANALYZE,
+                                                McpOperationEffect.READ,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allVersions,
+                                                "Runs headless native MotionSync audio analysis off-EDT from an authorized WAV grant or mono PCM samples without opening OWViewer."))),
+                        execution,
+                        this::analyzeHeadless)));
     }
 
     private McpRegisteredTool.PrepareResult<Boolean> prepareRead(final Map<String, Object> args) {
@@ -891,6 +923,11 @@ public final class McpMotionSyncDomain {
         } catch (RuntimeException failure) {
             return unsupportedError(failure);
         }
+    }
+
+    private Map<String, Object> analyzeHeadless(final Map<String, Object> args) {
+        return McpMotionSyncHeadlessSupport.analyzeHeadless(
+                args, motionSyncSupplier, grantId -> readAuthorizedBytes(grantId, "wav", MAX_AUDIO_BYTES));
     }
 
     private record ReadSnapshot(Map<String, Object> binding, MotionSyncSettings settings, RuntimeException failure) {}

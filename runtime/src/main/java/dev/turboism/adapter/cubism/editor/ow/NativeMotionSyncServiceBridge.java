@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -82,6 +83,7 @@ public final class NativeMotionSyncServiceBridge {
     private final Function<List<?>, List<MotionSyncSettings.Setting>> fromNativeSources;
     private final Function<Object, Optional<MotionSyncSettings.Mapping>> readNativeMapping;
     private final Function<MotionSyncSettings.Mapping, Object> toNativeMapping;
+    private final NativeMotionSyncEngineBridge headlessEngineBridge;
 
     NativeMotionSyncServiceBridge(
             final MotionSyncPresetsOwHostProfile profile,
@@ -93,6 +95,31 @@ public final class NativeMotionSyncServiceBridge {
             final Function<List<?>, List<MotionSyncSettings.Setting>> fromNativeSources,
             final Function<Object, Optional<MotionSyncSettings.Mapping>> readNativeMapping,
             final Function<MotionSyncSettings.Mapping, Object> toNativeMapping) {
+        this(
+                profile,
+                hostLoaderSupplier,
+                presetManagerSupplier,
+                owSessionSupplier,
+                activeModelSupplier,
+                toNativeSources,
+                fromNativeSources,
+                readNativeMapping,
+                toNativeMapping,
+                NativeMotionSyncEngineBridge.forHost(
+                        ACTIVE_HOST_VERSION.get(), hostLoaderSupplier, activeModelSupplier));
+    }
+
+    NativeMotionSyncServiceBridge(
+            final MotionSyncPresetsOwHostProfile profile,
+            final Supplier<ClassLoader> hostLoaderSupplier,
+            final Supplier<Object> presetManagerSupplier,
+            final Supplier<NativeOwWindowController.LiveOwSession> owSessionSupplier,
+            final Supplier<CubismModel> activeModelSupplier,
+            final Function<List<MotionSyncSettings.Setting>, List<?>> toNativeSources,
+            final Function<List<?>, List<MotionSyncSettings.Setting>> fromNativeSources,
+            final Function<Object, Optional<MotionSyncSettings.Mapping>> readNativeMapping,
+            final Function<MotionSyncSettings.Mapping, Object> toNativeMapping,
+            final NativeMotionSyncEngineBridge headlessEngineBridge) {
         this.profile = Objects.requireNonNull(profile, "profile");
         this.hostLoaderSupplier = Objects.requireNonNull(hostLoaderSupplier, "hostLoaderSupplier");
         this.presetManagerSupplier = Objects.requireNonNull(presetManagerSupplier, "presetManagerSupplier");
@@ -102,6 +129,7 @@ public final class NativeMotionSyncServiceBridge {
         this.fromNativeSources = Objects.requireNonNull(fromNativeSources, "fromNativeSources");
         this.readNativeMapping = Objects.requireNonNull(readNativeMapping, "readNativeMapping");
         this.toNativeMapping = Objects.requireNonNull(toNativeMapping, "toNativeMapping");
+        this.headlessEngineBridge = Objects.requireNonNull(headlessEngineBridge, "headlessEngineBridge");
     }
 
     /**
@@ -167,7 +195,21 @@ public final class NativeMotionSyncServiceBridge {
     }
 
     MotionSyncService asService() {
-        return new BoundService(this);
+        return new NativeMotionSyncBoundService(this);
+    }
+
+    MotionSyncService.HeadlessEngineInfo headlessEngineInfo() {
+        return headlessEngineBridge.engineInfo();
+    }
+
+    MotionSyncService.HeadlessAnalysisResult analyzeAudioHeadless(
+            final MotionSyncService.HeadlessAnalysisRequest request) {
+        return headlessEngineBridge.analyze(request);
+    }
+
+    CompletionStage<MotionSyncService.HeadlessAnalysisResult> analyzeAudioHeadlessAsync(
+            final MotionSyncService.HeadlessAnalysisRequest request) {
+        return headlessEngineBridge.analyzeAsync(request);
     }
 
     // -------------------------------------------------------------------------
@@ -935,118 +977,6 @@ public final class NativeMotionSyncServiceBridge {
 
     private record CachedPresetManager(String version, ClassLoader hostLoader, Object instance) {}
 
-    private static final class BoundService implements MotionSyncService {
-
-        private final NativeMotionSyncServiceBridge bridge;
-
-        private BoundService(final NativeMotionSyncServiceBridge bridge) {
-            this.bridge = bridge;
-        }
-
-        @Override
-        public PresetCatalog listPresets() {
-            return bridge.listPresets();
-        }
-
-        @Override
-        public Optional<PresetEntry> preset(final String idOrName) {
-            return bridge.preset(idOrName);
-        }
-
-        @Override
-        public PresetEntry createPreset(final CreatePresetRequest request) {
-            return bridge.createPreset(request);
-        }
-
-        @Override
-        public PresetEntry renamePreset(final String presetId, final String newName) {
-            return bridge.renamePreset(presetId, newName);
-        }
-
-        @Override
-        public DeletePresetsResult deletePresets(final List<String> presetIds) {
-            return bridge.deletePresets(presetIds);
-        }
-
-        @Override
-        public byte[] exportPresetsXml() {
-            return bridge.exportPresetsXml();
-        }
-
-        @Override
-        public MotionSyncJsonExportResult exportPresetsJson(final List<MotionSyncSettings.Setting> settings) {
-            return bridge.exportPresetsJson(settings);
-        }
-
-        @Override
-        public void savePresets() {
-            bridge.savePresets();
-        }
-
-        @Override
-        public PresetCatalog resetPresets() {
-            return bridge.resetPresets();
-        }
-
-        @Override
-        public MotionSyncJsonExportResult exportMotionSyncJson() {
-            return bridge.exportMotionSyncJson();
-        }
-
-        @Override
-        public MotionSyncJsonExportResult exportMotionSyncJson(final Path outputPath) {
-            return bridge.exportMotionSyncJson(outputPath);
-        }
-
-        @Override
-        public MotionSyncJsonExportResult exportMotionSyncJson(final UserFileHandle outputFile) {
-            throw new UnsupportedOperationException(
-                    "UserFileHandle export must be invoked through CubismFacade.motionSync().");
-        }
-
-        @Override
-        public MotionSyncJsonImportResult importMotionSyncJson(final byte[] jsonBytes) {
-            return bridge.importMotionSyncJson(jsonBytes);
-        }
-
-        @Override
-        public MotionSyncJsonImportResult importMotionSyncJson(final Path inputPath) {
-            return bridge.importMotionSyncJson(inputPath);
-        }
-
-        @Override
-        public MotionSyncJsonImportResult importMotionSyncJson(final UserFileHandle inputFile) {
-            throw new UnsupportedOperationException(
-                    "UserFileHandle import must be invoked through CubismFacade.motionSync().");
-        }
-
-        @Override
-        public OwAudioPreviewState owAudioState() {
-            return bridge.owAudioState();
-        }
-
-        @Override
-        public OwAudioPreviewState loadOwAudio(final Path audioFile) {
-            return bridge.loadOwAudio(audioFile);
-        }
-
-        @Override
-        public OwAudioPreviewState loadOwAudio(final UserFileHandle audioFile) {
-            throw new UnsupportedOperationException(
-                    "UserFileHandle audio loading must be invoked through CubismFacade.motionSync().");
-        }
-
-        @Override
-        public OwAudioPreviewState controlOwAudio(final OwAudioControlRequest request) {
-            return bridge.controlOwAudio(request);
-        }
-
-        @Override
-        public Optional<OwAnalyzedResult> owAnalyzedResult() {
-            return bridge.owAnalyzedResult();
-        }
-    }
-
     private static final class LiveDelegatingService implements MotionSyncService {
 
         private final Supplier<CubismModel> activeModelSupplier;
@@ -1177,6 +1107,39 @@ public final class NativeMotionSyncServiceBridge {
         @Override
         public Optional<OwAnalyzedResult> owAnalyzedResult() {
             return resolveBridge().owAnalyzedResult();
+        }
+
+        @Override
+        public HeadlessEngineInfo headlessEngineInfo() {
+            final String version = ACTIVE_HOST_VERSION.get();
+            final ClassLoader loader = HOST_CLASS_LOADER.get();
+            if (version == null || version.isBlank() || loader == null) {
+                return HeadlessEngineInfo.unavailable(
+                        "Native MotionSync service requires an admitted reviewed Cubism Editor host.");
+            }
+            return NativeMotionSyncEngineBridge.forHost(version, () -> loader, activeModelSupplier)
+                    .engineInfo();
+        }
+
+        @Override
+        public HeadlessAnalysisResult analyzeAudioHeadless(final HeadlessAnalysisRequest request) {
+            return resolveHeadlessEngineBridge().analyze(request);
+        }
+
+        @Override
+        public CompletionStage<HeadlessAnalysisResult> analyzeAudioHeadlessAsync(
+                final HeadlessAnalysisRequest request) {
+            return resolveHeadlessEngineBridge().analyzeAsync(request);
+        }
+
+        private NativeMotionSyncEngineBridge resolveHeadlessEngineBridge() {
+            final String version = ACTIVE_HOST_VERSION.get();
+            final ClassLoader loader = HOST_CLASS_LOADER.get();
+            if (version == null || version.isBlank() || loader == null) {
+                throw new UnsupportedOperationException(
+                        "Native MotionSync service requires an admitted reviewed Cubism Editor host.");
+            }
+            return NativeMotionSyncEngineBridge.forHost(version, () -> loader, activeModelSupplier);
         }
     }
 }
