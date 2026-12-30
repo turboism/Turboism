@@ -1,6 +1,6 @@
 package dev.turboism.plugin.clipmaskviewer.domain;
 
-import dev.turboism.sdk.cubism.ClipMaskTargetKind;
+import dev.turboism.sdk.cubism.clipmask.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService.ClipMaskRecord;
 import java.util.ArrayList;

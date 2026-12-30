@@ -2,8 +2,8 @@ package dev.turboism.plugin.clipmaskviewer.ui;
 
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskRecordAdapter;
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskViewerState;
-import dev.turboism.sdk.cubism.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
+import dev.turboism.sdk.cubism.clipmask.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;

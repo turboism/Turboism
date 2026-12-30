@@ -1,4 +1,4 @@
-package dev.turboism.sdk.cubism;
+package dev.turboism.sdk.cubism.clipmask;
 
 import dev.turboism.sdk.CubismEditor;
 

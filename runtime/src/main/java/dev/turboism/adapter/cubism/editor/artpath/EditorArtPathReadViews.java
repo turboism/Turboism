@@ -164,7 +164,7 @@ public final class EditorArtPathReadViews {
         @Override
         public String guid() {
             final ArtPathRef value = current();
-            return core.guidValue(resolver.invoke("cubism.editor-model.art-mesh-source.guid", value.source()));
+            return core.sourceGuid(value.source());
         }
 
         @Override

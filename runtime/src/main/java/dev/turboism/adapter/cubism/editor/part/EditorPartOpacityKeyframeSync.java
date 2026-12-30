@@ -311,16 +311,7 @@ abstract class EditorPartOpacityKeyframeSync {
 
         @Override
         public String guid() {
-            final PartBinding value = current();
-            final Object rawGuid = resolver.invoke("cubism.editor-model.art-mesh-source.guid", value.source());
-            if (rawGuid == null) {
-                throw new IllegalStateException("Part source returned null GUID.");
-            }
-            final Object text = resolver.invoke("cubism.editor-model.guid.value", rawGuid);
-            if (!(text instanceof String guidText) || guidText.isBlank()) {
-                throw new IllegalStateException("Part GUID could not be read.");
-            }
-            return guidText;
+            return EditorPartReadHelpers.readPartGuid(resolver, current().source());
         }
 
         @Override
@@ -367,7 +358,8 @@ abstract class EditorPartOpacityKeyframeSync {
                     if (child == null) {
                         continue;
                     }
-                    final String childId = resolveMixedChildId(child);
+                    final String childId = EditorPartReadHelpers.resolveMixedChildId(
+                            resolver, child, EditorPartOpacityKeyframeSync.this::partId);
                     if (childId != null && !childId.isEmpty()) {
                         ids.add(childId);
                     }
@@ -375,25 +367,6 @@ abstract class EditorPartOpacityKeyframeSync {
                 return List.copyOf(ids);
             } catch (final RuntimeException ignored) {
                 return List.of();
-            }
-        }
-
-        private String resolveMixedChildId(final Object child) {
-            if (EditorPartOpacityKeyframeSync.withPartCallSites(
-                    resolver, sites -> sites.partSourceClass().isInstance(child))) {
-                return partId(child).value();
-            }
-            try {
-                final Object idObject = EditorPartOpacityKeyframeSync.withPartCallSites(
-                        resolver, sites -> sites.parameterControllableSourceId().invoke(child));
-                if (idObject == null) {
-                    return null;
-                }
-                final Object value = EditorPartOpacityKeyframeSync.withPartCallSites(
-                        resolver, sites -> sites.idValue().invoke(idObject));
-                return value instanceof String id && !id.isBlank() ? id : null;
-            } catch (final RuntimeException ignored) {
-                return null;
             }
         }
 
