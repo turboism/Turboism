@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.14
+version: 0.68.15
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.14` |
+| 버전 | `0.68.15` |
 | 플러그인 ID | `dev.turboism.plugin.command-palette` |
 | 카테고리 | `workflow` |
 | 태그 | launcher, commands, shortcut |
@@ -119,6 +119,10 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 | `Enter`를 눌러도 실행되지 않음 | 호스트 로그에서 거부 또는 실패 상태와 감사 로그를 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.15
+
+- 변경된 모델 엔티티 색인 재구축을 `PluginTaskScheduler` 기반 비동기 싱글 플라이트 작업(세대 가드 포함)으로 옮기고, 전체 카탈로그 재정렬을 선형 병합으로 교체하며, 80ms 재배치 타이머를 이벤트 기반 `SwingUtilities.invokeLater` 병합 처리로 대체했습니다.
 
 ### 0.68.14
 

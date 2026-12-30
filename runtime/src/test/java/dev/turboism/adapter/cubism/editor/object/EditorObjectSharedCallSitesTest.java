@@ -3,10 +3,12 @@ package dev.turboism.adapter.cubism.editor.object;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.util.List;
 import java.util.Set;
@@ -90,6 +92,20 @@ final class EditorObjectSharedCallSitesTest {
             hierarchyAccess.close();
             assertFalse(shared.isClosed());
         }
+    }
+
+    @Test
+    void readCallSitesDelegatesSharedSelectorsLazilyAndRejectsAfterClose() {
+        final VerifiedMemberResolver resolver = createResolver();
+        final EditorObjectReadCallSites readSites = EditorObjectReadCallSites.bind(resolver);
+        assertEquals("app", readSites.appControllerInstance().invokeStatic());
+        assertSame(readSites.appControllerInstance(), readSites.appControllerInstance());
+        assertThrows(VerifiedAccessException.class, readSites::floatColorAlpha);
+        assertThrows(VerifiedAccessException.class, () -> readSites.sourceFlagSite("cubism.editor-model.unknown"));
+        assertThrows(VerifiedAccessException.class, () -> readSites.glueTargetSite("cubism.editor-model.unknown"));
+
+        readSites.close();
+        assertThrows(VerifiedAccessException.class, readSites::appControllerInstance);
     }
 
     private static VerifiedMemberResolver createResolver() {
