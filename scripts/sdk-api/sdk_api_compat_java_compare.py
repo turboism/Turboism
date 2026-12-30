@@ -31,6 +31,7 @@ from sdk_api_compat_java_models import (
     CompatibilityViolation,
     CompatPolicy,
     JavaApiSurface,
+    JavaClassRecord,
     RetirementManifest,
 )
 from sdk_api_compat_java_parse import (
@@ -248,6 +249,253 @@ def _enclosing_retired_type_annotations(
     return enclosing.annotations
 
 
+def _check_removed_class(
+    baseline: JavaApiSurface,
+    current: JavaApiSurface,
+    name: str,
+    old: JavaClassRecord,
+    retirement_ctx: _RetirementContext,
+    violations: list[CompatibilityViolation],
+) -> None:
+    allowed, block_reason, block_remediation = retirement_ctx.evaluate(
+        symbol=old.display_name,
+        kind="type",
+        baseline_annotations=old.annotations,
+        fallback_owner_annotations=_enclosing_retired_type_annotations(
+            baseline, current, name, retirement_ctx
+        ),
+    )
+    if allowed:
+        return
+    message = "public/protected SDK type was removed or renamed"
+    remediation = (
+        "Restore the type or keep it as a @Deprecated backward-compatible shim/delegate "
+        "so third-party plugins continue to link and compile."
+    )
+    if block_reason is not None:
+        message = f"{message} ({block_reason})"
+        remediation = block_remediation or remediation
+    violations.append(
+        CompatibilityViolation(
+            surface="java",
+            code="JAVA_TYPE_REMOVED",
+            symbol=old.display_name,
+            message=message,
+            remediation=remediation,
+        )
+    )
+
+
+def _check_class_modifiers_and_hierarchy(
+    current: JavaApiSurface,
+    name: str,
+    old: JavaClassRecord,
+    new: JavaClassRecord,
+    violations: list[CompatibilityViolation],
+) -> None:
+    if VISIBILITY_RANK[new.visibility] < VISIBILITY_RANK[old.visibility]:
+        violations.append(
+            CompatibilityViolation(
+                surface="java",
+                code="JAVA_TYPE_VISIBILITY_NARROWED",
+                symbol=old.display_name,
+                message=f"type visibility narrowed from '{old.visibility}' to '{new.visibility}'",
+                remediation=f"Keep visibility at least '{old.visibility}' (deprecate if retiring).",
+            )
+        )
+
+    old_kind = old.flags & TYPE_KIND_FLAGS
+    if not old_kind and old.super_name == "java/lang/Record":
+        old_kind = frozenset({"record"})
+    new_kind = new.flags & TYPE_KIND_FLAGS
+    if not new_kind and new.super_name == "java/lang/Record":
+        new_kind = frozenset({"record"})
+    if old_kind != new_kind:
+        violations.append(
+            CompatibilityViolation(
+                surface="java",
+                code="JAVA_TYPE_KIND_CHANGED",
+                symbol=old.display_name,
+                message=f"type kind changed from {sorted(old_kind) or ['class']} to {sorted(new_kind) or ['class']}",
+                remediation="Preserve the original type kind; introduce a new type instead of changing class/interface/enum/record/annotation kind.",
+            )
+        )
+
+    if "final" not in old.flags and "final" in new.flags and "sealed" not in old.flags:
+        violations.append(
+            CompatibilityViolation(
+                surface="java",
+                code="JAVA_TYPE_MADE_FINAL",
+                symbol=old.display_name,
+                message="non-final SDK class was made 'final', breaking external subclasses",
+                remediation="Remove 'final' or introduce a new final replacement type.",
+            )
+        )
+
+    if "abstract" not in old.flags and "abstract" in new.flags:
+        violations.append(
+            CompatibilityViolation(
+                surface="java",
+                code="JAVA_TYPE_MADE_ABSTRACT",
+                symbol=old.display_name,
+                message="concrete SDK class was made 'abstract', breaking direct instantiation",
+                remediation="Keep the class concrete or provide a compatible replacement type.",
+            )
+        )
+
+    if "sealed" not in old.flags and "sealed" in new.flags:
+        violations.append(
+            CompatibilityViolation(
+                surface="java",
+                code="JAVA_TYPE_MADE_SEALED",
+                symbol=old.display_name,
+                message="non-sealed SDK type was made 'sealed', breaking external implementations/subclasses",
+                remediation="Keep the type unsealed so existing third-party implementors remain valid.",
+            )
+        )
+
+    if "$" in name and ("static" in old.flags) != ("static" in new.flags):
+        violations.append(
+            CompatibilityViolation(
+                surface="java",
+                code="JAVA_NESTED_STATIC_CHANGED",
+                symbol=old.display_name,
+                message="nested type changed between static and non-static",
+                remediation="Preserve the static modifier on public/protected nested types.",
+            )
+        )
+
+    if old.super_name != new.super_name:
+        # Inserting an intermediate superclass that still extends old.super_name is compatible.
+        if old.super_name not in current.superclasses_of(name):
+            violations.append(
+                CompatibilityViolation(
+                    surface="java",
+                    code="JAVA_SUPERTYPE_CHANGED",
+                    symbol=old.display_name,
+                    message=f"superclass changed from '{old.super_name.replace('/', '.')}' to '{new.super_name.replace('/', '.')}'",
+                    remediation="Preserve the previous superclass in the inheritance chain.",
+                )
+            )
+
+    new_supertypes = current.supertypes_of(name)
+    removed_ifaces = [iface for iface in old.interfaces if iface not in new_supertypes]
+    if removed_ifaces:
+        formatted = ", ".join(i.replace("/", ".") for i in removed_ifaces)
+        violations.append(
+            CompatibilityViolation(
+                surface="java",
+                code="JAVA_INTERFACE_REMOVED",
+                symbol=old.display_name,
+                message=f"no longer implements/extends required interface(s): {formatted}",
+                remediation="Keep implementing/extending all previously exposed interfaces.",
+            )
+        )
+
+
+def _check_sealed_class_compat(
+    old: JavaClassRecord,
+    new: JavaClassRecord,
+    compat_policy: CompatPolicy | None,
+    violations: list[CompatibilityViolation],
+) -> None:
+    if "sealed" not in old.flags or "sealed" not in new.flags:
+        return
+    removed_permitted = sorted(set(old.permitted) - set(new.permitted))
+    if removed_permitted:
+        formatted = ", ".join(p.replace("/", ".") for p in removed_permitted)
+        violations.append(
+            CompatibilityViolation(
+                surface="java",
+                code="JAVA_PERMITTED_SUBCLASS_REMOVED",
+                symbol=old.display_name,
+                message=f"sealed type removed permitted subclass(es): {formatted}",
+                remediation="Keep previously permitted subclasses in the permits clause.",
+            )
+        )
+    added_permitted = sorted(set(new.permitted) - set(old.permitted))
+    if added_permitted and not (
+        compat_policy is not None and compat_policy.is_extensible_sealed_type(old.display_name)
+    ):
+        formatted = ", ".join(p.replace("/", ".") for p in added_permitted)
+        violations.append(
+            CompatibilityViolation(
+                surface="java",
+                code="JAVA_PERMITTED_SUBCLASS_ADDED",
+                symbol=old.display_name,
+                message=(
+                    f"sealed type added new permitted subclass(es): {formatted} "
+                    "(breaks exhaustive Java 21+ pattern-matching switch without default)"
+                ),
+                remediation=(
+                    "Avoid adding new permitted subclasses to closed sealed types, or "
+                    "explicitly register this type with an audit rationale under "
+                    "'extensible_sealed_types' in sdk/api-contracts/compat-policy.json "
+                    "(callers must include a default branch in switch)."
+                ),
+            )
+        )
+
+
+def _check_annotation_class_compat(
+    old: JavaClassRecord,
+    new: JavaClassRecord,
+    violations: list[CompatibilityViolation],
+) -> None:
+    if "annotation" not in old.flags or "annotation" not in new.flags:
+        return
+    old_targets = parse_target_annotation(old.annotations)
+    new_targets = parse_target_annotation(new.annotations)
+    if old_targets is None and new_targets is not None:
+        formatted_new = ", ".join(sorted(new_targets)) or "<none>"
+        violations.append(
+            CompatibilityViolation(
+                surface="java",
+                code="JAVA_ANNOTATION_TARGET_NARROWED",
+                symbol=old.display_name,
+                message=f"@Target narrowed from unrestricted (no @Target) to [{formatted_new}]",
+                remediation=(
+                    "Keep all previously allowed @Target element types; "
+                    "introduce a new annotation type if stricter placement is required."
+                ),
+            )
+        )
+    elif old_targets is not None and new_targets is not None:
+        removed_targets = sorted(old_targets - new_targets)
+        if removed_targets:
+            violations.append(
+                CompatibilityViolation(
+                    surface="java",
+                    code="JAVA_ANNOTATION_TARGET_NARROWED",
+                    symbol=old.display_name,
+                    message=(
+                        "@Target narrowed by removing allowed element type(s): "
+                        f"{', '.join(removed_targets)}"
+                    ),
+                    remediation=(
+                        "Preserve all previously allowed @Target element types so existing "
+                        "plugin usages remain source-compatible."
+                    ),
+                )
+            )
+
+    old_retention = parse_retention_policy_annotation(old.annotations)
+    new_retention = parse_retention_policy_annotation(new.annotations)
+    if RETENTION_POLICY_RANK[new_retention] < RETENTION_POLICY_RANK[old_retention]:
+        violations.append(
+            CompatibilityViolation(
+                surface="java",
+                code="JAVA_ANNOTATION_RETENTION_DOWNGRADED",
+                symbol=old.display_name,
+                message=f"@Retention downgraded from '{old_retention}' to '{new_retention}'",
+                remediation=(
+                    f"Keep @Retention at least '{old_retention}' so bytecode/runtime "
+                    "consumers continue to observe the annotation."
+                ),
+            )
+        )
+
+
 def _check_classes(
     baseline: JavaApiSurface,
     current: JavaApiSurface,
@@ -261,226 +509,12 @@ def _check_classes(
         old = baseline.classes[name]
         new = current.classes.get(name)
         if new is None:
-            allowed, block_reason, block_remediation = retirement_ctx.evaluate(
-                symbol=old.display_name,
-                kind="type",
-                baseline_annotations=old.annotations,
-                fallback_owner_annotations=_enclosing_retired_type_annotations(
-                    baseline, current, name, retirement_ctx
-                ),
-            )
-            if allowed:
-                continue
-            message = "public/protected SDK type was removed or renamed"
-            remediation = (
-                "Restore the type or keep it as a @Deprecated backward-compatible shim/delegate "
-                "so third-party plugins continue to link and compile."
-            )
-            if block_reason is not None:
-                message = f"{message} ({block_reason})"
-                remediation = block_remediation or remediation
-            violations.append(
-                CompatibilityViolation(
-                    surface="java",
-                    code="JAVA_TYPE_REMOVED",
-                    symbol=old.display_name,
-                    message=message,
-                    remediation=remediation,
-                )
-            )
+            _check_removed_class(baseline, current, name, old, retirement_ctx, violations)
             continue
 
-        if VISIBILITY_RANK[new.visibility] < VISIBILITY_RANK[old.visibility]:
-            violations.append(
-                CompatibilityViolation(
-                    surface="java",
-                    code="JAVA_TYPE_VISIBILITY_NARROWED",
-                    symbol=old.display_name,
-                    message=f"type visibility narrowed from '{old.visibility}' to '{new.visibility}'",
-                    remediation=f"Keep visibility at least '{old.visibility}' (deprecate if retiring).",
-                )
-            )
-
-        old_kind = old.flags & TYPE_KIND_FLAGS
-        if not old_kind and old.super_name == "java/lang/Record":
-            old_kind = frozenset({"record"})
-        new_kind = new.flags & TYPE_KIND_FLAGS
-        if not new_kind and new.super_name == "java/lang/Record":
-            new_kind = frozenset({"record"})
-        if old_kind != new_kind:
-            violations.append(
-                CompatibilityViolation(
-                    surface="java",
-                    code="JAVA_TYPE_KIND_CHANGED",
-                    symbol=old.display_name,
-                    message=f"type kind changed from {sorted(old_kind) or ['class']} to {sorted(new_kind) or ['class']}",
-                    remediation="Preserve the original type kind; introduce a new type instead of changing class/interface/enum/record/annotation kind.",
-                )
-            )
-
-        if "final" not in old.flags and "final" in new.flags and "sealed" not in old.flags:
-            violations.append(
-                CompatibilityViolation(
-                    surface="java",
-                    code="JAVA_TYPE_MADE_FINAL",
-                    symbol=old.display_name,
-                    message="non-final SDK class was made 'final', breaking external subclasses",
-                    remediation="Remove 'final' or introduce a new final replacement type.",
-                )
-            )
-
-        if "abstract" not in old.flags and "abstract" in new.flags:
-            violations.append(
-                CompatibilityViolation(
-                    surface="java",
-                    code="JAVA_TYPE_MADE_ABSTRACT",
-                    symbol=old.display_name,
-                    message="concrete SDK class was made 'abstract', breaking direct instantiation",
-                    remediation="Keep the class concrete or provide a compatible replacement type.",
-                )
-            )
-
-        if "sealed" not in old.flags and "sealed" in new.flags:
-            violations.append(
-                CompatibilityViolation(
-                    surface="java",
-                    code="JAVA_TYPE_MADE_SEALED",
-                    symbol=old.display_name,
-                    message="non-sealed SDK type was made 'sealed', breaking external implementations/subclasses",
-                    remediation="Keep the type unsealed so existing third-party implementors remain valid.",
-                )
-            )
-
-        if "$" in name and ("static" in old.flags) != ("static" in new.flags):
-            violations.append(
-                CompatibilityViolation(
-                    surface="java",
-                    code="JAVA_NESTED_STATIC_CHANGED",
-                    symbol=old.display_name,
-                    message="nested type changed between static and non-static",
-                    remediation="Preserve the static modifier on public/protected nested types.",
-                )
-            )
-
-        if old.super_name != new.super_name:
-            # Inserting an intermediate superclass that still extends old.super_name is compatible.
-            if old.super_name not in current.superclasses_of(name):
-                violations.append(
-                    CompatibilityViolation(
-                        surface="java",
-                        code="JAVA_SUPERTYPE_CHANGED",
-                        symbol=old.display_name,
-                        message=f"superclass changed from '{old.super_name.replace('/', '.')}' to '{new.super_name.replace('/', '.')}'",
-                        remediation="Preserve the previous superclass in the inheritance chain.",
-                    )
-                )
-
-        new_supertypes = current.supertypes_of(name)
-        removed_ifaces = [iface for iface in old.interfaces if iface not in new_supertypes]
-        if removed_ifaces:
-            formatted = ", ".join(i.replace("/", ".") for i in removed_ifaces)
-            violations.append(
-                CompatibilityViolation(
-                    surface="java",
-                    code="JAVA_INTERFACE_REMOVED",
-                    symbol=old.display_name,
-                    message=f"no longer implements/extends required interface(s): {formatted}",
-                    remediation="Keep implementing/extending all previously exposed interfaces.",
-                )
-            )
-
-        if "sealed" in old.flags and "sealed" in new.flags:
-            removed_permitted = sorted(set(old.permitted) - set(new.permitted))
-            if removed_permitted:
-                formatted = ", ".join(p.replace("/", ".") for p in removed_permitted)
-                violations.append(
-                    CompatibilityViolation(
-                        surface="java",
-                        code="JAVA_PERMITTED_SUBCLASS_REMOVED",
-                        symbol=old.display_name,
-                        message=f"sealed type removed permitted subclass(es): {formatted}",
-                        remediation="Keep previously permitted subclasses in the permits clause.",
-                    )
-                )
-            added_permitted = sorted(set(new.permitted) - set(old.permitted))
-            if added_permitted and not (
-                compat_policy is not None
-                and compat_policy.is_extensible_sealed_type(old.display_name)
-            ):
-                formatted = ", ".join(p.replace("/", ".") for p in added_permitted)
-                violations.append(
-                    CompatibilityViolation(
-                        surface="java",
-                        code="JAVA_PERMITTED_SUBCLASS_ADDED",
-                        symbol=old.display_name,
-                        message=(
-                            f"sealed type added new permitted subclass(es): {formatted} "
-                            "(breaks exhaustive Java 21+ pattern-matching switch without default)"
-                        ),
-                        remediation=(
-                            "Avoid adding new permitted subclasses to closed sealed types, or "
-                            "explicitly register this type with an audit rationale under "
-                            "'extensible_sealed_types' in sdk/api-contracts/compat-policy.json "
-                            "(callers must include a default branch in switch)."
-                        ),
-                    )
-                )
-
-        if "annotation" in old.flags and "annotation" in new.flags:
-            old_targets = parse_target_annotation(old.annotations)
-            new_targets = parse_target_annotation(new.annotations)
-            if old_targets is None and new_targets is not None:
-                formatted_new = ", ".join(sorted(new_targets)) or "<none>"
-                violations.append(
-                    CompatibilityViolation(
-                        surface="java",
-                        code="JAVA_ANNOTATION_TARGET_NARROWED",
-                        symbol=old.display_name,
-                        message=(
-                            f"@Target narrowed from unrestricted (no @Target) to [{formatted_new}]"
-                        ),
-                        remediation=(
-                            "Keep all previously allowed @Target element types; "
-                            "introduce a new annotation type if stricter placement is required."
-                        ),
-                    )
-                )
-            elif old_targets is not None and new_targets is not None:
-                removed_targets = sorted(old_targets - new_targets)
-                if removed_targets:
-                    violations.append(
-                        CompatibilityViolation(
-                            surface="java",
-                            code="JAVA_ANNOTATION_TARGET_NARROWED",
-                            symbol=old.display_name,
-                            message=(
-                                "@Target narrowed by removing allowed element type(s): "
-                                f"{', '.join(removed_targets)}"
-                            ),
-                            remediation=(
-                                "Preserve all previously allowed @Target element types so existing "
-                                "plugin usages remain source-compatible."
-                            ),
-                        )
-                    )
-
-            old_retention = parse_retention_policy_annotation(old.annotations)
-            new_retention = parse_retention_policy_annotation(new.annotations)
-            if RETENTION_POLICY_RANK[new_retention] < RETENTION_POLICY_RANK[old_retention]:
-                violations.append(
-                    CompatibilityViolation(
-                        surface="java",
-                        code="JAVA_ANNOTATION_RETENTION_DOWNGRADED",
-                        symbol=old.display_name,
-                        message=(
-                            f"@Retention downgraded from '{old_retention}' to '{new_retention}'"
-                        ),
-                        remediation=(
-                            f"Keep @Retention at least '{old_retention}' so bytecode/runtime "
-                            "consumers continue to observe the annotation."
-                        ),
-                    )
-                )
+        _check_class_modifiers_and_hierarchy(current, name, old, new, violations)
+        _check_sealed_class_compat(old, new, compat_policy, violations)
+        _check_annotation_class_compat(old, new, violations)
 
         old_cubism = resolve_effective_class_cubism_availability(
             baseline, name, reviewed_cubism_versions

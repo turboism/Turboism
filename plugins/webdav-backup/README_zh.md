@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.12
+version: 0.68.13
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.12` |
+| 版本 | `0.68.13` |
 | 插件 ID | `dev.turboism.plugin.webdav` |
 | 类别 | `workflow` |
 | 标签 | backup, webdav, automation |
@@ -110,6 +110,10 @@ interface: swing
 | 升级后出现两个 WebDAV 条目 | 插件已改名为 `plugins/webdav-backup.jar`；托管升级会按内嵌插件 id 删除改名前的 `backup.jar`，旧 id `dev.turboism.plugin.backup` 会被运行时拒绝。只有在安装器无法删除被占用的文件时才需要手动删除残留的 `backup.jar`。 |
 
 ## 更新日志
+
+### 0.68.13
+
+- 通过共享设置绑定暴露类型化配置键的默认值，使行内重置和页面重置控件可以恢复插件默认设置。
 
 ### 0.68.12
 
