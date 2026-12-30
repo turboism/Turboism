@@ -30,6 +30,13 @@ final class VirtualBoneInspectorView {
     static final String ACTION_SET_SCALE_Y = "vbone.inspector.set-scale-y";
     static final String ACTION_SET_LENGTH = "vbone.inspector.set-length";
     static final String ACTION_SET_SKINNING_METHOD = "vbone.inspector.set-skinning-method";
+    static final String ACTION_TOGGLE_IK_PREFIX = "vbone.inspector.toggle-ik:";
+    static final String ACTION_REMOVE_IK_PREFIX = "vbone.inspector.remove-ik:";
+    static final String ACTION_TOGGLE_TRANSFORM_PREFIX = "vbone.inspector.toggle-transform:";
+    static final String ACTION_REMOVE_TRANSFORM_PREFIX = "vbone.inspector.remove-transform:";
+    static final String ACTION_ENABLE_PHYSICS = "vbone.inspector.enable-physics";
+    static final String ACTION_TOGGLE_PHYSICS_ENABLED = "vbone.inspector.toggle-physics-enabled";
+    static final String ACTION_REMOVE_PHYSICS = "vbone.inspector.remove-physics";
     static final String ACTION_SET_PHYSICS_INERTIA = "vbone.inspector.set-physics-inertia";
     static final String ACTION_SET_PHYSICS_STRENGTH = "vbone.inspector.set-physics-strength";
     static final String ACTION_SET_PHYSICS_DAMPING = "vbone.inspector.set-physics-damping";
@@ -50,6 +57,13 @@ final class VirtualBoneInspectorView {
     private static final String CONTROL_SCALE_Y = "vbone.inspector.scaleY";
     private static final String CONTROL_LENGTH = "vbone.inspector.length";
     private static final String CONTROL_SKINNING_METHOD = "vbone.inspector.skinningMethod";
+    private static final String CONTROL_IK_ENABLED_PREFIX = "vbone.inspector.ik.enabled.";
+    private static final String CONTROL_IK_REMOVE_PREFIX = "vbone.inspector.ik.remove.";
+    private static final String CONTROL_TRANSFORM_ENABLED_PREFIX = "vbone.inspector.transform.enabled.";
+    private static final String CONTROL_TRANSFORM_REMOVE_PREFIX = "vbone.inspector.transform.remove.";
+    private static final String CONTROL_PHYSICS_ENABLE = "vbone.inspector.physics.enable";
+    private static final String CONTROL_PHYSICS_ENABLED = "vbone.inspector.physics.enabled";
+    private static final String CONTROL_PHYSICS_REMOVE = "vbone.inspector.physics.remove";
     private static final String CONTROL_INERTIA = "vbone.inspector.inertia";
     private static final String CONTROL_STRENGTH = "vbone.inspector.strength";
     private static final String CONTROL_DAMPING = "vbone.inspector.damping";
@@ -81,7 +95,7 @@ final class VirtualBoneInspectorView {
         final PanelView transformSection = buildTransformSection(bone, i18n);
         final PanelView constraintsSection = buildConstraintsSection(rig, bone, i18n);
         final PanelView physicsSection = buildPhysicsSection(rig, bone, i18n);
-        final PanelView actionsSection = buildActionsSection(i18n);
+        final PanelView actionsSection = buildActionsSection(bone, i18n);
 
         return PanelView.column(basicSection, transformSection, constraintsSection, physicsSection, actionsSection);
     }
@@ -102,7 +116,6 @@ final class VirtualBoneInspectorView {
                 .orElseGet(() -> i18n.text("inspector.parent.root"));
         final String childrenSummary =
                 String.valueOf(bone.childNativeObjectGuids().size());
-        final String backingDeformerLabel = bone.backingDeformerId().orElse("-");
         return PanelView.collapsibleSection(
                 i18n.text("inspector.section.basic"),
                 true,
@@ -116,8 +129,7 @@ final class VirtualBoneInspectorView {
                         currentMethod.name(),
                         ACTION_SET_SKINNING_METHOD),
                 PanelView.text(i18n.text("inspector.field.parent") + ": " + parentLabel, true),
-                PanelView.text(i18n.text("inspector.field.native_children") + ": " + childrenSummary, true),
-                PanelView.text(i18n.text("inspector.field.backing_deformer_id") + ": " + backingDeformerLabel, true));
+                PanelView.text(i18n.text("inspector.field.native_children") + ": " + childrenSummary, true));
     }
 
     private static PanelView buildTransformSection(final BoneDefinition bone, final PluginLocalization i18n) {
@@ -156,17 +168,33 @@ final class VirtualBoneInspectorView {
     private static PanelView buildConstraintsSection(
             final VirtualBoneRig rig, final BoneDefinition bone, final PluginLocalization i18n) {
         final List<PanelView> items = new ArrayList<>();
+        final String removeLabel = i18n.text("inspector.action.remove");
         for (final IkConstraintDefinition ik : rig.ikConstraints()) {
             if (ik.parentBoneId().equals(bone.boneId())
                     || ik.childBoneId().filter(bone.boneId()::equals).isPresent()) {
-                items.add(PanelView.text(
-                        i18n.format("inspector.constraint.ik_item", ik.name(), format(ik.mix())), false));
+                items.add(PanelView.row(
+                        PanelView.toggle(
+                                CONTROL_IK_ENABLED_PREFIX + ik.id(),
+                                i18n.format("inspector.constraint.ik_item", ik.name(), format(ik.mix())),
+                                ik.enabled(),
+                                ACTION_TOGGLE_IK_PREFIX + ik.id()),
+                        PanelView.button(
+                                CONTROL_IK_REMOVE_PREFIX + ik.id(), removeLabel, ACTION_REMOVE_IK_PREFIX + ik.id())));
             }
         }
         for (final TransformConstraintDefinition tc : rig.transformConstraints()) {
             if (tc.constrainedBoneIds().contains(bone.boneId())
                     || tc.targetBoneId().equals(bone.boneId())) {
-                items.add(PanelView.text(i18n.format("inspector.constraint.transform_item", tc.name()), false));
+                items.add(PanelView.row(
+                        PanelView.toggle(
+                                CONTROL_TRANSFORM_ENABLED_PREFIX + tc.id(),
+                                i18n.format("inspector.constraint.transform_item", tc.name()),
+                                tc.enabled(),
+                                ACTION_TOGGLE_TRANSFORM_PREFIX + tc.id()),
+                        PanelView.button(
+                                CONTROL_TRANSFORM_REMOVE_PREFIX + tc.id(),
+                                removeLabel,
+                                ACTION_REMOVE_TRANSFORM_PREFIX + tc.id())));
             }
         }
         if (items.isEmpty()) {
@@ -181,36 +209,62 @@ final class VirtualBoneInspectorView {
         final Optional<SkeletalPhysicsConfig> physicsOpt = rig.physicsConfigs().stream()
                 .filter(p -> p.boneId().equals(bone.boneId()))
                 .findFirst();
+        final boolean configured = physicsOpt.isPresent();
         final SkeletalPhysicsConfig cfg = physicsOpt.orElseGet(
                 () -> SkeletalPhysicsConfig.defaults("phys_" + bone.boneId(), bone.name(), bone.boneId()));
+        final PanelView headerControl = configured
+                ? PanelView.row(
+                        PanelView.toggle(
+                                CONTROL_PHYSICS_ENABLED,
+                                i18n.text("inspector.field.enabled"),
+                                cfg.enabled(),
+                                ACTION_TOGGLE_PHYSICS_ENABLED),
+                        PanelView.button(
+                                CONTROL_PHYSICS_REMOVE,
+                                i18n.text("inspector.action.remove_physics"),
+                                ACTION_REMOVE_PHYSICS))
+                : PanelView.button(
+                        CONTROL_PHYSICS_ENABLE, i18n.text("inspector.action.enable_physics"), ACTION_ENABLE_PHYSICS);
         return PanelView.collapsibleSection(
                 i18n.text("inspector.section.physics"),
-                physicsOpt.isPresent(),
+                configured,
+                headerControl,
                 PanelView.textInput(
                         CONTROL_INERTIA,
                         i18n.text("inspector.field.inertia"),
                         format(cfg.inertia()),
-                        ACTION_SET_PHYSICS_INERTIA),
+                        ACTION_SET_PHYSICS_INERTIA,
+                        configured),
                 PanelView.textInput(
                         CONTROL_STRENGTH,
                         i18n.text("inspector.field.strength"),
                         format(cfg.strength()),
-                        ACTION_SET_PHYSICS_STRENGTH),
+                        ACTION_SET_PHYSICS_STRENGTH,
+                        configured),
                 PanelView.textInput(
                         CONTROL_DAMPING,
                         i18n.text("inspector.field.damping"),
                         format(cfg.damping()),
-                        ACTION_SET_PHYSICS_DAMPING),
+                        ACTION_SET_PHYSICS_DAMPING,
+                        configured),
                 PanelView.textInput(
                         CONTROL_GRAVITY,
                         i18n.text("inspector.field.gravity"),
                         format(cfg.gravity()),
-                        ACTION_SET_PHYSICS_GRAVITY),
+                        ACTION_SET_PHYSICS_GRAVITY,
+                        configured),
                 PanelView.textInput(
-                        CONTROL_WIND, i18n.text("inspector.field.wind"), format(cfg.wind()), ACTION_SET_PHYSICS_WIND));
+                        CONTROL_WIND,
+                        i18n.text("inspector.field.wind"),
+                        format(cfg.wind()),
+                        ACTION_SET_PHYSICS_WIND,
+                        configured));
     }
 
-    private static PanelView buildActionsSection(final PluginLocalization i18n) {
+    private static PanelView buildActionsSection(final BoneDefinition bone, final PluginLocalization i18n) {
+        final boolean hasParent = bone.parentBoneId().isPresent()
+                || bone.parentNativeDeformerGuid().isPresent();
+        final boolean hasNativeChildren = !bone.childNativeObjectGuids().isEmpty();
         return PanelView.collapsibleSection(
                 i18n.text("inspector.section.actions"),
                 true,
@@ -219,11 +273,15 @@ final class VirtualBoneInspectorView {
                         PanelView.button(CONTROL_COMPILE, i18n.text("inspector.action.compile"), ACTION_COMPILE)),
                 PanelView.row(
                         PanelView.button(
-                                CONTROL_DETACH_PARENT, i18n.text("action.detach_parent"), ACTION_DETACH_PARENT),
+                                CONTROL_DETACH_PARENT,
+                                i18n.text("action.detach_parent"),
+                                ACTION_DETACH_PARENT,
+                                hasParent),
                         PanelView.button(
                                 CONTROL_CLEAR_NATIVE_CHILDREN,
                                 i18n.text("action.clear_native_children"),
-                                ACTION_CLEAR_NATIVE_CHILDREN)),
+                                ACTION_CLEAR_NATIVE_CHILDREN,
+                                hasNativeChildren)),
                 PanelView.button(CONTROL_RESET, i18n.text("inspector.action.reset"), ACTION_RESET));
     }
 

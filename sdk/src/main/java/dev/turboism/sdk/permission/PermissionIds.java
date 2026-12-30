@@ -61,6 +61,8 @@ public final class PermissionIds {
     public static final String TURBOISM_UI_APPEARANCE_MODIFY = "turboism.ui.appearance.modify";
     /** Constant for turboism UI appearance observe. */
     public static final String TURBOISM_UI_APPEARANCE_OBSERVE = "turboism.ui.appearance.observe";
+    /** Constant for turboism UI workspace modify. */
+    public static final String TURBOISM_UI_WORKSPACE_MODIFY = "turboism.ui.workspace.modify";
     /** Constant for turboism config plugin read. */
     public static final String TURBOISM_CONFIG_PLUGIN_READ = "turboism.config.plugin.read";
     /** Constant for turboism config plugin write. */

@@ -90,7 +90,98 @@ final class UvAlphaCoverageEvaluatorTest {
         assertEquals(0, report.uncoveredAlertCount());
     }
 
+    @Test
+    void evaluateRasterIsolatesAtlasUvBoundsAndCountsTransparentCoveredPixels() {
+        final int[] argb = new int[64 * 64];
+        fillRect(argb, 64, 8, 8, 16, 16, 0xFFFF0000);
+        fillRect(argb, 64, 44, 44, 60, 60, 0xFF0000FF);
+        final TexturePixels atlas = new TexturePixels(64, 64, argb);
+        final ArtMeshGeometry partAMesh = quad(4f / 64f, 4f / 64f, 20f / 64f, 20f / 64f);
+
+        final UvAlphaCoverageEvaluator.RasterMetrics metrics = UvAlphaCoverageEvaluator.evaluateRaster(
+                partAMesh,
+                atlas,
+                UvAlphaCoverageEvaluator.CoverageScope.ATLAS_UV_BOUNDS,
+                UvAlphaCoverageEvaluator.DEFAULT_ALPHA_THRESHOLD,
+                UvAlphaCoverageEvaluator.DEFAULT_PIXEL_TEST_BUDGET);
+
+        assertFalse(metrics.budgetExceeded());
+        assertEquals(1, metrics.pixelStep());
+        assertEquals(64, metrics.opaquePixels(), "Unrelated atlas island must not be counted");
+        assertEquals(0, metrics.uncoveredOpaquePixels());
+        assertEquals(256, metrics.coveredPixels());
+        assertEquals(192, metrics.transparentCoveredPixels());
+        assertTrue(metrics.scanlinesTested() > 0L);
+        assertTrue(metrics.pixelCellsTested() >= metrics.coveredPixels());
+    }
+
+    @Test
+    void evaluateRasterSkipsDegenerateTrianglesWithoutCoveringPixels() {
+        final TexturePixels opaqueTex = solidArgb(16, 16, 0xFFFFFFFF);
+        final List<Point2> collinear = List.of(new Point2(0f, 0f), new Point2(0.5f, 0.5f), new Point2(1f, 1f));
+        final ArtMeshGeometry degenerate = new ArtMeshGeometry(collinear, collinear, List.of(0, 1, 2));
+
+        final UvAlphaCoverageEvaluator.RasterMetrics metrics = UvAlphaCoverageEvaluator.evaluateRaster(
+                degenerate,
+                opaqueTex,
+                UvAlphaCoverageEvaluator.CoverageScope.MODEL_IMAGE_FULL,
+                UvAlphaCoverageEvaluator.DEFAULT_ALPHA_THRESHOLD,
+                UvAlphaCoverageEvaluator.DEFAULT_PIXEL_TEST_BUDGET);
+
+        assertFalse(metrics.budgetExceeded());
+        assertEquals(256, metrics.sampledPixels());
+        assertEquals(256, metrics.opaquePixels());
+        assertEquals(0, metrics.coveredPixels());
+        assertEquals(256, metrics.uncoveredOpaquePixels());
+        assertEquals(0, metrics.transparentCoveredPixels());
+        assertEquals(0L, metrics.scanlinesTested());
+        assertEquals(0L, metrics.pixelCellsTested());
+    }
+
+    @Test
+    void evaluateRasterReturnsZeroMetricsWhenAtlasRoiHasNoFiniteVertices() {
+        final TexturePixels opaqueTex = solidArgb(16, 16, 0xFFFFFFFF);
+        final double[] px = new double[] {Double.NaN, 0.0, Double.NaN};
+        final double[] py = new double[] {0.0, Double.NaN, 0.0};
+        final boolean[] vertexFinite = new boolean[] {false, false, false};
+
+        final UvAlphaCoverageEvaluator.RasterMetrics metrics = UvAlphaCoverageEvaluator.evaluateRaster(
+                px,
+                py,
+                vertexFinite,
+                List.of(0, 1, 2),
+                opaqueTex,
+                UvAlphaCoverageEvaluator.CoverageScope.ATLAS_UV_BOUNDS,
+                UvAlphaCoverageEvaluator.DEFAULT_ALPHA_THRESHOLD,
+                UvAlphaCoverageEvaluator.DEFAULT_PIXEL_TEST_BUDGET);
+
+        assertFalse(metrics.budgetExceeded());
+        assertEquals(1, metrics.pixelStep());
+        assertEquals(0, metrics.sampledPixels());
+        assertEquals(0, metrics.coveredPixels());
+        assertEquals(0, metrics.opaquePixels());
+        assertEquals(0, metrics.uncoveredOpaquePixels());
+        assertEquals(0, metrics.transparentCoveredPixels());
+        assertEquals(0L, metrics.scanlinesTested());
+        assertEquals(0L, metrics.pixelCellsTested());
+    }
+
     private record MeshFixture(ArtMeshGeometry geometry, Optional<TexturePixels> pixels) {}
+
+    private static void fillRect(
+            final int[] argb,
+            final int width,
+            final int x0,
+            final int y0,
+            final int x1,
+            final int y1,
+            final int color) {
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                argb[y * width + x] = color;
+            }
+        }
+    }
 
     private static ArtMeshGeometry quad(final float u0, final float v0, final float u1, final float v1) {
         final List<Point2> pts =

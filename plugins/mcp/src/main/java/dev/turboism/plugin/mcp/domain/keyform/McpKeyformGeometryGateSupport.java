@@ -29,11 +29,12 @@ final class McpKeyformGeometryGateSupport {
             final List<McpKeyformWritePlan.Plan> plans,
             final McpPreCommitGeometryGate gate,
             final McpPreCommitGeometryGate.Policy policy) {
-        final McpSoftwarePoseEvaluator.ModelPoseSnapshot baseline = McpPreCommitGeometryGate.captureBaseline(model);
+        final McpPreCommitGeometryGate.Scope scope = fromWritePlans(plans);
+        final McpSoftwarePoseEvaluator.ModelPoseSnapshot baseline =
+                McpPreCommitGeometryGate.captureBaseline(model, scope);
         for (final McpKeyformWritePlan.Plan plan : plans) {
             McpKeyformWriteDomain.apply(model, plan);
         }
-        final McpPreCommitGeometryGate.Scope scope = fromWritePlans(plans);
         final McpPreCommitGeometryGate.SafetyReport report = gate.evaluate(baseline, model, scope, policy);
         McpPreCommitGeometryGate.enforceIfNeeded(report, policy);
         return report;
@@ -81,13 +82,36 @@ final class McpKeyformGeometryGateSupport {
         }
     }
 
+    record ManageBaseline(McpPreCommitGeometryGate.Scope scope, McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot) {}
+
+    static ManageBaseline captureManageBaseline(final CubismModel model, final List<Map<String, Object>> ops) {
+        final McpPreCommitGeometryGate.Scope scope = McpGeometryScopeResolver.fromManageOperations(ops);
+        return new ManageBaseline(scope, McpPreCommitGeometryGate.captureBaseline(model, scope));
+    }
+
+    static McpPreCommitGeometryGate.SafetyReport evaluateManageGate(
+            final McpPreCommitGeometryGate gate,
+            final ManageBaseline baseline,
+            final CubismModel model,
+            final McpPreCommitGeometryGate.Policy policy) {
+        return evaluateManageGate(gate, baseline.snapshot(), model, baseline.scope(), policy);
+    }
+
     static McpPreCommitGeometryGate.SafetyReport evaluateManageGate(
             final McpPreCommitGeometryGate gate,
             final McpSoftwarePoseEvaluator.ModelPoseSnapshot baseline,
             final CubismModel model,
             final List<Map<String, Object>> ops,
             final McpPreCommitGeometryGate.Policy policy) {
-        final McpPreCommitGeometryGate.Scope scope = McpGeometryScopeResolver.fromManageOperations(ops);
+        return evaluateManageGate(gate, baseline, model, McpGeometryScopeResolver.fromManageOperations(ops), policy);
+    }
+
+    static McpPreCommitGeometryGate.SafetyReport evaluateManageGate(
+            final McpPreCommitGeometryGate gate,
+            final McpSoftwarePoseEvaluator.ModelPoseSnapshot baseline,
+            final CubismModel model,
+            final McpPreCommitGeometryGate.Scope scope,
+            final McpPreCommitGeometryGate.Policy policy) {
         final McpPreCommitGeometryGate.SafetyReport report = gate.evaluate(baseline, model, scope, policy);
         McpPreCommitGeometryGate.enforceIfNeeded(report, policy);
         return report;

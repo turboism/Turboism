@@ -62,6 +62,31 @@ public final class UvAlphaCoverageEvaluator {
     }
 
     /**
+     * Raw single-mesh rasterization metrics produced by
+     * {@link #evaluateRaster(ArtMeshGeometry, TexturePixels, CoverageScope, int, long)}.
+     *
+     * @param pixelStep downsampling stride in pixels (at least 1)
+     * @param sampledPixels total sampled grid cells
+     * @param coveredPixels sampled cells covered by UV triangles
+     * @param opaquePixels sampled cells at or above {@code alphaThreshold}
+     * @param uncoveredOpaquePixels opaque cells not covered by UV triangles
+     * @param transparentCoveredPixels covered cells below {@code alphaThreshold}
+     * @param scanlinesTested total scanlines rasterized
+     * @param pixelCellsTested total pixel cells tested
+     * @param budgetExceeded whether {@code pixelTestBudget} was exhausted before completing all triangles
+     */
+    public record RasterMetrics(
+            int pixelStep,
+            int sampledPixels,
+            int coveredPixels,
+            int opaquePixels,
+            int uncoveredOpaquePixels,
+            int transparentCoveredPixels,
+            long scanlinesTested,
+            long pixelCellsTested,
+            boolean budgetExceeded) {}
+
+    /**
      * Coverage metrics for a single ArtMesh.
      *
      * @param artMeshId target ArtMesh identifier
@@ -361,13 +386,49 @@ public final class UvAlphaCoverageEvaluator {
         Objects.requireNonNull(scope, "scope");
         validateParameters(alphaThreshold, maxUncoveredOpaqueFraction, pixelTestBudget);
 
-        final List<Point2> uvs = geometry.uvs();
-        final List<Integer> indices = geometry.triangleIndices();
-        final int vertexCount = uvs.size();
-        final int triangleCount = indices.size() / 3;
-        final int width = pixels.width();
-        final int height = pixels.height();
+        final RasterMetrics metrics = evaluateRaster(geometry, pixels, scope, alphaThreshold, pixelTestBudget);
+        final double uncoveredOpaqueFraction =
+                metrics.opaquePixels() == 0 ? 0.0 : (double) metrics.uncoveredOpaquePixels() / metrics.opaquePixels();
+        final boolean uncoveredExceeded =
+                !metrics.budgetExceeded() && uncoveredOpaqueFraction > maxUncoveredOpaqueFraction;
 
+        return new MeshReport(
+                artMeshId,
+                metrics.budgetExceeded() ? Status.BUDGET_EXCEEDED : Status.ANALYZED,
+                scope,
+                metrics.sampledPixels(),
+                metrics.coveredPixels(),
+                metrics.opaquePixels(),
+                metrics.uncoveredOpaquePixels(),
+                uncoveredOpaqueFraction,
+                uncoveredExceeded,
+                metrics.pixelCellsTested());
+    }
+
+    /**
+     * Maps ArtMesh UV coordinates through {@link TexturePixels#uvToPixel} and evaluates single-mesh
+     * raster coverage metrics under an explicit pixel-cell test budget.
+     *
+     * @param geometry ArtMesh geometry containing UVs and triangle indices
+     * @param pixels texture pixel raster
+     * @param scope opaque-pixel accounting scope
+     * @param alphaThreshold minimum alpha value (1..255) treated as opaque
+     * @param pixelTestBudget maximum pixel cells to test
+     * @return raw rasterization metrics
+     */
+    public static RasterMetrics evaluateRaster(
+            final ArtMeshGeometry geometry,
+            final TexturePixels pixels,
+            final CoverageScope scope,
+            final int alphaThreshold,
+            final long pixelTestBudget) {
+        Objects.requireNonNull(geometry, "geometry");
+        Objects.requireNonNull(pixels, "pixels");
+        Objects.requireNonNull(scope, "scope");
+        validateRasterParameters(alphaThreshold, pixelTestBudget);
+
+        final List<Point2> uvs = geometry.uvs();
+        final int vertexCount = uvs.size();
         final double[] px = new double[vertexCount];
         final double[] py = new double[vertexCount];
         final boolean[] vertexFinite = new boolean[vertexCount];
@@ -389,6 +450,49 @@ public final class UvAlphaCoverageEvaluator {
             vertexFinite[i] = true;
         }
 
+        return evaluateRaster(
+                px, py, vertexFinite, geometry.triangleIndices(), pixels, scope, alphaThreshold, pixelTestBudget);
+    }
+
+    /**
+     * Evaluates single-mesh raster coverage metrics from pre-mapped vertex pixel coordinates under
+     * an explicit pixel-cell test budget.
+     *
+     * @param px pre-mapped vertex X coordinates in texture pixel space
+     * @param py pre-mapped vertex Y coordinates in texture pixel space
+     * @param vertexFinite per-vertex flag indicating whether {@code px[i]} and {@code py[i]} are finite
+     * @param indices triangle vertex index list (triples)
+     * @param pixels texture pixel raster
+     * @param scope opaque-pixel accounting scope
+     * @param alphaThreshold minimum alpha value (1..255) treated as opaque
+     * @param pixelTestBudget maximum pixel cells to test
+     * @return raw rasterization metrics
+     */
+    public static RasterMetrics evaluateRaster(
+            final double[] px,
+            final double[] py,
+            final boolean[] vertexFinite,
+            final List<Integer> indices,
+            final TexturePixels pixels,
+            final CoverageScope scope,
+            final int alphaThreshold,
+            final long pixelTestBudget) {
+        Objects.requireNonNull(px, "px");
+        Objects.requireNonNull(py, "py");
+        Objects.requireNonNull(vertexFinite, "vertexFinite");
+        Objects.requireNonNull(indices, "indices");
+        Objects.requireNonNull(pixels, "pixels");
+        Objects.requireNonNull(scope, "scope");
+        if (px.length != py.length || px.length != vertexFinite.length) {
+            throw new IllegalArgumentException("Vertex pixel coordinate arrays must have matching lengths");
+        }
+        validateRasterParameters(alphaThreshold, pixelTestBudget);
+
+        final int vertexCount = vertexFinite.length;
+        final int triangleCount = indices.size() / 3;
+        final int width = pixels.width();
+        final int height = pixels.height();
+
         final int roiX0;
         final int roiY0;
         final int roiX1;
@@ -396,7 +500,7 @@ public final class UvAlphaCoverageEvaluator {
         if (scope == CoverageScope.ATLAS_UV_BOUNDS) {
             final int[] roi = computeAtlasRoi(vertexFinite, px, py, indices, width, height);
             if (roi == null) {
-                return new MeshReport(artMeshId, Status.ANALYZED, scope, 0, 0, 0, 0, 0.0, false, 0L);
+                return new RasterMetrics(1, 0, 0, 0, 0, 0, 0L, 0L, false);
             }
             roiX0 = roi[0];
             roiY0 = roi[1];
@@ -436,6 +540,7 @@ public final class UvAlphaCoverageEvaluator {
         }
 
         final boolean[] covered = new boolean[sampledPixels];
+        long scanlinesTested = 0L;
         long pixelCellsTested = 0L;
         boolean budgetExceeded = false;
         final double invStep = 1.0 / pixelStep;
@@ -495,6 +600,7 @@ public final class UvAlphaCoverageEvaluator {
                 double e1 = dx12 * (sampleY - y1) - dy12 * (startX - x1);
                 double e2 = dx20 * (sampleY - y2) - dy20 * (startX - x2);
                 final int rowOffset = y * gridWidth;
+                scanlinesTested++;
                 if (pixelCellsTested + spanWidth <= pixelTestBudget) {
                     pixelCellsTested += spanWidth;
                     for (int x = minX; x <= maxX; x++) {
@@ -526,29 +632,38 @@ public final class UvAlphaCoverageEvaluator {
         }
 
         int coveredPixels = 0;
+        int transparentCoveredPixels = 0;
         int uncoveredOpaquePixels = 0;
         for (int i = 0; i < sampledPixels; i++) {
             if (covered[i]) {
                 coveredPixels++;
+                if (!opaque[i]) {
+                    transparentCoveredPixels++;
+                }
             } else if (opaque[i]) {
                 uncoveredOpaquePixels++;
             }
         }
 
-        final double uncoveredOpaqueFraction = opaquePixels == 0 ? 0.0 : (double) uncoveredOpaquePixels / opaquePixels;
-        final boolean uncoveredExceeded = !budgetExceeded && uncoveredOpaqueFraction > maxUncoveredOpaqueFraction;
-
-        return new MeshReport(
-                artMeshId,
-                budgetExceeded ? Status.BUDGET_EXCEEDED : Status.ANALYZED,
-                scope,
+        return new RasterMetrics(
+                pixelStep,
                 sampledPixels,
                 coveredPixels,
                 opaquePixels,
                 uncoveredOpaquePixels,
-                uncoveredOpaqueFraction,
-                uncoveredExceeded,
-                pixelCellsTested);
+                transparentCoveredPixels,
+                scanlinesTested,
+                pixelCellsTested,
+                budgetExceeded);
+    }
+
+    private static void validateRasterParameters(final int alphaThreshold, final long pixelTestBudget) {
+        if (alphaThreshold < 1 || alphaThreshold > 255) {
+            throw new IllegalArgumentException("Invalid UV alpha coverage thresholds");
+        }
+        if (pixelTestBudget < 0L) {
+            throw new IllegalArgumentException("pixelTestBudget must be non-negative");
+        }
     }
 
     private static void validateParameters(
@@ -565,7 +680,14 @@ public final class UvAlphaCoverageEvaluator {
         }
     }
 
-    private static CoverageScope resolveScope(final Optional<ArtMeshTextureInput> textureInput) {
+    /**
+     * Resolves the opaque-pixel accounting scope from optional texture input metadata.
+     *
+     * @param textureInput optional texture input metadata for an ArtMesh
+     * @return {@link CoverageScope#ATLAS_UV_BOUNDS} for texture atlas regions, otherwise
+     *     {@link CoverageScope#MODEL_IMAGE_FULL}
+     */
+    public static CoverageScope resolveScope(final Optional<ArtMeshTextureInput> textureInput) {
         if (textureInput != null
                 && textureInput.isPresent()
                 && textureInput.orElseThrow().kind() == ArtMeshTextureInput.Kind.TEXTURE_ATLAS_REGION) {
@@ -637,7 +759,14 @@ public final class UvAlphaCoverageEvaluator {
         }
     }
 
-    private static boolean isValidVertexIndex(final Integer index, final int vertexCount) {
+    /**
+     * Checks whether a nullable vertex index falls within {@code [0, vertexCount)}.
+     *
+     * @param index nullable vertex index
+     * @param vertexCount total number of vertices
+     * @return {@code true} if {@code index} is non-null and within bounds
+     */
+    public static boolean isValidVertexIndex(final Integer index, final int vertexCount) {
         return index != null && index >= 0 && index < vertexCount;
     }
 

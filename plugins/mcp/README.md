@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.45
+version: 0.68.46
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.45` |
+| Version | `0.68.46` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 238 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -687,7 +687,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 - **Status:** Preview.
 - The stable default port is `43123`. Set `turboism.mcp.port=0` explicitly for an ephemeral port. `turboism.mcp.requestsPerMinute` is the advanced rate-limit system-property override. `turboism.mcp.requireAuthForRead` (`true`/`false`, default `false`) gates read-effect `tools/call`, `resources/read`, and discovery methods (`resources/list`, `resources/templates/list`, `tools/list`, `prompts/list`, and `prompts/get`) behind the bearer token as well.
 - `GET /mcp` SSE streams, `resources/subscribe` / `resources/unsubscribe`, `notifications/resources/updated`, `notifications/resources/list_changed`, `Last-Event-ID` replay (`EVENT_GAP`), and async `notifications/turboism/job_completed` / `awaitTimeoutMs` are supported; progress notifications, `tools`/`prompts` list-changed notifications, and MCP Tasks are not implemented.
-- Workspace switching and default-layout mutation are intentionally unavailable because the runtime currently gates them with `turboism.host.unsafe`.
+- Workspace switching and default-layout mutation are intentionally unavailable via MCP because the MCP plugin does not declare `turboism.ui.workspace.modify`.
 - Handle-based `EditorFileCommandRequest` workflows (open `.cmo3`/`.can3`, import PSD, save-as, CSV transfer, template import/export, physics export, embedded MOC3 export via bundle-scoped write grants, animation scene import, motion export, and model replacement) are exposed through dedicated `turboism.documents.*` tools using one-use `UserFileHandle` grants from `turboism.files.request_grant` without accepting raw filesystem paths; `turboism.documents.import_scene_from_animation` is wrapped in a single animation-document Undo group, whereas external file side effects are not Undoable and native `EXECUTED` is not disk persistence or reopen proof.
 - Generic SDK invocation, reflection, arbitrary native members, shell execution, raw paths, dialog automation, and lifecycle-registration APIs are not exposed.
 - Performance sampling, canvas/profile, texture pixel ingestion, screenshots, and binary resources remain separate future capabilities. Texture-library CRUD, physics simulation/presets, animation authoring/export, and atlas layout planning/application are provided by the typed tools above.
@@ -703,6 +703,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.46
+
+- Update the bundled plugin development guide and MCP help catalog for the `turboism.ui.workspace.modify` permission (`83` canonical `PermissionIds`).
 
 ### 0.68.45
 

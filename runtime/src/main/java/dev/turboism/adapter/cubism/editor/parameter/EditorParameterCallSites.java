@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.parameter;
 
-import dev.turboism.adapter.cubism.editor.host.EditorDynamicCallSiteTable;
+import dev.turboism.adapter.cubism.editor.host.EditorSharedModelCallSites;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
@@ -17,10 +17,10 @@ public final class EditorParameterCallSites implements AutoCloseable {
 
     private static final String MISSING_HANDLE_MESSAGE = "Verified host selector is unavailable in the access plan.";
 
-    private final EditorDynamicCallSiteTable table;
+    private final EditorSharedModelCallSites shared;
 
-    private EditorParameterCallSites(final EditorDynamicCallSiteTable table) {
-        this.table = table;
+    private EditorParameterCallSites(final VerifiedMemberResolver resolver) {
+        this.shared = EditorSharedModelCallSites.open(resolver, EditorParameterCallSites.class.getName());
     }
 
     /**
@@ -30,21 +30,20 @@ public final class EditorParameterCallSites implements AutoCloseable {
      * @return new call-site table
      */
     public static EditorParameterCallSites open(final VerifiedMemberResolver resolver) {
-        return new EditorParameterCallSites(
-                new EditorDynamicCallSiteTable(resolver, EditorParameterCallSites.class.getName()));
+        return new EditorParameterCallSites(resolver);
     }
 
     boolean isClosed() {
-        return table.isClosed();
+        return shared.isClosed();
     }
 
     int boundHandleCount() {
-        return table.boundHandleCount();
+        return shared.boundHandleCount();
     }
 
     @Override
     public void close() {
-        table.close();
+        shared.close();
     }
 
     VerifiedFieldHandle extendedTypeHandle(final ParameterInterpolation.Method method) {
@@ -56,1015 +55,1016 @@ public final class EditorParameterCallSites implements AutoCloseable {
     }
 
     VerifiedClassCheck extendedInterpolationClass() {
-        return table.requireClassCheck("cubism.editor-model.extended-interpolation.class");
+        return shared.table().requireClassCheck("cubism.editor-model.extended-interpolation.class");
     }
 
     VerifiedClassCheck modelHandlerClass() {
-        return table.requireClassCheck("cubism.editor-model.model-handler.class");
+        return shared.table().requireClassCheck("cubism.editor-model.model-handler.class");
     }
 
     VerifiedClassCheck morphTargetSetClass() {
-        return table.requireClassCheck("cubism.editor-model.morph-target-set.class");
+        return shared.table().requireClassCheck("cubism.editor-model.morph-target-set.class");
     }
 
     VerifiedClassCheck morphTargetClass() {
-        return table.requireClassCheck("cubism.editor-model.morph-target.class");
+        return shared.table().requireClassCheck("cubism.editor-model.morph-target.class");
     }
 
     VerifiedClassCheck parameterControllableClass() {
-        return table.requireClassCheck("cubism.editor-model.parameter-controllable.class");
+        return shared.parameterControllableClass();
     }
 
     VerifiedClassCheck parameterGroupHandlerClass() {
-        return table.requireClassCheck("cubism.editor-model.parameter-group-handler.class");
+        return shared.table().requireClassCheck("cubism.editor-model.parameter-group-handler.class");
     }
 
     VerifiedClassCheck parameterGroupClass() {
-        return table.requireClassCheck("cubism.editor-model.parameter-group.class");
+        return shared.parameterGroupClass();
     }
 
     VerifiedClassCheck parameterSetClass() {
-        return table.requireClassCheck("cubism.editor-model.parameter-set.class");
+        return shared.parameterSetClass();
     }
 
     VerifiedClassCheck parameterSourceSetClass() {
-        return table.requireClassCheck("cubism.editor-model.parameter-source-set.class");
+        return shared.table().requireClassCheck("cubism.editor-model.parameter-source-set.class");
     }
 
     VerifiedClassCheck parameterSourceClass() {
-        return table.requireClassCheck("cubism.editor-model.parameter-source.class");
+        return shared.table().requireClassCheck("cubism.editor-model.parameter-source.class");
     }
 
     VerifiedClassCheck parameterClass() {
-        return table.requireClassCheck("cubism.editor-model.parameter.class");
+        return shared.parameterClass();
     }
 
     VerifiedConstructorCallSite newExtendedInterpolationCreate() {
-        return table.requireConstructor("cubism.editor-model.extended-interpolation.create");
+        return shared.table().requireConstructor("cubism.editor-model.extended-interpolation.create");
     }
 
     VerifiedConstructorCallSite newGroupUndoCreate() {
-        return table.requireConstructor("cubism.editor-model.group-undo.create");
+        return shared.table().requireConstructor("cubism.editor-model.group-undo.create");
     }
 
     VerifiedConstructorCallSite newParameterGroupGuidCreate() {
-        return table.requireConstructor("cubism.editor-model.parameter-group-guid.create");
+        return shared.table().requireConstructor("cubism.editor-model.parameter-group-guid.create");
     }
 
     VerifiedConstructorCallSite newParameterGroupIdCreate() {
-        return table.requireConstructor("cubism.editor-model.parameter-group-id.create");
+        return shared.table().requireConstructor("cubism.editor-model.parameter-group-id.create");
     }
 
     VerifiedConstructorCallSite newParameterGroupCreate() {
-        return table.requireConstructor("cubism.editor-model.parameter-group.create");
+        return shared.table().requireConstructor("cubism.editor-model.parameter-group.create");
     }
 
     VerifiedConstructorCallSite newParameterIdCreate() {
-        return table.requireConstructor("cubism.editor-model.parameter-id.create");
+        return shared.table().requireConstructor("cubism.editor-model.parameter-id.create");
     }
 
     VerifiedConstructorCallSite newParameterRefreshCallbackCreate() {
-        return table.requireConstructor("cubism.editor-model.parameter-refresh-callback.create");
+        return shared.newParameterRefreshCallbackCreate();
     }
 
     VerifiedConstructorCallSite newParameterSourceCreate() {
-        return table.requireConstructor("cubism.editor-model.parameter-source.create");
+        return shared.table().requireConstructor("cubism.editor-model.parameter-source.create");
     }
 
     VerifiedConstructorCallSite newSimpleUndoCreate() {
-        return table.requireConstructor("cubism.editor-model.simple-undo.create");
+        return shared.newSimpleUndoCreate();
     }
 
     VerifiedConstructorCallSite newUndoAddRemoveExtensionCreate() {
-        return table.requireConstructor("cubism.editor-model.undo-add-remove-extension.create");
+        return shared.table().requireConstructor("cubism.editor-model.undo-add-remove-extension.create");
     }
 
     VerifiedMethodCallSite formGuid() {
-        return table.requireMethod("cubism.editor-history.semantic.form.guid");
+        return shared.table().requireMethod("cubism.editor-history.semantic.form.guid");
     }
 
     VerifiedMethodCallSite keyOnParameterBinding() {
-        return table.requireMethod("cubism.editor-history.semantic.key-on-parameter.binding");
+        return shared.table().requireMethod("cubism.editor-history.semantic.key-on-parameter.binding");
     }
 
     VerifiedMethodCallSite keyOnParameterValue() {
-        return table.requireMethod("cubism.editor-history.semantic.key-on-parameter.value");
+        return shared.table().requireMethod("cubism.editor-history.semantic.key-on-parameter.value");
     }
 
     VerifiedMethodCallSite keyformAccessKeyCoordinates() {
-        return table.requireMethod("cubism.editor-history.semantic.keyform-access-key.coordinates");
+        return shared.table().requireMethod("cubism.editor-history.semantic.keyform-access-key.coordinates");
     }
 
     VerifiedMethodCallSite keyformOnGridAccessKey() {
-        return table.requireMethod("cubism.editor-history.semantic.keyform-on-grid.access-key");
+        return shared.table().requireMethod("cubism.editor-history.semantic.keyform-on-grid.access-key");
     }
 
     VerifiedMethodCallSite appControllerCompletePack() {
-        return table.requireMethod("cubism.editor-model.app-controller.complete-pack");
+        return shared.appControllerCompletePack();
     }
 
     VerifiedMethodCallSite appControllerCurrentDocument() {
-        return table.requireMethod("cubism.editor-model.app-controller.current-document");
+        return shared.appControllerCurrentDocument();
     }
 
     VerifiedMethodCallSite appControllerMainFrame() {
-        return table.requireMethod("cubism.editor-model.app-controller.main-frame");
+        return shared.appControllerMainFrame();
     }
 
     VerifiedMethodCallSite artMeshFormPositions() {
-        return table.requireMethod("cubism.editor-model.art-mesh-form.positions");
+        return shared.artMeshFormPositions();
     }
 
     VerifiedMethodCallSite artMeshSourceGuid() {
-        return table.requireMethod("cubism.editor-model.art-mesh-source.guid");
+        return shared.artMeshSourceGuid();
     }
 
     VerifiedMethodCallSite artMeshSourceKeyforms() {
-        return table.requireMethod("cubism.editor-model.art-mesh-source.keyforms");
+        return shared.table().requireMethod("cubism.editor-model.art-mesh-source.keyforms");
     }
 
     VerifiedMethodCallSite artPathFormPositions() {
-        return table.requireMethod("cubism.editor-model.art-path-form.positions");
+        return shared.artPathFormPositions();
     }
 
     VerifiedMethodCallSite artPathPointCurvePosition() {
-        return table.requireMethod("cubism.editor-model.art-path-point.curve-position");
+        return shared.artPathPointCurvePosition();
     }
 
     VerifiedMethodCallSite artPathSourceKeyforms() {
-        return table.requireMethod("cubism.editor-model.art-path-source.keyforms");
+        return shared.table().requireMethod("cubism.editor-model.art-path-source.keyforms");
     }
 
     VerifiedMethodCallSite completePackRepaintCanvas() {
-        return table.requireMethod("cubism.editor-model.complete-pack.repaint-canvas");
+        return shared.completePackRepaintCanvas();
     }
 
     VerifiedMethodCallSite completePackUpdateDeformerPalette() {
-        return table.requireMethod("cubism.editor-model.complete-pack.update-deformer-palette");
+        return shared.completePackUpdateDeformerPalette();
     }
 
     VerifiedMethodCallSite completePackUpdateParameter() {
-        return table.requireMethod("cubism.editor-model.complete-pack.update-parameter");
+        return shared.completePackUpdateParameter();
     }
 
     VerifiedMethodCallSite completePackUpdatePartPalette() {
-        return table.requireMethod("cubism.editor-model.complete-pack.update-part-palette");
+        return shared.completePackUpdatePartPalette();
     }
 
     VerifiedMethodCallSite deformerFormOpacity() {
-        return table.requireMethod("cubism.editor-model.deformer-form.opacity");
+        return shared.deformerFormOpacity();
     }
 
     VerifiedMethodCallSite drawableFormDrawOrder() {
-        return table.requireMethod("cubism.editor-model.drawable-form.draw-order");
+        return shared.drawableFormDrawOrder();
     }
 
     VerifiedMethodCallSite drawableFormOpacity() {
-        return table.requireMethod("cubism.editor-model.drawable-form.opacity");
+        return shared.drawableFormOpacity();
     }
 
     VerifiedMethodCallSite extendedInterpolationEnabled() {
-        return table.requireMethod("cubism.editor-model.extended-interpolation.enabled");
+        return shared.table().requireMethod("cubism.editor-model.extended-interpolation.enabled");
     }
 
     VerifiedMethodCallSite extendedInterpolationForms() {
-        return table.requireMethod("cubism.editor-model.extended-interpolation.forms");
+        return shared.table().requireMethod("cubism.editor-model.extended-interpolation.forms");
     }
 
     VerifiedMethodCallSite extendedInterpolationGrid() {
-        return table.requireMethod("cubism.editor-model.extended-interpolation.grid");
+        return shared.table().requireMethod("cubism.editor-model.extended-interpolation.grid");
     }
 
     VerifiedMethodCallSite extendedInterpolationMorphForms() {
-        return table.requireMethod("cubism.editor-model.extended-interpolation.morph-forms");
+        return shared.extendedInterpolationMorphForms();
     }
 
     VerifiedMethodCallSite extendedInterpolationMorphSet() {
-        return table.requireMethod("cubism.editor-model.extended-interpolation.morph-set");
+        return shared.table().requireMethod("cubism.editor-model.extended-interpolation.morph-set");
     }
 
     VerifiedMethodCallSite extendedInterpolationOwner() {
-        return table.requireMethod("cubism.editor-model.extended-interpolation.owner");
+        return shared.table().requireMethod("cubism.editor-model.extended-interpolation.owner");
     }
 
     VerifiedMethodCallSite extendedInterpolationSetupForms() {
-        return table.requireMethod("cubism.editor-model.extended-interpolation.setup-forms");
+        return shared.extendedInterpolationSetupForms();
     }
 
     VerifiedMethodCallSite extendedInterpolationUpdateForms() {
-        return table.requireMethod("cubism.editor-model.extended-interpolation.update-forms");
+        return shared.extendedInterpolationUpdateForms();
     }
 
     VerifiedMethodCallSite extendedMorphSetBake() {
-        return table.requireMethod("cubism.editor-model.extended-morph-set.bake");
+        return shared.table().requireMethod("cubism.editor-model.extended-morph-set.bake");
     }
 
     VerifiedMethodCallSite extendedMorphSetContainsIllegal() {
-        return table.requireMethod("cubism.editor-model.extended-morph-set.contains-illegal");
+        return shared.extendedMorphSetContainsIllegal();
     }
 
     VerifiedMethodCallSite extendedMorphSetEnabled() {
-        return table.requireMethod("cubism.editor-model.extended-morph-set.enabled");
+        return shared.extendedMorphSetEnabled();
     }
 
     VerifiedMethodCallSite extendedMorphSetExtendedKeys() {
-        return table.requireMethod("cubism.editor-model.extended-morph-set.extended-keys");
+        return shared.table().requireMethod("cubism.editor-model.extended-morph-set.extended-keys");
     }
 
     VerifiedMethodCallSite extendedMorphSetNeedsSetup() {
-        return table.requireMethod("cubism.editor-model.extended-morph-set.needs-setup");
+        return shared.table().requireMethod("cubism.editor-model.extended-morph-set.needs-setup");
     }
 
     VerifiedMethodCallSite extendedMorphSetRemoveSetting() {
-        return table.requireMethod("cubism.editor-model.extended-morph-set.remove-setting");
+        return shared.table().requireMethod("cubism.editor-model.extended-morph-set.remove-setting");
     }
 
     VerifiedMethodCallSite extendedMorphSetSetSetting() {
-        return table.requireMethod("cubism.editor-model.extended-morph-set.set-setting");
+        return shared.table().requireMethod("cubism.editor-model.extended-morph-set.set-setting");
     }
 
     VerifiedMethodCallSite extendedMorphSetSetting() {
-        return table.requireMethod("cubism.editor-model.extended-morph-set.setting");
+        return shared.extendedMorphSetSetting();
     }
 
     VerifiedMethodCallSite extendedMorphSettingIllegal() {
-        return table.requireMethod("cubism.editor-model.extended-morph-setting.illegal");
+        return shared.extendedMorphSettingIllegal();
     }
 
     VerifiedMethodCallSite extendedMorphSettingInsertCount() {
-        return table.requireMethod("cubism.editor-model.extended-morph-setting.insert-count");
+        return shared.extendedMorphSettingInsertCount();
     }
 
     VerifiedMethodCallSite extendedMorphSettingScale() {
-        return table.requireMethod("cubism.editor-model.extended-morph-setting.scale");
+        return shared.extendedMorphSettingScale();
     }
 
     VerifiedMethodCallSite extendedMorphSettingType() {
-        return table.requireMethod("cubism.editor-model.extended-morph-setting.type");
+        return shared.extendedMorphSettingType();
     }
 
     VerifiedMethodCallSite formGuidValue() {
-        return table.requireMethod("cubism.editor-model.form-guid.value");
+        return shared.formGuidValue();
     }
 
     VerifiedMethodCallSite guidValue() {
-        return table.requireMethod("cubism.editor-model.guid.value");
+        return shared.guidValue();
     }
 
     VerifiedMethodCallSite idValue() {
-        return table.requireMethod("cubism.editor-model.id.value");
+        return shared.idValue();
     }
 
     VerifiedMethodCallSite keyformBindingExtendedScale() {
-        return table.requireMethod("cubism.editor-model.keyform-binding.extended-scale");
+        return shared.table().requireMethod("cubism.editor-model.keyform-binding.extended-scale");
     }
 
     VerifiedMethodCallSite keyformBindingExtendedType() {
-        return table.requireMethod("cubism.editor-model.keyform-binding.extended-type");
+        return shared.table().requireMethod("cubism.editor-model.keyform-binding.extended-type");
     }
 
     VerifiedMethodCallSite keyformBindingIllegalExtended() {
-        return table.requireMethod("cubism.editor-model.keyform-binding.illegal-extended");
+        return shared.table().requireMethod("cubism.editor-model.keyform-binding.illegal-extended");
     }
 
     VerifiedMethodCallSite keyformBindingInsertCount() {
-        return table.requireMethod("cubism.editor-model.keyform-binding.insert-count");
+        return shared.table().requireMethod("cubism.editor-model.keyform-binding.insert-count");
     }
 
     VerifiedMethodCallSite keyformBindingKeys() {
-        return table.requireMethod("cubism.editor-model.keyform-binding.keys");
+        return shared.keyformBindingKeys();
     }
 
     VerifiedMethodCallSite keyformBindingLegacyType() {
-        return table.requireMethod("cubism.editor-model.keyform-binding.legacy-type");
+        return shared.table().requireMethod("cubism.editor-model.keyform-binding.legacy-type");
     }
 
     VerifiedMethodCallSite keyformBindingParameterGuid() {
-        return table.requireMethod("cubism.editor-model.keyform-binding.parameter-guid");
+        return shared.keyformBindingParameterGuid();
     }
 
     VerifiedMethodCallSite keyformBindingParameterId() {
-        return table.requireMethod("cubism.editor-model.keyform-binding.parameter-id");
+        return shared.keyformBindingParameterId();
     }
 
     VerifiedMethodCallSite keyformBindingSetExtendedScale() {
-        return table.requireMethod("cubism.editor-model.keyform-binding.set-extended-scale");
+        return shared.table().requireMethod("cubism.editor-model.keyform-binding.set-extended-scale");
     }
 
     VerifiedMethodCallSite keyformBindingSetExtendedType() {
-        return table.requireMethod("cubism.editor-model.keyform-binding.set-extended-type");
+        return shared.table().requireMethod("cubism.editor-model.keyform-binding.set-extended-type");
     }
 
     VerifiedMethodCallSite keyformBindingSetInsertCount() {
-        return table.requireMethod("cubism.editor-model.keyform-binding.set-insert-count");
+        return shared.table().requireMethod("cubism.editor-model.keyform-binding.set-insert-count");
     }
 
     VerifiedMethodCallSite keyformGridRowGuid() {
-        return table.requireMethod("cubism.editor-model.keyform-grid-row.guid");
+        return shared.table().requireMethod("cubism.editor-model.keyform-grid-row.guid");
     }
 
     VerifiedMethodCallSite keyformGridAddKey() {
-        return table.requireMethod("cubism.editor-model.keyform-grid.add-key");
+        return shared.table().requireMethod("cubism.editor-model.keyform-grid.add-key");
     }
 
     VerifiedMethodCallSite keyformGridBindings() {
-        return table.requireMethod("cubism.editor-model.keyform-grid.bindings");
+        return shared.keyformGridBindings();
     }
 
     VerifiedMethodCallSite keyformGridChangeParameter() {
-        return table.requireMethod("cubism.editor-model.keyform-grid.change-parameter");
+        return shared.table().requireMethod("cubism.editor-model.keyform-grid.change-parameter");
     }
 
     VerifiedMethodCallSite keyformGridContainsParameter() {
-        return table.requireMethod("cubism.editor-model.keyform-grid.contains-parameter");
+        return shared.keyformGridContainsParameter();
     }
 
     VerifiedMethodCallSite keyformGridFindBinding() {
-        return table.requireMethod("cubism.editor-model.keyform-grid.find-binding");
+        return shared.table().requireMethod("cubism.editor-model.keyform-grid.find-binding");
     }
 
     VerifiedMethodCallSite keyformGridKeyformsOnGrid() {
-        return table.requireMethod("cubism.editor-model.keyform-grid.keyforms-on-grid");
+        return shared.table().requireMethod("cubism.editor-model.keyform-grid.keyforms-on-grid");
     }
 
     VerifiedMethodCallSite keyformGridRearrangeKeys() {
-        return table.requireMethod("cubism.editor-model.keyform-grid.rearrange-keys");
+        return shared.table().requireMethod("cubism.editor-model.keyform-grid.rearrange-keys");
     }
 
     VerifiedMethodCallSite keyformGridRemoveAllKey() {
-        return table.requireMethod("cubism.editor-model.keyform-grid.remove-all-key");
+        return shared.table().requireMethod("cubism.editor-model.keyform-grid.remove-all-key");
     }
 
     VerifiedMethodCallSite keyformGridRemoveKey() {
-        return table.requireMethod("cubism.editor-model.keyform-grid.remove-key");
+        return shared.table().requireMethod("cubism.editor-model.keyform-grid.remove-key");
     }
 
     VerifiedMethodCallSite keyformGridReverseParameter() {
-        return table.requireMethod("cubism.editor-model.keyform-grid.reverse-parameter");
+        return shared.table().requireMethod("cubism.editor-model.keyform-grid.reverse-parameter");
     }
 
     VerifiedMethodCallSite keyformGridRows() {
-        return table.requireMethod("cubism.editor-model.keyform-grid.rows");
+        return shared.table().requireMethod("cubism.editor-model.keyform-grid.rows");
     }
 
     VerifiedMethodCallSite keyformOnGridFormGuid() {
-        return table.requireMethod("cubism.editor-model.keyform-on-grid.form-guid");
+        return shared.table().requireMethod("cubism.editor-model.keyform-on-grid.form-guid");
     }
 
     VerifiedMethodCallSite mainFrameParameterPalette() {
-        return table.requireMethod("cubism.editor-model.main-frame.parameter-palette");
+        return shared.mainFrameParameterPalette();
     }
 
     VerifiedMethodCallSite modelHandlerMoveParameter() {
-        return table.requireMethod("cubism.editor-model.model-handler.move-parameter");
+        return shared.table().requireMethod("cubism.editor-model.model-handler.move-parameter");
     }
 
     VerifiedMethodCallSite modelHandlerRemoveParameter() {
-        return table.requireMethod("cubism.editor-model.model-handler.remove-parameter");
+        return shared.table().requireMethod("cubism.editor-model.model-handler.remove-parameter");
     }
 
     VerifiedMethodCallSite modelSourceAllObjects() {
-        return table.requireMethod("cubism.editor-model.model-source.all-objects");
+        return shared.modelSourceAllObjects();
     }
 
     VerifiedMethodCallSite modelSourceHandler() {
-        return table.requireMethod("cubism.editor-model.model-source.handler");
+        return shared.table().requireMethod("cubism.editor-model.model-source.handler");
     }
 
     VerifiedMethodCallSite modelSourceParameterSourceSet() {
-        return table.requireMethod("cubism.editor-model.model-source.parameter-source-set");
+        return shared.modelSourceParameterSourceSet();
     }
 
     VerifiedMethodCallSite modelSourceRootParameterGroup() {
-        return table.requireMethod("cubism.editor-model.model-source.root-parameter-group");
+        return shared.modelSourceRootParameterGroup();
     }
 
     VerifiedMethodCallSite modelSourceUpdateInstances() {
-        return table.requireMethod("cubism.editor-model.model-source.update-instances");
+        return shared.modelSourceUpdateInstances();
     }
 
     VerifiedMethodCallSite modelParameterSet() {
-        return table.requireMethod("cubism.editor-model.model.parameter-set");
+        return shared.modelParameterSet();
     }
 
     VerifiedMethodCallSite modelingDocumentModelSource() {
-        return table.requireMethod("cubism.editor-model.modeling-document.model-source");
+        return shared.modelingDocumentModelSource();
     }
 
     VerifiedMethodCallSite morphTargetSetContainsParameter() {
-        return table.requireMethod("cubism.editor-model.morph-target-set.contains-parameter");
+        return shared.morphTargetSetContainsParameter();
     }
 
     VerifiedMethodCallSite morphTargetSetMorphTargets() {
-        return table.requireMethod("cubism.editor-model.morph-target-set.morph-targets");
+        return shared.morphTargetSetMorphTargets();
     }
 
     VerifiedMethodCallSite morphTargetChangeParameter() {
-        return table.requireMethod("cubism.editor-model.morph-target.change-parameter");
+        return shared.table().requireMethod("cubism.editor-model.morph-target.change-parameter");
     }
 
     VerifiedMethodCallSite morphTargetKeyValue() {
-        return table.requireMethod("cubism.editor-model.morph-target.key-value");
+        return shared.morphTargetKeyValue();
     }
 
     VerifiedMethodCallSite morphTargetKeyformGuid() {
-        return table.requireMethod("cubism.editor-model.morph-target.keyform-guid");
+        return shared.morphTargetKeyformGuid();
     }
 
     VerifiedMethodCallSite morphTargetParameterGuid() {
-        return table.requireMethod("cubism.editor-model.morph-target.parameter-guid");
+        return shared.morphTargetParameterGuid();
     }
 
     VerifiedMethodCallSite parameterControllableHandlerCreateUndoForAllEdit() {
-        return table.requireMethod("cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit");
+        return shared.parameterControllableHandlerCreateUndoForAllEdit();
     }
 
     VerifiedMethodCallSite parameterControllableSourceExtendedMorphSet() {
-        return table.requireMethod("cubism.editor-model.parameter-controllable-source.extended-morph-set");
+        return shared.table().requireMethod("cubism.editor-model.parameter-controllable-source.extended-morph-set");
     }
 
     VerifiedMethodCallSite parameterControllableSourceExtensions() {
-        return table.requireMethod("cubism.editor-model.parameter-controllable-source.extensions");
+        return shared.parameterControllableSourceExtensions();
     }
 
     VerifiedMethodCallSite parameterControllableSourceHandler() {
-        return table.requireMethod("cubism.editor-model.parameter-controllable-source.handler");
+        return shared.parameterControllableSourceHandler();
     }
 
     VerifiedMethodCallSite parameterControllableKeyformGrid() {
-        return table.requireMethod("cubism.editor-model.parameter-controllable.keyform-grid");
+        return shared.parameterControllableKeyformGrid();
     }
 
     VerifiedMethodCallSite parameterControllableMorphTargetSet() {
-        return table.requireMethod("cubism.editor-model.parameter-controllable.morph-target-set");
+        return shared.parameterControllableMorphTargetSet();
     }
 
     VerifiedMethodCallSite parameterGroupHandlerAddGroupChild() {
-        return table.requireMethod("cubism.editor-model.parameter-group-handler.add-group-child");
+        return shared.table().requireMethod("cubism.editor-model.parameter-group-handler.add-group-child");
     }
 
     VerifiedMethodCallSite parameterGroupHandlerAddParameterChild() {
-        return table.requireMethod("cubism.editor-model.parameter-group-handler.add-parameter-child");
+        return shared.table().requireMethod("cubism.editor-model.parameter-group-handler.add-parameter-child");
     }
 
     VerifiedMethodCallSite parameterGroupHandlerRemoveDescendant() {
-        return table.requireMethod("cubism.editor-model.parameter-group-handler.remove-descendant");
+        return shared.table().requireMethod("cubism.editor-model.parameter-group-handler.remove-descendant");
     }
 
     VerifiedMethodCallSite parameterGroupAdd() {
-        return table.requireMethod("cubism.editor-model.parameter-group.add");
+        return shared.table().requireMethod("cubism.editor-model.parameter-group.add");
     }
 
     VerifiedMethodCallSite parameterGroupChildren() {
-        return table.requireMethod("cubism.editor-model.parameter-group.children");
+        return shared.parameterGroupChildren();
     }
 
     VerifiedMethodCallSite parameterGroupDescription() {
-        return table.requireMethod("cubism.editor-model.parameter-group.description");
+        return shared.table().requireMethod("cubism.editor-model.parameter-group.description");
     }
 
     VerifiedMethodCallSite parameterGroupHandler() {
-        return table.requireMethod("cubism.editor-model.parameter-group.handler");
+        return shared.table().requireMethod("cubism.editor-model.parameter-group.handler");
     }
 
     VerifiedMethodCallSite parameterGroupId() {
-        return table.requireMethod("cubism.editor-model.parameter-group.id");
+        return shared.parameterGroupId();
     }
 
     VerifiedMethodCallSite parameterGroupName() {
-        return table.requireMethod("cubism.editor-model.parameter-group.name");
+        return shared.table().requireMethod("cubism.editor-model.parameter-group.name");
     }
 
     VerifiedMethodCallSite parameterGroupParent() {
-        return table.requireMethod("cubism.editor-model.parameter-group.parent");
+        return shared.table().requireMethod("cubism.editor-model.parameter-group.parent");
     }
 
     VerifiedMethodCallSite parameterGroupRemove() {
-        return table.requireMethod("cubism.editor-model.parameter-group.remove");
+        return shared.table().requireMethod("cubism.editor-model.parameter-group.remove");
     }
 
     VerifiedMethodCallSite parameterGroupSetDescription() {
-        return table.requireMethod("cubism.editor-model.parameter-group.set-description");
+        return shared.table().requireMethod("cubism.editor-model.parameter-group.set-description");
     }
 
     VerifiedMethodCallSite parameterGroupSetFolderOpened() {
-        return table.requireMethod("cubism.editor-model.parameter-group.set-folder-opened");
+        return shared.table().requireMethod("cubism.editor-model.parameter-group.set-folder-opened");
     }
 
     VerifiedMethodCallSite parameterGroupSetName() {
-        return table.requireMethod("cubism.editor-model.parameter-group.set-name");
+        return shared.table().requireMethod("cubism.editor-model.parameter-group.set-name");
     }
 
     VerifiedMethodCallSite parameterHelperMorphTargetEligible() {
-        return table.requireMethod("cubism.editor-model.parameter-helper.morph-target-eligible");
+        return shared.table().requireMethod("cubism.editor-model.parameter-helper.morph-target-eligible");
     }
 
     VerifiedMethodCallSite parameterOperationRefresh() {
-        return table.requireMethod("cubism.editor-model.parameter-operation.refresh");
+        return shared.parameterOperationRefresh();
     }
 
     VerifiedMethodCallSite parameterPaletteViewOperation() {
-        return table.requireMethod("cubism.editor-model.parameter-palette-view.operation");
+        return shared.parameterPaletteViewOperation();
     }
 
     VerifiedMethodCallSite parameterPaletteView() {
-        return table.requireMethod("cubism.editor-model.parameter-palette.view");
+        return shared.parameterPaletteView();
     }
 
     VerifiedMethodCallSite parameterPropertyEditorRebuildKeepValue() {
-        return table.requireMethod("cubism.editor-model.parameter-property-editor.rebuild-keep-value");
+        return shared.parameterPropertyEditorRebuildKeepValue();
     }
 
     VerifiedMethodCallSite parameterPropertyEditorUpdateDefinition() {
-        return table.requireMethod("cubism.editor-model.parameter-property-editor.update-definition");
+        return shared.parameterPropertyEditorUpdateDefinition();
     }
 
     VerifiedMethodCallSite parameterSetParameters() {
-        return table.requireMethod("cubism.editor-model.parameter-set.parameters");
+        return shared.parameterSetParameters();
     }
 
     VerifiedMethodCallSite parameterSourceSetGet() {
-        return table.requireMethod("cubism.editor-model.parameter-source-set.get");
+        return shared.parameterSourceSetGet();
     }
 
     VerifiedMethodCallSite parameterSourceSetGetById() {
-        return table.requireMethod("cubism.editor-model.parameter-source-set.get-by-id");
+        return shared.table().requireMethod("cubism.editor-model.parameter-source-set.get-by-id");
     }
 
     VerifiedMethodCallSite parameterSourceCombined() {
-        return table.requireMethod("cubism.editor-model.parameter-source.combined");
+        return shared.parameterSourceCombined();
     }
 
     VerifiedMethodCallSite parameterSourceDecimalPlaces() {
-        return table.requireMethod("cubism.editor-model.parameter-source.decimal-places");
+        return shared.parameterSourceDecimalPlaces();
     }
 
     VerifiedMethodCallSite parameterSourceDefault() {
-        return table.requireMethod("cubism.editor-model.parameter-source.default");
+        return shared.parameterSourceDefault();
     }
 
     VerifiedMethodCallSite parameterSourceDescription() {
-        return table.requireMethod("cubism.editor-model.parameter-source.description");
+        return shared.parameterSourceDescription();
     }
 
     VerifiedMethodCallSite parameterSourceGuid() {
-        return table.requireMethod("cubism.editor-model.parameter-source.guid");
+        return shared.parameterSourceGuid();
     }
 
     VerifiedMethodCallSite parameterSourceId() {
-        return table.requireMethod("cubism.editor-model.parameter-source.id");
+        return shared.parameterSourceId();
     }
 
     VerifiedMethodCallSite parameterSourceMaximum() {
-        return table.requireMethod("cubism.editor-model.parameter-source.maximum");
+        return shared.parameterSourceMaximum();
     }
 
     VerifiedMethodCallSite parameterSourceMinimum() {
-        return table.requireMethod("cubism.editor-model.parameter-source.minimum");
+        return shared.parameterSourceMinimum();
     }
 
     VerifiedMethodCallSite parameterSourceModelSource() {
-        return table.requireMethod("cubism.editor-model.parameter-source.model-source");
+        return shared.parameterSourceModelSource();
     }
 
     VerifiedMethodCallSite parameterSourceMorphTarget() {
-        return table.requireMethod("cubism.editor-model.parameter-source.morph-target");
+        return shared.parameterSourceMorphTarget();
     }
 
     VerifiedMethodCallSite parameterSourceName() {
-        return table.requireMethod("cubism.editor-model.parameter-source.name");
+        return shared.parameterSourceName();
     }
 
     VerifiedMethodCallSite parameterSourceParamType() {
-        return table.requireMethod("cubism.editor-model.parameter-source.param-type");
+        return shared.table().requireMethod("cubism.editor-model.parameter-source.param-type");
     }
 
     VerifiedMethodCallSite parameterSourceParentGroup() {
-        return table.requireMethod("cubism.editor-model.parameter-source.parent-group");
+        return shared.table().requireMethod("cubism.editor-model.parameter-source.parent-group");
     }
 
     VerifiedMethodCallSite parameterSourceRepeat() {
-        return table.requireMethod("cubism.editor-model.parameter-source.repeat");
+        return shared.parameterSourceRepeat();
     }
 
     VerifiedMethodCallSite parameterSourceSetCombined() {
-        return table.requireMethod("cubism.editor-model.parameter-source.set-combined");
+        return shared.table().requireMethod("cubism.editor-model.parameter-source.set-combined");
     }
 
     VerifiedMethodCallSite parameterSourceSetDecimalPlaces() {
-        return table.requireMethod("cubism.editor-model.parameter-source.set-decimal-places");
+        return shared.table().requireMethod("cubism.editor-model.parameter-source.set-decimal-places");
     }
 
     VerifiedMethodCallSite parameterSourceSetDescription() {
-        return table.requireMethod("cubism.editor-model.parameter-source.set-description");
+        return shared.table().requireMethod("cubism.editor-model.parameter-source.set-description");
     }
 
     VerifiedMethodCallSite parameterSourceSetRepeat() {
-        return table.requireMethod("cubism.editor-model.parameter-source.set-repeat");
+        return shared.table().requireMethod("cubism.editor-model.parameter-source.set-repeat");
     }
 
     VerifiedMethodCallSite parameterSourceSnapEpsilon() {
-        return table.requireMethod("cubism.editor-model.parameter-source.snap-epsilon");
+        return shared.parameterSourceSnapEpsilon();
     }
 
     VerifiedMethodCallSite parameterValidatorAllowRepeat() {
-        return table.requireMethod("cubism.editor-model.parameter-validator.allow-repeat");
+        return shared.table().requireMethod("cubism.editor-model.parameter-validator.allow-repeat");
     }
 
     VerifiedMethodCallSite parameterValidatorDefaultChangeAffectsMorphTarget() {
-        return table.requireMethod("cubism.editor-model.parameter-validator.default-change-affects-morph-target");
+        return shared.table()
+                .requireMethod("cubism.editor-model.parameter-validator.default-change-affects-morph-target");
     }
 
     VerifiedMethodCallSite parameterValidatorKeysOutsideRange() {
-        return table.requireMethod("cubism.editor-model.parameter-validator.keys-outside-range");
+        return shared.table().requireMethod("cubism.editor-model.parameter-validator.keys-outside-range");
     }
 
     VerifiedMethodCallSite parameterValidatorRejectTypeChange() {
-        return table.requireMethod("cubism.editor-model.parameter-validator.reject-type-change");
+        return shared.table().requireMethod("cubism.editor-model.parameter-validator.reject-type-change");
     }
 
     VerifiedMethodCallSite parameterValidatorSupportsType() {
-        return table.requireMethod("cubism.editor-model.parameter-validator.supports-type");
+        return shared.table().requireMethod("cubism.editor-model.parameter-validator.supports-type");
     }
 
     VerifiedMethodCallSite parameterValidatorValidId() {
-        return table.requireMethod("cubism.editor-model.parameter-validator.valid-id");
+        return shared.table().requireMethod("cubism.editor-model.parameter-validator.valid-id");
     }
 
     VerifiedMethodCallSite parameterSource() {
-        return table.requireMethod("cubism.editor-model.parameter.source");
+        return shared.parameterSource();
     }
 
     VerifiedMethodCallSite rotationFormAngle() {
-        return table.requireMethod("cubism.editor-model.rotation-form.angle");
+        return shared.rotationFormAngle();
     }
 
     VerifiedMethodCallSite rotationFormOriginX() {
-        return table.requireMethod("cubism.editor-model.rotation-form.origin-x");
+        return shared.rotationFormOriginX();
     }
 
     VerifiedMethodCallSite rotationFormOriginY() {
-        return table.requireMethod("cubism.editor-model.rotation-form.origin-y");
+        return shared.rotationFormOriginY();
     }
 
     VerifiedMethodCallSite rotationFormReflectX() {
-        return table.requireMethod("cubism.editor-model.rotation-form.reflect-x");
+        return shared.rotationFormReflectX();
     }
 
     VerifiedMethodCallSite rotationFormReflectY() {
-        return table.requireMethod("cubism.editor-model.rotation-form.reflect-y");
+        return shared.rotationFormReflectY();
     }
 
     VerifiedMethodCallSite rotationFormScale() {
-        return table.requireMethod("cubism.editor-model.rotation-form.scale");
+        return shared.rotationFormScale();
     }
 
     VerifiedMethodCallSite rotationSourceKeyforms() {
-        return table.requireMethod("cubism.editor-model.rotation-source.keyforms");
+        return shared.table().requireMethod("cubism.editor-model.rotation-source.keyforms");
     }
 
     VerifiedMethodCallSite splineCurvePointPoint() {
-        return table.requireMethod("cubism.editor-model.spline-curve-point.point");
+        return shared.splineCurvePointPoint();
     }
 
     VerifiedMethodCallSite undoAdd() {
-        return table.requireMethod("cubism.editor-model.undo.add");
+        return shared.undoAdd();
     }
 
     VerifiedMethodCallSite undoAddListener() {
-        return table.requireMethod("cubism.editor-model.undo.add-listener");
+        return shared.undoAddListener();
     }
 
     VerifiedMethodCallSite undoExecuteUndo() {
-        return table.requireMethod("cubism.editor-model.undo.execute-undo");
+        return shared.undoExecuteUndo();
     }
 
     VerifiedMethodCallSite vectorX() {
-        return table.requireMethod("cubism.editor-model.vector.x");
+        return shared.vectorX();
     }
 
     VerifiedMethodCallSite vectorY() {
-        return table.requireMethod("cubism.editor-model.vector.y");
+        return shared.vectorY();
     }
 
     VerifiedMethodCallSite warpFormPositions() {
-        return table.requireMethod("cubism.editor-model.warp-form.positions");
+        return shared.warpFormPositions();
     }
 
     VerifiedMethodCallSite warpSourceKeyforms() {
-        return table.requireMethod("cubism.editor-model.warp-source.keyforms");
+        return shared.table().requireMethod("cubism.editor-model.warp-source.keyforms");
     }
 
     VerifiedMethodCallSite textureAtlasGroupUndoAdd() {
-        return table.requireMethod("cubism.texture-atlas.group-undo.add");
+        return shared.table().requireMethod("cubism.texture-atlas.group-undo.add");
     }
 
     VerifiedMethodCallSite textureAtlasUndoForceRedo() {
-        return table.requireMethod("cubism.texture-atlas.undo.force-redo");
+        return shared.table().requireMethod("cubism.texture-atlas.undo.force-redo");
     }
 
     VerifiedFieldHandle extendedTypeEllipse() {
-        return table.requireStaticField("cubism.editor-model.extended-type.ellipse");
+        return shared.table().requireStaticField("cubism.editor-model.extended-type.ellipse");
     }
 
     VerifiedFieldHandle extendedTypeLinear() {
-        return table.requireStaticField("cubism.editor-model.extended-type.linear");
+        return shared.table().requireStaticField("cubism.editor-model.extended-type.linear");
     }
 
     VerifiedFieldHandle extendedTypeSnsCurve() {
-        return table.requireStaticField("cubism.editor-model.extended-type.sns-curve");
+        return shared.table().requireStaticField("cubism.editor-model.extended-type.sns-curve");
     }
 
     VerifiedFieldHandle morphTargetUtilsInstance() {
-        return table.requireStaticField("cubism.editor-model.morph-target-utils.instance");
+        return shared.table().requireStaticField("cubism.editor-model.morph-target-utils.instance");
     }
 
     VerifiedFieldHandle parameterHelperInstance() {
-        return table.requireStaticField("cubism.editor-model.parameter-helper.instance");
+        return shared.table().requireStaticField("cubism.editor-model.parameter-helper.instance");
     }
 
     VerifiedFieldHandle parameterSourceTypeMorphTarget() {
-        return table.requireStaticField("cubism.editor-model.parameter-source.type-morph-target");
+        return shared.table().requireStaticField("cubism.editor-model.parameter-source.type-morph-target");
     }
 
     VerifiedFieldHandle parameterSourceTypeNormal() {
-        return table.requireStaticField("cubism.editor-model.parameter-source.type-normal");
+        return shared.table().requireStaticField("cubism.editor-model.parameter-source.type-normal");
     }
 
     VerifiedMethodCallSite appControllerInstanceStatic() {
-        return table.requireStaticMethod("cubism.editor-model.app-controller.instance");
+        return shared.appControllerInstanceStatic();
     }
 
     VerifiedMethodCallSite modelHandlerCreateFreeIdDefaultStatic() {
-        return table.requireStaticMethod("cubism.editor-model.model-handler.create-free-id-default");
+        return shared.table().requireStaticMethod("cubism.editor-model.model-handler.create-free-id-default");
     }
 
     VerifiedMethodCallSite parameterOperationPropertyEditorStatic() {
-        return table.requireStaticMethod("cubism.editor-model.parameter-operation.property-editor");
+        return shared.table().requireStaticMethod("cubism.editor-model.parameter-operation.property-editor");
     }
 
     VerifiedMethodCallSite parameterOperationValidatorStatic() {
-        return table.requireStaticMethod("cubism.editor-model.parameter-operation.validator");
+        return shared.table().requireStaticMethod("cubism.editor-model.parameter-operation.validator");
     }
 
     VerifiedConstructorCallSite newVectorCreate() {
-        return table.requireConstructor("cubism.editor-model.vector.create");
+        return shared.table().requireConstructor("cubism.editor-model.vector.create");
     }
 
     VerifiedFieldHandle morphAuthoringUtilsInstance() {
-        return table.requireStaticField("cubism.editor-model.morph-authoring-utils.instance");
+        return shared.table().requireStaticField("cubism.editor-model.morph-authoring-utils.instance");
     }
 
     VerifiedMethodCallSite keyformBindingParameter() {
-        return table.requireMethod("cubism.editor-history.semantic.keyform-binding.parameter");
+        return shared.table().requireMethod("cubism.editor-history.semantic.keyform-binding.parameter");
     }
 
     VerifiedMethodCallSite keyformGridFormsForGuid() {
-        return table.requireMethod("cubism.editor-history.semantic.keyform-grid.forms-for-guid");
+        return shared.table().requireMethod("cubism.editor-history.semantic.keyform-grid.forms-for-guid");
     }
 
     VerifiedMethodCallSite aliasFormDrawOrder() {
-        return table.requireMethod("cubism.editor-model.alias-form.draw-order");
+        return shared.table().requireMethod("cubism.editor-model.alias-form.draw-order");
     }
 
     VerifiedMethodCallSite aliasFormMultiplyColor() {
-        return table.requireMethod("cubism.editor-model.alias-form.multiply-color");
+        return shared.table().requireMethod("cubism.editor-model.alias-form.multiply-color");
     }
 
     VerifiedMethodCallSite aliasFormOpacity() {
-        return table.requireMethod("cubism.editor-model.alias-form.opacity");
+        return shared.table().requireMethod("cubism.editor-model.alias-form.opacity");
     }
 
     VerifiedMethodCallSite aliasFormScreenColor() {
-        return table.requireMethod("cubism.editor-model.alias-form.screen-color");
+        return shared.table().requireMethod("cubism.editor-model.alias-form.screen-color");
     }
 
     VerifiedMethodCallSite aliasFormSetDrawOrder() {
-        return table.requireMethod("cubism.editor-model.alias-form.set-draw-order");
+        return shared.table().requireMethod("cubism.editor-model.alias-form.set-draw-order");
     }
 
     VerifiedMethodCallSite aliasFormSetOpacity() {
-        return table.requireMethod("cubism.editor-model.alias-form.set-opacity");
+        return shared.table().requireMethod("cubism.editor-model.alias-form.set-opacity");
     }
 
     VerifiedMethodCallSite aliasSourceKeyforms() {
-        return table.requireMethod("cubism.editor-model.alias-source.keyforms");
+        return shared.table().requireMethod("cubism.editor-model.alias-source.keyforms");
     }
 
     VerifiedMethodCallSite artMeshFormSetPositions() {
-        return table.requireMethod("cubism.editor-model.art-mesh-form.set-positions");
+        return shared.table().requireMethod("cubism.editor-model.art-mesh-form.set-positions");
     }
 
     VerifiedMethodCallSite artPathPointColor() {
-        return table.requireMethod("cubism.editor-model.art-path-point.color");
+        return shared.artPathPointColor();
     }
 
     VerifiedMethodCallSite artPathPointCorner() {
-        return table.requireMethod("cubism.editor-model.art-path-point.corner");
+        return shared.artPathPointCorner();
     }
 
     VerifiedMethodCallSite artPathPointId() {
-        return table.requireMethod("cubism.editor-model.art-path-point.id");
+        return shared.artPathPointId();
     }
 
     VerifiedMethodCallSite artPathPointOpacity() {
-        return table.requireMethod("cubism.editor-model.art-path-point.opacity");
+        return shared.artPathPointOpacity();
     }
 
     VerifiedMethodCallSite artPathPointSetCorner() {
-        return table.requireMethod("cubism.editor-model.art-path-point.set-corner");
+        return shared.artPathPointSetCorner();
     }
 
     VerifiedMethodCallSite artPathPointSetOpacity() {
-        return table.requireMethod("cubism.editor-model.art-path-point.set-opacity");
+        return shared.artPathPointSetOpacity();
     }
 
     VerifiedMethodCallSite artPathPointSetWidth() {
-        return table.requireMethod("cubism.editor-model.art-path-point.set-width");
+        return shared.artPathPointSetWidth();
     }
 
     VerifiedMethodCallSite artPathPointWidth() {
-        return table.requireMethod("cubism.editor-model.art-path-point.width");
+        return shared.artPathPointWidth();
     }
 
     VerifiedMethodCallSite deformerFormMultiplyColor() {
-        return table.requireMethod("cubism.editor-model.deformer-form.multiply-color");
+        return shared.deformerFormMultiplyColor();
     }
 
     VerifiedMethodCallSite deformerFormScreenColor() {
-        return table.requireMethod("cubism.editor-model.deformer-form.screen-color");
+        return shared.deformerFormScreenColor();
     }
 
     VerifiedMethodCallSite deformerFormSetOpacity() {
-        return table.requireMethod("cubism.editor-model.deformer-form.set-opacity");
+        return shared.deformerFormSetOpacity();
     }
 
     VerifiedMethodCallSite drawableFormMultiplyColor() {
-        return table.requireMethod("cubism.editor-model.drawable-form.multiply-color");
+        return shared.drawableFormMultiplyColor();
     }
 
     VerifiedMethodCallSite drawableFormScreenColor() {
-        return table.requireMethod("cubism.editor-model.drawable-form.screen-color");
+        return shared.drawableFormScreenColor();
     }
 
     VerifiedMethodCallSite drawableFormSetDrawOrder() {
-        return table.requireMethod("cubism.editor-model.drawable-form.set-draw-order");
+        return shared.drawableFormSetDrawOrder();
     }
 
     VerifiedMethodCallSite drawableFormSetOpacity() {
-        return table.requireMethod("cubism.editor-model.drawable-form.set-opacity");
+        return shared.drawableFormSetOpacity();
     }
 
     VerifiedMethodCallSite floatColorAlpha() {
-        return table.requireMethod("cubism.editor-model.float-color.alpha");
+        return shared.floatColorAlpha();
     }
 
     VerifiedMethodCallSite floatColorBlue() {
-        return table.requireMethod("cubism.editor-model.float-color.blue");
+        return shared.floatColorBlue();
     }
 
     VerifiedMethodCallSite floatColorGreen() {
-        return table.requireMethod("cubism.editor-model.float-color.green");
+        return shared.floatColorGreen();
     }
 
     VerifiedMethodCallSite floatColorRed() {
-        return table.requireMethod("cubism.editor-model.float-color.red");
+        return shared.floatColorRed();
     }
 
     VerifiedMethodCallSite floatColorSetAlpha() {
-        return table.requireMethod("cubism.editor-model.float-color.set-alpha");
+        return shared.floatColorSetAlpha();
     }
 
     VerifiedMethodCallSite floatColorSetBlue() {
-        return table.requireMethod("cubism.editor-model.float-color.set-blue");
+        return shared.floatColorSetBlue();
     }
 
     VerifiedMethodCallSite floatColorSetGreen() {
-        return table.requireMethod("cubism.editor-model.float-color.set-green");
+        return shared.floatColorSetGreen();
     }
 
     VerifiedMethodCallSite floatColorSetRed() {
-        return table.requireMethod("cubism.editor-model.float-color.set-red");
+        return shared.floatColorSetRed();
     }
 
     VerifiedMethodCallSite glueFormIntensity() {
-        return table.requireMethod("cubism.editor-model.glue-form.intensity");
+        return shared.glueFormIntensity();
     }
 
     VerifiedMethodCallSite glueFormSetIntensity() {
-        return table.requireMethod("cubism.editor-model.glue-form.set-intensity");
+        return shared.glueFormSetIntensity();
     }
 
     VerifiedMethodCallSite glueSourceKeyforms() {
-        return table.requireMethod("cubism.editor-model.glue-source.keyforms");
+        return shared.table().requireMethod("cubism.editor-model.glue-source.keyforms");
     }
 
     VerifiedMethodCallSite morphAuthoringUtilsCreateKey() {
-        return table.requireMethod("cubism.editor-model.morph-authoring-utils.create-key");
+        return shared.table().requireMethod("cubism.editor-model.morph-authoring-utils.create-key");
     }
 
     VerifiedMethodCallSite morphConstraintsEntries() {
-        return table.requireMethod("cubism.editor-model.morph-constraints.entries");
+        return shared.table().requireMethod("cubism.editor-model.morph-constraints.entries");
     }
 
     VerifiedMethodCallSite morphTargetEditBaseMapClear() {
-        return table.requireMethod("cubism.editor-model.morph-target-edit-base-map.clear");
+        return shared.table().requireMethod("cubism.editor-model.morph-target-edit-base-map.clear");
     }
 
     VerifiedMethodCallSite morphTargetEditBaseMapCurrentEntries() {
-        return table.requireMethod("cubism.editor-model.morph-target-edit-base-map.current-entries");
+        return shared.table().requireMethod("cubism.editor-model.morph-target-edit-base-map.current-entries");
     }
 
     VerifiedMethodCallSite morphTargetEditBaseMapSetup() {
-        return table.requireMethod("cubism.editor-model.morph-target-edit-base-map.setup");
+        return shared.table().requireMethod("cubism.editor-model.morph-target-edit-base-map.setup");
     }
 
     VerifiedMethodCallSite morphTargetEditBaseMapSetupExe() {
-        return table.requireMethod("cubism.editor-model.morph-target-edit-base-map.setup-exe");
+        return shared.table().requireMethod("cubism.editor-model.morph-target-edit-base-map.setup-exe");
     }
 
     VerifiedMethodCallSite morphTargetSetCanAddKey() {
-        return table.requireMethod("cubism.editor-model.morph-target-set.can-add-key");
+        return shared.table().requireMethod("cubism.editor-model.morph-target-set.can-add-key");
     }
 
     VerifiedMethodCallSite morphTargetSetConstraints() {
-        return table.requireMethod("cubism.editor-model.morph-target-set.constraints");
+        return shared.table().requireMethod("cubism.editor-model.morph-target-set.constraints");
     }
 
     VerifiedMethodCallSite morphTargetSetRemove() {
-        return table.requireMethod("cubism.editor-model.morph-target-set.remove");
+        return shared.table().requireMethod("cubism.editor-model.morph-target-set.remove");
     }
 
     VerifiedMethodCallSite morphTargetEditBaseParameterMap() {
-        return table.requireMethod("cubism.editor-model.morph-target.edit-base-parameter-map");
+        return shared.table().requireMethod("cubism.editor-model.morph-target.edit-base-parameter-map");
     }
 
     VerifiedMethodCallSite parameterControllableSourceGuid() {
-        return table.requireMethod("cubism.editor-model.parameter-controllable-source.guid");
+        return shared.parameterControllableSourceGuid();
     }
 
     VerifiedMethodCallSite parameterControllableSourceLockedInHierarchy() {
-        return table.requireMethod("cubism.editor-model.parameter-controllable-source.locked-in-hierarchy");
+        return shared.parameterControllableSourceLockedInHierarchy();
     }
 
     VerifiedMethodCallSite partFormDrawOrder() {
-        return table.requireMethod("cubism.editor-model.part-form.draw-order");
+        return shared.partFormDrawOrder();
     }
 
     VerifiedMethodCallSite partFormMultiplyColor() {
-        return table.requireMethod("cubism.editor-model.part-form.multiply-color");
+        return shared.partFormMultiplyColor();
     }
 
     VerifiedMethodCallSite partFormOpacity() {
-        return table.requireMethod("cubism.editor-model.part-form.opacity");
+        return shared.partFormOpacity();
     }
 
     VerifiedMethodCallSite partFormScreenColor() {
-        return table.requireMethod("cubism.editor-model.part-form.screen-color");
+        return shared.partFormScreenColor();
     }
 
     VerifiedMethodCallSite partFormSetDrawOrder() {
-        return table.requireMethod("cubism.editor-model.part-form.set-draw-order");
+        return shared.partFormSetDrawOrder();
     }
 
     VerifiedMethodCallSite partFormSetOpacity() {
-        return table.requireMethod("cubism.editor-model.part-form.set-opacity");
+        return shared.partFormSetOpacity();
     }
 
     VerifiedMethodCallSite partSourceKeyforms() {
-        return table.requireMethod("cubism.editor-model.part-source.keyforms");
+        return shared.table().requireMethod("cubism.editor-model.part-source.keyforms");
     }
 
     VerifiedMethodCallSite rotationFormSetAngle() {
-        return table.requireMethod("cubism.editor-model.rotation-form.set-angle");
+        return shared.table().requireMethod("cubism.editor-model.rotation-form.set-angle");
     }
 
     VerifiedMethodCallSite rotationFormSetOriginX() {
-        return table.requireMethod("cubism.editor-model.rotation-form.set-origin-x");
+        return shared.table().requireMethod("cubism.editor-model.rotation-form.set-origin-x");
     }
 
     VerifiedMethodCallSite rotationFormSetOriginY() {
-        return table.requireMethod("cubism.editor-model.rotation-form.set-origin-y");
+        return shared.table().requireMethod("cubism.editor-model.rotation-form.set-origin-y");
     }
 
     VerifiedMethodCallSite rotationFormSetReflectX() {
-        return table.requireMethod("cubism.editor-model.rotation-form.set-reflect-x");
+        return shared.table().requireMethod("cubism.editor-model.rotation-form.set-reflect-x");
     }
 
     VerifiedMethodCallSite rotationFormSetReflectY() {
-        return table.requireMethod("cubism.editor-model.rotation-form.set-reflect-y");
+        return shared.table().requireMethod("cubism.editor-model.rotation-form.set-reflect-y");
     }
 
     VerifiedMethodCallSite rotationFormSetScale() {
-        return table.requireMethod("cubism.editor-model.rotation-form.set-scale");
+        return shared.table().requireMethod("cubism.editor-model.rotation-form.set-scale");
     }
 
     VerifiedMethodCallSite splineCurvePointSetPoint() {
-        return table.requireMethod("cubism.editor-model.spline-curve-point.set-point");
+        return shared.splineCurvePointSetPoint();
     }
 
     VerifiedMethodCallSite warpFormSetPositions() {
-        return table.requireMethod("cubism.editor-model.warp-form.set-positions");
+        return shared.table().requireMethod("cubism.editor-model.warp-form.set-positions");
     }
 
     VerifiedMethodCallSite methodByAlias(final String alias) {

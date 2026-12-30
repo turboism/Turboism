@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.45
+version: 0.68.46
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.45` |
+| 버전 | `0.68.46` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 238 도구 · 27 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -604,7 +604,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 - **상태:** 프리뷰.
 - 기본 고정 포트는 `43123`입니다. `turboism.mcp.port=0`을 명시적으로 설정한 경우에만 임시 포트를 선택합니다. `turboism.mcp.requestsPerMinute`는 고급 속도 제한 시스템 속성입니다. `turboism.mcp.requireAuthForRead`(`true`/`false`, 기본값 `false`)를 활성화하면 읽기 및 검색 메서드에도 Bearer 토큰이 필수가 됩니다.
-- 워크스페이스 전환 및 기본 레이아웃 변경은 런타임이 `turboism.host.unsafe`로 게이트하므로 의도적으로 비활성화되어 있습니다.
+- MCP 플러그인은 `turboism.ui.workspace.modify`를 선언하지 않으므로 워크스페이스 전환 및 기본 레이아웃 변경은 MCP를 통해 의도적으로 비활성화되어 있습니다.
 - 핸들 기반 `EditorFileCommandRequest` 워크플로우(`.cmo3`/`.can3` 열기, PSD 가져오기, 다른 이름으로 저장, CSV 입출력, 템플릿 입출력, 물리 설정 내보내기, 번들 범위 쓰기 권한을 통한 임베디드 MOC3 내보내기, 애니메이션 씬 가져오기, 모션 내보내기, 모델 교체)는 원시 파일 경로를 받지 않고 `turboism.files.request_grant`의 일회성 `UserFileHandle` 권한을 사용하는 전용 `turboism.documents.*` 도구로 제공됩니다. 이 중 `turboism.documents.import_scene_from_animation`은 단일 애니메이션 문서 Undo 그룹으로 묶이지만, 외부 파일 부수 효과는 Undo할 수 없으며 네이티브 `EXECUTED`는 디스크 영속성이나 재오픈 증명이 아닙니다.
 - 범용 SDK 호출, 리플렉션, 임의의 네이티브 멤버, 셸 실행, 원시 경로, 대화 상자 자동화, 수명 주기 등록 API는 공개하지 않습니다.
 - 삭제는 파괴적 작업이며 기본적으로 참조된 객체를 거부합니다. 연쇄 삭제는 명시적으로 요청해야 합니다.
@@ -619,6 +619,10 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 리소스가 권한 거부를 반환함 | 플러그인 디스크립터 승인과 위에 명시된 특정 런타임 권한을 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.46
+
+- `turboism.ui.workspace.modify` 권한(정규 `PermissionIds` 83개)에 맞춰 번들 플러그인 개발 가이드와 MCP 도움말 카탈로그를 업데이트했습니다.
 
 ### 0.68.45
 

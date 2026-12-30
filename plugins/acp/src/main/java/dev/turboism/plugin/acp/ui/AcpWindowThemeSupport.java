@@ -124,9 +124,7 @@ final class AcpWindowThemeSupport {
         window.sessionList.setForeground(AcpChatTheme.ink());
         window.sessionList.setSelectionBackground(AcpChatTheme.selectedSession());
         window.sessionList.setSelectionForeground(Color.WHITE);
-        if (window.activePermissionDialog != null) applyThemeTree(window.activePermissionDialog.getContentPane());
-        if (window.activeCustomCommandDialog != null) applyThemeTree(window.activeCustomCommandDialog.getContentPane());
-        if (window.activeRenameDialog != null) applyThemeTree(window.activeRenameDialog.getContentPane());
+        window.dialogs.refreshActiveDialogs(AcpWindowThemeSupport::applyThemeTree);
         for (Component child : window.agentFrame.getContentPane().getComponents()) {
             if (child instanceof JSplitPane split
                     && split.getUI() instanceof javax.swing.plaf.basic.BasicSplitPaneUI ui) {
@@ -158,9 +156,7 @@ final class AcpWindowThemeSupport {
         window.transcript.scrollRectToVisible(visible);
         window.agentFrame.repaint();
         window.settingsFrame.repaint();
-        if (window.activePermissionDialog != null) window.activePermissionDialog.repaint();
-        if (window.activeCustomCommandDialog != null) window.activeCustomCommandDialog.repaint();
-        if (window.activeRenameDialog != null) window.activeRenameDialog.repaint();
+        window.dialogs.repaintActiveDialogs();
     }
 
     static void applyThemeTree(final Component component) {
