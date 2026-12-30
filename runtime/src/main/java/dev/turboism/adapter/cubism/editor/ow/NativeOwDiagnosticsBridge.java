@@ -35,7 +35,7 @@ public final class NativeOwDiagnosticsBridge implements OwDiagnosticsService {
     NativeOwDiagnosticsBridge(
             final Supplier<NativeOwWindowController.LiveOwSession> sessionSupplier,
             final OwPreviewDiagnosticsHostProfile profile) {
-        this(sessionSupplier, profile, session -> null);
+        this(sessionSupplier, profile, session -> resolveStatisticsWidget(session, profile));
     }
 
     NativeOwDiagnosticsBridge(
@@ -133,10 +133,10 @@ public final class NativeOwDiagnosticsBridge implements OwDiagnosticsService {
                             ? null
                             : OwViewerSessionKernel.invokeZeroArgOrNull(
                                     sdkModel, profile.coreModelGetParametersMethod()));
-            final int partCount = arrayLength(
-                    sdkModel == null
-                            ? null
-                            : OwViewerSessionKernel.invokeZeroArgOrNull(sdkModel, profile.coreModelGetPartsMethod()));
+            final Object parts = sdkModel == null
+                    ? null
+                    : OwViewerSessionKernel.invokeZeroArgOrNull(sdkModel, profile.coreModelGetPartsMethod());
+            final int partCount = arrayLength(parts);
             final int drawableCount = arrayLength(
                     sdkModel == null
                             ? null
@@ -163,24 +163,7 @@ public final class NativeOwDiagnosticsBridge implements OwDiagnosticsService {
 
             Integer maxOffscreenDepth = null;
             if (profile.offscreenDepthSupported()) {
-                int maxDepth = 0;
-                if (statsWidget != null
-                        && offscreenViews != null
-                        && offscreenViews.getClass().isArray()
-                        && profile.statisticsGetOffscreenDepthMethod() != null) {
-                    for (int i = 0; i < offscreenCount; i++) {
-                        final Object view = Array.get(offscreenViews, i);
-                        if (view == null) {
-                            continue;
-                        }
-                        final Object depthRaw = OwViewerSessionKernel.invokeSingleArgByName(
-                                statsWidget, profile.statisticsGetOffscreenDepthMethod(), view);
-                        if (depthRaw instanceof Number n) {
-                            maxDepth = Math.max(maxDepth, n.intValue());
-                        }
-                    }
-                }
-                maxOffscreenDepth = maxDepth;
+                maxOffscreenDepth = resolveMaxOffscreenDepth(statsWidget, parts, offscreenViews, offscreenCount);
             }
             return new ModelStatisticsSnapshot(
                     statsText,
@@ -258,6 +241,100 @@ public final class NativeOwDiagnosticsBridge implements OwDiagnosticsService {
             }
             return new RenderOrderSnapshot(true, entries, "");
         });
+    }
+
+    static Object resolveStatisticsWidget(
+            final NativeOwWindowController.LiveOwSession session, final OwPreviewDiagnosticsHostProfile profile) {
+        if (session == null || session.viewer() == null) {
+            return null;
+        }
+        final Object mainFrame =
+                OwViewerSessionKernel.invokeZeroArgOrNull(session.viewer(), profile.viewerMainFrameGetter());
+        final Object settingWidget =
+                OwViewerSessionKernel.invokeZeroArgOrNull(mainFrame, profile.mainFrameSettingGetter());
+        final Object curSetting =
+                OwViewerSessionKernel.invokeZeroArgOrNull(settingWidget, profile.settingWidgetCurSettingGetter());
+        final Object settingView =
+                OwViewerSessionKernel.invokeZeroArgOrNull(curSetting, profile.settingHolderWidgetGetter());
+        if (settingView == null) {
+            return null;
+        }
+        final Object fromGetter = profile.modelSettingStatisticsGetter() == null
+                ? null
+                : OwViewerSessionKernel.invokeZeroArgOrNull(settingView, profile.modelSettingStatisticsGetter());
+        if (fromGetter != null) {
+            return fromGetter;
+        }
+        return OwViewerSessionKernel.readFieldOrNull(settingView, profile.modelSettingStatisticsField());
+    }
+
+    private int resolveMaxOffscreenDepth(
+            final Object statsWidget, final Object parts, final Object offscreenViews, final int offscreenCount) {
+        if (offscreenViews == null || !offscreenViews.getClass().isArray() || offscreenCount <= 0) {
+            return 0;
+        }
+        if (statsWidget != null && profile.statisticsGetOffscreenDepthMethod() != null) {
+            int maxDepth = 0;
+            for (int i = 0; i < offscreenCount; i++) {
+                final Object view = Array.get(offscreenViews, i);
+                if (view == null) {
+                    continue;
+                }
+                final Object depthRaw = OwViewerSessionKernel.invokeSingleArgByName(
+                        statsWidget, profile.statisticsGetOffscreenDepthMethod(), view);
+                if (depthRaw instanceof Number n) {
+                    maxDepth = Math.max(maxDepth, n.intValue());
+                }
+            }
+            return maxDepth;
+        }
+        return computeOffscreenDepthFromCore(parts, offscreenViews, offscreenCount);
+    }
+
+    private int computeOffscreenDepthFromCore(
+            final Object parts, final Object offscreenViews, final int offscreenCount) {
+        if (parts == null
+                || !parts.getClass().isArray()
+                || profile.coreOffscreenGetRefPartIndexMethod() == null
+                || profile.corePartGetOffscreenIndicesMethod() == null) {
+            return 0;
+        }
+        final int partCount = Array.getLength(parts);
+        if (partCount <= 0) {
+            return 0;
+        }
+        int maxDepth = 0;
+        for (int i = 0; i < offscreenCount; i++) {
+            final Object view = Array.get(offscreenViews, i);
+            if (view == null) {
+                continue;
+            }
+            final Integer refPartIndex = OwViewerSessionKernel.asInteger(
+                    OwViewerSessionKernel.invokeZeroArgOrNull(view, profile.coreOffscreenGetRefPartIndexMethod()));
+            if (refPartIndex == null || refPartIndex < 0 || refPartIndex >= partCount) {
+                continue;
+            }
+            final boolean[] visited = new boolean[partCount];
+            int depth = 0;
+            int current = refPartIndex;
+            while (current >= 0 && current < partCount && !visited[current]) {
+                visited[current] = true;
+                final Object part = Array.get(parts, current);
+                if (part == null) {
+                    break;
+                }
+                final Integer offscreenIndex = OwViewerSessionKernel.asInteger(
+                        OwViewerSessionKernel.invokeZeroArgOrNull(part, profile.corePartGetOffscreenIndicesMethod()));
+                if (offscreenIndex != null && offscreenIndex >= 0) {
+                    depth++;
+                }
+                final Integer parentIndex = OwViewerSessionKernel.asInteger(
+                        OwViewerSessionKernel.invokeZeroArgOrNull(part, profile.corePartGetParentPartIndexMethod()));
+                current = parentIndex == null ? -1 : parentIndex;
+            }
+            maxDepth = Math.max(maxDepth, depth);
+        }
+        return maxDepth;
     }
 
     private static int intOrZero(final Object value) {
