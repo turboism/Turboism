@@ -393,7 +393,7 @@
         "cubism/warpalt/NativeArtMeshSymmetryBridge.java": 1810,
         "cubism/warpalt/NativeWarpAltMirrorBridge.java": 1421,
         "cubism/warpalt/NativeWarpAltReflectionOps.java": 1218,
-        "cubism/workspace/PreviewCaptureHostOperations.java": 1307,
+        "cubism/workspace/PreviewCaptureHostOperations.java": 1231,
         "host/VerifiedHostAdapterConnector.java": 1865
       }
     },
