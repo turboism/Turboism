@@ -236,9 +236,7 @@ public final class NativeHistoryDecoderRegistry implements AutoCloseable {
                     }
                     final SimpleUndoWriterTargetResolver.TargetResolution resolution =
                             SimpleUndoWriterTargetResolver.resolveWriterTargets(
-                                    resolver,
-                                    NativeHistoryDecodeContext.writerTargetLookup(resolver, handles),
-                                    target);
+                                    resolver, NativeHistoryDecodeContext.writerTargetLookup(resolver, handles), target);
                     if (!resolution.resolved() || resolution.targets().isEmpty()) {
                         collector.abortScan();
                         return;
