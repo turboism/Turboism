@@ -31,6 +31,7 @@ class PluginFailure:
     category: str = "error"  # "drift" | "dependency" | "error"
 
     def to_dict(self) -> dict[str, str]:
+        """Serialize this failure record to a JSON-compatible dictionary."""
         return asdict(self)
 
 
@@ -77,7 +78,8 @@ def load_baseline_manifest(path: Path) -> dict[str, dict[str, Any]]:
                 raise ValueError(f"{path}: sidecar artifact missing descriptor.id")
             if plugin_id in normalized:
                 raise ValueError(f"{path}: duplicate plugin id {plugin_id!r} in sidecar baseline")
-            policy = item.get("policy") if isinstance(item.get("policy"), dict) else {}
+            raw_policy = item.get("policy")
+            policy: dict[str, Any] = raw_policy if isinstance(raw_policy, dict) else {}
             entry = {
                 "version": descriptor.get("version"),
                 "channel": policy.get("channel", ""),
