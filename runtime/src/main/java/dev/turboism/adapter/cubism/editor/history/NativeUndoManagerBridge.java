@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import java.lang.ref.WeakReference;
@@ -210,7 +211,14 @@ public final class NativeUndoManagerBridge {
             if (isMoveOperation(operation) && NativeEditIngress.isSdkMoveActiveOnCurrentThread(manager)) {
                 return false;
             }
-            return consultVeto(operation);
+            if (consultVeto(operation)) {
+                DeferredSemanticLifecycleScope.recordVeto();
+                return true;
+            }
+            if (isMoveOperation(operation)) {
+                DeferredSemanticLifecycleScope.activateBeforeIfPresent();
+            }
+            return false;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return false;

@@ -3,10 +3,13 @@ package dev.turboism.plugin.acp.protocol;
 import static dev.turboism.plugin.acp.protocol.NativeAgentTransport.*;
 
 import dev.turboism.plugin.acp.support.AcpQuestion;
+import dev.turboism.plugin.acp.support.NativeCustomModelDiscovery;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
 /** Claude Code's stream-json protocol, including its stdio permission callback. */
@@ -45,10 +48,11 @@ final class NativeClaudeProvider extends NativeAgentProvider {
         final String permissionMode = text(initialized.get("current_permission_mode"));
         selected.put("permissions", permissionMode.isBlank() ? "default" : permissionMode);
         final var models = new ArrayList<Map<String, String>>();
+        final var seen = new LinkedHashSet<String>();
         for (Object raw : list(initialized.get("models"))) {
             final var model = object(raw);
             final String value = text(model.get("value"));
-            if (!value.isBlank()) {
+            if (!value.isBlank() && seen.add(value)) {
                 final String displayName = text(model.getOrDefault("displayName", value));
                 models.add(Map.of(
                         "value", value,
@@ -56,9 +60,24 @@ final class NativeClaudeProvider extends NativeAgentProvider {
                         "description", value));
             }
         }
+        final var discovered =
+                NativeCustomModelDiscovery.discoverClaudeModels(modelEnvironment(), modelHomeDirectory());
+        for (var discoveredModel : discovered.models()) {
+            if (seen.add(discoveredModel.id())) {
+                models.add(Map.of(
+                        "value", discoveredModel.id(),
+                        "name", discoveredModel.name(),
+                        "description", discoveredModel.description()));
+            }
+        }
         if (!models.isEmpty()) {
             choices.put("model", models);
-            selected.put("model", models.get(0).get("value"));
+            final String active = discovered.activeModel();
+            selected.put(
+                    "model",
+                    active != null && seen.contains(active)
+                            ? active
+                            : models.get(0).get("value"));
         }
         if (params.containsKey("sessionId")) {
             NativeSessionReplay.replayClaudeSession(this, host, host.sessionId());
@@ -110,13 +129,23 @@ final class NativeClaudeProvider extends NativeAgentProvider {
 
     @Override
     void configure(final String id, final String value) throws Exception {
-        if (!List.of("model", "permissions").contains(id)) throw new IOException("Unsupported Claude Code option");
-        synchronized (configLock) {
-            if (choices.getOrDefault(id, List.of()).stream().noneMatch(option -> value.equals(option.get("value"))))
-                throw new IOException("Unknown option");
+        if (!List.of(MODEL_OPTION, "permissions").contains(id)) throw new IOException("Unsupported Claude Code option");
+        if (MODEL_OPTION.equals(id)) {
+            final boolean known;
+            synchronized (configLock) {
+                known = choices.getOrDefault(id, List.of()).stream()
+                        .anyMatch(option -> Objects.equals(option.get("value"), value));
+            }
+            if (!known) requireCustomModelId(value);
+        } else {
+            synchronized (configLock) {
+                if (choices.getOrDefault(id, List.of()).stream()
+                        .noneMatch(option -> Objects.equals(value, option.get("value"))))
+                    throw new IOException("Unknown option");
+            }
         }
         await(control(
-                id.equals("model")
+                MODEL_OPTION.equals(id)
                         ? Map.of("subtype", "set_model", "model", value)
                         : Map.of("subtype", "set_permission_mode", "mode", value)));
         super.configure(id, value);

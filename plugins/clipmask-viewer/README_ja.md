@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.clipmask-viewer
-version: 0.69.0
+version: 0.69.1
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.69.0` |
+| バージョン | `0.69.1` |
 | プラグイン ID | `dev.turboism.plugin.clipmask-viewer` |
 | カテゴリ | `analysis` |
 | タグ | clip-mask, viewer, graph |
@@ -114,6 +114,10 @@ interface: swing
 | ウィンドウが開かない | ヘッドレス環境または利用できないクリップマスク読み取り機能がログにないか確認してください。 |
 
 ## 変更履歴
+
+### 0.69.1
+
+- ArtPath、オフスクリーン Part、オフスクリーン Alias のクリップマスク対象に対応し、種別列、グラフノードのバッジ／ツールチップ、対象種別フィルタを追加しました。
 
 ### 0.69.0
 
