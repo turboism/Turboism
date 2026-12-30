@@ -86,7 +86,8 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent",
             "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent",
             "dev.turboism.sdk.cubism.event.WarpDeformerGridEvent",
-            "dev.turboism.sdk.runtime.PluginLifecycleEvent");
+            "dev.turboism.sdk.runtime.PluginLifecycleEvent",
+            "dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent");
 
     private static final Set<String> TIER_2_SINGLE_POINT_BUS_EVENTS = Set.of(
             "dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent",
@@ -223,7 +224,7 @@ class SdkEventStratificationContractTest {
         }
 
         assertEquals(
-                40, byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT).size());
+                41, byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT).size());
         assertEquals(
                 Set.of(
                         "dev.turboism.sdk.cubism.event.EditorExitEvent$Before",
@@ -234,9 +235,9 @@ class SdkEventStratificationContractTest {
                         "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent$After"),
                 byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER));
         assertEquals(
-                30,
+                31,
                 byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION).size());
-        assertEquals(112, byMode.get(TurboismEvent.DeliveryMode.ASYNC).size());
+        assertEquals(115, byMode.get(TurboismEvent.DeliveryMode.ASYNC).size());
     }
 
     @Test
