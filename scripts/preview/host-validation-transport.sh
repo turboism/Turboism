@@ -119,27 +119,27 @@ host_validation_transport_is_descendant() {
 host_validation_transport_assert_no_symlink_ancestors() {
   local destination="$1" lexical current part
   case "$destination" in
-    /*) lexical="$destination" ;;
-    *) lexical="$PWD/$destination" ;;
+  /*) lexical="$destination" ;;
+  *) lexical="$PWD/$destination" ;;
   esac
   current=/
-  IFS=/ read -r -a _transport_path_parts <<< "${lexical#/}"
+  IFS=/ read -r -a _transport_path_parts <<<"${lexical#/}"
   for part in "${_transport_path_parts[@]}"; do
     case "$part" in
-      ''|.) continue ;;
-      ..)
-        [ "$current" = / ] || current="${current%/*}"
-        [ -n "$current" ] || current=/
-        ;;
-      *)
-        if [ "$current" = / ]; then
-          current="/$part"
-        else
-          current="$current/$part"
-        fi
-        [ ! -L "$current" ] \
-          || fail "local transport rejects symlink destination ancestor: $current"
-        ;;
+    '' | .) continue ;;
+    ..)
+      [ "$current" = / ] || current="${current%/*}"
+      [ -n "$current" ] || current=/
+      ;;
+    *)
+      if [ "$current" = / ]; then
+        current="/$part"
+      else
+        current="$current/$part"
+      fi
+      [ ! -L "$current" ] ||
+        fail "local transport rejects symlink destination ancestor: $current"
+      ;;
     esac
   done
   unset _transport_path_parts
@@ -147,33 +147,33 @@ host_validation_transport_assert_no_symlink_ancestors() {
 host_validation_transport_assert_destination_tree_safe() {
   local destination="$1" unsafe links
   host_validation_transport_assert_no_symlink_ancestors "$destination"
-  [ ! -L "$destination" ] \
-    || fail "local transport rejects symlink destination root: $destination"
+  [ ! -L "$destination" ] ||
+    fail "local transport rejects symlink destination root: $destination"
   if [ -f "$destination" ]; then
-    links="$(stat -c %h -- "$destination")" \
-      || fail "local transport could not inspect destination file: $destination"
-    [[ "$links" =~ ^[0-9]+$ ]] \
-      || fail "local transport got an invalid destination link count: $destination"
-    [ "$links" -le 1 ] \
-      || fail "local transport rejects symlink or hardlinked destination entry: $destination"
+    links="$(stat -c %h -- "$destination")" ||
+      fail "local transport could not inspect destination file: $destination"
+    [[ "$links" =~ ^[0-9]+$ ]] ||
+      fail "local transport got an invalid destination link count: $destination"
+    [ "$links" -le 1 ] ||
+      fail "local transport rejects symlink or hardlinked destination entry: $destination"
     return 0
   fi
   [ -d "$destination" ] || return 0
-  unsafe="$(find -P "$destination" -mindepth 1 \( -type l -o \( -type f -links +1 \) \) -print -quit)" \
-    || fail "local transport could not inspect destination tree: $destination"
-  [ -z "$unsafe" ] \
-    || fail "local transport rejects symlink or hardlinked destination entry: $unsafe"
+  unsafe="$(find -P "$destination" -mindepth 1 \( -type l -o \( -type f -links +1 \) \) -print -quit)" ||
+    fail "local transport could not inspect destination tree: $destination"
+  [ -z "$unsafe" ] ||
+    fail "local transport rejects symlink or hardlinked destination entry: $unsafe"
 }
 
 host_validation_transport_assert_copy_safe() {
   local source="$1" destination="$2" recursive="${3:-0}"
   local source_abs destination_abs
-  source_abs="$(host_validation_transport_canonical_path "$source")" \
-    || fail "cannot canonicalize local copy source: $source"
-  destination_abs="$(host_validation_transport_canonical_path "$destination")" \
-    || fail "cannot canonicalize local copy destination: $destination"
-  [ "$source_abs" != "$destination_abs" ] \
-    || fail "local transport rejects source-equals-destination copy: $source"
+  source_abs="$(host_validation_transport_canonical_path "$source")" ||
+    fail "cannot canonicalize local copy source: $source"
+  destination_abs="$(host_validation_transport_canonical_path "$destination")" ||
+    fail "cannot canonicalize local copy destination: $destination"
+  [ "$source_abs" != "$destination_abs" ] ||
+    fail "local transport rejects source-equals-destination copy: $source"
   if [ -e "$source" ] && [ -e "$destination" ] && [ "$source" -ef "$destination" ]; then
     fail "local transport rejects aliased source/destination copy: $source"
   fi

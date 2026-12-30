@@ -46,27 +46,34 @@ official_jar_sha256="$(turboism_reviewed_jar_sha256 "$version")" || exit 2
 [[ "$(basename -- "$fixture")" == "$fixture_name" ]] || fail "fixed Circle100 fixture basename mismatch: $fixture"
 [[ -f "$fixture" ]] || fail "fixed Circle100 fixture is missing: $fixture"
 fixture="$(realpath -e -- "$fixture")"
-[[ "$(sha256sum "$fixture" | cut -d' ' -f1)" == "$fixture_sha256" ]] \
-  || fail "fixed Circle100 fixture hash mismatch: $fixture"
+[[ "$(sha256sum "$fixture" | cut -d' ' -f1)" == "$fixture_sha256" ]] ||
+  fail "fixed Circle100 fixture hash mismatch: $fixture"
 
 manifest="${TURBOISM_ATLAS_IMAGE_BUNDLE_MANIFEST:-$root/build/preview/$worktree_id/atlas-image-observe/bundle.manifest}"
 prepare_dir=""
 dry_run=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --bundle-manifest)
-      [[ $# -ge 2 ]] || fail "missing --bundle-manifest value"
-      [[ -z "${TURBOISM_ATLAS_IMAGE_BUNDLE_MANIFEST:-}" ]] || fail "manifest supplied twice"
-      manifest="$2"; shift 2 ;;
-    --prepare-dir)
-      [[ $# -ge 2 ]] || fail "missing --prepare-dir value"
-      [[ -z "$prepare_dir" && "$dry_run" == 0 ]] || fail "prepare/dry-run may be selected once"
-      prepare_dir="$2"; shift 2 ;;
-    --dry-run)
-      [[ -z "$prepare_dir" && "$dry_run" == 0 ]] || fail "prepare/dry-run may be selected once"
-      dry_run=1; shift ;;
-    *)
-      usage ;;
+  --bundle-manifest)
+    [[ $# -ge 2 ]] || fail "missing --bundle-manifest value"
+    [[ -z "${TURBOISM_ATLAS_IMAGE_BUNDLE_MANIFEST:-}" ]] || fail "manifest supplied twice"
+    manifest="$2"
+    shift 2
+    ;;
+  --prepare-dir)
+    [[ $# -ge 2 ]] || fail "missing --prepare-dir value"
+    [[ -z "$prepare_dir" && "$dry_run" == 0 ]] || fail "prepare/dry-run may be selected once"
+    prepare_dir="$2"
+    shift 2
+    ;;
+  --dry-run)
+    [[ -z "$prepare_dir" && "$dry_run" == 0 ]] || fail "prepare/dry-run may be selected once"
+    dry_run=1
+    shift
+    ;;
+  *)
+    usage
+    ;;
   esac
 done
 
@@ -82,17 +89,17 @@ while IFS='=' read -r key value || [[ -n "$key$value" ]]; do
   [[ -n "$value" ]] || fail "empty manifest value: $key"
   [[ -z "${values[$key]+present}" ]] || fail "duplicate manifest key: $key"
   values[$key]="$value"
-done < "$manifest"
+done <"$manifest"
 
-required_keys=(schemaVersion scene worktreeId bundleRoot agent agentSha256 observer observerSha256 \
+required_keys=(schemaVersion scene worktreeId bundleRoot agent agentSha256 observer observerSha256
   driver driverSha256 fixture fixtureName fixtureSha256 officialJarSha256 runnable)
 for key in "${required_keys[@]}"; do
   [[ -n "${values[$key]+present}" ]] || fail "manifest missing key: $key"
 done
 for key in "${!values[@]}"; do
   case "$key" in
-    schemaVersion|scene|worktreeId|bundleRoot|agent|agentSha256|observer|observerSha256|driver|driverSha256|fixture|fixtureName|fixtureSha256|officialJarSha256|runnable) ;;
-    *) fail "unknown manifest key: $key" ;;
+  schemaVersion | scene | worktreeId | bundleRoot | agent | agentSha256 | observer | observerSha256 | driver | driverSha256 | fixture | fixtureName | fixtureSha256 | officialJarSha256 | runnable) ;;
+  *) fail "unknown manifest key: $key" ;;
   esac
 done
 [[ "${values[schemaVersion]}" == 1 ]] || fail "manifest schemaVersion must be 1"
@@ -122,8 +129,8 @@ require_artifact() {
   [[ "$actual" != *latest* ]] || fail "$label uses a latest pointer"
   [[ "$actual" == "$bundle_root"/* ]] || fail "$label is outside the manifest bundle root"
   [[ "$(basename "$actual")" == "$label" ]] || fail "$label basename mismatch: $actual"
-  [[ "$(sha256sum "$actual" | cut -d' ' -f1)" == "$expected" ]] \
-    || fail "$label SHA-256 mismatch: $actual"
+  [[ "$(sha256sum "$actual" | cut -d' ' -f1)" == "$expected" ]] ||
+    fail "$label SHA-256 mismatch: $actual"
   printf '%s' "$actual"
 }
 
@@ -138,8 +145,8 @@ agent="${values[agent]}"
 [[ -f "$agent" && ! -L "$agent" ]] || fail "production agent is not a regular non-symlink file"
 agent="$(realpath -e -- "$agent")"
 [[ "$agent" == "$agent_root"/* ]] || fail "production agent escapes preview root after realpath"
-[[ "$(sha256sum "$agent" | cut -d' ' -f1)" == "${values[agentSha256]}" ]] \
-  || fail "production agent SHA-256 mismatch"
+[[ "$(sha256sum "$agent" | cut -d' ' -f1)" == "${values[agentSha256]}" ]] ||
+  fail "production agent SHA-256 mismatch"
 
 [[ -f "$runner" ]] || fail "Runner is missing: $runner"
 

@@ -24,13 +24,28 @@ probe_jar="$repo_root/build/mcp-host-validation-probe.jar"
 client="$repo_root/scripts/preview/mcp-host-validation-client.py"
 readme="$repo_root/scripts/preview/README-mcp-validation.md"
 
-[ -f "$preview_root/turboism-agent.jar" ] \
-  || { echo "error: preview agent not found: $preview_root/turboism-agent.jar" >&2; exit 1; }
-[ "${#mcp_jars[@]}" -gt 0 ] && [ -f "${mcp_jars[0]}" ] \
-  || { echo "error: MCP plugin jar not found under build/worktree/$worktree_id/mcp/libs/" >&2; exit 1; }
-[ -f "$probe_jar" ] || { echo "error: MCP host probe not found: $probe_jar" >&2; exit 1; }
-[ -f "$client" ] || { echo "error: MCP validation client not found: $client" >&2; exit 1; }
-[ -f "$readme" ] || { echo "error: MCP validation README not found: $readme" >&2; exit 1; }
+[ -f "$preview_root/turboism-agent.jar" ] ||
+  {
+    echo "error: preview agent not found: $preview_root/turboism-agent.jar" >&2
+    exit 1
+  }
+[ "${#mcp_jars[@]}" -gt 0 ] && [ -f "${mcp_jars[0]}" ] ||
+  {
+    echo "error: MCP plugin jar not found under build/worktree/$worktree_id/mcp/libs/" >&2
+    exit 1
+  }
+[ -f "$probe_jar" ] || {
+  echo "error: MCP host probe not found: $probe_jar" >&2
+  exit 1
+}
+[ -f "$client" ] || {
+  echo "error: MCP validation client not found: $client" >&2
+  exit 1
+}
+[ -f "$readme" ] || {
+  echo "error: MCP validation README not found: $readme" >&2
+  exit 1
+}
 
 preview_bundle_safe_remove_tree "$bundle_root" "$repo_root/build"
 mkdir -p "$bundle_root/plugins" "$bundle_root/client"
@@ -48,7 +63,7 @@ cp "$readme" "$bundle_root/README.md"
     plugins/mcp.jar \
     plugins/mcp-host-validation-probe.jar \
     client/mcp-host-validation-client.py \
-    README.md > SHA256SUMS.txt
+    README.md >SHA256SUMS.txt
 )
 
 printf '[package] Windows MCP validation bundle: %s\n' "$bundle_root"

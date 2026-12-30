@@ -35,10 +35,10 @@ fps_parse_geometry() {
   local geometry=$1 key value width='' height=''
   while IFS='=' read -r key value; do
     case "$key" in
-      WIDTH) width=$value ;;
-      HEIGHT) height=$value ;;
+    WIDTH) width=$value ;;
+    HEIGHT) height=$value ;;
     esac
-  done <<< "$geometry"
+  done <<<"$geometry"
   [[ "$width" =~ ^[1-9][0-9]*$ && "$height" =~ ^[1-9][0-9]*$ ]] || return 1
   [ "$width" -gt 40 ] || return 1
   printf '%s\t%s\n' "$width" "$height"
@@ -50,14 +50,14 @@ fps_resize_main() {
   # together.
   local selector=${1:-}
   [ -n "$selector" ] || return 0
-  case "$selector" in */*|*\\*) return 0 ;; esac
+  case "$selector" in */* | *\\*) return 0 ;; esac
 
   # 1. Wait for the Cubism JVM whose command line carries the unique project suffix.
   local pid="" p cmd
   for _ in $(seq 1 300); do
     while read -r p; do
       [[ "$p" =~ ^[0-9]+$ ]] || continue
-      cmd=$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null || true)
+      cmd=$(tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null || true)
       if fps_cmdline_matches_cubism_selector "$cmd" "$selector"; then
         pid=$p
         break
@@ -66,11 +66,17 @@ fps_resize_main() {
     [ -n "$pid" ] && break
     sleep 1
   done
-  [ -n "$pid" ] || { echo "FPS_DRIVER_NO_JVM selector=$selector"; return 0; }
+  [ -n "$pid" ] || {
+    echo "FPS_DRIVER_NO_JVM selector=$selector"
+    return 0
+  }
   echo "FPS_DRIVER_JVM pid=$pid"
   local start_ticks_before
-  start_ticks_before=$(awk '{print $22}' "/proc/$pid/stat") \
-    || { echo "FPS_DRIVER_STOP reason=pid-gone resizes=0"; return 0; }
+  start_ticks_before=$(awk '{print $22}' "/proc/$pid/stat") ||
+    {
+      echo "FPS_DRIVER_STOP reason=pid-gone resizes=0"
+      return 0
+    }
 
   # 2. Wait for the visible project-titled window of that exact JVM. Large
   #    fixtures can take several minutes to open under Proton, so the window
@@ -80,13 +86,19 @@ fps_resize_main() {
     while read -r c; do
       t=$(xdotool getwindowname "$c" 2>/dev/null || true)
       case "$t" in
-        *"$selector"*) win=$c; break ;;
+      *"$selector"*)
+        win=$c
+        break
+        ;;
       esac
     done < <(xdotool search --onlyvisible --pid "$pid" 2>/dev/null || true)
     [ -n "$win" ] && break
     sleep 1
   done
-  [ -n "$win" ] || { echo "FPS_DRIVER_NO_WINDOW pid=$pid"; return 0; }
+  [ -n "$win" ] || {
+    echo "FPS_DRIVER_NO_WINDOW pid=$pid"
+    return 0
+  }
   echo "FPS_DRIVER_WINDOW win=$win"
 
   # 3. Bounded resize bursts covering the exerciser sampling window; identity
@@ -97,16 +109,31 @@ fps_resize_main() {
   local end=$((SECONDS + 240)) resizes=0
   echo "FPS_DRIVER_DRIVING win=$win width=$WIDTH height=$HEIGHT"
   while [ "$SECONDS" -lt "$end" ]; do
-    [ -r "/proc/$pid/stat" ] || { echo "FPS_DRIVER_STOP reason=pid-gone resizes=$resizes"; break; }
-    [ "$(awk '{print $22}' "/proc/$pid/stat")" = "$start_ticks_before" ] \
-      || { echo "FPS_DRIVER_STOP reason=pid-restarted resizes=$resizes"; break; }
-    xdotool search --onlyvisible --pid "$pid" 2>/dev/null | grep -Fxq "$win" \
-      || { echo "FPS_DRIVER_STOP reason=window-gone resizes=$resizes"; break; }
-    xdotool windowsize "$win" $((WIDTH - 40)) "$HEIGHT" 2>/dev/null \
-      || { echo "FPS_DRIVER_STOP reason=windowsize-failed resizes=$resizes"; break; }
+    [ -r "/proc/$pid/stat" ] || {
+      echo "FPS_DRIVER_STOP reason=pid-gone resizes=$resizes"
+      break
+    }
+    [ "$(awk '{print $22}' "/proc/$pid/stat")" = "$start_ticks_before" ] ||
+      {
+        echo "FPS_DRIVER_STOP reason=pid-restarted resizes=$resizes"
+        break
+      }
+    xdotool search --onlyvisible --pid "$pid" 2>/dev/null | grep -Fxq "$win" ||
+      {
+        echo "FPS_DRIVER_STOP reason=window-gone resizes=$resizes"
+        break
+      }
+    xdotool windowsize "$win" $((WIDTH - 40)) "$HEIGHT" 2>/dev/null ||
+      {
+        echo "FPS_DRIVER_STOP reason=windowsize-failed resizes=$resizes"
+        break
+      }
     sleep 0.15
-    xdotool windowsize "$win" "$WIDTH" "$HEIGHT" 2>/dev/null \
-      || { echo "FPS_DRIVER_STOP reason=windowsize-failed resizes=$resizes"; break; }
+    xdotool windowsize "$win" "$WIDTH" "$HEIGHT" 2>/dev/null ||
+      {
+        echo "FPS_DRIVER_STOP reason=windowsize-failed resizes=$resizes"
+        break
+      }
     sleep 0.15
     resizes=$((resizes + 1))
   done

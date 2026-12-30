@@ -9,6 +9,7 @@ import dev.turboism.sdk.plugin.PluginLogger;
  */
 public final class NoopPluginLogger implements PluginLogger {
 
+    /** Shared singleton no-op logger instance. */
     public static final NoopPluginLogger INSTANCE = new NoopPluginLogger();
 
     private NoopPluginLogger() {}

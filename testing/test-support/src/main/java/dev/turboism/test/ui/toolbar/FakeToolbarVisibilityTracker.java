@@ -13,6 +13,13 @@ public final class FakeToolbarVisibilityTracker {
 
     private final ConcurrentHashMap<String, Set<String>> visibleByPlugin = new ConcurrentHashMap<>();
 
+    /**
+     * Marks a toolbar contribution visible for the specified plugin.
+     *
+     * @param pluginId owning plugin identifier
+     * @param contributionId toolbar contribution identifier
+     * @param toolbarKind toolbar kind ({@code "main"} or {@code "palette"})
+     */
     public void markVisible(String pluginId, String contributionId, String toolbarKind) {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(contributionId, "contributionId");
@@ -25,6 +32,12 @@ public final class FakeToolbarVisibilityTracker {
                 .add(contributionId);
     }
 
+    /**
+     * Marks a toolbar contribution hidden for the specified plugin.
+     *
+     * @param pluginId owning plugin identifier
+     * @param contributionId toolbar contribution identifier
+     */
     public void markHidden(String pluginId, String contributionId) {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(contributionId, "contributionId");
@@ -34,12 +47,25 @@ public final class FakeToolbarVisibilityTracker {
         }
     }
 
+    /**
+     * Returns an immutable set of visible contribution identifiers for a plugin.
+     *
+     * @param pluginId owning plugin identifier
+     * @return visible contribution identifiers
+     */
     public Set<String> visibleFor(String pluginId) {
         Objects.requireNonNull(pluginId, "pluginId");
         Set<String> visible = visibleByPlugin.get(pluginId);
         return visible == null ? Set.of() : Set.copyOf(visible);
     }
 
+    /**
+     * Checks whether a toolbar contribution is currently marked visible.
+     *
+     * @param pluginId owning plugin identifier
+     * @param contributionId toolbar contribution identifier
+     * @return {@code true} if the contribution is visible
+     */
     public boolean isVisible(String pluginId, String contributionId) {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(contributionId, "contributionId");
