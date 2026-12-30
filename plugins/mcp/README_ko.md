@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.47
+version: 0.68.48
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.47` |
+| 버전 | `0.68.48` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 239 도구 · 26 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -619,6 +619,10 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 리소스가 권한 거부를 반환함 | 플러그인 디스크립터 승인과 위에 명시된 특정 런타임 권한을 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.48
+
+- OWViewer를 열지 않고 네이티브 CRI MotionSync 엔진 정보를 조회하며, WAV 파일 권한 또는 모노 PCM 샘플로부터 EDT 외부에서 무상태 헤드리스 오디오 분석을 실행하는 도구(`turboism.motion_sync.analyze_headless`)를 추가했습니다.
 
 ### 0.68.47
 

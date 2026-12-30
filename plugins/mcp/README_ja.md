@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.47
+version: 0.68.48
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.47` |
+| バージョン | `0.68.48` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 239 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -656,6 +656,10 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.48
+
+- OWViewer を開かずにネイティブ CRI MotionSync エンジンの情報を取得し、WAV ファイル許可またはモノラル PCM サンプルから EDT 外でステートレスなヘッドレス音声解析を実行するツール（`turboism.motion_sync.analyze_headless`）を追加しました。
 
 ### 0.68.47
 

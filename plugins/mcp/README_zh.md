@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.47
+version: 0.68.48
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.47` |
+| 版本 | `0.68.48` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 239 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -656,6 +656,10 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.48
+
+- 新增无状态原生 MotionSync 无头音频分析工具（`turboism.motion_sync.analyze_headless`），支持查询原生 CRI 引擎信息，并在不打开 OWViewer 的情况下从 WAV 文件授权或单声道 PCM 采样在非 EDT 线程执行音频分析。
 
 ### 0.68.47
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.47
+version: 0.68.48
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.47` |
+| Version | `0.68.48` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 239 tools · 26 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -703,6 +703,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.48
+
+- Add stateless headless native MotionSync audio analysis tool (`turboism.motion_sync.analyze_headless`) supporting CRI engine inspection and off-EDT analysis from WAV file grants or mono PCM samples without opening OWViewer.
 
 ### 0.68.47
 
