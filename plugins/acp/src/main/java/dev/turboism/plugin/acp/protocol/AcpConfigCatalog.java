@@ -55,7 +55,15 @@ final class AcpConfigCatalog {
             final String id = configId(option);
             final String name = AcpClient.string(option.get(NAME_KEY));
             final String current = AcpClient.string(option.get("currentValue"));
-            if (id == null || name == null || current == null) continue;
+            if (id == null
+                    || id.isBlank()
+                    || id.length() > MAX_CONFIG_VALUE_CHARS
+                    || name == null
+                    || name.isBlank()
+                    || name.length() > MAX_CONFIG_VALUE_CHARS
+                    || current == null
+                    || current.isBlank()
+                    || current.length() > MAX_CONFIG_VALUE_CHARS) continue;
             final ArrayList<AcpConfigOption.Choice> choices = new ArrayList<>();
             for (Object rawChoice : AcpClient.list(option.get(CONFIG_CHOICES_KEY))) {
                 final Map<String, Object> choice = AcpClient.object(rawChoice);
@@ -150,14 +158,15 @@ final class AcpConfigCatalog {
 
     private static void addConfigChoice(final List<AcpConfigOption.Choice> choices, final Map<String, Object> choice) {
         final String value = AcpClient.string(choice.get(VALUE_KEY));
-        final String name = AcpClient.string(choice.get(NAME_KEY));
-        if (value != null && name != null) {
-            choices.add(new AcpConfigOption.Choice(
-                    value,
-                    AcpClient.redactedUi(name, AcpClient.MAX_UI_METADATA_CHARS),
-                    AcpClient.redactedUi(
-                            AcpClient.display(choice.get(DESCRIPTION_KEY)), AcpClient.MAX_UI_METADATA_CHARS)));
-        }
+        final String rawName = AcpClient.string(choice.get(NAME_KEY));
+        if (value == null || value.isBlank() || value.length() > MAX_CONFIG_VALUE_CHARS) return;
+        final String name = rawName == null || rawName.isBlank() ? value : rawName;
+        final String safeName = AcpClient.redactedUi(name, AcpClient.MAX_UI_METADATA_CHARS);
+        if (safeName.isBlank()) return;
+        choices.add(new AcpConfigOption.Choice(
+                value,
+                safeName,
+                AcpClient.redactedUi(AcpClient.display(choice.get(DESCRIPTION_KEY)), AcpClient.MAX_UI_METADATA_CHARS)));
     }
 
     private static String configId(final Map<String, Object> option) {

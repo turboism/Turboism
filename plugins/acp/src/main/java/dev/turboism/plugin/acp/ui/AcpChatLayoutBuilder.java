@@ -348,7 +348,7 @@ final class AcpChatLayoutBuilder {
                 messageFont.deriveFont(Font.PLAIN, Math.max(MESSAGE_FONT_SIZE, messageFont.getSize2D())));
         window.transcript.setBackground(AcpWindowThemeSupport.color("TextArea.background", Color.WHITE));
         window.transcript.setForeground(AcpWindowThemeSupport.color("TextArea.foreground", Color.BLACK));
-        window.transcript.setMargin(new Insets(16, 24, 16, 24));
+        window.transcript.setMargin(new Insets(16, 24, 52, 24));
         window.prompt.setFont(window.transcript.getFont());
         window.prompt.putClientProperty(AcpComposerPanel.PLACEHOLDER_PROPERTY, window.localization.text(PROMPT_HINT));
         window.prompt.setMargin(new Insets(10, 12, 10, 12));
