@@ -8,10 +8,12 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.immutableMap;
 import dev.turboism.plugin.mcp.geometry.McpGeometryScopeResolver;
 import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
 import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
+import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.plugin.mcp.support.McpJsonSchema;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
+import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
@@ -42,9 +44,13 @@ public final class McpTransactionDomain {
 
     /** Cross-package constant or field for transaction execute. */
     public static final String TRANSACTION_EXECUTE = "turboism.transaction.execute";
+    /** Cross-package constant or field for read-only batch execution. */
+    public static final String TRANSACTION_READ_BATCH = "turboism.transaction.read_batch";
 
     /** Constant or field for max steps. */
     public static final int MAX_STEPS = 64;
+    /** Constant or field for max read-only batch steps. */
+    public static final int MAX_READ_BATCH_STEPS = 32;
     /** Constant or field for max value depth. */
     public static final int MAX_VALUE_DEPTH = 32;
 
@@ -184,14 +190,29 @@ public final class McpTransactionDomain {
      * @return result of tools
      */
     public McpToolCatalog tools(final McpExecutionBridge execution) {
-        return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
-                toolDefinition(),
-                McpOperationEffect.TRANSACTION_CONTROL,
-                McpExecutionAffinity.UI_THREAD,
-                false,
-                McpVersionSupport.unscoped(),
-                Objects.requireNonNull(execution, "execution"),
-                arguments -> call(TRANSACTION_EXECUTE, arguments))));
+        final McpExecutionBridge checkedExecution = Objects.requireNonNull(execution, "execution");
+        final List<String> versions =
+                ReviewedVersions.since("5.0.00").stream().sorted().toList();
+        final McpVersionSupport readBatchSupport =
+                McpVersionSupport.exact("cubism.editor-model.objects.read", versions);
+        return McpToolCatalog.of(List.of(
+                McpRegisteredTool.typed(
+                        toolDefinition(),
+                        McpOperationEffect.TRANSACTION_CONTROL,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.unscoped(),
+                        checkedExecution,
+                        arguments -> call(TRANSACTION_EXECUTE, arguments)),
+                McpRegisteredTool.typedUiSnapshot(
+                        McpTransactionSchemas.readBatchToolDefinition(),
+                        McpOperationEffect.READ,
+                        false,
+                        readBatchSupport,
+                        checkedExecution,
+                        this::prepareReadBatch,
+                        this::snapshotReadBatch,
+                        this::computeReadBatch)));
     }
 
     /**
@@ -292,6 +313,15 @@ public final class McpTransactionDomain {
      * @return result of call
      */
     public Map<String, Object> call(final String name, final Map<String, Object> arguments) {
+        if (TRANSACTION_READ_BATCH.equals(name)) {
+            final McpRegisteredTool.PrepareResult<ReadBatchRequest> prepared =
+                    prepareReadBatch(arguments == null ? Map.of() : arguments);
+            if (prepared instanceof McpRegisteredTool.PrepareResult.Complete<ReadBatchRequest> complete) {
+                return complete.response();
+            }
+            return computeReadBatch(
+                    snapshotReadBatch(((McpRegisteredTool.PrepareResult.Ready<ReadBatchRequest>) prepared).value()));
+        }
         if (!TRANSACTION_EXECUTE.equals(name)) {
             return envelope(rejected("mcp.transaction.unknown_tool"));
         }
@@ -301,6 +331,194 @@ public final class McpTransactionDomain {
             return envelope(rejected(rejection.diagnosticId));
         } catch (RuntimeException failure) {
             return envelope(rejected("mcp.transaction.internal_failure"));
+        }
+    }
+
+    private McpRegisteredTool.PrepareResult<ReadBatchRequest> prepareReadBatch(final Map<String, Object> arguments) {
+        try {
+            final Map<String, Object> safeArgs = arguments == null ? Map.of() : arguments;
+            requireDepth(safeArgs);
+            only(safeArgs, "steps", "expectedState");
+            final Object rawSteps = safeArgs.get("steps");
+            if (rawSteps instanceof List<?> list && list.size() > MAX_READ_BATCH_STEPS) {
+                throw rejectedRequest("mcp.transaction.invalid_request");
+            }
+            final List<StepPlan> plans = parseReadOnlySteps(tools, rawSteps, List.of());
+            final McpExpectedState.Snapshot expectedState =
+                    safeArgs.containsKey("expectedState") && safeArgs.get("expectedState") != null
+                            ? McpExpectedState.parseRequired(safeArgs.get("expectedState"))
+                            : null;
+            return new McpRegisteredTool.PrepareResult.Ready<>(new ReadBatchRequest(plans, expectedState));
+        } catch (RequestRejected rejection) {
+            return new McpRegisteredTool.PrepareResult.Complete<>(
+                    envelope(readBatchRejected(rejection.diagnosticId, null)));
+        } catch (McpExpectedState.ValidationException invalidState) {
+            return new McpRegisteredTool.PrepareResult.Complete<>(envelope(readBatchError(
+                    "REJECTED_REQUEST",
+                    invalidState.code(),
+                    "mcp.transaction.invalid_request",
+                    invalidState.getMessage(),
+                    null,
+                    List.of())));
+        } catch (RuntimeException failure) {
+            return new McpRegisteredTool.PrepareResult.Complete<>(
+                    envelope(readBatchRejected("mcp.transaction.internal_failure", null)));
+        }
+    }
+
+    private ReadBatchSnapshot snapshotReadBatch(final ReadBatchRequest request) {
+        final List<Map<String, Object>> executed = new ArrayList<>();
+        McpExpectedState.Snapshot before = null;
+        try {
+            if (cubism != null) {
+                if (request.expectedState() != null) {
+                    before = McpExpectedState.verify(
+                            cubism,
+                            request.expectedState(),
+                            "Retry turboism.transaction.read_batch with the latest state.");
+                } else {
+                    before = McpExpectedState.captureOptional(cubism);
+                }
+            } else if (request.expectedState() != null) {
+                return ReadBatchSnapshot.error(readBatchError(
+                        "REJECTED_REQUEST",
+                        "UNAVAILABLE",
+                        "mcp.transaction.invalid_request",
+                        "Cannot verify expectedState without an active Cubism facade.",
+                        null,
+                        List.of()));
+            }
+            final List<Map<String, Object>> results = runStepsInternal(tools, request.plans(), executed, null, null);
+            if (cubism != null) {
+                final McpExpectedState.Snapshot after = McpExpectedState.captureOptional(cubism);
+                if (!Objects.equals(before, after)) {
+                    return ReadBatchSnapshot.error(readBatchError(
+                            "REJECTED_STALE",
+                            "STALE_STATE",
+                            "mcp.transaction.stale_state",
+                            "Model state changed during read_batch execution; retry with a fresh snapshot.",
+                            null,
+                            List.of()));
+                }
+            }
+            return ReadBatchSnapshot.completed(before != null ? before.toMap() : null, results);
+        } catch (McpExpectedState.ValidationException stateFailure) {
+            final boolean stale = "STALE_STATE".equals(stateFailure.code());
+            return ReadBatchSnapshot.error(readBatchError(
+                    stale ? "REJECTED_STALE" : "REJECTED_REQUEST",
+                    stateFailure.code(),
+                    stale ? "mcp.transaction.stale_state" : "mcp.transaction.invalid_request",
+                    stateFailure.getMessage(),
+                    null,
+                    List.of()));
+        } catch (StepFailed failed) {
+            if (cubism != null) {
+                final McpExpectedState.Snapshot after = McpExpectedState.captureOptional(cubism);
+                if (!Objects.equals(before, after)) {
+                    return ReadBatchSnapshot.error(readBatchError(
+                            "REJECTED_STALE",
+                            "STALE_STATE",
+                            "mcp.transaction.stale_state",
+                            "Model state changed during read_batch execution; retry with a fresh snapshot.",
+                            null,
+                            List.of()));
+                }
+            }
+            String diagnosticId = "mcp.transaction.step_failed";
+            if (!executed.isEmpty()) {
+                final Object lastDiag = executed.get(executed.size() - 1).get("diagnosticId");
+                if (lastDiag instanceof String text && !text.isBlank()) {
+                    diagnosticId = text;
+                }
+            }
+            return ReadBatchSnapshot.error(readBatchError(
+                    "STEP_FAILED",
+                    readBatchCodeForDiagnostic(diagnosticId),
+                    diagnosticId,
+                    failed.getMessage(),
+                    before != null ? before.toMap() : null,
+                    List.copyOf(executed)));
+        } catch (RequestRejected rejection) {
+            return ReadBatchSnapshot.error(
+                    readBatchRejected(rejection.diagnosticId, before != null ? before.toMap() : null));
+        } catch (Exception failure) {
+            final String message = failure instanceof RuntimeException runtime
+                    ? safeMessage(runtime)
+                    : Objects.requireNonNullElse(failure.getMessage(), "Read batch execution failed");
+            return ReadBatchSnapshot.error(readBatchError(
+                    "REJECTED_REQUEST",
+                    "INTERNAL_FAILURE",
+                    "mcp.transaction.internal_failure",
+                    message,
+                    before != null ? before.toMap() : null,
+                    List.of()));
+        }
+    }
+
+    private Map<String, Object> computeReadBatch(final ReadBatchSnapshot snapshot) {
+        if (snapshot.errorPayload() != null) {
+            return envelope(snapshot.errorPayload());
+        }
+        final Map<String, Object> output = new LinkedHashMap<>();
+        output.put("ok", true);
+        output.put("outcome", "COMPLETED");
+        output.put("state", snapshot.state());
+        output.put("steps", snapshot.steps());
+        return envelope(Collections.unmodifiableMap(output));
+    }
+
+    private static Map<String, Object> readBatchRejected(final String diagnosticId, final Map<String, Object> state) {
+        return readBatchError(
+                "REJECTED_REQUEST", readBatchCodeForDiagnostic(diagnosticId), diagnosticId, null, state, List.of());
+    }
+
+    private static Map<String, Object> readBatchError(
+            final String outcome,
+            final String code,
+            final String diagnosticId,
+            final String message,
+            final Map<String, Object> state,
+            final List<Map<String, Object>> steps) {
+        final Map<String, Object> output = new LinkedHashMap<>();
+        output.put("ok", false);
+        output.put("outcome", outcome);
+        output.put("state", state);
+        output.put("steps", steps);
+        if (code != null) output.put("code", code);
+        if (diagnosticId != null) output.put("diagnosticId", diagnosticId);
+        if (message != null && !message.isBlank()) output.put("message", message);
+        return Collections.unmodifiableMap(output);
+    }
+
+    private static String readBatchCodeForDiagnostic(final String diagnosticId) {
+        return switch (diagnosticId) {
+            case "mcp.transaction.scope_denied" -> "SCOPE_DENIED";
+            case "mcp.transaction.tool_not_eligible" -> "TOOL_NOT_ELIGIBLE";
+            case "mcp.transaction.tool_unknown" -> "TOOL_UNKNOWN";
+            case "mcp.transaction.invalid_reference" -> "INVALID_REFERENCE";
+            case "mcp.transaction.reference_schema_incompatible" -> "REFERENCE_SCHEMA_INCOMPATIBLE";
+            case "mcp.transaction.input_schema_mismatch", "mcp.transaction.step_input_schema_mismatch" ->
+                "INPUT_SCHEMA_MISMATCH";
+            case "mcp.transaction.payload_too_deep", "mcp.transaction.step_output_too_deep" -> "PAYLOAD_TOO_DEEP";
+            case "mcp.transaction.step_output_too_large" -> "OUTPUT_TOO_LARGE";
+            case "mcp.transaction.step_output_schema_mismatch" -> "OUTPUT_SCHEMA_MISMATCH";
+            case "mcp.transaction.stale_state" -> "STALE_STATE";
+            case "mcp.transaction.step_failed" -> "STEP_FAILED";
+            case "mcp.transaction.internal_failure" -> "INTERNAL_FAILURE";
+            default -> "INVALID_REQUEST";
+        };
+    }
+
+    private record ReadBatchRequest(List<StepPlan> plans, McpExpectedState.Snapshot expectedState) {}
+
+    private record ReadBatchSnapshot(
+            Map<String, Object> state, List<Map<String, Object>> steps, Map<String, Object> errorPayload) {
+        static ReadBatchSnapshot completed(final Map<String, Object> state, final List<Map<String, Object>> steps) {
+            return new ReadBatchSnapshot(state, steps, null);
+        }
+
+        static ReadBatchSnapshot error(final Map<String, Object> errorPayload) {
+            return new ReadBatchSnapshot(null, List.of(), errorPayload);
         }
     }
 

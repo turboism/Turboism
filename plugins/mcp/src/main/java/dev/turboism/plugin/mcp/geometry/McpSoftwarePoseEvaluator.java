@@ -337,13 +337,138 @@ public final class McpSoftwarePoseEvaluator {
          * @return map of drawable ID to parent Part ID
          */
         public Map<String, String> partIdByDrawableId() {
-            final Map<String, String> map = new HashMap<>(drawables.size());
+            final Map<String, String> map = new HashMap<>(drawables.size() + aliases.size());
             for (DrawableNode node : drawables) {
                 if (node.parentPartId() != null) {
                     map.put(node.id(), node.parentPartId());
                 }
             }
+            for (AliasNode alias : aliases) {
+                if (alias.parentPartId() != null) {
+                    map.put(alias.id(), alias.parentPartId());
+                }
+            }
             return map;
+        }
+
+        /**
+         * Returns deformer chain nodes keyed by deformer ID for off-UI-thread hit-picking.
+         *
+         * @return map of deformer ID to chain node
+         */
+        public Map<String, McpRasterPickTypes.ChainNode> deformerChainNodes() {
+            final Map<String, McpRasterPickTypes.ChainNode> nodes = new HashMap<>(deformersById.size());
+            for (DeformerNode node : deformersById.values()) {
+                final String kind = node.warpSnapshot() != null
+                        ? "warp_deformer"
+                        : (node.rotationSnapshot() != null || node.staticRotationForm() != null)
+                                ? "rotation_deformer"
+                                : "deformer";
+                nodes.put(node.id(), new McpRasterPickTypes.ChainNode(node.id(), node.name(), kind));
+            }
+            return Map.copyOf(nodes);
+        }
+
+        /**
+         * Returns deformer parent IDs keyed by deformer ID for off-UI-thread hit-picking.
+         *
+         * @return map of deformer ID to parent deformer ID
+         */
+        public Map<String, String> deformerParentIds() {
+            final Map<String, String> parents = new HashMap<>(deformersById.size());
+            for (DeformerNode node : deformersById.values()) {
+                if (node.parentDeformerId() != null) {
+                    parents.put(node.id(), node.parentDeformerId());
+                }
+            }
+            return Map.copyOf(parents);
+        }
+
+        /**
+         * Returns part chain nodes keyed by part ID for off-UI-thread hit-picking.
+         *
+         * @return map of part ID to chain node
+         */
+        public Map<String, McpRasterPickTypes.ChainNode> partChainNodes() {
+            final Map<String, McpRasterPickTypes.ChainNode> nodes = new HashMap<>(partsById.size());
+            for (PartNode node : partsById.values()) {
+                nodes.put(node.id(), new McpRasterPickTypes.ChainNode(node.id(), node.name(), null));
+            }
+            return Map.copyOf(nodes);
+        }
+
+        /**
+         * Returns part parent IDs keyed by part ID for off-UI-thread hit-picking.
+         *
+         * @return map of part ID to parent part ID
+         */
+        public Map<String, String> partParentIds() {
+            final Map<String, String> parents = new HashMap<>(partsById.size());
+            for (PartNode node : partsById.values()) {
+                if (node.parentPartId() != null) {
+                    parents.put(node.id(), node.parentPartId());
+                }
+            }
+            return Map.copyOf(parents);
+        }
+
+        /**
+         * Resolves mixed ArtMesh, Deformer, Part, and Alias target IDs for off-UI-thread
+         * hit-picking.
+         *
+         * @param targetIds requested target IDs (empty or {@code null} means unfiltered)
+         * @return resolved set of target ArtMesh IDs, or {@code null} when unfiltered
+         */
+        public Set<String> resolvePickTargetArtMeshIds(final List<String> targetIds) {
+            if (targetIds == null || targetIds.isEmpty()) {
+                return null;
+            }
+            final Set<String> knownDrawables = new HashSet<>(drawables.size());
+            for (DrawableNode node : drawables) {
+                knownDrawables.add(node.id());
+            }
+            final Map<String, ModelObjectReference> rawAliasById = new HashMap<>(aliases.size());
+            for (AliasNode alias : aliases) {
+                if (alias.referenceObject() != null) {
+                    rawAliasById.put(alias.id(), alias.referenceObject());
+                }
+            }
+            final List<String> artMeshIds = new ArrayList<>();
+            final List<String> deformerIds = new ArrayList<>();
+            final List<String> partIds = new ArrayList<>();
+            for (String rawId : targetIds) {
+                ModelObjectReference ref = rawAliasById.get(rawId);
+                if (ref != null) {
+                    final Set<String> visited = new LinkedHashSet<>();
+                    visited.add(rawId);
+                    while (ref != null && ref.kind() == dev.turboism.sdk.cubism.model.ModelObjectKind.ALIAS) {
+                        if (!visited.add(ref.id())) {
+                            ref = null;
+                            break;
+                        }
+                        ref = rawAliasById.get(ref.id());
+                    }
+                }
+                if (ref != null) {
+                    switch (ref.kind()) {
+                        case ART_MESH -> artMeshIds.add(ref.id());
+                        case WARP_DEFORMER, ROTATION_DEFORMER -> deformerIds.add(ref.id());
+                        case PART -> partIds.add(ref.id());
+                        default -> {
+                            // Non-mesh alias target ignored.
+                        }
+                    }
+                } else if (knownDrawables.contains(rawId)) {
+                    artMeshIds.add(rawId);
+                } else if (deformersById.containsKey(rawId)) {
+                    deformerIds.add(rawId);
+                } else if (partsById.containsKey(rawId)) {
+                    partIds.add(rawId);
+                } else {
+                    throw new java.util.NoSuchElementException("Target ID not found: " + rawId);
+                }
+            }
+            return resolveTargetArtMeshIds(artMeshIds, deformerIds, partIds, true, true);
         }
 
         /**

@@ -22,7 +22,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.48` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 241 tools · 26 resources · 2 templates · 11 prompts |
+| Public catalog | 242 tools · 26 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -220,6 +220,7 @@ Supported options include `--instance <id|pid>`, `--project <name|id|path>`, `--
 | `turboism.history.undo` | Performs guarded Undo with generation, revision, and optional entry identities. |
 | `turboism.history.redo` | Performs guarded Redo with generation, revision, and optional entry identities. |
 | `turboism.transaction.execute` | Groups eligible reads and Undo-aware writes into one authoring transaction. |
+| `turboism.transaction.read_batch` | Runs up to 32 eligible read-only tools atomically in one UI-thread snapshot with backward `$ref` resolution and consistent state verification. |
 | `turboism.draft.create` | Opens a session-owned staging draft pinned to the current document/model/history revision without mutating the model. |
 | `turboism.draft.stage` | Validates and stages ordered transaction-eligible steps onto an open draft, incrementing its monotonic `draftSequence`. |
 | `turboism.draft.preview` | Computes non-mutating candidate diffs (parameter, model-object, snapshot, and target summaries) and staleness status for a staged draft. |
@@ -403,7 +404,7 @@ Supported options include `--instance <id|pid>`, `--project <name|id|path>`, `--
 | `turboism.render.inspect` | Renders a read-only diagnostic composite PNG of the active model with optional bounding boxes, pivots, and labels. |
 | `turboism.render.compare` | Compares two retained session captures with exact registration validation, RGB/alpha/region diff metrics, and optional diff highlight PNG. |
 | `turboism.render.release_capture` | Releases one, several, or all retained captures in the current MCP session's capture store. |
-| `turboism.render.pick` | Hit-tests visible ArtMeshes and deformers at explicit canvas coordinates without mutating selection or state. |
+| `turboism.render.pick` | Hit-tests visible ArtMeshes and deformers at explicit canvas points or rectangular regions (with optional detached pose overrides) without mutating selection, parameters, or Undo history. |
 | `turboism.validation.check` | Runs direct warp Jacobian fold checks, ArtMesh topology/overlap checks, and keyform slope continuity checks across up to 64 active model objects without prior snapshot tokens. |
 | `turboism.validation.interval_scan` | Read-only, raster-free adaptive interval scanner for intermediate-pose ArtMesh flips, degeneracies, edge stretch, and tracked-vertex trajectory deviation along parameter paths or animation timelines. |
 | `turboism.validation.vts_audit` | Read-only deterministic 60Hz VTube Studio (`.vtube.json`) closed-loop face-tracking auditor checking nod-to-mouth leak, single-eye sclera containment across 16 extreme poses, gaze polarity, fast blink/speech response, and pitch/brow gain (G-VTS1..G-VTS5). |
@@ -620,7 +621,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 241 typed tool workflows. |
+| `mcp.tools` | Publishes 242 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |

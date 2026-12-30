@@ -302,4 +302,84 @@ public final class McpRasterPickTypes {
             return Map.copyOf(out);
         }
     }
+
+    /** Query rectangle in either pixel or model coordinates. */
+    public record PickQueryRect(double minX, double minY, double maxX, double maxY) {
+        /**
+         * Handles to map.
+         *
+         * @return the result
+         */
+        public Map<String, Object> toMap() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("minX", minX);
+            out.put("minY", minY);
+            out.put("maxX", maxX);
+            out.put("maxY", maxY);
+            return Map.copyOf(out);
+        }
+    }
+
+    /** Single ArtMesh rectangle intersection returned by CPU region hit-picking. */
+    public record PickRectHit(
+            String artMeshId,
+            String name,
+            int drawOrder,
+            int stableOrder,
+            float opacity,
+            boolean visibleInHierarchy,
+            PickQueryRect boundsModel,
+            PickQueryRect intersectionBoundsModel,
+            int intersectingTriangleCount,
+            PickQueryPoint sampleModelPoint,
+            Double sampledAlpha,
+            double effectiveAlpha,
+            String parentDeformerId,
+            List<ChainNode> deformerChain,
+            String parentPartId,
+            List<ChainNode> partChain) {
+        /**
+         * Handles to map.
+         *
+         * @return the result
+         */
+        public Map<String, Object> toMap() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("artMeshId", artMeshId);
+            out.put("name", name);
+            out.put("drawOrder", drawOrder);
+            out.put("opacity", (double) opacity);
+            out.put("visibleInHierarchy", visibleInHierarchy);
+            out.put("boundsModel", boundsModel.toMap());
+            out.put("intersectionBoundsModel", intersectionBoundsModel.toMap());
+            out.put("intersectingTriangleCount", intersectingTriangleCount);
+            out.put("sampleModelPoint", sampleModelPoint.toMap());
+            out.put("sampledAlpha", sampledAlpha);
+            out.put("effectiveAlpha", effectiveAlpha);
+            out.put("parentDeformerId", parentDeformerId);
+            out.put(
+                    "deformerChain",
+                    deformerChain.stream().map(ChainNode::toMap).toList());
+            out.put("parentPartId", parentPartId);
+            out.put("partChain", partChain.stream().map(ChainNode::toMap).toList());
+            return java.util.Collections.unmodifiableMap(out);
+        }
+    }
+
+    /** All ordered hits resolved for one pick query rectangle. */
+    public record PickRectResult(PickQueryRect queryRect, PickQueryRect modelRect, List<PickRectHit> hits) {
+        /**
+         * Handles to map.
+         *
+         * @return the result
+         */
+        public Map<String, Object> toMap() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("queryRect", queryRect.toMap());
+            out.put("modelRect", modelRect.toMap());
+            out.put("hitCount", hits.size());
+            out.put("hits", hits.stream().map(PickRectHit::toMap).toList());
+            return Map.copyOf(out);
+        }
+    }
 }

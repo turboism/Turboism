@@ -509,4 +509,388 @@ final class McpMeshRasterizerPicker {
         }
         return true;
     }
+
+    /**
+     * Resolves CPU triangle-vs-rectangle hit-picking with clipping-mask coverage modulation and
+     * optional target ArtMesh filtering, returning ordered front-to-back ArtMesh hits.
+     */
+    public static List<PickRectResult> pickRects(
+            final List<PickMesh> meshes,
+            final Map<String, PickMesh> extraMaskMeshes,
+            final Set<String> targetArtMeshIds,
+            final Map<String, ChainNode> deformerNodes,
+            final Map<String, String> deformerParents,
+            final Map<String, ChainNode> partNodes,
+            final Map<String, String> partParents,
+            final List<PickQueryRect> queryRects,
+            final ViewTransform transform,
+            final boolean includeTransparent,
+            final int maxHitsPerRect) {
+        if (queryRects == null || queryRects.isEmpty()) {
+            return List.of();
+        }
+        final Map<String, PickMesh> maskMeshesById = new HashMap<>(meshes.size() + extraMaskMeshes.size());
+        maskMeshesById.putAll(extraMaskMeshes);
+        for (PickMesh mesh : meshes) {
+            maskMeshesById.putIfAbsent(mesh.id(), mesh);
+        }
+        final boolean filterTargets = targetArtMeshIds != null && !targetArtMeshIds.isEmpty();
+        final List<PickMesh> topToBottom = new ArrayList<>(meshes.size());
+        for (PickMesh mesh : meshes) {
+            if (!filterTargets || targetArtMeshIds.contains(mesh.id())) {
+                topToBottom.add(mesh);
+            }
+        }
+        topToBottom.sort(Comparator.comparingInt(PickMesh::drawOrder)
+                .reversed()
+                .thenComparing(Comparator.comparingInt(PickMesh::stableOrder).reversed()));
+
+        final double[][] meshAabbs = new double[topToBottom.size()][];
+        for (int i = 0; i < topToBottom.size(); i++) {
+            final PickMesh mesh = topToBottom.get(i);
+            final double[] precomputed = mesh.aabb();
+            meshAabbs[i] = (precomputed != null && precomputed.length >= 4)
+                    ? precomputed
+                    : McpMeshRasterizerViewport.computePositionAabb(mesh.positions());
+        }
+
+        final Map<String, List<ChainNode>> deformerChainCache = new HashMap<>();
+        final Map<String, List<ChainNode>> partChainCache = new HashMap<>();
+        final List<PickRectResult> results = new ArrayList<>(queryRects.size());
+        final double[] texCoord = new double[2];
+        final RectTriHitScratch hitScratch = new RectTriHitScratch();
+
+        for (PickQueryRect query : queryRects) {
+            final double rawMinX = transform != null ? transform.pixelToModelX(query.minX()) : query.minX();
+            final double rawMaxX = transform != null ? transform.pixelToModelX(query.maxX()) : query.maxX();
+            final double rawMinY = transform != null ? transform.pixelToModelY(query.minY()) : query.minY();
+            final double rawMaxY = transform != null ? transform.pixelToModelY(query.maxY()) : query.maxY();
+            final double rMinX = Math.min(rawMinX, rawMaxX);
+            final double rMaxX = Math.max(rawMinX, rawMaxX);
+            final double rMinY = Math.min(rawMinY, rawMaxY);
+            final double rMaxY = Math.max(rawMinY, rawMaxY);
+            final PickQueryRect modelRect = new PickQueryRect(rMinX, rMinY, rMaxX, rMaxY);
+            final List<PickRectHit> hits = new ArrayList<>();
+
+            if (maxHitsPerRect > 0) {
+                for (int mIdx = 0; mIdx < topToBottom.size(); mIdx++) {
+                    final double[] aabb = meshAabbs[mIdx];
+                    if (aabb == null || aabb[2] < rMinX || aabb[0] > rMaxX || aabb[3] < rMinY || aabb[1] > rMaxY) {
+                        continue;
+                    }
+                    final PickMesh mesh = topToBottom.get(mIdx);
+                    final float[] pos = mesh.positions();
+                    final float[] uvs = mesh.uvs();
+                    final int[] indices = mesh.indices();
+                    final int vertexCount = pos.length / 2;
+                    final int uvCount = uvs.length / 2;
+                    if (vertexCount < 3 || indices.length < 3) {
+                        continue;
+                    }
+
+                    int intersectingTriangles = 0;
+                    boolean hasBest = false;
+                    double bestSampleX = 0.0;
+                    double bestSampleY = 0.0;
+                    boolean bestHasSampledAlpha = false;
+                    double bestSampledAlpha = 0.0;
+                    double bestEffectiveAlpha = Double.NEGATIVE_INFINITY;
+
+                    for (int t = 0; t + 2 < indices.length; t += 3) {
+                        final int i0 = indices[t];
+                        final int i1 = indices[t + 1];
+                        final int i2 = indices[t + 2];
+                        if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) {
+                            continue;
+                        }
+                        final double x0 = pos[i0 * 2];
+                        final double y0 = pos[i0 * 2 + 1];
+                        final double x1 = pos[i1 * 2];
+                        final double y1 = pos[i1 * 2 + 1];
+                        final double x2 = pos[i2 * 2];
+                        final double y2 = pos[i2 * 2 + 1];
+
+                        final double triMinX = Math.min(x0, Math.min(x1, x2));
+                        final double triMaxX = Math.max(x0, Math.max(x1, x2));
+                        final double triMinY = Math.min(y0, Math.min(y1, y2));
+                        final double triMaxY = Math.max(y0, Math.max(y1, y2));
+                        if (triMaxX < rMinX || triMinX > rMaxX || triMaxY < rMinY || triMinY > rMaxY) {
+                            continue;
+                        }
+
+                        final double area = McpMeshRasterizerPrimitives.edgeFunction(x0, y0, x1, y1, x2, y2);
+                        if (!Double.isFinite(area) || Math.abs(area) < MIN_AREA_EPSILON) {
+                            continue;
+                        }
+                        if (!intersectTriangleWithRect(
+                                x0, y0, x1, y1, x2, y2, area, rMinX, rMinY, rMaxX, rMaxY, hitScratch)) {
+                            continue;
+                        }
+                        intersectingTriangles++;
+
+                        final double u;
+                        final double v;
+                        if (i0 < uvCount && i1 < uvCount && i2 < uvCount) {
+                            u = hitScratch.w0 * uvs[i0 * 2] + hitScratch.w1 * uvs[i1 * 2] + hitScratch.w2 * uvs[i2 * 2];
+                            v = hitScratch.w0 * uvs[i0 * 2 + 1]
+                                    + hitScratch.w1 * uvs[i1 * 2 + 1]
+                                    + hitScratch.w2 * uvs[i2 * 2 + 1];
+                        } else {
+                            u = 0.0;
+                            v = 0.0;
+                        }
+                        final boolean hasSampledAlpha;
+                        final double sampledAlphaValue;
+                        double effectiveAlpha;
+                        if (mesh.pixels() != null && i0 < uvCount && i1 < uvCount && i2 < uvCount) {
+                            mesh.pixels().uvToPixel(u, v, texCoord);
+                            final int sampled =
+                                    McpMeshRasterizerPrimitives.sampleBilinear(mesh.pixels(), texCoord[0], texCoord[1]);
+                            final double alpha = ((sampled >>> ALPHA_SHIFT) & CHANNEL_MASK) / CHANNEL_SCALE;
+                            hasSampledAlpha = true;
+                            sampledAlphaValue = alpha;
+                            effectiveAlpha = alpha * mesh.opacity();
+                        } else {
+                            hasSampledAlpha = false;
+                            sampledAlphaValue = 0.0;
+                            effectiveAlpha = mesh.opacity();
+                        }
+                        if (!mesh.maskIds().isEmpty()) {
+                            final double maskCoverage = McpClippingMaskBuffer.evaluateModelPointCoverage(
+                                    hitScratch.x, hitScratch.y, mesh.maskIds(), mesh.invertedMask(), maskMeshesById);
+                            effectiveAlpha *= maskCoverage;
+                        }
+                        if (!hasBest || effectiveAlpha > bestEffectiveAlpha) {
+                            hasBest = true;
+                            bestSampleX = hitScratch.x;
+                            bestSampleY = hitScratch.y;
+                            bestHasSampledAlpha = hasSampledAlpha;
+                            bestSampledAlpha = sampledAlphaValue;
+                            bestEffectiveAlpha = effectiveAlpha;
+                        }
+                    }
+
+                    if (intersectingTriangles > 0
+                            && hasBest
+                            && (includeTransparent || bestEffectiveAlpha > MIN_EXTENT_EPSILON)) {
+                        final PickQueryRect boundsModel = new PickQueryRect(aabb[0], aabb[1], aabb[2], aabb[3]);
+                        final PickQueryRect intersectionBounds = new PickQueryRect(
+                                Math.max(aabb[0], rMinX),
+                                Math.max(aabb[1], rMinY),
+                                Math.min(aabb[2], rMaxX),
+                                Math.min(aabb[3], rMaxY));
+                        final List<ChainNode> deformerChain = resolveChain(
+                                mesh.parentDeformerId(), deformerNodes, deformerParents, deformerChainCache);
+                        final List<ChainNode> partChain =
+                                resolveChain(mesh.parentPartId(), partNodes, partParents, partChainCache);
+                        hits.add(new PickRectHit(
+                                mesh.id(),
+                                mesh.name(),
+                                mesh.drawOrder(),
+                                mesh.stableOrder(),
+                                mesh.opacity(),
+                                mesh.visibleInHierarchy(),
+                                boundsModel,
+                                intersectionBounds,
+                                intersectingTriangles,
+                                new PickQueryPoint(bestSampleX, bestSampleY),
+                                bestHasSampledAlpha ? bestSampledAlpha : null,
+                                bestEffectiveAlpha,
+                                mesh.parentDeformerId(),
+                                deformerChain,
+                                mesh.parentPartId(),
+                                partChain));
+                        if (hits.size() >= maxHitsPerRect) {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            results.add(new PickRectResult(query, modelRect, List.copyOf(hits)));
+        }
+        return List.copyOf(results);
+    }
+
+    private static final class RectTriHitScratch {
+        double x;
+        double y;
+        double w0;
+        double w1;
+        double w2;
+    }
+
+    private static boolean intersectTriangleWithRect(
+            final double x0,
+            final double y0,
+            final double x1,
+            final double y1,
+            final double x2,
+            final double y2,
+            final double area,
+            final double rMinX,
+            final double rMinY,
+            final double rMaxX,
+            final double rMaxY,
+            final RectTriHitScratch out) {
+        final double invArea = 1.0 / area;
+
+        // 1. Prefer the rectangle center if it lies inside the triangle.
+        final double cx = 0.5 * (rMinX + rMaxX);
+        final double cy = 0.5 * (rMinY + rMaxY);
+        if (pointInTriangle(cx, cy, x0, y0, x1, y1, x2, y2, invArea, out)) {
+            return true;
+        }
+
+        // 2. Check if any rectangle corner lies inside the triangle.
+        if (pointInTriangle(rMinX, rMinY, x0, y0, x1, y1, x2, y2, invArea, out)
+                || pointInTriangle(rMaxX, rMinY, x0, y0, x1, y1, x2, y2, invArea, out)
+                || pointInTriangle(rMaxX, rMaxY, x0, y0, x1, y1, x2, y2, invArea, out)
+                || pointInTriangle(rMinX, rMaxY, x0, y0, x1, y1, x2, y2, invArea, out)) {
+            return true;
+        }
+
+        // 3. Check if any triangle vertex lies inside the rectangle.
+        if (x0 >= rMinX && x0 <= rMaxX && y0 >= rMinY && y0 <= rMaxY) {
+            out.x = x0;
+            out.y = y0;
+            out.w0 = 1.0;
+            out.w1 = 0.0;
+            out.w2 = 0.0;
+            return true;
+        }
+        if (x1 >= rMinX && x1 <= rMaxX && y1 >= rMinY && y1 <= rMaxY) {
+            out.x = x1;
+            out.y = y1;
+            out.w0 = 0.0;
+            out.w1 = 1.0;
+            out.w2 = 0.0;
+            return true;
+        }
+        if (x2 >= rMinX && x2 <= rMaxX && y2 >= rMinY && y2 <= rMaxY) {
+            out.x = x2;
+            out.y = y2;
+            out.w0 = 0.0;
+            out.w1 = 0.0;
+            out.w2 = 1.0;
+            return true;
+        }
+
+        // 4. Clip each triangle edge against the rectangle using Liang-Barsky.
+        if (clipSegmentToRect(x0, y0, x1, y1, rMinX, rMinY, rMaxX, rMaxY, out)) {
+            computeClampedBarycentric(out.x, out.y, x0, y0, x1, y1, x2, y2, invArea, out);
+            return true;
+        }
+        if (clipSegmentToRect(x1, y1, x2, y2, rMinX, rMinY, rMaxX, rMaxY, out)) {
+            computeClampedBarycentric(out.x, out.y, x0, y0, x1, y1, x2, y2, invArea, out);
+            return true;
+        }
+        if (clipSegmentToRect(x2, y2, x0, y0, rMinX, rMinY, rMaxX, rMaxY, out)) {
+            computeClampedBarycentric(out.x, out.y, x0, y0, x1, y1, x2, y2, invArea, out);
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean pointInTriangle(
+            final double px,
+            final double py,
+            final double x0,
+            final double y0,
+            final double x1,
+            final double y1,
+            final double x2,
+            final double y2,
+            final double invArea,
+            final RectTriHitScratch out) {
+        final double w0 = McpMeshRasterizerPrimitives.edgeFunction(x1, y1, x2, y2, px, py) * invArea;
+        final double w1 = McpMeshRasterizerPrimitives.edgeFunction(x2, y2, x0, y0, px, py) * invArea;
+        final double w2 = 1.0 - w0 - w1;
+        if (w0 >= -MIN_AREA_EPSILON && w1 >= -MIN_AREA_EPSILON && w2 >= -MIN_AREA_EPSILON) {
+            out.x = px;
+            out.y = py;
+            out.w0 = McpMeshRasterizerPrimitives.clamp01(w0);
+            out.w1 = McpMeshRasterizerPrimitives.clamp01(w1);
+            out.w2 = McpMeshRasterizerPrimitives.clamp01(1.0 - out.w0 - out.w1);
+            return true;
+        }
+        return false;
+    }
+
+    private static void computeClampedBarycentric(
+            final double px,
+            final double py,
+            final double x0,
+            final double y0,
+            final double x1,
+            final double y1,
+            final double x2,
+            final double y2,
+            final double invArea,
+            final RectTriHitScratch out) {
+        final double w0 = McpMeshRasterizerPrimitives.clamp01(
+                McpMeshRasterizerPrimitives.edgeFunction(x1, y1, x2, y2, px, py) * invArea);
+        final double w1 = McpMeshRasterizerPrimitives.clamp01(
+                McpMeshRasterizerPrimitives.edgeFunction(x2, y2, x0, y0, px, py) * invArea);
+        final double w2 = McpMeshRasterizerPrimitives.clamp01(1.0 - w0 - w1);
+        final double sum = w0 + w1 + w2;
+        if (sum > MIN_AREA_EPSILON) {
+            out.w0 = w0 / sum;
+            out.w1 = w1 / sum;
+            out.w2 = w2 / sum;
+        } else {
+            out.w0 = 1.0;
+            out.w1 = 0.0;
+            out.w2 = 0.0;
+        }
+    }
+
+    private static boolean clipSegmentToRect(
+            final double ax,
+            final double ay,
+            final double bx,
+            final double by,
+            final double rMinX,
+            final double rMinY,
+            final double rMaxX,
+            final double rMaxY,
+            final RectTriHitScratch out) {
+        final double dx = bx - ax;
+        final double dy = by - ay;
+        double t0 = 0.0;
+        double t1 = 1.0;
+        final double[] p = {-dx, dx, -dy, dy};
+        final double[] q = {ax - rMinX, rMaxX - ax, ay - rMinY, rMaxY - ay};
+        for (int i = 0; i < 4; i++) {
+            if (Math.abs(p[i]) < 1.0e-12) {
+                if (q[i] < 0.0) {
+                    return false;
+                }
+            } else {
+                final double t = q[i] / p[i];
+                if (p[i] < 0.0) {
+                    if (t > t1) {
+                        return false;
+                    }
+                    if (t > t0) {
+                        t0 = t;
+                    }
+                } else {
+                    if (t < t0) {
+                        return false;
+                    }
+                    if (t < t1) {
+                        t1 = t;
+                    }
+                }
+            }
+        }
+        if (t0 > t1) {
+            return false;
+        }
+        final double mid = 0.5 * (t0 + t1);
+        out.x = ax + mid * dx;
+        out.y = ay + mid * dy;
+        return true;
+    }
 }

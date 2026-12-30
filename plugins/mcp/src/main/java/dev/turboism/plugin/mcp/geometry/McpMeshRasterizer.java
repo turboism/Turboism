@@ -912,6 +912,49 @@ public final class McpMeshRasterizer {
     }
 
     /**
+     * Resolves CPU triangle-vs-rectangle hit-picking with clipping-mask coverage modulation and
+     * optional target ArtMesh filtering, returning ordered front-to-back ArtMesh hits.
+     *
+     * @param meshes evaluated ArtMesh snapshots
+     * @param extraMaskMeshes hidden referenced mask meshes
+     * @param targetArtMeshIds optional target ArtMesh ID filter
+     * @param deformerNodes deformer metadata by ID
+     * @param deformerParents deformer parent ID map
+     * @param partNodes part metadata by ID
+     * @param partParents part parent ID map
+     * @param queryRects query rectangles in pixel or model space
+     * @param transform optional pixel-to-model view transform
+     * @param includeTransparent whether zero-alpha hits are included
+     * @param maxHitsPerRect maximum hits returned per rectangle
+     * @return ordered rectangle hit results
+     */
+    public static List<PickRectResult> pickRects(
+            final List<PickMesh> meshes,
+            final Map<String, PickMesh> extraMaskMeshes,
+            final Set<String> targetArtMeshIds,
+            final Map<String, ChainNode> deformerNodes,
+            final Map<String, String> deformerParents,
+            final Map<String, ChainNode> partNodes,
+            final Map<String, String> partParents,
+            final List<PickQueryRect> queryRects,
+            final ViewTransform transform,
+            final boolean includeTransparent,
+            final int maxHitsPerRect) {
+        return McpMeshRasterizerPicker.pickRects(
+                meshes,
+                extraMaskMeshes,
+                targetArtMeshIds,
+                deformerNodes,
+                deformerParents,
+                partNodes,
+                partParents,
+                queryRects,
+                transform,
+                includeTransparent,
+                maxHitsPerRect);
+    }
+
+    /**
      * Handles compute position aabb.
      *
      * @param positions positions

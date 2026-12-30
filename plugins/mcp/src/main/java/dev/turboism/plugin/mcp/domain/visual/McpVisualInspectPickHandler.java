@@ -7,10 +7,12 @@ import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.geometry.McpRasterInspectTypes;
 import dev.turboism.plugin.mcp.geometry.McpRasterPickTypes;
 import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
+import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
 import dev.turboism.plugin.mcp.geometry.McpTexturePixelBatch;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
+import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -27,16 +29,18 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 
-/** Internal handler for {@link McpVisualInspectDomain#INSPECT} and {@link McpVisualInspectDomain#PICK}. */
 /** Internal handler for {@link McpVisualInspectDomain#PICK}. */
 final class McpVisualInspectPickHandler {
 
+    private final CubismFacade cubism;
     private final McpRenderDomain render;
 
-    McpVisualInspectPickHandler(final McpRenderDomain render) {
+    McpVisualInspectPickHandler(final CubismFacade cubism, final McpRenderDomain render) {
+        this.cubism = cubism;
         this.render = render;
     }
 
@@ -44,6 +48,7 @@ final class McpVisualInspectPickHandler {
         try {
             final Set<String> allowed = Set.of(
                     "points",
+                    "rects",
                     "coordinateSpace",
                     "modelToPixelTransform",
                     "radiusPx",
@@ -51,16 +56,22 @@ final class McpVisualInspectPickHandler {
                     "includeHidden",
                     "includeTransparent",
                     "maxHitsPerPoint",
+                    "maxHitsPerRect",
                     "targetIds",
+                    "parameters",
                     "expectedState");
-            if (!arguments.containsKey("points") || !allowed.containsAll(arguments.keySet())) {
+            final boolean hasPoints = arguments.containsKey("points") && arguments.get("points") != null;
+            final boolean hasRects = arguments.containsKey("rects") && arguments.get("rects") != null;
+            if ((!hasPoints && !hasRects) || !allowed.containsAll(arguments.keySet())) {
                 throw new IllegalArgumentException(
-                        "pick requires points and optional coordinateSpace, modelToPixelTransform, radiusPx, "
-                                + "radiusModel, includeHidden, includeTransparent, maxHitsPerPoint, targetIds, "
-                                + "expectedState");
+                        "pick requires at least one of points or rects and optional coordinateSpace, "
+                                + "modelToPixelTransform, radiusPx, radiusModel, includeHidden, includeTransparent, "
+                                + "maxHitsPerPoint, maxHitsPerRect, targetIds, parameters, expectedState");
             }
             final List<McpRasterPickTypes.PickQueryPoint> points =
-                    McpVisualInspectSupport.parsePickPoints(arguments.get("points"));
+                    hasPoints ? McpVisualInspectSupport.parsePickPoints(arguments.get("points")) : List.of();
+            final List<McpRasterPickTypes.PickQueryRect> rects =
+                    hasRects ? McpVisualInspectSupport.parsePickRects(arguments.get("rects")) : List.of();
             final boolean hasTransform =
                     arguments.containsKey("modelToPixelTransform") && arguments.get("modelToPixelTransform") != null;
             final McpMeshRasterizer.ViewTransform transform = hasTransform
@@ -116,11 +127,20 @@ final class McpVisualInspectPickHandler {
                     DEFAULT_MAX_HITS_PER_POINT,
                     1,
                     McpVisualInspectSchemas.MAX_HITS_PER_POINT);
+            final int maxHitsPerRect = McpToolArgParsers.optionalInt(
+                    arguments,
+                    "maxHitsPerRect",
+                    DEFAULT_MAX_HITS_PER_RECT,
+                    1,
+                    McpVisualInspectSchemas.MAX_HITS_PER_RECT);
             final List<String> targetIds = McpVisualInspectSupport.optionalIdList(
                     arguments, "targetIds", McpVisualInspectSchemas.MAX_TARGET_ART_MESHES);
+            final Map<String, Float> poseParameters =
+                    McpVisualInspectSupport.parsePoseParameters(arguments.get("parameters"));
             final Object expectedState = arguments.get("expectedState");
             return new McpRegisteredTool.PrepareResult.Ready<>(new PickRequest(
                     points,
+                    rects,
                     coordinateSpace,
                     SPACE_PIXEL.equals(coordinateSpace) ? transform : null,
                     radiusModel,
@@ -128,7 +148,9 @@ final class McpVisualInspectPickHandler {
                     includeHidden,
                     includeTransparent,
                     maxHitsPerPoint,
+                    maxHitsPerRect,
                     targetIds,
+                    poseParameters,
                     expectedState));
         } catch (RuntimeException failure) {
             return new McpRegisteredTool.PrepareResult.Complete<>(McpVisualInspectSupport.failure(failure));
@@ -137,6 +159,28 @@ final class McpVisualInspectPickHandler {
 
     PickSnapshot snapshotPick(final PickRequest request) {
         try {
+            if (request.parameters() != null) {
+                if (cubism == null) {
+                    throw new IllegalStateException("CubismFacade is unavailable for detached pose picking");
+                }
+                final McpSoftwarePoseEvaluator.ModelPoseSnapshot poseSnapshot =
+                        McpSoftwarePoseEvaluator.captureSnapshot(
+                                cubism, render, request.expectedState(), null, request.includeHidden());
+                return new PickSnapshot(
+                        request,
+                        poseSnapshot.state(),
+                        List.of(),
+                        Map.of(),
+                        null,
+                        0,
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        poseSnapshot,
+                        null);
+            }
+
             final McpRenderGeometry.RenderContext before = render.context();
             McpVisualInspectSupport.verifyExpectedStateValue(request.expectedState(), before.state());
 
@@ -154,6 +198,7 @@ final class McpVisualInspectPickHandler {
             final Map<String, McpRasterPickTypes.PickMesh> extraMaskMeshes = new LinkedHashMap<>();
             final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model);
             final List<McpRasterPickTypes.PickQueryPoint> queryPoints = request.points();
+            final List<McpRasterPickTypes.PickQueryRect> queryRects = request.rects();
             final McpMeshRasterizer.ViewTransform transform = request.transform();
             final double radiusModel = request.radiusModel();
             final double[] queryModelX = new double[queryPoints.size()];
@@ -162,6 +207,25 @@ final class McpVisualInspectPickHandler {
                 final McpRasterPickTypes.PickQueryPoint query = queryPoints.get(q);
                 queryModelX[q] = transform != null ? transform.pixelToModelX(query.x()) : query.x();
                 queryModelY[q] = transform != null ? transform.pixelToModelY(query.y()) : query.y();
+            }
+            final double[][] queryModelRects = new double[queryRects.size()][4];
+            for (int r = 0; r < queryRects.size(); r++) {
+                final McpRasterPickTypes.PickQueryRect rect = queryRects.get(r);
+                if (transform != null) {
+                    final double mx0 = transform.pixelToModelX(rect.minX());
+                    final double mx1 = transform.pixelToModelX(rect.maxX());
+                    final double my0 = transform.pixelToModelY(rect.minY());
+                    final double my1 = transform.pixelToModelY(rect.maxY());
+                    queryModelRects[r][0] = Math.min(mx0, mx1);
+                    queryModelRects[r][1] = Math.min(my0, my1);
+                    queryModelRects[r][2] = Math.max(mx0, mx1);
+                    queryModelRects[r][3] = Math.max(my0, my1);
+                } else {
+                    queryModelRects[r][0] = rect.minX();
+                    queryModelRects[r][1] = rect.minY();
+                    queryModelRects[r][2] = rect.maxX();
+                    queryModelRects[r][3] = rect.maxY();
+                }
             }
             int evaluatedMeshCount = 0;
             for (int index = 0; index < allDrawables.size(); index++) {
@@ -190,7 +254,7 @@ final class McpVisualInspectPickHandler {
                                 .orElse(null);
                         final float[] positions = McpBoundsUtils.evaluatedPositions(drawable, parentDeformerId != null);
                         final double[] aabb = McpMeshRasterizer.computePositionAabb(positions);
-                        if (intersectsAnyPickPoint(aabb, queryModelX, queryModelY, radiusModel)) {
+                        if (intersectsAnyPickQuery(aabb, queryModelX, queryModelY, radiusModel, queryModelRects)) {
                             final float[] uvs = McpVisualInspectSupport.safeFloatSequence(drawable::vertexUvs);
                             final int[] indices = McpVisualInspectSupport.safeIntSequence(drawable::indices);
                             final TexturePixels pixels = textureBatch
@@ -228,7 +292,7 @@ final class McpVisualInspectPickHandler {
                         .orElse(null);
                 final float[] positions = McpBoundsUtils.evaluatedPositions(drawable, parentDeformerId != null);
                 final double[] aabb = McpMeshRasterizer.computePositionAabb(positions);
-                if (!intersectsAnyPickPoint(aabb, queryModelX, queryModelY, radiusModel)) {
+                if (!intersectsAnyPickQuery(aabb, queryModelX, queryModelY, radiusModel, queryModelRects)) {
                     continue;
                 }
                 final List<String> ownMasks = McpVisualInspectSupport.extractArtMeshIds(
@@ -305,10 +369,31 @@ final class McpVisualInspectPickHandler {
                     Map.copyOf(deformerParents),
                     Map.copyOf(partNodes),
                     Map.copyOf(partParents),
+                    null,
                     null);
         } catch (RuntimeException failure) {
             return PickSnapshot.failed(McpVisualInspectSupport.failure(failure));
         }
+    }
+
+    static boolean intersectsAnyPickQuery(
+            final double[] aabb,
+            final double[] queryModelX,
+            final double[] queryModelY,
+            final double radiusModel,
+            final double[][] queryModelRects) {
+        if (intersectsAnyPickPoint(aabb, queryModelX, queryModelY, radiusModel)) {
+            return true;
+        }
+        if (aabb == null) {
+            return false;
+        }
+        for (double[] rect : queryModelRects) {
+            if (!(aabb[2] < rect[0] || aabb[0] > rect[2] || aabb[3] < rect[1] || aabb[1] > rect[3])) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static boolean intersectsAnyPickPoint(
@@ -336,34 +421,169 @@ final class McpVisualInspectPickHandler {
         }
         try {
             final PickRequest request = snapshot.request();
-            final List<McpRasterPickTypes.PickPointResult> results = McpMeshRasterizer.pickPoints(
-                    snapshot.meshes(),
-                    snapshot.extraMaskMeshes(),
-                    snapshot.targetArtMeshIds(),
-                    snapshot.deformerNodes(),
-                    snapshot.deformerParents(),
-                    snapshot.partNodes(),
-                    snapshot.partParents(),
-                    request.points(),
-                    request.transform(),
-                    request.radiusModel(),
-                    request.includeTransparent(),
-                    request.maxHitsPerPoint());
+            final Map<String, Object> effectiveState;
+            final List<McpRasterPickTypes.PickMesh> pickMeshes;
+            final Map<String, McpRasterPickTypes.PickMesh> extraMaskMeshes;
+            final Set<String> targetArtMeshIds;
+            final int evaluatedMeshCount;
+            final Map<String, McpRasterPickTypes.ChainNode> deformerNodes;
+            final Map<String, String> deformerParents;
+            final Map<String, McpRasterPickTypes.ChainNode> partNodes;
+            final Map<String, String> partParents;
+
+            if (snapshot.poseSnapshot() != null) {
+                final McpSoftwarePoseEvaluator.ModelPoseSnapshot poseSnapshot = snapshot.poseSnapshot();
+                final Map<String, Float> resolvedPoseValues = new LinkedHashMap<>();
+                for (McpSoftwarePoseEvaluator.ParameterSpec spec :
+                        poseSnapshot.parametersById().values()) {
+                    resolvedPoseValues.put(spec.id(), spec.baselineValue());
+                }
+                for (Map.Entry<String, Float> entry : request.parameters().entrySet()) {
+                    final String paramId = entry.getKey();
+                    final McpSoftwarePoseEvaluator.ParameterSpec spec =
+                            poseSnapshot.parametersById().get(paramId);
+                    if (spec == null) {
+                        throw new NoSuchElementException("Unknown parameter: " + paramId);
+                    }
+                    final float value = entry.getValue();
+                    if (value < spec.minimum() || value > spec.maximum()) {
+                        throw new IllegalArgumentException("Parameter "
+                                + paramId
+                                + " value "
+                                + value
+                                + " outside ["
+                                + spec.minimum()
+                                + ", "
+                                + spec.maximum()
+                                + "]");
+                    }
+                    resolvedPoseValues.put(paramId, value);
+                }
+                targetArtMeshIds = poseSnapshot.resolvePickTargetArtMeshIds(request.targetIds());
+                final McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiled =
+                        McpSoftwarePoseEvaluator.compile(poseSnapshot);
+                final McpSoftwarePoseEvaluator.EvaluatedScene scene =
+                        McpSoftwarePoseEvaluator.evaluateScene(compiled, resolvedPoseValues);
+                final Map<String, String> partIdByDrawable = poseSnapshot.partIdByDrawableId();
+                final Set<String> referencedMaskIds = poseSnapshot.referencedMaskIds();
+                final List<McpRasterPickTypes.PickMesh> evaluatedPickMeshes =
+                        new ArrayList<>(scene.meshes().size());
+                final Map<String, McpRasterPickTypes.PickMesh> evaluatedExtraMasks = new LinkedHashMap<>();
+                int meshCount = 0;
+                for (McpMeshRasterizer.RenderMesh mesh : scene.meshes()) {
+                    final boolean isHiddenOrZero = !mesh.visibleInHierarchy() || mesh.opacity() <= 0.0F;
+                    final double[] aabb = McpMeshRasterizer.computePositionAabb(mesh.positions());
+                    if (!request.includeHidden() && isHiddenOrZero) {
+                        if (referencedMaskIds.contains(mesh.id())) {
+                            evaluatedExtraMasks.put(
+                                    mesh.id(),
+                                    new McpRasterPickTypes.PickMesh(
+                                            mesh.id(),
+                                            mesh.name(),
+                                            mesh.parentDeformerId(),
+                                            partIdByDrawable.get(mesh.id()),
+                                            mesh.drawOrder(),
+                                            mesh.stableOrder(),
+                                            1.0F,
+                                            true,
+                                            mesh.positions(),
+                                            mesh.uvs(),
+                                            mesh.indices(),
+                                            mesh.pixels(),
+                                            List.of(),
+                                            false,
+                                            aabb));
+                        }
+                        continue;
+                    }
+                    meshCount++;
+                    evaluatedPickMeshes.add(new McpRasterPickTypes.PickMesh(
+                            mesh.id(),
+                            mesh.name(),
+                            mesh.parentDeformerId(),
+                            partIdByDrawable.get(mesh.id()),
+                            mesh.drawOrder(),
+                            mesh.stableOrder(),
+                            mesh.opacity(),
+                            mesh.visibleInHierarchy(),
+                            mesh.positions(),
+                            mesh.uvs(),
+                            mesh.indices(),
+                            mesh.pixels(),
+                            mesh.maskIds(),
+                            mesh.invertedMask(),
+                            aabb));
+                }
+                effectiveState = poseSnapshot.stateForPose(resolvedPoseValues);
+                pickMeshes = List.copyOf(evaluatedPickMeshes);
+                extraMaskMeshes = Map.copyOf(evaluatedExtraMasks);
+                evaluatedMeshCount = meshCount;
+                deformerNodes = poseSnapshot.deformerChainNodes();
+                deformerParents = poseSnapshot.deformerParentIds();
+                partNodes = poseSnapshot.partChainNodes();
+                partParents = poseSnapshot.partParentIds();
+            } else {
+                effectiveState = snapshot.state();
+                pickMeshes = snapshot.meshes();
+                extraMaskMeshes = snapshot.extraMaskMeshes();
+                targetArtMeshIds = snapshot.targetArtMeshIds();
+                evaluatedMeshCount = snapshot.evaluatedMeshCount();
+                deformerNodes = snapshot.deformerNodes();
+                deformerParents = snapshot.deformerParents();
+                partNodes = snapshot.partNodes();
+                partParents = snapshot.partParents();
+            }
+
+            final List<McpRasterPickTypes.PickPointResult> results =
+                    request.points().isEmpty()
+                            ? List.of()
+                            : McpMeshRasterizer.pickPoints(
+                                    pickMeshes,
+                                    extraMaskMeshes,
+                                    targetArtMeshIds,
+                                    deformerNodes,
+                                    deformerParents,
+                                    partNodes,
+                                    partParents,
+                                    request.points(),
+                                    request.transform(),
+                                    request.radiusModel(),
+                                    request.includeTransparent(),
+                                    request.maxHitsPerPoint());
 
             final Map<String, Object> output = new LinkedHashMap<>();
             output.put("ok", true);
-            output.put("state", snapshot.state());
+            output.put("state", effectiveState);
             output.put("coordinateSpace", request.coordinateSpace());
             output.put("radiusModel", request.radiusModel());
             output.put("radiusPx", request.radiusPx());
             output.put("includeHidden", request.includeHidden());
             output.put("includeTransparent", request.includeTransparent());
-            output.put("evaluatedMeshCount", snapshot.evaluatedMeshCount());
+            output.put("evaluatedMeshCount", evaluatedMeshCount);
             output.put(
                     "results",
                     results.stream()
                             .map(McpRasterPickTypes.PickPointResult::toMap)
                             .toList());
+            if (!request.rects().isEmpty()) {
+                final List<McpRasterPickTypes.PickRectResult> rectResults = McpMeshRasterizer.pickRects(
+                        pickMeshes,
+                        extraMaskMeshes,
+                        targetArtMeshIds,
+                        deformerNodes,
+                        deformerParents,
+                        partNodes,
+                        partParents,
+                        request.rects(),
+                        request.transform(),
+                        request.includeTransparent(),
+                        request.maxHitsPerRect());
+                output.put(
+                        "rectResults",
+                        rectResults.stream()
+                                .map(McpRasterPickTypes.PickRectResult::toMap)
+                                .toList());
+            }
             return McpVisualInspectSupport.envelope(output, null);
         } catch (RuntimeException failure) {
             return McpVisualInspectSupport.failure(failure);
@@ -372,6 +592,7 @@ final class McpVisualInspectPickHandler {
 
     record PickRequest(
             List<McpRasterPickTypes.PickQueryPoint> points,
+            List<McpRasterPickTypes.PickQueryRect> rects,
             String coordinateSpace,
             McpMeshRasterizer.ViewTransform transform,
             double radiusModel,
@@ -379,7 +600,9 @@ final class McpVisualInspectPickHandler {
             boolean includeHidden,
             boolean includeTransparent,
             int maxHitsPerPoint,
+            int maxHitsPerRect,
             List<String> targetIds,
+            Map<String, Float> parameters,
             Object expectedState) {}
 
     record PickSnapshot(
@@ -393,10 +616,11 @@ final class McpVisualInspectPickHandler {
             Map<String, String> deformerParents,
             Map<String, McpRasterPickTypes.ChainNode> partNodes,
             Map<String, String> partParents,
+            McpSoftwarePoseEvaluator.ModelPoseSnapshot poseSnapshot,
             Map<String, Object> error) {
         static PickSnapshot failed(final Map<String, Object> error) {
             return new PickSnapshot(
-                    null, null, List.of(), Map.of(), null, 0, Map.of(), Map.of(), Map.of(), Map.of(), error);
+                    null, null, List.of(), Map.of(), null, 0, Map.of(), Map.of(), Map.of(), Map.of(), null, error);
         }
     }
 
