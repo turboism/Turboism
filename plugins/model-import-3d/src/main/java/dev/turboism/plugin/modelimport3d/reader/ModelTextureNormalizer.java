@@ -2,6 +2,7 @@ package dev.turboism.plugin.modelimport3d.reader;
 
 import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
 import java.io.*;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
@@ -46,13 +47,13 @@ public final class ModelTextureNormalizer {
                             "Texture dimensions must be powers of two and at most 1,048,576 decoded pixels.");
                 var decoded = reader.read(0);
                 var rgb = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
-                for (int y = 0; y < h; y++)
-                    for (int x = 0; x < w; x++) {
-                        int pixel = decoded.getRGB(x, y);
-                        if ((pixel >>> ALPHA_SHIFT) != OPAQUE_ALPHA)
-                            throw new IllegalArgumentException("Transparent textures are not supported.");
-                        rgb.setRGB(x, y, pixel);
+                int[] dst = ((DataBufferInt) rgb.getRaster().getDataBuffer()).getData();
+                decoded.getRGB(0, 0, w, h, dst, 0, w);
+                for (int pixel : dst) {
+                    if ((pixel >>> ALPHA_SHIFT) != OPAQUE_ALPHA) {
+                        throw new IllegalArgumentException("Transparent textures are not supported.");
                     }
+                }
                 var output = new ByteArrayOutputStream();
                 if (!ImageIO.write(rgb, "png", output)) throw new IOException("PNG encoder unavailable");
                 byte[] png = output.toByteArray();

@@ -3,6 +3,7 @@ package dev.turboism.adapter.host;
 import dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteHostBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
+import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.PasteBlendSettingsSnapshot;
 import java.util.Objects;
@@ -21,6 +22,7 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
     private static final String APP_INSTANCE = "cubism.ui-top-menu.app-controller.instance";
     private static final String CANVAS_CURRENT_VIEW_CONTEXT = "cubism.editor-command.canvas.current-view-context";
     private static final String CANVAS_MODELING_VIEW = "cubism.editor-command.canvas.modeling-view";
+    private static final String CANVAS_FORM_ANIMATION_VIEW = "cubism.editor-command.canvas.form-animation-view";
     private static final String CANVAS_MODELING_DOC = "cubism.editor-command.canvas.modeling-doc";
     private static final String CANVAS_EDIT_MODE = "cubism.editor-command.canvas.edit-mode";
     private static final String CANVAS_EDIT_MODE_MAIN = "cubism.editor-command.canvas.edit-mode-main";
@@ -111,6 +113,7 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
     private final VerifiedMemberResolver topMenuResolver;
     private final VerifiedMemberResolver extendedCommandResolver;
     private final String cubismVersion;
+    private volatile VerifiedClassCheck formAnimationViewClass;
 
     HostShapeCopyPasteModelingSessionAccess(
             final VerifiedMemberResolver editorModelResolver,
@@ -371,6 +374,9 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
         if (viewContext == null || !topMenuResolver.isInstance(CANVAS_MODELING_VIEW, viewContext)) {
             throw new IllegalStateException("No active modeling view context is open");
         }
+        if (formAnimationViewClass().isInstance(viewContext)) {
+            throw new IllegalStateException("Modeling session access is unavailable in Form Animation view");
+        }
         final Object document = topMenuResolver.invoke(CANVAS_MODELING_DOC, viewContext);
         final Object editMode = topMenuResolver.invoke(CANVAS_EDIT_MODE, viewContext);
         if (document == null || editMode == null || !topMenuResolver.isInstance(CANVAS_EDIT_MODE_MAIN, editMode)) {
@@ -383,6 +389,15 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
             throw new IllegalStateException("Active model or model source is unavailable");
         }
         return new ModelingContext(document, editMode, modelSource, model);
+    }
+
+    private VerifiedClassCheck formAnimationViewClass() {
+        VerifiedClassCheck check = formAnimationViewClass;
+        if (check == null) {
+            check = topMenuResolver.bindClass(CANVAS_FORM_ANIMATION_VIEW);
+            formAnimationViewClass = check;
+        }
+        return check;
     }
 
     private void rollbackEdit(final Object editMode, final int undoPosBefore) {

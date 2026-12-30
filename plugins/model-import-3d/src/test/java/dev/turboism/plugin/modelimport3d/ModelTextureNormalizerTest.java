@@ -112,6 +112,56 @@ class ModelTextureNormalizerTest {
         assertThrows(IllegalArgumentException.class, () -> ModelTextureNormalizer.png(new byte[8]));
     }
 
+    @Test
+    void batchNormalizationMatchesPerPixelReferenceForPngAndJpegAndRejectsSingleTransparentPixel() throws Exception {
+        for (String format : List.of("png", "jpeg")) {
+            byte[] input = image(16, 8, false, format);
+            byte[] actualBytes = ModelTextureNormalizer.png(input);
+            byte[] expectedBytes = referenceNormalize(input);
+
+            var actualImg = ImageIO.read(new ByteArrayInputStream(actualBytes));
+            var expectedImg = ImageIO.read(new ByteArrayInputStream(expectedBytes));
+            assertEquals(expectedImg.getWidth(), actualImg.getWidth());
+            assertEquals(expectedImg.getHeight(), actualImg.getHeight());
+            assertArrayEquals(expectedImg.getRGB(0, 0, 16, 8, null, 0, 16), actualImg.getRGB(0, 0, 16, 8, null, 0, 16));
+        }
+
+        // Single non-opaque pixel in the last position must be rejected with exact message
+        var oneTransparent = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 8; x++) {
+                oneTransparent.setRGB(x, y, 0xff102030);
+            }
+        }
+        oneTransparent.setRGB(7, 7, 0xfe102030);
+        var out = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(oneTransparent, "png", out));
+        var transparencyError =
+                assertThrows(IllegalArgumentException.class, () -> ModelTextureNormalizer.png(out.toByteArray()));
+        assertEquals("Transparent textures are not supported.", transparencyError.getMessage());
+
+        // Non-power-of-two JPEG must also be rejected
+        var dimensionError = assertThrows(
+                IllegalArgumentException.class, () -> ModelTextureNormalizer.png(image(6, 4, false, "jpeg")));
+        assertEquals(
+                "Texture dimensions must be powers of two and at most 1,048,576 decoded pixels.",
+                dimensionError.getMessage());
+    }
+
+    private static byte[] referenceNormalize(byte[] input) throws IOException {
+        var decoded = ImageIO.read(new ByteArrayInputStream(input));
+        int w = decoded.getWidth(), h = decoded.getHeight();
+        var rgb = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                rgb.setRGB(x, y, decoded.getRGB(x, y));
+            }
+        }
+        var out = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(rgb, "png", out));
+        return out.toByteArray();
+    }
+
     private static byte[] image(int w, int h, boolean alpha, String format) throws IOException {
         var image = new BufferedImage(w, h, alpha ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
         for (int y = 0; y < h; y++)
