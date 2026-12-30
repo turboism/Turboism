@@ -22,6 +22,13 @@ public final class NativeWindowMenuBridge {
     /** Functional callback for inserting into the host {@code paletteMenuMap}. */
     @FunctionalInterface
     public interface PaletteMenuMapPut {
+        /**
+         * Associates a native menu item with a palette identifier in the host map.
+         *
+         * @param paletteMenuMap host palette-menu map
+         * @param paletteId native palette identifier key
+         * @param item native menu item to register
+         */
         void put(Object paletteMenuMap, Object paletteId, Object item);
     }
 
@@ -29,6 +36,13 @@ public final class NativeWindowMenuBridge {
     private final PaletteMenuMapPut paletteMenuMapPut;
     private final BiConsumer<Object, Object> paletteMenuMapRemove;
 
+    /**
+     * Creates a bridge for native Window-menu and dock-tab popup operations.
+     *
+     * @param resolver verified host member resolver
+     * @param paletteMenuMapPut callback that inserts entries into the host palette-menu map
+     * @param paletteMenuMapRemove callback that removes entries from the host palette-menu map
+     */
     public NativeWindowMenuBridge(
             final VerifiedMemberResolver resolver,
             final PaletteMenuMapPut paletteMenuMapPut,
@@ -38,7 +52,18 @@ public final class NativeWindowMenuBridge {
         this.paletteMenuMapRemove = Objects.requireNonNull(paletteMenuMapRemove, "paletteMenuMapRemove");
     }
 
-    /** Installs a Window-menu check item and registers it in {@code paletteMenuMap}. */
+    /**
+     * Installs a Window-menu check item and registers it in {@code paletteMenuMap}.
+     *
+     * @param dock active native dock handles
+     * @param label localized menu item label
+     * @param nativeItemId unique native widget name for idempotent lookup
+     * @param paletteId native palette identifier
+     * @param palette native palette instance
+     * @param activate callback invoked when the item is toggled visible
+     * @param dragGuardAttacher callback attaching the palette drag guard to the layered pane
+     * @return handle to the installed Window-menu item
+     */
     public NativeHostHandles.WindowMenuItem installWindowMenuItem(
             final NativeHostHandles.NativeDock dock,
             final String label,
@@ -129,7 +154,11 @@ public final class NativeWindowMenuBridge {
         return new NativeHostHandles.WindowMenuItem(menuBar, windowMenu, nativeItem, paletteMenuMap, paletteId);
     }
 
-    /** Detaches a previously installed Window-menu check item and removes its map registration. */
+    /**
+     * Detaches a previously installed Window-menu check item and removes its map registration.
+     *
+     * @param installed handle to the installed Window-menu item, or {@code null}
+     */
     // Verified host paletteMenuMap and menu list use erased host types.
     @SuppressWarnings("unchecked")
     public void removeWindowMenuItem(final NativeHostHandles.WindowMenuItem installed) {
@@ -159,7 +188,13 @@ public final class NativeWindowMenuBridge {
         refreshMenu(installed.menuBar());
     }
 
-    /** Appends a single native menu item to a dock-tab popup menu. */
+    /**
+     * Appends a single native menu item to a dock-tab popup menu.
+     *
+     * @param menu native dock-tab popup menu
+     * @param label menu item display label
+     * @param onAction callback invoked when the menu item is selected
+     */
     public void appendTabPopupMenuItem(final Object menu, final String label, final Runnable onAction) {
         final Object callback = resolver.createFunctionalConstructorArgumentProxy(
                 UiEmbeddedPanelAliases.MENU_ITEM_CREATE, 2, ignored -> {

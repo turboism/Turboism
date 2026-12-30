@@ -34,29 +34,83 @@ public final class NativeWorkspaceDockOperations {
 
     /** Read-only traversal contract over the Cubism workspace split tree. */
     public interface DockTreeAccess {
+        /**
+         * Reports whether the component is a native palette box.
+         *
+         * @param component native workspace component
+         * @return {@code true} if the component is a palette box
+         */
         boolean isPaletteBox(Object component);
 
+        /**
+         * Reports whether the component is a native split container.
+         *
+         * @param component native workspace component
+         * @return {@code true} if the component is a split container
+         */
         boolean isSplitContainer(Object component);
 
+        /**
+         * Returns the child components held by a split container.
+         *
+         * @param splitContainer native split container
+         * @return child components of the split container
+         */
         List<?> splitContents(Object splitContainer);
 
+        /**
+         * Returns the number of tabs currently docked in a palette box.
+         *
+         * @param paletteBox native palette box
+         * @return docked tab count
+         */
         int paletteTabCount(Object paletteBox);
 
+        /**
+         * Reports whether the subtree rooted at {@code component} contains {@code target}.
+         *
+         * @param component root workspace component
+         * @param target target component identity to search for
+         * @return {@code true} if {@code target} is present in the subtree
+         */
         boolean containsComponent(Object component, Object target);
 
+        /**
+         * Visits every palette box reachable from {@code component}.
+         *
+         * @param component root workspace component
+         * @param visitor callback invoked for each discovered palette box
+         */
         void walkComponents(Object component, Consumer<Object> visitor);
     }
 
-    /** Root container and body panel for a vertical-toolbar flyout shell. */
+    /**
+     * Root container and body panel for a vertical-toolbar flyout shell.
+     *
+     * @param root outer shell panel including the header and body
+     * @param body body container hosting the flyout content
+     */
     public record FlyoutShell(JPanel root, JPanel body) {}
 
-    /** Source dock reselection fallback for a borrowed palette. */
+    /**
+     * Source dock reselection fallback for a borrowed palette.
+     *
+     * @param cardKey card identifier used for portal restoration
+     * @param reselectSource callback that reselects the source tab, or {@code null}
+     */
     public record BorrowSource(String cardKey, Runnable reselectSource) {}
 
     private final VerifiedMemberResolver resolver;
     private final DockTreeAccess traversal;
     private final BiFunction<Object, String, String> paletteTitleReader;
 
+    /**
+     * Creates workspace dock operations backed by verified host member aliases.
+     *
+     * @param resolver verified host member resolver
+     * @param traversal read-only workspace dock-tree traversal collaborator
+     * @param paletteTitleReader function resolving a display title for a native palette
+     */
     public NativeWorkspaceDockOperations(
             final VerifiedMemberResolver resolver,
             final DockTreeAccess traversal,
@@ -66,7 +120,11 @@ public final class NativeWorkspaceDockOperations {
         this.paletteTitleReader = Objects.requireNonNull(paletteTitleReader, "paletteTitleReader");
     }
 
-    /** Resolves the active Cubism application, main frame, dock manager, and palette manager. */
+    /**
+     * Resolves the active Cubism application, main frame, dock manager, and palette manager.
+     *
+     * @return verified handles to the active native dock
+     */
     public NativeHostHandles.NativeDock resolveDock() {
         final Object app = resolver.invokeStatic(UiEmbeddedPanelAliases.APP_CONTROLLER_INSTANCE);
         final Object mainFrame = resolver.invoke(UiEmbeddedPanelAliases.APP_CONTROLLER_MAIN_FRAME, app);
@@ -84,7 +142,12 @@ public final class NativeWorkspaceDockOperations {
         return new NativeHostHandles.NativeDock(app, mainFrame, dockManager, paletteManager);
     }
 
-    /** Returns the current Cubism workspace or throws if unavailable. */
+    /**
+     * Returns the current Cubism workspace or throws if unavailable.
+     *
+     * @param dock active native dock handles
+     * @return current native workspace object
+     */
     public Object currentWorkspace(final NativeHostHandles.NativeDock dock) {
         final Object workspace =
                 resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_CURRENT_WORKSPACE, dock.paletteManager());
@@ -94,20 +157,35 @@ public final class NativeWorkspaceDockOperations {
         return workspace;
     }
 
-    /** Refreshes the native Window menu and triggers an application repaint. */
+    /**
+     * Refreshes the native Window menu and triggers an application repaint.
+     *
+     * @param dock active native dock handles
+     */
     public void refresh(final NativeHostHandles.NativeDock dock) {
         resolver.invoke(UiEmbeddedPanelAliases.DOCK_UPDATE_WINDOW_MENU, dock.dockManager());
         resolver.invoke(UiEmbeddedPanelAliases.APP_CONTROLLER_REPAINT, dock.app());
     }
 
-    /** Wraps a single native palette in a 1-element typed array for host varargs/array APIs. */
+    /**
+     * Wraps a single native palette in a 1-element typed array for host varargs/array APIs.
+     *
+     * @param palette native palette instance
+     * @return 1-element array of the palette's runtime class
+     */
     public Object paletteArray(final Object palette) {
         final Object array = java.lang.reflect.Array.newInstance(palette.getClass(), 1);
         java.lang.reflect.Array.set(array, 0, palette);
         return array;
     }
 
-    /** Reports whether the given palette box already holds the exact palette identity. */
+    /**
+     * Reports whether the given palette box already holds the exact palette identity.
+     *
+     * @param box native palette box, or {@code null}
+     * @param palette native palette instance, or {@code null}
+     * @return {@code true} if {@code box} contains {@code palette} by identity
+     */
     public boolean paletteBoxContains(final Object box, final Object palette) {
         if (box == null || palette == null) {
             return false;
@@ -124,7 +202,14 @@ public final class NativeWorkspaceDockOperations {
         return false;
     }
 
-    /** Discovers all docked, closed-native, and registered custom palette tabs in the current workspace. */
+    /**
+     * Discovers all docked, closed-native, and registered custom palette tabs in the current workspace.
+     *
+     * @param dock active native dock handles
+     * @param observedNativePaletteIds mutable set recording observed native palette identifiers
+     * @param registeredPanels currently registered custom native panels
+     * @return immutable list of discovered palette tabs
+     */
     public List<PaletteTabInfo> listPaletteTabs(
             final NativeHostHandles.NativeDock dock,
             final Set<String> observedNativePaletteIds,
@@ -215,7 +300,13 @@ public final class NativeWorkspaceDockOperations {
                 id, new PaletteTabInfo(id, title, custom, CubismPaletteHostProfile.classifyPaletteKind(id, custom)));
     }
 
-    /** Resolves a native palette by string identifier, falling back to a workspace tree walk. */
+    /**
+     * Resolves a native palette by string identifier, falling back to a workspace tree walk.
+     *
+     * @param dock active native dock handles
+     * @param paletteId palette identifier string
+     * @return matching native palette instance, or {@code null} if not found
+     */
     public Object resolvePaletteById(final NativeHostHandles.NativeDock dock, final String paletteId) {
         final Object nativeId = resolver.construct(UiEmbeddedPanelAliases.PALETTE_ID_CREATE, paletteId);
         final Object direct =
@@ -258,6 +349,11 @@ public final class NativeWorkspaceDockOperations {
     /**
      * Prefers the palette's original dock box (where it lived before floating),
      * falling back to the sibling anchor box, then the first palette box.
+     *
+     * @param workspace current native workspace
+     * @param siblingAnchor sibling palette anchor from the original box, or {@code null}
+     * @param originalBox original dock palette box, or {@code null}
+     * @return resolved target palette box, or {@code null} if none is available
      */
     public Object resolveDockTargetBox(final Object workspace, final Object siblingAnchor, final Object originalBox) {
         if (originalBox != null && isDockBoxInWorkspaceTree(workspace, originalBox)) {
@@ -273,7 +369,13 @@ public final class NativeWorkspaceDockOperations {
         return resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_FIRST_PALETTE_BOX, workspace);
     }
 
-    /** Returns whether the exact box identity is still attached to the current workspace tree. */
+    /**
+     * Returns whether the exact box identity is still attached to the current workspace tree.
+     *
+     * @param workspace current native workspace, or {@code null}
+     * @param box palette box identity to verify, or {@code null}
+     * @return {@code true} if {@code box} is attached to {@code workspace}
+     */
     public boolean isDockBoxInWorkspaceTree(final Object workspace, final Object box) {
         if (workspace == null || box == null) {
             return false;
@@ -295,6 +397,9 @@ public final class NativeWorkspaceDockOperations {
     /**
      * Returns the workspace palette box holding the fewest docked tabs, or null when
      * the workspace has no palette box at all.
+     *
+     * @param workspace current native workspace
+     * @return sparsest palette box, or {@code null} if the workspace has no palette box
      */
     public Object findSparsestPaletteBox(final Object workspace) {
         final Object rootContainer = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ROOT_CONTAINER, workspace);
@@ -336,6 +441,10 @@ public final class NativeWorkspaceDockOperations {
     /**
      * Shows the palette by docking it into the workspace palette box with the fewest docked tabs,
      * falling back to the native new-column path when the workspace has no palette box at all.
+     *
+     * @param dock active native dock handles
+     * @param palette native palette instance
+     * @param paletteId native palette identifier
      */
     public void showPaletteInWorkspace(
             final NativeHostHandles.NativeDock dock, final Object palette, final Object paletteId) {
@@ -356,7 +465,12 @@ public final class NativeWorkspaceDockOperations {
         resolver.invoke(UiEmbeddedPanelAliases.DOCK_SET_PALETTE_VISIBLE, dock.dockManager(), palette, true);
     }
 
-    /** Removes a docked palette from its current workspace palette box and runs cleanup. */
+    /**
+     * Removes a docked palette from its current workspace palette box and runs cleanup.
+     *
+     * @param dock active native dock handles
+     * @param palette native palette instance
+     */
     public void removePaletteFromWorkspace(final NativeHostHandles.NativeDock dock, final Object palette) {
         final Object workspace =
                 resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_CURRENT_WORKSPACE, dock.paletteManager());
@@ -378,7 +492,12 @@ public final class NativeWorkspaceDockOperations {
         resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_VERIFY_CLEANUP, dock.paletteManager());
     }
 
-    /** Resolves the current workspace's root component or throws if unavailable. */
+    /**
+     * Resolves the current workspace's root component or throws if unavailable.
+     *
+     * @param dock active native dock handles
+     * @return current workspace root component
+     */
     public Object requireWorkspaceRootComponent(final NativeHostHandles.NativeDock dock) {
         final Object workspace = currentWorkspace(dock);
         final Object rootContainer = resolver.invoke(UiEmbeddedPanelAliases.WORKSPACE_ROOT_CONTAINER, workspace);
@@ -392,7 +511,14 @@ public final class NativeWorkspaceDockOperations {
         return rootComponent;
     }
 
-    /** Builds the dock reselection fallback for a borrowed native palette. */
+    /**
+     * Builds the dock reselection fallback for a borrowed native palette.
+     *
+     * @param dock active native dock handles
+     * @param palette native palette instance
+     * @param fallbackId fallback card key when the palette ID cannot be read
+     * @return borrow-source descriptor for portal restoration
+     */
     public BorrowSource buildBorrowSource(
             final NativeHostHandles.NativeDock dock, final Object palette, final String fallbackId) {
         final Object workspace = currentWorkspace(dock);
@@ -405,7 +531,14 @@ public final class NativeWorkspaceDockOperations {
         return new BorrowSource(cardKey, reselectSource);
     }
 
-    /** Creates or reuses the native palette handle for the given identifier and title. */
+    /**
+     * Creates or reuses the native palette handle for the given identifier and title.
+     *
+     * @param dock active native dock handles
+     * @param nativeId native palette identifier string
+     * @param title palette display title
+     * @return native panel handle
+     */
     public NativeHostHandles.NativePanel resolveOrCreatePalette(
             final NativeHostHandles.NativeDock dock, final String nativeId, final String title) {
         final Object paletteId = resolver.construct(UiEmbeddedPanelAliases.PALETTE_ID_CREATE, nativeId);
@@ -417,12 +550,25 @@ public final class NativeWorkspaceDockOperations {
         return new NativeHostHandles.NativePanel(dock, palette, paletteId);
     }
 
-    /** Reports whether the palette is already registered in the host palette manager. */
+    /**
+     * Reports whether the palette is already registered in the host palette manager.
+     *
+     * @param dock active native dock handles
+     * @param paletteId native palette identifier
+     * @return {@code true} if the palette manager already holds the palette
+     */
     public boolean isPaletteRegistered(final NativeHostHandles.NativeDock dock, final Object paletteId) {
         return resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_GET, dock.paletteManager(), paletteId) != null;
     }
 
-    /** Attaches the Swing content root, registers the palette, and shows it in the workspace. */
+    /**
+     * Attaches the Swing content root, registers the palette, and shows it in the workspace.
+     *
+     * @param panel native panel handle
+     * @param stableContentRoot stable Swing content root panel
+     * @param alreadyRegistered whether the palette is already registered in the palette manager
+     * @param installWindowMenuAndRegister callback installing the Window-menu item before showing
+     */
     public void attachAndShowPalette(
             final NativeHostHandles.NativePanel panel,
             final JPanel stableContentRoot,
@@ -438,7 +584,14 @@ public final class NativeWorkspaceDockOperations {
         showPaletteInWorkspace(panel.dock(), panel.palette(), panel.paletteId());
     }
 
-    /** Cleans up a native palette from floating state, workspace, palette manager, and Window menu. */
+    /**
+     * Cleans up a native palette from floating state, workspace, palette manager, and Window menu.
+     *
+     * @param panel native panel handle
+     * @param dockFloating callback docking the floating frame if active
+     * @param removeWindowMenu callback detaching the Window-menu check item
+     * @param menuFirst whether to detach the Window-menu item before removing from the workspace
+     */
     public void cleanupPalette(
             final NativeHostHandles.NativePanel panel,
             final Runnable dockFloating,
@@ -467,7 +620,11 @@ public final class NativeWorkspaceDockOperations {
         }
     }
 
-    /** Executes all close steps in order, merging failures with fatal errors prioritized. */
+    /**
+     * Executes all close steps in order, merging failures with fatal errors prioritized.
+     *
+     * @param operations ordered cleanup steps to run
+     */
     public static void closePanel(final Runnable... operations) {
         Objects.requireNonNull(operations, "operations");
         Throwable accumulated = null;
@@ -484,7 +641,96 @@ public final class NativeWorkspaceDockOperations {
         }
     }
 
-    /** Builds the shared flyout header, collapse button, and content body. */
+    /**
+     * Resolves a {@link NativeHostHandles.NativePanel} for an existing native palette instance.
+     *
+     * @param palette native palette instance
+     * @return native panel handle pairing the active dock, palette, and palette identifier
+     */
+    public NativeHostHandles.NativePanel resolveNativePanel(final Object palette) {
+        final Object paletteId = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_ID, palette);
+        if (paletteId == null) {
+            throw new IllegalStateException("Cubism palette identity is unavailable");
+        }
+        return new NativeHostHandles.NativePanel(resolveDock(), palette, paletteId);
+    }
+
+    /**
+     * Wraps a child component in a {@link BorderLayout} {@link JPanel} at {@link BorderLayout#CENTER}.
+     *
+     * @param child component to wrap
+     * @return new border-layout container holding {@code child}
+     */
+    public static JPanel wrapInBorderPanel(final JComponent child) {
+        final JPanel panel = new JPanel(new BorderLayout());
+        panel.add(child, BorderLayout.CENTER);
+        return panel;
+    }
+
+    /**
+     * Refreshes presentation state across retained content roots, containing non-fatal failures.
+     *
+     * @param roots retained content root panels
+     * @param refreshRoot callback refreshing inline presentation state for one root
+     */
+    public static void refreshPresentationRoots(final List<JPanel> roots, final Consumer<JPanel> refreshRoot) {
+        for (JPanel root : roots) {
+            try {
+                refreshRoot.accept(root);
+                root.revalidate();
+                root.repaint();
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                        "embedded-panels", "Embedded-panel presentation refresh failed safely", failure);
+            }
+        }
+    }
+
+    /**
+     * Runs a rollback cleanup action after an installation failure and rethrows with fatal errors prioritized.
+     *
+     * @param failure original installation failure
+     * @param cleanup rollback cleanup action to execute before rethrowing
+     * @return never returns normally
+     */
+    public static RuntimeException rethrowAfterCleanup(final Throwable failure, final Runnable cleanup) {
+        Throwable toThrow = failure;
+        try {
+            cleanup.run();
+        } catch (Throwable cleanupFailure) {
+            // @containment-exempt: closePanel failures merged with fatal prioritized
+            toThrow = FatalErrors.mergeForCleanup(toThrow, cleanupFailure);
+        }
+        throw FatalErrors.propagate(toThrow);
+    }
+
+    /**
+     * Replaces the single center child component of a {@link BorderLayout} panel and repaints.
+     *
+     * @param root parent panel hosting a single center component
+     * @param previous previous child component to remove
+     * @param next replacement child component
+     */
+    public static void replaceCenterContent(
+            final JPanel root, final java.awt.Component previous, final JComponent next) {
+        root.add(next, BorderLayout.CENTER);
+        root.remove(previous);
+        root.revalidate();
+        root.repaint();
+    }
+
+    /**
+     * Builds the shared flyout header, collapse button, and content body.
+     *
+     * @param title flyout header title
+     * @param content body component hosted inside the flyout
+     * @param collapseGlyph button glyph for collapsing the flyout
+     * @param headerPropertyKey client property key marking the header panel
+     * @param toggleDockForAnchor callback toggling the anchor dock tab; returns {@code true} if handled
+     * @param closeFlyout fallback callback closing the flyout when no dock tab handled the toggle
+     * @return constructed flyout shell pairing the root container and body panel
+     */
     public static FlyoutShell createFlyoutShell(
             final String title,
             final JComponent content,

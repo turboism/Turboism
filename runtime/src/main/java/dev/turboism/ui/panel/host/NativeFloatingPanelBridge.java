@@ -23,10 +23,77 @@ public final class NativeFloatingPanelBridge {
 
     /** Lifecycle tracker hooks for native floating frames. */
     public interface FrameLifecycleHooks {
+        /** Functional callback recording a floating frame and its palette anchor. */
+        @FunctionalInterface
+        interface RememberCallback {
+            /**
+             * Records a floating frame and its palette anchor before it becomes visible.
+             *
+             * @param frame native floating palette frame
+             * @param palette native palette hosted in the frame
+             * @param siblingAnchor sibling palette anchor from the original box, or {@code null}
+             * @param originalBox original dock palette box, or {@code null}
+             */
+            void remember(Object frame, Object palette, Object siblingAnchor, Object originalBox);
+        }
+
+        /**
+         * Creates a {@link FrameLifecycleHooks} backed by functional callbacks.
+         *
+         * @param remember callback recording a floating frame and its anchor
+         * @param beginClose callback consuming tracked entries when a frame closes
+         * @param forget callback clearing tracking state for a palette
+         * @return lifecycle hooks delegating to the supplied callbacks
+         */
+        static FrameLifecycleHooks of(
+                final RememberCallback remember,
+                final Function<Object, List<NativeHostHandles.FloatingEntry>> beginClose,
+                final java.util.function.Consumer<Object> forget) {
+            return new FrameLifecycleHooks() {
+                @Override
+                public void remember(
+                        final Object frame,
+                        final Object palette,
+                        final Object siblingAnchor,
+                        final Object originalBox) {
+                    remember.remember(frame, palette, siblingAnchor, originalBox);
+                }
+
+                @Override
+                public List<NativeHostHandles.FloatingEntry> beginClose(final Object frame) {
+                    return beginClose.apply(frame);
+                }
+
+                @Override
+                public void forget(final Object palette) {
+                    forget.accept(palette);
+                }
+            };
+        }
+
+        /**
+         * Records a floating frame and its palette anchor before it becomes visible.
+         *
+         * @param frame native floating palette frame
+         * @param palette native palette hosted in the frame
+         * @param siblingAnchor sibling palette anchor from the original box, or {@code null}
+         * @param originalBox original dock palette box, or {@code null}
+         */
         void remember(Object frame, Object palette, Object siblingAnchor, Object originalBox);
 
+        /**
+         * Consumes and returns tracked palette entries when a floating frame begins closing.
+         *
+         * @param frame native floating palette frame
+         * @return tracked floating entries for the closing frame
+         */
         List<NativeHostHandles.FloatingEntry> beginClose(Object frame);
 
+        /**
+         * Removes tracking state for a palette that has been docked or closed.
+         *
+         * @param palette native palette instance
+         */
         void forget(Object palette);
     }
 
@@ -38,6 +105,13 @@ public final class NativeFloatingPanelBridge {
     // synchronized; every read/iteration must hold its monitor.
     private final Map<Object, Long> lastFloatMillis = Collections.synchronizedMap(new IdentityHashMap<>());
 
+    /**
+     * Creates a bridge managing native floating palette frames and dock-back transitions.
+     *
+     * @param resolver verified host member resolver
+     * @param dockOps workspace dock operations collaborator
+     * @param lifecycleHooks lifecycle tracker hooks for floating frames
+     */
     public NativeFloatingPanelBridge(
             final VerifiedMemberResolver resolver,
             final NativeWorkspaceDockOperations dockOps,
@@ -47,29 +121,58 @@ public final class NativeFloatingPanelBridge {
         this.lifecycleHooks = Objects.requireNonNull(lifecycleHooks, "lifecycleHooks");
     }
 
+    /**
+     * Reports whether the given native palette is currently tracked as floating.
+     *
+     * @param palette native palette instance
+     * @return {@code true} if the palette is currently floating
+     */
     public boolean isFloating(final Object palette) {
         return floatingPanels.containsKey(palette);
     }
 
+    /**
+     * Removes floating tracking state for a palette and returns its previous handle.
+     *
+     * @param palette native palette instance
+     * @return removed floating panel handle, or {@code null} if not floating
+     */
     public NativeHostHandles.FloatingPanel removeFloating(final Object palette) {
         final NativeHostHandles.FloatingPanel removed = floatingPanels.remove(palette);
         lastFloatMillis.remove(palette);
         return removed;
     }
 
+    /** Clears all recorded float timestamps used for reset-disposal suppression. */
     public void clearFloatTimestamps() {
         lastFloatMillis.clear();
     }
 
+    /**
+     * Returns the last recorded float timestamp for a palette (test seam).
+     *
+     * @param palette native palette instance
+     * @return epoch millisecond timestamp, or {@code null} if absent
+     */
     public Long lastFloatMillisForTest(final Object palette) {
         return lastFloatMillis.get(palette);
     }
 
+    /**
+     * Records a float timestamp for a palette (test seam).
+     *
+     * @param palette native palette instance
+     * @param atMillis epoch millisecond timestamp to record
+     */
     public void noteFloatForTest(final Object palette, final long atMillis) {
         lastFloatMillis.put(palette, atMillis);
     }
 
-    /** Detaches a docked native palette into a new floating Cubism palette frame. */
+    /**
+     * Detaches a docked native palette into a new floating Cubism palette frame.
+     *
+     * @param panel native panel handle to float
+     */
     public void floatPanel(final NativeHostHandles.NativePanel panel) {
         final Object sourceBox = resolver.invoke(
                 UiEmbeddedPanelAliases.WORKSPACE_PALETTE_BOX_FOR,
@@ -123,7 +226,11 @@ public final class NativeFloatingPanelBridge {
         lifecycleHooks.remember(frame, panel.palette(), siblingAnchor, sourceBox);
     }
 
-    /** Docks a floating palette back into its preferred workspace box. */
+    /**
+     * Docks a floating palette back into its preferred workspace box.
+     *
+     * @param floating floating panel handle to dock, or {@code null}
+     */
     public void dockFloatingPanel(final NativeHostHandles.FloatingPanel floating) {
         if (floating == null) {
             return;
@@ -150,7 +257,11 @@ public final class NativeFloatingPanelBridge {
                 dockOps.paletteArray(panel.palette()));
     }
 
-    /** Toggles floating state for a native panel and refreshes the dock. */
+    /**
+     * Toggles floating state for a native panel and refreshes the dock.
+     *
+     * @param panel native panel handle to float or dock
+     */
     public void toggleFloating(final NativeHostHandles.NativePanel panel) {
         if (floatingPanels.containsKey(panel.palette())) {
             dockFloatingPanel(removeFloating(panel.palette()));
@@ -160,7 +271,13 @@ public final class NativeFloatingPanelBridge {
         dockOps.refresh(panel.dock());
     }
 
-    /** Handles native floating-frame disposal, merging palettes back after the reset-suppression check. */
+    /**
+     * Handles native floating-frame disposal, merging palettes back after the reset-suppression check.
+     *
+     * @param frame disposed native floating frame, or {@code null}
+     * @param hostActive supplier reporting whether the host binding is still active
+     * @param hostGeneration supplier returning the current host binding generation
+     */
     public void onFloatingFrameDisposed(
             final Object frame, final BooleanSupplier hostActive, final LongSupplier hostGeneration) {
         if (frame == null) {
@@ -199,7 +316,13 @@ public final class NativeFloatingPanelBridge {
         }));
     }
 
-    /** Handles the floating-tab close button callback on the EDT. */
+    /**
+     * Handles the floating-tab close button callback on the EDT.
+     *
+     * @param palette native palette whose floating tab close button was clicked
+     * @param nativePanelResolver resolver returning the {@link NativeHostHandles.NativePanel} for the palette
+     * @return {@code true} if the palette was floating and docked back
+     */
     public boolean dockClosedFloatingTab(
             final Object palette, final Function<Object, NativeHostHandles.NativePanel> nativePanelResolver) {
         final NativeHostHandles.FloatingPanel floating = floatingPanels.get(palette);
@@ -221,6 +344,11 @@ public final class NativeFloatingPanelBridge {
      * Suppression window check scoped to the disposed frame's own palettes: a palette that
      * was floated moments ago suppresses the merge for its own frame's reset dispose — an
      * unrelated palette's recent float must not swallow this frame's genuine user close.
+     *
+     * @param floatMillis map from palette instance to its most recent float timestamp
+     * @param entries tracked floating entries belonging to the disposed frame
+     * @param nowMillis current epoch time in milliseconds
+     * @return {@code true} if a recent float within the suppression window should skip merging
      */
     public static boolean recentFloatSuppressesMerge(
             final Map<Object, Long> floatMillis,

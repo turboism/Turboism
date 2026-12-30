@@ -3,12 +3,10 @@ package dev.turboism.ui.panel;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostHandleBinder;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.i18n.CubismHostLocale;
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
 import dev.turboism.mapping.verification.UiEmbeddedPanelAliases;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.plugin.Registration;
@@ -32,8 +30,6 @@ import dev.turboism.ui.panel.host.NativeWindowMenuBridge;
 import dev.turboism.ui.panel.host.NativeWorkspaceDockOperations;
 import dev.turboism.ui.toolbar.RightDockPanel;
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations.FlyoutAnchor;
-import java.awt.BorderLayout;
-import java.awt.Component;
 import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.Comparator;
@@ -50,6 +46,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import javax.swing.Icon;
 import javax.swing.JComponent;
@@ -82,19 +79,32 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     private volatile SharedViewStateAdapterFactory viewStateAdapterFactory;
     private volatile boolean hostActive;
 
-    /** Creates a new {@code VerifiedEmbeddedPanelHostOperations} instance. */
+    /**
+     * Creates a new {@code VerifiedEmbeddedPanelHostOperations} instance.
+     *
+     * @param resolver verified host member resolver
+     * @param actionRouter editor UI action router
+     */
     public VerifiedEmbeddedPanelHostOperations(
             final VerifiedMemberResolver resolver, final EditorUiActionRouter actionRouter) {
         this(resolver, actionRouter, CubismHostLocale::resolve);
     }
 
-    /** Creates a new {@code VerifiedEmbeddedPanelHostOperations} instance. */
+    /**
+     * Creates a new {@code VerifiedEmbeddedPanelHostOperations} instance.
+     *
+     * @param resolver verified host member resolver
+     * @param actionRouter editor UI action router
+     * @param locale fixed UI locale
+     */
     public VerifiedEmbeddedPanelHostOperations(
             final VerifiedMemberResolver resolver, final EditorUiActionRouter actionRouter, final Locale locale) {
         this(resolver, actionRouter, fixedLocale(locale));
     }
 
     /**
+     * Creates operations with a render-time locale supplier.
+     *
      * @param locale resolves the effective locale at render time, so a locale
      *     settled after this operations object's construction is honored
      * @param resolver the resolver
@@ -107,7 +117,14 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         this(resolver, actionRouter, locale, (reference, disabled) -> Optional.empty());
     }
 
-    /** Creates a new {@code VerifiedEmbeddedPanelHostOperations} instance. */
+    /**
+     * Creates a new {@code VerifiedEmbeddedPanelHostOperations} instance.
+     *
+     * @param resolver verified host member resolver
+     * @param actionRouter editor UI action router
+     * @param locale fixed UI locale
+     * @param iconResolver icon lookup callback
+     */
     public VerifiedEmbeddedPanelHostOperations(
             final VerifiedMemberResolver resolver,
             final EditorUiActionRouter actionRouter,
@@ -116,7 +133,14 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         this(resolver, actionRouter, fixedLocale(locale), iconResolver);
     }
 
-    /** Creates operations with a render-time locale supplier and an icon resolver. */
+    /**
+     * Creates operations with a render-time locale supplier and an icon resolver.
+     *
+     * @param resolver verified host member resolver
+     * @param actionRouter editor UI action router
+     * @param locale render-time locale supplier
+     * @param iconResolver icon lookup callback
+     */
     public VerifiedEmbeddedPanelHostOperations(
             final VerifiedMemberResolver resolver,
             final EditorUiActionRouter actionRouter,
@@ -130,33 +154,18 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                 resolver,
                 VerifiedEmbeddedPanelHostOperations::putPaletteMenuEntry,
                 VerifiedEmbeddedPanelHostOperations::removePaletteMenuEntry);
-        this.floatingBridge =
-                new NativeFloatingPanelBridge(resolver, this.dockOps, frameLifecycleHooks(this.floatingFrameLifecycle));
+        this.floatingBridge = new NativeFloatingPanelBridge(
+                resolver,
+                this.dockOps,
+                NativeFloatingPanelBridge.FrameLifecycleHooks.of(
+                        this.floatingFrameLifecycle::remember,
+                        frame -> this.floatingFrameLifecycle.beginClose(frame).stream()
+                                .map(e -> new FloatingEntry(e.palette(), e.siblingAnchor(), e.originalBox()))
+                                .toList(),
+                        this.floatingFrameLifecycle::forget));
         this.actionRouter = Objects.requireNonNull(actionRouter, "actionRouter");
         this.locale = Objects.requireNonNull(locale, "locale");
         this.iconResolver = Objects.requireNonNull(iconResolver, "iconResolver");
-    }
-
-    private static NativeFloatingPanelBridge.FrameLifecycleHooks frameLifecycleHooks(
-            final FloatingFrameLifecycle lifecycle) {
-        return new NativeFloatingPanelBridge.FrameLifecycleHooks() {
-            @Override
-            public void remember(final Object f, final Object p, final Object s, final Object b) {
-                lifecycle.remember(f, p, s, b);
-            }
-
-            @Override
-            public List<FloatingEntry> beginClose(final Object f) {
-                return lifecycle.beginClose(f).stream()
-                        .map(e -> new FloatingEntry(e.palette(), e.siblingAnchor(), e.originalBox()))
-                        .toList();
-            }
-
-            @Override
-            public void forget(final Object p) {
-                lifecycle.forget(p);
-            }
-        };
     }
 
     private static Supplier<Locale> fixedLocale(final Locale locale) {
@@ -212,17 +221,8 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                 }
                 roots = List.copyOf(stableContentRoots.values());
             }
-            for (JPanel root : roots) {
-                try {
-                    SwingPanelViewRenderer.refreshInlineLabelPresentation(root);
-                    root.revalidate();
-                    root.repaint();
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    RuntimeDiagnostics.error(
-                            "embedded-panels", "Embedded-panel presentation refresh failed safely", failure);
-                }
-            }
+            NativeWorkspaceDockOperations.refreshPresentationRoots(
+                    roots, SwingPanelViewRenderer::refreshInlineLabelPresentation);
             return null;
         });
     }
@@ -268,7 +268,11 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         traversal.pruneEmptyBoxes(component);
     }
 
-    /** Lists all native and custom palette tabs docked in the current workspace. */
+    /**
+     * Lists all native and custom palette tabs docked in the current workspace.
+     *
+     * @return immutable list of discovered palette tabs
+     */
     public List<PaletteTabInfo> listPaletteTabs() {
         return onEdt(() -> {
             final long generation = hostGeneration;
@@ -279,7 +283,13 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         });
     }
 
-    /** Borrows a live workspace palette component into the shared vertical-toolbar flyout. */
+    /**
+     * Borrows a live workspace palette component into the shared vertical-toolbar flyout.
+     *
+     * @param pluginId owning plugin identifier
+     * @param request flyout target and synchronization request
+     * @return registration closing the flyout and restoring the borrowed component
+     */
     public Registration openPaletteFlyout(final String pluginId, final PaletteFlyoutRequest request) {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(request, "request");
@@ -470,13 +480,14 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         }
 
         final AtomicReference<VerticalToolbarFlyout> flyoutRef = new AtomicReference<>();
+        final Runnable closeActiveFlyout = () -> {
+            final VerticalToolbarFlyout active = flyoutRef.get();
+            if (active != null) {
+                active.close();
+            }
+        };
         final SharedComponentPortal.SharedComponentView flyoutView =
-                portal.openSecondaryView(syncScrollPosition, syncSelection, syncExpandState, () -> {
-                    final VerticalToolbarFlyout active = flyoutRef.get();
-                    if (active != null) {
-                        active.close();
-                    }
-                });
+                portal.openSecondaryView(syncScrollPosition, syncSelection, syncExpandState, closeActiveFlyout);
         final NativeWorkspaceDockOperations.FlyoutShell frame = NativeWorkspaceDockOperations.createFlyoutShell(
                 title,
                 flyoutView,
@@ -485,12 +496,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                 () -> RightDockPanel.findFor(anchor.component())
                         .map(dock -> dock.triggerTabForAnchor(anchor.component()))
                         .orElse(false),
-                () -> {
-                    final VerticalToolbarFlyout active = flyoutRef.get();
-                    if (active != null) {
-                        active.close();
-                    }
-                });
+                closeActiveFlyout);
 
         final AtomicBoolean released = new AtomicBoolean();
         final Runnable release = () -> {
@@ -569,18 +575,19 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         final var anchor = target.requireAnchor(descriptor.pluginId());
         final Optional<HistoryPanelViewport> historyViewport = HistoryPanelViewport.forPanel(descriptor);
         final JComponent rendered = buildContentRoot(descriptor);
-        final JPanel root = new JPanel(new BorderLayout());
-        root.add(rendered, BorderLayout.CENTER);
+        final JPanel root = NativeWorkspaceDockOperations.wrapInBorderPanel(rendered);
         final VerticalToolbarFlyout flyout = new VerticalToolbarFlyout(
                 sharedFlyoutHost, anchor, descriptor.title(), root, VerticalToolbarFlyout.DEFAULT_SIZE, null);
         final EmbeddedPanelId panelId = new EmbeddedPanelId(descriptor.contributionId());
         final AtomicBoolean closed = new AtomicBoolean();
         final AtomicReference<EmbeddedPanelContributionDescriptor> current = new AtomicReference<>(descriptor);
+        final BooleanSupplier live =
+                () -> !closed.get() && generation == hostGeneration && (generation == Long.MIN_VALUE || hostActive);
         final var sections = PanelCollapsibleContentCoordinator.shared();
         final Registration sectionChanges = sections.onContentChanged(
                 panelId,
                 () -> SwingUtilities.invokeLater(() -> {
-                    if (!closed.get() && generation == hostGeneration && (generation == Long.MIN_VALUE || hostActive)) {
+                    if (live.getAsBoolean()) {
                         updateFlyoutContent(root, current.get(), historyViewport);
                     }
                 }));
@@ -606,7 +613,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             @Override
             public void activate() {
                 onEdt(() -> {
-                    if (!closed.get() && generation == hostGeneration && (generation == Long.MIN_VALUE || hostActive)) {
+                    if (live.getAsBoolean()) {
                         flyout.show();
                     }
                     return null;
@@ -621,7 +628,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             @Override
             public void updateContent(final EmbeddedPanelContributionDescriptor next) {
                 onEdt(() -> {
-                    if (!closed.get() && generation == hostGeneration && (generation == Long.MIN_VALUE || hostActive)) {
+                    if (live.getAsBoolean()) {
                         updateFlyoutContent(root, next, historyViewport);
                         current.set(next);
                     }
@@ -659,10 +666,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                 ignored -> Optional.empty());
         if (next != previous) {
             next.setName(previous.getName());
-            root.remove(previous);
-            root.add(next, BorderLayout.CENTER);
-            root.revalidate();
-            root.repaint();
+            NativeWorkspaceDockOperations.replaceCenterContent(root, previous, next);
         }
         historyViewport.ifPresent(viewport -> viewport.update(next, descriptor.content()));
     }
@@ -703,8 +707,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         JPanel stableContentRoot = null;
         try {
             final JComponent renderedContent = buildContentRoot(descriptor);
-            stableContentRoot = new JPanel(new BorderLayout());
-            stableContentRoot.add(renderedContent, BorderLayout.CENTER);
+            stableContentRoot = NativeWorkspaceDockOperations.wrapInBorderPanel(renderedContent);
             contentRoot.set(stableContentRoot);
             synchronized (stableContentRoots) {
                 if (hostGeneration != Long.MIN_VALUE) {
@@ -732,24 +735,19 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             PanelCollapsibleContentCoordinator.shared().onPanelRegistered(panelId);
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: panel cleanup runs before rethrow with fatal prioritized
-            Throwable toThrow = failure;
             closed.set(true);
             sectionChanges.close();
             final WindowMenuItem installedItem = windowMenuItemRef.get();
             final FloatingPanel floating = floatingBridge.removeFloating(palette);
             stableContentRoots.remove(palette);
             panels.remove(palette);
-            try {
-                dockOps.cleanupPalette(
-                        panel,
-                        () -> floatingBridge.dockFloatingPanel(floating),
-                        () -> windowMenuBridge.removeWindowMenuItem(installedItem),
-                        true);
-            } catch (Throwable cleanupFailure) {
-                // @containment-exempt: closePanel failures merged with fatal prioritized
-                toThrow = FatalErrors.mergeForCleanup(toThrow, cleanupFailure);
-            }
-            throw FatalErrors.propagate(toThrow);
+            throw NativeWorkspaceDockOperations.rethrowAfterCleanup(
+                    failure,
+                    () -> dockOps.cleanupPalette(
+                            panel,
+                            () -> floatingBridge.dockFloatingPanel(floating),
+                            () -> windowMenuBridge.removeWindowMenuItem(installedItem),
+                            true));
         }
 
         final JPanel installedStableContentRoot = Objects.requireNonNull(stableContentRoot, "stable content root");
@@ -814,11 +812,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             final EmbeddedPanelContributionDescriptor descriptor,
             final Optional<HistoryPanelViewport> historyViewport) {
         final JComponent next = buildContentRoot(descriptor);
-        final Component previous = root.getComponent(0);
-        root.add(next, BorderLayout.CENTER);
-        root.remove(previous);
-        root.revalidate();
-        root.repaint();
+        NativeWorkspaceDockOperations.replaceCenterContent(root, root.getComponent(0), next);
         historyViewport.ifPresent(viewport -> viewport.update(next, descriptor.content()));
     }
 
@@ -867,16 +861,16 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         if (existing != null) {
             return existing;
         }
-        final Object paletteId = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_ID, palette);
-        if (paletteId == null) {
-            throw new IllegalStateException("Cubism palette identity is unavailable");
-        }
-        final NativePanel created = new NativePanel(dockOps.resolveDock(), palette, paletteId);
+        final NativePanel created = dockOps.resolveNativePanel(palette);
         panels.put(palette, created);
         return created;
     }
 
-    /** Runtime action entry point; selection is validated before native lookup. */
+    /**
+     * Runtime action entry point; selection is validated before native lookup.
+     *
+     * @param selection validated panel-tab selection
+     */
     public void togglePanelFloating(final PanelTabSelection selection) {
         Objects.requireNonNull(selection, "selection");
         onEdt(() -> {
@@ -914,12 +908,21 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         return dockOps.isDockBoxInWorkspaceTree(workspace, box);
     }
 
-    /** Handles the exact palette-frame disposal callback after the host has detached the frame. */
+    /**
+     * Handles the exact palette-frame disposal callback after the host has detached the frame.
+     *
+     * @param frame disposed native floating palette frame, or {@code null}
+     */
     public void onFloatingFrameDisposed(final Object frame) {
         floatingBridge.onFloatingFrameDisposed(frame, () -> hostActive, () -> hostGeneration);
     }
 
-    /** Handles the floating-tab close button callback. */
+    /**
+     * Handles the floating-tab close button callback.
+     *
+     * @param palette native palette whose floating tab close button was clicked, or {@code null}
+     * @return {@code true} if the palette was floating and docked back
+     */
     public boolean onFloatingTabCloseRequested(final Object palette) {
         if (palette == null) {
             return false;
@@ -980,16 +983,11 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         NativeWorkspaceDockOperations.closePanel(operations);
     }
 
-    private static <T> T onEdt(final Operation<T> operation) {
-        return EdtDispatch.call("embedded-panel EDT operation", operation::run);
+    private static <T> T onEdt(final Supplier<T> operation) {
+        return EdtDispatch.call("embedded-panel EDT operation", operation::get);
     }
 
     private static void onEdtEventually(final Runnable operation) {
         EdtDispatch.runEventually("embedded-panel EDT removal", operation);
-    }
-
-    @FunctionalInterface
-    private interface Operation<T> {
-        T run();
     }
 }
