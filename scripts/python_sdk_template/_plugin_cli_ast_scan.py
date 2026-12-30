@@ -46,8 +46,8 @@ from ._plugin_cli_contracts import (
 _RE_OPEN_WRITE_MODE = re.compile(r"[wax+]")
 _RE_SYS_MODULES_SUBSCRIPT = re.compile(r'^sys\.modules\["([^"]+)"\](?:\.(.+))?$')
 _RE_PEP263_CODING = re.compile(r"^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)")
-_DYNAMIC_IDENTIFIER_NAMES: frozenset[str] = _DYNAMIC_BUILTINS | frozenset(
-    {"__builtins__", "globals", "locals"}
+_DYNAMIC_IDENTIFIER_NAMES: frozenset[str] = (
+    _DYNAMIC_BUILTINS | _NAMESPACE_REFLECTION_BUILTINS | frozenset({"__builtins__"})
 )
 
 
