@@ -51,7 +51,9 @@ class _BridgeCodecMixin:
 
         def register_callback(
             self, fn: Any, owner_id: str | None = None, phase: str | None = None
-        ) -> int: ...
+        ) -> int:
+            """Register a Python callable as a host-invokable callback."""
+            ...
 
         def _register_callback_object(self, val: Any) -> dict[str, int]: ...
 

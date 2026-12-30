@@ -61,11 +61,17 @@ class _BridgeCallbacksMixin:
         _sync_callbacks_in_flight: int
         _async_mailbox_capacity: int
 
-        def send_frame(self, frame: dict[str, Any]) -> None: ...
+        def send_frame(self, frame: dict[str, Any]) -> None:
+            """Send a protocol frame over the bridge transport."""
+            ...
 
-        def to_wire(self, val: Any) -> Any: ...
+        def to_wire(self, val: Any) -> Any:
+            """Convert a Python SDK value to its wire representation."""
+            ...
 
-        def from_wire(self, raw: Any) -> Any: ...
+        def from_wire(self, raw: Any) -> Any:
+            """Convert a wire value to its Python SDK representation."""
+            ...
 
     def register_callback(
         self, fn: Any, owner_id: str | None = None, phase: str | None = None
