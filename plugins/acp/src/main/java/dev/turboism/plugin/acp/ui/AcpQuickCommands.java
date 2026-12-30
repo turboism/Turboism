@@ -3,6 +3,7 @@ package dev.turboism.plugin.acp.ui;
 import dev.turboism.plugin.acp.support.AcpPluginSettings;
 import dev.turboism.plugin.acp.support.AcpQuickCommand;
 import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
@@ -10,7 +11,6 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Frame;
-import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -26,7 +26,6 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
-import javax.swing.KeyStroke;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
@@ -148,11 +147,7 @@ public final class AcpQuickCommands {
         final AcpQuickCommands view =
                 new AcpQuickCommands(dialog, language, settings, messageFont, send, insert, onCatalogChanged);
         view.list();
-        dialog.getRootPane()
-                .registerKeyboardAction(
-                        event -> dialog.dispose(),
-                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, NO_MODIFIERS),
-                        JComponent.WHEN_IN_FOCUSED_WINDOW);
+        SwingDialogShortcuts.installEscapeToDispose(dialog);
         dialog.setSize(
                 Math.min(Math.max(owner.getWidth(), SIZE.width), SIZE.width),
                 Math.min(Math.max(owner.getHeight(), SIZE.height), SIZE.height));

@@ -2,6 +2,8 @@ package dev.turboism.plugin.deformerbatchrename;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.deformerbatchrename.domain.RenamePlanner;
+import dev.turboism.plugin.deformerbatchrename.ui.RenameDialog;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;

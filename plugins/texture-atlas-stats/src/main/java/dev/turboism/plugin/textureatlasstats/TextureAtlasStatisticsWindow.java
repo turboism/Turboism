@@ -1,5 +1,6 @@
 package dev.turboism.plugin.textureatlasstats;
 
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.cubism.textureatlas.ArtMeshTexelDensity;
 import dev.turboism.sdk.cubism.textureatlas.TexelDensityStatus;
 import dev.turboism.sdk.cubism.textureatlas.TexelDensitySummary;
@@ -16,7 +17,6 @@ import java.awt.Font;
 import java.awt.GridLayout;
 import java.awt.KeyboardFocusManager;
 import java.awt.Window;
-import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.ArrayList;
@@ -35,7 +35,6 @@ import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
-import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.WindowConstants;
@@ -280,12 +279,7 @@ final class TextureAtlasStatisticsWindow {
                 }
             }
         });
-        dialog.getRootPane()
-                .registerKeyboardAction(
-                        ignored -> dialog.dispose(),
-                        ESCAPE_ACTION_KEY,
-                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
-                        JComponent.WHEN_IN_FOCUSED_WINDOW);
+        SwingDialogShortcuts.installEscapeToDispose(dialog, ESCAPE_ACTION_KEY, dialog::dispose);
 
         final JPanel root = new JPanel(new BorderLayout(0, SECTION_GAP));
         root.setBorder(BorderFactory.createEmptyBorder(ROOT_PADDING, ROOT_PADDING, ROOT_PADDING, ROOT_PADDING));

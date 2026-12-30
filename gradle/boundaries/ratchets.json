@@ -335,6 +335,104 @@
     "maxFiles": 31,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
+    "id": "pluginHighDensityAcpSupport",
+    "label": "Plugin high-density package",
+    "directory": "plugins/acp/src/main/java/dev/turboism/plugin/acp/support",
+    "scope": "directOnly",
+    "maxFiles": 28,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityMcpDomainCommon",
+    "label": "Plugin high-density package",
+    "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/common",
+    "scope": "directOnly",
+    "maxFiles": 27,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityMcpDomainKeyform",
+    "label": "Plugin high-density package",
+    "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/keyform",
+    "scope": "directOnly",
+    "maxFiles": 26,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityAcpProtocol",
+    "label": "Plugin high-density package",
+    "directory": "plugins/acp/src/main/java/dev/turboism/plugin/acp/protocol",
+    "scope": "directOnly",
+    "maxFiles": 23,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityModelImport3dGenerator",
+    "label": "Plugin high-density package",
+    "directory": "plugins/model-import-3d/src/main/java/dev/turboism/plugin/modelimport3d/generator",
+    "scope": "directOnly",
+    "maxFiles": 20,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityMcpDomainVisual",
+    "label": "Plugin high-density package",
+    "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/visual",
+    "scope": "directOnly",
+    "maxFiles": 18,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityVirtualBoneDeformerModel",
+    "label": "Plugin high-density package",
+    "directory": "plugins/virtual-bone-deformer/src/main/java/dev/turboism/plugin/virtualbonedeformer/model",
+    "scope": "directOnly",
+    "maxFiles": 17,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityAcpSession",
+    "label": "Plugin high-density package",
+    "directory": "plugins/acp/src/main/java/dev/turboism/plugin/acp/session",
+    "scope": "directOnly",
+    "maxFiles": 13,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityWebdavBackupApplication",
+    "label": "Plugin high-density package",
+    "directory": "plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/application",
+    "scope": "directOnly",
+    "maxFiles": 12,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityUiThemeDomain",
+    "label": "Plugin high-density package",
+    "directory": "plugins/ui-theme/src/main/java/dev/turboism/plugin/uitheme/domain",
+    "scope": "directOnly",
+    "maxFiles": 12,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityCommandPaletteUi",
+    "label": "Plugin high-density package",
+    "directory": "plugins/command-palette/src/main/java/dev/turboism/plugin/commandpalette/ui",
+    "scope": "directOnly",
+    "maxFiles": 12,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityUiThemeService",
+    "label": "Plugin high-density package",
+    "directory": "plugins/ui-theme/src/main/java/dev/turboism/plugin/uitheme/service",
+    "scope": "directOnly",
+    "maxFiles": 11,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityFrameAnimationImportDomain",
+    "label": "Plugin high-density package",
+    "directory": "plugins/frame-animation-import/src/main/java/dev/turboism/plugin/frameanimation/domain",
+    "scope": "directOnly",
+    "maxFiles": 11,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityAtlasDalsooPolygonDalsoo",
+    "label": "Plugin high-density package",
+    "directory": "plugins/atlas-dalsoo-polygon/src/main/java/dev/turboism/plugin/atlasdalsoo/dalsoo",
+    "scope": "directOnly",
+    "maxFiles": 11,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
     "id": "buildSrcMainJava",
     "label": "buildSrc main sources",
     "directory": "buildSrc/src/main/java",
@@ -658,17 +756,11 @@
     ":plugins:external-psd-edit": 1000,
     ":plugins:frame-animation-import": 1000,
     ":plugins:geometric-mesh-layout": 1000,
-    ":plugins:history-panel": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/historypanel/service/HistoryPanelService.java": 1273
-      }
-    },
+    ":plugins:history-panel": 1000,
     ":plugins:main-view-ime-lock": 1000,
     ":plugins:mcp": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1497,
         "dev/turboism/plugin/mcp/domain/animation/McpAnimationProjection.java": 1097,
         "dev/turboism/plugin/mcp/domain/common/McpKeyformWritePlan.java": 1101,
         "dev/turboism/plugin/mcp/domain/common/McpTransactionDomain.java": 1077,
@@ -682,11 +774,8 @@
         "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1169,
         "dev/turboism/plugin/mcp/domain/session/McpPsdRoundTripDomain.java": 1036,
         "dev/turboism/plugin/mcp/domain/session/McpSpatialSummaryDomain.java": 1032,
-        "dev/turboism/plugin/mcp/geometry/McpAnimationFrameEvaluator.java": 1354,
         "dev/turboism/plugin/mcp/geometry/McpHead3dProjector.java": 1013,
         "dev/turboism/plugin/mcp/geometry/McpMeshRasterizerInspectOverlay.java": 1019,
-        "dev/turboism/plugin/mcp/geometry/McpPoseStageEvaluators.java": 1384,
-        "dev/turboism/plugin/mcp/geometry/McpSoftwareInterpolation.java": 1400,
         "dev/turboism/plugin/mcp/geometry/McpSoftwarePoseEvaluator.java": 1199,
         "dev/turboism/plugin/mcp/geometry/McpWeightOverlayRenderer.java": 1222
       }
@@ -701,49 +790,23 @@
     ":plugins:parameter-batch-transfer": 1000,
     ":plugins:parameter-lock": 1000,
     ":plugins:parameter-sync": 1000,
-    ":plugins:paste-in-place": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/pasteinplace/service/InPlacePasteService.java": 1027
-      }
-    },
+    ":plugins:paste-in-place": 1000,
     ":plugins:perf-stats": 1000,
     ":plugins:physics-editor-group-batch": 1000,
     ":plugins:physics-gif-recorder": 1000,
     ":plugins:physics-runtime-parameter-monitor": 1000,
     ":plugins:project-inspector": 1000,
     ":plugins:project-work-time": 1000,
-    ":plugins:protected-export": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/protectedexport/ProtectedExportPlugin.java": 1239
-      }
-    },
+    ":plugins:protected-export": 1000,
     ":plugins:psd-clip-mask-import": 1000,
     ":plugins:recent-preview": 1000,
-    ":plugins:recent-project-board": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/recentprojectboard/RecentProjectBoardPlugin.java": 1164
-      }
-    },
+    ":plugins:recent-project-board": 1000,
     ":plugins:rotation-chain-ik-fk": 1000,
     ":plugins:scene-palette-enhancer": 1000,
     ":plugins:selection-brush": 1000,
     ":plugins:texture-atlas-stats": 1000,
-    ":plugins:turbo-mesh": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/turbomesh/domain/regions/SiteMerger.java": 1051,
-        "dev/turboism/plugin/turbomesh/domain/regions/TextureRegionSegmenter.java": 1425
-      }
-    },
-    ":plugins:ui-theme": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/uitheme/ui/ThemeManagerDialog.java": 1332
-      }
-    },
+    ":plugins:turbo-mesh": 1000,
+    ":plugins:ui-theme": 1000,
     ":plugins:virtual-bone-deformer": 1000,
     ":plugins:warp-deformer-alt-symmetry": 1000,
     ":plugins:warp-row-column-deform": 1000,
@@ -754,6 +817,7 @@
     ":plugins:shared:declarative-mesh": 1000,
     ":plugins:shared:io-utils": 1000,
     ":plugins:shared:psd": 1000,
-    ":plugins:shared:settings-binding": 1000
+    ":plugins:shared:settings-binding": 1000,
+    ":plugins:shared:swing-utils": 1000
   }
 }

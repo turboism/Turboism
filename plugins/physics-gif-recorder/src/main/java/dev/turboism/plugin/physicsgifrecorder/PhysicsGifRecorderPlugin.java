@@ -1,5 +1,6 @@
 package dev.turboism.plugin.physicsgifrecorder;
 
+import dev.turboism.plugin.physicsgifrecorder.service.GifRecordingController;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFrameService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;

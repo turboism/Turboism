@@ -1,5 +1,9 @@
 package dev.turboism.plugin.parameterlock;
 
+import dev.turboism.plugin.parameterlock.model.ParameterGroupHierarchyIndex;
+import dev.turboism.plugin.parameterlock.model.ParameterLockData;
+import dev.turboism.plugin.parameterlock.model.ParameterLockState;
+import dev.turboism.plugin.parameterlock.storage.ParameterLockStorage;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ProjectContentKind;
