@@ -114,7 +114,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ### 0.68.13
 
-- Align localized plugin README documentation with the current plugin descriptor.
+- Expose typed configuration key default values through shared settings bindings so inline and page-level reset controls restore plugin settings.
 
 ### 0.68.12
 

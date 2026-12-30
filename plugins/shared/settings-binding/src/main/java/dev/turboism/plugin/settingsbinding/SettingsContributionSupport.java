@@ -350,25 +350,90 @@ public final class SettingsContributionSupport {
             final IntConsumer setter) {
         Objects.requireNonNull(getter, "getter");
         Objects.requireNonNull(setter, "setter");
+        return buildBoundedIntText(
+                order,
+                id,
+                label,
+                columns,
+                min,
+                max,
+                errorTitle,
+                errorMessage,
+                SettingsBinding.of(() -> Integer.toString(getter.getAsInt()), boundedIntWriter(min, max, setter)));
+    }
+
+    /**
+     * Builds a validated integer text control bounded to {@code [min, max]} backed by explicit callbacks and a
+     * declared default value.
+     *
+     * @param order display order within the settings tab
+     * @param id stable contribution and control identifier
+     * @param label localized field label
+     * @param columns visible text field column width
+     * @param min inclusive minimum allowed value
+     * @param max inclusive maximum allowed value
+     * @param defaultValue default integer value used for reset-to-default actions
+     * @param errorTitle localized validation error dialog title
+     * @param errorMessage localized validation error dialog message
+     * @param getter reads the current integer value
+     * @param setter persists a validated integer value
+     * @return validated text contribution for a bounded integer setting
+     */
+    public SettingsContribution boundedIntText(
+            final int order,
+            final String id,
+            final String label,
+            final int columns,
+            final int min,
+            final int max,
+            final int defaultValue,
+            final String errorTitle,
+            final String errorMessage,
+            final IntSupplier getter,
+            final IntConsumer setter) {
+        Objects.requireNonNull(getter, "getter");
+        Objects.requireNonNull(setter, "setter");
+        return buildBoundedIntText(
+                order,
+                id,
+                label,
+                columns,
+                min,
+                max,
+                errorTitle,
+                errorMessage,
+                SettingsBinding.of(
+                        () -> Integer.toString(getter.getAsInt()),
+                        boundedIntWriter(min, max, setter),
+                        Integer.toString(defaultValue)));
+    }
+
+    private SettingsContribution buildBoundedIntText(
+            final int order,
+            final String id,
+            final String label,
+            final int columns,
+            final int min,
+            final int max,
+            final String errorTitle,
+            final String errorMessage,
+            final SettingsBinding<String> binding) {
         final SettingsChangeValidator<String> validator =
                 (previous, proposed) -> parseBoundedIntOrNull(proposed, min, max) != null
                         ? SettingsChangeDecision.allow()
                         : SettingsChangeDecision.rejected(errorTitle, errorMessage);
         return new SettingsContribution(
-                id,
-                tab,
-                OptionalInt.of(order),
-                new SettingsControl.Text(
-                        id,
-                        label,
-                        columns,
-                        SettingsBinding.of(() -> Integer.toString(getter.getAsInt()), raw -> {
-                            final Integer parsed = parseBoundedIntOrNull(raw, min, max);
-                            if (parsed != null) {
-                                setter.accept(parsed);
-                            }
-                        }),
-                        validator));
+                id, tab, OptionalInt.of(order), new SettingsControl.Text(id, label, columns, binding, validator));
+    }
+
+    private static java.util.function.Consumer<String> boundedIntWriter(
+            final int min, final int max, final IntConsumer setter) {
+        return raw -> {
+            final Integer parsed = parseBoundedIntOrNull(raw, min, max);
+            if (parsed != null) {
+                setter.accept(parsed);
+            }
+        };
     }
 
     /**
