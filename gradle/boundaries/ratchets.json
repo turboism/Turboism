@@ -395,7 +395,6 @@
         "cubism/editor/model/NativeModelTemplateResolver.java": 1099,
         "cubism/editor/object/EditorKeyformWriteSupport.java": 1171,
         "cubism/editor/object/EditorObjectHierarchyEditAccess.java": 1061,
-        "cubism/editor/object/EditorObjectHierarchyEditCallSites.java": 1025,
         "cubism/editor/object/EditorObjectInspectorAccess.java": 1193,
         "cubism/editor/object/EditorObjectPropertyWriteSupport.java": 1136,
         "cubism/editor/object/EditorObjectReadProjectionSupport.java": 1102,
