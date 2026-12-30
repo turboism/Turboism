@@ -149,6 +149,88 @@ class FrameUniformLocationCacheTest {
         cache.end(scope);
     }
 
+    @Test
+    void concurrentInvalidateAndCloseDuringLockFreeLookupAndRecordAreSafe() throws Exception {
+        // Part 1: owning thread exercises lock-free lookup/record (including table growth) while another thread
+        // concurrently invokes invalidate().
+        try (var stressCache = new FrameUniformLocationCache(256)) {
+            var stop = new java.util.concurrent.atomic.AtomicBoolean(false);
+            var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+            Thread invalidator = new Thread(() -> {
+                try {
+                    while (!stop.get()) {
+                        stressCache.invalidate();
+                        Thread.yield();
+                    }
+                } catch (Throwable t) {
+                    failure.compareAndSet(null, t);
+                }
+            });
+            invalidator.start();
+            try {
+                final Thread owner = Thread.currentThread();
+                for (int frame = 0; frame < 150; frame++) {
+                    long scope = stressCache.begin(context, true);
+                    for (int k = 0; k < 40; k++) {
+                        String name = "u_" + k;
+                        int expected = 100 + k;
+                        stressCache.record(owner, context, 7, name, expected);
+                        if ((k & 7) == 0) {
+                            stressCache.checkedError(context, 0);
+                        }
+                        int found = stressCache.lookup(owner, context, 7, name);
+                        if (found != FrameUniformLocationCache.MISS && found != expected) {
+                            throw new AssertionError("corrupt lookup value: " + found + " expected=" + expected);
+                        }
+                    }
+                    stressCache.end(scope);
+                }
+            } finally {
+                stop.set(true);
+                invalidator.join(5_000L);
+            }
+            assertEquals(null, failure.get());
+            assertEquals(0, stressCache.retained());
+        }
+
+        // Part 2: concurrent close() during active lock-free lookup/record never throws or returns stale hits.
+        for (int round = 0; round < 32; round++) {
+            var stressCache = new FrameUniformLocationCache(128);
+            var gate = new java.util.concurrent.CountDownLatch(1);
+            var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+            Thread closer = new Thread(() -> {
+                try {
+                    gate.await();
+                    Thread.yield();
+                    stressCache.close();
+                } catch (Throwable t) {
+                    failure.compareAndSet(null, t);
+                }
+            });
+            closer.start();
+            gate.countDown();
+            final Thread owner = Thread.currentThread();
+            for (int frame = 0; frame < 64; frame++) {
+                long scope = stressCache.begin(context, true);
+                for (int k = 0; k < 24; k++) {
+                    String name = "c_" + k;
+                    int expected = 300 + k;
+                    stressCache.record(owner, context, 9, name, expected);
+                    int found = stressCache.lookup(owner, context, 9, name);
+                    if (found != FrameUniformLocationCache.MISS && found != expected) {
+                        throw new AssertionError("corrupt lookup during close: " + found);
+                    }
+                }
+                stressCache.checkedError(context, 0);
+                stressCache.end(scope);
+            }
+            closer.join(5_000L);
+            assertEquals(null, failure.get());
+            assertEquals(0, stressCache.retained());
+            assertEquals(FrameUniformLocationCache.MISS, stressCache.lookup(owner, context, 9, "c_0"));
+        }
+    }
+
     private long confirmed() {
         long scope = cache.begin(context, true);
         cache.record(context, 7, "color", 12);
