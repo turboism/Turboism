@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.48
+version: 0.68.49
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.48` |
+| Version | `0.68.49` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 243 tools · 26 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -707,6 +707,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.49
+
+- Add optional `ignorePhysicsFps` support to `turboism.documents.export_physics_settings` and add `turboism.documents.export_model_as_png` and `turboism.documents.export_model_as_psd` tools with optional `backgroundColor` (`#RRGGBB`/`#RRGGBBAA` hex or normalized RGBA object).
 
 ### 0.68.48
 

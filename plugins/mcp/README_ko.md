@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.48
+version: 0.68.49
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.48` |
+| 버전 | `0.68.49` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 243 도구 · 26 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -623,6 +623,10 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 리소스가 권한 거부를 반환함 | 플러그인 디스크립터 승인과 위에 명시된 특정 런타임 권한을 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.49
+
+- `turboism.documents.export_physics_settings`에 선택적 `ignorePhysicsFps` 매개변수를 추가하고, 선택적 `backgroundColor`(`#RRGGBB`/`#RRGGBBAA` 16진 문자열 또는 정규화 RGBA 객체)를 지원하는 `turboism.documents.export_model_as_png` 및 `turboism.documents.export_model_as_psd` 도구를 추가했습니다.
 
 ### 0.68.48
 
