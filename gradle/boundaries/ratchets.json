@@ -442,7 +442,7 @@
     "kernel": {
       "legacyFileLimits": {
         "KernelRuntime.java": 1147,
-        "LocalPluginRuntime.java": 1189
+        "LocalPluginRuntime.java": 1188
       }
     },
     "keybinding": {
@@ -570,7 +570,6 @@
         "dev/turboism/plugin/mcp/domain/common/McpKeyformWritePlan.java": 1101,
         "dev/turboism/plugin/mcp/domain/common/McpTransactionDomain.java": 1078,
         "dev/turboism/plugin/mcp/domain/keyform/McpKeyformHead3dProjector.java": 1061,
-        "dev/turboism/plugin/mcp/domain/keyform/McpKeyformWriteDomain.java": 1043,
         "dev/turboism/plugin/mcp/domain/mesh/McpArtMeshGeometryDomain.java": 1129,
         "dev/turboism/plugin/mcp/domain/mesh/McpArtMeshGeometrySchemas.java": 1125,
         "dev/turboism/plugin/mcp/domain/mesh/McpArtPathDomain.java": 1175,
