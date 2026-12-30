@@ -143,6 +143,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             AnimationScene.class.getName() + "#retimeSelection",
             AnimationTrack.class.getName() + "#addChildGroup",
             AnimationTrack.class.getName() + "#addChildTrack",
+            AnimationTrack.class.getName() + "#bakeLipSyncKeyframes",
             AnimationTrack.class.getName() + "#bakeMotionSyncAsync",
             AnimationTrack.class.getName() + "#loadTemporaryMotionSyncSettings",
             AnimationTrack.class.getName() + "#resetTemporaryMotionSyncTarget",
