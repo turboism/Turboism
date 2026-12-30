@@ -1627,67 +1627,6 @@ remote_stop_process_tree() {
     return 1
   }
 
-  # shellcheck disable=SC2120 # Optional proc_root argument is passed by host-validation unit tests.
-  scan_owned_processes() {
-    local proc_root="${1:-/proc}"
-    python3 - "$task_dir" "$prefix_dir/pfx" "$proc_root" <<'PY'
-from pathlib import Path
-import os
-import sys
-
-task = sys.argv[1].encode()
-prefix = sys.argv[2].encode()
-proc_root = Path(sys.argv[3])
-self_pid = str(os.getpid())
-
-def fail_scan(message):
-    print(f'proc-scan-error: {message}', file=sys.stderr)
-    raise SystemExit(2)
-
-def path_token(token, root):
-    return token == root or token.startswith(root + b'/')
-
-def start_time(raw):
-    closing = raw.rfind(b')')
-    if closing < 0:
-        return None
-    fields = raw[closing + 2:].split()
-    return fields[19].decode('ascii') if len(fields) >= 20 else None
-
-try:
-    processes = list(proc_root.iterdir())
-except OSError as exc:
-    fail_scan(f'{proc_root}: {exc}')
-
-for proc in processes:
-    if not proc.name.isdigit() or proc.name == self_pid:
-        continue
-    try:
-        raw_cmdline = (proc / 'cmdline').read_bytes()
-        raw_environ = (proc / 'environ').read_bytes()
-        stat = (proc / 'stat').read_bytes()
-        comm = (proc / 'comm').read_bytes().rstrip(b'\n').decode('utf-8', 'replace')
-        argv = [token for token in raw_cmdline.split(b'\x00') if token]
-        exact_environment = False
-        for entry in raw_environ.split(b'\x00'):
-            key, separator, value = entry.partition(b'=')
-            if not separator:
-                continue
-            if key == b'TURBOISM_HOST_VALIDATION_TASK_DIR' and value == task:
-                exact_environment = True
-            if key == b'WINEPREFIX' and value == prefix:
-                exact_environment = True
-        exact_argument = any(path_token(token, task) or path_token(token, prefix) for token in argv)
-        if exact_environment or exact_argument:
-            start = start_time(stat)
-            if start is None:
-                fail_scan(f'{proc}: malformed stat start time')
-            print(f'{proc.name}\t{start}\t{comm}')
-    except (OSError, UnicodeError, ValueError) as exc:
-        fail_scan(f'{proc}: {exc}')
-PY
-  }
-
   add_process() {
     local candidate="$1" supplied_start="${2:-}" role="${3:-candidate}" observed_start
     [[ "$candidate" =~ ^[1-9][0-9]*$ ]] || return 0
@@ -1744,58 +1683,6 @@ PY
       return 1
     fi
     kill -0 "$candidate" 2>/dev/null
-  }
-
-  signal_pidfd() {
-    local candidate="$1" expected="$2" signal="$3"
-    python3 - "$candidate" "$expected" "$signal" <<'PY'
-from pathlib import Path
-import os
-import signal
-import sys
-
-pid = int(sys.argv[1])
-expected = sys.argv[2]
-signal_name = sys.argv[3]
-
-def start_time(pid_value):
-    raw = (Path('/proc') / str(pid_value) / 'stat').read_bytes()
-    closing = raw.rfind(b')')
-    if closing < 0:
-        raise ValueError('malformed stat')
-    fields = raw[closing + 2:].split()
-    if len(fields) < 20:
-        raise ValueError('short stat')
-    return fields[19].decode('ascii')
-
-try:
-    pidfd_open = getattr(os, 'pidfd_open')
-    pidfd_send_signal = getattr(signal, 'pidfd_send_signal')
-except AttributeError as exc:
-    print(f'pidfd unavailable: {exc}', file=sys.stderr)
-    raise SystemExit(10)
-
-try:
-    pidfd = pidfd_open(pid)
-except OSError as exc:
-    print(f'pidfd open failed for {pid}: {exc}', file=sys.stderr)
-    raise SystemExit(11)
-try:
-    observed = start_time(pid)
-    if observed != expected:
-        print(f'pidfd identity mismatch pid={pid} expected={expected} observed={observed}', file=sys.stderr)
-        raise SystemExit(12)
-    signal_number = getattr(signal, f'SIG{signal_name}')
-    pidfd_send_signal(signal_number, pidfd)
-except ProcessLookupError as exc:
-    print(f'pidfd target already exited pid={pid}: {exc}', file=sys.stderr)
-    raise SystemExit(13)
-except OSError as exc:
-    print(f'pidfd signal failed for {pid}: {exc}', file=sys.stderr)
-    raise SystemExit(14)
-finally:
-    os.close(pidfd)
-PY
   }
 
   signal_selected() {
@@ -1950,6 +1837,119 @@ PY
   fi
   rm -f -- "$evidence_dir/task-process-survivors.txt"
   process_cleanup_status='safe'
+}
+
+# shellcheck disable=SC2120 # Optional proc_root argument is passed by host-validation unit tests.
+scan_owned_processes() {
+  local proc_root="${1:-/proc}"
+  python3 - "$task_dir" "$prefix_dir/pfx" "$proc_root" <<'PY'
+from pathlib import Path
+import os
+import sys
+
+task = sys.argv[1].encode()
+prefix = sys.argv[2].encode()
+proc_root = Path(sys.argv[3])
+self_pid = str(os.getpid())
+
+def fail_scan(message):
+    print(f'proc-scan-error: {message}', file=sys.stderr)
+    raise SystemExit(2)
+
+def path_token(token, root):
+    return token == root or token.startswith(root + b'/')
+
+def start_time(raw):
+    closing = raw.rfind(b')')
+    if closing < 0:
+        return None
+    fields = raw[closing + 2:].split()
+    return fields[19].decode('ascii') if len(fields) >= 20 else None
+
+try:
+    processes = list(proc_root.iterdir())
+except OSError as exc:
+    fail_scan(f'{proc_root}: {exc}')
+
+for proc in processes:
+    if not proc.name.isdigit() or proc.name == self_pid:
+        continue
+    try:
+        raw_cmdline = (proc / 'cmdline').read_bytes()
+        raw_environ = (proc / 'environ').read_bytes()
+        stat = (proc / 'stat').read_bytes()
+        comm = (proc / 'comm').read_bytes().rstrip(b'\n').decode('utf-8', 'replace')
+        argv = [token for token in raw_cmdline.split(b'\x00') if token]
+        exact_environment = False
+        for entry in raw_environ.split(b'\x00'):
+            key, separator, value = entry.partition(b'=')
+            if not separator:
+                continue
+            if key == b'TURBOISM_HOST_VALIDATION_TASK_DIR' and value == task:
+                exact_environment = True
+            if key == b'WINEPREFIX' and value == prefix:
+                exact_environment = True
+        exact_argument = any(path_token(token, task) or path_token(token, prefix) for token in argv)
+        if exact_environment or exact_argument:
+            start = start_time(stat)
+            if start is None:
+                fail_scan(f'{proc}: malformed stat start time')
+            print(f'{proc.name}\t{start}\t{comm}')
+    except (OSError, UnicodeError, ValueError) as exc:
+        fail_scan(f'{proc}: {exc}')
+PY
+}
+
+signal_pidfd() {
+  local candidate="$1" expected="$2" signal="$3"
+  python3 - "$candidate" "$expected" "$signal" <<'PY'
+from pathlib import Path
+import os
+import signal
+import sys
+
+pid = int(sys.argv[1])
+expected = sys.argv[2]
+signal_name = sys.argv[3]
+
+def start_time(pid_value):
+    raw = (Path('/proc') / str(pid_value) / 'stat').read_bytes()
+    closing = raw.rfind(b')')
+    if closing < 0:
+        raise ValueError('malformed stat')
+    fields = raw[closing + 2:].split()
+    if len(fields) < 20:
+        raise ValueError('short stat')
+    return fields[19].decode('ascii')
+
+try:
+    pidfd_open = getattr(os, 'pidfd_open')
+    pidfd_send_signal = getattr(signal, 'pidfd_send_signal')
+except AttributeError as exc:
+    print(f'pidfd unavailable: {exc}', file=sys.stderr)
+    raise SystemExit(10)
+
+try:
+    pidfd = pidfd_open(pid)
+except OSError as exc:
+    print(f'pidfd open failed for {pid}: {exc}', file=sys.stderr)
+    raise SystemExit(11)
+try:
+    observed = start_time(pid)
+    if observed != expected:
+        print(f'pidfd identity mismatch pid={pid} expected={expected} observed={observed}', file=sys.stderr)
+        raise SystemExit(12)
+    signal_number = getattr(signal, f'SIG{signal_name}')
+    pidfd_send_signal(signal_number, pidfd)
+except ProcessLookupError as exc:
+    print(f'pidfd target already exited pid={pid}: {exc}', file=sys.stderr)
+    raise SystemExit(13)
+except OSError as exc:
+    print(f'pidfd signal failed for {pid}: {exc}', file=sys.stderr)
+    raise SystemExit(14)
+finally:
+    os.close(pidfd)
+PY
 }
 
 latest_runtime_log() {

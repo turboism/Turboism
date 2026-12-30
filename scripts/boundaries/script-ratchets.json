@@ -16,9 +16,7 @@
     "scripts/preview/mcp-host-validation-client.py": 5622,
     "scripts/preview/run-atlas-image-shadow-host-validation.sh": 1196,
     "scripts/preview/run-cubism-host-validation.sh": 3051,
-    "scripts/python_sdk_template/_runtime_transport.py": 1442,
-    "scripts/release/prepare-market-release.py": 1646,
-    "scripts/sdk-api/sdk_api_compat_java_policy.py": 1056
+    "scripts/release/prepare-market-release.py": 1646
   },
   "legacyFunctionLimits": {
     "scripts/check_cubism_version_coverage.py::check_cubism_version_coverage": 260,
@@ -33,16 +31,6 @@
     "scripts/preview/mcp-host-validation-client.py::validate_ordinary_geometry": 330,
     "scripts/preview/mcp-host-validation-client.py::validate_production_save_open": 295,
     "scripts/preview/mcp-host-validation-client.py::validate_reversible_glue_authoring": 462,
-    "scripts/preview/verify-cubism-performance-probe.py::self_test": 379,
-    "scripts/sdk-api/sdk_api_compat_bridge_compare.py::check_bridge_wire_compatibility": 344,
-    "scripts/sdk-api/sdk_api_compat_bridge_compare.py::validate_bridge_wire_contract": 510,
-    "scripts/sdk-api/sdk_api_compat_bridge_contract.py::parse_bridge_contract": 280,
-    "scripts/sdk-api/sdk_api_compat_bridge_java_frames.py::_extract_java_type_branches": 336,
-    "scripts/sdk-api/sdk_api_compat_bridge_python.py::_extract_python_runtime_frames": 360,
-    "scripts/sdk-api/sdk_api_compat_cli.py::cmd_check": 288,
-    "scripts/sdk-api/sdk_api_compat_java_compare.py::_check_classes": 259,
-    "scripts/sdk-api/sdk_api_compat_java_policy.py::parse_compat_policy": 389,
-    "scripts/sdk-api/sdk_api_compat_python_compare.py::check_python_compatibility": 456,
-    "scripts/sdk-api/sdk_api_compat_python_surface.py::extract_python_package_surface": 272
+    "scripts/preview/verify-cubism-performance-probe.py::self_test": 379
   }
 }

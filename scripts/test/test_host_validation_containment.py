@@ -255,6 +255,76 @@ class PureContainmentTests(unittest.TestCase):
         self.assertNotIn("shell=True", source)
         self.assertNotIn("subprocess.run(", source)
 
+    def test_isolated_enter_invocation_writes_no_bytecode_in_snapshot(self) -> None:
+        """Isolated mode (-I) ignores PYTHONDONTWRITEBYTECODE, so -B is required."""
+        with tempfile.TemporaryDirectory() as raw:
+            stage = Path(raw)
+            preview_dir = stage / "tool/scripts/preview"
+            tdev_dir = stage / "tool/scripts/turboism_dev"
+            preview_dir.mkdir(parents=True)
+            tdev_dir.mkdir(parents=True)
+            staged_helper = preview_dir / "host_validation_containment.py"
+            staged_helper.write_bytes(MODULE_PATH.read_bytes())
+            for py_file in sorted((ROOT / "scripts/turboism_dev").glob("*.py")):
+                (tdev_dir / py_file.name).write_bytes(py_file.read_bytes())
+
+            before = sorted(p.relative_to(stage).as_posix() for p in stage.rglob("*"))
+            proc = subprocess.run(
+                [sys.executable, "-IB", str(staged_helper)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(2, proc.returncode, proc.stderr)
+            after = sorted(p.relative_to(stage).as_posix() for p in stage.rglob("*"))
+            self.assertEqual(before, after)
+
+    @POSIX_ONLY
+    def test_start_invokes_isolated_helper_with_no_bytecode_flag(self) -> None:
+        captured: list[list[str]] = []
+
+        class _StopStart(RuntimeError):
+            pass
+
+        def _fake_popen(argv: list[str], **_kwargs: object) -> object:
+            captured.append(list(argv))
+            raise _StopStart("stop after capturing argv")
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            work_dir = root / "work"
+            work_dir.mkdir(mode=0o700)
+            fake_cgroup = root / "cgroup"
+            fake_cgroup.mkdir()
+            (fake_cgroup / "cgroup.controllers").write_text("cpu memory\n", encoding="utf-8")
+            r_fd, w_fd = os.pipe()
+            try:
+                with (
+                    mock.patch.object(
+                        containment.shutil, "which", return_value="/usr/bin/systemd-run"
+                    ),
+                    mock.patch.object(containment, "_CGROUP_ROOT", fake_cgroup),
+                    mock.patch.object(containment, "_read_boot_id", return_value="fake-boot"),
+                    mock.patch.object(containment.subprocess, "Popen", side_effect=_fake_popen),
+                    self.assertRaises(containment.ContainmentStartError),
+                ):
+                    containment.start(
+                        ["/bin/true"],
+                        directory=work_dir,
+                        environment={"PYTHONDONTWRITEBYTECODE": "1"},
+                        admission_fd=r_fd,
+                        identity=IDENTITY,
+                        output=io.BytesIO(),
+                    )
+            finally:
+                os.close(r_fd)
+                os.close(w_fd)
+
+        self.assertEqual(1, len(captured))
+        argv = captured[0]
+        py_index = argv.index(sys.executable)
+        self.assertEqual("-IB", argv[py_index + 1])
+
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "BLOCKED: Linux cgroup test requires Linux")
 class RealKernelContainmentTest(unittest.TestCase):

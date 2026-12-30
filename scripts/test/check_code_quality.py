@@ -187,7 +187,7 @@ PYTHON_DOCSTRING_BACKLOG_BY_DIR: dict[str, int] = {
     "monitor": 13,
     "packaging": 50,
     "plugins": 22,
-    "preview": 343,
+    "preview": 340,
     "python_sdk_gen": 0,
     "python_sdk_template": 0,
     "release": 180,
