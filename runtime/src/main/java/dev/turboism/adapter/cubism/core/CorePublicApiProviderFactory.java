@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.core;
 
+import dev.turboism.adapter.cubism.core.composition.GeneratedCorePartialUpdateCallSites;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.CorePublicApiSelectorContract;
 import dev.turboism.mapping.verification.selector.OwnedMocSelectorContract;
 import dev.turboism.sdk.cubism.core.OwnedPartialUpdateRequest;
@@ -370,43 +372,31 @@ public final class CorePublicApiProviderFactory {
                 throw new IllegalArgumentException(
                         "Core offscreen rendering partial update is not supported on this artifact profile.");
             }
-            try {
+            try (GeneratedCorePartialUpdateCallSites sites = GeneratedCorePartialUpdateCallSites.bind(resolver)) {
                 final Object factor =
-                        resolver.invoke(CorePublicApiSelectorContract.MODEL_CREATE_PARTIAL_UPDATE_MODEL_FACTOR, model);
-                if (!resolver.isInstance(CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_CLASS, factor)) {
+                        sites.modelCreatePartialUpdateModelFactor().invoke(model);
+                if (!sites.partialUpdateFactorClass().isInstance(factor)) {
                     return failed(
                             CoreProviderFailure.Code.INVALID_STRUCTURE,
                             "Core partial update factor instantiation returned an invalid instance.");
                 }
-                resolver.invoke(CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_RESET_ALL, factor, 0);
+                sites.partialUpdateFactorResetAll().invoke(factor, 0);
                 markPartialUpdateIndices(
-                        factor,
-                        CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_GET_PARTS,
-                        request.partIndices(),
-                        "partIndices");
+                        factor, sites.partialUpdateFactorParts(), request.partIndices(), "partIndices");
                 markPartialUpdateIndices(
-                        factor,
-                        CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_GET_DRAWABLES,
-                        request.drawableIndices(),
-                        "drawableIndices");
+                        factor, sites.partialUpdateFactorDrawables(), request.drawableIndices(), "drawableIndices");
                 markPartialUpdateIndices(
-                        factor,
-                        CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_GET_DEFORMERS,
-                        request.deformerIndices(),
-                        "deformerIndices");
+                        factor, sites.partialUpdateFactorDeformers(), request.deformerIndices(), "deformerIndices");
                 markPartialUpdateIndices(
-                        factor,
-                        CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_GET_GLUES,
-                        request.glueIndices(),
-                        "glueIndices");
+                        factor, sites.partialUpdateFactorGlues(), request.glueIndices(), "glueIndices");
                 if (supportsOffscreen) {
                     markPartialUpdateIndices(
                             factor,
-                            CorePublicApiSelectorContract.PARTIAL_UPDATE_FACTOR_GET_OFFSCREEN_RENDERING,
+                            sites.partialUpdateFactorOffscreenRendering(),
                             request.offscreenRenderingIndices(),
                             "offscreenRenderingIndices");
                 }
-                resolver.invoke(CorePublicApiSelectorContract.MODEL_PARTIAL_UPDATE, model, factor);
+                sites.modelPartialUpdate().invoke(model, factor);
                 return CoreProviderResult.success(true);
             } catch (IllegalArgumentException exception) {
                 throw exception;
@@ -422,11 +412,14 @@ public final class CorePublicApiProviderFactory {
         }
 
         private void markPartialUpdateIndices(
-                final Object factor, final String alias, final List<Integer> indices, final String family) {
+                final Object factor,
+                final VerifiedMethodCallSite getter,
+                final List<Integer> indices,
+                final String family) {
             if (indices.isEmpty()) {
                 return;
             }
-            final Object rawFlags = resolver.invoke(alias, factor);
+            final Object rawFlags = getter.invoke(factor);
             if (!(rawFlags instanceof int[] flags)) {
                 throw new CoreStructuralValidationException(
                         "Core partial update factor " + family + " array has an invalid representation.");
