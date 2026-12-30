@@ -1951,7 +1951,7 @@
         "alias": "cubism.editor-swing-history.atlas.layer-order-edit.before-index",
         "kind": "field",
         "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/m$a",
-        "memberName": "c",
+        "memberName": "d",
         "descriptor": "I",
         "requiredAccessFlags": 0,
         "forbiddenAccessFlags": 8,
@@ -1981,7 +1981,7 @@
         "alias": "cubism.editor-swing-history.atlas.layer-order-edit.after-index",
         "kind": "field",
         "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/m$a",
-        "memberName": "d",
+        "memberName": "c",
         "descriptor": "I",
         "requiredAccessFlags": 0,
         "forbiddenAccessFlags": 8,
@@ -9211,7 +9211,7 @@
         "alias": "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-m-a.before-index",
         "kind": "field",
         "ownerInternalName": "jp/noids/design/layer/b/m$a",
-        "memberName": "c",
+        "memberName": "d",
         "descriptor": "I",
         "requiredAccessFlags": 0,
         "forbiddenAccessFlags": 8,
@@ -9241,7 +9241,7 @@
         "alias": "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-m-a.after-index",
         "kind": "field",
         "ownerInternalName": "jp/noids/design/layer/b/m$a",
-        "memberName": "d",
+        "memberName": "c",
         "descriptor": "I",
         "requiredAccessFlags": 0,
         "forbiddenAccessFlags": 8,
@@ -10291,7 +10291,7 @@
         "alias": "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-p-a.before-index",
         "kind": "field",
         "ownerInternalName": "jp/noids/movie/ui/g/p$a",
-        "memberName": "c",
+        "memberName": "d",
         "descriptor": "I",
         "requiredAccessFlags": 0,
         "forbiddenAccessFlags": 8,
@@ -10321,7 +10321,7 @@
         "alias": "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-p-a.after-index",
         "kind": "field",
         "ownerInternalName": "jp/noids/movie/ui/g/p$a",
-        "memberName": "d",
+        "memberName": "c",
         "descriptor": "I",
         "requiredAccessFlags": 0,
         "forbiddenAccessFlags": 8,
@@ -17875,6 +17875,126 @@
           "id": "cubism.mapping.v5_0_00.editor_swing_history.method.legacy_ui_ld_image_buffered_image"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.summary.layer-ref.opacity",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/design/layer/core/LayerRef",
+        "memberName": "getOpacity",
+        "descriptor": "()F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.summary_layer_ref_opacity"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.summary.layer-ref.visible",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/design/layer/core/LayerRef",
+        "memberName": "isVisible",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.summary_layer_ref_visible"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.summary.layer-ref.editable",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/design/layer/core/LayerRef",
+        "memberName": "isEditable",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.summary_layer_ref_editable"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.summary.layer-ref.transform",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/design/layer/core/LayerRef",
+        "memberName": "getTransformToChild",
+        "descriptor": "()Ljp/live2d/type_editor/a;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.summary_layer_ref_transform"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -18414,7 +18534,11 @@
         591,
         592,
         593,
-        594
+        594,
+        595,
+        596,
+        597,
+        598
       ]
     },
     {
@@ -18953,7 +19077,11 @@
         591,
         592,
         593,
-        594
+        594,
+        595,
+        596,
+        597,
+        598
       ]
     },
     {
@@ -19493,7 +19621,11 @@
         591,
         592,
         593,
-        594
+        594,
+        595,
+        596,
+        597,
+        598
       ]
     },
     {
@@ -20033,7 +20165,11 @@
         591,
         592,
         593,
-        594
+        594,
+        595,
+        596,
+        597,
+        598
       ]
     },
     {
@@ -20573,7 +20709,11 @@
         591,
         592,
         593,
-        594
+        594,
+        595,
+        596,
+        597,
+        598
       ]
     },
     {
@@ -21113,7 +21253,11 @@
         591,
         592,
         593,
-        594
+        594,
+        595,
+        596,
+        597,
+        598
       ]
     },
     {
@@ -21657,7 +21801,11 @@
         591,
         592,
         593,
-        594
+        594,
+        595,
+        596,
+        597,
+        598
       ]
     }
   ],

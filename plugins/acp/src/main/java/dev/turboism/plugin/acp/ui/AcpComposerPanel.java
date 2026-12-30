@@ -67,6 +67,11 @@ final class AcpComposerPanel extends JPanel {
         return getInsets().top + accessTab.getHeight() + TAB_BASE_GAP;
     }
 
+    /** Returns the protruding tab height that overlaps the transcript viewport transparently. */
+    int tabOverlapHeight() {
+        return accessTab == null || accessTab.getHeight() <= 0 ? 0 : tabDepth();
+    }
+
     /** Mirrors the access tab only when both labels fit without overlap. */
     int fitCompletionTab(
             final AcpComposerPanel composer, final int width, final javax.swing.JLabel label, final int gap) {
@@ -90,7 +95,23 @@ final class AcpComposerPanel extends JPanel {
 
     @Override
     public boolean contains(final int x, final int y) {
-        return completionDepth == FLUSH ? super.contains(x, y) : outline().contains(x, y);
+        if (completionDepth > FLUSH) return outline().contains(x, y);
+        if (accessTab == null || accessTab.getWidth() <= 0) return super.contains(x, y);
+        if (outline().contains(x, y)) return true;
+        return containsVisibleInteractiveChild(this, x, y);
+    }
+
+    private static boolean containsVisibleInteractiveChild(final Container parent, final int x, final int y) {
+        for (int index = 0; index < parent.getComponentCount(); index++) {
+            final Component child = parent.getComponent(index);
+            if (!child.isVisible() || !child.getBounds().contains(x, y)) continue;
+            if (child instanceof JButton) return true;
+            if (child instanceof Container container
+                    && containsVisibleInteractiveChild(container, x - child.getX(), y - child.getY())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private java.awt.Shape outline() {

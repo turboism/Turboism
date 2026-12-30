@@ -348,7 +348,14 @@ class RuntimeHostAdaptersTrustRootTest {
                                 "allArtMeshes",
                                 "()Ljava/util/List;",
                                 StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "cubism.clipmask.model-source.all-art-paths",
+                                model,
+                                "allArtPaths",
+                                "()Ljava/util/List;",
+                                StaticSelector.ACCESS_PUBLIC),
                         StaticSelector.classSelector("cubism.clipmask.art-mesh-source.class", mesh),
+                        StaticSelector.classSelector("cubism.clipmask.art-path-source.class", mesh),
                         StaticSelector.classSelector("cubism.clipmask.drawable-source.class", mesh),
                         StaticSelector.method(
                                 "cubism.clipmask.drawable-source.guid",
@@ -451,7 +458,11 @@ class RuntimeHostAdaptersTrustRootTest {
 
     public record SyntheticDocument(SyntheticModel modelSource) implements SyntheticDocumentMarker {}
 
-    public record SyntheticModel(List<SyntheticMesh> allArtMeshes) {}
+    public record SyntheticModel(List<SyntheticMesh> allArtMeshes) {
+        public List<SyntheticMesh> allArtPaths() {
+            return List.of();
+        }
+    }
 
     public record SyntheticMesh(SyntheticGuid guid, Object clipGuidList, boolean inverted) {}
 

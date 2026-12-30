@@ -153,7 +153,7 @@ final class BasicDataUndoDecoder {
             final List<BasicDataFieldSpec> descriptors,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = readMember(resolver, context.handles(), BASIC_ORIGINAL, target);
+        final Object source = context.unwrapWrapperPrimary(classAlias, target);
         if (source == null) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
         }
@@ -175,7 +175,7 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = readMember(resolver, context.handles(), BRUSH_UNDO_ORIGINAL, target);
+        final Object source = context.unwrapWrapperPrimary(BRUSH_UNDO_CLASS, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveArtPathBrush(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
@@ -200,7 +200,7 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = readMember(resolver, context.handles(), SCENE_BASIC_ORIGINAL, target);
+        final Object source = context.unwrapWrapperPrimary(SCENE_BASIC_CLASS, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveScene(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
@@ -226,7 +226,7 @@ final class BasicDataUndoDecoder {
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
         final HistoryDecoderCallSites handles = context.handles();
-        final Object source = readMember(resolver, handles, SCENE_SEL_ORIGINAL, target);
+        final Object source = context.unwrapWrapperPrimary(SCENE_SEL_CLASS, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveScene(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
@@ -240,8 +240,9 @@ final class BasicDataUndoDecoder {
             return targetOnlyResult(historyTarget, label, context);
         }
         final boolean useLivePost = postState.useLivePost();
-        final Object postHolder =
-                useLivePost ? handles.methodByAlias(LIVE_SCENE_TIMELINE_INFO).invoke(source) : postState.holder();
+        final Object postHolder = useLivePost
+                ? context.resolveWrapperSecondaryLiveHost(SCENE_SEL_CLASS, LIVE_SCENE_TIMELINE_INFO, source)
+                : postState.holder();
         if (postHolder == null) {
             return targetOnlyResult(historyTarget, label, context);
         }
@@ -258,7 +259,7 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = readMember(resolver, context.handles(), TRACK_BASIC_ORIGINAL, target);
+        final Object source = context.unwrapWrapperPrimary(TRACK_BASIC_CLASS, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveTrack(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
@@ -356,7 +357,7 @@ final class BasicDataUndoDecoder {
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
         final HistoryDecoderCallSites handles = context.handles();
-        final Object source = readMember(resolver, handles, TRACK_FORM_ANIM_ORIGINAL, target);
+        final Object source = context.unwrapWrapperPrimary(TRACK_FORM_ANIM_CLASS, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveTrack(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
@@ -372,9 +373,7 @@ final class BasicDataUndoDecoder {
         final Object beforeSet = readMember(resolver, handles, TRACK_FORM_ANIM_SET, undo);
         final Object afterSet;
         if (postState.useLivePost()) {
-            afterSet = handles.classCheck(LIVE_TRACK_MODEL_CLASS).isInstance(source)
-                    ? handles.methodByAlias(LIVE_TRACK_FORM_ANIM_SET).invoke(source)
-                    : null;
+            afterSet = context.resolveWrapperSecondaryLiveHost(TRACK_FORM_ANIM_CLASS, LIVE_TRACK_FORM_ANIM_SET, source);
         } else {
             afterSet = readMember(resolver, handles, TRACK_FORM_ANIM_SET, postState.holder());
         }
@@ -424,7 +423,7 @@ final class BasicDataUndoDecoder {
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
         final HistoryDecoderCallSites handles = context.handles();
-        final Object source = readMember(resolver, handles, TOPOLOGY_ORIGINAL, target);
+        final Object source = context.unwrapWrapperPrimary(TOPOLOGY_CLASS, target);
         if (source == null) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
         }

@@ -2216,6 +2216,42 @@ def case_adapter_reflection_guardrail_rejects_all_five_primitives(root: Path) ->
         (root / rel_path).unlink()
 
 
+def case_adapter_reflection_guardrail_rejects_plural_reflection_queries(root: Path) -> None:
+    samples = [
+        (
+            "PluralMethods.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class PluralMethods {\n"
+            "    Object f(Class<?> c) { return c.getMethods(); }\n"
+            "}\n",
+            "direct reflection call '.getMethods(...)'",
+        ),
+        (
+            "PluralFields.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class PluralFields {\n"
+            "    Object f(Class<?> c) { return c.getFields(); }\n"
+            "}\n",
+            "direct reflection call '.getFields(...)'",
+        ),
+        (
+            "PluralConstructors.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class PluralConstructors {\n"
+            "    Object f(Class<?> c) { return c.getConstructors(); }\n"
+            "}\n",
+            "direct reflection call '.getConstructors(...)'",
+        ),
+    ]
+    for filename, content, expected_snippet in samples:
+        rel_path = f"runtime/src/main/java/dev/turboism/adapter/cubism/sample/{filename}"
+        write(root, rel_path, content)
+        res = run(root, "adapter-reflection-guardrail")
+        assert res.returncode == 1, f"{filename} must be rejected, got:\n{res.stdout}"
+        assert expected_snippet in res.stdout, f"expected '{expected_snippet}' in:\n{res.stdout}"
+        (root / rel_path).unlink()
+
+
 def case_adapter_reflection_guardrail_allows_shared_infra_comments_and_non_reflection_maps(
     root: Path,
 ) -> None:
@@ -3375,6 +3411,7 @@ CASES = (
     case_host_mapping_rejects_core_reflect_apis_and_externalized_version_branches,
     case_host_mapping_rejects_long_host_members_and_kotlin_synthetics,
     case_adapter_reflection_guardrail_rejects_all_five_primitives,
+    case_adapter_reflection_guardrail_rejects_plural_reflection_queries,
     case_adapter_reflection_guardrail_allows_shared_infra_comments_and_non_reflection_maps,
     case_adapter_reflection_guardrail_allowlist_ceilings_and_stale_rejection,
     case_adapter_reflection_guardrail_scans_all_production_and_plugin_roots_except_core_reflect,

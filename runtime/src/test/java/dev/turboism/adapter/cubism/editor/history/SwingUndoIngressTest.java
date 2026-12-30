@@ -225,10 +225,15 @@ final class SwingUndoIngressTest {
                     physicsSnap.entries().get(0).label().contains("Adjust Pendulum"),
                     "raw getPresentationName() must not leak into snapshot labels");
 
-            // Perform undo on physicsManager and verify snapshot updates
+            // Perform undo on physicsManager and verify snapshot updates and undo generation bumps
+            final long generationBeforeUndo = EditorHistoryMetadataRegistry.swingUndoGeneration();
             physicsManager.undo();
             SwingUndoBridge.ingress().accept(physicsManager, SwingUndoBridge.OP_UNDO);
             drains.remove(0).run();
+            final long generationAfterUndo = EditorHistoryMetadataRegistry.swingUndoGeneration();
+            assertTrue(
+                    generationAfterUndo > generationBeforeUndo,
+                    "UNDO ingress must advance swingUndoGeneration for lazy post-state invalidation");
 
             final HistorySnapshot afterUndo = provider.swingSnapshot(physicsManager, swingResolver);
             assertEquals(0, afterUndo.position());
@@ -237,10 +242,13 @@ final class SwingUndoIngressTest {
             assertEquals(
                     CubismOperation.UNDO, published.get(published.size() - 1).operation());
 
-            // Perform redo on physicsManager
+            // Perform redo on physicsManager and verify undo generation also bumps symmetrically
             physicsManager.redo();
             SwingUndoBridge.ingress().accept(physicsManager, SwingUndoBridge.OP_REDO);
             drains.remove(0).run();
+            assertTrue(
+                    EditorHistoryMetadataRegistry.swingUndoGeneration() > generationAfterUndo,
+                    "REDO ingress must advance swingUndoGeneration for symmetric complementary merge");
 
             final HistorySnapshot afterRedo = provider.swingSnapshot(physicsManager, swingResolver);
             assertEquals(1, afterRedo.position());

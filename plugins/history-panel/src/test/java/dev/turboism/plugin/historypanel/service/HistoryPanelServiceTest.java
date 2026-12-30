@@ -621,6 +621,72 @@ class HistoryPanelServiceTest {
     }
 
     @Test
+    void rendersArtPathPartMembershipWithParentPartIconAndFailsClosedOnUnknownEndpoint() {
+        final HistoryTarget artPath = new HistoryTarget("ART_PATH", Optional.of("art-path-1"), Optional.of("Outline"));
+        final HistoryTarget oldPart = new HistoryTarget("PART", Optional.of("part-old"), Optional.of("Old part"));
+        final HistoryTarget newPart = new HistoryTarget("PART", Optional.of("part-new"), Optional.of("New part"));
+
+        final List<HistoryEntry> entries = List.of(
+                relationEntry(
+                        0,
+                        "art-path-reparent",
+                        List.of(artPath),
+                        0,
+                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                        targetEndpoint(oldPart),
+                        targetEndpoint(newPart),
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        Optional.empty()),
+                relationEntry(
+                        1,
+                        "art-path-join",
+                        List.of(artPath),
+                        0,
+                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                        rootEndpoint(),
+                        targetEndpoint(newPart),
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        Optional.empty()),
+                relationEntry(
+                        2,
+                        "art-path-detach",
+                        List.of(artPath),
+                        0,
+                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                        targetEndpoint(oldPart),
+                        rootEndpoint(),
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        Optional.empty()),
+                relationEntry(
+                        3,
+                        "art-path-unknown",
+                        List.of(artPath),
+                        0,
+                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                        unknownEndpoint(),
+                        targetEndpoint(newPart),
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        Optional.of("history.detail.relation-unknown")));
+
+        final List<PanelView.Toggle> rows = toggles(render(available(4, 4, 4, entries, true, false)));
+
+        assertEquals(4, rows.size());
+        assertEquals(List.of(CubismIcon.PART), icons(rows.get(0)));
+        assertEquals("Outline joins Part icon New part", rows.get(0).label());
+        assertEquals(List.of(CubismIcon.PART), icons(rows.get(1)));
+        assertEquals("Outline joins Part icon New part", rows.get(1).label());
+        assertEquals(List.of(CubismIcon.PART), icons(rows.get(2)));
+        assertEquals("Outline leaves part Part icon Old part", rows.get(2).label());
+        assertEquals(List.of(), icons(rows.get(3)));
+        assertFalse(rows.get(3).label().contains("joins"), rows.get(3).label());
+        assertFalse(rows.get(3).label().contains("ART_PATH"), rows.get(3).label());
+    }
+
+    @Test
     void preservesMaxLengthSupplementaryDisplayNameInRichFallback() {
         final String maxName = "💠".repeat(128);
         assertEquals(256, maxName.length(), "supplementary name reaches the SDK UTF-16 bound");
