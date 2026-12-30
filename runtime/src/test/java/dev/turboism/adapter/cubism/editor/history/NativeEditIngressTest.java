@@ -189,7 +189,14 @@ class NativeEditIngressTest {
 
         final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
         final NativeEditIngress ingress = new NativeEditIngress(
-                resolver(), manager, semanticCoordinator::publishObserved, () -> {}, historyEvents);
+                resolver(),
+                manager,
+                NativeEditIngress.Publisher.of(
+                        semanticCoordinator::publishObserved,
+                        dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator
+                                ::isActiveOnCurrentThread),
+                () -> {},
+                historyEvents);
         ingress.attach();
 
         // 1. Commit during active EXECUTE_EDITOR_COMMAND suppresses semantic publishObserved,

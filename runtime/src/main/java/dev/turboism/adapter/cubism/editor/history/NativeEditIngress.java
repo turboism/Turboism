@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecodeResult;
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
-import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
@@ -21,6 +20,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Publishes host-performed Editor edits as semantic lifecycle facts.
@@ -63,6 +63,45 @@ public final class NativeEditIngress implements AutoCloseable {
                 CubismOperationOrigin origin,
                 Optional<String> subjectId,
                 Optional<String> label);
+
+        /**
+         * Reports whether the given semantic operation is already active on the current thread so
+         * synchronous native observer callbacks do not emit duplicate lifecycle events.
+         *
+         * @param operation the semantic operation being evaluated
+         * @return {@code true} when {@code operation} is already active on the current thread
+         */
+        default boolean isOperationActiveOnCurrentThread(final CubismOperation operation) {
+            return false;
+        }
+
+        /**
+         * Wraps a {@link Publisher} delegate with a same-thread active-operation check.
+         *
+         * @param delegate receives confirmed host-observed operations when not suppressed
+         * @param activeOperationChecker returns {@code true} when the given semantic operation is
+         *     already active on the current thread
+         * @return a publisher that checks {@code activeOperationChecker} before delegating
+         */
+        static Publisher of(final Publisher delegate, final Predicate<CubismOperation> activeOperationChecker) {
+            Objects.requireNonNull(delegate, "delegate");
+            Objects.requireNonNull(activeOperationChecker, "activeOperationChecker");
+            return new Publisher() {
+                @Override
+                public void publish(
+                        final CubismOperation operation,
+                        final CubismOperationOrigin origin,
+                        final Optional<String> subjectId,
+                        final Optional<String> label) {
+                    delegate.publish(operation, origin, subjectId, label);
+                }
+
+                @Override
+                public boolean isOperationActiveOnCurrentThread(final CubismOperation operation) {
+                    return activeOperationChecker.test(operation);
+                }
+            };
+        }
     }
 
     private final VerifiedMemberResolver resolver;
@@ -604,9 +643,8 @@ public final class NativeEditIngress implements AutoCloseable {
             final CubismOperationOrigin origin,
             final Optional<String> subjectId,
             final Optional<String> label) {
-        if (SemanticOperationLifecycleCoordinator.isActiveOnCurrentThread(operation)
-                || SemanticOperationLifecycleCoordinator.isActiveOnCurrentThread(
-                        CubismOperation.EXECUTE_EDITOR_COMMAND)) {
+        if (publisher.isOperationActiveOnCurrentThread(operation)
+                || publisher.isOperationActiveOnCurrentThread(CubismOperation.EXECUTE_EDITOR_COMMAND)) {
             suppressedOwnCommits.increment();
             return;
         }
