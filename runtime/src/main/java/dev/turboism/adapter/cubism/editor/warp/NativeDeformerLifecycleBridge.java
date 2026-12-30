@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AutoCreateDeformersResult;
 import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
+import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -102,14 +104,6 @@ final class NativeDeformerLifecycleBridge {
     private static final String ALIAS_AUTO_CREATE_SLOT_CLASS = "cubism.deformer-lifecycle.auto-create.slot.class";
     private static final String ALIAS_AUTO_CREATE_SLOT_VALUE_OF = "cubism.deformer-lifecycle.auto-create.slot.value-of";
 
-    private static final String ALIAS_ORIGINAL_SHAPE_INSTANCE =
-            "cubism.deformer-lifecycle.original-shape.helper.instance";
-    private static final String ALIAS_ORIGINAL_SHAPE_FIND = "cubism.deformer-lifecycle.original-shape.helper.find";
-    private static final String ALIAS_ORIGINAL_SHAPE_UPDATE = "cubism.deformer-lifecycle.original-shape.helper.update";
-    private static final String ALIAS_ORIGINAL_SHAPE_DELETE = "cubism.deformer-lifecycle.original-shape.helper.delete";
-    private static final String ALIAS_ORIGINAL_SHAPE_RESTORE =
-            "cubism.deformer-lifecycle.original-shape.helper.restore";
-
     private static final String ALIAS_SMART_EXPAND_INSTANCE = "cubism.deformer-lifecycle.smart-expand.helper.instance";
     private static final String ALIAS_SMART_EXPAND_EXECUTE = "cubism.deformer-lifecycle.smart-expand.helper.expand";
 
@@ -118,8 +112,7 @@ final class NativeDeformerLifecycleBridge {
             "cubism.deformer-lifecycle.model-handler.delete-and-reflect";
 
     private static final int DEFAULT_PARAMETER_GROUP_INDEX = -1;
-    private static final Set<EditorRefreshRequirement> LIFECYCLE_REFRESH =
-            EnumSet.of(EditorRefreshRequirement.MARK_DIRTY);
+    static final Set<EditorRefreshRequirement> LIFECYCLE_REFRESH = EnumSet.of(EditorRefreshRequirement.MARK_DIRTY);
 
     private NativeDeformerLifecycleBridge() {}
 
@@ -359,23 +352,53 @@ final class NativeDeformerLifecycleBridge {
     }
 
     static boolean hasOriginalShape(final VerifiedMemberResolver editorResolver, final Object deformerSource) {
-        return hasOriginalShapeWithLifecycle(
-                DeformerLifecycleSliceLoader.resolveFor(editorResolver).orElse(null), deformerSource);
+        return NativeDeformerOriginalShapeBridge.hasOriginalShape(editorResolver, deformerSource);
     }
 
     static boolean hasOriginalShapeWithLifecycle(
             final VerifiedMemberResolver lifecycleResolver, final Object deformerSource) {
-        Objects.requireNonNull(deformerSource, "deformerSource");
-        requireLifecycleAliases(
-                lifecycleResolver,
-                DeformerLifecycleVerificationManifest.ORIGINAL_SHAPE_ALIASES,
-                "Deformer original shape requires Cubism Editor 5.2.00 or later.");
-        final Object helper = lifecycleResolver.readStaticField(ALIAS_ORIGINAL_SHAPE_INSTANCE);
-        return lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, deformerSource) != null;
+        return NativeDeformerOriginalShapeBridge.hasOriginalShapeWithLifecycle(lifecycleResolver, deformerSource);
     }
 
-    static void restoreOriginalShape(
+    static Optional<Deformer.OriginalShape> originalShape(
+            final VerifiedMemberResolver editorResolver, final Object deformerSource) {
+        return NativeDeformerOriginalShapeBridge.originalShape(editorResolver, deformerSource);
+    }
+
+    static Optional<Deformer.OriginalShape> originalShapeWithLifecycle(
+            final VerifiedMemberResolver lifecycleResolver, final Object deformerSource) {
+        return NativeDeformerOriginalShapeBridge.originalShapeWithLifecycle(lifecycleResolver, deformerSource);
+    }
+
+    static void setOriginalShapeAutoRefresh(
             final VerifiedMemberResolver editorResolver,
+            final VerifiedMemberResolver lifecycleResolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorAuthoringTransactionCoordinator coordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> binding,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String deformerId,
+            final Object deformerSource,
+            final boolean autoRefreshAvailable) {
+        NativeDeformerOriginalShapeBridge.setAutoRefresh(
+                editorResolver,
+                lifecycleResolver,
+                currentGuard,
+                coordinator,
+                binding,
+                identity,
+                modelSource,
+                model,
+                deformerId,
+                deformerSource,
+                autoRefreshAvailable);
+    }
+
+    static void lockOriginalShapeAutoRefresh(
+            final VerifiedMemberResolver editorResolver,
+            final VerifiedMemberResolver lifecycleResolver,
             final EditorCurrentGuard currentGuard,
             final EditorAuthoringTransactionCoordinator coordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> binding,
@@ -384,9 +407,9 @@ final class NativeDeformerLifecycleBridge {
             final Object model,
             final String deformerId,
             final Object deformerSource) {
-        restoreOriginalShape(
+        NativeDeformerOriginalShapeBridge.lockAutoRefresh(
                 editorResolver,
-                DeformerLifecycleSliceLoader.resolveFor(editorResolver).orElse(null),
+                lifecycleResolver,
                 currentGuard,
                 coordinator,
                 binding,
@@ -408,43 +431,22 @@ final class NativeDeformerLifecycleBridge {
             final Object model,
             final String deformerId,
             final Object deformerSource) {
-        Objects.requireNonNull(editorResolver, "editorResolver");
-        Objects.requireNonNull(deformerSource, "deformerSource");
-        requireLifecycleAliases(
+        NativeDeformerOriginalShapeBridge.restore(
+                editorResolver,
                 lifecycleResolver,
-                DeformerLifecycleVerificationManifest.ORIGINAL_SHAPE_ALIASES,
-                "Deformer original shape requires Cubism Editor 5.2.00 or later.");
-        requireCoordinator(coordinator, binding, "Restore deformer original shape");
-
-        final CoordinatorAuthoringWriter writer = new CoordinatorAuthoringWriter(coordinator, editorResolver, binding);
-        EditorHostThread.dispatch("Restore deformer original shape", () -> {
-            currentGuard.requireCurrent(identity, model);
-            final Object helper = lifecycleResolver.readStaticField(ALIAS_ORIGINAL_SHAPE_INSTANCE);
-            if (lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, deformerSource) == null) {
-                throw new IllegalStateException("Deformer has no saved original shape to restore: " + deformerId);
-            }
-            final ModelingContext ctx = resolveModelingContext(editorResolver);
-            final String subjectId = identity + ":deformer:" + deformerId;
-            writer.apply(EditorAuthoringWrite.of(
-                            "cubism.deformer.restore-original-shape", "Turboism: Restore Deformer Original Shape")
-                    .subject(subjectId)
-                    .refusalLabel("Deformer.restoreOriginalShape")
-                    .admit((edit, label) -> {
-                        lifecycleResolver.invoke(
-                                ALIAS_ORIGINAL_SHAPE_RESTORE, helper, ctx.editMode(), List.of(deformerSource), edit);
-                        refreshModel(editorResolver, modelSource);
-                    })
-                    .mutate(() -> refreshModel(editorResolver, modelSource))
-                    .verifyApplied(() -> deformerId.equals(readSourceId(editorResolver, deformerSource))
-                            && lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, deformerSource) != null)
-                    .refresh(LIFECYCLE_REFRESH)
-                    .build());
-            return null;
-        });
+                currentGuard,
+                coordinator,
+                binding,
+                identity,
+                modelSource,
+                model,
+                deformerId,
+                deformerSource);
     }
 
     static void updateOriginalShape(
             final VerifiedMemberResolver editorResolver,
+            final VerifiedMemberResolver lifecycleResolver,
             final EditorCurrentGuard currentGuard,
             final EditorAuthoringTransactionCoordinator coordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> binding,
@@ -453,9 +455,9 @@ final class NativeDeformerLifecycleBridge {
             final Object model,
             final String deformerId,
             final Object deformerInstance) {
-        updateOriginalShape(
+        NativeDeformerOriginalShapeBridge.update(
                 editorResolver,
-                DeformerLifecycleSliceLoader.resolveFor(editorResolver).orElse(null),
+                lifecycleResolver,
                 currentGuard,
                 coordinator,
                 binding,
@@ -466,7 +468,7 @@ final class NativeDeformerLifecycleBridge {
                 deformerInstance);
     }
 
-    static void updateOriginalShape(
+    static void deleteOriginalShape(
             final VerifiedMemberResolver editorResolver,
             final VerifiedMemberResolver lifecycleResolver,
             final EditorCurrentGuard currentGuard,
@@ -476,56 +478,10 @@ final class NativeDeformerLifecycleBridge {
             final Object modelSource,
             final Object model,
             final String deformerId,
-            final Object deformerInstance) {
-        Objects.requireNonNull(editorResolver, "editorResolver");
-        Objects.requireNonNull(deformerInstance, "deformerInstance");
-        requireLifecycleAliases(
-                lifecycleResolver,
-                DeformerLifecycleVerificationManifest.ORIGINAL_SHAPE_ALIASES,
-                "Deformer original shape requires Cubism Editor 5.2.00 or later.");
-        requireCoordinator(coordinator, binding, "Update deformer original shape");
-
-        final CoordinatorAuthoringWriter writer = new CoordinatorAuthoringWriter(coordinator, editorResolver, binding);
-        EditorHostThread.dispatch("Update deformer original shape", () -> {
-            currentGuard.requireCurrent(identity, model);
-            final Object helper = lifecycleResolver.readStaticField(ALIAS_ORIGINAL_SHAPE_INSTANCE);
-            final String subjectId = identity + ":deformer:" + deformerId;
-            writer.apply(EditorAuthoringWrite.of(
-                            "cubism.deformer.update-original-shape", "Turboism: Update Deformer Original Shape")
-                    .subject(subjectId)
-                    .refusalLabel("Deformer.updateOriginalShape")
-                    .admit((edit, label) -> {
-                        lifecycleResolver.invoke(
-                                ALIAS_ORIGINAL_SHAPE_UPDATE,
-                                helper,
-                                deformerInstance,
-                                edit,
-                                Boolean.TRUE,
-                                Boolean.FALSE);
-                        refreshModel(editorResolver, modelSource);
-                    })
-                    .mutate(() -> refreshModel(editorResolver, modelSource))
-                    .verifyApplied(() ->
-                            verifyOriginalShapePresent(editorResolver, lifecycleResolver, helper, deformerInstance))
-                    .refresh(LIFECYCLE_REFRESH)
-                    .build());
-            return null;
-        });
-    }
-
-    static void deleteOriginalShape(
-            final VerifiedMemberResolver editorResolver,
-            final EditorCurrentGuard currentGuard,
-            final EditorAuthoringTransactionCoordinator coordinator,
-            final Supplier<EditorAuthoringTransactionCoordinator.Binding> binding,
-            final String identity,
-            final Object modelSource,
-            final Object model,
-            final String deformerId,
             final Object deformerSource) {
-        deleteOriginalShape(
+        NativeDeformerOriginalShapeBridge.delete(
                 editorResolver,
-                DeformerLifecycleSliceLoader.resolveFor(editorResolver).orElse(null),
+                lifecycleResolver,
                 currentGuard,
                 coordinator,
                 binding,
@@ -534,47 +490,6 @@ final class NativeDeformerLifecycleBridge {
                 model,
                 deformerId,
                 deformerSource);
-    }
-
-    static void deleteOriginalShape(
-            final VerifiedMemberResolver editorResolver,
-            final VerifiedMemberResolver lifecycleResolver,
-            final EditorCurrentGuard currentGuard,
-            final EditorAuthoringTransactionCoordinator coordinator,
-            final Supplier<EditorAuthoringTransactionCoordinator.Binding> binding,
-            final String identity,
-            final Object modelSource,
-            final Object model,
-            final String deformerId,
-            final Object deformerSource) {
-        Objects.requireNonNull(editorResolver, "editorResolver");
-        Objects.requireNonNull(deformerSource, "deformerSource");
-        requireLifecycleAliases(
-                lifecycleResolver,
-                DeformerLifecycleVerificationManifest.ORIGINAL_SHAPE_ALIASES,
-                "Deformer original shape requires Cubism Editor 5.2.00 or later.");
-        requireCoordinator(coordinator, binding, "Delete deformer original shape");
-
-        final CoordinatorAuthoringWriter writer = new CoordinatorAuthoringWriter(coordinator, editorResolver, binding);
-        EditorHostThread.dispatch("Delete deformer original shape", () -> {
-            currentGuard.requireCurrent(identity, model);
-            final Object helper = lifecycleResolver.readStaticField(ALIAS_ORIGINAL_SHAPE_INSTANCE);
-            final String subjectId = identity + ":deformer:" + deformerId;
-            writer.apply(EditorAuthoringWrite.of(
-                            "cubism.deformer.delete-original-shape", "Turboism: Delete Deformer Original Shape")
-                    .subject(subjectId)
-                    .refusalLabel("Deformer.deleteOriginalShape")
-                    .admit((edit, label) -> {
-                        lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_DELETE, helper, deformerSource, edit);
-                        refreshModel(editorResolver, modelSource);
-                    })
-                    .mutate(() -> refreshModel(editorResolver, modelSource))
-                    .verifyApplied(
-                            () -> lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, deformerSource) == null)
-                    .refresh(LIFECYCLE_REFRESH)
-                    .build());
-            return null;
-        });
     }
 
     static ParameterId addRotationParameter(
@@ -778,7 +693,7 @@ final class NativeDeformerLifecycleBridge {
         });
     }
 
-    private static void requireLifecycleAliases(
+    static void requireLifecycleAliases(
             final VerifiedMemberResolver lifecycleResolver, final Set<String> required, final String message) {
         if (lifecycleResolver == null) {
             throw new UnsupportedOperationException(message);
@@ -790,7 +705,7 @@ final class NativeDeformerLifecycleBridge {
         }
     }
 
-    private static void requireCoordinator(
+    static void requireCoordinator(
             final EditorAuthoringTransactionCoordinator coordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> binding,
             final String label) {
@@ -799,7 +714,7 @@ final class NativeDeformerLifecycleBridge {
         }
     }
 
-    private static ModelingContext resolveModelingContext(final VerifiedMemberResolver editorResolver) {
+    static ModelingContext resolveModelingContext(final VerifiedMemberResolver editorResolver) {
         final Object app = editorResolver.invokeStatic(ALIAS_APP_INSTANCE);
         final Object doc = editorResolver.invoke(ALIAS_CURRENT_DOCUMENT, app);
         if (doc == null || !editorResolver.isInstance(ALIAS_MODELING_DOCUMENT_CLASS, doc)) {
@@ -831,8 +746,16 @@ final class NativeDeformerLifecycleBridge {
         return map;
     }
 
-    private static void refreshModel(final VerifiedMemberResolver editorResolver, final Object modelSource) {
+    static void refreshModel(final VerifiedMemberResolver editorResolver, final Object modelSource) {
         editorResolver.invoke(ALIAS_UPDATE_INSTANCES, modelSource);
+    }
+
+    static boolean addUndoEdit(final VerifiedMemberResolver editorResolver, final Object edit, final Object undo) {
+        return Boolean.TRUE.equals(editorResolver.invoke(ALIAS_UNDO_ADD, edit, undo, Boolean.TRUE));
+    }
+
+    static Object readDeformerSource(final VerifiedMemberResolver editorResolver, final Object deformerInstance) {
+        return editorResolver.invoke(ALIAS_DEFORMER_SOURCE, deformerInstance);
     }
 
     private static boolean verifyAutoCreatedDeformers(
@@ -879,15 +802,6 @@ final class NativeDeformerLifecycleBridge {
         return true;
     }
 
-    private static boolean verifyOriginalShapePresent(
-            final VerifiedMemberResolver editorResolver,
-            final VerifiedMemberResolver lifecycleResolver,
-            final Object helper,
-            final Object deformerInstance) {
-        final Object source = editorResolver.invoke(ALIAS_DEFORMER_SOURCE, deformerInstance);
-        return source != null && lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, source) != null;
-    }
-
     private static boolean hasParameterId(
             final VerifiedMemberResolver editorResolver, final Object model, final String expectedParameterId) {
         final Object parameterSet = editorResolver.invoke(ALIAS_MODEL_PARAMETER_SET, model);
@@ -915,7 +829,7 @@ final class NativeDeformerLifecycleBridge {
         return false;
     }
 
-    private static String readSourceId(final VerifiedMemberResolver editorResolver, final Object source) {
+    static String readSourceId(final VerifiedMemberResolver editorResolver, final Object source) {
         final Object idObj = editorResolver.invoke(ALIAS_SOURCE_ID, source);
         final Object idVal = idObj == null ? null : editorResolver.invoke(ALIAS_ID_VALUE, idObj);
         return idVal instanceof String text ? text : null;
@@ -994,5 +908,5 @@ final class NativeDeformerLifecycleBridge {
         return null;
     }
 
-    private record ModelingContext(Object editMode, Object completePack) {}
+    record ModelingContext(Object editMode, Object completePack) {}
 }
