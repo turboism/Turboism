@@ -6,28 +6,18 @@ import dev.turboism.plugin.acp.support.SystemProxyEnvironment;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 /** Native process transport for a user-installed ACP agent executable. */
 public final class AcpProcessTransport implements AcpTransport {
-
-    /**
-     * Fast sampling window after launch. A short-lived helper forked by the agent start-up path
-     * exists only for a few milliseconds, so the sampler must observe it before it exits.
-     */
-    private static final long DESCENDANT_LAUNCH_SAMPLE_MILLIS = 10L;
-    /** Steady-state sampling period; a long session must not traverse /proc at launch rate. */
-    private static final long DESCENDANT_STEADY_SAMPLE_MILLIS = 400L;
-    /** Duration of the launch window that uses {@link #DESCENDANT_LAUNCH_SAMPLE_MILLIS}. */
-    private static final long DESCENDANT_LAUNCH_WINDOW_MILLIS = 200L;
-
-    private static final long DESCENDANT_SAMPLER_JOIN_MILLIS = 250L;
 
     /** Upper bound for waiting on a process tree after a forcible termination request. */
     private static final long TREE_EXIT_WAIT_MILLIS = 3000L;
@@ -37,43 +27,28 @@ public final class AcpProcessTransport implements AcpTransport {
     private static final long MAXIMUM_PARENT_EXIT_WAIT_MILLIS = 1000L;
     /** Margin added to the graceful window so forced exit has time to complete. */
     private static final long EXIT_WAIT_MARGIN_MILLIS = 2250L;
+    /** Bounded wait for a POSIX {@code kill} helper invocation. */
+    private static final long SIGNAL_HELPER_TIMEOUT_MILLIS = 2000L;
+
+    private static final String PERL_SETSID_EXEC = "POSIX::setsid(); exec { $ARGV[0] } @ARGV; exit 127";
+    private static final String PYTHON_SETSID_EXEC =
+            "import os, sys\ntry:\n os.setsid()\nexcept OSError:\n pass\nos.execvp(sys.argv[1], sys.argv[1:])";
 
     private final Process process;
-    private final java.util.Map<Long, ProcessHandle> retained = new ConcurrentHashMap<>();
-    private final Thread descendantSampler;
-    /** Released to wake a parked sampler for one more traversal. */
-    private final java.util.concurrent.Semaphore samplerSignal = new java.util.concurrent.Semaphore(0);
-    /** Latched by {@link #terminate} so a parked sampler exits after one final traversal. */
-    private volatile boolean samplerStopRequested;
+    private final boolean processGroupIsolated;
 
-    private final long launchedAtNanos = System.nanoTime();
-
-    private AcpProcessTransport(final Process process) {
-        this.process = Objects.requireNonNull(process, "process");
-        if (!samplesDescendantsInBackground(System.getProperty("os.name", ""))) {
-            descendantSampler = null;
-            return;
-        }
-        descendantSampler =
-                new Thread(this::sampleDescendantsWhileParentLives, "turboism-acp-descendant-sampler-" + process.pid());
-        descendantSampler.setDaemon(true);
-        descendantSampler.start();
-        // Exit is the last moment a descendant still reports this process as its parent. Sampling
-        // immediately keeps a helper forked just before exit inside the retained set.
-        process.onExit().thenRun(samplerSignal::release);
+    enum PosixGroupLauncher {
+        SETSID,
+        PERL,
+        PYTHON3,
+        NONE
     }
 
-    /**
-     * Reports whether a background sampler retains descendants for the whole session.
-     *
-     * <p>Sampling relies on a descendant staying attached to the launch process. Windows batch
-     * shims break that assumption when {@code cmd.exe} exits, so Windows captures the tree once
-     * during {@link #terminate} instead of sampling it.</p>
-     */
-    static boolean samplesDescendantsInBackground(final String operatingSystem) {
-        return !Objects.requireNonNullElse(operatingSystem, "")
-                .toLowerCase(Locale.ROOT)
-                .startsWith("windows");
+    record LaunchCommand(List<String> argv, boolean processGroupIsolated) {}
+
+    private AcpProcessTransport(final Process process, final boolean processGroupIsolated) {
+        this.process = Objects.requireNonNull(process, "process");
+        this.processGroupIsolated = processGroupIsolated;
     }
 
     /**
@@ -85,7 +60,8 @@ public final class AcpProcessTransport implements AcpTransport {
      */
     public static AcpProcessTransport start(final AgentLaunchSpec configuration) throws IOException {
         final AgentLaunchSpec launch = Objects.requireNonNull(configuration, "configuration");
-        final ProcessBuilder builder = new ProcessBuilder(command(launch));
+        final LaunchCommand resolved = posixProcessGroupLaunch(command(launch));
+        final ProcessBuilder builder = new ProcessBuilder(resolved.argv());
         builder.directory(launch.workingDirectory().toFile());
         builder.redirectErrorStream(false);
         builder.environment().put("NO_COLOR", "1");
@@ -95,7 +71,94 @@ public final class AcpProcessTransport implements AcpTransport {
         if (validationJavaBridge(launch)) {
             stripJavaOptionVariables(builder.environment());
         }
-        return new AcpProcessTransport(builder.start());
+        return new AcpProcessTransport(builder.start(), resolved.processGroupIsolated());
+    }
+
+    static LaunchCommand posixProcessGroupLaunch(final List<String> argv) {
+        final String osName = System.getProperty("os.name", "");
+        if (isWindows(osName) || argv.isEmpty()) {
+            return new LaunchCommand(argv, false);
+        }
+        final Path setsid = findExecutable("setsid");
+        if (setsid != null) {
+            return posixProcessGroupLaunch(argv, osName, PosixGroupLauncher.SETSID, setsid.toString());
+        }
+        final Path perl = findExecutable("perl");
+        if (perl != null) {
+            return posixProcessGroupLaunch(argv, osName, PosixGroupLauncher.PERL, perl.toString());
+        }
+        final Path python3 = findExecutable("python3");
+        if (python3 != null) {
+            return posixProcessGroupLaunch(argv, osName, PosixGroupLauncher.PYTHON3, python3.toString());
+        }
+        return new LaunchCommand(argv, false);
+    }
+
+    static LaunchCommand posixProcessGroupLaunch(
+            final List<String> argv,
+            final String operatingSystem,
+            final PosixGroupLauncher launcher,
+            final String launcherExecutable) {
+        if (isWindows(operatingSystem) || argv.isEmpty() || launcher == null || launcher == PosixGroupLauncher.NONE) {
+            return new LaunchCommand(argv, false);
+        }
+        final List<String> wrapped = new ArrayList<>(argv.size() + 6);
+        switch (launcher) {
+            case SETSID -> {
+                wrapped.add(launcherExecutable);
+                wrapped.add("--");
+                wrapped.addAll(argv);
+            }
+            case PERL -> {
+                wrapped.add(launcherExecutable);
+                wrapped.add("-MPOSIX=setsid");
+                wrapped.add("-e");
+                wrapped.add(PERL_SETSID_EXEC);
+                wrapped.add("--");
+                wrapped.addAll(argv);
+            }
+            case PYTHON3 -> {
+                wrapped.add(launcherExecutable);
+                wrapped.add("-c");
+                wrapped.add(PYTHON_SETSID_EXEC);
+                wrapped.addAll(argv);
+            }
+            case NONE -> {
+                return new LaunchCommand(argv, false);
+            }
+        }
+        return new LaunchCommand(List.copyOf(wrapped), true);
+    }
+
+    private static boolean isWindows(final String operatingSystem) {
+        return Objects.requireNonNullElse(operatingSystem, "")
+                .toLowerCase(Locale.ROOT)
+                .startsWith("windows");
+    }
+
+    private static Path findExecutable(final String name) {
+        for (String standardDir : List.of("/usr/bin", "/bin", "/usr/local/bin")) {
+            final Path candidate = Path.of(standardDir, name);
+            if (isExecutableFile(candidate)) {
+                return candidate;
+            }
+        }
+        final String pathEnv = System.getenv("PATH");
+        if (pathEnv == null || pathEnv.isBlank()) {
+            return null;
+        }
+        for (String entry : pathEnv.split(java.io.File.pathSeparator)) {
+            if (entry.isBlank()) continue;
+            final Path candidate = Path.of(entry, name);
+            if (isExecutableFile(candidate)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isExecutableFile(final Path candidate) {
+        return Files.exists(candidate) && !Files.isDirectory(candidate) && Files.isExecutable(candidate);
     }
 
     /** Removes inherited JVM option variables so a staged agent cannot attach into the child JVM. */
@@ -172,58 +235,57 @@ public final class AcpProcessTransport implements AcpTransport {
         return process.isAlive();
     }
 
-    boolean retains(final long pid) {
-        return retained.containsKey(pid);
-    }
-
     /**
-     * Performs bounded best-effort cleanup of descendants sampled throughout the direct process
-     * lifetime. Retained handles let cleanup continue after the parent exits, but this is not
-     * launch-time containment: a child can fork, exit or reparent between snapshots. Portable
-     * process groups and Windows Job Objects require a native launch helper.
+     * Terminates the launched process and its descendants.
+     *
+     * <p>On POSIX platforms launched into an isolated process group, {@code SIGTERM} and
+     * {@code SIGKILL} are delivered to {@code -<pgid>} alongside event-driven waits on
+     * {@link Process#waitFor(long, TimeUnit)} and {@link ProcessHandle#onExit()}. On Windows or
+     * minimal POSIX environments without a process-group launcher, falls back to direct process
+     * tree teardown.</p>
      */
     @Override
     public void terminate(final Duration grace) {
         final long millis = Math.max(0L, Objects.requireNonNull(grace, "grace").toMillis());
-        if (descendantSampler == null) {
+        if (!processGroupIsolated) {
             terminateDirectProcess(millis);
             return;
         }
-        final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis);
-        retainDescendants();
-        boolean interrupted = false;
-        do {
-            retainDescendants();
-            retained.values().stream()
-                    .filter(ProcessHandle::isAlive)
-                    .sorted(Comparator.comparingLong(ProcessHandle::pid).reversed())
-                    .forEach(ProcessHandle::destroy);
-            process.destroy();
-            if (!anyAlive() || millis == 0L) break;
+        terminateProcessGroup(millis);
+    }
+
+    private void terminateProcessGroup(final long millis) {
+        final long pgid = process.pid();
+        final List<ProcessHandle> tree = descendantsDeepestFirst();
+        boolean interrupted = signalProcessGroup("TERM", pgid);
+        tree.forEach(ProcessHandle::destroy);
+        process.destroy();
+        if (millis > 0L && !interrupted) {
+            final long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis);
             try {
-                process.waitFor(10L, TimeUnit.MILLISECONDS);
+                process.waitFor(millis, TimeUnit.MILLISECONDS);
             } catch (InterruptedException failure) {
                 interrupted = true;
-                break;
             }
-        } while (System.nanoTime() < deadline);
-
-        retainDescendants();
-        samplerStopRequested = true;
-        samplerSignal.release();
-        if (joinSamplerInterrupted()) interrupted = true;
-        retainDescendants();
-        final java.util.List<ProcessHandle> survivors = retained.values().stream()
-                .filter(ProcessHandle::isAlive)
-                .sorted(Comparator.comparingLong(ProcessHandle::pid).reversed())
-                .toList();
-        survivors.forEach(ProcessHandle::destroyForcibly);
+            if (!interrupted) {
+                final long remainingMillis = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
+                if (remainingMillis > 0L) {
+                    interrupted = awaitGone(tree, remainingMillis);
+                }
+            }
+        }
+        if (signalProcessGroup("KILL", pgid)) {
+            interrupted = true;
+        }
+        tree.stream().filter(ProcessHandle::isAlive).forEach(ProcessHandle::destroyForcibly);
         if (process.isAlive()) process.destroyForcibly();
-        awaitExit(
-                survivors,
-                Math.max(
-                        MAXIMUM_PARENT_EXIT_WAIT_MILLIS,
-                        Math.min(TREE_EXIT_WAIT_MILLIS, millis + EXIT_WAIT_MARGIN_MILLIS)));
+        if (!interrupted) {
+            interrupted = awaitGone(
+                    tree,
+                    Math.max(
+                            MINIMUM_EXIT_WAIT_MILLIS,
+                            Math.min(TREE_EXIT_WAIT_MILLIS, millis + EXIT_WAIT_MARGIN_MILLIS)));
+        }
         try {
             process.waitFor(
                     Math.max(MINIMUM_EXIT_WAIT_MILLIS, Math.min(MAXIMUM_PARENT_EXIT_WAIT_MILLIS, millis)),
@@ -232,6 +294,61 @@ public final class AcpProcessTransport implements AcpTransport {
             interrupted = true;
         }
         if (interrupted) Thread.currentThread().interrupt();
+    }
+
+    private static boolean signalProcessGroup(final String signal, final long pgid) {
+        if (!isSafeTargetProcessGroup(pgid)) {
+            return false;
+        }
+        final Path killPath = findExecutable("kill");
+        final String killBinary = killPath != null ? killPath.toString() : "kill";
+        final ProcessBuilder builder = new ProcessBuilder(killBinary, "-s", signal, "--", "-" + pgid);
+        builder.redirectInput(ProcessBuilder.Redirect.PIPE);
+        builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
+        builder.redirectError(ProcessBuilder.Redirect.DISCARD);
+        try {
+            final Process helper = builder.start();
+            try {
+                if (!helper.waitFor(SIGNAL_HELPER_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
+                    helper.destroyForcibly();
+                }
+            } catch (InterruptedException failure) {
+                helper.destroyForcibly();
+                return true;
+            }
+        } catch (IOException ignored) {
+            // ESRCH or unavailable kill helper: fall through to ProcessHandle teardown.
+        }
+        return false;
+    }
+
+    static boolean isSafeTargetProcessGroup(final long pgid) {
+        if (pgid <= 1L || pgid == ProcessHandle.current().pid()) {
+            return false;
+        }
+        final long hostPgid = currentHostProcessGroupId();
+        return hostPgid <= 0L || pgid != hostPgid;
+    }
+
+    private static long currentHostProcessGroupId() {
+        final Path stat = Path.of("/proc/self/stat");
+        if (!Files.isRegularFile(stat)) {
+            return -1L;
+        }
+        try {
+            final String content = Files.readString(stat);
+            final int closeParen = content.lastIndexOf(')');
+            if (closeParen < 0 || closeParen + 2 >= content.length()) {
+                return -1L;
+            }
+            final String[] fields = content.substring(closeParen + 2).split("\\s+");
+            if (fields.length > 2) {
+                return Long.parseLong(fields[2]);
+            }
+        } catch (IOException | NumberFormatException ignored) {
+            // Non-Linux or unreadable /proc/self/stat; PID guard still applies.
+        }
+        return -1L;
     }
 
     /**
@@ -300,76 +417,6 @@ public final class AcpProcessTransport implements AcpTransport {
         } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException ignored) {
             // Survivors already received a forcible termination request.
             return false;
-        }
-    }
-
-    private void sampleDescendantsWhileParentLives() {
-        while (!samplerStopRequested) {
-            retainDescendants();
-            if (!process.isAlive()) break;
-            try {
-                samplerSignal.tryAcquire(sampleIntervalMillis(), TimeUnit.MILLISECONDS);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-                return;
-            }
-        }
-        retainDescendants();
-    }
-
-    /**
-     * Returns the sampling period for the current point in the session.
-     *
-     * <p>Launch uses the fast period so a helper forked during start-up is retained before it
-     * exits. After {@link #DESCENDANT_LAUNCH_WINDOW_MILLIS} the sampler backs off to the steady
-     * period, which cuts the steady-state process-tree traversal rate by an order of magnitude.</p>
-     */
-    private long sampleIntervalMillis() {
-        return sampleIntervalMillis(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - launchedAtNanos));
-    }
-
-    /** Sampling period for an elapsed session time; the launch window uses the fast period. */
-    static long sampleIntervalMillis(final long elapsedMillis) {
-        return elapsedMillis < DESCENDANT_LAUNCH_WINDOW_MILLIS
-                ? DESCENDANT_LAUNCH_SAMPLE_MILLIS
-                : DESCENDANT_STEADY_SAMPLE_MILLIS;
-    }
-
-    private boolean joinSamplerInterrupted() {
-        try {
-            descendantSampler.join(DESCENDANT_SAMPLER_JOIN_MILLIS);
-            return false;
-        } catch (InterruptedException failure) {
-            return true;
-        }
-    }
-
-    private void retainDescendants() {
-        retained.values().removeIf(handle -> !handle.isAlive());
-        retainDescendants(process.toHandle());
-        for (ProcessHandle handle : java.util.List.copyOf(retained.values())) {
-            retainDescendants(handle);
-        }
-    }
-
-    private void retainDescendants(final ProcessHandle root) {
-        root.descendants().forEach(handle -> retained.putIfAbsent(handle.pid(), handle));
-    }
-
-    private boolean anyAlive() {
-        return process.isAlive() || retained.values().stream().anyMatch(ProcessHandle::isAlive);
-    }
-
-    private static void awaitExit(final java.util.List<ProcessHandle> handles, final long millis) {
-        if (handles.isEmpty()) return;
-        final java.util.concurrent.CompletableFuture<?>[] exits =
-                handles.stream().map(ProcessHandle::onExit).toArray(java.util.concurrent.CompletableFuture[]::new);
-        try {
-            java.util.concurrent.CompletableFuture.allOf(exits).get(millis, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException ignored) {
-            // Every survivor has already received a forcible termination request.
         }
     }
 

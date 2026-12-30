@@ -19,8 +19,45 @@ import java.util.concurrent.Callable;
 /** Stateless Swing, merge, detail-freshness, and EDT helpers for {@link EditorHistorySnapshotProvider}. */
 final class EditorHistorySnapshotSupport {
     private static final int INSIGNIFICANT_PRUNE_MIN_POSITION = 2;
+    private static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
 
     private EditorHistorySnapshotSupport() {}
+
+    /**
+     * Reports whether {@code detail} or any descendant in its bounded {@link HistoryGroup} subtree
+     * carries {@code history.detail.post-state-unavailable}, meaning a later {@code undo()} can
+     * still populate missing redo post-state.
+     */
+    static boolean containsPendingPostState(final HistoryEntryDetail detail) {
+        if (detail == null) {
+            return false;
+        }
+        if (detail.degradationCode().filter(POST_STATE_UNAVAILABLE::equals).isPresent()) {
+            return true;
+        }
+        final Optional<HistoryGroup> group = detail.group();
+        if (group.isEmpty()) {
+            return false;
+        }
+        for (final HistoryEntryDetail child : group.orElseThrow().children()) {
+            if (containsPendingPostState(child)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean canReuseSettledEntry(
+            final HistorySnapshot previousSnapshot,
+            final List<java.lang.ref.WeakReference<Object>> previousNativeEntries,
+            final int settledPrefixLimit,
+            final int index,
+            final Object entry) {
+        return index < settledPrefixLimit
+                && previousNativeEntries.get(index).get() == entry
+                && !containsPendingPostState(
+                        previousSnapshot.entries().get(index).detail());
+    }
 
     static boolean isVerifiedInterfaceManager(final Object manager, final VerifiedMemberResolver swingResolver) {
         if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CLASS_ALIAS)
@@ -298,10 +335,7 @@ final class EditorHistorySnapshotSupport {
             final OptionalInt observedNativeGroupCount,
             final boolean settled) {
         if (observed.isEmpty()) return false;
-        if (observed.orElseThrow()
-                .degradationCode()
-                .filter("history.detail.post-state-unavailable"::equals)
-                .isPresent()) {
+        if (containsPendingPostState(observed.orElseThrow())) {
             return false;
         }
         final Optional<HistoryGroup> group = observed.orElseThrow().group();
