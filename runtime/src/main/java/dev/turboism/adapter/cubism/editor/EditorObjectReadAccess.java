@@ -105,7 +105,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             final EditorCurrentGuard currentGuard,
             final EditorMorphTargetAccess morphTargetAccess,
             final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin) {
-        this(resolver, currentGuard, morphTargetAccess, evaluatedJoin, null, null, null, null, null);
+        this(resolver, currentGuard, morphTargetAccess, evaluatedJoin, null, null, null, null, null, null);
     }
 
     public EditorObjectReadAccess(
@@ -114,7 +114,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             final EditorMorphTargetAccess morphTargetAccess,
             final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin,
             final java.util.function.Function<String, Boolean> lazyPublish) {
-        this(resolver, currentGuard, morphTargetAccess, evaluatedJoin, lazyPublish, null, null, null);
+        this(resolver, currentGuard, morphTargetAccess, evaluatedJoin, lazyPublish, null, null, null, null, null);
     }
 
     public EditorObjectReadAccess(
@@ -134,6 +134,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
                 hierarchyEditAccess,
                 authoringCoordinator,
                 authoringBinding,
+                null,
                 null);
     }
 
@@ -155,7 +156,31 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
                 hierarchyEditAccess,
                 authoringCoordinator,
                 authoringBinding,
-                sharedObjectCallSites);
+                sharedObjectCallSites,
+                null);
+    }
+
+    public EditorObjectReadAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorMorphTargetAccess morphTargetAccess,
+            final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin,
+            final EditorObjectHierarchyEditAccess hierarchyEditAccess,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
+            final EditorObjectCallSites sharedObjectCallSites,
+            final EditorCoreCallSites sharedCoreCallSites) {
+        this(
+                resolver,
+                currentGuard,
+                morphTargetAccess,
+                evaluatedJoin,
+                null,
+                hierarchyEditAccess,
+                authoringCoordinator,
+                authoringBinding,
+                sharedObjectCallSites,
+                sharedCoreCallSites);
     }
 
     public EditorObjectReadAccess(
@@ -176,6 +201,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
                 hierarchyEditAccess,
                 authoringCoordinator,
                 authoringBinding,
+                null,
                 null);
     }
 
@@ -189,15 +215,41 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
             final EditorObjectCallSites sharedObjectCallSites) {
+        this(
+                resolver,
+                currentGuard,
+                morphTargetAccess,
+                evaluatedJoin,
+                lazyPublish,
+                hierarchyEditAccess,
+                authoringCoordinator,
+                authoringBinding,
+                sharedObjectCallSites,
+                null);
+    }
+
+    public EditorObjectReadAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorMorphTargetAccess morphTargetAccess,
+            final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin,
+            final java.util.function.Function<String, Boolean> lazyPublish,
+            final EditorObjectHierarchyEditAccess hierarchyEditAccess,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
+            final EditorObjectCallSites sharedObjectCallSites,
+            final EditorCoreCallSites sharedCoreCallSites) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.ownsObjectCallSites = sharedObjectCallSites == null;
         this.objectCallSites =
                 sharedObjectCallSites != null ? sharedObjectCallSites : EditorObjectCallSites.open(this.resolver);
-        this.ownsCoreCallSites = true;
-        this.coreCallSites = EditorCoreCallSites.open(this.resolver);
+        this.ownsCoreCallSites = sharedCoreCallSites == null;
+        this.coreCallSites =
+                sharedCoreCallSites != null ? sharedCoreCallSites : EditorCoreCallSites.open(this.resolver);
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
         this.morphTargetAccess = Objects.requireNonNull(morphTargetAccess, "morphTargetAccess");
-        this.core = new EditorObjectReadCore(resolver, currentGuard, evaluatedJoin, lazyPublish, authoringCoordinator);
+        this.core = new EditorObjectReadCore(
+                resolver, currentGuard, evaluatedJoin, lazyPublish, authoringCoordinator, this.objectCallSites);
         // The read access is the composition point for the object write families: one writer over
         // the model access's coordinator is enough, and a read-only composition (no coordinator)
         // simply never writes.
@@ -205,7 +257,13 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
                 ? null
                 : new CoordinatorAuthoringWriter(authoringCoordinator, resolver, authoringBinding);
         this.writes = new EditorObjectWriteAccess(
-                resolver, core, hierarchyEditAccess, authoringCoordinator, authoringBinding, authoringWriter);
+                resolver,
+                core,
+                hierarchyEditAccess,
+                authoringCoordinator,
+                authoringBinding,
+                authoringWriter,
+                this.objectCallSites);
         final EditorObjectInspectorAccess inspector = new EditorObjectInspectorAccess(
                 resolver,
                 currentGuard,
