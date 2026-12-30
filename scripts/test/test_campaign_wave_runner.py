@@ -25,6 +25,7 @@ import sync_campaign_ledger as ledger_sync  # noqa: E402
 
 PR883_SMOKE_TASKS = frozenset(
     {
+        "animation-curve-tools",
         "artmesh-mirror",
         "canvas-breadcrumb-bar",
         "command-palette",
@@ -136,7 +137,7 @@ class CampaignWaveRunnerTest(unittest.TestCase):
         planned_5305 = {item["task"] for item in plan["items"]}
         skipped_static_5305 = {entry["task"] for entry in plan["skippedStatic"]}
         self.assertEqual(runnable_5305, planned_5305 | skipped_static_5305)
-        self.assertEqual(17, plan["probeKindCounts"]["lifecycle-smoke"])
+        self.assertEqual(18, plan["probeKindCounts"]["lifecycle-smoke"])
 
         # Non-runnable tasks are never submitted.
         non_runnable = {name for name, task in self.manifest.tasks.items() if not task.runnable}

@@ -1,0 +1,570 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.warp",
+  "className": "GeneratedEditorWarpCallSites",
+  "description": "Prebound verified call-site handle table for editor warp, rotation, deformer, and glue authoring and read adapters.",
+  "strictAccessors": true,
+  "entries": {
+    "appControllerCurrentDocument": {
+      "alias": "cubism.editor-model.app-controller.current-document",
+      "kind": "method",
+      "optional": true
+    },
+    "appControllerInstance": {
+      "alias": "cubism.editor-model.app-controller.instance",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "artMeshCurrentKeyform": {
+      "alias": "cubism.editor-model.art-mesh.current-keyform",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshFormPositions": {
+      "alias": "cubism.editor-model.art-mesh-form.positions",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshFormSetPositions": {
+      "alias": "cubism.editor-model.art-mesh-form.set-positions",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshSource": {
+      "alias": "cubism.editor-model.art-mesh.source",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshSourceClass": {
+      "alias": "cubism.editor-model.art-mesh-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artMeshSourceGuid": {
+      "alias": "cubism.editor-model.art-mesh-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshSourceKeyforms": {
+      "alias": "cubism.editor-model.art-mesh-source.keyforms",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathSourceClass": {
+      "alias": "cubism.editor-model.art-path-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "copyHelperCopy": {
+      "alias": "cubism.editor-model.copy-helper.copy",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "deformerCurrentKeyform": {
+      "alias": "cubism.editor-model.deformer.current-keyform",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerFormMultiplyColor": {
+      "alias": "cubism.editor-model.deformer-form.multiply-color",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerFormOpacity": {
+      "alias": "cubism.editor-model.deformer-form.opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerFormScreenColor": {
+      "alias": "cubism.editor-model.deformer-form.screen-color",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerFormSetOpacity": {
+      "alias": "cubism.editor-model.deformer-form.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerFormSource": {
+      "alias": "cubism.editor-history.semantic.deformer-form.source",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerSource": {
+      "alias": "cubism.editor-model.deformer.source",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerSourceGuid": {
+      "alias": "cubism.editor-model.deformer-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerSourceSetUpdatedFlag": {
+      "alias": "cubism.editor-model.deformer-source.set-updated-flag",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerTransformCanvasToLocal": {
+      "alias": "cubism.editor-model.deformer.transform-canvas-to-local",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerTransformLocalToCanvas": {
+      "alias": "cubism.editor-model.deformer.transform-local-to-canvas",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorAlpha": {
+      "alias": "cubism.editor-model.float-color.alpha",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorBlue": {
+      "alias": "cubism.editor-model.float-color.blue",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorGreen": {
+      "alias": "cubism.editor-model.float-color.green",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorRed": {
+      "alias": "cubism.editor-model.float-color.red",
+      "kind": "method",
+      "optional": true
+    },
+    "formGuid": {
+      "alias": "cubism.editor-history.semantic.form.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "formGuidValue": {
+      "alias": "cubism.editor-model.form-guid.value",
+      "kind": "method",
+      "optional": true
+    },
+    "formName": {
+      "alias": "cubism.editor-model.form.name",
+      "kind": "method",
+      "optional": true
+    },
+    "formNotes": {
+      "alias": "cubism.editor-model.form.notes",
+      "kind": "method",
+      "optional": true
+    },
+    "formSetUpdated": {
+      "alias": "cubism.editor-model.form.set-updated",
+      "kind": "method",
+      "optional": true
+    },
+    "glueFormSetIntensity": {
+      "alias": "cubism.editor-model.glue-form.set-intensity",
+      "kind": "method",
+      "optional": true
+    },
+    "guidValue": {
+      "alias": "cubism.editor-model.guid.value",
+      "kind": "method",
+      "optional": true
+    },
+    "idValue": {
+      "alias": "cubism.editor-model.id.value",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformBindingParameterGuid": {
+      "alias": "cubism.editor-model.keyform-binding.parameter-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformGridBindings": {
+      "alias": "cubism.editor-model.keyform-grid.bindings",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformGridFormsForGuid": {
+      "alias": "cubism.editor-history.semantic.keyform-grid.forms-for-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelAllArtMeshes": {
+      "alias": "cubism.editor-model.model.all-art-meshes",
+      "kind": "method",
+      "optional": true
+    },
+    "modelAllDeformers": {
+      "alias": "cubism.editor-model.model.all-deformers",
+      "kind": "method",
+      "optional": true
+    },
+    "modelParameterSet": {
+      "alias": "cubism.editor-model.model.parameter-set",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceAllDeformers": {
+      "alias": "cubism.editor-model.model-source.all-deformers",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceAllObjects": {
+      "alias": "cubism.editor-model.model-source.all-objects",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceDefaultKeyformLocked": {
+      "alias": "cubism.editor-model.model-source.default-keyform-locked",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceHandler": {
+      "alias": "cubism.editor-model.model-source.handler",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceUpdateInstances": {
+      "alias": "cubism.editor-model.model-source.update-instances",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDocumentClass": {
+      "alias": "cubism.editor-model.modeling-document.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingDocumentEditMode": {
+      "alias": "cubism.editor-model.modeling-document.edit-mode",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDocumentLastActiveView": {
+      "alias": "cubism.editor-model.modeling-document.last-active-view",
+      "kind": "method",
+      "optional": true
+    },
+    "morphAuthoringUtilsCreateKey": {
+      "alias": "cubism.editor-model.morph-authoring-utils.create-key",
+      "kind": "method",
+      "optional": true
+    },
+    "morphAuthoringUtilsInstance": {
+      "alias": "cubism.editor-model.morph-authoring-utils.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "morphConstraintsEntries": {
+      "alias": "cubism.editor-model.morph-constraints.entries",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetKeyValue": {
+      "alias": "cubism.editor-model.morph-target.key-value",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetKeyformGuid": {
+      "alias": "cubism.editor-model.morph-target.keyform-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetOwner": {
+      "alias": "cubism.editor-model.morph-target.owner",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetParameterGuid": {
+      "alias": "cubism.editor-model.morph-target.parameter-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetSetCanAddKey": {
+      "alias": "cubism.editor-model.morph-target-set.can-add-key",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetSetConstraints": {
+      "alias": "cubism.editor-model.morph-target-set.constraints",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetSetMorphTargets": {
+      "alias": "cubism.editor-model.morph-target-set.morph-targets",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetSetOwner": {
+      "alias": "cubism.editor-model.morph-target-set.owner",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeListImmutable": {
+      "alias": "cubism.editor-model.native-list.immutable",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableCalculatedForm": {
+      "alias": "cubism.editor-model.parameter-controllable.calculated-form",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableHandlerCreateUndoForKeyformEdit": {
+      "alias": "cubism.editor-model.parameter-controllable-handler.create-undo-for-keyform-edit",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableInterpolatedForm": {
+      "alias": "cubism.editor-model.parameter-controllable.interpolated-form",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableKeyformGrid": {
+      "alias": "cubism.editor-model.parameter-controllable.keyform-grid",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableMorphTargetSet": {
+      "alias": "cubism.editor-model.parameter-controllable.morph-target-set",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceDefaultKeyForm": {
+      "alias": "cubism.editor-model.parameter-controllable-source.default-key-form",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceExtendedMorphSet": {
+      "alias": "cubism.editor-model.parameter-controllable-source.extended-morph-set",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceExtensions": {
+      "alias": "cubism.editor-model.parameter-controllable-source.extensions",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceGuid": {
+      "alias": "cubism.editor-model.parameter-controllable-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceHandler": {
+      "alias": "cubism.editor-model.parameter-controllable-source.handler",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceId": {
+      "alias": "cubism.editor-model.parameter-controllable-source.id",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceLocked": {
+      "alias": "cubism.editor-model.parameter-controllable-source.locked",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceLockedInHierarchy": {
+      "alias": "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceTargetDeformerSource": {
+      "alias": "cubism.editor-model.parameter-controllable-source.target-deformer-source",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSetParameters": {
+      "alias": "cubism.editor-model.parameter-set.parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSource": {
+      "alias": "cubism.editor-model.parameter.source",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceDefault": {
+      "alias": "cubism.editor-model.parameter-source.default",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceGuid": {
+      "alias": "cubism.editor-model.parameter-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceId": {
+      "alias": "cubism.editor-model.parameter-source.id",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceMaximum": {
+      "alias": "cubism.editor-model.parameter-source.maximum",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceMinimum": {
+      "alias": "cubism.editor-model.parameter-source.minimum",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceModelSource": {
+      "alias": "cubism.editor-model.parameter-source.model-source",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceMorphTarget": {
+      "alias": "cubism.editor-model.parameter-source.morph-target",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceName": {
+      "alias": "cubism.editor-model.parameter-source.name",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceRepeat": {
+      "alias": "cubism.editor-model.parameter-source.repeat",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceSnapEpsilon": {
+      "alias": "cubism.editor-model.parameter-source.snap-epsilon",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterValue": {
+      "alias": "cubism.editor-model.parameter.value",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormAngle": {
+      "alias": "cubism.editor-model.rotation-form.angle",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormOriginX": {
+      "alias": "cubism.editor-model.rotation-form.origin-x",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormOriginY": {
+      "alias": "cubism.editor-model.rotation-form.origin-y",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormReflectX": {
+      "alias": "cubism.editor-model.rotation-form.reflect-x",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormReflectY": {
+      "alias": "cubism.editor-model.rotation-form.reflect-y",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormScale": {
+      "alias": "cubism.editor-model.rotation-form.scale",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormSetAngle": {
+      "alias": "cubism.editor-model.rotation-form.set-angle",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormSetOriginX": {
+      "alias": "cubism.editor-model.rotation-form.set-origin-x",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormSetOriginY": {
+      "alias": "cubism.editor-model.rotation-form.set-origin-y",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormSetReflectX": {
+      "alias": "cubism.editor-model.rotation-form.set-reflect-x",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormSetReflectY": {
+      "alias": "cubism.editor-model.rotation-form.set-reflect-y",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormSetScale": {
+      "alias": "cubism.editor-model.rotation-form.set-scale",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationSourceBaseAngle": {
+      "alias": "cubism.editor-model.rotation-source.base-angle",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationSourceClass": {
+      "alias": "cubism.editor-model.rotation-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "rotationSourceKeyforms": {
+      "alias": "cubism.editor-model.rotation-source.keyforms",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationSourceSetBaseAngle": {
+      "alias": "cubism.editor-model.rotation-source.set-base-angle",
+      "kind": "method",
+      "optional": true
+    },
+    "undoAdd": {
+      "alias": "cubism.editor-model.undo.add",
+      "kind": "method",
+      "optional": true
+    },
+    "viewCompletePack": {
+      "alias": "cubism.editor-model.view.complete-pack",
+      "kind": "method",
+      "optional": true
+    },
+    "warpFormPositions": {
+      "alias": "cubism.editor-model.warp-form.positions",
+      "kind": "method",
+      "optional": true
+    },
+    "warpFormSetPositions": {
+      "alias": "cubism.editor-model.warp-form.set-positions",
+      "kind": "method",
+      "optional": true
+    },
+    "warpSourceClass": {
+      "alias": "cubism.editor-model.warp-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "warpSourceCol": {
+      "alias": "cubism.editor-model.warp-source.col",
+      "kind": "method",
+      "optional": true
+    },
+    "warpSourceKeyforms": {
+      "alias": "cubism.editor-model.warp-source.keyforms",
+      "kind": "method",
+      "optional": true
+    },
+    "warpSourceQuadTransform": {
+      "alias": "cubism.editor-model.warp-source.quad-transform",
+      "kind": "method",
+      "optional": true
+    },
+    "warpSourceRow": {
+      "alias": "cubism.editor-model.warp-source.row",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

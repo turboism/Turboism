@@ -135,48 +135,54 @@ final class EditorWarpEvaluationAccess {
             final DeformerId id, final Object source, final Object instance, final Object modelSource) {
         EditorDeformerEvaluationSupport.requireEditorThread(DEFORMER_LABEL);
         EditorDeformerEvaluationSupport.requireReadAuthorized(resolver, READ_ALIASES, DEFORMER_LABEL);
-        final int rows = EditorAuthoringCoercions.requireInt(
-                resolver.invoke(WARP_ROW, source), () -> new IllegalStateException("Warp row count is not an integer"));
-        final int columns = EditorAuthoringCoercions.requireInt(
-                resolver.invoke(WARP_COL, source),
-                () -> new IllegalStateException("Warp column count is not an integer"));
-        final boolean quad = EditorAuthoringCoercions.requireBoolean(
-                resolver.invoke(WARP_QUAD, source), () -> new IllegalStateException("Warp quad flag is not a boolean"));
-        final long count = ((long) rows + 1L) * ((long) columns + 1L);
-        if (rows < 1 || columns < 1 || count > WarpAuthoringSnapshot.MAX_CONTROL_SAMPLES) {
-            throw new IllegalArgumentException("Warp control count exceeds sample budget");
-        }
+        return EditorDeformerEvaluationSupport.withWarpSites(resolver, sites -> {
+            final int rows = EditorAuthoringCoercions.requireInt(
+                    sites.warpSourceRow().invoke(source),
+                    () -> new IllegalStateException("Warp row count is not an integer"));
+            final int columns = EditorAuthoringCoercions.requireInt(
+                    sites.warpSourceCol().invoke(source),
+                    () -> new IllegalStateException("Warp column count is not an integer"));
+            final boolean quad = EditorAuthoringCoercions.requireBoolean(
+                    sites.warpSourceQuadTransform().invoke(source),
+                    () -> new IllegalStateException("Warp quad flag is not a boolean"));
+            final long count = ((long) rows + 1L) * ((long) columns + 1L);
+            if (rows < 1 || columns < 1 || count > WarpAuthoringSnapshot.MAX_CONTROL_SAMPLES) {
+                throw new IllegalArgumentException("Warp control count exceeds sample budget");
+            }
 
-        final Object calculated = resolver.invoke(EditorDeformerEvaluationSupport.CALCULATED_FORM, instance);
-        final Object interpolated = resolver.invoke(EditorDeformerEvaluationSupport.INTERPOLATED_FORM, instance);
-        if (calculated == null || interpolated == null) {
-            throw new UnsupportedOperationException("Calculated or interpolated Warp form is unavailable");
-        }
-        final List<Point2> canvasPoints = points(resolver.invoke(WARP_POSITIONS, calculated), count, "canvas");
-        final List<Point2> localPoints = points(resolver.invoke(WARP_POSITIONS, interpolated), count, "local");
+            final Object calculated =
+                    sites.parameterControllableCalculatedForm().invoke(instance);
+            final Object interpolated =
+                    sites.parameterControllableInterpolatedForm().invoke(instance);
+            if (calculated == null || interpolated == null) {
+                throw new UnsupportedOperationException("Calculated or interpolated Warp form is unavailable");
+            }
+            final List<Point2> canvasPoints = points(sites.warpFormPositions().invoke(calculated), count, "canvas");
+            final List<Point2> localPoints = points(sites.warpFormPositions().invoke(interpolated), count, "local");
 
-        final DeformerEvaluationMetadata metadata = EditorDeformerEvaluationSupport.readMetadata(
-                resolver,
-                EditorWarpAuthoringSelectorContract.ADAPTER_SLICE_ID,
-                WARP_KEYFORMS,
-                id,
-                source,
-                instance,
-                modelSource);
+            final DeformerEvaluationMetadata metadata = EditorDeformerEvaluationSupport.readMetadata(
+                    resolver,
+                    EditorWarpAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                    WARP_KEYFORMS,
+                    id,
+                    source,
+                    instance,
+                    modelSource);
 
-        return new WarpEvaluationSnapshot(
-                id,
-                metadata.sourceGuid(),
-                rows,
-                columns,
-                quad,
-                canvasPoints,
-                localPoints,
-                metadata.currentKeyformGuid(),
-                metadata.currentKeyformStored(),
-                metadata.currentKeyformIsDefault(),
-                metadata.defaultKeyformLocked(),
-                metadata.hasMorphTargets());
+            return new WarpEvaluationSnapshot(
+                    id,
+                    metadata.sourceGuid(),
+                    rows,
+                    columns,
+                    quad,
+                    canvasPoints,
+                    localPoints,
+                    metadata.currentKeyformGuid(),
+                    metadata.currentKeyformStored(),
+                    metadata.currentKeyformIsDefault(),
+                    metadata.defaultKeyformLocked(),
+                    metadata.hasMorphTargets());
+        });
     }
 
     void writeCanvasPositions(
@@ -196,85 +202,110 @@ final class EditorWarpEvaluationAccess {
         }
         final float[] targetCanvas = flattenFinite(targetCanvasList);
 
-        EditorHostThread.dispatch(LABEL, () -> {
-            requireWriteAuthorized();
-            requireTransaction.run();
-            final DeformerRef ref = currentRef.get();
-            final Object source = ref.source();
-            final Object instance = ref.instance();
+        EditorHostThread.dispatch(
+                LABEL,
+                () -> EditorDeformerEvaluationSupport.withWarpSites(resolver, sites -> {
+                    requireWriteAuthorized();
+                    requireTransaction.run();
+                    final DeformerRef ref = currentRef.get();
+                    final Object source = ref.source();
+                    final Object instance = ref.instance();
 
-            final WarpEvaluationSnapshot live = read(id, source, instance, modelSource);
-            if (!live.equals(expected)) {
-                throw stale("Evaluated Warp state changed before write");
-            }
-            if (isLocked(source)) {
-                throw new IllegalStateException("Target Warp deformer is locked");
-            }
-            final Object currentForm = resolver.invoke(EditorDeformerEvaluationSupport.CURRENT_KEYFORM, instance);
-            final List<?> storedForms = EditorAuthoringCoercions.copyList(
-                    resolver.invoke(WARP_KEYFORMS, source), () -> new IllegalStateException("Expected native list"));
-            if (currentForm == null || storedForms.stream().noneMatch(stored -> stored == currentForm)) {
-                throw new IllegalStateException("Current Warp form is not a stored keyform");
-            }
-            final Object defaultForm = resolver.invoke(EditorDeformerEvaluationSupport.DEFAULT_KEYFORM, source);
-            if (currentForm == defaultForm
-                    && EditorDeformerEvaluationSupport.readDefaultKeyformLockedFailClosed(resolver, modelSource)) {
-                throw new IllegalStateException("Default keyform is locked");
-            }
+                    final WarpEvaluationSnapshot live = read(id, source, instance, modelSource);
+                    if (!live.equals(expected)) {
+                        throw stale("Evaluated Warp state changed before write");
+                    }
+                    if (isLocked(sites, source)) {
+                        throw new IllegalStateException("Target Warp deformer is locked");
+                    }
+                    final Object currentForm = sites.deformerCurrentKeyform().invoke(instance);
+                    final List<?> storedForms = EditorAuthoringCoercions.copyList(
+                            sites.warpSourceKeyforms().invoke(source),
+                            () -> new IllegalStateException("Expected native list"));
+                    if (currentForm == null || storedForms.stream().noneMatch(stored -> stored == currentForm)) {
+                        throw new IllegalStateException("Current Warp form is not a stored keyform");
+                    }
+                    final Object defaultForm =
+                            sites.parameterControllableSourceDefaultKeyForm().invoke(source);
+                    if (currentForm == defaultForm
+                            && EditorDeformerEvaluationSupport.readDefaultKeyformLockedFailClosed(
+                                    resolver, modelSource)) {
+                        throw new IllegalStateException("Default keyform is locked");
+                    }
 
-            final Object parentSource = resolver.invoke(TARGET_DEFORMER_SOURCE, source);
-            final float[] targetLocal;
-            if (parentSource == null) {
-                targetLocal = targetCanvas.clone();
-            } else {
-                final Object parentInstance = findDeformerInstance(model, parentSource);
-                targetLocal = inverseAndVerify(parentInstance, targetCanvas);
-            }
+                    final Object parentSource = sites.parameterControllableSourceTargetDeformerSource()
+                            .invoke(source);
+                    final float[] targetLocal;
+                    if (parentSource == null) {
+                        targetLocal = targetCanvas.clone();
+                    } else {
+                        final Object parentInstance = findDeformerInstance(sites, model, parentSource);
+                        targetLocal = inverseAndVerify(sites, parentInstance, targetCanvas);
+                    }
 
-            final float[] originalStored = floats(resolver.invoke(WARP_POSITIONS, currentForm), expectedCount);
-            final Object interpolatedForm =
-                    resolver.invoke(EditorDeformerEvaluationSupport.INTERPOLATED_FORM, instance);
-            if (interpolatedForm == null) {
-                throw new IllegalStateException("Interpolated Warp form is unavailable");
-            }
-            final float[] interpolatedLocal = floats(resolver.invoke(WARP_POSITIONS, interpolatedForm), expectedCount);
-            final float[] updatedStored = computeTargetStored(originalStored, interpolatedLocal, targetLocal);
-            if (Arrays.equals(originalStored, updatedStored)) {
-                return null;
-            }
+                    final float[] originalStored =
+                            floats(sites.warpFormPositions().invoke(currentForm), expectedCount);
+                    final Object interpolatedForm =
+                            sites.parameterControllableInterpolatedForm().invoke(instance);
+                    if (interpolatedForm == null) {
+                        throw new IllegalStateException("Interpolated Warp form is unavailable");
+                    }
+                    final float[] interpolatedLocal =
+                            floats(sites.warpFormPositions().invoke(interpolatedForm), expectedCount);
+                    final float[] updatedStored = computeTargetStored(originalStored, interpolatedLocal, targetLocal);
+                    if (Arrays.equals(originalStored, updatedStored)) {
+                        return null;
+                    }
 
-            final Runnable identityCheck = () -> {
-                final DeformerRef now = currentRef.get();
-                if (now.source() != source || now.instance() != instance) {
-                    throw stale("Warp source or instance identity changed during write");
-                }
-                if (resolver.invoke(EditorDeformerEvaluationSupport.CURRENT_KEYFORM, instance) != currentForm) {
-                    throw stale("Current Warp keyform changed during write");
-                }
-            };
+                    final Runnable identityCheck = () -> {
+                        final DeformerRef now = currentRef.get();
+                        if (now.source() != source || now.instance() != instance) {
+                            throw stale("Warp source or instance identity changed during write");
+                        }
+                        if (EditorDeformerEvaluationSupport.withWarpSites(
+                                        resolver,
+                                        s -> s.deformerCurrentKeyform().invoke(instance))
+                                != currentForm) {
+                            throw stale("Current Warp keyform changed during write");
+                        }
+                    };
 
-            writer.write(
-                    LABEL,
-                    () -> {
-                        identityCheck.run();
-                        applyStoredPositions(source, currentForm, updatedStored);
-                    },
-                    () -> {
-                        identityCheck.run();
-                        return Arrays.equals(
-                                floats(resolver.invoke(WARP_POSITIONS, currentForm), expectedCount), updatedStored);
-                    },
-                    () -> {
-                        identityCheck.run();
-                        applyStoredPositions(source, currentForm, originalStored);
-                    },
-                    () -> {
-                        identityCheck.run();
-                        return Arrays.equals(
-                                floats(resolver.invoke(WARP_POSITIONS, currentForm), expectedCount), originalStored);
-                    });
-            return null;
-        });
+                    writer.write(
+                            LABEL,
+                            () -> {
+                                identityCheck.run();
+                                EditorDeformerEvaluationSupport.runWithWarpSites(
+                                        resolver, s -> applyStoredPositions(s, source, currentForm, updatedStored));
+                            },
+                            () -> {
+                                identityCheck.run();
+                                return Arrays.equals(
+                                        floats(
+                                                EditorDeformerEvaluationSupport.withWarpSites(
+                                                        resolver,
+                                                        s -> s.warpFormPositions()
+                                                                .invoke(currentForm)),
+                                                expectedCount),
+                                        updatedStored);
+                            },
+                            () -> {
+                                identityCheck.run();
+                                EditorDeformerEvaluationSupport.runWithWarpSites(
+                                        resolver, s -> applyStoredPositions(s, source, currentForm, originalStored));
+                            },
+                            () -> {
+                                identityCheck.run();
+                                return Arrays.equals(
+                                        floats(
+                                                EditorDeformerEvaluationSupport.withWarpSites(
+                                                        resolver,
+                                                        s -> s.warpFormPositions()
+                                                                .invoke(currentForm)),
+                                                expectedCount),
+                                        originalStored);
+                            });
+                    return null;
+                }));
     }
 
     void writeOrdinaryCanvasPositions(
@@ -303,39 +334,42 @@ final class EditorWarpEvaluationAccess {
             flattenedInputs.add(flattenFinite(edit.controlPoints()));
         }
 
-        EditorHostThread.dispatch(BATCH_LABEL, () -> {
-            requireBatchCanvasWriteAuthorized();
-            requireTransaction.run();
-            final DeformerRef ref = currentRef.get();
-            final Object source = ref.source();
-            if (isLocked(source)) {
-                throw new IllegalStateException("Target Warp deformer is locked");
-            }
-            final WarpAuthoringSnapshot live = new EditorWarpAuthoringReadAccess(resolver).read(id, source);
-            if (!live.equals(expected)) {
-                throw stale("stored Warp source/form/layout changed");
-            }
-            if (input.isEmpty()) {
-                return null;
-            }
+        EditorHostThread.dispatch(
+                BATCH_LABEL,
+                () -> EditorDeformerEvaluationSupport.withWarpSites(resolver, warpSites -> {
+                    requireBatchCanvasWriteAuthorized();
+                    requireTransaction.run();
+                    final DeformerRef ref = currentRef.get();
+                    final Object source = ref.source();
+                    if (isLocked(warpSites, source)) {
+                        throw new IllegalStateException("Target Warp deformer is locked");
+                    }
+                    final WarpAuthoringSnapshot live = new EditorWarpAuthoringReadAccess(resolver).read(id, source);
+                    if (!live.equals(expected)) {
+                        throw stale("stored Warp source/form/layout changed");
+                    }
+                    if (input.isEmpty()) {
+                        return null;
+                    }
 
-            final List<WarpKeyformPositions> localEdits =
-                    resolveLocalEdits(source, model, expected, input, flattenedInputs, expectedCount);
+                    final List<WarpKeyformPositions> localEdits = resolveLocalEdits(
+                            warpSites, source, model, expected, input, flattenedInputs, expectedCount);
 
-            EditorWarpKeyformAccess.writeBatch(
-                    resolver,
-                    id,
-                    () -> currentRef.get().source(),
-                    modelSource,
-                    expected,
-                    localEdits,
-                    requireTransaction,
-                    writer);
-            return null;
-        });
+                    EditorWarpKeyformAccess.writeBatch(
+                            resolver,
+                            id,
+                            () -> currentRef.get().source(),
+                            modelSource,
+                            expected,
+                            localEdits,
+                            requireTransaction,
+                            writer);
+                    return null;
+                }));
     }
 
     private List<WarpKeyformPositions> resolveLocalEdits(
+            final GeneratedEditorWarpCallSites warpSites,
             final Object source,
             final Object model,
             final WarpAuthoringSnapshot expected,
@@ -344,16 +378,17 @@ final class EditorWarpEvaluationAccess {
             final long expectedCount) {
         if (preboundCallSites != null && !preboundCallSites.isClosed()) {
             return resolveLocalEditsWithSites(
-                    preboundCallSites, source, model, expected, input, flattenedInputs, expectedCount);
+                    preboundCallSites, warpSites, source, model, expected, input, flattenedInputs, expectedCount);
         }
         return CALL_SITES_SCOPE.withHandles(
                 resolver,
                 sites -> resolveLocalEditsWithSites(
-                        sites, source, model, expected, input, flattenedInputs, expectedCount));
+                        sites, warpSites, source, model, expected, input, flattenedInputs, expectedCount));
     }
 
     private List<WarpKeyformPositions> resolveLocalEditsWithSites(
             final GeneratedEditorWarpEvaluationCallSites sites,
+            final GeneratedEditorWarpCallSites warpSites,
             final Object source,
             final Object model,
             final WarpAuthoringSnapshot expected,
@@ -373,11 +408,11 @@ final class EditorWarpEvaluationAccess {
                             + String.join(", ", sharedAxes)
                             + ". Evaluate and write each keyform at its parameter pose instead.");
         }
-        final Object parentInstance = findDeformerInstance(model, parentSource);
+        final Object parentInstance = findDeformerInstance(warpSites, model, parentSource);
         final List<WarpKeyformPositions> transformed = new ArrayList<>(input.size());
         for (int i = 0; i < input.size(); i++) {
             final WarpKeyformPositions edit = input.get(i);
-            final float[] local = inverseAndVerify(parentInstance, flattenedInputs.get(i));
+            final float[] local = inverseAndVerify(warpSites, parentInstance, flattenedInputs.get(i));
             final List<Point2> localPoints = points(local, expectedCount, "local");
             transformed.add(new WarpKeyformPositions(edit.coordinates(), edit.formGuid(), localPoints));
         }
@@ -435,36 +470,38 @@ final class EditorWarpEvaluationAccess {
         }
     }
 
-    private void applyStoredPositions(final Object source, final Object form, final float[] positions) {
-        resolver.invoke(WARP_SET_POSITIONS, form, positions.clone());
-        resolver.invoke(FORM_SET_UPDATED, form);
-        resolver.invoke(DEFORMER_SOURCE_SET_UPDATED_FLAG, source);
+    private void applyStoredPositions(
+            final GeneratedEditorWarpCallSites sites, final Object source, final Object form, final float[] positions) {
+        sites.warpFormSetPositions().invoke(form, positions.clone());
+        sites.formSetUpdated().invoke(form);
+        sites.deformerSourceSetUpdatedFlag().invoke(source);
     }
 
-    private float[] inverseAndVerify(final Object parentInstance, final float[] targetCanvas) {
+    private float[] inverseAndVerify(
+            final GeneratedEditorWarpCallSites sites, final Object parentInstance, final float[] targetCanvas) {
         final float[] local = new float[targetCanvas.length];
-        resolver.invoke(
-                CANVAS_TO_LOCAL,
-                parentInstance,
-                targetCanvas.clone(),
-                local,
-                targetCanvas.length / POINT_STRIDE,
-                POINT_OFFSET,
-                POINT_STRIDE);
+        sites.deformerTransformCanvasToLocal()
+                .invoke(
+                        parentInstance,
+                        targetCanvas.clone(),
+                        local,
+                        targetCanvas.length / POINT_STRIDE,
+                        POINT_OFFSET,
+                        POINT_STRIDE);
         for (float value : local) {
             if (!Float.isFinite(value)) {
                 throw new IllegalStateException("Parent canvas-to-local transform produced non-finite coordinates");
             }
         }
         final float[] roundTrip = new float[local.length];
-        resolver.invoke(
-                LOCAL_TO_CANVAS,
-                parentInstance,
-                local.clone(),
-                roundTrip,
-                local.length / POINT_STRIDE,
-                POINT_OFFSET,
-                POINT_STRIDE);
+        sites.deformerTransformLocalToCanvas()
+                .invoke(
+                        parentInstance,
+                        local.clone(),
+                        roundTrip,
+                        local.length / POINT_STRIDE,
+                        POINT_OFFSET,
+                        POINT_STRIDE);
         for (int i = POINT_OFFSET; i < targetCanvas.length; i += POINT_STRIDE) {
             final double residual = Math.hypot(roundTrip[i] - targetCanvas[i], roundTrip[i + 1] - targetCanvas[i + 1]);
             if (!Double.isFinite(residual) || residual > MAX_CANVAS_ROUND_TRIP_RESIDUAL) {
@@ -475,10 +512,11 @@ final class EditorWarpEvaluationAccess {
         return local;
     }
 
-    private Object findDeformerInstance(final Object model, final Object parentSource) {
+    private Object findDeformerInstance(
+            final GeneratedEditorWarpCallSites sites, final Object model, final Object parentSource) {
         for (Object candidate : EditorAuthoringCoercions.copyList(
-                resolver.invoke(MODEL_ALL_DEFORMERS, model), () -> new IllegalStateException("Expected native list"))) {
-            if (resolver.invoke(DEFORMER_SOURCE, candidate) == parentSource) {
+                sites.modelAllDeformers().invoke(model), () -> new IllegalStateException("Expected native list"))) {
+            if (sites.deformerSource().invoke(candidate) == parentSource) {
                 return candidate;
             }
         }
@@ -513,12 +551,12 @@ final class EditorWarpEvaluationAccess {
         return true;
     }
 
-    private boolean isLocked(final Object source) {
+    private boolean isLocked(final GeneratedEditorWarpCallSites sites, final Object source) {
         return EditorAuthoringCoercions.requireBoolean(
-                        resolver.invoke(LOCKED, source),
+                        sites.parameterControllableSourceLocked().invoke(source),
                         () -> new IllegalStateException("Warp locked flag is not a boolean"))
                 || EditorAuthoringCoercions.requireBoolean(
-                        resolver.invoke(LOCKED_IN_HIERARCHY, source),
+                        sites.parameterControllableSourceLockedInHierarchy().invoke(source),
                         () -> new IllegalStateException("Warp hierarchy locked flag is not a boolean"));
     }
 

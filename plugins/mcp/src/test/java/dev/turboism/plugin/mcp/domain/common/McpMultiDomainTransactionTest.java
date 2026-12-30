@@ -99,7 +99,8 @@ final class McpMultiDomainTransactionTest {
             McpPsdRoundTripDomain.REPLACE,
             McpMirrorDomain.INSPECT,
             McpMirrorDomain.ART_MESH_READ,
-            McpAuthoringIntentDomain.COMPILE);
+            McpAuthoringIntentDomain.COMPILE,
+            McpTransactionDomain.TRANSACTION_READ_BATCH);
 
     @TempDir
     Path temporaryDirectory;

@@ -1354,7 +1354,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         try {
             session.publishedFiles = staging.publish(session.stagedPick, session.stagedFiles, session.realPick);
         } catch (IOException failure) {
-            throw new SessionRejection(PUBLISH_FAILED_KEY, describePublishFailure(failure));
+            throw new SessionRejection(PUBLISH_FAILED_KEY, SessionRejection.describePublishFailure(failure));
         }
         driverCoordinator.recordWatermarkLedgerSafely(session.pendingWatermarkEntry);
         session.phase = OrchestrationPhase.PUBLISHED;
@@ -1367,50 +1367,33 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         }
         lastCapturedBehavior = null;
         worker.shutdownNow();
-        final ProtectedExportSession<?, ?, ?, ?, ?, ?> session = armed.getAndSet(null);
-        if (session == null) {
-            return;
-        }
-        session.aborted.set(true);
-        session.signalLifecycleWait();
         try {
-            // The worker owns teardown in its finally; give it a bounded drain so
-            // callers do not race task-owned files still being deleted.
-            if (!worker.awaitTermination(10L, TimeUnit.SECONDS)) {
-                // Worker never finished — a queued-but-never-started session or a
-                // wedged EDT call. Run the same idempotent teardown here.
+            final ProtectedExportSession<?, ?, ?, ?, ?, ?> session = armed.getAndSet(null);
+            if (session == null) {
+                return;
+            }
+            session.aborted.set(true);
+            session.signalLifecycleWait();
+            try {
+                // The worker owns teardown in its finally; give it a bounded drain so
+                // callers do not race task-owned files still being deleted.
+                if (!worker.awaitTermination(10L, TimeUnit.SECONDS)) {
+                    // Worker never finished — a queued-but-never-started session or a
+                    // wedged EDT call. Run the same idempotent teardown here.
+                    restoreCoordinator.runTeardownFallback(session);
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
                 restoreCoordinator.runTeardownFallback(session);
             }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            restoreCoordinator.runTeardownFallback(session);
-        }
-    }
-
-    /**
-     * Bounded detail for a failed publish: the primary IOException plus up to
-     * four suppressed diagnostics. A suppressed {@link
-     * ProtectedExportStaging.RetainedRecoveryException} is instead emitted as
-     * {@code recovery-path:} with the path verbatim — the recovery location must
-     * stay complete to be usable and is never displaced by the suppressed cap.
-     */
-    private static String describePublishFailure(final IOException failure) {
-        final StringBuilder detail = new StringBuilder(SourceFileMetadata.describe(failure));
-        int reported = 0;
-        int omitted = 0;
-        for (final Throwable entry : failure.getSuppressed()) {
-            if (entry instanceof ProtectedExportStaging.RetainedRecoveryException retained) {
-                detail.append(" | recovery-path: ").append(retained.retainedPath());
-            } else if (reported < 4) {
-                reported++;
-                detail.append(" | suppressed: ").append(SourceFileMetadata.describe(entry));
-            } else {
-                omitted++;
+        } finally {
+            if (host instanceof AutoCloseable closeable) {
+                try {
+                    closeable.close();
+                } catch (Exception ignored) {
+                    // Closing prebound call-site handles is best-effort during orchestrator teardown.
+                }
             }
         }
-        if (omitted > 0) {
-            detail.append(" | +").append(omitted).append(" more suppressed");
-        }
-        return detail.toString();
     }
 }

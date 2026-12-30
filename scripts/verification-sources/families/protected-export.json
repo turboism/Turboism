@@ -13,5 +13,14 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "protected-export",
+    "className": "ProtectedExportVerificationManifest",
+    "recordSlug": "protected-export",
+    "javadoc": "Runtime trust root for the Cubism protected-export binding.",
+    "fullAliasesVersion": "5.3.03",
+    "cubism52AliasesVersion": "5.2.03",
+    "cubism50AliasesVersion": "5.0.00"
   }
 }

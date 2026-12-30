@@ -363,9 +363,12 @@ public final class EditorCommandModelingVerificationManifest {
             "cubism.editor-command.modeling.deformer-form.get-multiply-color",
             "cubism.editor-command.modeling.deformer-form.get-screen-color",
             "cubism.editor-command.modeling.part-form.class",
+            "cubism.editor-command.modeling.part-form.get-draw-order",
+            "cubism.editor-command.modeling.part-form.set-draw-order",
             "cubism.editor-command.modeling.float-color.get-r",
             "cubism.editor-command.modeling.float-color.get-g",
             "cubism.editor-command.modeling.float-color.get-b",
+            "cubism.editor-command.modeling.float-color.get-a",
             "cubism.editor-command.modeling.float-color.set-r",
             "cubism.editor-command.modeling.float-color.set-g",
             "cubism.editor-command.modeling.float-color.set-b",
@@ -452,10 +455,16 @@ public final class EditorCommandModelingVerificationManifest {
             "cubism.editor-command.modeling.part-source.use-offscreen",
             "cubism.editor-command.modeling.part-form.get-opacity",
             "cubism.editor-command.modeling.part-form.set-opacity",
-            "cubism.editor-command.modeling.part-form.get-draw-order",
-            "cubism.editor-command.modeling.part-form.set-draw-order",
             "cubism.editor-command.modeling.part-form.get-multiply-color",
-            "cubism.editor-command.modeling.part-form.get-screen-color");
+            "cubism.editor-command.modeling.part-form.get-screen-color",
+            "cubism.editor-command.modeling.alias-source.class",
+            "cubism.editor-command.modeling.alias-form.class",
+            "cubism.editor-command.modeling.alias-form.get-opacity",
+            "cubism.editor-command.modeling.alias-form.set-opacity",
+            "cubism.editor-command.modeling.alias-form.get-draw-order",
+            "cubism.editor-command.modeling.alias-form.set-draw-order",
+            "cubism.editor-command.modeling.alias-form.get-multiply-color",
+            "cubism.editor-command.modeling.alias-form.get-screen-color");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =

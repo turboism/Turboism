@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.mesh;
 
-import dev.turboism.mapping.selector.MeshToolSessionSelectorContract;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.mesh.SelectionMode;
 import dev.turboism.sdk.cubism.mesh.VertexSelection;
@@ -10,17 +9,39 @@ import java.util.Objects;
 import java.util.TreeSet;
 
 /** Exact native point-selector adapter. Selection writes are not authoring transactions and create no Undo entry. */
-final class NativeVertexSelectionAdapter {
+final class NativeVertexSelectionAdapter implements AutoCloseable {
     private final NativeMeshToolSession session;
     private final HostSelectionAccess host;
+    private final GeneratedEditorMeshCallSites ownedHandles;
 
     NativeVertexSelectionAdapter(final NativeMeshToolSession session, final VerifiedMemberResolver resolver) {
-        this(session, exactHost(session, Objects.requireNonNull(resolver, "resolver")));
+        this(session, GeneratedEditorMeshCallSites.bind(Objects.requireNonNull(resolver, "resolver")), true);
+    }
+
+    NativeVertexSelectionAdapter(final NativeMeshToolSession session, final GeneratedEditorMeshCallSites handles) {
+        this(session, Objects.requireNonNull(handles, "handles"), false);
+    }
+
+    private NativeVertexSelectionAdapter(
+            final NativeMeshToolSession session,
+            final GeneratedEditorMeshCallSites handles,
+            final boolean ownsHandles) {
+        this.session = Objects.requireNonNull(session, "session");
+        this.host = exactHost(session, handles);
+        this.ownedHandles = ownsHandles ? handles : null;
     }
 
     NativeVertexSelectionAdapter(final NativeMeshToolSession session, final HostSelectionAccess host) {
         this.session = Objects.requireNonNull(session, "session");
         this.host = Objects.requireNonNull(host, "host");
+        this.ownedHandles = null;
+    }
+
+    @Override
+    public void close() {
+        if (ownedHandles != null) {
+            ownedHandles.close();
+        }
     }
 
     VertexSelection selection() {
@@ -121,13 +142,12 @@ final class NativeVertexSelectionAdapter {
     }
 
     private static HostSelectionAccess exactHost(
-            final NativeMeshToolSession session, final VerifiedMemberResolver resolver) {
+            final NativeMeshToolSession session, final GeneratedEditorMeshCallSites handles) {
         return new HostSelectionAccess() {
             @Override
             public List<?> selectedPoints() {
-                final Object value = resolver.invoke(
-                        MeshToolSessionSelectorContract.POINT_SELECTOR_SELECTED_POINTS,
-                        session.identity().pointSelector());
+                final Object value = handles.pointSelectorSelectedPoints()
+                        .invoke(session.identity().pointSelector());
                 if (!(value instanceof List<?> list)) {
                     throw new IllegalStateException("Native point selector did not return a list.");
                 }
@@ -136,15 +156,15 @@ final class NativeVertexSelectionAdapter {
 
             @Override
             public Object pointMesh(final Object point) {
-                if (!resolver.isInstance(MeshToolSessionSelectorContract.POINT_REF_CLASS, point)) {
+                if (!handles.pointRefClass().isInstance(point)) {
                     throw new IllegalStateException("Native point selector returned an unverified point reference.");
                 }
-                return resolver.invoke(MeshToolSessionSelectorContract.POINT_REF_MESH, point);
+                return handles.pointRefMesh().invoke(point);
             }
 
             @Override
             public int pointIndex(final Object point) {
-                final Object value = resolver.invoke(MeshToolSessionSelectorContract.POINT_REF_INDEX, point);
+                final Object value = handles.pointRefIndex().invoke(point);
                 if (!(value instanceof Number number))
                     throw new IllegalStateException("Native point index is unavailable.");
                 return number.intValue();
@@ -152,12 +172,10 @@ final class NativeVertexSelectionAdapter {
 
             @Override
             public Object pointRef(final int index) {
-                final Object point = resolver.invoke(
-                        MeshToolSessionSelectorContract.EDITABLE_MESH_POINT_REF,
-                        session.identity().editableMesh(),
-                        index);
+                final Object point =
+                        handles.editableMeshPointRef().invoke(session.identity().editableMesh(), index);
                 if (point == null
-                        || !resolver.isInstance(MeshToolSessionSelectorContract.POINT_REF_CLASS, point)
+                        || !handles.pointRefClass().isInstance(point)
                         || pointMesh(point) != session.identity().editableMesh()
                         || pointIndex(point) != index) {
                     throw new IllegalStateException("Native editable mesh returned a mismatched point reference.");
@@ -167,24 +185,19 @@ final class NativeVertexSelectionAdapter {
 
             @Override
             public void clear() {
-                resolver.invoke(
-                        MeshToolSessionSelectorContract.POINT_SELECTOR_CLEAR,
-                        session.identity().pointSelector());
+                handles.pointSelectorClear().invoke(session.identity().pointSelector());
             }
 
             @Override
             public boolean add(final Object point) {
-                return Boolean.TRUE.equals(resolver.invoke(
-                        MeshToolSessionSelectorContract.POINT_SELECTOR_ADD,
-                        session.identity().pointSelector(),
-                        point));
+                return Boolean.TRUE.equals(
+                        handles.pointSelectorAdd().invoke(session.identity().pointSelector(), point));
             }
 
             @Override
             public int pointCount() {
-                final Object value = resolver.invoke(
-                        MeshToolSessionSelectorContract.EDITABLE_MESH_POINT_COUNT,
-                        session.identity().editableMesh());
+                final Object value = handles.editableMeshPointCount()
+                        .invoke(session.identity().editableMesh());
                 if (!(value instanceof Number number)) {
                     throw new IllegalStateException("Native editable mesh point count is unavailable.");
                 }

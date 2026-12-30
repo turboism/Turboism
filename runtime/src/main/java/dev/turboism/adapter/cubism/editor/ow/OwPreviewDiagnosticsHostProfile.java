@@ -93,6 +93,15 @@ final class OwPreviewDiagnosticsHostProfile {
     private final String coreModelGetOffscreenViewsMethod;
     private final String coreItemGetIdMethod;
     private final String coreOffscreenGetRefPartIndexMethod;
+    private final String corePartGetParentPartIndexMethod;
+    private final String corePartGetOffscreenIndicesMethod;
+
+    private final String viewerMainFrameGetter;
+    private final String mainFrameSettingGetter;
+    private final String settingWidgetCurSettingGetter;
+    private final String settingHolderWidgetGetter;
+    private final String modelSettingStatisticsGetter;
+    private final String modelSettingStatisticsField;
 
     private final String statisticsWidgetClass;
     private final String statisticsGetMethod;
@@ -180,6 +189,15 @@ final class OwPreviewDiagnosticsHostProfile {
         this.coreModelGetOffscreenViewsMethod = all.get("coreModelGetOffscreenViewsMethod");
         this.coreItemGetIdMethod = facts.value("coreItemGetIdMethod");
         this.coreOffscreenGetRefPartIndexMethod = all.get("coreOffscreenGetRefPartIndexMethod");
+        this.corePartGetParentPartIndexMethod = facts.value("corePartGetParentPartIndexMethod");
+        this.corePartGetOffscreenIndicesMethod = all.get("corePartGetOffscreenIndicesMethod");
+
+        this.viewerMainFrameGetter = facts.value("viewerMainFrameGetter");
+        this.mainFrameSettingGetter = facts.value("mainFrameSettingGetter");
+        this.settingWidgetCurSettingGetter = facts.value("settingWidgetCurSettingGetter");
+        this.settingHolderWidgetGetter = facts.value("settingHolderWidgetGetter");
+        this.modelSettingStatisticsGetter = all.get("modelSettingStatisticsGetter");
+        this.modelSettingStatisticsField = facts.value("modelSettingStatisticsField");
 
         this.statisticsWidgetClass = facts.value("statisticsWidgetClass");
         this.statisticsGetMethod = facts.value("statisticsGetMethod");
@@ -478,6 +496,38 @@ final class OwPreviewDiagnosticsHostProfile {
 
     String coreOffscreenGetRefPartIndexMethod() {
         return coreOffscreenGetRefPartIndexMethod;
+    }
+
+    String corePartGetParentPartIndexMethod() {
+        return corePartGetParentPartIndexMethod;
+    }
+
+    String corePartGetOffscreenIndicesMethod() {
+        return corePartGetOffscreenIndicesMethod;
+    }
+
+    String viewerMainFrameGetter() {
+        return viewerMainFrameGetter;
+    }
+
+    String mainFrameSettingGetter() {
+        return mainFrameSettingGetter;
+    }
+
+    String settingWidgetCurSettingGetter() {
+        return settingWidgetCurSettingGetter;
+    }
+
+    String settingHolderWidgetGetter() {
+        return settingHolderWidgetGetter;
+    }
+
+    String modelSettingStatisticsGetter() {
+        return modelSettingStatisticsGetter;
+    }
+
+    String modelSettingStatisticsField() {
+        return modelSettingStatisticsField;
     }
 
     String statisticsWidgetClass() {

@@ -1,0 +1,70 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.history.decoder",
+  "className": "GeneratedHistoryDecoderPropertyCallSites",
+  "description": "Lazily bound verified handles for PropertyUndoDecoder.",
+  "strictAccessors": true,
+  "entries": {
+    "objectContextMenuParameterGroupId": {
+      "alias": "object-context-menu.parameter-group-id",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshSourceClass": {
+      "alias": "cubism.editor-model.art-mesh-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artPathSourceClass": {
+      "alias": "cubism.editor-model.art-path-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "glueSourceClass": {
+      "alias": "cubism.editor-model.glue-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "parameterSourceClass": {
+      "alias": "cubism.editor-model.parameter-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "propertyCanRedo": {
+      "alias": "cubism.editor-history.semantic.property.can-redo",
+      "kind": "method",
+      "optional": true
+    },
+    "propertyObject": {
+      "alias": "cubism.editor-history.semantic.property.object",
+      "kind": "method",
+      "optional": true
+    },
+    "propertyPost": {
+      "alias": "cubism.editor-history.semantic.property.post",
+      "kind": "method",
+      "optional": true
+    },
+    "propertyPrevious": {
+      "alias": "cubism.editor-history.semantic.property.previous",
+      "kind": "method",
+      "optional": true
+    },
+    "propertyProperty": {
+      "alias": "cubism.editor-history.semantic.property.property",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationSourceClass": {
+      "alias": "cubism.editor-model.rotation-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "warpSourceClass": {
+      "alias": "cubism.editor-model.warp-source.class",
+      "kind": "class",
+      "optional": true
+    }
+  }
+}

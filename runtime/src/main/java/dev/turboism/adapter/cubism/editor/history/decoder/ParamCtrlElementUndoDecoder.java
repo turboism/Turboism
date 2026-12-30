@@ -60,11 +60,11 @@ final class ParamCtrlElementUndoDecoder implements NativeHistoryDecoder {
 
     private static NativeHistoryDecodeResult decodeElement(
             final VerifiedMemberResolver resolver,
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object entry,
             final String boundedLabel,
             final String targetType) {
-        final Object rawAdd = handles.paramCtrlElementIsAdd().invoke(entry);
+        final Object rawAdd = handles.structure().paramCtrlElementIsAdd().invoke(entry);
         if (!(rawAdd instanceof Boolean isAdd)) {
             return NativeHistoryDecodeResult.failed("history.detail.param-ctrl-shape-invalid");
         }
@@ -89,22 +89,23 @@ final class ParamCtrlElementUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static Optional<String> resolveElementGuid(
-            final VerifiedMemberResolver resolver, final HistoryDecoderCallSites handles, final Object entry) {
+            final VerifiedMemberResolver resolver, final HistoryDecoderRuntime handles, final Object entry) {
         if (!NativeHistoryDecoderRegistry.authorized(
                 resolver, EditorHistorySemanticSelectorContract.PARAM_CTRL_ELEMENT_IDENTITY_ALIASES)) {
             return Optional.empty();
         }
         try {
-            final Object element = handles.paramCtrlElementElementField().read(entry);
+            final Object element =
+                    handles.structure().paramCtrlElementElementField().read(entry);
             if (element == null) {
                 return Optional.empty();
             }
-            final Object rawGuid = handles.paramCtrlElementGetGuid().invoke(entry, element);
+            final Object rawGuid = handles.structure().paramCtrlElementGetGuid().invoke(entry, element);
             if (rawGuid == null) {
                 return Optional.empty();
             }
-            final String guid =
-                    ModelTargetProjection.semanticString(handles.guidValue().invoke(rawGuid));
+            final String guid = ModelTargetProjection.semanticString(
+                    handles.core().guidValue().invoke(rawGuid));
             return guid.isEmpty() ? Optional.empty() : Optional.of(guid);
         } catch (RuntimeException unavailable) {
             return Optional.empty();
@@ -114,12 +115,12 @@ final class ParamCtrlElementUndoDecoder implements NativeHistoryDecoder {
     private static boolean isMarker(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.PARAM_CTRL_MARKER_REQUIRED_ALIASES)
-                && HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactClass(MARKER_CLASS, entry));
+                && HistoryDecoderRuntime.withHandles(resolver, handles -> handles.isExactClass(MARKER_CLASS, entry));
     }
 
     private static boolean isPoint(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.PARAM_CTRL_POINT_REQUIRED_ALIASES)
-                && HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactClass(POINT_CLASS, entry));
+                && HistoryDecoderRuntime.withHandles(resolver, handles -> handles.isExactClass(POINT_CLASS, entry));
     }
 }
