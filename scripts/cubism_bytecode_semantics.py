@@ -12,6 +12,11 @@ from __future__ import annotations
 import struct
 from typing import Any
 
+from cubism_legacy_ui_undo_semantics import (
+    LegacyUiVerificationContext,
+    verify_legacy_ui_undo_semantics,
+)
+
 _ID_CONVERTER_OWNER = "com/live2d/cubism/doc/model/io/IdConverter/CubismIdConverter"
 _ID_CONVERTER_ENGINE_OWNER = "com/live2d/cubism/doc/model/io/IdConverter/d"
 _ID_CONVERTER_DISPATCH_DESC = (
@@ -229,7 +234,11 @@ def _parse_class_method_code(
         elif tag == 15:
             pos += 3
         else:
-            return {}, [], f"unsupported constant pool tag {tag} in {owner_internal_name}"
+            return (
+                {},
+                [],
+                f"unsupported constant pool tag {tag} in {owner_internal_name}",
+            )
         i += 1
 
     def utf8(idx: int) -> str:
@@ -297,7 +306,7 @@ def _decode_method_instructions(code_bytes: bytes, cp: list[Any]) -> list[tuple[
             (idx,) = struct.unpack_from(">H", code_bytes, pc + 1)
             instructions.append((op, member_ref(idx)))
             pc += 5
-        elif op == 0x15:  # iload <index>
+        elif op in (0x15, 0x19):  # iload <index>, aload <index>
             instructions.append((op, code_bytes[pc + 1]))
             pc += 2
         elif op == 0xC4:  # wide
@@ -347,7 +356,10 @@ def _extract_id_converter_dispatch_targets(
             code_bytes = body
             break
     if code_bytes is None:
-        return {}, f"missing dispatch method {_ID_CONVERTER_DISPATCH_DESC} in {_ID_CONVERTER_OWNER}"
+        return (
+            {},
+            f"missing dispatch method {_ID_CONVERTER_DISPATCH_DESC} in {_ID_CONVERTER_OWNER}",
+        )
 
     dispatches: dict[str, tuple[str, str, str]] = {}
     current_enum: str | None = None
@@ -388,7 +400,11 @@ def verify_id_converter_dispatch_semantics(
         if sel is None:
             failures.append(f"{filename}: missing required selector {alias!r} on {version}")
             continue
-        declared = (sel.get("ownerInternalName"), sel.get("memberName"), sel.get("descriptor"))
+        declared = (
+            sel.get("ownerInternalName"),
+            sel.get("memberName"),
+            sel.get("descriptor"),
+        )
         if declared != actual:
             failures.append(
                 f"{filename}: selector {alias!r} on {version} declares {declared} but "
@@ -457,6 +473,37 @@ def _extract_getter_setter_field_bindings(
     return getter_to_fields, field_to_setters, iload_to_fields, invokes
 
 
+def _require_field_selector(
+    by_alias: dict[str, dict[str, Any]],
+    alias: str,
+    expected_owner: str,
+    expected_descriptor: str,
+    filename: str,
+    version: str,
+    failures: list[str],
+) -> str | None:
+    """Validate that a field selector exists with the expected owner and descriptor."""
+    sel = by_alias.get(alias)
+    if sel is None:
+        failures.append(f"{filename}: missing required selector {alias!r} on {version}")
+        return None
+    if (
+        sel.get("ownerInternalName") != expected_owner
+        or sel.get("descriptor") != expected_descriptor
+    ):
+        failures.append(
+            f"{filename}: selector {alias!r} on {version} declares "
+            f"{sel.get('ownerInternalName')}.{sel.get('memberName')}:{sel.get('descriptor')}, "
+            f"expected owner {expected_owner} with descriptor {expected_descriptor}"
+        )
+        return None
+    member = sel.get("memberName")
+    if not isinstance(member, str) or not member:
+        failures.append(f"{filename}: selector {alias!r} on {version} has empty memberName")
+        return None
+    return member
+
+
 def _require_int_field_selector(
     by_alias: dict[str, dict[str, Any]],
     alias: str,
@@ -466,22 +513,9 @@ def _require_int_field_selector(
     failures: list[str],
 ) -> str | None:
     """Validate that an integer field selector exists and belongs to expected_owner."""
-    sel = by_alias.get(alias)
-    if sel is None:
-        failures.append(f"{filename}: missing required selector {alias!r} on {version}")
-        return None
-    if sel.get("ownerInternalName") != expected_owner or sel.get("descriptor") != "I":
-        failures.append(
-            f"{filename}: selector {alias!r} on {version} declares "
-            f"{sel.get('ownerInternalName')}.{sel.get('memberName')}:{sel.get('descriptor')}, "
-            f"expected owner {expected_owner} with descriptor I"
-        )
-        return None
-    member = sel.get("memberName")
-    if not isinstance(member, str) or not member:
-        failures.append(f"{filename}: selector {alias!r} on {version} has empty memberName")
-        return None
-    return member
+    return _require_field_selector(
+        by_alias, alias, expected_owner, "I", filename, version, failures
+    )
 
 
 def _verify_anime_fade_edit_semantics(
@@ -769,5 +803,18 @@ def verify_editor_swing_history_undo_semantics(
         _verify_reorder_edit_semantics(
             filename, version, jar_index, by_alias, failures, reorder_spec
         )
+
+    verify_legacy_ui_undo_semantics(
+        LegacyUiVerificationContext(
+            filename=filename,
+            version=version,
+            jar_index=jar_index,
+            by_alias=by_alias,
+            failures=failures,
+            parse_class_method_code=_parse_class_method_code,
+            decode_method_instructions=_decode_method_instructions,
+            require_field_selector=_require_field_selector,
+        )
+    )
 
     return failures

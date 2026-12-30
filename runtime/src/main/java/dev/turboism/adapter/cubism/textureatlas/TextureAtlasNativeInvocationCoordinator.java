@@ -12,6 +12,10 @@ public final class TextureAtlasNativeInvocationCoordinator implements AutoClosea
 
     private final Object ownerToken = new Object();
     private final ThreadLocal<Invocation> active = new ThreadLocal<>();
+    private final java.util.IdentityHashMap<VerifiedTextureAtlasNativeInvocationAdapter, Integer> inFlight =
+            new java.util.IdentityHashMap<>();
+    private final java.util.Set<VerifiedTextureAtlasNativeInvocationAdapter> pendingClose =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private VerifiedTextureAtlasNativeInvocationAdapter adapter;
     private long generation;
     private boolean closed;
@@ -32,6 +36,7 @@ public final class TextureAtlasNativeInvocationCoordinator implements AutoClosea
 
     synchronized void connect(final VerifiedMemberResolver resolver, final TextureAtlasScaleLocks locks) {
         requireOpen();
+        retireAdapter(adapter);
         adapter = new VerifiedTextureAtlasNativeInvocationAdapter(Objects.requireNonNull(resolver, "resolver"), locks);
         generation++;
     }
@@ -72,11 +77,13 @@ public final class TextureAtlasNativeInvocationCoordinator implements AutoClosea
             if (closed || adapter == null || receiver == null || active.get() != null) return false;
             selected = adapter;
             currentGeneration = generation;
+            inFlight.merge(selected, 1, Integer::sum);
         }
         final Invocation invocation;
         try {
             invocation = selected.open(ownerToken, currentGeneration, receiver, Thread.currentThread());
         } catch (RuntimeException failure) {
+            releaseAdapter(selected);
             return false;
         }
         active.set(invocation);
@@ -95,20 +102,24 @@ public final class TextureAtlasNativeInvocationCoordinator implements AutoClosea
             return false;
         } finally {
             active.remove();
-            if (!callbackSucceeded || !invocation.handled() || !invocationCurrent) {
-                try {
-                    invocation.restore();
-                } catch (RuntimeException | Error restoreFailure) {
-                    // @containment-exempt: restore failure is suppressed into pending fatal error or rethrown
-                    // immediately
-                    if (FatalErrors.isFatal(pending)) {
-                        if (pending != restoreFailure) {
-                            pending.addSuppressed(restoreFailure);
+            try {
+                if (!callbackSucceeded || !invocation.handled() || !invocationCurrent) {
+                    try {
+                        invocation.restore();
+                    } catch (RuntimeException | Error restoreFailure) {
+                        // @containment-exempt: restore failure is suppressed into pending fatal error or rethrown
+                        // immediately
+                        if (FatalErrors.isFatal(pending)) {
+                            if (pending != restoreFailure) {
+                                pending.addSuppressed(restoreFailure);
+                            }
+                        } else {
+                            throw restoreFailure;
                         }
-                    } else {
-                        throw restoreFailure;
                     }
                 }
+            } finally {
+                releaseAdapter(selected);
             }
             FatalErrors.rethrowIfFatal(pending);
         }
@@ -118,6 +129,32 @@ public final class TextureAtlasNativeInvocationCoordinator implements AutoClosea
         return !closed && adapter != null && invocation.valid(ownerToken, generation, Thread.currentThread());
     }
 
+    private void retireAdapter(final VerifiedTextureAtlasNativeInvocationAdapter old) {
+        if (old == null) return;
+        if (inFlight.getOrDefault(old, 0) > 0) {
+            pendingClose.add(old);
+        } else {
+            old.close();
+        }
+    }
+
+    private void releaseAdapter(final VerifiedTextureAtlasNativeInvocationAdapter used) {
+        final boolean shouldClose;
+        synchronized (this) {
+            final int remaining = inFlight.getOrDefault(used, 0) - 1;
+            if (remaining <= 0) {
+                inFlight.remove(used);
+                shouldClose = pendingClose.remove(used);
+            } else {
+                inFlight.put(used, remaining);
+                shouldClose = false;
+            }
+        }
+        if (shouldClose) {
+            used.close();
+        }
+    }
+
     /**
      * Detaches the native adapter and bumps the generation, so in-flight invocations stop being
      * recognised as current and later ingress calls decline rather than reach the host. Leaves
@@ -125,6 +162,7 @@ public final class TextureAtlasNativeInvocationCoordinator implements AutoClosea
      */
     public synchronized void deactivate() {
         if (closed) return;
+        retireAdapter(adapter);
         adapter = null;
         generation++;
     }
@@ -132,6 +170,7 @@ public final class TextureAtlasNativeInvocationCoordinator implements AutoClosea
     @Override
     public synchronized void close() {
         if (closed) return;
+        retireAdapter(adapter);
         adapter = null;
         generation++;
         closed = true;

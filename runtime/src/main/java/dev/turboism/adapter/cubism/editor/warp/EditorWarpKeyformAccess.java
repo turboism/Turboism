@@ -221,7 +221,8 @@ final class EditorWarpKeyformAccess {
             values[2 * i] = points.get(i).x();
             values[2 * i + 1] = points.get(i).y();
         }
-        resolver.invoke("cubism.editor-model.warp-form.set-positions", form, values);
+        EditorDeformerEvaluationSupport.runWithWarpSites(
+                resolver, sites -> sites.warpFormSetPositions().invoke(form, values));
     }
 
     private static boolean sameLayout(WarpAuthoringSnapshot a, WarpAuthoringSnapshot b) {

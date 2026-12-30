@@ -91,28 +91,30 @@ public final class NativeArtMeshTopologyWrite {
         Objects.requireNonNull(pointsXY, "pointsXY");
         Objects.requireNonNull(uvs, "uvs");
         Objects.requireNonNull(triangleIndices, "triangleIndices");
-        final Object editableMesh = findEditableMesh(resolver, source);
-        if (editableMesh == null) {
-            return false;
-        }
-        try {
-            NativeAutoMeshWrite.sourceUpdateAction(source.getClass(), editableMesh.getClass());
-        } catch (ReflectiveOperationException absent) {
-            return false;
-        }
-        final int vertexCount = pointsXY.length / 2;
-        final int[] edgePairs = uniqueEdges(triangleIndices, vertexCount);
-        try {
-            NativeAutoMeshWrite.fireTopologyWillChange(source);
-            NativeAutoMeshWrite.verifySource(source, false);
-            NativeAutoMeshWrite.applyToSource(source, editableMesh, pointsXY, edgePairs);
-            resolver.invoke(SET_SOURCE_UVS, source, uvs.clone());
-            verifyAfterReplace(source);
-            NativeAutoMeshWrite.publishSourceChange(source, null);
-            return true;
-        } catch (ReflectiveOperationException failure) {
-            throw new IllegalStateException(
-                    "Native ArtMesh topology replacement failed: " + failure.getMessage(), failure);
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            final Object editableMesh = findEditableMesh(handles, source);
+            if (editableMesh == null) {
+                return false;
+            }
+            try {
+                NativeAutoMeshWrite.sourceUpdateAction(source.getClass(), editableMesh.getClass());
+            } catch (ReflectiveOperationException absent) {
+                return false;
+            }
+            final int vertexCount = pointsXY.length / 2;
+            final int[] edgePairs = uniqueEdges(triangleIndices, vertexCount);
+            try {
+                NativeAutoMeshWrite.fireTopologyWillChange(source);
+                NativeAutoMeshWrite.verifySource(source, false);
+                NativeAutoMeshWrite.applyToSource(source, editableMesh, pointsXY, edgePairs);
+                handles.artMeshSourceSetUvs().invoke(source, uvs.clone());
+                verifyAfterReplace(source);
+                NativeAutoMeshWrite.publishSourceChange(source, null);
+                return true;
+            } catch (ReflectiveOperationException failure) {
+                throw new IllegalStateException(
+                        "Native ArtMesh topology replacement failed: " + failure.getMessage(), failure);
+            }
         }
     }
 
@@ -281,8 +283,12 @@ public final class NativeArtMeshTopologyWrite {
      * @return computed bounding quad geometry, or {@code null} when the source has no vertices
      */
     public static QuadGeometry computeResetQuad(final VerifiedMemberResolver resolver, final Object source) {
-        final Object rawPos = resolver.invoke(SOURCE_POSITIONS, source);
-        final Object rawUvs = resolver.invoke(SOURCE_UVS, source);
+        final Object rawPos;
+        final Object rawUvs;
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            rawPos = handles.artMeshSourcePositions().invoke(source);
+            rawUvs = handles.artMeshSourceUvs().invoke(source);
+        }
         if (!(rawPos instanceof float[] positions)
                 || !(rawUvs instanceof float[] uvs)
                 || positions.length < 2
@@ -360,14 +366,21 @@ public final class NativeArtMeshTopologyWrite {
     }
 
     private static Object findEditableMesh(final VerifiedMemberResolver resolver, final Object source) {
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            return findEditableMesh(handles, source);
+        }
+    }
+
+    private static Object findEditableMesh(final GeneratedEditorMeshCallSites handles, final Object source) {
         try {
-            final Object extensions = resolver.invoke(EXTENSIONS, source);
+            final Object extensions =
+                    handles.parameterControllableSourceExtensions().invoke(source);
             if (!(extensions instanceof Iterable<?> values)) {
                 return null;
             }
             for (final Object extension : values) {
-                if (extension != null && resolver.isInstance(EDITABLE_MESH_EXTENSION_CLASS, extension)) {
-                    return resolver.invoke(EDITABLE_MESH_EXTENSION_MESH, extension);
+                if (extension != null && handles.editableMeshExtensionClass().isInstance(extension)) {
+                    return handles.editableMeshExtensionMesh().invoke(extension);
                 }
             }
             return null;
@@ -379,8 +392,8 @@ public final class NativeArtMeshTopologyWrite {
 
     private static Object findMeshGeneratorExtension(final VerifiedMemberResolver resolver, final Object source) {
         final Object extensions;
-        try {
-            extensions = resolver.invoke(EXTENSIONS, source);
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            extensions = handles.parameterControllableSourceExtensions().invoke(source);
         } catch (RuntimeException | LinkageError ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return null;

@@ -1,13 +1,8 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
-import static dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasNativeInvocationAdapter.CONTAINER_CHILDREN;
-import static dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasNativeInvocationAdapter.EDIT_LAYER_DRAW_DATA_SHAPES;
-import static dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasNativeInvocationAdapter.IMPL_CONTAINER;
-import static dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasNativeInvocationAdapter.LAYER_REF_LAYER;
-import static dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasNativeInvocationAdapter.LAYER_REF_TRANSFORM;
-
 import dev.turboism.adapter.cubism.lifecycle.ProjectContentIdentity;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.ui.resource.CubismIcon;
 import dev.turboism.sdk.ui.resource.UiIconRef;
@@ -81,7 +76,7 @@ final class TextureAtlasScaleLockEditor implements AutoCloseable {
         }
     };
 
-    private final VerifiedMemberResolver resolver;
+    private final GeneratedTextureAtlasCallSites handles;
     private final TextureAtlasScaleLocks locks;
     private final UiResourceService resources;
     private final ResourceBundle messages;
@@ -93,31 +88,46 @@ final class TextureAtlasScaleLockEditor implements AutoCloseable {
             final TextureAtlasScaleLocks locks,
             final UiResourceService resources,
             final Locale locale) {
-        this.resolver = resolver;
+        this.handles = GeneratedTextureAtlasCallSites.bind(resolver);
         this.locks = locks;
         this.resources = resources;
         messages = ResourceBundle.getBundle(MESSAGES, locale);
     }
 
     static TextureAtlasScaleLocks.Document lockDocument(final VerifiedMemberResolver resolver, final Object layer) {
-        final Object data = resolver.invoke(EDIT_LAYER_DATA, layer);
-        return lockDocument(resolver, data, resolver.invoke(DATA_MODEL_DOCUMENT, data));
+        try (GeneratedTextureAtlasCallSites handles = GeneratedTextureAtlasCallSites.bind(resolver)) {
+            return lockDocument(handles, layer);
+        }
+    }
+
+    static TextureAtlasScaleLocks.Document lockDocument(
+            final GeneratedTextureAtlasCallSites handles, final Object layer) {
+        final Object data = handles.scaleLockEditLayerData().invoke(layer);
+        return lockDocument(handles, data, handles.dataModelDocument().invoke(data));
     }
 
     private static TextureAtlasScaleLocks.Document lockDocument(
-            final VerifiedMemberResolver resolver, final Object data, final Object document) {
-        final Object source = resolver.invoke(DATA_MODEL_SOURCE, data);
+            final GeneratedTextureAtlasCallSites handles, final Object data, final Object document) {
+        final Object source = handles.dataModelModelSource().invoke(data);
         return new TextureAtlasScaleLocks.Document(
                 ProjectContentIdentity.forLifecycleContent(ProjectContentKind.MODEL, document),
-                guid(resolver, MODEL_GUID, source));
+                guid(handles, handles.editorModelModelSourceGuid(), source));
     }
 
     static String imageId(final VerifiedMemberResolver resolver, final Object layer) {
-        return guid(resolver, IMAGE_GUID, resolver.invoke(EDIT_LAYER_IMAGE, layer));
+        try (GeneratedTextureAtlasCallSites handles = GeneratedTextureAtlasCallSites.bind(resolver)) {
+            return imageId(handles, layer);
+        }
     }
 
-    private static String guid(final VerifiedMemberResolver resolver, final String alias, final Object owner) {
-        return (String) resolver.invoke(GUID_VALUE, resolver.invoke(alias, owner));
+    static String imageId(final GeneratedTextureAtlasCallSites handles, final Object layer) {
+        return guid(
+                handles, handles.imageGuid(), handles.scaleLockEditLayerImage().invoke(layer));
+    }
+
+    private static String guid(
+            final GeneratedTextureAtlasCallSites handles, final VerifiedMethodCallSite guidGetter, final Object owner) {
+        return (String) handles.editorModelGuidValue().invoke(guidGetter.invoke(owner));
     }
 
     void paint(final Object target, final Object graphics) {
@@ -130,22 +140,24 @@ final class TextureAtlasScaleLockEditor implements AutoCloseable {
                 canvas.putClientProperty(TextureAtlasScaleLockEditor.class, this);
                 canvas.addMouseListener(POPUP);
             }
-            final Object[] refs =
-                    (Object[]) resolver.invoke(CONTAINER_CHILDREN, resolver.invoke(IMPL_CONTAINER, page(canvas)));
+            final Object[] refs = (Object[]) handles.nativeContainerChildren()
+                    .invoke(handles.nativeImplContainer().invoke(page(canvas)));
             if (refs.length == 0) return;
-            final Object firstLayer = resolver.invoke(LAYER_REF_LAYER, refs[0]);
-            final Map<String, Double> scales = locks.snapshot(lockDocument(resolver, firstLayer));
+            final Object firstLayer = handles.nativeLayerRefLayer().invoke(refs[0]);
+            final Map<String, Double> scales = locks.snapshot(lockDocument(handles, firstLayer));
             if (scales.isEmpty()) return;
-            final AffineTransform viewport = (AffineTransform) resolver.invoke(CANVAS_TRANSFORM, canvas);
+            final AffineTransform viewport =
+                    (AffineTransform) handles.scaleLockCanvasTransform().invoke(canvas);
             final var icon = RuntimeUiResourceService.resolveForPresentation(resources, LOCK_ICON, false);
             final Graphics2D overlay = (Graphics2D) surface.create();
             try {
                 overlay.setColor(OVERLAY);
                 for (final Object ref : refs) {
-                    final Object layer = resolver.invoke(LAYER_REF_LAYER, ref);
-                    if (!scales.containsKey(imageId(resolver, layer))) continue;
+                    final Object layer = handles.nativeLayerRefLayer().invoke(ref);
+                    if (!scales.containsKey(imageId(handles, layer))) continue;
                     final AffineTransform transform = new AffineTransform(viewport);
-                    transform.concatenate((AffineTransform) resolver.invoke(LAYER_REF_TRANSFORM, ref));
+                    transform.concatenate(
+                            (AffineTransform) handles.nativeLayerRefTransform().invoke(ref));
                     final Shape mask = transform.createTransformedShape(outline(layer));
                     overlay.fill(mask);
                     final Rectangle2D bounds = mask.getBounds2D();
@@ -162,39 +174,42 @@ final class TextureAtlasScaleLockEditor implements AutoCloseable {
     }
 
     private Object page(final JComponent canvas) {
-        return resolver.invoke(VIEW_PAGE, resolver.readField(CANVAS_VIEW, canvas));
+        return handles.scaleLockPageViewState()
+                .invoke(handles.scaleLockCanvasPageView().read(canvas));
     }
 
     private Shape outline(final Object layer) {
-        final var shapes = (List<?>) resolver.invoke(EDIT_LAYER_DRAW_DATA_SHAPES, layer);
+        final var shapes = (List<?>) handles.nativeEditLayerDrawDataShapes().invoke(layer);
         final Area area = new Area();
         for (final Object shape : shapes) area.add(new Area((Shape) shape));
         if (!area.isEmpty()) return area;
-        final Object image = resolver.invoke(EDIT_LAYER_IMAGE, layer);
-        final Number width = (Number) resolver.invoke(IMAGE_WIDTH, image);
-        final Number height = (Number) resolver.invoke(IMAGE_HEIGHT, image);
+        final Object image = handles.scaleLockEditLayerImage().invoke(layer);
+        final Number width = (Number) handles.imageWidth().invoke(image);
+        final Number height = (Number) handles.imageHeight().invoke(image);
         return new Rectangle2D.Double(0, 0, width.doubleValue(), height.doubleValue());
     }
 
     private void menu(final JComponent canvas, final MouseEvent event) {
         if (closed) return;
         try {
-            final Object selector = resolver.invoke(PAGE_SELECTION, page(canvas));
-            final Object[] selected = (Object[]) resolver.invoke(SELECTED_LAYERS, selector);
+            final Object selector = handles.scaleLockPageSelection().invoke(page(canvas));
+            final Object[] selected =
+                    (Object[]) handles.scaleLockSelectedLayers().invoke(selector);
             if (selected.length == 0) return;
-            final Object data = resolver.invoke(EDIT_LAYER_DATA, selected[0]);
-            final Object document = resolver.invoke(DATA_MODEL_DOCUMENT, data);
-            final var model = lockDocument(resolver, data, document);
+            final Object data = handles.scaleLockEditLayerData().invoke(selected[0]);
+            final Object document = handles.dataModelDocument().invoke(data);
+            final var model = lockDocument(handles, data, document);
             final Map<String, Double> existing = locks.snapshot(model);
             final Map<String, Double> additions = new LinkedHashMap<>();
             final Set<String> removals = new java.util.LinkedHashSet<>();
             for (final Object layer : selected) {
-                final String image = imageId(resolver, layer);
+                final String image = imageId(handles, layer);
                 if (existing.containsKey(image)) {
                     removals.add(image);
                 } else {
-                    final Object ref = resolver.invoke(EDIT_LAYER_REF, layer);
-                    final var transform = (AffineTransform) resolver.invoke(LAYER_REF_TRANSFORM, ref);
+                    final Object ref = handles.scaleLockEditLayerRef().invoke(layer);
+                    final var transform =
+                            (AffineTransform) handles.nativeLayerRefTransform().invoke(ref);
                     additions.put(image, TextureAtlasScaleLocks.scale(transform));
                 }
             }
@@ -225,7 +240,7 @@ final class TextureAtlasScaleLockEditor implements AutoCloseable {
         if (closed) return;
         try {
             locks.update(model, additions, removals);
-            resolver.invoke(MARK_DIRTY, document);
+            handles.editorModelModelingDocumentMarkDirty().invoke(document);
             canvas.repaint();
         } catch (RuntimeException failure) {
             report("Cannot update texture atlas scale locks.", failure);
@@ -254,6 +269,7 @@ final class TextureAtlasScaleLockEditor implements AutoCloseable {
     @Override
     public void close() {
         closed = true;
+        handles.close();
         SwingUtilities.invokeLater(() -> {
             for (final JComponent canvas : canvases) {
                 canvas.removeMouseListener(POPUP);

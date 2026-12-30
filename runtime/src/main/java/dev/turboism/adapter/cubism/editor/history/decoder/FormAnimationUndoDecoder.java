@@ -239,14 +239,14 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
             return Optional.empty();
         }
         try {
-            return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+            return HistoryDecoderRuntime.withHandles(resolver, handles -> {
                 final Object formAnimationSet =
-                        handles.methodByAlias(FRAME_FORM_ANIMATION_SET).invoke(entry);
+                        handles.group().formAnimationFormAnimationSet().invoke(entry);
                 if (formAnimationSet == null) {
                     return Optional.empty();
                 }
                 final Map<?, ?> formMap =
-                        asMap(handles.methodByAlias(FORM_ANIM_SET_MAP).invoke(formAnimationSet, local));
+                        asMap(handles.basicData().formAnimationSetFormMap().invoke(formAnimationSet, local));
                 if (formMap == null) {
                     return Optional.empty();
                 }
@@ -285,10 +285,10 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static boolean hasKeyframeAtFrame(
-            final HistoryDecoderCallSites handles, final Object keyForms, final int targetFramePos) {
+            final HistoryDecoderRuntime handles, final Object keyForms, final int targetFramePos) {
         final Object rawKeyframes = keyForms instanceof Collection<?>
                 ? keyForms
-                : handles.methodByAlias(FORM_KEY_FORMS_KEYFRAMES).invoke(keyForms);
+                : handles.basicData().formKeyFormsKeyframes().invoke(keyForms);
         if (!(rawKeyframes instanceof Collection<?> keyframes)) {
             return false;
         }
@@ -301,7 +301,7 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
             if (keyframe == null) {
                 continue;
             }
-            final Object pos = handles.methodByAlias(FORM_FRAME_POS).invoke(keyframe);
+            final Object pos = handles.structure().formFramePos().invoke(keyframe);
             if (pos instanceof Integer frame && frame == targetFramePos) {
                 return true;
             }
@@ -315,9 +315,9 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
             return Optional.empty();
         }
         try {
-            return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+            return HistoryDecoderRuntime.withHandles(resolver, handles -> {
                 final Object formAnimationSet =
-                        handles.methodByAlias(ALL_FRAMES_FORM_ANIMATION_SET).invoke(entry);
+                        handles.group().formAnimationAllFormAnimationSet().invoke(entry);
                 if (formAnimationSet == null) {
                     return Optional.empty();
                 }
@@ -346,10 +346,11 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
 
     private static FormScopeSummary summarizeLiveFormScope(
             final VerifiedMemberResolver resolver,
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object formAnimationSet,
             final Boolean isLocal) {
-        final Map<?, ?> formMap = asMap(handles.methodByAlias(FORM_ANIM_SET_MAP).invoke(formAnimationSet, isLocal));
+        final Map<?, ?> formMap =
+                asMap(handles.basicData().formAnimationSetFormMap().invoke(formAnimationSet, isLocal));
         if (formMap == null) {
             return null;
         }
@@ -368,7 +369,7 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
                 keyframes += nestedCollection.size();
             } else if (value != null && resolver.hasAlias(FORM_KEY_FORMS_KEYFRAMES)) {
                 final Object rawList =
-                        handles.methodByAlias(FORM_KEY_FORMS_KEYFRAMES).invoke(value);
+                        handles.basicData().formKeyFormsKeyframes().invoke(value);
                 if (rawList instanceof Collection<?> keyformList) {
                     keyframes += keyformList.size();
                 }
@@ -511,8 +512,9 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
             return Optional.empty();
         }
         try {
-            return HistoryDecoderCallSites.withHandles(resolver, handles -> {
-                final Object selected = handles.formAnimationSelectedObjects().invoke(entry);
+            return HistoryDecoderRuntime.withHandles(resolver, handles -> {
+                final Object selected =
+                        handles.structure().formAnimationSelectedObjects().invoke(entry);
                 if (!(selected instanceof List<?> list)) {
                     return Optional.empty();
                 }
@@ -525,12 +527,12 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
                     if (obj == null) {
                         continue;
                     }
-                    final Object rawId = handles.controllableSourceId().invoke(obj);
+                    final Object rawId = handles.core().controllableSourceId().invoke(obj);
                     if (rawId == null) {
                         continue;
                     }
                     final String id = ModelTargetProjection.semanticString(
-                            handles.idValue().invoke(rawId));
+                            handles.core().idValue().invoke(rawId));
                     if (!id.isEmpty()) {
                         return Optional.of(id);
                     }
@@ -547,8 +549,9 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
             return Optional.empty();
         }
         try {
-            return HistoryDecoderCallSites.withHandles(resolver, handles -> {
-                final Object selected = handles.formAnimationSelectedGuids().invoke(entry);
+            return HistoryDecoderRuntime.withHandles(resolver, handles -> {
+                final Object selected =
+                        handles.structure().formAnimationSelectedGuids().invoke(entry);
                 if (!(selected instanceof List<?> list)) {
                     return Optional.empty();
                 }
@@ -562,7 +565,7 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
                         continue;
                     }
                     final String guid = ModelTargetProjection.semanticString(
-                            handles.guidValue().invoke(guidObj));
+                            handles.core().guidValue().invoke(guidObj));
                     if (!guid.isEmpty()) {
                         return Optional.of(guid);
                     }
@@ -583,8 +586,8 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
             return null;
         }
         try {
-            return HistoryDecoderCallSites.withHandles(
-                    resolver, handles -> handles.methodByAlias(alias).invoke(receiver));
+            return HistoryDecoderRuntime.withHandles(
+                    resolver, handles -> handles.catalogMethod(alias).invoke(receiver));
         } catch (RuntimeException unavailable) {
             return null;
         }
@@ -596,8 +599,8 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
             return null;
         }
         try {
-            return HistoryDecoderCallSites.withHandles(
-                    resolver, handles -> handles.fieldByAlias(alias).read(receiver));
+            return HistoryDecoderRuntime.withHandles(
+                    resolver, handles -> handles.catalogField(alias).read(receiver));
         } catch (RuntimeException unavailable) {
             return null;
         }
@@ -606,13 +609,13 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
     private static boolean isSingleFrame(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.FORM_ANIMATION_REQUIRED_ALIASES)
-                && HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactClass(FRAME_CLASS, entry));
+                && HistoryDecoderRuntime.withHandles(resolver, handles -> handles.isExactClass(FRAME_CLASS, entry));
     }
 
     private static boolean isAllFrames(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.FORM_ANIMATION_ALL_REQUIRED_ALIASES)
-                && HistoryDecoderCallSites.withHandles(
+                && HistoryDecoderRuntime.withHandles(
                         resolver, handles -> handles.isExactClass(ALL_FRAMES_CLASS, entry));
     }
 }

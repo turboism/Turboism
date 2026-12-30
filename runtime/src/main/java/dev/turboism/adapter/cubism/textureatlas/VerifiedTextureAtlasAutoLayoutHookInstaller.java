@@ -67,6 +67,7 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
     private ProjectFileLifecycleCoordinator scaleLockLifecycle;
     private Consumer<ProjectFileOperationResult> scaleLockCompletion;
     private TextureAtlasScaleLockEditor scaleLockEditor;
+    private VerifiedTextureAtlasNativeInvocationAdapter scaleLockAdapter;
     private TextureAtlasAutoLayoutDialogTransformer scaleLockTransformer;
     private java.util.function.BiConsumer<Object, Object> scaleLockPaint;
     private java.util.function.Predicate<Object> scaleLockVeto;
@@ -316,6 +317,7 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
                 true);
         scaleLockPaint = editor::paint;
         final var adapter = new VerifiedTextureAtlasNativeInvocationAdapter(resolver, scaleLocks);
+        scaleLockAdapter = adapter;
         scaleLockVeto = receiver -> {
             try {
                 if (!adapter.hasLockedItems(receiver)) return false;
@@ -567,6 +569,10 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
             HostSlotRegistry.remove(SCALE_LOCK_PAINT_KEY, scaleLockPaint);
             HostSlotRegistry.remove(TextureAtlasAutoLayoutTransformer.SCALE_LOCK_VETO_KEY, scaleLockVeto);
             scaleLockEditor.close();
+            if (scaleLockAdapter != null) {
+                scaleLockAdapter.close();
+                scaleLockAdapter = null;
+            }
         }
         HostSlotRegistry.remove(CALLBACK_KEY, ingress);
         HostSlotRegistry.remove(DIALOG_INGRESS_KEY, dialogIngress);

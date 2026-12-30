@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "operationCount": 243,
+  "operationCount": 244,
   "guideCount": 7,
   "domains": [ {
     "domain": "model_objects",
@@ -214,10 +214,10 @@
     "scopes": [ "all", "read_only" ]
   }, {
     "domain": "transaction",
-    "toolCount": 1,
-    "readCount": 0,
+    "toolCount": 2,
+    "readCount": 1,
     "writeCount": 1,
-    "scopes": [ "all", "modeling", "animation", "authoring" ]
+    "scopes": [ "all", "modeling", "animation", "authoring", "read_only" ]
   }, {
     "domain": "draft",
     "toolCount": 6,
@@ -22703,8 +22703,8 @@
     "domain": "render",
     "op": "pick",
     "familyTool": "turboism.family.render",
-    "title": "Pick ArtMeshes and deformer chains from pixel or model coordinates",
-    "description": "Resolves one or more pixel-space points (using modelToPixelTransform from turboism.render.inspect, pose_grid, deformer, or art_mesh) or model-space points against evaluated ArtMesh triangles on the CPU. Returns intersecting ArtMeshes in top-to-bottom draw order with triangle index, barycentric coordinates, sampled texture alpha, effective alpha, and parent Deformer and Part chains. Read-only; never modifies model state or Undo history.",
+    "title": "Pick ArtMeshes and deformer chains from points or rects",
+    "description": "Resolves one or more pixel-space or model-space points and/or rectangular regions (rects) against evaluated ArtMesh triangles on the CPU, with optional detached parameter pose overrides (parameters) evaluated off the UI thread without mutating live parameters or Undo history. Returns intersecting ArtMeshes in front-to-back draw order with geometry/alpha details and parent Deformer and Part chains. Read-only.",
     "effect": "READ",
     "readOnly": true,
     "scopes": [ "all", "read_only", "modeling", "animation" ],
@@ -22755,6 +22755,11 @@
       "description": ""
     }, {
       "name": "maxHitsPerPoint",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "maxHitsPerRect",
       "type": "integer",
       "required": false,
       "description": ""
@@ -22844,9 +22849,14 @@
       "required": true,
       "description": ""
     }, {
+      "name": "parameters",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
       "name": "points",
       "type": "array",
-      "required": true,
+      "required": false,
       "description": ""
     }, {
       "name": "points.x",
@@ -22867,6 +22877,31 @@
       "name": "radiusPx",
       "type": "number",
       "required": false,
+      "description": ""
+    }, {
+      "name": "rects",
+      "type": "array",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "rects.maxX",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "rects.maxY",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "rects.minX",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "rects.minY",
+      "type": "number",
+      "required": true,
       "description": ""
     }, {
       "name": "targetIds",
@@ -22920,6 +22955,11 @@
         },
         "maxHitsPerPoint": {
           "maximum": 64,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxHitsPerRect": {
+          "maximum": 128,
           "minimum": 1,
           "type": "integer"
         },
@@ -22984,6 +23024,13 @@
           "required": [ "minModelX", "minModelY", "offsetX", "offsetY", "scale" ],
           "type": "object"
         },
+        "parameters": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "maxProperties": 256,
+          "type": "object"
+        },
         "points": {
           "items": {
             "additionalProperties": false,
@@ -23011,6 +23058,30 @@
           "minimum": 0.0,
           "type": "number"
         },
+        "rects": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "maxX": {
+                "type": "number"
+              },
+              "maxY": {
+                "type": "number"
+              },
+              "minX": {
+                "type": "number"
+              },
+              "minY": {
+                "type": "number"
+              }
+            },
+            "required": [ "maxX", "maxY", "minX", "minY" ],
+            "type": "object"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        },
         "targetIds": {
           "items": {
             "maxLength": 4096,
@@ -23021,7 +23092,7 @@
           "type": "array"
         }
       },
-      "required": [ "points" ],
+      "required": [ ],
       "type": "object"
     },
     "outputSchema": {
@@ -23054,6 +23125,190 @@
             }, {
               "type": "null"
             } ]
+          },
+          "rectResults": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "hitCount": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "hits": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "artMeshId": {
+                        "type": "string"
+                      },
+                      "boundsModel": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "maxX": {
+                            "type": "number"
+                          },
+                          "maxY": {
+                            "type": "number"
+                          },
+                          "minX": {
+                            "type": "number"
+                          },
+                          "minY": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [ "maxX", "maxY", "minX", "minY" ],
+                        "type": "object"
+                      },
+                      "deformerChain": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [ "id", "kind", "name" ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "drawOrder": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "effectiveAlpha": {
+                        "type": "number"
+                      },
+                      "intersectingTriangleCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "intersectionBoundsModel": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "maxX": {
+                            "type": "number"
+                          },
+                          "maxY": {
+                            "type": "number"
+                          },
+                          "minX": {
+                            "type": "number"
+                          },
+                          "minY": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [ "maxX", "maxY", "minX", "minY" ],
+                        "type": "object"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "opacity": {
+                        "type": "number"
+                      },
+                      "parentDeformerId": {
+                        "type": [ "string", "null" ]
+                      },
+                      "parentPartId": {
+                        "type": [ "string", "null" ]
+                      },
+                      "partChain": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [ "id", "name" ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "sampleModelPoint": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [ "x", "y" ],
+                        "type": "object"
+                      },
+                      "sampledAlpha": {
+                        "oneOf": [ {
+                          "type": "number"
+                        }, {
+                          "type": "null"
+                        } ]
+                      },
+                      "visibleInHierarchy": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [ "artMeshId", "boundsModel", "deformerChain", "drawOrder", "effectiveAlpha", "intersectingTriangleCount", "intersectionBoundsModel", "name", "opacity", "parentDeformerId", "parentPartId", "partChain", "sampleModelPoint", "sampledAlpha", "visibleInHierarchy" ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "modelRect": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "maxX": {
+                      "type": "number"
+                    },
+                    "maxY": {
+                      "type": "number"
+                    },
+                    "minX": {
+                      "type": "number"
+                    },
+                    "minY": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [ "maxX", "maxY", "minX", "minY" ],
+                  "type": "object"
+                },
+                "queryRect": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "maxX": {
+                      "type": "number"
+                    },
+                    "maxY": {
+                      "type": "number"
+                    },
+                    "minX": {
+                      "type": "number"
+                    },
+                    "minY": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [ "maxX", "maxY", "minX", "minY" ],
+                  "type": "object"
+                }
+              },
+              "required": [ "hitCount", "hits", "modelRect", "queryRect" ],
+              "type": "object"
+            },
+            "type": "array"
           },
           "results": {
             "items": {
@@ -91799,6 +92054,249 @@
       "sectionId": "3-4-test-and-copy-skinned-parts",
       "sectionHeading": "3.4 Test and Copy Skinned Parts"
     } ]
+  }, {
+    "name": "turboism.transaction.read_batch",
+    "portableName": "turboism_transaction_read_batch",
+    "domain": "transaction",
+    "op": "read_batch",
+    "familyTool": "turboism.family.transaction",
+    "title": "Execute read-only snapshot batch",
+    "description": "Executes 1 to 32 read-only, transaction-eligible MCP tools inside a single UI-thread snapshot frame with optional backward $ref JSON-pointer references and consistent state verification. Strictly read-only; never mutates model state or Undo history.",
+    "effect": "READ",
+    "readOnly": true,
+    "scopes": [ "all", "read_only", "modeling", "animation", "authoring" ],
+    "inputFields": [ {
+      "name": "expectedState",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "expectedState.documentId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "expectedState.historyGeneration",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "expectedState.historyRevision",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "expectedState.modelId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "steps",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "steps.arguments",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "steps.id",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "steps.tool",
+      "type": "string",
+      "required": true,
+      "description": ""
+    } ],
+    "outputFields": [ {
+      "name": "code",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "diagnosticId",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "message",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "ok",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "outcome",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state",
+      "type": "any",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "steps",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "steps.diagnosticId",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "steps.id",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "steps.output",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "steps.tool",
+      "type": "string",
+      "required": true,
+      "description": ""
+    } ],
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expectedState": {
+          "additionalProperties": false,
+          "properties": {
+            "documentId": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "historyGeneration": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "historyRevision": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "modelId": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [ "documentId", "historyGeneration", "historyRevision", "modelId" ],
+          "type": "object"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "arguments": {
+                "type": "object"
+              },
+              "id": {
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              "tool": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [ "id", "tool" ],
+            "type": "object"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [ "steps" ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "diagnosticId": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "outcome": {
+          "enum": [ "COMPLETED", "STEP_FAILED", "REJECTED_STALE", "REJECTED_REQUEST" ],
+          "type": "string"
+        },
+        "state": {
+          "oneOf": [ {
+            "additionalProperties": false,
+            "properties": {
+              "documentId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "historyGeneration": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "historyRevision": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "modelId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [ "documentId", "historyGeneration", "historyRevision", "modelId" ],
+            "type": "object"
+          }, {
+            "type": "null"
+          } ]
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "diagnosticId": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "output": {
+                "type": "object"
+              },
+              "tool": {
+                "type": "string"
+              }
+            },
+            "required": [ "id", "output", "tool" ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [ "ok", "outcome", "steps" ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
   }, {
     "name": "turboism.draft.create",
     "portableName": "turboism_draft_create",
