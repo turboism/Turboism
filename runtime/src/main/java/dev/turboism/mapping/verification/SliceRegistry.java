@@ -97,6 +97,10 @@ public final class SliceRegistry {
     public static final SliceDescriptor MAIN_TOOLBAR = new SliceDescriptor(
             MainToolbarVerificationManifest.ADAPTER_SLICE_ID, MainToolbarVerificationManifest::forArtifact);
 
+    /** Modeling-view solo mode slice descriptor. */
+    public static final SliceDescriptor MODELING_SOLO = new SliceDescriptor(
+            ModelingSoloVerificationManifest.ADAPTER_SLICE_ID, ModelingSoloVerificationManifest::forArtifact);
+
     /** Project workspace slice descriptor. */
     public static final SliceDescriptor PROJECT_WORKSPACE = new SliceDescriptor(
             ProjectWorkspaceVerificationManifest.ADAPTER_SLICE_ID, ProjectWorkspaceVerificationManifest::forArtifact);
@@ -140,6 +144,7 @@ public final class SliceRegistry {
             EXTERNAL_APP_INTEGRATION,
             HOST_CONFLICT_POLYGONS,
             MAIN_TOOLBAR,
+            MODELING_SOLO,
             PROJECT_WORKSPACE,
             PROTECTED_EXPORT,
             SHAPE_COPY_PASTE,

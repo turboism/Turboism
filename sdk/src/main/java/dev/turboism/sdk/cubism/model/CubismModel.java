@@ -991,6 +991,17 @@ public interface CubismModel {
         return ReadScope.NOOP;
     }
 
+    /**
+     * Returns the modeling-view solo mode inspection and control service for this model.
+     *
+     * @return the modeling solo service
+     * @throws UnsupportedOperationException when the backend does not expose modeling solo access
+     */
+    @CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.modeling.ModelingSoloService modelingSolo() {
+        throw new UnsupportedOperationException("Cubism modeling solo access is unavailable.");
+    }
+
     /** Runs one host model-instance update pass, re-evaluating the model's current state. */
     void update();
 }

@@ -55,6 +55,7 @@ import dev.turboism.plugin.mcp.domain.session.McpExternalAppLinkDomain;
 import dev.turboism.plugin.mcp.domain.session.McpHistoryCommandDomain;
 import dev.turboism.plugin.mcp.domain.session.McpMocExportDomain;
 import dev.turboism.plugin.mcp.domain.session.McpModelTemplateDomain;
+import dev.turboism.plugin.mcp.domain.session.McpModelingSoloDomain;
 import dev.turboism.plugin.mcp.domain.session.McpParameterControllerDomain;
 import dev.turboism.plugin.mcp.domain.session.McpParameterDomain;
 import dev.turboism.plugin.mcp.domain.session.McpParameterInterpolationDomain;
@@ -496,6 +497,7 @@ public final class McpServerLauncher {
         final McpHistoryCommandDomain historyCommands =
                 new McpHistoryCommandDomain(checked.history(), checked.editorCommands(), execution);
         final McpExternalAppLinkDomain externalAppLink = new McpExternalAppLinkDomain(checked.cubism(), execution);
+        final McpModelingSoloDomain modelingSolo = new McpModelingSoloDomain(checked.cubism(), execution);
         final McpPluginDevDomain pluginDev =
                 new McpPluginDevDomain(checked.pluginCatalog(), checked.pluginDevReload(), fileGrants, execution);
         final McpRuntimeDiagnostics runtimeDiagnostics = new McpRuntimeDiagnostics();
@@ -528,6 +530,7 @@ public final class McpServerLauncher {
                         documents.tools(),
                         historyCommands.tools(),
                         externalAppLink.tools(),
+                        modelingSolo.tools(),
                         glues.tools(),
                         artPaths.tools(),
                         textures.tools(execution),
@@ -595,6 +598,7 @@ public final class McpServerLauncher {
                 parameterResources,
                 historyCommands.resources(),
                 externalAppLink.resources(),
+                modelingSolo.resources(),
                 pluginDev.resources(),
                 McpGuideResources.catalog()));
         final McpConnectionHistory history = new McpConnectionHistory();

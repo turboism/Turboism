@@ -30,6 +30,7 @@ import dev.turboism.bootstrap.contributor.MeshTriangulationHashHookContributor;
 import dev.turboism.bootstrap.contributor.MirrorSyncHookContributor;
 import dev.turboism.bootstrap.contributor.ModelOpenAccelerationHookContributor;
 import dev.turboism.bootstrap.contributor.ModelingGuideHookContributor;
+import dev.turboism.bootstrap.contributor.ModelingSoloHookContributor;
 import dev.turboism.bootstrap.contributor.ModelingToolHookContributor;
 import dev.turboism.bootstrap.contributor.NativeEditBeginHookContributor;
 import dev.turboism.bootstrap.contributor.NativeUndoManagerHookContributor;
@@ -188,6 +189,7 @@ final class HookManifestTest {
                         DeformerColorHookContributor.class,
                         SlidableIntDragHookContributor.class,
                         ModelingGuideHookContributor.class,
+                        ModelingSoloHookContributor.class,
                         HostDefaultsReadyHookContributor.class,
                         ExternalAppCallbackHookContributor.class,
                         OwPreviewCallbackHookContributor.class,

@@ -217,6 +217,9 @@ public final class NativeEditorCommandIds {
             Map.entry(EditorCommand.SHOW_TUTORIAL_VIDEO, "CMD_SHOW_TUTORIAL_VIDEO"),
             Map.entry(EditorCommand.SHOW_USER_OPERATION, "CMD_SHOW_USER_OPERATION"),
             Map.entry(EditorCommand.SHOW_VERTEX_INDEX, "CMD_SHOW_VERTEX_INDEX"),
+            Map.entry(EditorCommand.SOLO, "CMD_SOLO"),
+            Map.entry(EditorCommand.SOLO_ENABLE_APPLY_COLOR, "CMD_SOLO_ENABLE_APPLY_COLOR"),
+            Map.entry(EditorCommand.SOLO_ENABLE_APPLY_OPACITY, "CMD_SOLO_ENABLE_APPLY_OPACITY"),
             Map.entry(EditorCommand.START_OR_END_MESH_EDITOR, "CMD_START_OR_END_MESH_EDITOR"),
             Map.entry(
                     EditorCommand.STORE_CURRENT_WORKSPACE_LAYOUT_AS_DEFAULT,

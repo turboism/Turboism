@@ -500,6 +500,32 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.modeling.ModelingSoloService modelingSolo() {
+        facade.requireModelRead("model.modelingSolo");
+        final dev.turboism.sdk.cubism.modeling.ModelingSoloService service = delegate.modelingSolo();
+        return new dev.turboism.sdk.cubism.modeling.ModelingSoloService() {
+            @Override
+            public boolean isAvailable() {
+                facade.requireModelRead("model.modelingSolo.isAvailable");
+                return service.isAvailable();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.modeling.ModelingSoloState state() {
+                facade.requireModelRead("model.modelingSolo.state");
+                return service.state();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.modeling.ModelingSoloState update(
+                    final dev.turboism.sdk.cubism.modeling.ModelingSoloUpdateRequest request) {
+                facade.requireModelWrite("model.modelingSolo.update");
+                return service.update(Objects.requireNonNull(request, "request"));
+            }
+        };
+    }
+
+    @Override
     public void shiftDrawOrders(final List<dev.turboism.sdk.cubism.model.DrawOrderShift> shifts) {
         facade.requireModelWrite("model.shiftDrawOrders");
         final List<dev.turboism.sdk.cubism.model.DrawOrderShift> checked =

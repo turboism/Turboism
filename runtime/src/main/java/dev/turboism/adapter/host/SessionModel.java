@@ -656,6 +656,29 @@ final class SessionModel
     }
 
     @Override
+    public dev.turboism.sdk.cubism.modeling.ModelingSoloService modelingSolo() {
+        final dev.turboism.sdk.cubism.modeling.ModelingSoloService service =
+                host.current(generation, CubismModel::modelingSolo, delegate);
+        return new dev.turboism.sdk.cubism.modeling.ModelingSoloService() {
+            @Override
+            public boolean isAvailable() {
+                return host.current(generation, ignored -> service.isAvailable(), delegate);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.modeling.ModelingSoloState state() {
+                return host.current(generation, ignored -> service.state(), delegate);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.modeling.ModelingSoloState update(
+                    final dev.turboism.sdk.cubism.modeling.ModelingSoloUpdateRequest request) {
+                return host.current(generation, ignored -> service.update(request), delegate);
+            }
+        };
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.CubismRenderedPixels renderPixels(final int width, final int height) {
         return host.current(generation, model -> model.renderPixels(width, height), delegate);
     }

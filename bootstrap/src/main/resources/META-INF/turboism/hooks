@@ -181,6 +181,8 @@ dev.turboism.bootstrap.contributor.MirrorSyncHookContributor
 dev.turboism.bootstrap.contributor.DeformerColorHookContributor
 dev.turboism.bootstrap.contributor.SlidableIntDragHookContributor
 dev.turboism.bootstrap.contributor.ModelingGuideHookContributor
+# Observes native CEViewContext_ModelingView solo state updates (5.0.00-5.3.05) and 5.3.00+ display-control toggles.
+dev.turboism.bootstrap.contributor.ModelingSoloHookContributor
 # Signals early theme bootstrap as soon as Cubism's dark or light theme setup()Z succeeds.
 dev.turboism.bootstrap.contributor.HostDefaultsReadyHookContributor
 # Preserves Turboism's external-application WebSocket callback chain across host SET_CALLBACK overwrites (5.1.00+).

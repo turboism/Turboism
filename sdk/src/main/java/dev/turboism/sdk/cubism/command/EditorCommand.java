@@ -403,7 +403,13 @@ public enum EditorCommand {
     /** Hide palette option. */
     HIDE_PALETTE(ReviewedVersions.between("5.0.00", "5.0.02")),
     /** Tool mode mesh edit deform brush option. */
-    TOOL_MODE_MESH_EDIT_DEFORM_BRUSH(ReviewedVersions.since("5.3.04"));
+    TOOL_MODE_MESH_EDIT_DEFORM_BRUSH(ReviewedVersions.since("5.3.04")),
+    /** Solo display mode toggle option. */
+    SOLO(ReviewedVersions.since("5.0.00")),
+    /** Solo display enable apply color option. */
+    SOLO_ENABLE_APPLY_COLOR(ReviewedVersions.line("5.3")),
+    /** Solo display enable apply opacity option. */
+    SOLO_ENABLE_APPLY_OPACITY(ReviewedVersions.line("5.3"));
 
     private final Set<String> supportedVersions;
 

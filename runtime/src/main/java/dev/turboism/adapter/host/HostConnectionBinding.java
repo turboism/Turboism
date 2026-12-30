@@ -334,8 +334,17 @@ final class HostConnectionBinding {
             editorAccess.bindAnimationParameterGroupLifecycleEvents(
                     coordinators.animationParameterGroupLifecycleEvents());
             editorAccess.bindParameterStructureLifecycleEvents(coordinators.parameterStructureLifecycleEvents());
+            editorAccess.bindModelingSoloService(coordinators.modelingSoloCoordinator());
             editorAccess.bindEventBrokerSupplier(coordinators::currentEventBroker);
             final var resolver = candidate.editorModelResolver();
+            if (resolver != null) {
+                dev.turboism.mapping.verification.ModelingSoloSliceLoader.resolveFor(resolver)
+                        .ifPresentOrElse(
+                                coordinators.modelingSoloCoordinator()::connect,
+                                coordinators.modelingSoloCoordinator()::disconnect);
+            } else {
+                coordinators.modelingSoloCoordinator().disconnect();
+            }
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.setHostCubismVersion(
                     resolver != null ? resolver.admittedCubismVersion() : null);
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.connectAuthoringRuntime(
@@ -344,6 +353,7 @@ final class HostConnectionBinding {
                     coordinators.physicsSettingsLifecycleEvents(), editorAccess::currentModelIdentity);
             coordinators.mirrorRelations().bindAuthoringWriter(editorAccess.authoringWriter());
         } else {
+            coordinators.modelingSoloCoordinator().disconnect();
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.disconnectLifecycleEvents();
             coordinators.mirrorRelations().disconnectAuthoringWriter();

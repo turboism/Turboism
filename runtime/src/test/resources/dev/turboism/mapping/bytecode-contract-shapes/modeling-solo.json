@@ -1,0 +1,16 @@
+{
+  "format": "turboism.bytecode.contract.shapes",
+  "schemaVersion": 1,
+  "contractId": "modeling-solo",
+  "methods": {
+    "updateSoloState": {
+      "expectedShape": [ "access:17", "var:25:0", "call:182:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9jb250ZXh0L0NFVmlld0NvbnRleHRfTW9kZWxpbmdWaWV3:Z2V0TW9kZWw=:KClMY29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL0NNb2RlbDs=:false", "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL0NNb2RlbA==:Z2V0QWxsT2JqZWN0cw==:KClMamF2YS91dGlsL0xpc3Q7:false", "type:192:amF2YS9sYW5nL0l0ZXJhYmxl", "var:58:1", "op:3", "var:54:2", "var:25:1", "call:185:amF2YS9sYW5nL0l0ZXJhYmxl:aXRlcmF0b3I=:KClMamF2YS91dGlsL0l0ZXJhdG9yOw==:true", "var:58:3", "var:25:3", "call:185:amF2YS91dGlsL0l0ZXJhdG9y:aGFzTmV4dA==:KCla:true", "jump:153:38", "var:25:3", "call:185:amF2YS91dGlsL0l0ZXJhdG9y:bmV4dA==:KClMamF2YS9sYW5nL09iamVjdDs=:true", "var:58:4", "var:25:4", "type:192:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL0FDUGFyYW1ldGVyQ29udHJvbGxhYmxl", "var:58:5", "op:3", "var:54:6", "var:25:5", "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL0FDUGFyYW1ldGVyQ29udHJvbGxhYmxl:Z2V0U291cmNl:KClMY29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL0FDUGFyYW1ldGVyQ29udHJvbGxhYmxlU291cmNlOw==:false", "var:25:0", "field:180:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9jb250ZXh0L0NFVmlld0NvbnRleHRfTW9kZWxpbmdWaWV3:aXNTb2xv:Wg==", "jump:153:33", "var:25:0", "field:180:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9jb250ZXh0L0NFVmlld0NvbnRleHRfTW9kZWxpbmdWaWV3:c29sb1RhcmdldE9iamVjdHM=:TGphdmEvdXRpbC9IYXNoU2V0Ow==", "var:25:5", "call:182:amF2YS91dGlsL0hhc2hTZXQ=:Y29udGFpbnM=:KExqYXZhL2xhbmcvT2JqZWN0Oyla:false", "jump:154:33", "op:4", "jump:167:34", "op:3", "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL0FDUGFyYW1ldGVyQ29udHJvbGxhYmxlU291cmNl:c2V0VGVtcG9yYXJ5TG9ja0ZvclNvbG8=:KFopVg==:false", "op:0", "op:0", "jump:167:10", "op:0", "op:177" ]
+    },
+    "setEnableApplyOpacityForSolo": {
+      "expectedShape": [ "access:17", "var:25:0", "var:21:1", "field:181:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9jb250ZXh0L0NFVmlld0NvbnRleHRfTW9kZWxpbmdWaWV3:ZW5hYmxlQXBwbHlPcGFjaXR5Rm9yU29sbw==:Wg==", "op:177" ]
+    },
+    "setEnableApplyColorForSolo": {
+      "expectedShape": [ "access:17", "var:25:0", "var:21:1", "field:181:Y29tL2xpdmUyZC9jdWJpc20vdmlldy9jb250ZXh0L0NFVmlld0NvbnRleHRfTW9kZWxpbmdWaWV3:ZW5hYmxlQXBwbHlDb2xvckZvclNvbG8=:Wg==", "op:177" ]
+    }
+  }
+}

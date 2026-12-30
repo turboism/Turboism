@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain;
 import dev.turboism.plugin.mcp.domain.session.McpDiagnosticsDomain;
 import dev.turboism.plugin.mcp.domain.session.McpExternalAppLinkDomain;
 import dev.turboism.plugin.mcp.domain.session.McpHistoryCommandDomain;
+import dev.turboism.plugin.mcp.domain.session.McpModelingSoloDomain;
 import dev.turboism.plugin.mcp.domain.session.McpParameterDomain;
 import dev.turboism.plugin.mcp.domain.session.McpPluginDevDomain;
 import dev.turboism.plugin.mcp.domain.session.McpProductionDomainCatalog;
@@ -11,6 +12,7 @@ import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
+import dev.turboism.sdk.cubism.event.ModelingSoloStateChangedEvent;
 import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
@@ -39,7 +41,8 @@ public final class McpEventBusBridge implements AutoCloseable {
             McpParameterDomain.PARAMETERS_URI,
             McpDiagnosticsDomain.MODEL_STATISTICS,
             McpDiagnosticsDomain.MODEL_TEXTURES,
-            McpDiagnosticsDomain.PARAMETER_BINDINGS);
+            McpDiagnosticsDomain.PARAMETER_BINDINGS,
+            McpModelingSoloDomain.SOLO_RESOURCE);
 
     private static final Set<String> HISTORY_RESOURCES = Set.of(
             McpHistoryCommandDomain.HISTORY_RESOURCE,
@@ -73,6 +76,8 @@ public final class McpEventBusBridge implements AutoCloseable {
     private static final Set<String> PLUGIN_CATALOG_RESOURCES = Set.of(McpPluginDevDomain.CATALOG_RESOURCE);
 
     private static final Set<String> OW_VIEWER_RESOURCES = Set.of(McpProductionDomainCatalog.ACTIVE_DOCUMENT);
+
+    private static final Set<String> MODELING_SOLO_RESOURCES = Set.of(McpModelingSoloDomain.SOLO_RESOURCE);
 
     private final List<Registration> registrations;
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -135,6 +140,8 @@ public final class McpEventBusBridge implements AutoCloseable {
                 broker.publishResourceUpdated(OW_VIEWER_RESOURCES);
             }
         });
+        final Registration modelingSoloReg = eventBus.subscribe(
+                ModelingSoloStateChangedEvent.class, event -> broker.publishResourceUpdated(MODELING_SOLO_RESOURCES));
         return new McpEventBusBridge(List.of(
                 documentReg,
                 historyReg,
@@ -144,7 +151,8 @@ public final class McpEventBusBridge implements AutoCloseable {
                 externalAppReg,
                 externalAppLifecycleReg,
                 pluginLifecycleReg,
-                owViewerLifecycleReg));
+                owViewerLifecycleReg,
+                modelingSoloReg));
     }
 
     @Override
