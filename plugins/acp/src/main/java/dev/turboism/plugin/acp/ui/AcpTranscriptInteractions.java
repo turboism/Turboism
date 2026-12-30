@@ -151,13 +151,16 @@ final class AcpTranscriptInteractions {
             @Override
             public void mouseClicked(final MouseEvent event) {
                 if (SwingUtilities.isLeftMouseButton(event)) {
-                    final int offset = window.transcript.viewToModel2D(event.getPoint());
-                    final String checkpointId = checkpointActionAt(offset);
+                    final java.awt.Point point = event.getPoint();
+                    final int offset = window.transcript.viewToModel2D(point);
+                    final String checkpointId = checkpointActionAtPoint(point, offset);
                     if (checkpointId != null) {
                         window.onTurnCheckpointAction.accept(checkpointId);
                         return;
                     }
-                    toggleDisclosure(offset, true);
+                    if (disclosureAtPoint(point, offset) != null) {
+                        toggleDisclosure(offset, true);
+                    }
                 }
             }
 
@@ -176,7 +179,7 @@ final class AcpTranscriptInteractions {
                 final java.awt.Point point = event.getPoint();
                 final int offset = window.transcript.viewToModel2D(point);
                 final int cursorType;
-                if (checkpointActionAt(offset) != null || disclosureAt(offset) != null) {
+                if (checkpointActionAtPoint(point, offset) != null || disclosureAtPoint(point, offset) != null) {
                     cursorType = Cursor.HAND_CURSOR;
                 } else if (imageAtPoint(point) != null) {
                     cursorType = Cursor.DEFAULT_CURSOR;
@@ -348,6 +351,74 @@ final class AcpTranscriptInteractions {
                 }
             }
         }.execute();
+    }
+
+    private static final double LINK_HIT_PAD_X = 6.0;
+    private static final double LINK_HIT_PAD_Y = 2.0;
+
+    String checkpointActionAtPoint(final java.awt.Point point, final int offset) {
+        final String id = checkpointActionAt(offset);
+        if (id == null) return null;
+        return isPointWithinAttributedText(point, offset, CHECKPOINT_ACTION, id) ? id : null;
+    }
+
+    TranscriptEntry disclosureAtPoint(final java.awt.Point point, final int offset) {
+        final TranscriptEntry entry = disclosureAt(offset);
+        if (entry == null) return null;
+        return isPointWithinAttributedText(point, offset, DISCLOSURE, entry) ? entry : null;
+    }
+
+    private boolean isPointWithinAttributedText(
+            final java.awt.Point point, final int offset, final Object attributeKey, final Object expectedValue) {
+        if (point == null) return false;
+        final var doc = window.transcript.getStyledDocument();
+        final int docLen = doc.getLength();
+        if (offset < 0 || offset >= docLen) return false;
+        try {
+            final var paragraph = doc.getParagraphElement(offset);
+            final int paraStart = paragraph.getStartOffset();
+            final int paraEnd = Math.min(docLen, paragraph.getEndOffset());
+            int runStart = offset;
+            while (runStart > paraStart) {
+                final var prev = doc.getCharacterElement(runStart - 1);
+                if (!Objects.equals(prev.getAttributes().getAttribute(attributeKey), expectedValue)) break;
+                runStart = Math.max(paraStart, prev.getStartOffset());
+            }
+            int runEnd = offset;
+            while (runEnd < paraEnd) {
+                final var next = doc.getCharacterElement(runEnd);
+                if (!Objects.equals(next.getAttributes().getAttribute(attributeKey), expectedValue)) break;
+                runEnd = Math.min(paraEnd, next.getEndOffset());
+            }
+            final String text = doc.getText(runStart, Math.max(0, runEnd - runStart));
+            int visibleEnd = runEnd;
+            while (visibleEnd > runStart) {
+                final char ch = text.charAt(visibleEnd - runStart - 1);
+                if (ch != '\n' && ch != '\r' && ch != ' ') break;
+                visibleEnd--;
+            }
+            if (visibleEnd <= runStart) return false;
+            final java.awt.geom.Rectangle2D startRect = window.transcript.modelToView2D(runStart);
+            final java.awt.geom.Rectangle2D endRect = window.transcript.modelToView2D(visibleEnd);
+            if (startRect == null || endRect == null) return false;
+            if (Math.abs(startRect.getY() - endRect.getY())
+                    <= Math.max(startRect.getHeight(), endRect.getHeight()) * 0.5) {
+                final double left = Math.min(startRect.getX(), endRect.getX()) - LINK_HIT_PAD_X;
+                final double right = Math.max(startRect.getX(), endRect.getX()) + LINK_HIT_PAD_X;
+                final double top = Math.min(startRect.getY(), endRect.getY()) - LINK_HIT_PAD_Y;
+                final double bottom = Math.max(startRect.getMaxY(), endRect.getMaxY()) + LINK_HIT_PAD_Y;
+                return point.x >= left && point.x <= right && point.y >= top && point.y <= bottom;
+            }
+            final java.awt.geom.Rectangle2D charRect =
+                    window.transcript.modelToView2D(Math.min(offset, visibleEnd - 1));
+            if (charRect == null) return false;
+            final double top = charRect.getY() - LINK_HIT_PAD_Y;
+            final double bottom = charRect.getMaxY() + LINK_HIT_PAD_Y;
+            if (point.y < top || point.y > bottom) return false;
+            return offset < visibleEnd || point.x <= endRect.getX() + LINK_HIT_PAD_X;
+        } catch (javax.swing.text.BadLocationException failure) {
+            return false;
+        }
     }
 
     String checkpointActionAt(final int offset) {
