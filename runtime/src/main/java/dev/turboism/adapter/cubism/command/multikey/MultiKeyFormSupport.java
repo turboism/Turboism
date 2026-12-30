@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.command.multikey;
 
-import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest;
 import java.util.ArrayList;
@@ -29,49 +28,39 @@ final class MultiKeyFormSupport {
     record ArtPathTargetKeyform(Object formGuid, Map<Object, Float> parameterValues) {}
 
     static boolean isSupportedMultiKeyTarget(
-            final VerifiedCallSiteBundle bundle, final Object obj, final boolean offscreenPartSupported) {
+            final GeneratedCommandMultiKeyCallSites bundle, final Object obj, final boolean offscreenPartSupported) {
         if (obj == null) {
             return false;
         }
-        if (bundle.bindClass(MultiKeyCommandAliases.MODELING_ART_MESH_SOURCE_CLASS)
-                        .isInstance(obj)
-                || bundle.bindClass(MultiKeyCommandAliases.MODELING_ART_PATH_SOURCE_CLASS)
-                        .isInstance(obj)
-                || bundle.bindClass(MultiKeyCommandAliases.MODELING_WARP_DEFORMER_SOURCE_CLASS)
-                        .isInstance(obj)
-                || bundle.bindClass(MultiKeyCommandAliases.MODELING_ROTATION_DEFORMER_SOURCE_CLASS)
-                        .isInstance(obj)) {
+        if (bundle.modelingArtMeshSourceClass().isInstance(obj)
+                || bundle.modelingArtPathSourceClass().isInstance(obj)
+                || bundle.modelingWarpDeformerSourceClass().isInstance(obj)
+                || bundle.modelingRotationDeformerSourceClass().isInstance(obj)) {
             return true;
         }
-        if (offscreenPartSupported
-                && bundle.bindClass(MultiKeyCommandAliases.MODELING_PART_SOURCE_CLASS)
-                        .isInstance(obj)) {
-            return Boolean.TRUE.equals(bundle.bind(MultiKeyCommandAliases.MODELING_PART_SOURCE_USE_OFFSCREEN)
-                    .invoke(obj));
+        if (offscreenPartSupported && bundle.modelingPartSourceClass().isInstance(obj)) {
+            return Boolean.TRUE.equals(bundle.modelingPartSourceUseOffscreen().invoke(obj));
         }
         return false;
     }
 
     static Map<Object, List<Float>> resolveParameterFilters(
-            final VerifiedCallSiteBundle bundle,
+            final GeneratedCommandMultiKeyCallSites bundle,
             final Object modelSource,
             final List<EditorEditMultiKeyRequest.ParameterKeySelection> selections,
             final boolean expectNormal) {
         if (selections.isEmpty()) {
             return Map.of();
         }
-        final Object rawParams = bundle.bind(MultiKeyCommandAliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS)
-                .invoke(modelSource);
+        final Object rawParams = bundle.modelingModelSourceAllParameters().invoke(modelSource);
         if (!(rawParams instanceof List<?> availableParams)) {
             return null;
         }
-        final VerifiedMethodCallSite parameterId = bundle.bind(MultiKeyCommandAliases.MODELING_PARAMETER_ID);
-        final VerifiedMethodCallSite idString = bundle.bind(MultiKeyCommandAliases.MODELING_ID_STRING);
-        final VerifiedMethodCallSite kindCheck = bundle.bind(
-                expectNormal
-                        ? MultiKeyCommandAliases.MODELING_PARAMETER_IS_NORMAL
-                        : MultiKeyCommandAliases.MODELING_PARAMETER_IS_MORPH_TARGET);
-        final VerifiedMethodCallSite parameterGuid = bundle.bind(MultiKeyCommandAliases.MODELING_PARAMETER_GUID);
+        final VerifiedMethodCallSite parameterId = bundle.modelingParameterId();
+        final VerifiedMethodCallSite idString = bundle.modelingIdString();
+        final VerifiedMethodCallSite kindCheck =
+                (expectNormal ? bundle.modelingParameterIsNormal() : bundle.modelingParameterIsMorphTarget());
+        final VerifiedMethodCallSite parameterGuid = bundle.modelingParameterGuid();
         final Map<Object, List<Float>> resolved = new LinkedHashMap<>();
         for (EditorEditMultiKeyRequest.ParameterKeySelection selection : selections) {
             Object found = null;
@@ -101,7 +90,7 @@ final class MultiKeyFormSupport {
     }
 
     static List<Object> resolveMultiKeyTargetForms(
-            final VerifiedCallSiteBundle bundle,
+            final GeneratedCommandMultiKeyCallSites bundle,
             final Object obj,
             final Map<Object, List<Float>> normalFilterByGuid,
             final Map<Object, List<Float>> morphFilterByGuid,
@@ -111,8 +100,7 @@ final class MultiKeyFormSupport {
         final boolean hasMorph = !morphFilterByGuid.isEmpty();
         if (!hasNormal && !hasMorph) {
             if (unfilteredKeyScope == EditorEditMultiKeyRequest.UnfilteredKeyScope.ALL_KEYFORMS) {
-                final Object rawForms = bundle.bind(MultiKeyCommandAliases.MODELING_CONTROLLABLE_KEYFORMS)
-                        .invoke(obj);
+                final Object rawForms = bundle.modelingControllableKeyforms().invoke(obj);
                 if (!(rawForms instanceof List<?> forms)) {
                     return List.of();
                 }
@@ -126,28 +114,24 @@ final class MultiKeyFormSupport {
             }
             final List<Object> guids = new ArrayList<>();
             if (currentParamSet != null) {
-                final Object grid = bundle.bind(MultiKeyCommandAliases.MODELING_CONTROLLABLE_KEYFORM_GRID)
-                        .invoke(obj);
+                final Object grid = bundle.modelingControllableKeyformGrid().invoke(obj);
                 if (grid != null) {
-                    final Object onGrid = bundle.bind(MultiKeyCommandAliases.MODELING_KEYFORM_GRID_FIND_KEYFORM)
-                            .invoke(grid, currentParamSet);
+                    final Object onGrid =
+                            bundle.modelingKeyformGridFindKeyform().invoke(grid, currentParamSet);
                     if (onGrid != null) {
-                        final Object formGuid = bundle.bind(MultiKeyCommandAliases.MODELING_KEYFORM_ON_GRID_FORM_GUID)
-                                .invoke(onGrid);
+                        final Object formGuid =
+                                bundle.modelingKeyformOnGridFormGuid().invoke(onGrid);
                         if (formGuid != null) {
                             guids.add(formGuid);
                         }
                     }
                 }
-                final Object morphUtils = bundle.bindStaticField(
-                                MultiKeyCommandAliases.MODELING_MORPH_TARGET_UTILS_INSTANCE)
-                        .readStatic();
-                final Object rawActiveMorphs = bundle.bind(
-                                MultiKeyCommandAliases.MODELING_MORPH_TARGET_UTILS_ACTIVE_LIST)
-                        .invoke(morphUtils, obj, currentParamSet);
+                final Object morphUtils =
+                        bundle.modelingMorphTargetUtilsInstance().readStatic();
+                final Object rawActiveMorphs =
+                        bundle.modelingMorphTargetUtilsActiveList().invoke(morphUtils, obj, currentParamSet);
                 if (rawActiveMorphs instanceof List<?> activeMorphs) {
-                    final VerifiedMethodCallSite getMtGuid =
-                            bundle.bind(MultiKeyCommandAliases.MODELING_MORPH_TARGET_KEYFORM_GUID);
+                    final VerifiedMethodCallSite getMtGuid = bundle.modelingMorphTargetKeyformGuid();
                     for (Object mt : activeMorphs) {
                         if (mt != null) {
                             final Object formGuid = getMtGuid.invoke(mt);
@@ -182,11 +166,11 @@ final class MultiKeyFormSupport {
     }
 
     private static List<Object> resolveFormsByGuids(
-            final VerifiedCallSiteBundle bundle, final Object obj, final List<Object> guids) {
+            final GeneratedCommandMultiKeyCallSites bundle, final Object obj, final List<Object> guids) {
         if (guids.isEmpty()) {
             return List.of();
         }
-        final VerifiedMethodCallSite getKeyform = bundle.bind(MultiKeyCommandAliases.MODELING_CONTROLLABLE_KEYFORM);
+        final VerifiedMethodCallSite getKeyform = bundle.modelingControllableKeyform();
         final List<Object> forms = new ArrayList<>(guids.size());
         for (Object guid : guids) {
             final Object form = getKeyform.invoke(obj, guid);
@@ -198,28 +182,25 @@ final class MultiKeyFormSupport {
     }
 
     static List<ArtPathTargetKeyform> matchNormalGridKeyforms(
-            final VerifiedCallSiteBundle bundle, final Object obj, final Map<Object, List<Float>> normalFilterByGuid) {
+            final GeneratedCommandMultiKeyCallSites bundle,
+            final Object obj,
+            final Map<Object, List<Float>> normalFilterByGuid) {
         if (normalFilterByGuid.isEmpty()) {
             return List.of();
         }
-        final Object grid = bundle.bind(MultiKeyCommandAliases.MODELING_CONTROLLABLE_KEYFORM_GRID)
-                .invoke(obj);
+        final Object grid = bundle.modelingControllableKeyformGrid().invoke(obj);
         if (grid == null) {
             return List.of();
         }
-        final Object rawEntries = bundle.bind(MultiKeyCommandAliases.MODELING_KEYFORM_GRID_KEYFORMS_ON_GRID)
-                .invoke(grid);
+        final Object rawEntries = bundle.modelingKeyformGridKeyformsOnGrid().invoke(grid);
         if (!(rawEntries instanceof List<?> entries) || entries.isEmpty()) {
             return List.of();
         }
-        final VerifiedMethodCallSite getAccessKey =
-                bundle.bind(MultiKeyCommandAliases.MODELING_KEYFORM_ON_GRID_ACCESS_KEY);
-        final VerifiedMethodCallSite getFormGuid =
-                bundle.bind(MultiKeyCommandAliases.MODELING_KEYFORM_ON_GRID_FORM_GUID);
-        final VerifiedMethodCallSite getKeys =
-                bundle.bind(MultiKeyCommandAliases.MODELING_KEYFORM_GRID_ACCESS_KEY_KEYS);
-        final VerifiedMethodCallSite getKeyGuid = bundle.bind(MultiKeyCommandAliases.MODELING_KEY_ON_PARAMETER_GUID);
-        final VerifiedMethodCallSite getKeyValue = bundle.bind(MultiKeyCommandAliases.MODELING_KEY_ON_PARAMETER_VALUE);
+        final VerifiedMethodCallSite getAccessKey = bundle.modelingKeyformOnGridAccessKey();
+        final VerifiedMethodCallSite getFormGuid = bundle.modelingKeyformOnGridFormGuid();
+        final VerifiedMethodCallSite getKeys = bundle.modelingKeyformGridAccessKeyKeys();
+        final VerifiedMethodCallSite getKeyGuid = bundle.modelingKeyOnParameterGuid();
+        final VerifiedMethodCallSite getKeyValue = bundle.modelingKeyOnParameterValue();
 
         final List<ArtPathTargetKeyform> matches = new ArrayList<>();
         for (Object entry : entries) {
@@ -258,20 +239,19 @@ final class MultiKeyFormSupport {
     }
 
     static List<ArtPathTargetKeyform> matchMorphTargetKeyforms(
-            final VerifiedCallSiteBundle bundle, final Object obj, final Map<Object, List<Float>> morphFilterByGuid) {
+            final GeneratedCommandMultiKeyCallSites bundle,
+            final Object obj,
+            final Map<Object, List<Float>> morphFilterByGuid) {
         if (morphFilterByGuid.isEmpty()) {
             return List.of();
         }
-        final Object morphSet = bundle.bind(MultiKeyCommandAliases.MODELING_CONTROLLABLE_MORPH_TARGET_SET)
-                .invoke(obj);
+        final Object morphSet = bundle.modelingControllableMorphTargetSet().invoke(obj);
         if (morphSet == null) {
             return List.of();
         }
-        final VerifiedMethodCallSite listForParam =
-                bundle.bind(MultiKeyCommandAliases.MODELING_MORPH_TARGET_SET_LIST_FOR_PARAMETER);
-        final VerifiedMethodCallSite getKeyValue = bundle.bind(MultiKeyCommandAliases.MODELING_MORPH_TARGET_KEY_VALUE);
-        final VerifiedMethodCallSite getFormGuid =
-                bundle.bind(MultiKeyCommandAliases.MODELING_MORPH_TARGET_KEYFORM_GUID);
+        final VerifiedMethodCallSite listForParam = bundle.modelingMorphTargetSetListForParameter();
+        final VerifiedMethodCallSite getKeyValue = bundle.modelingMorphTargetKeyValue();
+        final VerifiedMethodCallSite getFormGuid = bundle.modelingMorphTargetKeyformGuid();
 
         final List<ArtPathTargetKeyform> matches = new ArrayList<>();
         for (Map.Entry<Object, List<Float>> entry : morphFilterByGuid.entrySet()) {
@@ -311,7 +291,7 @@ final class MultiKeyFormSupport {
     }
 
     static void applyMultiKeyOpacity(
-            final VerifiedCallSiteBundle bundle,
+            final GeneratedCommandMultiKeyCallSites bundle,
             final Object form,
             final MultiKeyFormKind kind,
             final float value,
@@ -328,8 +308,8 @@ final class MultiKeyFormSupport {
                     case DEFORMER -> MultiKeyCommandAliases.MODELING_DEFORMER_FORM_SET_OPACITY;
                     case OFFSCREEN_PART -> MultiKeyCommandAliases.MODELING_PART_FORM_SET_OPACITY;
                 };
-        final VerifiedMethodCallSite getter = bundle.bind(getterAlias);
-        final VerifiedMethodCallSite setter = bundle.bind(setterAlias);
+        final VerifiedMethodCallSite getter = bundle.methodByAlias(getterAlias);
+        final VerifiedMethodCallSite setter = bundle.methodByAlias(setterAlias);
         final float targetOpacity = mode == EditorEditMultiKeyRequest.MultiKeyValueMode.RELATIVE
                 ? clampFloat(((Float) getter.invoke(form)) + value, 0.0f, 1.0f)
                 : clampFloat(value, 0.0f, 1.0f);
@@ -342,7 +322,7 @@ final class MultiKeyFormSupport {
     }
 
     static void applyMultiKeyDrawOrder(
-            final VerifiedCallSiteBundle bundle,
+            final GeneratedCommandMultiKeyCallSites bundle,
             final Object form,
             final MultiKeyFormKind kind,
             final int value,
@@ -353,8 +333,8 @@ final class MultiKeyFormSupport {
         final String setterAlias = kind == MultiKeyFormKind.OFFSCREEN_PART
                 ? MultiKeyCommandAliases.MODELING_PART_FORM_SET_DRAW_ORDER
                 : MultiKeyCommandAliases.MODELING_DRAWABLE_FORM_SET_DRAW_ORDER;
-        final VerifiedMethodCallSite getter = bundle.bind(getterAlias);
-        final VerifiedMethodCallSite setter = bundle.bind(setterAlias);
+        final VerifiedMethodCallSite getter = bundle.methodByAlias(getterAlias);
+        final VerifiedMethodCallSite setter = bundle.methodByAlias(setterAlias);
         final int targetOrder = mode == EditorEditMultiKeyRequest.MultiKeyValueMode.RELATIVE
                 ? Math.max(DRAW_ORDER_MIN, Math.min(DRAW_ORDER_MAX, ((Integer) getter.invoke(form)) + value))
                 : Math.max(DRAW_ORDER_MIN, Math.min(DRAW_ORDER_MAX, value));
@@ -367,7 +347,7 @@ final class MultiKeyFormSupport {
     }
 
     static void applyMultiKeyColor(
-            final VerifiedCallSiteBundle bundle,
+            final GeneratedCommandMultiKeyCallSites bundle,
             final Object form,
             final MultiKeyFormKind kind,
             final boolean isMultiply,
@@ -388,26 +368,26 @@ final class MultiKeyFormSupport {
                                 ? MultiKeyCommandAliases.MODELING_PART_FORM_GET_MULTIPLY_COLOR
                                 : MultiKeyCommandAliases.MODELING_PART_FORM_GET_SCREEN_COLOR;
                 };
-        final Object floatColor = bundle.bind(colorGetterAlias).invoke(form);
+        final Object floatColor = bundle.methodByAlias(colorGetterAlias).invoke(form);
         if (floatColor == null) {
             throw new IllegalStateException("Keyform color object must not be null");
         }
-        final VerifiedMethodCallSite getR = bundle.bind(MultiKeyCommandAliases.MODELING_FLOAT_COLOR_GET_R);
-        final VerifiedMethodCallSite getG = bundle.bind(MultiKeyCommandAliases.MODELING_FLOAT_COLOR_GET_G);
-        final VerifiedMethodCallSite getB = bundle.bind(MultiKeyCommandAliases.MODELING_FLOAT_COLOR_GET_B);
+        final VerifiedMethodCallSite getR = bundle.modelingFloatColorGetR();
+        final VerifiedMethodCallSite getG = bundle.modelingFloatColorGetG();
+        final VerifiedMethodCallSite getB = bundle.modelingFloatColorGetB();
         final float curR = (Float) getR.invoke(floatColor);
         final float curG = (Float) getG.invoke(floatColor);
         final float curB = (Float) getB.invoke(floatColor);
         final float nextR = blendChannel(curR, target.red(), mode);
         final float nextG = blendChannel(curG, target.green(), mode);
         final float nextB = blendChannel(curB, target.blue(), mode);
-        bundle.bind(MultiKeyCommandAliases.MODELING_FLOAT_COLOR_SET_R).invoke(floatColor, nextR);
-        bundle.bind(MultiKeyCommandAliases.MODELING_FLOAT_COLOR_SET_G).invoke(floatColor, nextG);
-        bundle.bind(MultiKeyCommandAliases.MODELING_FLOAT_COLOR_SET_B).invoke(floatColor, nextB);
+        bundle.modelingFloatColorSetR().invoke(floatColor, nextR);
+        bundle.modelingFloatColorSetG().invoke(floatColor, nextG);
+        bundle.modelingFloatColorSetB().invoke(floatColor, nextB);
         if (mode == EditorEditMultiKeyRequest.MultiKeyColorBlendMode.REPLACE) {
-            bundle.bind(MultiKeyCommandAliases.MODELING_FLOAT_COLOR_SET_A).invoke(floatColor, 1.0f);
+            bundle.modelingFloatColorSetA().invoke(floatColor, 1.0f);
         }
-        bundle.bind(MultiKeyCommandAliases.MODELING_FLOAT_COLOR_CLAMP).invoke(floatColor);
+        bundle.modelingFloatColorClamp().invoke(floatColor);
         final float actualR = (Float) getR.invoke(floatColor);
         final float actualG = (Float) getG.invoke(floatColor);
         final float actualB = (Float) getB.invoke(floatColor);

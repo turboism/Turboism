@@ -1,5 +1,6 @@
 package dev.turboism.plugin.modelimport3d.viewer;
 
+import dev.turboism.plugin.modelimport3d.scene.ViewerScene;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.util.ArrayList;

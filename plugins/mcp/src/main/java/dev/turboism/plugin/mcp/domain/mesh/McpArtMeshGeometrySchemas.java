@@ -3,7 +3,7 @@ package dev.turboism.plugin.mcp.domain.mesh;
 import static dev.turboism.plugin.mcp.domain.mesh.McpArtMeshGeometryDomain.*;
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
-import dev.turboism.plugin.declarativemesh.DeclarativeMeshRecipe;
+import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe;
 import dev.turboism.sdk.cubism.model.ArtMeshSmoothingSettings;
 import java.util.LinkedHashMap;
 import java.util.List;

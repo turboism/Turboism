@@ -1,18 +1,37 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
+import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.CanvasOverlayVerificationManifest;
+import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactRoots;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
+import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.ui.overlay.NativeCanvasOverlayBridge;
+import java.io.InputStream;
 import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -125,6 +144,125 @@ final class CanvasOverlayHookTransformerTest {
         consumeNext.set(false);
         keyPressed.invoke(modelingView, actionPack);
         assertEquals(2, getCountView.invoke(modelingView));
+    }
+
+    @Test
+    @ReviewedCubismArtifactTest
+    void transformsAllReviewedCubismArtifactsCleanlyWithZeroTurboismReferences() throws Exception {
+        final Path refRoot = ReviewedCubismArtifactRoots.resolveOrDefault(Path.of("/tmp/cubism-host-artifacts"));
+        Assumptions.assumeTrue(Files.isDirectory(refRoot), () -> "Cubism reference root not present: " + refRoot);
+
+        final BytecodeContractTable.BytecodeContract contract = BytecodeContractTable.load("canvas-overlay");
+        int verifiedReleases = 0;
+
+        for (final HostArtifactDigest artifact : ReviewedHostArtifacts.all()) {
+            final CanvasOverlayVerificationManifest.AdmissionEvidence admission =
+                    CanvasOverlayVerificationManifest.admissionForArtifact(artifact);
+            final String version = admission.cubismVersion();
+            final Path jarPath = resolveJar(refRoot, version);
+            Assumptions.assumeTrue(jarPath != null, () -> "Missing jar for " + version + " under " + refRoot);
+            assertEquals(artifact, HostArtifactDigest.from(jarPath), "Artifact digest mismatch for " + version);
+
+            final BytecodeContractTable.MethodContract updateScene = contract.method("updateScene", version);
+            final BytecodeContractTable.MethodContract keyPressed = contract.method("keyPressed", version);
+            final BytecodeContractTable.MethodContract mouseAction = contract.method("mouseAction", version);
+            assertEquals(updateScene.owner(), keyPressed.owner(), version);
+
+            final StaticSelector updateSceneSelector = StaticSelector.method(
+                    "cubism.ui-canvas-overlay.modeling-view.update-scene",
+                    updateScene.owner(),
+                    updateScene.method(),
+                    updateScene.descriptor(),
+                    Opcodes.ACC_PUBLIC);
+            final StaticSelector keyPressedSelector = StaticSelector.method(
+                    "cubism.ui-canvas-overlay.modeling-view.key-pressed",
+                    keyPressed.owner(),
+                    keyPressed.method(),
+                    keyPressed.descriptor(),
+                    Opcodes.ACC_PUBLIC);
+            final StaticSelector mouseActionSelector = StaticSelector.method(
+                    "cubism.ui-canvas-overlay.action-manager.mouse-action",
+                    mouseAction.owner(),
+                    mouseAction.method(),
+                    mouseAction.descriptor(),
+                    Opcodes.ACC_PUBLIC);
+
+            try (URLClassLoader hostLoader = new URLClassLoader(
+                            new URL[] {jarPath.toUri().toURL()},
+                            CanvasOverlayHookTransformerTest.class.getClassLoader());
+                    JarFile jarFile = new JarFile(jarPath.toFile())) {
+                final CanvasOverlayHookTransformer transformer = new CanvasOverlayHookTransformer(
+                        hostLoader, updateSceneSelector, keyPressedSelector, mouseActionSelector);
+                final ClassLoader wrongLoader = new IsolatedLoader();
+
+                final byte[] rawModelingView = readClassEntry(jarFile, updateScene.owner(), version);
+                final byte[] rawActionManager = readClassEntry(jarFile, mouseAction.owner(), version);
+
+                // Wrong class loader fails closed and returns null.
+                assertNull(
+                        transformer.transform(null, wrongLoader, updateScene.owner(), null, null, rawModelingView),
+                        "Wrong loader must return null in " + version);
+                assertNull(
+                        transformer.transform(null, wrongLoader, mouseAction.owner(), null, null, rawActionManager),
+                        "Wrong loader must return null in " + version);
+                // Unrelated class name fails closed and returns null.
+                assertNull(
+                        transformer.transform(
+                                null, hostLoader, "com/live2d/cubism/Unrelated", null, null, rawModelingView),
+                        "Unrelated class must return null in " + version);
+
+                final byte[] wovenModelingView =
+                        transformer.transform(null, hostLoader, updateScene.owner(), null, null, rawModelingView);
+                assertNotNull(wovenModelingView, "ModelingView must be woven in " + version);
+                assertFalse(Arrays.equals(rawModelingView, wovenModelingView), version);
+                assertNoTurboismReference(wovenModelingView);
+                assertReadableAsmBytecode(wovenModelingView, updateScene.owner(), version);
+
+                // Deterministic repeatability on the original bytes.
+                final byte[] wovenModelingViewAgain =
+                        transformer.transform(null, hostLoader, updateScene.owner(), null, null, rawModelingView);
+                assertArrayEquals(wovenModelingView, wovenModelingViewAgain, "Non-deterministic weave in " + version);
+
+                final byte[] wovenActionManager =
+                        transformer.transform(null, hostLoader, mouseAction.owner(), null, null, rawActionManager);
+                assertNotNull(wovenActionManager, "ActionManager must be woven in " + version);
+                assertFalse(Arrays.equals(rawActionManager, wovenActionManager), version);
+                assertNoTurboismReference(wovenActionManager);
+                assertReadableAsmBytecode(wovenActionManager, mouseAction.owner(), version);
+
+                final byte[] wovenActionManagerAgain =
+                        transformer.transform(null, hostLoader, mouseAction.owner(), null, null, rawActionManager);
+                assertArrayEquals(wovenActionManager, wovenActionManagerAgain, "Non-deterministic weave in " + version);
+            }
+            verifiedReleases++;
+        }
+
+        assertEquals(ReviewedHostArtifacts.all().size(), verifiedReleases);
+    }
+
+    private static Path resolveJar(final Path refRoot, final String version) {
+        final Path versioned = refRoot.resolve(version).resolve("Live2D_Cubism.jar");
+        if (Files.isRegularFile(versioned)) {
+            return versioned;
+        }
+        final Path flat = refRoot.resolve("Live2D_Cubism-" + version + ".jar");
+        return Files.isRegularFile(flat) ? flat : null;
+    }
+
+    private static byte[] readClassEntry(final JarFile jarFile, final String internalName, final String version)
+            throws Exception {
+        final JarEntry entry = jarFile.getJarEntry(internalName + ".class");
+        assertNotNull(entry, "Missing " + internalName + ".class in Cubism " + version);
+        try (InputStream in = jarFile.getInputStream(entry)) {
+            return in.readAllBytes();
+        }
+    }
+
+    private static void assertReadableAsmBytecode(
+            final byte[] bytecode, final String expectedOwner, final String version) {
+        final ClassReader reader = new ClassReader(bytecode);
+        assertEquals(expectedOwner, reader.getClassName(), "Unexpected class name in " + version);
+        reader.accept(new ClassVisitor(Opcodes.ASM9) {}, ClassReader.EXPAND_FRAMES);
     }
 
     private static void assertNoTurboismReference(final byte[] bytecode) {

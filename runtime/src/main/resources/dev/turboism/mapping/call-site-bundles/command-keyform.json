@@ -1,0 +1,324 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.command",
+  "className": "GeneratedCommandKeyformCallSites",
+  "description": "Generated prebound call sites for modeling keyform commands.",
+  "strictAccessors": true,
+  "aliasIndexes": [ "staticField" ],
+  "subTables": {
+    "reverseAllKeys": "command-reverse-all-keys.json"
+  },
+  "entries": {
+    "modelingAutoBlendApply4Corner": {
+      "alias": "cubism.editor-command.modeling.auto-blend.apply-4-corner",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendBaseGroupSetBaseSelection": {
+      "alias": "cubism.editor-command.modeling.auto-blend.base-group.set-base-selection",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendEditDataTargetObjects": {
+      "alias": "cubism.editor-command.modeling.auto-blend.edit-data.target-objects",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendOptionGroupSetIgnoreInvisible": {
+      "alias": "cubism.editor-command.modeling.auto-blend.option-group.set-ignore-invisible",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendOptionGroupSetIgnoreLocked": {
+      "alias": "cubism.editor-command.modeling.auto-blend.option-group.set-ignore-locked",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendOptionGroupSetTargetType": {
+      "alias": "cubism.editor-command.modeling.auto-blend.option-group.set-target-type",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendParamGroupParam1": {
+      "alias": "cubism.editor-command.modeling.auto-blend.param-group.param1",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendParamGroupParam2": {
+      "alias": "cubism.editor-command.modeling.auto-blend.param-group.param2",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendParamSelectionSet": {
+      "alias": "cubism.editor-command.modeling.auto-blend.param-selection.set",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendSettingBaseGroup": {
+      "alias": "cubism.editor-command.modeling.auto-blend.setting.base-group",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendSettingOptionGroup": {
+      "alias": "cubism.editor-command.modeling.auto-blend.setting.option-group",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendSettingParamGroup": {
+      "alias": "cubism.editor-command.modeling.auto-blend.setting.param-group",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendSettingTargetKeyGroup": {
+      "alias": "cubism.editor-command.modeling.auto-blend.setting.target-key-group",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendSetupEditData": {
+      "alias": "cubism.editor-command.modeling.auto-blend.setup-edit-data",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendTargetKeyGroupSetBottomLeft": {
+      "alias": "cubism.editor-command.modeling.auto-blend.target-key-group.set-bottom-left",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendTargetKeyGroupSetBottomRight": {
+      "alias": "cubism.editor-command.modeling.auto-blend.target-key-group.set-bottom-right",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendTargetKeyGroupSetTopLeft": {
+      "alias": "cubism.editor-command.modeling.auto-blend.target-key-group.set-top-left",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendTargetKeyGroupSetTopRight": {
+      "alias": "cubism.editor-command.modeling.auto-blend.target-key-group.set-top-right",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableGetHandler": {
+      "alias": "cubism.editor-command.modeling.controllable.get-handler",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableGuid": {
+      "alias": "cubism.editor-command.modeling.controllable.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableHandlerCreateUndoKeyformEdit": {
+      "alias": "cubism.editor-command.modeling.controllable-handler.create-undo-keyform-edit",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableKeyform": {
+      "alias": "cubism.editor-command.modeling.controllable.keyform",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableKeyformGrid": {
+      "alias": "cubism.editor-command.modeling.controllable.keyform-grid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDrawableFormGetDrawOrder": {
+      "alias": "cubism.editor-command.modeling.drawable-form.get-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDrawableFormGetOpacity": {
+      "alias": "cubism.editor-command.modeling.drawable-form.get-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDrawableFormSetDrawOrder": {
+      "alias": "cubism.editor-command.modeling.drawable-form.set-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDrawableFormSetOpacity": {
+      "alias": "cubism.editor-command.modeling.drawable-form.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingIdString": {
+      "alias": "cubism.editor-command.modeling.id.string",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingKeyOnParameterGuid": {
+      "alias": "cubism.editor-command.modeling.key-on-parameter.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingKeyOnParameterValue": {
+      "alias": "cubism.editor-command.modeling.key-on-parameter.value",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingKeyformGridAccessKeyKeys": {
+      "alias": "cubism.editor-command.modeling.keyform-grid-access-key.keys",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingKeyformGridKeyformsOnGrid": {
+      "alias": "cubism.editor-command.modeling.keyform-grid.keyforms-on-grid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingKeyformOnGridAccessKey": {
+      "alias": "cubism.editor-command.modeling.keyform-on-grid.access-key",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingKeyformOnGridFormGuid": {
+      "alias": "cubism.editor-command.modeling.keyform-on-grid.form-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingModelSourceAllParameters": {
+      "alias": "cubism.editor-command.modeling.model-source.all-parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingParameterDefaultValue": {
+      "alias": "cubism.editor-command.modeling.parameter.default-value",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingParameterGuid": {
+      "alias": "cubism.editor-command.modeling.parameter.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingParameterId": {
+      "alias": "cubism.editor-command.modeling.parameter.id",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingParameterMaxValue": {
+      "alias": "cubism.editor-command.modeling.parameter.max-value",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingParameterMinValue": {
+      "alias": "cubism.editor-command.modeling.parameter.min-value",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingReflectionApply": {
+      "alias": "cubism.editor-command.modeling.reflection.apply",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingReflectionMainSettingParams": {
+      "alias": "cubism.editor-command.modeling.reflection.main-setting.params",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingReflectionMainSettingSetReflectH": {
+      "alias": "cubism.editor-command.modeling.reflection.main-setting.set-reflect-h",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingReflectionMainSettingSetReflectV": {
+      "alias": "cubism.editor-command.modeling.reflection.main-setting.set-reflect-v",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingReflectionOptionSettingSetReflectRotDeformerPosition": {
+      "alias": "cubism.editor-command.modeling.reflection.option-setting.set-reflect-rot-deformer-position",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingReflectionOptionSettingSetSkipSetupCulling": {
+      "alias": "cubism.editor-command.modeling.reflection.option-setting.set-skip-setup-culling",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingReflectionParamSelectorSelected": {
+      "alias": "cubism.editor-command.modeling.reflection.param-selector.selected",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingReflectionSettingMainSetting": {
+      "alias": "cubism.editor-command.modeling.reflection.setting.main-setting",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingReflectionSettingOptionSetting": {
+      "alias": "cubism.editor-command.modeling.reflection.setting.option-setting",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingAutoBlendSettingCtor": {
+      "alias": "cubism.editor-command.modeling.auto-blend.setting.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "modelingReflectionReflectDataCtor": {
+      "alias": "cubism.editor-command.modeling.reflection.reflect-data.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "modelingReflectionSettingCtor": {
+      "alias": "cubism.editor-command.modeling.reflection.setting.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "modelingAutoBlendBaseTypeUseCenter": {
+      "alias": "cubism.editor-command.modeling.auto-blend.base-type.use-center",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingAutoBlendBaseTypeUseDefaultValue": {
+      "alias": "cubism.editor-command.modeling.auto-blend.base-type.use-default-value",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingAutoBlendInstance": {
+      "alias": "cubism.editor-command.modeling.auto-blend.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingAutoBlendTargetTypeAllDeformer": {
+      "alias": "cubism.editor-command.modeling.auto-blend.target-type.all-deformer",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingAutoBlendTargetTypeAllDrawable": {
+      "alias": "cubism.editor-command.modeling.auto-blend.target-type.all-drawable",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingAutoBlendTargetTypeAllObject": {
+      "alias": "cubism.editor-command.modeling.auto-blend.target-type.all-object",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingAutoBlendTargetTypeSelectedObject": {
+      "alias": "cubism.editor-command.modeling.auto-blend.target-type.selected-object",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingReflectionInstance": {
+      "alias": "cubism.editor-command.modeling.reflection.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "modelingDeformerSourceClass": {
+      "alias": "cubism.editor-command.modeling.deformer-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingDrawableSourceClass": {
+      "alias": "cubism.editor-command.modeling.drawable-source.class",
+      "kind": "class",
+      "optional": true
+    }
+  }
+}

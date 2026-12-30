@@ -1,6 +1,8 @@
 package dev.turboism.plugin.mcp.geometry;
 
 import static dev.turboism.plugin.mcp.geometry.McpMeshRasterizer.*;
+import static dev.turboism.plugin.mcp.geometry.McpRasterInspectTypes.*;
+import static dev.turboism.plugin.mcp.geometry.McpRasterPickTypes.*;
 
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.TexturePixels;
@@ -9,7 +11,11 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import javax.imageio.ImageIO;
 
@@ -361,4 +367,123 @@ final class McpMeshRasterizerViewport {
         }
         return png;
     }
+
+    static ViewportRenderResult rasterizeToViewportWithTransform(
+            final List<RenderMesh> meshes,
+            final List<RenderArtPath> artPaths,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderGeometry.Crop crop,
+            final double minModelX,
+            final double minModelY,
+            final double modelWidth,
+            final double modelHeight,
+            final boolean includeHidden) {
+        final ViewTransform transform =
+                computeViewportTransform(fullWidth, fullHeight, crop, minModelX, minModelY, modelWidth, modelHeight);
+        final double scale = transform.scale();
+        final double offsetX = transform.offsetX();
+        final double offsetY = transform.offsetY();
+        final int outWidth = transform.imageWidth();
+        final int outHeight = transform.imageHeight();
+        final int[] canvas = new int[outWidth * outHeight];
+
+        final Map<String, RenderMesh> meshesById = new HashMap<>(meshes.size());
+        for (RenderMesh mesh : meshes) {
+            meshesById.putIfAbsent(mesh.id(), mesh);
+        }
+        final McpClippingMaskBuffer maskBuffer = new McpClippingMaskBuffer(
+                outWidth, outHeight, scale, offsetX, offsetY, minModelX, minModelY, meshesById);
+
+        final List<DrawEntry> entries = new ArrayList<>(meshes.size() + artPaths.size());
+        for (RenderMesh mesh : meshes) {
+            entries.add(new DrawEntry(mesh.drawOrder(), 0, mesh.stableOrder(), mesh, null));
+        }
+        for (RenderArtPath path : artPaths) {
+            entries.add(new DrawEntry(path.drawOrder(), 1, path.stableOrder(), null, path));
+        }
+        entries.sort(Comparator.comparingInt(DrawEntry::drawOrder)
+                .thenComparingInt(DrawEntry::kindOrder)
+                .thenComparingInt(DrawEntry::stableOrder));
+
+        for (DrawEntry entry : entries) {
+            if (entry.mesh() != null) {
+                final RenderMesh mesh = entry.mesh();
+                if ((!includeHidden && !mesh.visibleInHierarchy()) || mesh.pixels() == null || mesh.opacity() <= 0.0F) {
+                    continue;
+                }
+                final float[] pos = mesh.positions();
+                final float[] uvs = mesh.uvs();
+                final int[] indices = mesh.indices();
+                final int vertexCount = Math.min(pos.length, uvs.length) / 2;
+                if (vertexCount < 3 || indices.length < 3) {
+                    continue;
+                }
+                final double[] sx = new double[vertexCount];
+                final double[] sy = new double[vertexCount];
+                for (int v = 0; v < vertexCount; v++) {
+                    sx[v] = offsetX + (pos[v * 2] - minModelX) * scale;
+                    sy[v] = offsetY + (pos[v * 2 + 1] - minModelY) * scale;
+                }
+                final McpClippingMaskBuffer.MaskLayer maskLayer = maskBuffer.resolveMaskAlpha(mesh.maskIds());
+                for (int t = 0; t + 2 < indices.length; t += 3) {
+                    final int i0 = indices[t];
+                    final int i1 = indices[t + 1];
+                    final int i2 = indices[t + 2];
+                    if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) {
+                        continue;
+                    }
+                    McpMeshRasterizerPrimitives.rasterizeTriangle(
+                            canvas,
+                            outWidth,
+                            outHeight,
+                            sx[i0],
+                            sy[i0],
+                            uvs[i0 * 2],
+                            uvs[i0 * 2 + 1],
+                            sx[i1],
+                            sy[i1],
+                            uvs[i1 * 2],
+                            uvs[i1 * 2 + 1],
+                            sx[i2],
+                            sy[i2],
+                            uvs[i2 * 2],
+                            uvs[i2 * 2 + 1],
+                            mesh.pixels(),
+                            mesh.opacity(),
+                            mesh.blendMode(),
+                            mesh.multiplyColor(),
+                            mesh.screenColor(),
+                            maskLayer,
+                            mesh.invertedMask());
+                }
+            } else if (entry.artPath() != null) {
+                final RenderArtPath path = entry.artPath();
+                if ((!includeHidden && !path.visibleInHierarchy())
+                        || path.opacity() <= 0.0F
+                        || path.points().size() < 2) {
+                    continue;
+                }
+                final McpClippingMaskBuffer.MaskLayer maskLayer = maskBuffer.resolveMaskAlpha(path.maskIds());
+                McpMeshRasterizerPrimitives.rasterizeArtPath(
+                        canvas,
+                        outWidth,
+                        outHeight,
+                        path,
+                        scale,
+                        offsetX,
+                        offsetY,
+                        minModelX,
+                        minModelY,
+                        maskLayer,
+                        path.invertedMask());
+            }
+        }
+
+        final BufferedImage out = new BufferedImage(outWidth, outHeight, BufferedImage.TYPE_INT_ARGB);
+        out.setRGB(0, 0, outWidth, outHeight, canvas, 0, outWidth);
+        return new ViewportRenderResult(out, transform, canvas);
+    }
+
+    private record DrawEntry(int drawOrder, int kindOrder, int stableOrder, RenderMesh mesh, RenderArtPath artPath) {}
 }

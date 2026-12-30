@@ -1723,7 +1723,19 @@
         "template": 6
       }
     ],
+    "cubism.editor-history.semantic.keyform-grid-undo.after-grid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
     "cubism.editor-history.semantic.keyform-grid-undo.before": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.keyform-grid-undo.before-grid": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 6
@@ -6056,6 +6068,12 @@
       }
     ],
     "cubism.editor-model.parameter-controllable.keyform-grid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 41
+      }
+    ],
+    "cubism.editor-model.parameter-controllable.keyforms": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 41

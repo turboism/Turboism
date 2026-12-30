@@ -26,6 +26,7 @@ import dev.turboism.bootstrap.installer.VerifiedSortingInfoCacheInstaller;
 import dev.turboism.bootstrap.installer.VerifiedUniformLocationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.instrument.UnmodifiableClassException;
@@ -204,6 +205,9 @@ final class VerifiedCondyRollbackTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason =
+                    "Requires bundled Cubism app/lib jogl-all.jar and kotlin-stdlib for deferred camera/mesh setup linkage.")
     void deferredCameraAndMeshSetupInstallersPublishBeforeRetransformAndRestoreAcrossCycles() throws Exception {
         final String configuredJar = System.getProperty("turboism.test.cubism5305Jar", "");
         final Path artifact = !configuredJar.isBlank()

@@ -99,6 +99,14 @@ public interface MultiKeyCommandHost {
     void admitSimpleUndo(Object groupUndo, String undoLabel, Object copyableTarget);
 
     /**
+     * Adds a host-constructed undo entry into the active {@code GroupUndo}.
+     *
+     * @param groupUndo active {@code GroupUndo}
+     * @param undoEntry undo entry to register
+     */
+    void addToCanvasGroupUndo(Object groupUndo, Object undoEntry);
+
+    /**
      * Executes a modeling edit action inside an atomic transaction with rollback on failure.
      *
      * @param modelingCommandResolver modeling command selector resolver

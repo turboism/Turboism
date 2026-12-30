@@ -207,7 +207,7 @@ final class ProjectedAttribute implements AnimationAttribute {
                                             verifier);
                                     return null;
                                 }),
-                        () -> core.handles().attributeProperties(),
+                        () -> core.handles().trackCurve().attributeProperties(),
                         () -> core.handles().trackCurve().attrSetFreezeMode(),
                         () -> core.handles().trackCurve().attrFReadOnly()),
                 attribute,

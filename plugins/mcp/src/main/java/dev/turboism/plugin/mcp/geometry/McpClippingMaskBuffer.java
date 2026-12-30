@@ -392,7 +392,7 @@ final class McpClippingMaskBuffer {
             final double my,
             final List<String> maskIds,
             final boolean invertedMask,
-            final Map<String, McpMeshRasterizer.PickMesh> meshesById) {
+            final Map<String, McpRasterPickTypes.PickMesh> meshesById) {
         if (maskIds == null || maskIds.isEmpty()) {
             return 1.0;
         }
@@ -415,14 +415,14 @@ final class McpClippingMaskBuffer {
             final double mx,
             final double my,
             final List<String> maskIds,
-            final Map<String, McpMeshRasterizer.PickMesh> meshesById) {
+            final Map<String, McpRasterPickTypes.PickMesh> meshesById) {
         if (maskIds == null || maskIds.isEmpty()) {
             return 0.0;
         }
         double coverage = 0.0;
         final double[] texCoord = new double[2];
         for (String maskId : maskIds) {
-            final McpMeshRasterizer.PickMesh maskMesh = meshesById.get(maskId);
+            final McpRasterPickTypes.PickMesh maskMesh = meshesById.get(maskId);
             if (maskMesh == null) {
                 continue;
             }
@@ -495,7 +495,7 @@ final class McpClippingMaskBuffer {
     }
 
     private static double sampleMeshAlphaAtModelPoint(
-            final double mx, final double my, final McpMeshRasterizer.PickMesh mesh, final double[] texCoord) {
+            final double mx, final double my, final McpRasterPickTypes.PickMesh mesh, final double[] texCoord) {
         final float[] pos = mesh.positions();
         final float[] uvs = mesh.uvs();
         final int[] indices = mesh.indices();

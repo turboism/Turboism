@@ -13,6 +13,7 @@ import dev.turboism.adapter.cubism.optimization.warpdraw.WarpNormalPointElisionT
 import dev.turboism.adapter.cubism.warpalt.WarpAltMirrorHostProfile;
 import dev.turboism.adapter.cubism.warpalt.WarpAltMirrorNativeMethodTransformer;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.Test;
  * scene-handler caching (including WarpAltMirror composition), camera matrix caching, and warp
  * normal-point elision.
  */
+@ReviewedCubismArtifactTest
 final class InputAndRenderWeavesArtifactTest {
 
     @Test

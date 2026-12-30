@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
-import dev.turboism.adapter.cubism.editor.timeline.attribute.TimelineAttributePropertiesCallSites;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
@@ -16,23 +15,21 @@ public final class EditorTimelineCallSites implements AutoCloseable {
     private final VerifiedCallSiteBundle bundle;
     private final TimelineAnimationCallSites animation;
     private final TimelineSceneMovieCallSites sceneMovie;
-    private final TimelineTrackCurveCallSites trackCurve;
+    private final GeneratedTimelineTrackCurveCallSites trackCurve;
     private final TimelinePasteParameterCallSites pasteParameter;
     private final TimelinePointCurveCallSites pointCurve;
     private final TimelineParameterGroupCallSites parameterGroup;
     private final TimelineEditLifecycleCallSites editLifecycle;
-    private final TimelineAttributePropertiesCallSites attributeProperties;
 
     private EditorTimelineCallSites(final VerifiedCallSiteBundle bundle) {
         this.bundle = bundle;
         this.animation = new TimelineAnimationCallSites(bundle);
         this.sceneMovie = new TimelineSceneMovieCallSites(bundle);
-        this.trackCurve = new TimelineTrackCurveCallSites(bundle);
+        this.trackCurve = GeneratedTimelineTrackCurveCallSites.bind(bundle);
         this.pasteParameter = new TimelinePasteParameterCallSites(bundle);
         this.pointCurve = new TimelinePointCurveCallSites(bundle);
         this.parameterGroup = new TimelineParameterGroupCallSites(bundle);
         this.editLifecycle = new TimelineEditLifecycleCallSites(bundle);
-        this.attributeProperties = new TimelineAttributePropertiesCallSites(bundle);
     }
 
     /**
@@ -53,7 +50,7 @@ public final class EditorTimelineCallSites implements AutoCloseable {
         return sceneMovie;
     }
 
-    TimelineTrackCurveCallSites trackCurve() {
+    GeneratedTimelineTrackCurveCallSites trackCurve() {
         return trackCurve;
     }
 
@@ -71,10 +68,6 @@ public final class EditorTimelineCallSites implements AutoCloseable {
 
     TimelineEditLifecycleCallSites editLifecycle() {
         return editLifecycle;
-    }
-
-    TimelineAttributePropertiesCallSites attributeProperties() {
-        return attributeProperties;
     }
 
     VerifiedFieldHandle curveTypeHandle(final dev.turboism.sdk.cubism.model.AnimationCurveType curveType) {
@@ -105,15 +98,8 @@ public final class EditorTimelineCallSites implements AutoCloseable {
         };
     }
 
-    VerifiedFieldHandle adaptTypeHandle(final dev.turboism.sdk.cubism.model.AnimationAttribute.AdaptType adaptType) {
-        return attributeProperties.adaptTypeHandle(adaptType);
-    }
-
     VerifiedFieldHandle staticFieldHandle(final String alias) {
         return switch (alias) {
-            case "cubism.editor-model.attr-adapt-type.undefined" -> attributeProperties.attrAdaptTypeUndefined();
-            case "cubism.editor-model.attr-adapt-type.absolute" -> attributeProperties.attrAdaptTypeAbsolute();
-            case "cubism.editor-model.attr-adapt-type.relative" -> attributeProperties.attrAdaptTypeRelative();
             case "cubism.editor-model.curve-type.bezier" -> trackCurve.curveTypeBezier();
             case "cubism.editor-model.curve-type.inverse-step" -> trackCurve.curveTypeInverseStep();
             case "cubism.editor-model.curve-type.linear" -> trackCurve.curveTypeLinear();
@@ -147,7 +133,6 @@ public final class EditorTimelineCallSites implements AutoCloseable {
             case "cubism.editor-model.animation-file-content.class" -> sceneMovie.animationFileContentClass();
             case "cubism.editor-model.animation-template-data.class" -> editLifecycle.animationTemplateDataClass();
             case "cubism.editor-model.attr.class" -> trackCurve.attrClass();
-            case "cubism.editor-model.attr-adapt-type.class" -> attributeProperties.attrAdaptTypeClass();
             case "cubism.editor-model.bezier-ctrl-point.class" -> trackCurve.bezierCtrlPointClass();
             case "cubism.editor-model.bezier-point.class" -> trackCurve.bezierPointClass();
             case "cubism.editor-model.effect-eye-blink.class" -> trackCurve.effectEyeBlinkClass();

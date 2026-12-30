@@ -7,12 +7,14 @@ import dev.turboism.bootstrap.installer.VerifiedFloatArrayParseCacheInstaller;
 import dev.turboism.bootstrap.installer.VerifiedImageArchiveReuseInstaller;
 import dev.turboism.bootstrap.installer.VerifiedTextureUploadPreparationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+@ReviewedCubismArtifactTest
 class VerifiedTextureUploadPreparationInstallerTest {
     @TempDir
     Path home;

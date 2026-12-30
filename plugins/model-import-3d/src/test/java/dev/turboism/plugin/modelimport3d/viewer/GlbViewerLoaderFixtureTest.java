@@ -2,6 +2,8 @@ package dev.turboism.plugin.modelimport3d.viewer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.scene.GlbViewerLoader;
+import dev.turboism.plugin.modelimport3d.scene.ViewerScene;
 import java.io.File;
 import java.io.FileWriter;
 import java.nio.file.Files;

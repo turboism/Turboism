@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.timeline.attribute;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
@@ -71,7 +72,7 @@ public final class ProjectedAttributePropertiesSupport {
             FlagReader flagReader,
             Function<String, RuntimeException> unavailable,
             AttributeWriter writer,
-            Supplier<TimelineAttributePropertiesCallSites> propertiesCallSites,
+            Supplier<GeneratedTimelineAttributePropertiesCallSites> propertiesCallSites,
             Supplier<VerifiedMethodCallSite> attrSetFreezeMode,
             Supplier<VerifiedMethodCallSite> attrFReadOnly) {
 
@@ -103,7 +104,7 @@ public final class ProjectedAttributePropertiesSupport {
             writer.write(dispatchLabel, undoLabel, mutation, verifier);
         }
 
-        TimelineAttributePropertiesCallSites callSites() {
+        GeneratedTimelineAttributePropertiesCallSites callSites() {
             return propertiesCallSites.get();
         }
 
@@ -241,12 +242,12 @@ public final class ProjectedAttributePropertiesSupport {
                 "Turboism: Set Animation Attribute Adapt Type",
                 () -> {
                     final Object target =
-                            access.callSites().adaptTypeHandle(adaptType).readStatic();
+                            adaptTypeHandle(access.callSites(), adaptType).readStatic();
                     access.callSites().attrSetAdaptType().invoke(attribute, target);
                 },
                 () -> Objects.equals(
                         access.callSites().attrAdaptType().invoke(attribute),
-                        access.callSites().adaptTypeHandle(adaptType).readStatic()));
+                        adaptTypeHandle(access.callSites(), adaptType).readStatic()));
     }
 
     /**
@@ -404,7 +405,7 @@ public final class ProjectedAttributePropertiesSupport {
         if (raw == null) {
             return AnimationAttribute.AdaptType.UNDEFINED;
         }
-        final TimelineAttributePropertiesCallSites ap = access.callSites();
+        final GeneratedTimelineAttributePropertiesCallSites ap = access.callSites();
         if (Objects.equals(raw, ap.attrAdaptTypeUndefined().readStatic())) {
             return AnimationAttribute.AdaptType.UNDEFINED;
         }
@@ -415,6 +416,16 @@ public final class ProjectedAttributePropertiesSupport {
             return AnimationAttribute.AdaptType.RELATIVE;
         }
         throw access.unavailableException("Editor animation attribute adapt type value is unrecognized.");
+    }
+
+    private static VerifiedFieldHandle adaptTypeHandle(
+            final GeneratedTimelineAttributePropertiesCallSites callSites,
+            final AnimationAttribute.AdaptType adaptType) {
+        return switch (adaptType) {
+            case UNDEFINED -> callSites.attrAdaptTypeUndefined();
+            case ABSOLUTE -> callSites.attrAdaptTypeAbsolute();
+            case RELATIVE -> callSites.attrAdaptTypeRelative();
+        };
     }
 
     private double readDouble(final Object raw, final String label) {

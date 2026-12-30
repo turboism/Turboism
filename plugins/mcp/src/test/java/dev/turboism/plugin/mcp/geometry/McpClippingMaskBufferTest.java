@@ -45,7 +45,7 @@ final class McpClippingMaskBufferTest {
      */
     @Test
     void skipsEveryMaskWhenThePointIsOutsideAllMaskBounds() {
-        final Map<String, McpMeshRasterizer.PickMesh> masks = new LinkedHashMap<>();
+        final Map<String, McpRasterPickTypes.PickMesh> masks = new LinkedHashMap<>();
         final List<String> maskIds = new ArrayList<>();
         for (int i = 0; i < 4; i++) {
             final String id = "mask-" + i;
@@ -97,7 +97,7 @@ final class McpClippingMaskBufferTest {
     void fallsBackToTriangleBoundsWhenAMaskHasNoPrecomputedBounds() {
         final float[] positions = gridPositions(0.0, 0.0);
         final String id = "mask-no-bounds";
-        final Map<String, McpMeshRasterizer.PickMesh> masks = Map.of(
+        final Map<String, McpRasterPickTypes.PickMesh> masks = Map.of(
                 id,
                 mesh(id, 1, 0, positions, new float[positions.length], gridIndices(), null, List.of(), false, null));
 
@@ -128,7 +128,7 @@ final class McpClippingMaskBufferTest {
         final float[] gridPositions = gridPositions(-1.0, -1.0);
         final float[] gridUvs = gridUvs(gridPositions, -1.0, -1.0);
         final TexturePixels gradient = gradientAlphaTexture(8);
-        final Map<String, McpMeshRasterizer.PickMesh> masks = new LinkedHashMap<>();
+        final Map<String, McpRasterPickTypes.PickMesh> masks = new LinkedHashMap<>();
         masks.put(
                 "mask-grid",
                 mesh(
@@ -225,11 +225,11 @@ final class McpClippingMaskBufferTest {
      */
     @Test
     void reusesSharedMaskCoverageForOneQueryPoint() {
-        final Map<String, McpMeshRasterizer.PickMesh> masks = new LinkedHashMap<>();
+        final Map<String, McpRasterPickTypes.PickMesh> masks = new LinkedHashMap<>();
         masks.put("mask-a", maskQuad("mask-a", 200, -1.0, -1.0, 3.0));
         masks.put("mask-overlap", maskQuad("mask-overlap", 60, -0.5, -0.5, 2.0));
         final List<String> maskIds = List.of("mask-a", "mask-overlap");
-        final List<McpMeshRasterizer.PickMesh> meshes = List.of(
+        final List<McpRasterPickTypes.PickMesh> meshes = List.of(
                 clipped("body", 3, 0, quad(0.0, 0.0, 1.0, 1.0), maskIds, false),
                 clipped("hair", 2, 1, quad(0.0, 0.0, 1.0, 1.0), maskIds, false),
                 clipped("iris", 1, 2, quad(0.0, 0.0, 1.0, 1.0), maskIds, true));
@@ -239,7 +239,7 @@ final class McpClippingMaskBufferTest {
         assertTrue(raw > 0.0 && raw < 1.0, "fixture must produce a partial coverage, was " + raw);
         McpClippingMaskBuffer.resetSamplingCounts();
 
-        final List<McpMeshRasterizer.PickPointResult> results = McpMeshRasterizer.pickPoints(
+        final List<McpRasterPickTypes.PickPointResult> results = McpMeshRasterizer.pickPoints(
                 meshes,
                 masks,
                 Set.of(),
@@ -247,14 +247,14 @@ final class McpClippingMaskBufferTest {
                 Map.of(),
                 Map.of(),
                 Map.of(),
-                List.of(new McpMeshRasterizer.PickQueryPoint(0.5, 0.5)),
+                List.of(new McpRasterPickTypes.PickQueryPoint(0.5, 0.5)),
                 null,
                 0.0,
                 true,
                 4);
 
         assertEquals(1, results.size());
-        final List<McpMeshRasterizer.PickHit> hits = results.get(0).hits();
+        final List<McpRasterPickTypes.PickHit> hits = results.get(0).hits();
         assertEquals(3, hits.size(), "three clipped meshes must still be hit");
         assertEquals(raw, hit(hits, "body").effectiveAlpha(), EXACT);
         assertEquals(raw, hit(hits, "hair").effectiveAlpha(), EXACT);
@@ -270,7 +270,7 @@ final class McpClippingMaskBufferTest {
 
         // A second query point must re-evaluate the group: the cache lives for exactly one point.
         McpClippingMaskBuffer.resetSamplingCounts();
-        final List<McpMeshRasterizer.PickPointResult> twoPoints = McpMeshRasterizer.pickPoints(
+        final List<McpRasterPickTypes.PickPointResult> twoPoints = McpMeshRasterizer.pickPoints(
                 meshes,
                 masks,
                 Set.of(),
@@ -278,7 +278,9 @@ final class McpClippingMaskBufferTest {
                 Map.of(),
                 Map.of(),
                 Map.of(),
-                List.of(new McpMeshRasterizer.PickQueryPoint(0.5, 0.5), new McpMeshRasterizer.PickQueryPoint(0.6, 0.6)),
+                List.of(
+                        new McpRasterPickTypes.PickQueryPoint(0.5, 0.5),
+                        new McpRasterPickTypes.PickQueryPoint(0.6, 0.6)),
                 null,
                 0.0,
                 true,
@@ -298,7 +300,7 @@ final class McpClippingMaskBufferTest {
     void evaluatesRadiusPicksAtTheHitPointInsteadOfTheQueryPoint() {
         final float[] maskPositions = quad(-0.1, -0.1, 0.5, 0.5);
         final String maskId = "mask-origin";
-        final Map<String, McpMeshRasterizer.PickMesh> masks = Map.of(
+        final Map<String, McpRasterPickTypes.PickMesh> masks = Map.of(
                 maskId,
                 mesh(
                         maskId,
@@ -317,7 +319,7 @@ final class McpClippingMaskBufferTest {
 
         final float[] exactPositions = quad(-1.0, -1.0, -0.4, -0.4);
         final float[] radiusPositions = {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
-        final List<McpMeshRasterizer.PickMesh> meshes = List.of(
+        final List<McpRasterPickTypes.PickMesh> meshes = List.of(
                 mesh(
                         "exact",
                         2,
@@ -342,7 +344,7 @@ final class McpClippingMaskBufferTest {
                         bounds(radiusPositions)));
 
         McpClippingMaskBuffer.resetSamplingCounts();
-        final List<McpMeshRasterizer.PickPointResult> results = McpMeshRasterizer.pickPoints(
+        final List<McpRasterPickTypes.PickPointResult> results = McpMeshRasterizer.pickPoints(
                 meshes,
                 masks,
                 Set.of(),
@@ -350,19 +352,19 @@ final class McpClippingMaskBufferTest {
                 Map.of(),
                 Map.of(),
                 Map.of(),
-                List.of(new McpMeshRasterizer.PickQueryPoint(-0.5, -0.5)),
+                List.of(new McpRasterPickTypes.PickQueryPoint(-0.5, -0.5)),
                 null,
                 1.0,
                 true,
                 4);
 
-        final List<McpMeshRasterizer.PickHit> hits = results.get(0).hits();
+        final List<McpRasterPickTypes.PickHit> hits = results.get(0).hits();
         assertEquals(2, hits.size(), "both meshes must be picked");
-        final McpMeshRasterizer.PickHit exact = hit(hits, "exact");
+        final McpRasterPickTypes.PickHit exact = hit(hits, "exact");
         assertEquals(-0.5, exact.hitModelX(), EXACT);
         assertEquals(-0.5, exact.hitModelY(), EXACT);
         assertEquals(0.0, exact.effectiveAlpha(), EXACT, "the mask does not cover the query point");
-        final McpMeshRasterizer.PickHit radius = hit(hits, "radius");
+        final McpRasterPickTypes.PickHit radius = hit(hits, "radius");
         assertEquals(0.0, radius.hitModelX(), EXACT);
         assertEquals(0.0, radius.hitModelY(), EXACT);
         assertEquals(Math.sqrt(0.5), radius.distanceModel(), EXACT);
@@ -384,8 +386,8 @@ final class McpClippingMaskBufferTest {
     @Test
     void producesIdenticalPickResultsWithAndWithoutPrecomputedMaskBounds() {
         for (double radiusModel : new double[] {0.0, 0.75}) {
-            final List<McpMeshRasterizer.PickPointResult> withBounds = pickFixture(radiusModel, true);
-            final List<McpMeshRasterizer.PickPointResult> withoutBounds = pickFixture(radiusModel, false);
+            final List<McpRasterPickTypes.PickPointResult> withBounds = pickFixture(radiusModel, true);
+            final List<McpRasterPickTypes.PickPointResult> withoutBounds = pickFixture(radiusModel, false);
             assertEquals(3, withBounds.size());
             assertEquals(
                     withBounds,
@@ -395,12 +397,12 @@ final class McpClippingMaskBufferTest {
         }
     }
 
-    private static List<McpMeshRasterizer.PickPointResult> pickFixture(
+    private static List<McpRasterPickTypes.PickPointResult> pickFixture(
             final double radiusModel, final boolean withMaskBounds) {
-        final Map<String, McpMeshRasterizer.PickMesh> masks = new LinkedHashMap<>();
+        final Map<String, McpRasterPickTypes.PickMesh> masks = new LinkedHashMap<>();
         masks.put("mask-a", boundedOptional(maskQuad("mask-a", 200, -1.0, -1.0, 3.0), withMaskBounds));
         masks.put("mask-overlap", boundedOptional(maskQuad("mask-overlap", 60, -0.5, -0.5, 2.0), withMaskBounds));
-        final List<McpMeshRasterizer.PickMesh> meshes = List.of(
+        final List<McpRasterPickTypes.PickMesh> meshes = List.of(
                 clipped("body", 3, 0, quad(0.0, 0.0, 1.0, 1.0), List.of("mask-a"), false),
                 clipped("hair", 2, 1, quad(0.25, 0.25, 1.25, 1.25), List.of("mask-a", "mask-overlap"), false),
                 clipped("iris", 1, 2, quad(0.4, 0.4, 1.1, 1.1), List.of("mask-overlap"), true));
@@ -413,21 +415,21 @@ final class McpClippingMaskBufferTest {
                 Map.of(),
                 Map.of(),
                 List.of(
-                        new McpMeshRasterizer.PickQueryPoint(0.5, 0.5),
-                        new McpMeshRasterizer.PickQueryPoint(1.2, 0.3),
-                        new McpMeshRasterizer.PickQueryPoint(-3.0, -3.0)),
+                        new McpRasterPickTypes.PickQueryPoint(0.5, 0.5),
+                        new McpRasterPickTypes.PickQueryPoint(1.2, 0.3),
+                        new McpRasterPickTypes.PickQueryPoint(-3.0, -3.0)),
                 null,
                 radiusModel,
                 true,
                 4);
     }
 
-    private static McpMeshRasterizer.PickMesh boundedOptional(
-            final McpMeshRasterizer.PickMesh mesh, final boolean withBounds) {
+    private static McpRasterPickTypes.PickMesh boundedOptional(
+            final McpRasterPickTypes.PickMesh mesh, final boolean withBounds) {
         if (withBounds) {
             return mesh;
         }
-        return new McpMeshRasterizer.PickMesh(
+        return new McpRasterPickTypes.PickMesh(
                 mesh.id(),
                 mesh.name(),
                 mesh.parentDeformerId(),
@@ -445,16 +447,16 @@ final class McpClippingMaskBufferTest {
                 null);
     }
 
-    private static int totalHitCount(final List<McpMeshRasterizer.PickPointResult> results) {
+    private static int totalHitCount(final List<McpRasterPickTypes.PickPointResult> results) {
         int total = 0;
-        for (McpMeshRasterizer.PickPointResult result : results) {
+        for (McpRasterPickTypes.PickPointResult result : results) {
             total += result.hits().size();
         }
         return total;
     }
 
-    private static McpMeshRasterizer.PickHit hit(final List<McpMeshRasterizer.PickHit> hits, final String artMeshId) {
-        for (McpMeshRasterizer.PickHit hit : hits) {
+    private static McpRasterPickTypes.PickHit hit(final List<McpRasterPickTypes.PickHit> hits, final String artMeshId) {
+        for (McpRasterPickTypes.PickHit hit : hits) {
             if (artMeshId.equals(hit.artMeshId())) {
                 return hit;
             }
@@ -462,9 +464,9 @@ final class McpClippingMaskBufferTest {
         throw new AssertionError("no hit for " + artMeshId + " in " + hits);
     }
 
-    private static int totalTriangleCount(final Map<String, McpMeshRasterizer.PickMesh> masks) {
+    private static int totalTriangleCount(final Map<String, McpRasterPickTypes.PickMesh> masks) {
         int total = 0;
-        for (McpMeshRasterizer.PickMesh mask : masks.values()) {
+        for (McpRasterPickTypes.PickMesh mask : masks.values()) {
             total += mask.indices().length / 3;
         }
         return total;
@@ -478,7 +480,7 @@ final class McpClippingMaskBufferTest {
             final double mx,
             final double my,
             final List<String> maskIds,
-            final Map<String, McpMeshRasterizer.PickMesh> meshesById,
+            final Map<String, McpRasterPickTypes.PickMesh> meshesById,
             final boolean invertedMask) {
         if (maskIds == null || maskIds.isEmpty()) {
             return 1.0;
@@ -486,7 +488,7 @@ final class McpClippingMaskBufferTest {
         double coverage = 0.0;
         final double[] texCoord = new double[2];
         for (String maskId : maskIds) {
-            final McpMeshRasterizer.PickMesh maskMesh = meshesById.get(maskId);
+            final McpRasterPickTypes.PickMesh maskMesh = meshesById.get(maskId);
             if (maskMesh == null) {
                 continue;
             }
@@ -503,7 +505,7 @@ final class McpClippingMaskBufferTest {
     }
 
     private static double referenceMeshAlpha(
-            final double mx, final double my, final McpMeshRasterizer.PickMesh mesh, final double[] texCoord) {
+            final double mx, final double my, final McpRasterPickTypes.PickMesh mesh, final double[] texCoord) {
         final float[] pos = mesh.positions();
         final float[] uvs = mesh.uvs();
         final int[] indices = mesh.indices();
@@ -569,7 +571,7 @@ final class McpClippingMaskBufferTest {
         return (px - ax) * (by - ay) - (py - ay) * (bx - ax);
     }
 
-    private static McpMeshRasterizer.PickMesh maskQuad(
+    private static McpRasterPickTypes.PickMesh maskQuad(
             final String id, final int alpha, final double x0, final double y0, final double size) {
         final float[] positions = quad(x0, y0, x0 + size, y0 + size);
         return mesh(
@@ -585,7 +587,7 @@ final class McpClippingMaskBufferTest {
                 bounds(positions));
     }
 
-    private static McpMeshRasterizer.PickMesh clipped(
+    private static McpRasterPickTypes.PickMesh clipped(
             final String id,
             final int drawOrder,
             final int stableOrder,
@@ -605,7 +607,7 @@ final class McpClippingMaskBufferTest {
                 bounds(positions));
     }
 
-    private static McpMeshRasterizer.PickMesh mesh(
+    private static McpRasterPickTypes.PickMesh mesh(
             final String id,
             final int drawOrder,
             final int stableOrder,
@@ -616,7 +618,7 @@ final class McpClippingMaskBufferTest {
             final List<String> maskIds,
             final boolean invertedMask,
             final double[] aabb) {
-        return new McpMeshRasterizer.PickMesh(
+        return new McpRasterPickTypes.PickMesh(
                 id,
                 id,
                 null,

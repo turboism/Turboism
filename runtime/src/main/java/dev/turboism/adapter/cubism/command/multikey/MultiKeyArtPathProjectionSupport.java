@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.command.multikey;
 
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyFormSupport.ArtPathTargetKeyform;
-import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import java.util.ArrayList;
@@ -22,26 +21,20 @@ final class MultiKeyArtPathProjectionSupport {
     private MultiKeyArtPathProjectionSupport() {}
 
     static void addMissingArtPathKeys(
-            final VerifiedCallSiteBundle bundle,
+            final GeneratedCommandMultiKeyCallSites bundle,
             final Object model,
             final List<?> targetArtPaths,
             final Map<Object, List<Float>> normalFilterByGuid,
             final Map<Object, List<Float>> morphFilterByGuid,
             final Object groupUndo) {
         if (!normalFilterByGuid.isEmpty()) {
-            final VerifiedMethodCallSite getGrid =
-                    bundle.bind(MultiKeyCommandAliases.MODELING_CONTROLLABLE_KEYFORM_GRID);
-            final VerifiedMethodCallSite addKey = bundle.bind(MultiKeyCommandAliases.MODELING_KEYFORM_GRID_ADD_KEY);
-            final VerifiedMethodCallSite getKeyformsOnGrid =
-                    bundle.bind(MultiKeyCommandAliases.MODELING_KEYFORM_GRID_KEYFORMS_ON_GRID);
-            final VerifiedMethodCallSite getAccessKey =
-                    bundle.bind(MultiKeyCommandAliases.MODELING_KEYFORM_ON_GRID_ACCESS_KEY);
-            final VerifiedMethodCallSite getKeys =
-                    bundle.bind(MultiKeyCommandAliases.MODELING_KEYFORM_GRID_ACCESS_KEY_KEYS);
-            final VerifiedMethodCallSite getKeyGuid =
-                    bundle.bind(MultiKeyCommandAliases.MODELING_KEY_ON_PARAMETER_GUID);
-            final VerifiedMethodCallSite getKeyValue =
-                    bundle.bind(MultiKeyCommandAliases.MODELING_KEY_ON_PARAMETER_VALUE);
+            final VerifiedMethodCallSite getGrid = bundle.modelingControllableKeyformGrid();
+            final VerifiedMethodCallSite addKey = bundle.modelingKeyformGridAddKey();
+            final VerifiedMethodCallSite getKeyformsOnGrid = bundle.modelingKeyformGridKeyformsOnGrid();
+            final VerifiedMethodCallSite getAccessKey = bundle.modelingKeyformOnGridAccessKey();
+            final VerifiedMethodCallSite getKeys = bundle.modelingKeyformGridAccessKeyKeys();
+            final VerifiedMethodCallSite getKeyGuid = bundle.modelingKeyOnParameterGuid();
+            final VerifiedMethodCallSite getKeyValue = bundle.modelingKeyOnParameterValue();
             for (Object artPath : targetArtPaths) {
                 final Object grid = getGrid.invoke(artPath);
                 if (grid == null) {
@@ -83,17 +76,11 @@ final class MultiKeyArtPathProjectionSupport {
             }
         }
         if (!morphFilterByGuid.isEmpty()) {
-            final Object morphUtils = bundle.bindStaticField(
-                            MultiKeyCommandAliases.MODELING_MORPH_TARGET_UTILS_INSTANCE)
-                    .readStatic();
-            final VerifiedMethodCallSite addMorphKey =
-                    bundle.bind(MultiKeyCommandAliases.MODELING_MORPH_TARGET_UTILS_ADD_KEY);
-            final VerifiedMethodCallSite getMorphSet =
-                    bundle.bind(MultiKeyCommandAliases.MODELING_CONTROLLABLE_MORPH_TARGET_SET);
-            final VerifiedMethodCallSite listForParam =
-                    bundle.bind(MultiKeyCommandAliases.MODELING_MORPH_TARGET_SET_LIST_FOR_PARAMETER);
-            final VerifiedMethodCallSite getMtValue =
-                    bundle.bind(MultiKeyCommandAliases.MODELING_MORPH_TARGET_KEY_VALUE);
+            final Object morphUtils = bundle.modelingMorphTargetUtilsInstance().readStatic();
+            final VerifiedMethodCallSite addMorphKey = bundle.modelingMorphTargetUtilsAddKey();
+            final VerifiedMethodCallSite getMorphSet = bundle.modelingControllableMorphTargetSet();
+            final VerifiedMethodCallSite listForParam = bundle.modelingMorphTargetSetListForParameter();
+            final VerifiedMethodCallSite getMtValue = bundle.modelingMorphTargetKeyValue();
             for (Object artPath : targetArtPaths) {
                 final Object morphSet = getMorphSet.invoke(artPath);
                 for (Map.Entry<Object, List<Float>> req : morphFilterByGuid.entrySet()) {
@@ -122,7 +109,7 @@ final class MultiKeyArtPathProjectionSupport {
     }
 
     static List<ArtPathTargetKeyform> resolveArtPathTargetKeyforms(
-            final VerifiedCallSiteBundle bundle,
+            final GeneratedCommandMultiKeyCallSites bundle,
             final Object artPath,
             final Map<Object, List<Float>> normalFilterByGuid,
             final Map<Object, List<Float>> morphFilterByGuid) {
@@ -145,17 +132,14 @@ final class MultiKeyArtPathProjectionSupport {
 
     static void invokeViewUpdater(
             final VerifiedMemberResolver modelingCommandResolver,
-            final VerifiedCallSiteBundle bundle,
+            final GeneratedCommandMultiKeyCallSites bundle,
             final Object model) {
-        final Object updater = bundle.bindStaticField(MultiKeyCommandAliases.MODELING_VIEW_UPDATER_INSTANCE)
-                .readStatic();
-        final Object updateCtx = bundle.bindConstructor(MultiKeyCommandAliases.MODELING_MODEL_UPDATE_CONTEXT_CTOR)
-                .construct((Object) null);
+        final Object updater = bundle.modelingViewUpdaterInstance().readStatic();
+        final Object updateCtx = bundle.modelingModelUpdateContextCtor().construct((Object) null);
         final String desc = modelingCommandResolver
                 .verifiedSelector(MultiKeyCommandAliases.MODELING_VIEW_UPDATER_UPDATE_MODEL)
                 .descriptor();
-        final VerifiedMethodCallSite updateModel =
-                bundle.bind(MultiKeyCommandAliases.MODELING_VIEW_UPDATER_UPDATE_MODEL);
+        final VerifiedMethodCallSite updateModel = bundle.modelingViewUpdaterUpdateModel();
         if (desc.endsWith("Z)V")) {
             updateModel.invoke(updater, model, updateCtx, null, null, null, false);
         } else {
@@ -247,7 +231,7 @@ final class MultiKeyArtPathProjectionSupport {
     }
 
     static Map<ParameterCoordinateKey, List<ArtPathProjectionTask>> groupArtPathProjectionTasks(
-            final VerifiedCallSiteBundle bundle,
+            final GeneratedCommandMultiKeyCallSites bundle,
             final List<?> targetArtPaths,
             final List<List<Object>> initialPointsPerArtPath,
             final Map<Object, List<Float>> normalFilterByGuid,
@@ -270,8 +254,9 @@ final class MultiKeyArtPathProjectionSupport {
         return grouped;
     }
 
-    static int[] buildCombinedMeshIndices(final VerifiedCallSiteBundle bundle, final List<Object> refMeshes) {
-        final VerifiedMethodCallSite getIndices = bundle.bind(MultiKeyCommandAliases.MODELING_ART_MESH_SOURCE_INDICES);
+    static int[] buildCombinedMeshIndices(
+            final GeneratedCommandMultiKeyCallSites bundle, final List<Object> refMeshes) {
+        final VerifiedMethodCallSite getIndices = bundle.modelingArtMeshSourceIndices();
         final List<int[]> meshIndexArrays = new ArrayList<>(refMeshes.size());
         int totalIndices = 0;
         for (Object meshSource : refMeshes) {
@@ -303,14 +288,13 @@ final class MultiKeyArtPathProjectionSupport {
     }
 
     static float[] collectReferenceMeshVertices(
-            final VerifiedCallSiteBundle bundle, final Object model, final List<Object> refMeshes) {
-        final VerifiedMethodCallSite getGuid = bundle.bind(MultiKeyCommandAliases.MODELING_CONTROLLABLE_GUID);
-        final VerifiedMethodCallSite getArtMesh = bundle.bind(MultiKeyCommandAliases.MODELING_MODEL_GET_ART_MESH);
-        final VerifiedMethodCallSite getAllPoints =
-                bundle.bind(MultiKeyCommandAliases.MODELING_ART_MESH_ALL_POINT_REF_EX);
-        final VerifiedMethodCallSite getPointPos = bundle.bind(MultiKeyCommandAliases.MODELING_MESH_POINT_REF_EX_POS);
-        final VerifiedMethodCallSite getX = bundle.bind(MultiKeyCommandAliases.MODELING_GVECTOR2_GET_X);
-        final VerifiedMethodCallSite getY = bundle.bind(MultiKeyCommandAliases.MODELING_GVECTOR2_GET_Y);
+            final GeneratedCommandMultiKeyCallSites bundle, final Object model, final List<Object> refMeshes) {
+        final VerifiedMethodCallSite getGuid = bundle.modelingControllableGuid();
+        final VerifiedMethodCallSite getArtMesh = bundle.modelingModelGetArtMesh();
+        final VerifiedMethodCallSite getAllPoints = bundle.modelingArtMeshAllPointRefEx();
+        final VerifiedMethodCallSite getPointPos = bundle.modelingMeshPointRefExPos();
+        final VerifiedMethodCallSite getX = bundle.modelingGvector2GetX();
+        final VerifiedMethodCallSite getY = bundle.modelingGvector2GetY();
         final List<List<?>> pointRefLists = new ArrayList<>(refMeshes.size());
         int maxFloats = 0;
         for (Object meshSource : refMeshes) {
@@ -349,17 +333,16 @@ final class MultiKeyArtPathProjectionSupport {
     }
 
     static int collectReferenceMeshVerticesInto(
-            final VerifiedCallSiteBundle bundle,
+            final GeneratedCommandMultiKeyCallSites bundle,
             final Object model,
             final List<Object> refMeshes,
             final float[] destination) {
-        final VerifiedMethodCallSite getGuid = bundle.bind(MultiKeyCommandAliases.MODELING_CONTROLLABLE_GUID);
-        final VerifiedMethodCallSite getArtMesh = bundle.bind(MultiKeyCommandAliases.MODELING_MODEL_GET_ART_MESH);
-        final VerifiedMethodCallSite getAllPoints =
-                bundle.bind(MultiKeyCommandAliases.MODELING_ART_MESH_ALL_POINT_REF_EX);
-        final VerifiedMethodCallSite getPointPos = bundle.bind(MultiKeyCommandAliases.MODELING_MESH_POINT_REF_EX_POS);
-        final VerifiedMethodCallSite getX = bundle.bind(MultiKeyCommandAliases.MODELING_GVECTOR2_GET_X);
-        final VerifiedMethodCallSite getY = bundle.bind(MultiKeyCommandAliases.MODELING_GVECTOR2_GET_Y);
+        final VerifiedMethodCallSite getGuid = bundle.modelingControllableGuid();
+        final VerifiedMethodCallSite getArtMesh = bundle.modelingModelGetArtMesh();
+        final VerifiedMethodCallSite getAllPoints = bundle.modelingArtMeshAllPointRefEx();
+        final VerifiedMethodCallSite getPointPos = bundle.modelingMeshPointRefExPos();
+        final VerifiedMethodCallSite getX = bundle.modelingGvector2GetX();
+        final VerifiedMethodCallSite getY = bundle.modelingGvector2GetY();
         int writePos = 0;
         for (Object meshSource : refMeshes) {
             final Object guid = getGuid.invoke(meshSource);
@@ -394,23 +377,20 @@ final class MultiKeyArtPathProjectionSupport {
     }
 
     static List<Object> collectArtPathInitialPoints(
-            final VerifiedCallSiteBundle bundle, final Object model, final Object artPathSource) {
-        final Object guid =
-                bundle.bind(MultiKeyCommandAliases.MODELING_CONTROLLABLE_GUID).invoke(artPathSource);
+            final GeneratedCommandMultiKeyCallSites bundle, final Object model, final Object artPathSource) {
+        final Object guid = bundle.modelingControllableGuid().invoke(artPathSource);
         if (guid == null) {
             return List.of();
         }
-        final Object artPath =
-                bundle.bind(MultiKeyCommandAliases.MODELING_MODEL_GET_ART_PATH).invoke(model, guid);
+        final Object artPath = bundle.modelingModelGetArtPath().invoke(model, guid);
         if (artPath == null) {
             return List.of();
         }
-        final Object rawPoints = bundle.bind(MultiKeyCommandAliases.MODELING_ART_PATH_ALL_POINT_REF_EX)
-                .invoke(artPath);
+        final Object rawPoints = bundle.modelingArtPathAllPointRefEx().invoke(artPath);
         if (!(rawPoints instanceof List<?> pointRefs) || pointRefs.isEmpty()) {
             return List.of();
         }
-        final VerifiedMethodCallSite getPos = bundle.bind(MultiKeyCommandAliases.MODELING_ART_PATH_POINT_REF_EX_POS);
+        final VerifiedMethodCallSite getPos = bundle.modelingArtPathPointRefExPos();
         final List<Object> positions = new ArrayList<>(pointRefs.size());
         for (Object pointRef : pointRefs) {
             if (pointRef != null) {
@@ -423,19 +403,18 @@ final class MultiKeyArtPathProjectionSupport {
         return positions;
     }
 
-    static Set<Object> collectSelectedArtPathPoints(final VerifiedCallSiteBundle bundle, final Object artPathSource) {
-        final Object selection = bundle.bind(MultiKeyCommandAliases.MODELING_ART_PATH_SOURCE_SELECTION)
-                .invoke(artPathSource);
+    static Set<Object> collectSelectedArtPathPoints(
+            final GeneratedCommandMultiKeyCallSites bundle, final Object artPathSource) {
+        final Object selection = bundle.modelingArtPathSourceSelection().invoke(artPathSource);
         if (selection == null) {
             return Set.of();
         }
-        final Object pointSelector = bundle.bind(MultiKeyCommandAliases.MODELING_CONTROLLABLE_SELECTION_POINT_SELECTOR)
-                .invoke(selection);
+        final Object pointSelector =
+                bundle.modelingControllableSelectionPointSelector().invoke(selection);
         if (pointSelector == null) {
             return Set.of();
         }
-        final Object rawSelected = bundle.bind(MultiKeyCommandAliases.MODELING_POINT_SELECTOR_SELECTED_POINTS)
-                .invoke(pointSelector);
+        final Object rawSelected = bundle.modelingPointSelectorSelectedPoints().invoke(pointSelector);
         if (!(rawSelected instanceof List<?> selected) || selected.isEmpty()) {
             return Set.of();
         }
