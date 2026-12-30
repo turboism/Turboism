@@ -1,8 +1,12 @@
 package dev.turboism.ui.workspace;
 
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.event.TurboismEvent;
 import dev.turboism.sdk.ui.workspace.WorkspaceId;
 import dev.turboism.sdk.ui.workspace.WorkspaceOperationResult;
 import dev.turboism.sdk.ui.workspace.WorkspaceStatus;
+import dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent;
 import dev.turboism.ui.host.EdtDispatch;
 import java.util.List;
 import java.util.Objects;
@@ -28,8 +32,26 @@ public final class WorkspaceCoordinator implements AutoCloseable {
             Optional.of("workspace.provider.unavailable"));
 
     private final Object monitor = new Object();
+    private volatile RuntimeEventBroker eventBroker;
     private WorkspaceHostProvider provider;
     private boolean closed;
+
+    /**
+     * Attaches the session {@link RuntimeEventBroker} used for Runtime-owned workspace lifecycle
+     * and veto events.
+     *
+     * @param broker the session event broker
+     * @throws NullPointerException if {@code broker} is {@code null}
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        final RuntimeEventBroker target = Objects.requireNonNull(broker, "broker");
+        synchronized (monitor) {
+            if (closed) {
+                return;
+            }
+            eventBroker = target;
+        }
+    }
 
     /**
      * Installs the provider all later operations run against, replacing any
@@ -127,7 +149,10 @@ public final class WorkspaceCoordinator implements AutoCloseable {
      */
     public WorkspaceOperationResult switchTo(final WorkspaceId workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
-        return mutate(provider -> provider.switchTo(workspaceId));
+        return mutate(
+                WorkspaceLifecycleEvent.Operation.SWITCH,
+                Optional.of(workspaceId),
+                provider -> provider.switchTo(workspaceId));
     }
 
     /**
@@ -138,7 +163,10 @@ public final class WorkspaceCoordinator implements AutoCloseable {
      *     the same way as {@link #switchTo}
      */
     public WorkspaceOperationResult updateDefault() {
-        return mutate(WorkspaceHostProvider::updateDefault);
+        return mutate(
+                WorkspaceLifecycleEvent.Operation.UPDATE_DEFAULT,
+                Optional.empty(),
+                WorkspaceHostProvider::updateDefault);
     }
 
     /**
@@ -148,47 +176,181 @@ public final class WorkspaceCoordinator implements AutoCloseable {
      *     the same way as {@link #switchTo}
      */
     public WorkspaceOperationResult resetToDefault() {
-        return mutate(WorkspaceHostProvider::resetToDefault);
+        return mutate(
+                WorkspaceLifecycleEvent.Operation.RESET_DEFAULT,
+                Optional.empty(),
+                WorkspaceHostProvider::resetToDefault);
     }
 
-    private WorkspaceOperationResult mutate(final Operation operation) {
+    private WorkspaceOperationResult mutate(
+            final WorkspaceLifecycleEvent.Operation operationType,
+            final Optional<WorkspaceId> targetWorkspaceId,
+            final Operation operation) {
         try {
             return dispatchOnEdt(() -> {
                 synchronized (monitor) {
                     if (closed) return unavailableResult();
                     final WorkspaceHostProvider active = provider;
                     if (active == null) return unavailableResult();
-                    try {
-                        final WorkspaceOperationResult.Outcome outcome = operation.run(active);
-                        if (provider != active || closed) {
-                            // Reentrant replacement during the host operation: fail closed without
-                            // reading post-state from the stale provider.
-                            return replacedResult();
-                        }
-                        final WorkspaceStatus status = active.readStatus();
-                        if (provider != active || closed) {
-                            // The post-state read reentrantly replaced the provider: never return
-                            // stale state.
-                            return replacedResult();
-                        }
-                        return new WorkspaceOperationResult(outcome, status, Optional.empty());
-                    } catch (RuntimeException exception) {
-                        notifyUnavailable(active);
-                        if (provider != active || closed) {
-                            // The operation reentrantly replaced the provider before throwing:
-                            // never touch or return state from the stale provider.
-                            return replacedResult();
-                        }
-                        return new WorkspaceOperationResult(
-                                WorkspaceOperationResult.Outcome.FAILED,
-                                safeStatus(active),
-                                Optional.of("workspace.operation.failed"));
+                    final RuntimeEventBroker broker = eventBroker;
+                    if (broker == null) {
+                        return executeWithoutEvents(active, operation);
                     }
+                    return executeWithEvents(broker, active, operationType, targetWorkspaceId, operation);
                 }
             });
         } catch (RuntimeException exception) {
             return new WorkspaceOperationResult(
                     WorkspaceOperationResult.Outcome.FAILED, UNAVAILABLE, Optional.of("workspace.operation.failed"));
+        }
+    }
+
+    private WorkspaceOperationResult executeWithoutEvents(
+            final WorkspaceHostProvider active, final Operation operation) {
+        try {
+            final WorkspaceOperationResult.Outcome outcome = operation.run(active);
+            if (provider != active || closed) {
+                // Reentrant replacement during the host operation: fail closed without
+                // reading post-state from the stale provider.
+                return replacedResult();
+            }
+            final WorkspaceStatus status = active.readStatus();
+            if (provider != active || closed) {
+                // The post-state read reentrantly replaced the provider: never return
+                // stale state.
+                return replacedResult();
+            }
+            return new WorkspaceOperationResult(outcome, status, Optional.empty());
+        } catch (RuntimeException exception) {
+            notifyUnavailable(active);
+            if (provider != active || closed) {
+                // The operation reentrantly replaced the provider before throwing:
+                // never touch or return state from the stale provider.
+                return replacedResult();
+            }
+            return new WorkspaceOperationResult(
+                    WorkspaceOperationResult.Outcome.FAILED,
+                    safeStatus(active),
+                    Optional.of("workspace.operation.failed"));
+        }
+    }
+
+    private WorkspaceOperationResult executeWithEvents(
+            final RuntimeEventBroker broker,
+            final WorkspaceHostProvider active,
+            final WorkspaceLifecycleEvent.Operation operationType,
+            final Optional<WorkspaceId> targetWorkspaceId,
+            final Operation operation) {
+        final WorkspaceStatus beforeStatus;
+        try {
+            beforeStatus = active.readStatus();
+        } catch (RuntimeException exception) {
+            notifyUnavailable(active);
+            if (provider != active || closed) {
+                return replacedResult();
+            }
+            return new WorkspaceOperationResult(
+                    WorkspaceOperationResult.Outcome.FAILED, UNAVAILABLE, Optional.of("workspace.operation.failed"));
+        }
+        if (provider != active || closed) {
+            return replacedResult();
+        }
+
+        final WorkspaceLifecycleEvent transition =
+                new WorkspaceLifecycleEvent(operationType, targetWorkspaceId, beforeStatus);
+        final Optional<String> veto = publishBeforeVeto(broker, transition);
+        if (provider != active || closed) {
+            return replacedResult();
+        }
+        if (veto.isPresent()) {
+            return new WorkspaceOperationResult(
+                    WorkspaceOperationResult.Outcome.VETOED, beforeStatus, Optional.of("workspace.operation.vetoed"));
+        }
+
+        final long startedNanos = System.nanoTime();
+        publishPhaseSync(broker, new WorkspaceLifecycleEvent.Before(transition));
+        WorkspaceOperationResult result = null;
+        try {
+            if (provider != active || closed) {
+                result = replacedResult();
+                return result;
+            }
+            if (broker.hasExactObserversFor(WorkspaceLifecycleEvent.class)) {
+                publishPhase(broker, transition);
+            }
+            publishPhase(broker, new WorkspaceLifecycleEvent.On(transition));
+            final WorkspaceOperationResult.Outcome outcome = operation.run(active);
+            if (provider != active || closed) {
+                result = replacedResult();
+                return result;
+            }
+            final WorkspaceStatus status = active.readStatus();
+            if (provider != active || closed) {
+                result = replacedResult();
+                return result;
+            }
+            result = new WorkspaceOperationResult(outcome, status, Optional.empty());
+            return result;
+        } catch (RuntimeException exception) {
+            notifyUnavailable(active);
+            if (provider != active || closed) {
+                result = replacedResult();
+                return result;
+            }
+            result = new WorkspaceOperationResult(
+                    WorkspaceOperationResult.Outcome.FAILED,
+                    safeStatus(active),
+                    Optional.of("workspace.operation.failed"));
+            return result;
+        } finally {
+            final WorkspaceOperationResult settled = result != null
+                    ? result
+                    : new WorkspaceOperationResult(
+                            WorkspaceOperationResult.Outcome.FAILED,
+                            UNAVAILABLE,
+                            Optional.of("workspace.operation.failed"));
+            final long durationNanos = Math.max(0L, System.nanoTime() - startedNanos);
+            publishPhase(broker, new WorkspaceLifecycleEvent.After(transition, settled, durationNanos));
+        }
+    }
+
+    private Optional<String> publishBeforeVeto(
+            final RuntimeEventBroker broker, final WorkspaceLifecycleEvent transition) {
+        try {
+            return broker.publishRuntimeCancellableScoped(WorkspaceLifecycleEvent.BeforeVeto.class, () -> {
+                final WorkspaceLifecycleEvent.BeforeVeto.Callback callback =
+                        WorkspaceLifecycleEvent.BeforeVeto.openCallback(transition);
+                return new RuntimeEventBroker.CancellableCallback() {
+                    @Override
+                    public WorkspaceLifecycleEvent.BeforeVeto event() {
+                        return callback.event();
+                    }
+
+                    @Override
+                    public void close() {
+                        callback.close();
+                    }
+                };
+            });
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return Optional.empty();
+        }
+    }
+
+    private void publishPhase(final RuntimeEventBroker broker, final TurboismEvent event) {
+        try {
+            broker.publishRuntime(event);
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private void publishPhaseSync(final RuntimeEventBroker broker, final TurboismEvent event) {
+        try {
+            broker.publishRuntimeSync(event);
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
         }
     }
 

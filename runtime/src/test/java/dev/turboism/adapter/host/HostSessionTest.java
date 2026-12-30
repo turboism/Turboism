@@ -134,6 +134,63 @@ class HostSessionTest {
     }
 
     @Test
+    void attachEventBrokerWiresWorkspaceCoordinatorToSessionBroker() {
+        final dev.turboism.core.event.RuntimeEventBroker broker =
+                dev.turboism.core.event.RuntimeEventBroker.synchronousOnly();
+        final HostSession session =
+                new HostSession(() -> Optional.of(descriptor("ws-session")), ignored -> new HostAdapterConnection() {
+                    @Override
+                    public RuntimeHostAdapters adapters() {
+                        return HostSessionTest.adapters("ws-session");
+                    }
+
+                    @Override
+                    public WorkspaceHostProvider workspaceProvider() {
+                        return availableWorkspaceProvider();
+                    }
+
+                    @Override
+                    public void close() {}
+                });
+        session.attachEventBroker(broker);
+        assertEquals(HostSession.State.ACTIVE, session.refresh());
+
+        final java.util.List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final Registration r1 = broker.subscribeInternal(
+                broker.pluginOwner("test-session-ws-veto"),
+                dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.event.EventPriority.NORMAL,
+                event -> phases.add("BeforeVeto:" + event.transition().operation()));
+        final Registration r2 = broker.subscribeInternal(
+                broker.pluginOwner("test-session-ws-before"),
+                dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.Before.class,
+                dev.turboism.sdk.event.EventPriority.NORMAL,
+                event -> phases.add("Before:" + event.transition().operation()));
+        final Registration r3 = broker.subscribeInternal(
+                broker.pluginOwner("test-session-ws-on"),
+                dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.On.class,
+                dev.turboism.sdk.event.EventPriority.NORMAL,
+                event -> phases.add("On:" + event.transition().operation()));
+        final Registration r4 = broker.subscribeInternal(
+                broker.pluginOwner("test-session-ws-after"),
+                dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.After.class,
+                dev.turboism.sdk.event.EventPriority.NORMAL,
+                event -> phases.add("After:" + event.transition().operation()));
+        try {
+            final WorkspaceOperationResult result =
+                    session.workspaceCoordinator().switchTo(new WorkspaceId("animation"));
+            assertEquals(WorkspaceOperationResult.Outcome.CHANGED, result.outcome());
+            assertEquals(List.of("BeforeVeto:SWITCH", "Before:SWITCH", "On:SWITCH", "After:SWITCH"), phases);
+        } finally {
+            r1.close();
+            r2.close();
+            r3.close();
+            r4.close();
+            session.close();
+        }
+    }
+
+    @Test
     void adapterAccessViewsShareHostOwnedModelAppearanceSource() {
         final HostSession session = new HostSession(() -> Optional.empty());
 

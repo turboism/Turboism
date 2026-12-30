@@ -5,18 +5,24 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.DisposableScope;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.workspace.WorkspaceId;
 import dev.turboism.sdk.ui.workspace.WorkspaceInfo;
 import dev.turboism.sdk.ui.workspace.WorkspaceOperationResult;
 import dev.turboism.sdk.ui.workspace.WorkspaceStatus;
+import dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent;
 import dev.turboism.test.concurrent.Await;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -403,6 +409,315 @@ class WorkspaceCoordinatorTest {
         assertEquals(
                 WorkspaceStatus.Availability.UNAVAILABLE,
                 readCoordinator.current().availability());
+    }
+
+    @Test
+    void writeOperationsPublishFourPhaseLifecycleEventsInOrder() {
+        final RecordingProvider provider = new RecordingProvider();
+        final WorkspaceCoordinator coordinator = new WorkspaceCoordinator();
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        coordinator.attachEventBroker(broker);
+        coordinator.connect(provider);
+
+        final List<String> phases = new CopyOnWriteArrayList<>();
+        final List<WorkspaceLifecycleEvent.After> afterEvents = new CopyOnWriteArrayList<>();
+        final Registration r1 = broker.subscribeInternal(
+                broker.pluginOwner("test-ws-veto"),
+                WorkspaceLifecycleEvent.BeforeVeto.class,
+                EventPriority.NORMAL,
+                event -> phases.add("BeforeVeto:" + event.transition().operation()));
+        final Registration r2 = broker.subscribeInternal(
+                broker.pluginOwner("test-ws-before"),
+                WorkspaceLifecycleEvent.Before.class,
+                EventPriority.NORMAL,
+                event -> phases.add("Before:" + event.transition().operation()));
+        final Registration r3 = broker.subscribeInternal(
+                broker.pluginOwner("test-ws-on"),
+                WorkspaceLifecycleEvent.On.class,
+                EventPriority.NORMAL,
+                event -> phases.add("On:" + event.transition().operation()));
+        final Registration r4 = broker.subscribeInternal(
+                broker.pluginOwner("test-ws-after"),
+                WorkspaceLifecycleEvent.After.class,
+                EventPriority.NORMAL,
+                event -> {
+                    phases.add("After:" + event.transition().operation() + ":"
+                            + event.result().outcome());
+                    afterEvents.add(event);
+                });
+        try {
+            final WorkspaceId animationId = new WorkspaceId("animation");
+            final WorkspaceOperationResult switched = coordinator.switchTo(animationId);
+            final WorkspaceOperationResult updated = coordinator.updateDefault();
+            final WorkspaceOperationResult reset = coordinator.resetToDefault();
+
+            assertEquals(WorkspaceOperationResult.Outcome.CHANGED, switched.outcome());
+            assertEquals(WorkspaceOperationResult.Outcome.CHANGED, updated.outcome());
+            assertEquals(WorkspaceOperationResult.Outcome.CHANGED, reset.outcome());
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:SWITCH",
+                            "Before:SWITCH",
+                            "On:SWITCH",
+                            "After:SWITCH:CHANGED",
+                            "BeforeVeto:UPDATE_DEFAULT",
+                            "Before:UPDATE_DEFAULT",
+                            "On:UPDATE_DEFAULT",
+                            "After:UPDATE_DEFAULT:CHANGED",
+                            "BeforeVeto:RESET_DEFAULT",
+                            "Before:RESET_DEFAULT",
+                            "On:RESET_DEFAULT",
+                            "After:RESET_DEFAULT:CHANGED"),
+                    phases);
+            assertEquals(3, afterEvents.size());
+            assertEquals(
+                    Optional.of(animationId), afterEvents.get(0).transition().targetWorkspaceId());
+            assertEquals(Optional.empty(), afterEvents.get(1).transition().targetWorkspaceId());
+            assertEquals(Optional.empty(), afterEvents.get(2).transition().targetWorkspaceId());
+            assertTrue(afterEvents.get(0).durationNanos() >= 0L);
+            assertEquals(
+                    "modeling",
+                    afterEvents
+                            .get(0)
+                            .transition()
+                            .beforeStatus()
+                            .current()
+                            .orElseThrow()
+                            .id()
+                            .value());
+            assertEquals(
+                    "animation",
+                    afterEvents
+                            .get(0)
+                            .result()
+                            .status()
+                            .current()
+                            .orElseThrow()
+                            .id()
+                            .value());
+        } finally {
+            r1.close();
+            r2.close();
+            r3.close();
+            r4.close();
+        }
+    }
+
+    @Test
+    void beforeVetoCancelsWriteOperationWithoutInvokingHostOrPublishingLaterPhases() {
+        final RecordingProvider provider = new RecordingProvider();
+        final WorkspaceCoordinator coordinator = new WorkspaceCoordinator();
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        coordinator.attachEventBroker(broker);
+        coordinator.connect(provider);
+
+        final List<String> laterPhases = new CopyOnWriteArrayList<>();
+        final AtomicReference<WorkspaceLifecycleEvent.BeforeVeto> capturedVeto = new AtomicReference<>();
+        final Registration r1 = broker.subscribeInternal(
+                broker.pluginOwner("test-ws-veto"),
+                WorkspaceLifecycleEvent.BeforeVeto.class,
+                EventPriority.NORMAL,
+                event -> {
+                    capturedVeto.set(event);
+                    event.cancel("locked-layout");
+                });
+        final Registration r2 = broker.subscribeInternal(
+                broker.pluginOwner("test-ws-before"),
+                WorkspaceLifecycleEvent.Before.class,
+                EventPriority.NORMAL,
+                event -> laterPhases.add("Before"));
+        final Registration r3 = broker.subscribeInternal(
+                broker.pluginOwner("test-ws-on"),
+                WorkspaceLifecycleEvent.On.class,
+                EventPriority.NORMAL,
+                event -> laterPhases.add("On"));
+        final Registration r4 = broker.subscribeInternal(
+                broker.pluginOwner("test-ws-after"),
+                WorkspaceLifecycleEvent.After.class,
+                EventPriority.NORMAL,
+                event -> laterPhases.add("After"));
+        try {
+            final WorkspaceOperationResult switched = coordinator.switchTo(new WorkspaceId("animation"));
+            final WorkspaceOperationResult updated = coordinator.updateDefault();
+            final WorkspaceOperationResult reset = coordinator.resetToDefault();
+
+            for (final WorkspaceOperationResult result : List.of(switched, updated, reset)) {
+                assertEquals(WorkspaceOperationResult.Outcome.VETOED, result.outcome());
+                assertEquals(Optional.of("workspace.operation.vetoed"), result.diagnosticCode());
+                assertEquals(
+                        WorkspaceStatus.Availability.AVAILABLE, result.status().availability());
+                assertEquals(
+                        "modeling", result.status().current().orElseThrow().id().value());
+            }
+            assertEquals(0, provider.switchCount, "vetoed switch must not invoke host");
+            assertEquals(0, provider.updateCount, "vetoed updateDefault must not invoke host");
+            assertTrue(laterPhases.isEmpty(), "vetoed attempt must not publish Before, On, or After");
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> capturedVeto.get().cancel("post-close"),
+                    "BeforeVeto.cancel must fail closed after callback scope closes");
+        } finally {
+            r1.close();
+            r2.close();
+            r3.close();
+            r4.close();
+        }
+    }
+
+    @Test
+    void hostExceptionSettlesAfterWithFailedOutcome() {
+        final RecordingProvider base = new RecordingProvider();
+        final WorkspaceHostProvider failingSwitchProvider = new WorkspaceHostProvider() {
+            @Override
+            public WorkspaceStatus readStatus() {
+                return base.readStatus();
+            }
+
+            @Override
+            public WorkspaceOperationResult.Outcome switchTo(final WorkspaceId workspaceId) {
+                throw new IllegalStateException("host switch failed");
+            }
+
+            @Override
+            public WorkspaceOperationResult.Outcome updateDefault() {
+                throw new IllegalStateException("host update failed");
+            }
+
+            @Override
+            public WorkspaceOperationResult.Outcome resetToDefault() {
+                throw new IllegalStateException("host reset failed");
+            }
+        };
+        final WorkspaceCoordinator coordinator = new WorkspaceCoordinator();
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        coordinator.attachEventBroker(broker);
+        coordinator.connect(failingSwitchProvider);
+
+        final List<WorkspaceLifecycleEvent.After> afterEvents = new CopyOnWriteArrayList<>();
+        final Registration r1 = broker.subscribeInternal(
+                broker.pluginOwner("test-ws-after"),
+                WorkspaceLifecycleEvent.After.class,
+                EventPriority.NORMAL,
+                afterEvents::add);
+        try {
+            final WorkspaceOperationResult result = coordinator.switchTo(new WorkspaceId("animation"));
+            assertEquals(WorkspaceOperationResult.Outcome.FAILED, result.outcome());
+            assertEquals(Optional.of("workspace.operation.failed"), result.diagnosticCode());
+            assertEquals(1, afterEvents.size());
+            assertEquals(
+                    WorkspaceOperationResult.Outcome.FAILED,
+                    afterEvents.get(0).result().outcome());
+            assertEquals(
+                    Optional.of("workspace.operation.failed"),
+                    afterEvents.get(0).result().diagnosticCode());
+        } finally {
+            r1.close();
+        }
+    }
+
+    @Test
+    void reentrantProviderReplacementDuringBeforeVetoAndBeforeFailsClosed() {
+        // Disconnect during BeforeVeto: no Before/On/After, host not invoked.
+        final RecordingProvider vetoProvider = new RecordingProvider();
+        final WorkspaceCoordinator vetoCoordinator = new WorkspaceCoordinator();
+        final RuntimeEventBroker vetoBroker = RuntimeEventBroker.synchronousOnly();
+        vetoCoordinator.attachEventBroker(vetoBroker);
+        vetoCoordinator.connect(vetoProvider);
+        final List<String> vetoPhases = new ArrayList<>();
+        final Registration vr1 = vetoBroker.subscribeInternal(
+                vetoBroker.pluginOwner("test-veto-disconnect"),
+                WorkspaceLifecycleEvent.BeforeVeto.class,
+                EventPriority.NORMAL,
+                event -> {
+                    vetoPhases.add("BeforeVeto");
+                    vetoCoordinator.disconnect(vetoProvider);
+                });
+        final Registration vr2 = vetoBroker.subscribeInternal(
+                vetoBroker.pluginOwner("test-veto-after"),
+                WorkspaceLifecycleEvent.After.class,
+                EventPriority.NORMAL,
+                event -> vetoPhases.add("After"));
+        try {
+            final WorkspaceOperationResult result = vetoCoordinator.switchTo(new WorkspaceId("animation"));
+            assertEquals(WorkspaceOperationResult.Outcome.FAILED, result.outcome());
+            assertEquals(Optional.of("workspace.provider.replaced"), result.diagnosticCode());
+            assertEquals(0, vetoProvider.switchCount);
+            assertEquals(List.of("BeforeVeto"), vetoPhases);
+        } finally {
+            vr1.close();
+            vr2.close();
+        }
+
+        // Disconnect during Before: host not invoked, After still settles in finally.
+        final RecordingProvider beforeProvider = new RecordingProvider();
+        final WorkspaceCoordinator beforeCoordinator = new WorkspaceCoordinator();
+        final RuntimeEventBroker beforeBroker = RuntimeEventBroker.synchronousOnly();
+        beforeCoordinator.attachEventBroker(beforeBroker);
+        beforeCoordinator.connect(beforeProvider);
+        final List<String> beforePhases = new ArrayList<>();
+        final Registration br1 = beforeBroker.subscribeInternal(
+                beforeBroker.pluginOwner("test-before-disconnect"),
+                WorkspaceLifecycleEvent.Before.class,
+                EventPriority.NORMAL,
+                event -> {
+                    beforePhases.add("Before");
+                    beforeCoordinator.disconnect(beforeProvider);
+                });
+        final Registration br2 = beforeBroker.subscribeInternal(
+                beforeBroker.pluginOwner("test-before-on"),
+                WorkspaceLifecycleEvent.On.class,
+                EventPriority.NORMAL,
+                event -> beforePhases.add("On"));
+        final Registration br3 = beforeBroker.subscribeInternal(
+                beforeBroker.pluginOwner("test-before-after"),
+                WorkspaceLifecycleEvent.After.class,
+                EventPriority.NORMAL,
+                event -> beforePhases.add("After:" + event.result().outcome()));
+        try {
+            final WorkspaceOperationResult result = beforeCoordinator.switchTo(new WorkspaceId("animation"));
+            assertEquals(WorkspaceOperationResult.Outcome.FAILED, result.outcome());
+            assertEquals(Optional.of("workspace.provider.replaced"), result.diagnosticCode());
+            assertEquals(0, beforeProvider.switchCount);
+            assertEquals(List.of("Before", "After:FAILED"), beforePhases);
+        } finally {
+            br1.close();
+            br2.close();
+            br3.close();
+        }
+    }
+
+    @Test
+    void attachEventBrokerSupportsRebindingToSessionBroker() {
+        final RecordingProvider provider = new RecordingProvider();
+        final WorkspaceCoordinator coordinator = new WorkspaceCoordinator();
+        final RuntimeEventBroker initialBroker = RuntimeEventBroker.synchronousOnly();
+        final RuntimeEventBroker sessionBroker = RuntimeEventBroker.synchronousOnly();
+        coordinator.attachEventBroker(initialBroker);
+        coordinator.attachEventBroker(sessionBroker);
+        coordinator.connect(provider);
+
+        final List<String> initialReceived = new ArrayList<>();
+        final List<String> sessionReceived = new ArrayList<>();
+        final Registration r1 = initialBroker.subscribeInternal(
+                initialBroker.pluginOwner("test-initial"),
+                WorkspaceLifecycleEvent.After.class,
+                EventPriority.NORMAL,
+                event -> initialReceived.add(event.transition().operation().name()));
+        final Registration r2 = sessionBroker.subscribeInternal(
+                sessionBroker.pluginOwner("test-session"),
+                WorkspaceLifecycleEvent.After.class,
+                EventPriority.NORMAL,
+                event -> sessionReceived.add(event.transition().operation().name()));
+        try {
+            assertEquals(
+                    WorkspaceOperationResult.Outcome.CHANGED,
+                    coordinator.switchTo(new WorkspaceId("animation")).outcome());
+            assertTrue(initialReceived.isEmpty(), "rebound broker should no longer publish to initial broker");
+            assertEquals(List.of("SWITCH"), sessionReceived);
+        } finally {
+            r1.close();
+            r2.close();
+        }
     }
 
     private static final class BlockingProvider implements WorkspaceHostProvider {

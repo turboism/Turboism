@@ -104,8 +104,6 @@ public final class CommandPaletteDialog {
     private final JMenuItem configureShortcutMenuItem;
     private final PaletteRelayoutController relayoutController;
     private List<CommandMatcher.Entry> entries = List.of();
-    private List<CommandMatcher.Entry> workspaceEntries = List.of();
-    private long workspaceRefreshGeneration;
     private boolean showing;
     private boolean disposed;
     private boolean closeOnFocusLossArmed;
@@ -422,32 +420,26 @@ public final class CommandPaletteDialog {
         scheduleEntityRefreshIfDirty();
     }
 
-    private void refreshWorkspacesAsync() {
-        final long generation = ++workspaceRefreshGeneration;
-        CommandCatalog.workspacesAsync(context).whenComplete((loaded, failure) -> {
-            final List<CommandMatcher.Entry> resolved =
-                    failure == null && loaded != null ? List.copyOf(loaded) : List.of();
-            PaletteDialogWidgets.runOnEdt(() -> applyWorkspaceEntries(generation, resolved));
-        });
+    /** Refreshes workspace entries when the active workspace changes while the palette is open. */
+    public void refreshFromWorkspace() {
+        if (!showing || dialog == null || disposed) {
+            return;
+        }
+        refreshWorkspacesAsync();
     }
 
-    private void applyWorkspaceEntries(final long generation, final List<CommandMatcher.Entry> loaded) {
-        if (disposed || generation != workspaceRefreshGeneration) {
-            return;
-        }
-        if (workspaceEntries.equals(loaded)) {
-            return;
-        }
-        workspaceEntries = loaded;
-        loadInitialEntries();
-        if (showing) {
-            final CommandMatcher.Entry current = selectedEntry();
-            populateRows(current != null ? current.id() : null);
-            updateGhost();
-            relayout();
-            list.repaint();
-            scheduleEntityRefreshIfDirty();
-        }
+    private void refreshWorkspacesAsync() {
+        catalogLoader.refreshWorkspacesAsync(() -> !disposed, () -> {
+            loadInitialEntries();
+            if (showing) {
+                final CommandMatcher.Entry current = selectedEntry();
+                populateRows(current != null ? current.id() : null);
+                updateGhost();
+                relayout();
+                list.repaint();
+                scheduleEntityRefreshIfDirty();
+            }
+        });
     }
 
     /**
@@ -569,7 +561,7 @@ public final class CommandPaletteDialog {
     }
 
     private void loadInitialEntries() {
-        entries = catalogLoader.loadInitialEntries(workspaceEntries);
+        entries = catalogLoader.loadInitialEntries();
     }
 
     private void scheduleEntityRefreshIfDirty() {
@@ -811,8 +803,7 @@ public final class CommandPaletteDialog {
                         return;
                     }
                     if (outcome != null && outcome.updatedWorkspaceStatus() != null) {
-                        workspaceEntries = CommandCatalog.workspaceEntries(
-                                outcome.updatedWorkspaceStatus(), context.localization());
+                        catalogLoader.updateWorkspaceEntries(outcome.updatedWorkspaceStatus());
                     }
                     final String error = failure != null
                             ? executor.formatUnexpectedFailure(entry)

@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: launcher, commands, shortcut
-turboismApi: "[0.70.19,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
 interface: swing
 ---
@@ -40,7 +40,7 @@ interface: swing
 
 ## 要求与兼容性
 
-- **SDK API 范围：** `[0.70.19,)`。
+- **SDK API 范围：** `[0.70.20,)`。
 - **Cubism：** 需要 Cubism。支持经精确审核的 Editor 版本（如 `5.2.03`、`5.3.02` 与 `5.3.03`）；仅当声明的服务与能力可用时暴露对应宿主功能。
 - **界面模式：** `swing`。
 - **插件依赖：** 无。
@@ -82,6 +82,7 @@ interface: swing
 | `turboism.cubism.project.read` | `application` | 读取可用的 Cubism 工作区列表与当前激活的工作区状态以在命令面板中显示。 |
 | `turboism.cubism.recent-file.read` | `application` | 在命令面板中索引最近打开的 Cubism 工程并打开所选工程。 |
 | `turboism.ui.workspace.modify` | `application` | 从命令面板切换工作区、保存默认工作区布局或重置默认工作区布局。 |
+| `turboism.ui.workspace.observe` | `application` | 在命令面板打开时监听活动工作区变更并刷新工作区列表项。 |
 | `turboism.file.read` | `application` | 从插件存储加载最近执行的命令记录。 |
 | `turboism.file.write` | `application` | 允许从面板启动保存（SAVE）等 Editor 命令，并将最近执行的命令持久化至插件存储。 |
 | `turboism.network.fetch` | `application` | 允许从面板启动打开 Live2D 网页的 Editor 命令。 |
