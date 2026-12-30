@@ -2,6 +2,7 @@ package dev.turboism.sdk.cubism.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -126,10 +127,20 @@ final class HostConflictPolygonReportTest {
                 IllegalArgumentException.class,
                 () -> new EditorParameterBookmarkSettingRequest(true, false, true, -1, 50, 100, false));
 
-        assertEquals(
-                EditorParameterizedCommand.OPEN_PARAMETER_GROUP_SETTING,
-                new EditorParameterGroupSettingRequest("ParamGroup1", "Eyes", "Eye parameters").command());
+        final EditorParameterGroupSettingRequest legacyGroupRequest =
+                new EditorParameterGroupSettingRequest("ParamGroup1", "Eyes", "Eye parameters");
+        assertEquals(EditorParameterizedCommand.OPEN_PARAMETER_GROUP_SETTING, legacyGroupRequest.command());
+        assertNull(legacyGroupRequest.newGroupId());
+        final EditorParameterGroupSettingRequest renameGroupRequest =
+                new EditorParameterGroupSettingRequest("ParamGroup1", "Eyes", "Eye parameters", "ParamGroupEyes");
+        assertEquals("ParamGroupEyes", renameGroupRequest.newGroupId());
         assertThrows(IllegalArgumentException.class, () -> new EditorParameterGroupSettingRequest(" ", "Eyes", ""));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorParameterGroupSettingRequest("ParamGroup1", "Eyes", "", "   "));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorParameterGroupSettingRequest("ParamGroup1", "Eyes", "", ""));
 
         assertEquals(
                 EditorParameterizedCommand.OPEN_PARAMETER_SETTING,

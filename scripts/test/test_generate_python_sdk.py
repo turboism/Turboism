@@ -446,7 +446,7 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                 self.assertGreaterEqual(total_constants, 128)
 
                 perm_consts = [k for k in PermissionIds.__dict__ if k.isupper()]
-                self.assertEqual(len(perm_consts), 83)
+                self.assertEqual(len(perm_consts), 84)
                 self.assertEqual(
                     PermissionIds.TURBOISM_CUBISM_MODEL_READ,
                     "turboism.cubism.model.read",
@@ -9242,6 +9242,236 @@ class ClosableSdkObjectTest(unittest.TestCase):
                     command_pyi,
                     r"(?s)class EditorCsvEncoding\(.*?\):.*?def charset\(self\) -> str:",
                 )
+
+    def test_plugin_cli_python_ast_c_extension_and_dynamic_helper_modules(self) -> None:
+        import json
+
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_c_ext_guard_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+            manifest: dict[str, object] = {
+                "format": "turboism.plugin.meta",
+                "schemaVersion": 2,
+                "id": "com.example.zero-perm-c-ext",
+                "name": "Zero Perm C Ext Audit",
+                "version": "1.0.0",
+                "language": "py",
+                "entry": "main.py",
+                "permissions": [],
+            }
+
+            # Every newly added high-risk stdlib / C-extension module must produce non-empty
+            # findings, undeclaredCapabilities, and strict_preflight issues across import,
+            # from-import, and variable alias propagation forms.
+            module_cases: tuple[tuple[str, str, str, str, str], ...] = (
+                (
+                    "pydoc",
+                    "locate",
+                    "dynamic_loading_or_reflection",
+                    "turboism.host.unsafe",
+                    "high",
+                ),
+                (
+                    "pkgutil",
+                    "resolve_name",
+                    "dynamic_loading_or_reflection",
+                    "turboism.host.unsafe",
+                    "high",
+                ),
+                (
+                    "_pickle",
+                    "loads",
+                    "dynamic_loading_or_reflection",
+                    "turboism.host.unsafe",
+                    "high",
+                ),
+                (
+                    "_imp",
+                    "create_builtin",
+                    "dynamic_loading_or_reflection",
+                    "turboism.host.unsafe",
+                    "high",
+                ),
+                (
+                    "_frozen_importlib",
+                    "import_module",
+                    "dynamic_loading_or_reflection",
+                    "turboism.host.unsafe",
+                    "high",
+                ),
+                (
+                    "_frozen_importlib_external",
+                    "SourceFileLoader",
+                    "dynamic_loading_or_reflection",
+                    "turboism.host.unsafe",
+                    "high",
+                ),
+                (
+                    "zipimport",
+                    "zipimporter",
+                    "dynamic_loading_or_reflection",
+                    "turboism.host.unsafe",
+                    "high",
+                ),
+                ("_socket", "socket", "network_io", "turboism.network.fetch", "medium"),
+                (
+                    "_ssl",
+                    "_create_stdlib_context",
+                    "network_io",
+                    "turboism.network.fetch",
+                    "medium",
+                ),
+                ("_sqlite3", "connect", "filesystem_io", "turboism.file.read", "medium"),
+                ("_lzma", "LZMADecompressor", "filesystem_io", "turboism.file.read", "medium"),
+                ("_bz2", "BZ2Decompressor", "filesystem_io", "turboism.file.read", "medium"),
+                ("_codecs", "lookup", "filesystem_io", "turboism.file.read", "medium"),
+                ("_dbm", "open", "filesystem_io", "turboism.file.read", "medium"),
+                ("_gdbm", "open", "filesystem_io", "turboism.file.read", "medium"),
+                (
+                    "_multiprocessing",
+                    "SemLock",
+                    "process_execution",
+                    "turboism.process.run",
+                    "high",
+                ),
+            )
+
+            for mod_name, member_name, expected_cat, expected_perm, expected_risk in module_cases:
+                variants = (
+                    f"import {mod_name}\n",
+                    f"from {mod_name} import {member_name}\n",
+                    f"import {mod_name} as aliased_mod\nref = aliased_mod\nref.{member_name}()\n",
+                )
+                for variant_src in variants:
+                    with self.subTest(module=mod_name, source=variant_src.strip()):
+                        issues, report = cli._audit_python_sources(
+                            manifest,
+                            {"main.py": variant_src.encode("utf-8")},
+                            strict_preflight=True,
+                        )
+                        self.assertGreater(len(issues), 0)
+                        self.assertGreater(len(report["findings"]), 0)
+                        self.assertIn(expected_cat, report["undeclaredCapabilities"])
+                        self.assertTrue(
+                            any(expected_perm in issue.message for issue in issues),
+                            f"Expected permission {expected_perm} in issues for {mod_name}: {issues}",
+                        )
+                        self.assertEqual(report["riskLevel"], expected_risk)
+                        self.assertTrue(
+                            any(
+                                f["category"] == expected_cat and not f["declaredPermissionMatched"]
+                                for f in report["findings"]
+                            ),
+                            f"Missing expected finding for {mod_name}: {report['findings']}",
+                        )
+
+            # _operator.attrgetter: direct access, from-import, alias propagation,
+            # wildcard import, and indirect container iteration.
+            operator_cases = (
+                'import _operator\n_operator.attrgetter("system")\n',
+                'from _operator import attrgetter\nattrgetter("system")\n',
+                'import _operator as op\nref = op\nref.attrgetter("system")\n',
+                'from _operator import *\nattrgetter("system")\n',
+                'import _operator\nfor m in [_operator]:\n    m.attrgetter("system")\n',
+            )
+            for op_src in operator_cases:
+                with self.subTest(operator_case=op_src.strip()):
+                    issues, report = cli._audit_python_sources(
+                        manifest,
+                        {"main.py": op_src.encode("utf-8")},
+                        strict_preflight=True,
+                    )
+                    self.assertGreater(len(issues), 0)
+                    self.assertGreater(len(report["findings"]), 0)
+                    self.assertIn("dynamic_loading_or_reflection", report["undeclaredCapabilities"])
+                    self.assertEqual(report["riskLevel"], "high")
+
+            # Combined zero-permission plugin importing all 15+ newly added modules.
+            combined_src = (
+                "import pydoc, pkgutil, _socket, _ssl, _pickle, _imp, "
+                "_frozen_importlib, _frozen_importlib_external, zipimport, "
+                "_sqlite3, _lzma, _bz2, _codecs, _dbm, _gdbm, _multiprocessing, _operator\n"
+                '_operator.attrgetter("system")\n'
+            )
+            combined_issues, combined_report = cli._audit_python_sources(
+                manifest,
+                {"main.py": combined_src.encode("utf-8")},
+                strict_preflight=True,
+            )
+            self.assertGreater(len(combined_issues), 0)
+            self.assertGreater(len(combined_report["findings"]), 0)
+            self.assertEqual(combined_report["riskLevel"], "high")
+            self.assertEqual(
+                set(combined_report["undeclaredCapabilities"]),
+                {
+                    "dynamic_loading_or_reflection",
+                    "filesystem_io",
+                    "network_io",
+                    "process_execution",
+                },
+            )
+
+            # Stdlib C-extension alignment guard: every monitored public module in
+            # python-ast-rules.json must stay paired with its CPython C-extension counterpart.
+            rules_path = ROOT / "scripts" / "python_sdk_template" / "python-ast-rules.json"
+            rules = json.loads(rules_path.read_text(encoding="utf-8"))["rules"]
+            alignment_pairs: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+                ("processModules", "subprocess", ("_posixsubprocess",)),
+                ("processModules", "multiprocessing", ("_multiprocessing",)),
+                ("ioLikeModules", "io", ("_io",)),
+                ("nativeUnsafeModules", "ctypes", ("_ctypes",)),
+                ("networkModules", "socket", ("_socket",)),
+                ("networkModules", "ssl", ("_ssl",)),
+                ("filesystemModules", "codecs", ("_codecs",)),
+                ("filesystemModules", "bz2", ("_bz2",)),
+                ("filesystemModules", "lzma", ("_lzma",)),
+                ("filesystemModules", "dbm", ("_dbm", "_gdbm")),
+                ("filesystemModules", "sqlite3", ("_sqlite3",)),
+                ("dynamicModules", "pickle", ("_pickle",)),
+                (
+                    "dynamicModules",
+                    "importlib",
+                    ("_imp", "_frozen_importlib", "_frozen_importlib_external", "zipimport"),
+                ),
+                ("dynamicModules", "operator.attrgetter", ("_operator.attrgetter",)),
+                ("sensitiveWildcardExtraModules", "operator", ("_operator",)),
+                ("partialSensitiveModules", "operator", ("_operator",)),
+            )
+            for rule_key, public_mod, c_ext_mods in alignment_pairs:
+                entries = set(rules[rule_key])
+                self.assertIn(public_mod, entries, f"{public_mod} missing from rules.{rule_key}")
+                for c_ext_mod in c_ext_mods:
+                    self.assertIn(
+                        c_ext_mod,
+                        entries,
+                        f"C-extension counterpart {c_ext_mod} for {public_mod} missing from rules.{rule_key}",
+                    )
+
+            # Benign pure-computation zero-permission plugin must remain zero-false-positive.
+            benign_src = (
+                "import math\n"
+                "import json\n"
+                "import re\n"
+                "import _operator\n"
+                "def compute(x: float) -> str:\n"
+                "    val = _operator.add(math.floor(x), 1)\n"
+                "    return json.dumps({'ok': bool(re.match(r'^\\d+$', str(val)))})\n"
+            )
+            benign_issues, benign_report = cli._audit_python_sources(
+                manifest,
+                {"main.py": benign_src.encode("utf-8")},
+                strict_preflight=True,
+            )
+            self.assertEqual(benign_issues, [])
+            self.assertEqual(benign_report["findings"], [])
+            self.assertEqual(benign_report["undeclaredCapabilities"], [])
+            self.assertEqual(benign_report["riskLevel"], "low")
+        finally:
+            sys.modules.pop(spec.name, None)
 
 
 if __name__ == "__main__":

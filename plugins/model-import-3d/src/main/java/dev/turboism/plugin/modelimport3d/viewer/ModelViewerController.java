@@ -4,6 +4,7 @@ import dev.turboism.plugin.modelimport3d.scene.GlbViewerLoader;
 import dev.turboism.plugin.modelimport3d.scene.ViewerScene;
 import dev.turboism.sdk.ui.*;
 import java.awt.image.BufferedImage;
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -44,15 +45,34 @@ public final class ModelViewerController implements AutoCloseable {
 
     private record Camera(double yaw, double pitch, double zoom) {}
 
+    private static final int MAX_POOLED_FRAMES = 3;
+
     private final UserFileAccessService files;
     private final View view;
     private final Function<String, String> text;
     private final Consumer<Throwable> log;
     private final ThreadPoolExecutor worker;
+    private final Object framePoolLock = new Object();
+    private final ArrayDeque<BufferedImage> freeFrames = new ArrayDeque<>(MAX_POOLED_FRAMES);
+    private BufferedImage displayedFrame;
     private Future<?> decodeTask;
 
     interface FrameRenderer {
         BufferedImage render(ViewerScene scene, double yaw, double pitch, double zoom, boolean geometry);
+
+        default BufferedImage render(
+                ViewerScene scene,
+                double yaw,
+                double pitch,
+                double zoom,
+                boolean geometry,
+                BufferedImage reusableTarget) {
+            return render(scene, yaw, pitch, zoom, geometry);
+        }
+
+        default boolean supportsBufferReuse() {
+            return false;
+        }
     }
 
     private final FrameRenderer renderer;
@@ -82,15 +102,44 @@ public final class ModelViewerController implements AutoCloseable {
     }
 
     private static FrameRenderer defaultRenderer() {
-        var software = new SoftwareModelRenderer();
-        return (scene, yaw, pitch, zoom, geometry) -> software.render(
-                scene,
-                640,
-                640,
-                yaw,
-                pitch,
-                zoom,
-                geometry ? SoftwareModelRenderer.Shading.GEOMETRY : SoftwareModelRenderer.Shading.SOURCE_MATERIAL);
+        return softwareRenderer(new SoftwareModelRenderer(), 640, 640, 1.0);
+    }
+
+    static FrameRenderer softwareRenderer(SoftwareModelRenderer software, int width, int height, double zoomScale) {
+        int targetWidth = Math.max(1, width);
+        int targetHeight = Math.max(1, height);
+        return new FrameRenderer() {
+            @Override
+            public BufferedImage render(ViewerScene scene, double yaw, double pitch, double zoom, boolean geometry) {
+                return render(scene, yaw, pitch, zoom, geometry, null);
+            }
+
+            @Override
+            public BufferedImage render(
+                    ViewerScene scene,
+                    double yaw,
+                    double pitch,
+                    double zoom,
+                    boolean geometry,
+                    BufferedImage reusableTarget) {
+                BufferedImage target = (reusableTarget != null
+                                && reusableTarget.getType() == BufferedImage.TYPE_INT_ARGB
+                                && reusableTarget.getWidth() == targetWidth
+                                && reusableTarget.getHeight() == targetHeight)
+                        ? reusableTarget
+                        : new BufferedImage(targetWidth, targetHeight, BufferedImage.TYPE_INT_ARGB);
+                SoftwareModelRenderer.Shading shading = geometry
+                        ? SoftwareModelRenderer.Shading.GEOMETRY
+                        : SoftwareModelRenderer.Shading.SOURCE_MATERIAL;
+                software.renderInto(target, scene, yaw, pitch, zoom * zoomScale, shading);
+                return target;
+            }
+
+            @Override
+            public boolean supportsBufferReuse() {
+                return true;
+            }
+        };
     }
 
     ModelViewerController(
@@ -322,9 +371,15 @@ public final class ModelViewerController implements AutoCloseable {
                     version = cameraVersion;
                     renderedVersion = version;
                 }
-                BufferedImage image =
-                        renderer.render(current, position.yaw, position.pitch, position.zoom, geometryView);
-                update(token, () -> view.frame(image));
+                BufferedImage target = acquireFrame();
+                BufferedImage image;
+                try {
+                    image = renderer.render(current, position.yaw, position.pitch, position.zoom, geometryView, target);
+                } catch (Throwable failure) {
+                    recycleFrame(target);
+                    throw failure;
+                }
+                deliverFrame(token, image);
                 synchronized (this) {
                     if (closed || token != generation || version == cameraVersion) {
                         return;
@@ -352,6 +407,39 @@ public final class ModelViewerController implements AutoCloseable {
 
     private boolean active(long token) {
         return !closed && generation == token;
+    }
+
+    private BufferedImage acquireFrame() {
+        if (!renderer.supportsBufferReuse()) return null;
+        synchronized (framePoolLock) {
+            return closed ? null : freeFrames.pollFirst();
+        }
+    }
+
+    private void recycleFrame(BufferedImage image) {
+        if (image == null || !renderer.supportsBufferReuse()) return;
+        synchronized (framePoolLock) {
+            if (closed || freeFrames.size() >= MAX_POOLED_FRAMES) return;
+            freeFrames.addLast(image);
+        }
+    }
+
+    private void deliverFrame(long token, BufferedImage image) {
+        SwingUtilities.invokeLater(() -> {
+            if (!active(token)) {
+                recycleFrame(image);
+                return;
+            }
+            BufferedImage previous = displayedFrame;
+            displayedFrame = image;
+            try {
+                view.frame(image);
+            } finally {
+                if (previous != null && previous != image) {
+                    recycleFrame(previous);
+                }
+            }
+        });
     }
 
     private void update(long token, Runnable callback) {
@@ -398,6 +486,14 @@ public final class ModelViewerController implements AutoCloseable {
             handle = null;
         }
         scene = null;
+        synchronized (framePoolLock) {
+            freeFrames.clear();
+        }
+        if (SwingUtilities.isEventDispatchThread()) {
+            displayedFrame = null;
+        } else {
+            SwingUtilities.invokeLater(() -> displayedFrame = null);
+        }
         worker.shutdownNow();
     }
 }
