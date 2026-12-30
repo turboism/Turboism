@@ -1,6 +1,5 @@
 package dev.turboism.ui.appearance.control;
 
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
@@ -44,7 +43,7 @@ public final class NativeParameterAppearanceBridge {
             });
             return;
         }
-        if (!installed.selectors().parameterRow(row)) return;
+        if (!installed.selectors().parameterRow(installed.types(), row)) return;
         if (selected) installed.selectedRows().put(row, Boolean.TRUE);
         else installed.selectedRows().remove(row);
     }
@@ -64,15 +63,16 @@ public final class NativeParameterAppearanceBridge {
             try {
                 final Component label = installed
                         .selectors()
-                        .swingLabel(field(row, installed.selectors().parameterLabelField()));
+                        .swingLabel(
+                                installed.types(),
+                                installed
+                                        .types()
+                                        .field(row, installed.selectors().parameterLabelField()));
                 if (label == null || !label.isShowing()) continue;
-                sources.add(
-                        NativeBridgeReflection.invoke(row, installed.selectors().parameterSourceMethod()));
-                if (row.getClass()
-                        .getName()
-                        .equals(installed.selectors().doubleRowOwner().replace('/', '.'))) {
-                    sources.add(NativeBridgeReflection.invoke(
-                            row, installed.selectors().secondaryParameterSourceMethod()));
+                sources.add(installed.types().zeroArg(row, installed.selectors().parameterSourceMethod()));
+                if (installed.types().exact(row, installed.selectors().doubleRowOwner())) {
+                    sources.add(
+                            installed.types().zeroArg(row, installed.selectors().secondaryParameterSourceMethod()));
                 }
             } catch (Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
@@ -164,8 +164,8 @@ public final class NativeParameterAppearanceBridge {
             if (installed == null) return;
             for (Object row : rows) {
                 if (INSTALLED.get() != installed) return;
-                if (installed.selectors().folderRow(row)) after(row, true);
-                else if (installed.selectors().parameterRow(row)) after(row, false);
+                if (installed.selectors().folderRow(installed.types(), row)) after(row, true);
+                else if (installed.selectors().parameterRow(installed.types(), row)) after(row, false);
             }
         };
         EdtDispatch.post("parameter appearance replay", replay);
@@ -173,21 +173,34 @@ public final class NativeParameterAppearanceBridge {
 
     private record Installed(
             Selectors selectors,
+            NativeBridgeReflection.HostTypes types,
             ParameterControlAppearanceProvider provider,
             java.util.Map<Object, Boolean> selectedRows,
             java.util.Map<Object, Boolean> boundRows) {
         Installed(Selectors selectors, ParameterControlAppearanceProvider provider) {
-            this(selectors, provider, new java.util.WeakHashMap<>(), new java.util.WeakHashMap<>());
+            this(
+                    selectors,
+                    new NativeBridgeReflection.HostTypes(
+                            selectors.hostClassLoader(),
+                            selectors.singleRowOwner(),
+                            selectors.doubleRowOwner(),
+                            selectors.folderRowOwner(),
+                            selectors.parameterSourceOwner(),
+                            selectors.folderSourceOwner(),
+                            selectors.cLabelOwner()),
+                    provider,
+                    new java.util.WeakHashMap<>(),
+                    new java.util.WeakHashMap<>());
         }
 
         void bindParameter(final Object row) throws ReflectiveOperationException {
-            if (!selectors.parameterRow(row) || boundRows.containsKey(row)) return;
+            if (!selectors.parameterRow(types, row) || boundRows.containsKey(row)) return;
             bind(
                     row,
                     selectors.parameterSourceMethod(),
                     selectors.parameterLabelField(),
                     ParameterControlAppearanceProvider.Kind.PARAMETER);
-            if (row.getClass().getName().equals(selectors.doubleRowOwner().replace('/', '.'))) {
+            if (types.exact(row, selectors.doubleRowOwner())) {
                 bind(
                         row,
                         selectors.secondaryParameterSourceMethod(),
@@ -198,11 +211,11 @@ public final class NativeParameterAppearanceBridge {
         }
 
         void bindFolder(final Object row) throws ReflectiveOperationException {
-            if (!selectors.folderRow(row) || boundRows.containsKey(row)) return;
-            final Object source = NativeBridgeReflection.invoke(row, selectors.folderSourceMethod());
-            final String id = selectors.id(source, selectors.folderIdMethod());
-            final Object cLabel = NativeBridgeReflection.invoke(row, selectors.folderLabelMethod());
-            final Component component = selectors.swingLabel(cLabel);
+            if (!selectors.folderRow(types, row) || boundRows.containsKey(row)) return;
+            final Object source = types.zeroArg(row, selectors.folderSourceMethod());
+            final String id = selectors.id(types, source, selectors.folderIdMethod());
+            final Object cLabel = types.zeroArg(row, selectors.folderLabelMethod());
+            final Component component = selectors.swingLabel(types, cLabel);
             if (id != null && component != null) {
                 provider.bind(ParameterControlAppearanceProvider.Kind.FOLDER, id, component);
                 boundRows.put(row, Boolean.TRUE);
@@ -215,9 +228,9 @@ public final class NativeParameterAppearanceBridge {
                 final String labelField,
                 final ParameterControlAppearanceProvider.Kind kind)
                 throws ReflectiveOperationException {
-            final Object source = NativeBridgeReflection.invoke(row, sourceMethod);
-            final String id = selectors.id(source, selectors.parameterIdMethod());
-            final Component component = selectors.swingLabel(field(row, labelField));
+            final Object source = types.zeroArg(row, sourceMethod);
+            final String id = selectors.id(types, source, selectors.parameterIdMethod());
+            final Component component = selectors.swingLabel(types, types.field(row, labelField));
             if (id != null && component != null)
                 provider.bindParameter(
                         id, component, row, sourceMethod.equals(selectors.secondaryParameterSourceMethod()));
@@ -315,48 +328,31 @@ public final class NativeParameterAppearanceBridge {
             Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         }
 
-        boolean parameterRow(final Object row) {
-            return exact(row, singleRowOwner) || exact(row, doubleRowOwner);
+        boolean parameterRow(final NativeBridgeReflection.HostTypes types, final Object row) {
+            return types.exact(row, singleRowOwner) || types.exact(row, doubleRowOwner);
         }
 
-        boolean folderRow(final Object row) {
-            return exact(row, folderRowOwner);
+        boolean folderRow(final NativeBridgeReflection.HostTypes types, final Object row) {
+            return types.exact(row, folderRowOwner);
         }
 
-        String id(final Object source, final String idMethod) throws ReflectiveOperationException {
-            if (source == null
-                    || source.getClass().getClassLoader() != hostClassLoader
-                    || !(NativeBridgeReflection.isTypeOrSuper(source.getClass(), parameterSourceOwner.replace('/', '.'))
-                            || NativeBridgeReflection.isTypeOrSuper(
-                                    source.getClass(), folderSourceOwner.replace('/', '.')))) return null;
-            final Object id = NativeBridgeReflection.invoke(source, idMethod);
-            final Object value = id == null ? null : NativeBridgeReflection.invoke(id, idStringMethod);
-            return value instanceof String text && !text.isBlank() ? text : null;
-        }
-
-        Component swingLabel(final Object cLabel) throws ReflectiveOperationException {
-            if (cLabel == null
-                    || cLabel.getClass().getClassLoader() != hostClassLoader
-                    || !NativeBridgeReflection.isTypeOrSuper(cLabel.getClass(), cLabelOwner.replace('/', '.')))
+        String id(final NativeBridgeReflection.HostTypes types, final Object source, final String idMethod)
+                throws ReflectiveOperationException {
+            if (!(types.isTypeOrSuper(source, parameterSourceOwner) || types.isTypeOrSuper(source, folderSourceOwner)))
                 return null;
-            final Object value = NativeBridgeReflection.invoke(cLabel, cLabelSwingMethod);
-            return value instanceof Component component ? component : null;
+            return types.idString(source, idMethod, idStringMethod);
         }
 
-        private boolean exact(final Object value, final String owner) {
-            return value != null
-                    && value.getClass().getClassLoader() == hostClassLoader
-                    && value.getClass().getName().equals(owner.replace('/', '.'));
+        Component swingLabel(final NativeBridgeReflection.HostTypes types, final Object cLabel)
+                throws ReflectiveOperationException {
+            if (!types.isTypeOrSuper(cLabel, cLabelOwner)) return null;
+            final Object value = types.zeroArg(cLabel, cLabelSwingMethod);
+            return value instanceof Component component ? component : null;
         }
 
         private static void requireText(final String value) {
             Objects.requireNonNull(value, "selector");
             if (value.isBlank()) throw new IllegalArgumentException("selector must not be blank");
         }
-    }
-
-    /** Null-tolerant field read; the caller's fail-closed boundary treats a miss as "no label". */
-    private static Object field(final Object target, final String fieldName) {
-        return HostHandleBinder.readField(target, fieldName);
     }
 }

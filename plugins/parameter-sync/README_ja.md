@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-sync
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Live2D Cubism Editor でチェックしたパラメーター同士を正規化�
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.7` |
+| バージョン | `0.68.8` |
 | プラグイン ID | `dev.turboism.plugin.parameter-sync` |
 | カテゴリー | `modeling` |
 | タグ | parameter, sync, link, workflow |
@@ -118,6 +118,10 @@ Live2D Cubism Editor でチェックしたパラメーター同士を正規化�
 | 同期が一時停止している | 右クリックメニューの「パラメータ同期を切り替え」またはダイアログ上部のチェックボックスで有効化してください。 |
 
 ## 変更履歴
+
+### 0.68.8
+
+- 複数グループの名前付き同期ルールとメンバー別マッピングモード（正規化、反転正規化、直接、比率+オフセット）、v1–v4 無損移行対応の v5 永続化、およびグループ横断のシングルホップ統合を有効化しました。
 
 ### 0.68.7
 
