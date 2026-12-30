@@ -93,9 +93,11 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     private volatile boolean mutationCoverage;
     private Class<?> supportedGlType;
     private volatile boolean installed, retired, frameSupported;
+    private volatile Object frameContext;
     private boolean shadow;
     private volatile Object cachedSharedContext;
     private volatile boolean cachedContextShared;
+    private long frameQueries, frameHits, frameNativeResults;
 
     private final AtomicLong frames = new AtomicLong();
     private final AtomicLong completedFrames = new AtomicLong();
@@ -463,12 +465,17 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             shadow = resolvedShadow;
             expected = false;
             frameSupported = supported;
+            frameContext = supported ? context : null;
+            frameQueries = 0L;
+            frameHits = 0L;
+            frameNativeResults = 0L;
             frameState.openScope(opened, gl, contextValid, startEpoch);
             if (frameState.invalidationEpoch() != startEpoch
                     || mutationsInFlight.get() > 0
                     || frameState.isClosed()
                     || retired) {
                 frameSupported = false;
+                frameContext = null;
                 frameState.invalidateActiveFrame();
                 cache.invalidate();
             }
@@ -510,6 +517,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
                 } else {
                     glErrors.incrementAndGet();
                     frameSupported = false;
+                    frameContext = null;
                     cache.invalidate();
                     frameState.reportDeferredError(deferredAccessors, observed);
                 }
@@ -525,8 +533,10 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         }
         GlFrameLifecycleHooks.invalidateUploads();
         cache.end(scope, !frameState.isClosed() && deferredClean && canRetainDeferredResults(gl));
+        flushFrameCounters();
         completedFrames.incrementAndGet();
         frameSupported = false;
+        frameContext = null;
         expected = false;
         expectedName = null;
         frameState.endScope(current, retired);
@@ -567,6 +577,43 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         return context;
     }
 
+    private Object fastOwnedContext(final Thread caller, final Object gl) {
+        if (!installed || !frameSupported || retired) return null;
+        if (frameState.isActiveContext(caller, gl)) {
+            final Object context = frameContext;
+            if (context != null && mutationsInFlight.get() == 0) {
+                return context;
+            }
+            invalidate();
+            return null;
+        }
+        if (frameState.isActiveOwner(caller)
+                && !frameState.isClosed()
+                && frameState.isEpochCurrent()
+                && gl != frameState.frameGl()) {
+            invalidate();
+        }
+        return null;
+    }
+
+    private void flushFrameCounters() {
+        final long q = frameQueries;
+        if (q != 0L) {
+            frameQueries = 0L;
+            queries.addAndGet(q);
+        }
+        final long h = frameHits;
+        if (h != 0L) {
+            frameHits = 0L;
+            hits.addAndGet(h);
+        }
+        final long n = frameNativeResults;
+        if (n != 0L) {
+            frameNativeResults = 0L;
+            nativeResults.addAndGet(n);
+        }
+    }
+
     /**
      * Returns a confirmed location or {@link Integer#MIN_VALUE} to retain the native query.
      *
@@ -576,16 +623,21 @@ public final class UniformLocationHookBridge implements AutoCloseable {
      * @return the lookup
      */
     public int lookup(Object gl, int program, String name) {
-        queries.incrementAndGet();
-        if (frameState.isActiveOwner(Thread.currentThread())) {
-            expected = false;
+        final Thread caller = Thread.currentThread();
+        final Object context = fastOwnedContext(caller, gl);
+        if (context == null) {
+            queries.incrementAndGet();
+            if (frameState.isActiveOwner(caller)) {
+                expected = false;
+            }
+            return FrameUniformLocationCache.MISS;
         }
+        frameQueries++;
+        expected = false;
         try {
-            Object context = ownedContext(gl);
-            if (context == null) return FrameUniformLocationCache.MISS;
-            int found = cache.lookup(context, program, name);
+            int found = cache.lookup(caller, context, program, name);
             if (found == FrameUniformLocationCache.MISS) return found;
-            hits.incrementAndGet();
+            frameHits++;
             if (!shadow) return found;
             expected = true;
             expectedName = name;
@@ -609,10 +661,14 @@ public final class UniformLocationHookBridge implements AutoCloseable {
      * @param result the result
      */
     public void record(Object gl, int program, String name, int result) {
-        nativeResults.incrementAndGet();
+        final Thread caller = Thread.currentThread();
+        final Object context = fastOwnedContext(caller, gl);
+        if (context == null) {
+            nativeResults.incrementAndGet();
+            return;
+        }
+        frameNativeResults++;
         try {
-            Object context = ownedContext(gl);
-            if (context == null) return;
             if (expected
                     && expectedProgram == program
                     && Objects.equals(expectedName, name)
@@ -623,7 +679,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             }
             expected = false;
             expectedName = null;
-            cache.record(context, program, name, result);
+            cache.record(caller, context, program, name, result);
         } catch (Throwable problem) {
             FatalErrors.rethrowIfFatal(problem);
             retire();
@@ -663,6 +719,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             if (error != 0) {
                 glErrors.incrementAndGet();
                 frameSupported = false;
+                frameContext = null;
                 frameState.invalidateActiveFrame();
             }
             cache.checkedError(context, error);
@@ -743,6 +800,10 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         GlFrameLifecycleHooks.invalidateAllShaderUniforms();
         cache.invalidate();
         frameSupported = false;
+        frameContext = null;
+        if (frameState.isActiveOwner(Thread.currentThread())) {
+            flushFrameCounters();
+        }
         expected = false;
         expectedName = null;
         invalidations.incrementAndGet();
@@ -761,6 +822,10 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         GlFrameLifecycleHooks.invalidateAllShaderUniforms();
         cache.invalidate();
         frameSupported = false;
+        frameContext = null;
+        if (frameState.isActiveOwner(Thread.currentThread())) {
+            flushFrameCounters();
+        }
         retired = true;
         cachedSharedContext = null;
         cachedContextShared = false;
@@ -775,15 +840,16 @@ public final class UniformLocationHookBridge implements AutoCloseable {
      * @return the statistics
      */
     public Map<String, Long> statistics() {
+        final boolean activeOwner = frameState.isActiveOwner(Thread.currentThread());
         Map<String, Long> result = new LinkedHashMap<>();
         result.put("active", installed && !frameState.isClosed() && !retired ? 1L : 0L);
         result.put("frames", frames.get());
         result.put("completedFrames", completedFrames.get());
         result.put("rejectedFrames", rejectedFrames.get());
         result.put("sharedFrames", sharedFrames.get());
-        result.put("queries", queries.get());
-        result.put("hits", hits.get());
-        result.put("nativeResults", nativeResults.get());
+        result.put("queries", queries.get() + (activeOwner ? frameQueries : 0L));
+        result.put("hits", hits.get() + (activeOwner ? frameHits : 0L));
+        result.put("nativeResults", nativeResults.get() + (activeOwner ? frameNativeResults : 0L));
         result.put("glErrors", glErrors.get());
         result.put("failures", failures.get());
         result.put("invalidations", invalidations.get());
@@ -810,6 +876,10 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             configuredDefault = false;
             refreshEnabled();
             frameSupported = false;
+            frameContext = null;
+            if (frameState.isActiveOwner(Thread.currentThread()) || !frameState.hasActiveOwner()) {
+                flushFrameCounters();
+            }
             cachedSharedContext = null;
             cachedContextShared = false;
             cache.close();
