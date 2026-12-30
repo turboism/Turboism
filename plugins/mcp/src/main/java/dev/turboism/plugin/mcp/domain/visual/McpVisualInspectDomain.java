@@ -66,6 +66,7 @@ public final class McpVisualInspectDomain {
     static final int DEFAULT_INSPECT_PADDING = 8;
     static final double DEFAULT_BACKGROUND_DIM_OPACITY = 0.25;
     static final int DEFAULT_MAX_HITS_PER_POINT = 16;
+    static final int DEFAULT_MAX_HITS_PER_RECT = 32;
     static final String SPACE_PIXEL = "pixel";
     static final String SPACE_MODEL = "model";
     static final int MAX_ID_LENGTH = 4096;
@@ -79,6 +80,7 @@ public final class McpVisualInspectDomain {
     /** Constant or field for glue weight supported versions. */
     public static final Set<String> GLUE_WEIGHT_SUPPORTED_VERSIONS = ReviewedVersions.since("5.0.00");
 
+    private final CubismFacade cubism;
     private final McpExecutionBridge execution;
     private final McpRenderDomain render;
     private final McpCaptureStore captureStore;
@@ -88,33 +90,34 @@ public final class McpVisualInspectDomain {
     /**
      * Creates a new {@code McpVisualInspectDomain} instance.
      *
-     * @param ignoredCubism the ignored cubism
+     * @param cubism the cubism facade
      * @param execution the execution
      * @param render the render
      */
     public McpVisualInspectDomain(
-            final CubismFacade ignoredCubism, final McpExecutionBridge execution, final McpRenderDomain render) {
-        this(ignoredCubism, execution, render, new McpCaptureStore());
+            final CubismFacade cubism, final McpExecutionBridge execution, final McpRenderDomain render) {
+        this(cubism, execution, render, new McpCaptureStore());
     }
 
     /**
      * Creates a new {@code McpVisualInspectDomain} instance with a shared capture store.
      *
-     * @param ignoredCubism the ignored cubism
+     * @param cubism the cubism facade
      * @param execution the execution
      * @param render the render
      * @param captureStore the session-scoped capture store
      */
     public McpVisualInspectDomain(
-            final CubismFacade ignoredCubism,
+            final CubismFacade cubism,
             final McpExecutionBridge execution,
             final McpRenderDomain render,
             final McpCaptureStore captureStore) {
+        this.cubism = cubism;
         this.execution = Objects.requireNonNull(execution, "execution");
         this.render = Objects.requireNonNull(render, "render");
         this.captureStore = Objects.requireNonNull(captureStore, "captureStore");
         this.fullHandler = new McpVisualInspectFullHandler(this.render, this.captureStore);
-        this.pickHandler = new McpVisualInspectPickHandler(this.render);
+        this.pickHandler = new McpVisualInspectPickHandler(this.cubism, this.render);
     }
 
     /**

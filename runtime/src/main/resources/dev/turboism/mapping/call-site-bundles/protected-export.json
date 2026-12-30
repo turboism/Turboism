@@ -1,0 +1,1125 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.exportsettings",
+  "className": "GeneratedProtectedExportCallSites",
+  "description": "Prebound verified call-site handle table for dev.turboism.exportsettings.",
+  "strictAccessors": true,
+  "entries": {
+    "aliasAlphaComposition": {
+      "alias": "cubism.protected-export.alias.alpha-composition",
+      "kind": "method",
+      "optional": true
+    },
+    "aliasCirculated": {
+      "alias": "cubism.protected-export.alias.circulated",
+      "kind": "method",
+      "optional": true
+    },
+    "aliasClass": {
+      "alias": "cubism.protected-export.alias-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "aliasClipGuids": {
+      "alias": "cubism.protected-export.alias.clip-guids",
+      "kind": "method",
+      "optional": true
+    },
+    "aliasColorComposition": {
+      "alias": "cubism.protected-export.alias.color-composition",
+      "kind": "method",
+      "optional": true
+    },
+    "aliasInvertClip": {
+      "alias": "cubism.protected-export.alias.invert-clipping",
+      "kind": "method",
+      "optional": true
+    },
+    "aliasReference": {
+      "alias": "cubism.protected-export.alias.reference-object-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "aliasUseOffscreen": {
+      "alias": "cubism.protected-export.alias.use-offscreen",
+      "kind": "method",
+      "optional": true
+    },
+    "appControllerClass": {
+      "alias": "cubism.protected-export.app-controller.class",
+      "kind": "class",
+      "optional": true
+    },
+    "appInstance": {
+      "alias": "cubism.protected-export.app-controller.instance",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "artMeshClass": {
+      "alias": "cubism.protected-export.art-mesh.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artMeshFormClass": {
+      "alias": "cubism.protected-export.art-mesh-form.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artMeshFormPositions": {
+      "alias": "cubism.protected-export.art-mesh-form.positions",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshInstanceClass": {
+      "alias": "cubism.protected-export.art-mesh-instance.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artMeshInstanceForm": {
+      "alias": "cubism.protected-export.art-mesh-instance.calculated-form",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshInstanceSource": {
+      "alias": "cubism.protected-export.art-mesh-instance.source",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathBrush": {
+      "alias": "cubism.protected-export.art-path.brush-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathClass": {
+      "alias": "cubism.protected-export.art-path-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "bindingClass": {
+      "alias": "cubism.protected-export.keyform-binding.class",
+      "kind": "class",
+      "optional": true
+    },
+    "bindingExtType": {
+      "alias": "cubism.protected-export.keyform-binding.extended-type",
+      "kind": "method",
+      "optional": true
+    },
+    "bindingIllegal": {
+      "alias": "cubism.protected-export.keyform-binding.illegal-extended",
+      "kind": "method",
+      "optional": true
+    },
+    "bindingKeys": {
+      "alias": "cubism.protected-export.keyform-binding.keys",
+      "kind": "method",
+      "optional": true
+    },
+    "bindingParameterId": {
+      "alias": "cubism.protected-export.keyform-binding.parameter-id",
+      "kind": "method",
+      "optional": true
+    },
+    "commandClose": {
+      "alias": "cubism.protected-export.app-controller.close-content",
+      "kind": "method",
+      "optional": true
+    },
+    "commandOpen": {
+      "alias": "cubism.protected-export.app-controller.open",
+      "kind": "method",
+      "optional": true
+    },
+    "controllableClass": {
+      "alias": "cubism.protected-export.controllable-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "currentDocument": {
+      "alias": "cubism.protected-export.app-controller.current-document",
+      "kind": "method",
+      "optional": true
+    },
+    "currentProject": {
+      "alias": "cubism.protected-export.app-controller.current-project",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerChildren": {
+      "alias": "cubism.protected-export.deformer-source.children",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerClass": {
+      "alias": "cubism.protected-export.deformer-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "deformerGuid": {
+      "alias": "cubism.protected-export.deformer.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerTarget": {
+      "alias": "cubism.protected-export.deformer.target-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "dialogClass": {
+      "alias": "cubism.protected-export.export-dialog.class",
+      "kind": "class",
+      "optional": true
+    },
+    "dialogModelSource": {
+      "alias": "cubism.protected-export.export-dialog.model-source",
+      "kind": "field",
+      "optional": true
+    },
+    "docEditModeCurrent": {
+      "alias": "cubism.protected-export.document.edit-mode-current",
+      "kind": "method",
+      "optional": true
+    },
+    "docEditModeMain": {
+      "alias": "cubism.protected-export.document.edit-mode-main",
+      "kind": "method",
+      "optional": true
+    },
+    "docFile": {
+      "alias": "cubism.protected-export.document.file",
+      "kind": "method",
+      "optional": true
+    },
+    "docFileContent": {
+      "alias": "cubism.protected-export.document.file-content",
+      "kind": "method",
+      "optional": true
+    },
+    "docMarkSaved": {
+      "alias": "cubism.protected-export.document.mark-saved",
+      "kind": "method",
+      "optional": true
+    },
+    "docModelSource": {
+      "alias": "cubism.protected-export.document.model-source",
+      "kind": "method",
+      "optional": true
+    },
+    "docSelector": {
+      "alias": "cubism.protected-export.document.selector",
+      "kind": "method",
+      "optional": true
+    },
+    "docUndo": {
+      "alias": "cubism.protected-export.document.undo-manager",
+      "kind": "method",
+      "optional": true
+    },
+    "documentClass": {
+      "alias": "cubism.protected-export.document.class",
+      "kind": "class",
+      "optional": true
+    },
+    "drawableClass": {
+      "alias": "cubism.protected-export.drawable-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "drawableClipGuids": {
+      "alias": "cubism.protected-export.drawable.clip-guids",
+      "kind": "method",
+      "optional": true
+    },
+    "drawableIdClass": {
+      "alias": "cubism.protected-export.drawable-id.class",
+      "kind": "class",
+      "optional": true
+    },
+    "drawableIdCreate": {
+      "alias": "cubism.protected-export.drawable-id.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "drawableIdGet": {
+      "alias": "cubism.protected-export.drawable.id",
+      "kind": "method",
+      "optional": true
+    },
+    "drawableIdSet": {
+      "alias": "cubism.protected-export.drawable.set-id",
+      "kind": "method",
+      "optional": true
+    },
+    "drawableInvertClip": {
+      "alias": "cubism.protected-export.drawable.invert-clipping",
+      "kind": "method",
+      "optional": true
+    },
+    "driverClass": {
+      "alias": "cubism.protected-export.export-driver.class",
+      "kind": "class",
+      "optional": true
+    },
+    "driverExport": {
+      "alias": "cubism.protected-export.export-driver.export",
+      "kind": "method",
+      "optional": true
+    },
+    "driverInstance": {
+      "alias": "cubism.protected-export.export-driver.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "editModeApply": {
+      "alias": "cubism.protected-export.edit-mode.apply-deformer",
+      "kind": "method",
+      "optional": true
+    },
+    "editModeBaseClass": {
+      "alias": "cubism.protected-export.edit-mode-base.class",
+      "kind": "class",
+      "optional": true
+    },
+    "editModeClass": {
+      "alias": "cubism.protected-export.edit-mode.class",
+      "kind": "class",
+      "optional": true
+    },
+    "extTypeClass": {
+      "alias": "cubism.protected-export.extended-interpolation-type.class",
+      "kind": "class",
+      "optional": true
+    },
+    "fileCacheByFile": {
+      "alias": "cubism.protected-export.file-cache.handle-by-file",
+      "kind": "method",
+      "optional": true
+    },
+    "fileCacheClass": {
+      "alias": "cubism.protected-export.file-cache.class",
+      "kind": "class",
+      "optional": true
+    },
+    "fileCacheHandleList": {
+      "alias": "cubism.protected-export.file-cache.handles",
+      "kind": "method",
+      "optional": true
+    },
+    "fileCacheInstance": {
+      "alias": "cubism.protected-export.file-cache.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "fileCacheRemove": {
+      "alias": "cubism.protected-export.file-cache.remove",
+      "kind": "method",
+      "optional": true
+    },
+    "fileContentClass": {
+      "alias": "cubism.protected-export.file-content.class",
+      "kind": "class",
+      "optional": true
+    },
+    "fileContentFile": {
+      "alias": "cubism.protected-export.file-content.file",
+      "kind": "method",
+      "optional": true
+    },
+    "fileContentModified": {
+      "alias": "cubism.protected-export.file-content.modified",
+      "kind": "method",
+      "optional": true
+    },
+    "fileHandleClass": {
+      "alias": "cubism.protected-export.file-handle.class",
+      "kind": "class",
+      "optional": true
+    },
+    "fileHandleFile": {
+      "alias": "cubism.protected-export.file-handle.file",
+      "kind": "method",
+      "optional": true
+    },
+    "fileHandleListeners": {
+      "alias": "cubism.protected-export.file-handle.listeners",
+      "kind": "method",
+      "optional": true
+    },
+    "fileHandleLoader": {
+      "alias": "cubism.protected-export.file-handle.loader",
+      "kind": "method",
+      "optional": true
+    },
+    "fileHandleRelease": {
+      "alias": "cubism.protected-export.file-handle.release",
+      "kind": "method",
+      "optional": true
+    },
+    "fileHandleUnload": {
+      "alias": "cubism.protected-export.file-handle.unload",
+      "kind": "method",
+      "optional": true
+    },
+    "glueClass": {
+      "alias": "cubism.protected-export.glue-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "glueTargetA": {
+      "alias": "cubism.protected-export.glue-source.target-art-mesh-a",
+      "kind": "method",
+      "optional": true
+    },
+    "glueTargetB": {
+      "alias": "cubism.protected-export.glue-source.target-art-mesh-b",
+      "kind": "method",
+      "optional": true
+    },
+    "gridBindings": {
+      "alias": "cubism.protected-export.keyform-grid.bindings",
+      "kind": "method",
+      "optional": true
+    },
+    "gridClass": {
+      "alias": "cubism.protected-export.keyform-grid.class",
+      "kind": "class",
+      "optional": true
+    },
+    "guidClass": {
+      "alias": "cubism.protected-export.guid.class",
+      "kind": "class",
+      "optional": true
+    },
+    "guidUuid": {
+      "alias": "cubism.protected-export.guid.uuid-string",
+      "kind": "method",
+      "optional": true
+    },
+    "idClass": {
+      "alias": "cubism.protected-export.id.class",
+      "kind": "class",
+      "optional": true
+    },
+    "idString": {
+      "alias": "cubism.protected-export.id.id-string",
+      "kind": "method",
+      "optional": true
+    },
+    "mainFrame": {
+      "alias": "cubism.protected-export.main-frame-ctrl.main-frame",
+      "kind": "method",
+      "optional": true
+    },
+    "mainFrameCtrl": {
+      "alias": "cubism.protected-export.app-controller.main-frame-ctrl",
+      "kind": "method",
+      "optional": true
+    },
+    "mainFrameCtrlClass": {
+      "alias": "cubism.protected-export.main-frame-ctrl.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelArtMeshes": {
+      "alias": "cubism.protected-export.model.all-art-meshes",
+      "kind": "method",
+      "optional": true
+    },
+    "modelClass": {
+      "alias": "cubism.protected-export.model.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelHandlerBakeDeformer": {
+      "alias": "cubism.protected-export.model-handler.bake-deformer",
+      "kind": "method",
+      "optional": true
+    },
+    "modelHandlerClass": {
+      "alias": "cubism.protected-export.model-handler.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelParameterSet": {
+      "alias": "cubism.protected-export.model.parameter-set",
+      "kind": "method",
+      "optional": true
+    },
+    "modelReinitExe": {
+      "alias": "cubism.protected-export.model.reinit-instance-exe",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceClass": {
+      "alias": "cubism.protected-export.model-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "morphSetClass": {
+      "alias": "cubism.protected-export.morph-target-set.class",
+      "kind": "class",
+      "optional": true
+    },
+    "morphSetTargets": {
+      "alias": "cubism.protected-export.morph-target-set.morph-targets",
+      "kind": "method",
+      "optional": true
+    },
+    "motionSyncClass": {
+      "alias": "cubism.protected-export.motion-sync-setting.class",
+      "kind": "class",
+      "optional": true
+    },
+    "motionSyncGuid": {
+      "alias": "cubism.protected-export.motion-sync-setting.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "motionSyncId": {
+      "alias": "cubism.protected-export.motion-sync-setting.id",
+      "kind": "method",
+      "optional": true
+    },
+    "motionSyncIdClass": {
+      "alias": "cubism.protected-export.motion-sync-setting-id.class",
+      "kind": "class",
+      "optional": true
+    },
+    "motionSyncIdCreate": {
+      "alias": "cubism.protected-export.motion-sync-setting-id.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "motionSyncIdField": {
+      "alias": "cubism.protected-export.motion-sync-setting.id-field",
+      "kind": "writableField",
+      "optional": true
+    },
+    "motionSyncMapping": {
+      "alias": "cubism.protected-export.motion-sync-setting.mapping",
+      "kind": "method",
+      "optional": true
+    },
+    "motionSyncMappingChecksum": {
+      "alias": "cubism.protected-export.motion-sync-mapping.checksum",
+      "kind": "method",
+      "optional": true
+    },
+    "motionSyncName": {
+      "alias": "cubism.protected-export.motion-sync-setting.name",
+      "kind": "method",
+      "optional": true
+    },
+    "motionSyncPostproc": {
+      "alias": "cubism.protected-export.motion-sync-setting.postproc",
+      "kind": "method",
+      "optional": true
+    },
+    "motionSyncPostprocChecksum": {
+      "alias": "cubism.protected-export.motion-sync-postproc.checksum",
+      "kind": "method",
+      "optional": true
+    },
+    "motionSyncSetName": {
+      "alias": "cubism.protected-export.motion-sync-setting.set-name",
+      "kind": "method",
+      "optional": true
+    },
+    "motionSyncVersion": {
+      "alias": "cubism.protected-export.motion-sync-setting.version",
+      "kind": "method",
+      "optional": true
+    },
+    "msArtMeshes": {
+      "alias": "cubism.protected-export.model-source.all-art-meshes",
+      "kind": "method",
+      "optional": true
+    },
+    "msContainAdvancedBlend": {
+      "alias": "cubism.protected-export.model-source.contain-advanced-blend",
+      "kind": "method",
+      "optional": true
+    },
+    "msContainAlias": {
+      "alias": "cubism.protected-export.model-source.contain-alias",
+      "kind": "method",
+      "optional": true
+    },
+    "msContainArtPath": {
+      "alias": "cubism.protected-export.model-source.contain-art-path",
+      "kind": "method",
+      "optional": true
+    },
+    "msContainInvertClip": {
+      "alias": "cubism.protected-export.model-source.contain-invert-clipping",
+      "kind": "method",
+      "optional": true
+    },
+    "msContainMorph": {
+      "alias": "cubism.protected-export.model-source.contain-morph-target",
+      "kind": "method",
+      "optional": true
+    },
+    "msContainMorphEnh": {
+      "alias": "cubism.protected-export.model-source.contain-morph-target-enhancement",
+      "kind": "method",
+      "optional": true
+    },
+    "msContainMotionSync": {
+      "alias": "cubism.protected-export.model-source.contain-motion-sync",
+      "kind": "method",
+      "optional": true
+    },
+    "msContainMotionSyncFix": {
+      "alias": "cubism.protected-export.model-source.contain-motion-sync-correction",
+      "kind": "method",
+      "optional": true
+    },
+    "msContainMultiply": {
+      "alias": "cubism.protected-export.model-source.contain-multiply-color",
+      "kind": "method",
+      "optional": true
+    },
+    "msContainOffscreen": {
+      "alias": "cubism.protected-export.model-source.contain-offscreen-rendering",
+      "kind": "method",
+      "optional": true
+    },
+    "msContainQuad": {
+      "alias": "cubism.protected-export.model-source.contain-quad-transform",
+      "kind": "method",
+      "optional": true
+    },
+    "msContainScreen": {
+      "alias": "cubism.protected-export.model-source.contain-screen-color",
+      "kind": "method",
+      "optional": true
+    },
+    "msDeformers": {
+      "alias": "cubism.protected-export.model-source.all-deformers",
+      "kind": "method",
+      "optional": true
+    },
+    "msDocument": {
+      "alias": "cubism.protected-export.model-source.document",
+      "kind": "method",
+      "optional": true
+    },
+    "msGuid": {
+      "alias": "cubism.protected-export.model-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "msHandler": {
+      "alias": "cubism.protected-export.model-source.handler",
+      "kind": "method",
+      "optional": true
+    },
+    "msInstance": {
+      "alias": "cubism.protected-export.model-source.current-instance",
+      "kind": "method",
+      "optional": true
+    },
+    "msMotionSync": {
+      "alias": "cubism.protected-export.model-source.all-motion-sync-settings",
+      "kind": "method",
+      "optional": true
+    },
+    "msObjects": {
+      "alias": "cubism.protected-export.model-source.all-objects",
+      "kind": "method",
+      "optional": true
+    },
+    "msParameters": {
+      "alias": "cubism.protected-export.model-source.all-parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "msParts": {
+      "alias": "cubism.protected-export.model-source.all-parts",
+      "kind": "method",
+      "optional": true
+    },
+    "msPhysics": {
+      "alias": "cubism.protected-export.model-source.all-physics-settings",
+      "kind": "method",
+      "optional": true
+    },
+    "msPhysicsSettingsSet": {
+      "alias": "cubism.protected-export.model-source.physics-settings-set",
+      "kind": "method",
+      "optional": true
+    },
+    "msRootPart": {
+      "alias": "cubism.protected-export.model-source.root-part",
+      "kind": "method",
+      "optional": true
+    },
+    "msSaveModel": {
+      "alias": "cubism.protected-export.model-source.save-model",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterClass": {
+      "alias": "cubism.protected-export.parameter.class",
+      "kind": "class",
+      "optional": true
+    },
+    "parameterIdClass": {
+      "alias": "cubism.protected-export.parameter-id.class",
+      "kind": "class",
+      "optional": true
+    },
+    "parameterInstanceClass": {
+      "alias": "cubism.protected-export.parameter-instance.class",
+      "kind": "class",
+      "optional": true
+    },
+    "parameterInstanceId": {
+      "alias": "cubism.protected-export.parameter-instance.id",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterInstanceSetValue": {
+      "alias": "cubism.protected-export.parameter-instance.set-value",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterInstanceValue": {
+      "alias": "cubism.protected-export.parameter-instance.value",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSetClass": {
+      "alias": "cubism.protected-export.parameter-set.class",
+      "kind": "class",
+      "optional": true
+    },
+    "parameterSetParameters": {
+      "alias": "cubism.protected-export.parameter-set.parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceDefault": {
+      "alias": "cubism.protected-export.parameter-source.default-value",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceGuid": {
+      "alias": "cubism.protected-export.parameter-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceId": {
+      "alias": "cubism.protected-export.parameter-source.id",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceMax": {
+      "alias": "cubism.protected-export.parameter-source.max-value",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceMin": {
+      "alias": "cubism.protected-export.parameter-source.min-value",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceName": {
+      "alias": "cubism.protected-export.parameter-source.name",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceRepeat": {
+      "alias": "cubism.protected-export.parameter-source.repeat",
+      "kind": "method",
+      "optional": true
+    },
+    "partAlphaComposition": {
+      "alias": "cubism.protected-export.part.alpha-composition",
+      "kind": "method",
+      "optional": true
+    },
+    "partChildGuids": {
+      "alias": "cubism.protected-export.part.child-guids",
+      "kind": "method",
+      "optional": true
+    },
+    "partClass": {
+      "alias": "cubism.protected-export.part.class",
+      "kind": "class",
+      "optional": true
+    },
+    "partClipGuids": {
+      "alias": "cubism.protected-export.part.clip-guids",
+      "kind": "method",
+      "optional": true
+    },
+    "partColorComposition": {
+      "alias": "cubism.protected-export.part.color-composition",
+      "kind": "method",
+      "optional": true
+    },
+    "partInvertClip": {
+      "alias": "cubism.protected-export.part.invert-clipping",
+      "kind": "method",
+      "optional": true
+    },
+    "partUseOffscreen": {
+      "alias": "cubism.protected-export.part.use-offscreen",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsInputAngleScale": {
+      "alias": "cubism.protected-export.physics-input.angle-scale",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsInputReverse": {
+      "alias": "cubism.protected-export.physics-input.reverse",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsInputSource": {
+      "alias": "cubism.protected-export.physics-input.source",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsInputTranslationScale": {
+      "alias": "cubism.protected-export.physics-input.translation-scale",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsInputType": {
+      "alias": "cubism.protected-export.physics-input.type",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsInputWeight": {
+      "alias": "cubism.protected-export.physics-input.weight",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsOutputAngleScale": {
+      "alias": "cubism.protected-export.physics-output.angle-scale",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsOutputBelowMinimum": {
+      "alias": "cubism.protected-export.physics-output.value-below-minimum",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsOutputDestination": {
+      "alias": "cubism.protected-export.physics-output.destination",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsOutputExceededMaximum": {
+      "alias": "cubism.protected-export.physics-output.value-exceeded-maximum",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsOutputReverse": {
+      "alias": "cubism.protected-export.physics-output.reverse",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsOutputTranslationScale": {
+      "alias": "cubism.protected-export.physics-output.translation-scale",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsOutputType": {
+      "alias": "cubism.protected-export.physics-output.type",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsOutputVertexIndex": {
+      "alias": "cubism.protected-export.physics-output.vertex-index",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsOutputWeight": {
+      "alias": "cubism.protected-export.physics-output.weight",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSetFps": {
+      "alias": "cubism.protected-export.physics-settings-set.fps",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSetGravity": {
+      "alias": "cubism.protected-export.physics-settings-set.gravity",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSetSelected": {
+      "alias": "cubism.protected-export.physics-settings-set.selected",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSetWind": {
+      "alias": "cubism.protected-export.physics-settings-set.wind",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingIdClass": {
+      "alias": "cubism.protected-export.physics-setting-id.class",
+      "kind": "class",
+      "optional": true
+    },
+    "physicsSettingIdCreate": {
+      "alias": "cubism.protected-export.physics-setting-id.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "physicsSettingsClass": {
+      "alias": "cubism.protected-export.physics-settings-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "physicsSettingsEnable": {
+      "alias": "cubism.protected-export.physics-settings.enable",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsGuid": {
+      "alias": "cubism.protected-export.physics-settings.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsId": {
+      "alias": "cubism.protected-export.physics-settings.id",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsInputs": {
+      "alias": "cubism.protected-export.physics-settings.inputs",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsName": {
+      "alias": "cubism.protected-export.physics-settings.name",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsNormAngleDefault": {
+      "alias": "cubism.protected-export.physics-settings.normalization-angle-default",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsNormAngleMax": {
+      "alias": "cubism.protected-export.physics-settings.normalization-angle-max",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsNormAngleMin": {
+      "alias": "cubism.protected-export.physics-settings.normalization-angle-min",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsNormPosDefault": {
+      "alias": "cubism.protected-export.physics-settings.normalization-position-default",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsNormPosMax": {
+      "alias": "cubism.protected-export.physics-settings.normalization-position-max",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsNormPosMin": {
+      "alias": "cubism.protected-export.physics-settings.normalization-position-min",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsOutputs": {
+      "alias": "cubism.protected-export.physics-settings.outputs",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsSetId": {
+      "alias": "cubism.protected-export.physics-settings.set-id",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsSetName": {
+      "alias": "cubism.protected-export.physics-settings.set-name",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsTotalAngle": {
+      "alias": "cubism.protected-export.physics-settings.total-angle",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsSettingsVertices": {
+      "alias": "cubism.protected-export.physics-settings.vertices",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsVertexAcceleration": {
+      "alias": "cubism.protected-export.physics-vertex.acceleration",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsVertexDelay": {
+      "alias": "cubism.protected-export.physics-vertex.delay",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsVertexMobility": {
+      "alias": "cubism.protected-export.physics-vertex.mobility",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsVertexPosition": {
+      "alias": "cubism.protected-export.physics-vertex.position",
+      "kind": "method",
+      "optional": true
+    },
+    "physicsVertexRadius": {
+      "alias": "cubism.protected-export.physics-vertex.radius",
+      "kind": "method",
+      "optional": true
+    },
+    "projectChildren": {
+      "alias": "cubism.protected-export.project.children",
+      "kind": "method",
+      "optional": true
+    },
+    "projectClass": {
+      "alias": "cubism.protected-export.project.class",
+      "kind": "class",
+      "optional": true
+    },
+    "rotationClass": {
+      "alias": "cubism.protected-export.rotation-deformer.class",
+      "kind": "class",
+      "optional": true
+    },
+    "selectorAddSource": {
+      "alias": "cubism.protected-export.selector.add-source",
+      "kind": "method",
+      "optional": true
+    },
+    "selectorClass": {
+      "alias": "cubism.protected-export.selector.class",
+      "kind": "class",
+      "optional": true
+    },
+    "selectorClear": {
+      "alias": "cubism.protected-export.selector.clear",
+      "kind": "method",
+      "optional": true
+    },
+    "selectorInterface": {
+      "alias": "cubism.protected-export.selector-interface.class",
+      "kind": "class",
+      "optional": true
+    },
+    "selectorSelected": {
+      "alias": "cubism.protected-export.selector.selected",
+      "kind": "method",
+      "optional": true
+    },
+    "selectorSelectedCount": {
+      "alias": "cubism.protected-export.selector.selected-count",
+      "kind": "method",
+      "optional": true
+    },
+    "selectorSelectedDeformers": {
+      "alias": "cubism.protected-export.selector.selected-deformers",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceExtGrid": {
+      "alias": "cubism.protected-export.source.extended-keyform-grid",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceExtMorphSet": {
+      "alias": "cubism.protected-export.source.extended-morph-target-set",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceExtensions": {
+      "alias": "cubism.protected-export.source.extensions",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceGrid": {
+      "alias": "cubism.protected-export.source.keyform-grid",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceGuid": {
+      "alias": "cubism.protected-export.source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceId": {
+      "alias": "cubism.protected-export.source.id",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceLocalName": {
+      "alias": "cubism.protected-export.source.local-name",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceMorphSet": {
+      "alias": "cubism.protected-export.source.keyform-morph-target-set",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceSetLocalName": {
+      "alias": "cubism.protected-export.source.set-local-name",
+      "kind": "method",
+      "optional": true
+    },
+    "sourceTargetDeformer": {
+      "alias": "cubism.protected-export.source.target-deformer-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "undoCanUndo": {
+      "alias": "cubism.protected-export.undo-manager.can-undo",
+      "kind": "method",
+      "optional": true
+    },
+    "undoClass": {
+      "alias": "cubism.protected-export.undo-manager.class",
+      "kind": "class",
+      "optional": true
+    },
+    "undoEditCount": {
+      "alias": "cubism.protected-export.undo-manager.edit-count",
+      "kind": "method",
+      "optional": true
+    },
+    "undoPosition": {
+      "alias": "cubism.protected-export.undo-manager.position",
+      "kind": "method",
+      "optional": true
+    },
+    "vector2X": {
+      "alias": "cubism.protected-export.vector2.x",
+      "kind": "method",
+      "optional": true
+    },
+    "vector2Y": {
+      "alias": "cubism.protected-export.vector2.y",
+      "kind": "method",
+      "optional": true
+    },
+    "warpClass": {
+      "alias": "cubism.protected-export.warp-deformer.class",
+      "kind": "class",
+      "optional": true
+    }
+  }
+}

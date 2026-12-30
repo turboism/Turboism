@@ -78,13 +78,26 @@ final class TextureAtlasModelImageOutline {
 
     static TextureAtlasOutlineExtractor.Extraction read(
             VerifiedMemberResolver resolver, Object layer, int width, int height) {
-        OccupancyGrid grid = scan(resolver, layer, width, height);
+        try (GeneratedTextureAtlasCallSites handles = GeneratedTextureAtlasCallSites.bind(resolver)) {
+            return read(handles, layer, width, height);
+        }
+    }
+
+    static TextureAtlasOutlineExtractor.Extraction read(
+            GeneratedTextureAtlasCallSites handles, Object layer, int width, int height) {
+        OccupancyGrid grid = scan(handles, layer, width, height);
         return grid == null ? null : trace(grid);
     }
 
     static OccupancyGrid scan(VerifiedMemberResolver resolver, Object layer, int width, int height) {
+        try (GeneratedTextureAtlasCallSites handles = GeneratedTextureAtlasCallSites.bind(resolver)) {
+            return scan(handles, layer, width, height);
+        }
+    }
+
+    static OccupancyGrid scan(GeneratedTextureAtlasCallSites handles, Object layer, int width, int height) {
         try {
-            Object model = resolver.invoke(EDIT_LAYER_IMAGE, layer);
+            Object model = handles.scaleLockEditLayerImage().invoke(layer);
             Object resource = invokeCached(FILTERED_IMAGE, model);
             Object image = invokeCached(IMAGE, resource);
             Object raw = invokeCached(BUFFERED_IMAGE, image);

@@ -45,7 +45,7 @@ final class ParameterSnapshotUndoDecoder {
             return Optional.empty();
         }
         final VerifiedMemberResolver resolver = context.resolver();
-        final HistoryDecoderCallSites handles = context.handles();
+        final HistoryDecoderRuntime handles = context.handles();
         if (NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.PARAMETER_SNAPSHOT_REQUIRED_ALIASES)
                 && handles.isExactClass("cubism.editor-model.parameter-source.class", target)
@@ -68,7 +68,7 @@ final class ParameterSnapshotUndoDecoder {
             final Object undo,
             final Object redo,
             final NativeHistoryDecodeContext context) {
-        final HistoryDecoderCallSites handles = context.handles();
+        final HistoryDecoderRuntime handles = context.handles();
         final HistoryTarget historyTarget = resolveParameterTarget(handles, target);
         if (historyTarget.id().isEmpty()) {
             return NativeHistoryDecodeResult.unsupported("history.target-unresolved");
@@ -149,7 +149,7 @@ final class ParameterSnapshotUndoDecoder {
             final Object undo,
             final Object redo,
             final NativeHistoryDecodeContext context) {
-        final HistoryDecoderCallSites handles = context.handles();
+        final HistoryDecoderRuntime handles = context.handles();
         final HistoryTarget historyTarget = resolveParameterGroupTarget(handles, target);
         if (historyTarget.id().isEmpty()) {
             return NativeHistoryDecodeResult.unsupported("history.target-unresolved");
@@ -243,21 +243,22 @@ final class ParameterSnapshotUndoDecoder {
                 degradation.isEmpty() ? Optional.empty() : Optional.of(degradation)));
     }
 
-    private static HistoryTarget resolveParameterTarget(final HistoryDecoderCallSites handles, final Object source) {
-        final Object rawId = handles.parameterSourceId().invoke(source);
-        final String id = rawId == null ? "" : semanticString(handles.idValue().invoke(rawId));
-        final String name = semanticString(handles.parameterSourceName().invoke(source));
+    private static HistoryTarget resolveParameterTarget(final HistoryDecoderRuntime handles, final Object source) {
+        final Object rawId = handles.core().parameterSourceId().invoke(source);
+        final String id =
+                rawId == null ? "" : semanticString(handles.core().idValue().invoke(rawId));
+        final String name = semanticString(handles.core().parameterSourceName().invoke(source));
         return new HistoryTarget(
                 "PARAMETER",
                 id.isEmpty() ? Optional.empty() : Optional.of(id),
                 name.isEmpty() ? Optional.empty() : Optional.of(name));
     }
 
-    private static HistoryTarget resolveParameterGroupTarget(
-            final HistoryDecoderCallSites handles, final Object source) {
-        final Object rawId = handles.parameterGroupId().invoke(source);
-        final String id = rawId == null ? "" : semanticString(handles.idValue().invoke(rawId));
-        final String name = semanticString(handles.parameterGroupName().invoke(source));
+    private static HistoryTarget resolveParameterGroupTarget(final HistoryDecoderRuntime handles, final Object source) {
+        final Object rawId = handles.core().parameterGroupId().invoke(source);
+        final String id =
+                rawId == null ? "" : semanticString(handles.core().idValue().invoke(rawId));
+        final String name = semanticString(handles.core().parameterGroupName().invoke(source));
         return new HistoryTarget(
                 "PARAMETER_GROUP",
                 id.isEmpty() ? Optional.empty() : Optional.of(id),
@@ -265,15 +266,15 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareParamType(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final List<HistoryChange> changes) {
-        if (handles.parameterSourceParamType == null) {
-            throw HistoryDecoderCallSites.missing("cubism.editor-model.parameter-source.param-type");
+        if (!handles.core().hasParameterSourceParamType()) {
+            throw HistoryDecoderRuntime.missing("cubism.editor-model.parameter-source.param-type");
         }
-        final Object rawBefore = handles.parameterSourceParamType.invoke(before);
-        final Object rawAfter = handles.parameterSourceParamType.invoke(after);
+        final Object rawBefore = handles.core().parameterSourceParamType().invoke(before);
+        final Object rawAfter = handles.core().parameterSourceParamType().invoke(after);
         if (!(rawBefore instanceof Enum<?> leftEnum) || !(rawAfter instanceof Enum<?> rightEnum)) {
             return "history.value-codec-unavailable";
         }
@@ -340,14 +341,14 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareString(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final String property,
             final String alias,
             final List<HistoryChange> changes) {
-        final BoundedString left = boundedString(handles.methodByAlias(alias).invoke(before));
-        final BoundedString right = boundedString(handles.methodByAlias(alias).invoke(after));
+        final BoundedString left = boundedString(handles.catalogMethod(alias).invoke(before));
+        final BoundedString right = boundedString(handles.catalogMethod(alias).invoke(after));
         if (left.invalid() || right.invalid()) {
             return "history.value-codec-unavailable";
         }
@@ -362,14 +363,14 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareFloat(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final String property,
             final String alias,
             final List<HistoryChange> changes) {
-        final Object rawBefore = handles.methodByAlias(alias).invoke(before);
-        final Object rawAfter = handles.methodByAlias(alias).invoke(after);
+        final Object rawBefore = handles.catalogMethod(alias).invoke(before);
+        final Object rawAfter = handles.catalogMethod(alias).invoke(after);
         if (!(rawBefore instanceof Number left)
                 || !(rawAfter instanceof Number right)
                 || !Float.isFinite(left.floatValue())
@@ -387,14 +388,14 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareBoolean(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final String property,
             final String alias,
             final List<HistoryChange> changes) {
-        final Object rawBefore = handles.methodByAlias(alias).invoke(before);
-        final Object rawAfter = handles.methodByAlias(alias).invoke(after);
+        final Object rawBefore = handles.catalogMethod(alias).invoke(before);
+        final Object rawAfter = handles.catalogMethod(alias).invoke(after);
         if (!(rawBefore instanceof Boolean left) || !(rawAfter instanceof Boolean right)) {
             return "history.value-codec-unavailable";
         }
@@ -409,14 +410,14 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareInt(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final String property,
             final String alias,
             final List<HistoryChange> changes) {
-        final Integer left = exactInt(handles.methodByAlias(alias).invoke(before));
-        final Integer right = exactInt(handles.methodByAlias(alias).invoke(after));
+        final Integer left = exactInt(handles.catalogMethod(alias).invoke(before));
+        final Integer right = exactInt(handles.catalogMethod(alias).invoke(after));
         if (left == null || right == null) {
             return "history.value-codec-unavailable";
         }
@@ -449,14 +450,14 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareId(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final String alias,
             final List<HistoryChange> changes) {
-        final BoundedString left = idValue(handles, handles.methodByAlias(alias).invoke(before));
+        final BoundedString left = idValue(handles, handles.catalogMethod(alias).invoke(before));
         final BoundedString right =
-                idValue(handles, handles.methodByAlias(alias).invoke(after));
+                idValue(handles, handles.catalogMethod(alias).invoke(after));
         if (left.invalid() || right.invalid()) {
             return "history.value-codec-unavailable";
         }
@@ -471,16 +472,16 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareNullableGuid(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final String property,
             final String alias,
             final List<HistoryChange> changes) {
         final BoundedString left =
-                guidValue(handles, handles.methodByAlias(alias).invoke(before));
+                guidValue(handles, handles.catalogMethod(alias).invoke(before));
         final BoundedString right =
-                guidValue(handles, handles.methodByAlias(alias).invoke(after));
+                guidValue(handles, handles.catalogMethod(alias).invoke(after));
         if (left.invalid() || right.invalid()) {
             return "history.value-codec-unavailable";
         }
@@ -495,14 +496,14 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareGuidList(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final String property,
             final String alias,
             final List<HistoryChange> changes) {
-        final Object rawBefore = handles.methodByAlias(alias).invoke(before);
-        final Object rawAfter = handles.methodByAlias(alias).invoke(after);
+        final Object rawBefore = handles.catalogMethod(alias).invoke(before);
+        final Object rawAfter = handles.catalogMethod(alias).invoke(after);
         if ((rawBefore != null && !(rawBefore instanceof Collection<?>))
                 || (rawAfter != null && !(rawAfter instanceof Collection<?>))) {
             return "history.value-codec-unavailable";
@@ -522,29 +523,29 @@ final class ParameterSnapshotUndoDecoder {
         return truncated ? "history.detail.node-or-depth-limit" : "";
     }
 
-    private static BoundedString idValue(final HistoryDecoderCallSites handles, final Object id) {
+    private static BoundedString idValue(final HistoryDecoderRuntime handles, final Object id) {
         if (id == null) {
             return BoundedString.EMPTY;
         }
-        final Object raw = handles.idValue().invoke(id);
+        final Object raw = handles.core().idValue().invoke(id);
         if (!(raw instanceof String text)) {
             return BoundedString.INVALID;
         }
         return boundText(text);
     }
 
-    private static BoundedString guidValue(final HistoryDecoderCallSites handles, final Object guid) {
+    private static BoundedString guidValue(final HistoryDecoderRuntime handles, final Object guid) {
         if (guid == null) {
             return BoundedString.EMPTY;
         }
-        final Object raw = handles.guidValue().invoke(guid);
+        final Object raw = handles.core().guidValue().invoke(guid);
         if (!(raw instanceof String text)) {
             return BoundedString.INVALID;
         }
         return boundText(text);
     }
 
-    private static FormattedGuidList formatGuidList(final HistoryDecoderCallSites handles, final Collection<?> list) {
+    private static FormattedGuidList formatGuidList(final HistoryDecoderRuntime handles, final Collection<?> list) {
         if (list == null || list.isEmpty()) {
             return new FormattedGuidList("", false, false);
         }
@@ -560,7 +561,7 @@ final class ParameterSnapshotUndoDecoder {
             if (item == null) {
                 continue;
             }
-            final Object raw = handles.guidValue().invoke(item);
+            final Object raw = handles.core().guidValue().invoke(item);
             if (!(raw instanceof String text)) {
                 return FormattedGuidList.INVALID;
             }
@@ -614,12 +615,12 @@ final class ParameterSnapshotUndoDecoder {
     }
 
     private static String compareLabelColor(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final List<HistoryChange> changes) {
-        final Object beforeLabel = handles.parameterGroupLabelColor().invoke(before);
-        final Object afterLabel = handles.parameterGroupLabelColor().invoke(after);
+        final Object beforeLabel = handles.core().parameterGroupLabelColor().invoke(before);
+        final Object afterLabel = handles.core().parameterGroupLabelColor().invoke(after);
         final String left = labelColorHex(handles, beforeLabel);
         final String right = labelColorHex(handles, afterLabel);
         if (left.equals(right)) {
@@ -635,17 +636,17 @@ final class ParameterSnapshotUndoDecoder {
         return "";
     }
 
-    private static String labelColorHex(final HistoryDecoderCallSites handles, final Object labelColor) {
+    private static String labelColorHex(final HistoryDecoderRuntime handles, final Object labelColor) {
         if (labelColor == null) {
             return "";
         }
-        final Object color = handles.labelColorColor().invoke(labelColor);
+        final Object color = handles.core().labelColorColor().invoke(labelColor);
         if (color == null) {
             return "";
         }
-        final Object red = handles.colorRed().invoke(color);
-        final Object green = handles.colorGreen().invoke(color);
-        final Object blue = handles.colorBlue().invoke(color);
+        final Object red = handles.core().colorRed().invoke(color);
+        final Object green = handles.core().colorGreen().invoke(color);
+        final Object blue = handles.core().colorBlue().invoke(color);
         if (!(red instanceof Number r)
                 || !(green instanceof Number g)
                 || !(blue instanceof Number b)

@@ -36,7 +36,7 @@ final class SelectionUndoDecoder implements NativeHistoryDecoder {
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.SELECTION_REQUIRED_ALIASES)
-                && HistoryDecoderCallSites.withHandles(
+                && HistoryDecoderRuntime.withHandles(
                         resolver, handles -> handles.isExactClass(SELECTION_CLASS_ALIAS, entry));
     }
 
@@ -65,8 +65,10 @@ final class SelectionUndoDecoder implements NativeHistoryDecoder {
         if (selection.isPresent()) {
             return selection.orElseThrow();
         }
-        final Optional<String> before = selectionCount(resolver, PRE_SELECTION_ALIAS, entry);
-        final Optional<String> after = selectionCount(resolver, POST_SELECTION_ALIAS, entry);
+        final Optional<String> before =
+                selectionCount(resolver, handles -> handles.selection().entryPreSelection(), entry);
+        final Optional<String> after =
+                selectionCount(resolver, handles -> handles.selection().entryPostSelection(), entry);
         final boolean complete = before.isPresent()
                 && after.isPresent()
                 && group.map(value -> !value.truncated()
@@ -92,14 +94,18 @@ final class SelectionUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static Optional<String> selectionCount(
-            final VerifiedMemberResolver resolver, final String alias, final Object entry) {
+            final VerifiedMemberResolver resolver,
+            final java.util.function.Function<
+                            HistoryDecoderRuntime, dev.turboism.mapping.verification.VerifiedMethodCallSite>
+                    methodSelector,
+            final Object entry) {
         if (!NativeHistoryDecoderRegistry.authorized(
                 resolver, EditorHistorySemanticSelectorContract.SELECTION_REQUIRED_ALIASES)) {
             return Optional.empty();
         }
         try {
-            final Object raw = HistoryDecoderCallSites.withHandles(
-                    resolver, handles -> handles.methodByAlias(alias).invoke(entry));
+            final Object raw = HistoryDecoderRuntime.withHandles(
+                    resolver, handles -> methodSelector.apply(handles).invoke(entry));
             if (raw instanceof List<?> list) {
                 return Optional.of(Integer.toString(list.size()));
             }

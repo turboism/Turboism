@@ -31,9 +31,9 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             final int depth,
             final NativeHistoryDecoderRegistry registry) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final HistoryDecoderCallSites handles = context.handles();
-        final Object rawChildren = handles.groupEdits().invoke(entry);
-        final Object rawCount = handles.groupCount().invoke(entry);
+        final HistoryDecoderRuntime handles = context.handles();
+        final Object rawChildren = handles.group().groupEdits().invoke(entry);
+        final Object rawCount = handles.group().groupCount().invoke(entry);
         if (!(rawChildren instanceof List<?> nativeChildren) || !(rawCount instanceof Integer count)) {
             return NativeHistoryDecodeResult.failed("history.detail.group-shape-invalid");
         }
@@ -209,7 +209,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
      */
     private static void withholdEarlierWriters(
             final VerifiedMemberResolver resolver,
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final NativeHistoryDecoderRegistry registry,
             final Object root,
             final List<?> nativeChildren,
@@ -263,7 +263,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
     /** Bounded, declarative-footprint writer scan over one group and its nested descendants. */
     private static final class WriterScan {
         private final VerifiedMemberResolver resolver;
-        private final HistoryDecoderCallSites handles;
+        private final HistoryDecoderRuntime handles;
         private final Map<String, NativeHistoryDecoderRegistry.ExactRoute> exactRoutes;
         private final IdentityHashMap<Object, Boolean> visited = new IdentityHashMap<>();
         private final Map<ScopedTarget, Object> lastWriters = new HashMap<>();
@@ -283,7 +283,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
 
         private WriterScan(
                 final VerifiedMemberResolver resolver,
-                final HistoryDecoderCallSites handles,
+                final HistoryDecoderRuntime handles,
                 final Map<String, NativeHistoryDecoderRegistry.ExactRoute> exactRoutes) {
             this.resolver = resolver;
             this.handles = handles;
@@ -379,8 +379,8 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             final Object rawChildren;
             final Object rawCount;
             try {
-                rawChildren = handles.groupEdits().invoke(entry);
-                rawCount = handles.groupCount().invoke(entry);
+                rawChildren = handles.group().groupEdits().invoke(entry);
+                rawCount = handles.group().groupCount().invoke(entry);
             } catch (RuntimeException unavailable) {
                 complete = false;
                 return;
@@ -578,9 +578,9 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static String childLabel(
-            final HistoryDecoderCallSites handles, final Object child, final NativeHistoryDecodeContext context) {
+            final HistoryDecoderRuntime handles, final Object child, final NativeHistoryDecodeContext context) {
         try {
-            final Object value = handles.entryPresentationName().invoke(child);
+            final Object value = handles.core().entryPresentationName().invoke(child);
             return value instanceof String text ? context.boundedLabel(text) : "History entry";
         } catch (RuntimeException failure) {
             return "History entry";

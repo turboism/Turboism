@@ -1,0 +1,945 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.history.decoder",
+  "className": "GeneratedHistoryDecoderStructureCallSites",
+  "description": "Lazily bound verified handles for structure, deformer, animation, mesh, brush, and generic undo decoders.",
+  "strictAccessors": true,
+  "entries": {
+    "addRemoveAffecterClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.affecter.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveAffecterItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.affecter.item",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveAutoDeformerIgnoreClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.auto-deformer-ignore.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveAutoDeformerNodeClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.auto-deformer-node.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveChildLayerClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.child-layer.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveChildLayerItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.child-layer.item",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveDeformerClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.deformer.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveDeformerItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.deformer.item",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveDrawableClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.drawable.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveDrawableItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.drawable.item",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveExtensionClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.extension.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveExtensionItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.extension.item",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveIndex": {
+      "alias": "cubism.editor-history.semantic.add-remove.index",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveIsAdd": {
+      "alias": "cubism.editor-history.semantic.add-remove.is-add",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveLayerInputClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.layer-input.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveLayerInputGuid": {
+      "alias": "cubism.editor-history.semantic.add-remove.layer-input.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveMarkerAttrClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.marker-attr.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveMarkerAttrItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.marker-attr.item",
+      "kind": "field",
+      "optional": true
+    },
+    "addRemoveModelImageClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.model-image.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveModelImageGroupClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.model-image-group.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveModelImageGroupItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.model-image-group.item",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveModelImageInputClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.model-image-input.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveModelImageInputItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.model-image-input.item",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveModelImageItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.model-image.item",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveOwner": {
+      "alias": "cubism.editor-history.semantic.add-remove.owner",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveParamCtrlGroupClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.param-ctrl-group.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveParamCtrlGroupItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.param-ctrl-group.item",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveParameterClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.parameter.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveParameterGroupClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.parameter-group.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveParameterGroupItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.parameter-group.item",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveParameterItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.parameter.item",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemovePartClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.part.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemovePartItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.part.item",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveRawImageClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.raw-image.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveRawImageItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.raw-image.item",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveRawImageWrapperClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.raw-image-wrapper.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveRawImageWrapperItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.raw-image-wrapper.item",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveStepFrameClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.step-frame.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveStepFrameItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.step-frame.item",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveTextureAtlasClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.texture-atlas.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveTextureAtlasItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.texture-atlas.item",
+      "kind": "method",
+      "optional": true
+    },
+    "addRemoveTrackClass": {
+      "alias": "cubism.editor-history.semantic.add-remove.track.class",
+      "kind": "class",
+      "optional": true
+    },
+    "addRemoveTrackItem": {
+      "alias": "cubism.editor-history.semantic.add-remove.track.item",
+      "kind": "method",
+      "optional": true
+    },
+    "aliasSourceClass": {
+      "alias": "cubism.editor-model.alias-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artMeshSourceClass": {
+      "alias": "cubism.editor-model.art-mesh-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artPathBrushAddRemoveBrush": {
+      "alias": "cubism.editor-history.semantic.art-path-brush-add-remove.brush",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathBrushAddRemoveClass": {
+      "alias": "cubism.editor-history.semantic.art-path-brush-add-remove.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artPathBrushAddRemoveIsAdd": {
+      "alias": "cubism.editor-history.semantic.art-path-brush-add-remove.is-add",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathBrushClass": {
+      "alias": "cubism.editor-model.art-path-brush.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artPathSourceClass": {
+      "alias": "cubism.editor-model.art-path-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "atlasUpdateAfter": {
+      "alias": "cubism.editor-history.semantic.atlas-update.after",
+      "kind": "method",
+      "optional": true
+    },
+    "atlasUpdateBefore": {
+      "alias": "cubism.editor-history.semantic.atlas-update.before",
+      "kind": "method",
+      "optional": true
+    },
+    "atlasUpdateClass": {
+      "alias": "cubism.editor-history.semantic.atlas-update.class",
+      "kind": "class",
+      "optional": true
+    },
+    "attrGuid": {
+      "alias": "cubism.editor-model.attr.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "attrName": {
+      "alias": "cubism.editor-model.attr.name",
+      "kind": "method",
+      "optional": true
+    },
+    "autoFaceSliderAfter": {
+      "alias": "cubism.editor-history.semantic.auto-face-slider.after",
+      "kind": "method",
+      "optional": true
+    },
+    "autoFaceSliderBefore": {
+      "alias": "cubism.editor-history.semantic.auto-face-slider.before",
+      "kind": "method",
+      "optional": true
+    },
+    "autoFaceSliderClass": {
+      "alias": "cubism.editor-history.semantic.auto-face-slider.class",
+      "kind": "class",
+      "optional": true
+    },
+    "autoFaceSliderObj": {
+      "alias": "cubism.editor-history.semantic.auto-face-slider.obj",
+      "kind": "method",
+      "optional": true
+    },
+    "autoFaceSliderSlider": {
+      "alias": "cubism.editor-history.semantic.auto-face-slider.slider",
+      "kind": "method",
+      "optional": true
+    },
+    "autoFaceSliderSliderValue": {
+      "alias": "cubism.editor-history.semantic.auto-face-slider.slider-value",
+      "kind": "method",
+      "optional": true
+    },
+    "autoYureConfigFlip": {
+      "alias": "cubism.editor-model.auto-yure-config.flip",
+      "kind": "method",
+      "optional": true
+    },
+    "autoYureConfigRootDirection": {
+      "alias": "cubism.editor-model.auto-yure-config.root-direction",
+      "kind": "method",
+      "optional": true
+    },
+    "autoYureConfigSyncLeftRight": {
+      "alias": "cubism.editor-model.auto-yure-config.sync-left-right",
+      "kind": "method",
+      "optional": true
+    },
+    "autoYureManagerClass": {
+      "alias": "cubism.editor-history.semantic.auto-yure-manager.class",
+      "kind": "class",
+      "optional": true
+    },
+    "autoYureManagerDeformer": {
+      "alias": "cubism.editor-history.semantic.auto-yure-manager.deformer",
+      "kind": "method",
+      "optional": true
+    },
+    "autoYureManagerParameter": {
+      "alias": "cubism.editor-history.semantic.auto-yure-manager.parameter",
+      "kind": "method",
+      "optional": true
+    },
+    "autoYureManagerRedoStatus": {
+      "alias": "cubism.editor-history.semantic.auto-yure-manager.redo-status",
+      "kind": "method",
+      "optional": true
+    },
+    "autoYureManagerUndoStatus": {
+      "alias": "cubism.editor-history.semantic.auto-yure-manager.undo-status",
+      "kind": "method",
+      "optional": true
+    },
+    "autoYureStatusClass": {
+      "alias": "cubism.editor-history.semantic.auto-yure-status.class",
+      "kind": "class",
+      "optional": true
+    },
+    "autoYureStatusConfigEnabled": {
+      "alias": "cubism.editor-history.semantic.auto-yure-status-config.enabled",
+      "kind": "method",
+      "optional": true
+    },
+    "autoYureStatusConfigEntries": {
+      "alias": "cubism.editor-history.semantic.auto-yure-status-config.entries",
+      "kind": "method",
+      "optional": true
+    },
+    "autoYureStatusConfigFlip": {
+      "alias": "cubism.editor-history.semantic.auto-yure-status-config.flip",
+      "kind": "method",
+      "optional": true
+    },
+    "autoYureStatusConfigRootDirection": {
+      "alias": "cubism.editor-history.semantic.auto-yure-status-config.root-direction",
+      "kind": "method",
+      "optional": true
+    },
+    "autoYureStatusConfigSyncLeftRight": {
+      "alias": "cubism.editor-history.semantic.auto-yure-status-config.sync-left-right",
+      "kind": "method",
+      "optional": true
+    },
+    "autoYureStatusParameter": {
+      "alias": "cubism.editor-history.semantic.auto-yure-status.parameter",
+      "kind": "method",
+      "optional": true
+    },
+    "autoYureStatusRedoConfig": {
+      "alias": "cubism.editor-history.semantic.auto-yure-status.redo-config",
+      "kind": "method",
+      "optional": true
+    },
+    "autoYureStatusTargetExtensions": {
+      "alias": "cubism.editor-history.semantic.auto-yure-status.target-extensions",
+      "kind": "method",
+      "optional": true
+    },
+    "autoYureStatusUndoConfig": {
+      "alias": "cubism.editor-history.semantic.auto-yure-status.undo-config",
+      "kind": "method",
+      "optional": true
+    },
+    "customEmptyUndoClass": {
+      "alias": "cubism.editor-history.semantic.custom-empty-undo.class",
+      "kind": "class",
+      "optional": true
+    },
+    "customEmptyUndoCustomId": {
+      "alias": "cubism.editor-history.semantic.custom-empty-undo.custom-id",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerOriginalShapeBackupAutoRefresh": {
+      "alias": "cubism.editor-history.semantic.deformer-original-shape.backup-auto-refresh",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerOriginalShapeBackupAvailable": {
+      "alias": "cubism.editor-history.semantic.deformer-original-shape.backup-available",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerOriginalShapeBackupCreationMethod": {
+      "alias": "cubism.editor-history.semantic.deformer-original-shape.backup-creation-method",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerOriginalShapeBackupPositions": {
+      "alias": "cubism.editor-history.semantic.deformer-original-shape.backup-positions",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerOriginalShapeClass": {
+      "alias": "cubism.editor-history.semantic.deformer-original-shape.class",
+      "kind": "class",
+      "optional": true
+    },
+    "deformerOriginalShapeDeformer": {
+      "alias": "cubism.editor-history.semantic.deformer-original-shape.deformer",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerOriginalShapeExtensionClass": {
+      "alias": "cubism.editor-history.semantic.deformer-original-shape.extension-class",
+      "kind": "class",
+      "optional": true
+    },
+    "deformerOriginalShapeExtensionOriginalShape": {
+      "alias": "cubism.editor-history.semantic.deformer-original-shape.extension-original-shape",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerOriginalShapeRedoBackup": {
+      "alias": "cubism.editor-history.semantic.deformer-original-shape.redo-backup",
+      "kind": "field",
+      "optional": true
+    },
+    "deformerOriginalShapeUndoBackup": {
+      "alias": "cubism.editor-history.semantic.deformer-original-shape.undo-backup",
+      "kind": "field",
+      "optional": true
+    },
+    "editableMeshClass": {
+      "alias": "cubism.editor-model.editable-mesh.class",
+      "kind": "class",
+      "optional": true
+    },
+    "editableMeshEdges": {
+      "alias": "cubism.editor-model.editable-mesh.edges",
+      "kind": "method",
+      "optional": true
+    },
+    "editableMeshPointCount": {
+      "alias": "cubism.editor-model.editable-mesh.point-count",
+      "kind": "method",
+      "optional": true
+    },
+    "editableMeshPoints": {
+      "alias": "cubism.editor-model.editable-mesh.points",
+      "kind": "method",
+      "optional": true
+    },
+    "editableMeshUseDelaunay": {
+      "alias": "cubism.editor-model.editable-mesh.use-delaunay",
+      "kind": "method",
+      "optional": true
+    },
+    "editorExtensionAddRemoveClass": {
+      "alias": "cubism.editor-history.semantic.editor-extension-add-remove.class",
+      "kind": "class",
+      "optional": true
+    },
+    "editorExtensionAddRemoveExtension": {
+      "alias": "cubism.editor-history.semantic.editor-extension-add-remove.extension",
+      "kind": "method",
+      "optional": true
+    },
+    "editorExtensionAddRemoveIsAdd": {
+      "alias": "cubism.editor-history.semantic.editor-extension-add-remove.is-add",
+      "kind": "method",
+      "optional": true
+    },
+    "entryPostSelection": {
+      "alias": "cubism.editor-history.semantic.entry.post-selection",
+      "kind": "method",
+      "optional": true
+    },
+    "entryPreSelection": {
+      "alias": "cubism.editor-history.semantic.entry.pre-selection",
+      "kind": "method",
+      "optional": true
+    },
+    "extensionGuid": {
+      "alias": "cubism.editor-history.semantic.extension.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationAllClass": {
+      "alias": "cubism.editor-history.semantic.form-animation-all.class",
+      "kind": "class",
+      "optional": true
+    },
+    "formAnimationAllFormAnimationSet": {
+      "alias": "cubism.editor-history.semantic.form-animation-all.form-animation-set",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationAllPostFrames": {
+      "alias": "cubism.editor-history.semantic.form-animation-all.post-frames",
+      "kind": "field",
+      "optional": true
+    },
+    "formAnimationAllPostLocalFrames": {
+      "alias": "cubism.editor-history.semantic.form-animation-all.post-local-frames",
+      "kind": "field",
+      "optional": true
+    },
+    "formAnimationAllPrevFrames": {
+      "alias": "cubism.editor-history.semantic.form-animation-all.prev-frames",
+      "kind": "field",
+      "optional": true
+    },
+    "formAnimationAllPrevLocalFrames": {
+      "alias": "cubism.editor-history.semantic.form-animation-all.prev-local-frames",
+      "kind": "field",
+      "optional": true
+    },
+    "formAnimationClass": {
+      "alias": "cubism.editor-history.semantic.form-animation.class",
+      "kind": "class",
+      "optional": true
+    },
+    "formAnimationFormAnimationSet": {
+      "alias": "cubism.editor-history.semantic.form-animation.form-animation-set",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationFramePos": {
+      "alias": "cubism.editor-history.semantic.form-animation.frame-pos",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationIsLocal": {
+      "alias": "cubism.editor-history.semantic.form-animation.is-local",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationPostFrames": {
+      "alias": "cubism.editor-history.semantic.form-animation.post-frames",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationPrevFrames": {
+      "alias": "cubism.editor-history.semantic.form-animation.prev-frames",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationSelectedGuids": {
+      "alias": "cubism.editor-history.semantic.form-animation.selected-guids",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationSelectedObjects": {
+      "alias": "cubism.editor-history.semantic.form-animation.selected-objects",
+      "kind": "method",
+      "optional": true
+    },
+    "formAnimationSetFormMap": {
+      "alias": "cubism.editor-model.form-animation-set.form-map",
+      "kind": "method",
+      "optional": true
+    },
+    "formFramePos": {
+      "alias": "cubism.editor-model.form-frame.pos",
+      "kind": "method",
+      "optional": true
+    },
+    "formKeyFormsKeyframes": {
+      "alias": "cubism.editor-model.form-key-forms.keyframes",
+      "kind": "method",
+      "optional": true
+    },
+    "glueSourceClass": {
+      "alias": "cubism.editor-model.glue-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "keyformGridUndoAfter": {
+      "alias": "cubism.editor-history.semantic.keyform-grid-undo.after",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformGridUndoAfterGrid": {
+      "alias": "cubism.editor-history.semantic.keyform-grid-undo.after-grid",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformGridUndoBefore": {
+      "alias": "cubism.editor-history.semantic.keyform-grid-undo.before",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformGridUndoBeforeGrid": {
+      "alias": "cubism.editor-history.semantic.keyform-grid-undo.before-grid",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformGridUndoClass": {
+      "alias": "cubism.editor-history.semantic.keyform-grid-undo.class",
+      "kind": "class",
+      "optional": true
+    },
+    "keyformGridUndoTarget": {
+      "alias": "cubism.editor-history.semantic.keyform-grid-undo.target",
+      "kind": "method",
+      "optional": true
+    },
+    "lambdaUndoClass": {
+      "alias": "cubism.editor-history.semantic.lambda-undo.class",
+      "kind": "class",
+      "optional": true
+    },
+    "lambdaUndoRedoFunc": {
+      "alias": "cubism.editor-history.semantic.lambda-undo.redo-func",
+      "kind": "method",
+      "optional": true
+    },
+    "lambdaUndoTargetData": {
+      "alias": "cubism.editor-history.semantic.lambda-undo.target-data",
+      "kind": "method",
+      "optional": true
+    },
+    "lambdaUndoUndoFunc": {
+      "alias": "cubism.editor-history.semantic.lambda-undo.undo-func",
+      "kind": "method",
+      "optional": true
+    },
+    "layerEntryGuid": {
+      "alias": "cubism.editor-model.layer-entry.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "layerEntryName": {
+      "alias": "cubism.editor-model.layer-entry.name",
+      "kind": "method",
+      "optional": true
+    },
+    "layeredImageGuid": {
+      "alias": "cubism.editor-model.layered-image.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "layeredImageName": {
+      "alias": "cubism.editor-model.layered-image.name",
+      "kind": "method",
+      "optional": true
+    },
+    "layeredImageWrapperImage": {
+      "alias": "cubism.editor-model.layered-image-wrapper.image",
+      "kind": "method",
+      "optional": true
+    },
+    "localSimpleUndoClass": {
+      "alias": "cubism.editor-history.semantic.local-simple-undo.class",
+      "kind": "class",
+      "optional": true
+    },
+    "localSimpleUndoOnRedo": {
+      "alias": "cubism.editor-history.semantic.local-simple-undo.on-redo",
+      "kind": "method",
+      "optional": true
+    },
+    "localSimpleUndoOnUndo": {
+      "alias": "cubism.editor-history.semantic.local-simple-undo.on-undo",
+      "kind": "method",
+      "optional": true
+    },
+    "modelImageGroupGroupName": {
+      "alias": "cubism.editor-model.model-image-group.group-name",
+      "kind": "method",
+      "optional": true
+    },
+    "modelImageName": {
+      "alias": "cubism.editor-model.model-image.name",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetAddClass": {
+      "alias": "cubism.editor-history.semantic.morph-target-add.class",
+      "kind": "class",
+      "optional": true
+    },
+    "morphTargetAddIsAdd": {
+      "alias": "cubism.editor-history.semantic.morph-target-add.is-add",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetAddObj": {
+      "alias": "cubism.editor-history.semantic.morph-target-add.obj",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetBaseParamClass": {
+      "alias": "cubism.editor-history.semantic.morph-target-base-param.class",
+      "kind": "class",
+      "optional": true
+    },
+    "morphTargetBaseParamNewEntries": {
+      "alias": "cubism.editor-history.semantic.morph-target-base-param.new-entries",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetBaseParamOldEntries": {
+      "alias": "cubism.editor-history.semantic.morph-target-base-param.old-entries",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetParamClass": {
+      "alias": "cubism.editor-history.semantic.morph-target-param.class",
+      "kind": "class",
+      "optional": true
+    },
+    "morphTargetParamMorphTarget": {
+      "alias": "cubism.editor-history.semantic.morph-target-param.morph-target",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetParamNewValue": {
+      "alias": "cubism.editor-history.semantic.morph-target-param.new-value",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetParamOldValue": {
+      "alias": "cubism.editor-history.semantic.morph-target-param.old-value",
+      "kind": "method",
+      "optional": true
+    },
+    "mvParamCtrlGroupHeadGuid": {
+      "alias": "cubism.editor-model.mv-param-ctrl-group.head-guid",
+      "kind": "field",
+      "optional": true
+    },
+    "paramCtrlElementElementField": {
+      "alias": "cubism.editor-history.semantic.param-ctrl-element.element",
+      "kind": "field",
+      "optional": true
+    },
+    "paramCtrlElementGetGuid": {
+      "alias": "cubism.editor-history.semantic.param-ctrl-element.get-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "paramCtrlElementIsAdd": {
+      "alias": "cubism.editor-history.semantic.param-ctrl-element.is-add",
+      "kind": "method",
+      "optional": true
+    },
+    "paramCtrlMarkerClass": {
+      "alias": "cubism.editor-history.semantic.param-ctrl-marker.class",
+      "kind": "class",
+      "optional": true
+    },
+    "paramCtrlPointClass": {
+      "alias": "cubism.editor-history.semantic.param-ctrl-point.class",
+      "kind": "class",
+      "optional": true
+    },
+    "parameterControllableKeyforms": {
+      "alias": "cubism.editor-model.parameter-controllable.keyforms",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceExtensions": {
+      "alias": "cubism.editor-model.parameter-controllable-source.extensions",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterId": {
+      "alias": "cubism.editor-model.parameter.id",
+      "kind": "method",
+      "optional": true
+    },
+    "partMembershipChild": {
+      "alias": "cubism.editor-history.semantic.part-membership.child",
+      "kind": "method",
+      "optional": true
+    },
+    "partMembershipClass": {
+      "alias": "cubism.editor-history.semantic.part-membership.class",
+      "kind": "class",
+      "optional": true
+    },
+    "partMembershipHandlerChild": {
+      "alias": "cubism.editor-history.semantic.part-membership.handler.child",
+      "kind": "method",
+      "optional": true
+    },
+    "partMembershipHandlerClass": {
+      "alias": "cubism.editor-history.semantic.part-membership.handler.class",
+      "kind": "class",
+      "optional": true
+    },
+    "partMembershipHandlerIndex": {
+      "alias": "cubism.editor-history.semantic.part-membership.handler.index",
+      "kind": "method",
+      "optional": true
+    },
+    "partMembershipHandlerIsAdd": {
+      "alias": "cubism.editor-history.semantic.part-membership.handler.is-add",
+      "kind": "method",
+      "optional": true
+    },
+    "partMembershipHandlerPart": {
+      "alias": "cubism.editor-history.semantic.part-membership.handler.part",
+      "kind": "method",
+      "optional": true
+    },
+    "partMembershipIndex": {
+      "alias": "cubism.editor-history.semantic.part-membership.index",
+      "kind": "method",
+      "optional": true
+    },
+    "partMembershipIsAdd": {
+      "alias": "cubism.editor-history.semantic.part-membership.is-add",
+      "kind": "method",
+      "optional": true
+    },
+    "partMembershipPart": {
+      "alias": "cubism.editor-history.semantic.part-membership.part",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationSourceClass": {
+      "alias": "cubism.editor-model.rotation-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "sceneSourceClass": {
+      "alias": "cubism.editor-model.scene-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "sceneSourceGuid": {
+      "alias": "cubism.editor-model.scene-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "sceneSourceSceneName": {
+      "alias": "cubism.editor-model.scene-source.scene-name",
+      "kind": "method",
+      "optional": true
+    },
+    "strokeDataClass": {
+      "alias": "cubism.editor-model.stroke-data.class",
+      "kind": "class",
+      "optional": true
+    },
+    "strokeDataMergedPath": {
+      "alias": "cubism.editor-model.stroke-data.merged-path",
+      "kind": "method",
+      "optional": true
+    },
+    "strokeDataStrokedPaths": {
+      "alias": "cubism.editor-model.stroke-data.stroked-paths",
+      "kind": "method",
+      "optional": true
+    },
+    "strokeDataWeightInfo": {
+      "alias": "cubism.editor-model.stroke-data.weight-info",
+      "kind": "method",
+      "optional": true
+    },
+    "strokeMeshMemoryClass": {
+      "alias": "cubism.editor-model.stroke-mesh-memory.class",
+      "kind": "class",
+      "optional": true
+    },
+    "strokeMeshMemoryTargetMeshes": {
+      "alias": "cubism.editor-model.stroke-mesh-memory.target-meshes",
+      "kind": "method",
+      "optional": true
+    },
+    "textureAtlasName": {
+      "alias": "cubism.editor-model.texture-atlas.name",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceClass": {
+      "alias": "cubism.editor-model.track-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "trackSourceName": {
+      "alias": "cubism.editor-model.track-source.name",
+      "kind": "method",
+      "optional": true
+    },
+    "undoableCanRedo": {
+      "alias": "cubism.editor-history.semantic.undoable.can-redo",
+      "kind": "method",
+      "optional": true
+    },
+    "undoableClass": {
+      "alias": "cubism.editor-history.semantic.undoable.class",
+      "kind": "class",
+      "optional": true
+    },
+    "warpDeformerSource": {
+      "alias": "cubism.editor-history.semantic.warp-deformer.source",
+      "kind": "method",
+      "optional": true
+    },
+    "warpSourceClass": {
+      "alias": "cubism.editor-model.warp-source.class",
+      "kind": "class",
+      "optional": true
+    }
+  }
+}

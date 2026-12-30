@@ -32,7 +32,7 @@ final class KeyFormGridUndoDecoder implements NativeHistoryDecoder {
 
     private static void collectWriterTargets(
             final VerifiedMemberResolver resolver,
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object entry,
             final WriterFootprint.TargetCollector collector) {
         final Object target = keyformGridUndoTarget(handles).invoke(entry);
@@ -49,7 +49,7 @@ final class KeyFormGridUndoDecoder implements NativeHistoryDecoder {
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.KEYFORM_GRID_REQUIRED_ALIASES)
-                && HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactClass(CLASS_ALIAS, entry));
+                && HistoryDecoderRuntime.withHandles(resolver, handles -> handles.isExactClass(CLASS_ALIAS, entry));
     }
 
     @Override
@@ -60,7 +60,7 @@ final class KeyFormGridUndoDecoder implements NativeHistoryDecoder {
             final int depth,
             final NativeHistoryDecoderRegistry registry) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final HistoryDecoderCallSites handles = context.handles();
+        final HistoryDecoderRuntime handles = context.handles();
         final Object rawTarget = keyformGridUndoTarget(handles).invoke(entry);
         final Optional<HistoryTarget> target = ModelTargetProjection.resolve(resolver, rawTarget);
         if (target.isEmpty()) {
@@ -82,7 +82,7 @@ final class KeyFormGridUndoDecoder implements NativeHistoryDecoder {
             afterBindings = bindingsSize(handles, rawAfterGrid);
         } else if (context.mayReadLiveTarget(entry)) {
             afterKeyforms = listSize(controllableSourceKeyforms(handles).invoke(rawTarget));
-            afterBindings = bindingsSize(handles, handles.keyformGrid().invoke(rawTarget));
+            afterBindings = bindingsSize(handles, handles.core().keyformGrid().invoke(rawTarget));
         } else {
             afterKeyforms = Optional.empty();
             afterBindings = Optional.empty();
@@ -126,34 +126,34 @@ final class KeyFormGridUndoDecoder implements NativeHistoryDecoder {
         return rawList instanceof List<?> list ? Optional.of(Integer.toString(list.size())) : Optional.empty();
     }
 
-    private static Optional<String> bindingsSize(final HistoryDecoderCallSites handles, final Object rawGrid) {
+    private static Optional<String> bindingsSize(final HistoryDecoderRuntime handles, final Object rawGrid) {
         if (rawGrid == null) {
             return Optional.empty();
         }
-        return listSize(handles.keyformGridBindings().invoke(rawGrid));
+        return listSize(handles.core().keyformGridBindings().invoke(rawGrid));
     }
 
-    static VerifiedMethodCallSite keyformGridUndoTarget(final HistoryDecoderCallSites handles) {
-        return handles.methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.target");
+    static VerifiedMethodCallSite keyformGridUndoTarget(final HistoryDecoderRuntime handles) {
+        return handles.structure().keyformGridUndoTarget();
     }
 
-    static VerifiedMethodCallSite controllableSourceKeyforms(final HistoryDecoderCallSites handles) {
-        return handles.methodByAlias("cubism.editor-model.parameter-controllable.keyforms");
+    static VerifiedMethodCallSite controllableSourceKeyforms(final HistoryDecoderRuntime handles) {
+        return handles.structure().parameterControllableKeyforms();
     }
 
-    private static VerifiedMethodCallSite keyformGridUndoBefore(final HistoryDecoderCallSites handles) {
-        return handles.methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.before");
+    private static VerifiedMethodCallSite keyformGridUndoBefore(final HistoryDecoderRuntime handles) {
+        return handles.structure().keyformGridUndoBefore();
     }
 
-    private static VerifiedMethodCallSite keyformGridUndoAfter(final HistoryDecoderCallSites handles) {
-        return handles.methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.after");
+    private static VerifiedMethodCallSite keyformGridUndoAfter(final HistoryDecoderRuntime handles) {
+        return handles.structure().keyformGridUndoAfter();
     }
 
-    private static VerifiedMethodCallSite keyformGridUndoBeforeGrid(final HistoryDecoderCallSites handles) {
-        return handles.methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.before-grid");
+    private static VerifiedMethodCallSite keyformGridUndoBeforeGrid(final HistoryDecoderRuntime handles) {
+        return handles.structure().keyformGridUndoBeforeGrid();
     }
 
-    private static VerifiedMethodCallSite keyformGridUndoAfterGrid(final HistoryDecoderCallSites handles) {
-        return handles.methodByAlias("cubism.editor-history.semantic.keyform-grid-undo.after-grid");
+    private static VerifiedMethodCallSite keyformGridUndoAfterGrid(final HistoryDecoderRuntime handles) {
+        return handles.structure().keyformGridUndoAfterGrid();
     }
 }

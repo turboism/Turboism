@@ -212,8 +212,9 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
     boolean supportsPolymorphic(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.ADD_REMOVE_REQUIRED_ALIASES)
-                && HistoryDecoderCallSites.withHandles(
-                        resolver, handles -> handles.addRemoveClass().isInstance(entry));
+                && HistoryDecoderRuntime.withHandles(
+                        resolver,
+                        handles -> handles.structure().addRemoveClass().isInstance(entry));
     }
 
     @Override
@@ -234,10 +235,10 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
             final NativeHistoryDecodeContext context,
             final TargetDescriptor descriptor) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final HistoryDecoderCallSites handles = context.handles();
-        final Object rawAdd = handles.addRemoveIsAdd().invoke(entry);
-        final Object rawIndex = handles.addRemoveIndex().invoke(entry);
-        handles.addRemoveOwner().invoke(entry);
+        final HistoryDecoderRuntime handles = context.handles();
+        final Object rawAdd = handles.structure().addRemoveIsAdd().invoke(entry);
+        final Object rawIndex = handles.structure().addRemoveIndex().invoke(entry);
+        handles.structure().addRemoveOwner().invoke(entry);
         if (!(rawAdd instanceof Boolean isAdd) || !(rawIndex instanceof Integer index) || index < 0) {
             return NativeHistoryDecodeResult.failed("history.detail.add-remove-shape-invalid");
         }
@@ -267,9 +268,9 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
     /** Decodes any unrecognized {@code Undo_AddOrRemove} subclass via verified base selectors at PARTIAL detail. */
     NativeHistoryDecodeResult decodePolymorphic(
             final Object entry, final String label, final NativeHistoryDecodeContext context) {
-        final HistoryDecoderCallSites handles = context.handles();
-        final Object rawAdd = handles.addRemoveIsAdd().invoke(entry);
-        final Object rawIndex = handles.addRemoveIndex().invoke(entry);
+        final HistoryDecoderRuntime handles = context.handles();
+        final Object rawAdd = handles.structure().addRemoveIsAdd().invoke(entry);
+        final Object rawIndex = handles.structure().addRemoveIndex().invoke(entry);
         if (!(rawAdd instanceof Boolean isAdd) || !(rawIndex instanceof Integer index) || index < 0) {
             return NativeHistoryDecodeResult.failed("history.detail.add-remove-shape-invalid");
         }
@@ -294,7 +295,7 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
 
     private static Optional<TargetDescriptor> targetDescriptor(
             final VerifiedMemberResolver resolver, final Object entry) {
-        return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+        return HistoryDecoderRuntime.withHandles(resolver, handles -> {
             for (final TargetDescriptor descriptor : DESCRIPTORS) {
                 if (NativeHistoryDecoderRegistry.authorized(resolver, descriptor.requiredAliases())
                         && handles.isExactClass(descriptor.classAlias(), entry)) {
@@ -307,15 +308,15 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
 
     private static Optional<HistoryTarget> target(
             final VerifiedMemberResolver resolver,
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object entry,
             final TargetDescriptor descriptor) {
         if (descriptor.itemAlias() == null) {
             return Optional.of(new HistoryTarget(descriptor.targetType(), Optional.empty(), Optional.empty()));
         }
         final Object rawItem = descriptor.itemIsField()
-                ? handles.fieldByAlias(descriptor.itemAlias()).read(entry)
-                : handles.methodByAlias(descriptor.itemAlias()).invoke(entry);
+                ? handles.catalogField(descriptor.itemAlias()).read(entry)
+                : handles.catalogMethod(descriptor.itemAlias()).invoke(entry);
         if (rawItem == null) {
             return descriptor.typedFallback()
                     ? Optional.of(new HistoryTarget(descriptor.targetType(), Optional.empty(), Optional.empty()))
@@ -325,7 +326,7 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
             return Optional.of(new HistoryTarget(descriptor.targetType(), Optional.empty(), Optional.empty()));
         }
         final Object item = descriptor.unwrapAlias() != null
-                ? handles.methodByAlias(descriptor.unwrapAlias()).invoke(rawItem)
+                ? handles.catalogMethod(descriptor.unwrapAlias()).invoke(rawItem)
                 : rawItem;
         if (item == null) {
             return Optional.empty();
@@ -353,7 +354,7 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
     }
 
     private static Optional<String> resolveId(
-            final HistoryDecoderCallSites handles, final Object item, final TargetDescriptor descriptor) {
+            final HistoryDecoderRuntime handles, final Object item, final TargetDescriptor descriptor) {
         if (descriptor.idValueAlias() == null) {
             return Optional.empty();
         }
@@ -361,23 +362,23 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
         if (descriptor.idAlias() == null) {
             hostId = item;
         } else if (descriptor.idIsField()) {
-            hostId = handles.fieldByAlias(descriptor.idAlias()).read(item);
+            hostId = handles.catalogField(descriptor.idAlias()).read(item);
         } else {
-            hostId = handles.methodByAlias(descriptor.idAlias()).invoke(item);
+            hostId = handles.catalogMethod(descriptor.idAlias()).invoke(item);
         }
         if (hostId == null) {
             return Optional.empty();
         }
-        final Object value = handles.methodByAlias(descriptor.idValueAlias()).invoke(hostId);
+        final Object value = handles.catalogMethod(descriptor.idValueAlias()).invoke(hostId);
         final String id = ModelTargetProjection.semanticString(value);
         return id.isEmpty() ? Optional.empty() : Optional.of(id);
     }
 
     private static Optional<String> resolveNameByAlias(
-            final HistoryDecoderCallSites handles, final Object item, final String nameAlias) {
+            final HistoryDecoderRuntime handles, final Object item, final String nameAlias) {
         try {
             final String name = ModelTargetProjection.semanticString(
-                    handles.methodByAlias(nameAlias).invoke(item));
+                    handles.catalogMethod(nameAlias).invoke(item));
             return name.isEmpty() ? Optional.empty() : Optional.of(name);
         } catch (RuntimeException unavailable) {
             return Optional.empty();
@@ -385,7 +386,7 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
     }
 
     private static String refineTargetType(
-            final HistoryDecoderCallSites handles, final Object item, final String fallbackType) {
+            final HistoryDecoderRuntime handles, final Object item, final String fallbackType) {
         if ("DRAWABLE".equals(fallbackType)) {
             if (safeExactInstance(handles, "cubism.editor-model.art-mesh-source.class", item)) {
                 return ModelTargetProjection.TYPE_ART_MESH;
@@ -406,7 +407,7 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
     }
 
     private static Optional<String> resolveDisplayName(
-            final HistoryDecoderCallSites handles, final Object item, final String targetType) {
+            final HistoryDecoderRuntime handles, final Object item, final String targetType) {
         final String nameAlias =
                 switch (targetType) {
                     case "PARAMETER" -> "cubism.editor-model.parameter-source.name";
@@ -436,7 +437,7 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
     }
 
     private static boolean safeExactInstance(
-            final HistoryDecoderCallSites handles, final String classAlias, final Object candidate) {
+            final HistoryDecoderRuntime handles, final String classAlias, final Object candidate) {
         try {
             return handles.isExactClass(classAlias, candidate);
         } catch (RuntimeException unavailable) {
