@@ -1112,6 +1112,40 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-command.canvas.form-animation-view",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/view/context/CEViewContext_FormAnimationView",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_canvas_form-animation-view"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_canvas_form-animation-view"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-command.canvas.notify-size",
         "kind": "method",
         "ownerInternalName": "com/live2d/graphics/CImageCanvas$a",
@@ -3181,9 +3215,10 @@
         69,
         70,
         71,
-        88,
+        72,
         89,
-        90
+        90,
+        91
       ]
     },
     {
@@ -3246,13 +3281,13 @@
         54,
         55,
         56,
-        72,
-        58,
+        57,
+        73,
         59,
         60,
         61,
-        73,
-        63,
+        62,
+        74,
         64,
         65,
         66,
@@ -3261,9 +3296,10 @@
         69,
         70,
         71,
-        88,
+        72,
         89,
-        90
+        90,
+        91
       ]
     },
     {
@@ -3326,13 +3362,13 @@
         54,
         55,
         56,
-        72,
-        58,
+        57,
+        73,
         59,
         60,
         61,
-        73,
-        63,
+        62,
+        74,
         64,
         65,
         66,
@@ -3341,7 +3377,7 @@
         69,
         70,
         71,
-        75,
+        72,
         76,
         77,
         78,
@@ -3356,7 +3392,8 @@
         87,
         88,
         89,
-        90
+        90,
+        91
       ]
     },
     {
@@ -3419,13 +3456,13 @@
         54,
         55,
         56,
-        72,
-        58,
+        57,
+        73,
         59,
         60,
         61,
-        73,
-        63,
+        62,
+        74,
         64,
         65,
         66,
@@ -3434,7 +3471,7 @@
         69,
         70,
         71,
-        74,
+        72,
         75,
         76,
         77,
@@ -3450,7 +3487,8 @@
         87,
         88,
         89,
-        90
+        90,
+        91
       ]
     }
   ],

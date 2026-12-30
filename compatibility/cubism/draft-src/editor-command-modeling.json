@@ -1310,12 +1310,6 @@
         "template": 0
       }
     ],
-    "cubism.editor-command.modeling.view-context.form-animation.class": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 1
-      }
-    ],
     "cubism.editor-command.modeling.view-updater.instance": [
       {
         "versions": "5.0.00-5.3.05",
