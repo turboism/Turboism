@@ -136,8 +136,14 @@ public final class EditSessionDialogLock implements EditSessionUiLock {
         final InvisibleModal pulse = modal;
         modal = null;
         pulseDeadline = null;
-        pulse.hide();
-        pulse.dispose();
+        final Throwable failure =
+                Registrations.closeReverseMergingFatal(List.of(this::revealStatus, pulse::dispose, pulse::hide), null);
+        if (failure != null) {
+            throw FatalErrors.propagate(failure);
+        }
+    }
+
+    private void revealStatus() {
         if (engaged && status != null) {
             status.show();
         }
