@@ -95,6 +95,7 @@ interface: embedded
 ### 0.68.18
 
 - 为同步开关和面板分组分配声明默认值，使行内重置和页面重置控件可以恢复默认设置。
+- 更新内置 `:plugins:shared:settings-binding` 辅助组件。
 
 ### 0.68.17
 

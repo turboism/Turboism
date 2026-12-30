@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.boundingbox-warp-mirror
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.7` |
+| 版本 | `0.68.8` |
 | 插件 ID | `dev.turboism.plugin.boundingbox-warp-mirror` |
 | 分类 | `modeling` |
 | 标签 | deformer, warp, editing, symmetry, boundingbox |
@@ -89,6 +89,10 @@ interface: none
 
 ## 更新日志
 
+
+### 0.68.8
+
+- 将设置持久化迁移至共享 `:plugins:shared:settings-binding` 模块。
 ### 0.68.7
 
 - 在“安装与启用”一节中补充插件市场获取方式，与随包安装并列。

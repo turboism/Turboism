@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paste-in-place
-version: 0.1.4
+version: 0.1.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.1.4` |
+| 版本 | `0.1.5` |
 | 插件 ID | `dev.turboism.plugin.paste-in-place` |
 | 分类 | `workflow` |
 | 标签 | paste, duplicate, parts, layers |
@@ -114,6 +114,10 @@ Turboism 标准发行包已内置本插件，并同步发布于插件市场。�
 
 ## 更新日志
 
+
+### 0.1.5
+
+- 将插件内部重构为 `model/`、`service/` 和 `ui/` 子包，并将服务逻辑与 UI 对话框解耦。
 ### 0.1.0
 
 - 首次发布：支持对部件、变形器与艺术网格的多选执行保留结构的原位复制，包括原生粘贴拦截与定向粘贴。

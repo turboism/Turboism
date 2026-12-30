@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mirror-relation
-version: 0.70.17
+version: 0.70.18
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.70.17` |
+| 版本 | `0.70.18` |
 | 插件 ID | `dev.turboism.plugin.mirror-relation` |
 | 分类 | `modeling` |
 | 标签 | mirror, symmetry, deformer, artmesh, parts-tree |
@@ -96,6 +96,10 @@ Mirror Relation 仅在插件沙箱数据目录中本地保存按模型的镜像�
 
 ## 更新日志
 
+
+### 0.70.18
+
+- 将插件内部重构为 `domain/`、`service/` 和 `ui/` 子包，并将 `MirrorRelationPlugin` 拆分为职责清晰的协作类。
 ### 0.70.17
 
 - 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。

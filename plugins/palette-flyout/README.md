@@ -95,6 +95,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 ### 0.68.18
 
 - Declare default values for sync toggles and panel group assignments so inline and page-level reset controls restore them.
+- Update bundled `:plugins:shared:settings-binding` helpers.
 
 ### 0.68.17
 

@@ -3,9 +3,12 @@ package dev.turboism.plugin.settingsbinding;
 import dev.turboism.sdk.config.ConfigError;
 import dev.turboism.sdk.config.ConfigErrorCode;
 import dev.turboism.sdk.config.ConfigKey;
+import dev.turboism.sdk.config.ConfigMigration;
 import dev.turboism.sdk.config.ConfigReadResult;
+import dev.turboism.sdk.config.ConfigSchema;
 import dev.turboism.sdk.config.ConfigWriteResult;
 import dev.turboism.sdk.config.PluginConfigRegistry;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -50,6 +53,74 @@ public final class ConfigRevisionBridge {
             throw new IllegalArgumentException("ioTimeoutMillis must be positive");
         }
         this.ioTimeoutMillis = ioTimeoutMillis;
+    }
+
+    /**
+     * Registers a configuration schema and its migrations on the underlying registry.
+     *
+     * @param schema configuration schema to register
+     * @param migrations ordered schema migrations
+     * @return stage completing once schema registration finishes
+     */
+    public CompletionStage<Void> registerSchema(final ConfigSchema schema, final List<ConfigMigration> migrations) {
+        Objects.requireNonNull(schema, "schema");
+        Objects.requireNonNull(migrations, "migrations");
+        return registry.registerSchema(schema, migrations);
+    }
+
+    /**
+     * Reads a single typed key asynchronously and preserves the raw {@link ConfigReadResult},
+     * advancing the tracked revision whenever a value is returned.
+     *
+     * @param <T> value type of the configuration key
+     * @param key typed configuration key to read
+     * @return stage completing with the raw {@link ConfigReadResult}
+     */
+    public <T> CompletionStage<ConfigReadResult<T>> readResultAsync(final ConfigKey<T> key) {
+        Objects.requireNonNull(key, "key");
+        return registry.read(key).thenApply(result -> {
+            if (result != null && result.value() != null) {
+                revision.accumulateAndGet(result.value().revision(), Math::max);
+            }
+            return result;
+        });
+    }
+
+    /**
+     * Writes a single typed key synchronously against the currently tracked revision and returns
+     * the raw {@link ConfigWriteResult}, updating the tracked revision on success.
+     *
+     * @param <T> value type of the configuration key
+     * @param key typed configuration key to write
+     * @param value new value to persist
+     * @return raw {@link ConfigWriteResult} from the registry
+     */
+    public synchronized <T> ConfigWriteResult writeResult(final ConfigKey<T> key, final T value) {
+        Objects.requireNonNull(key, "key");
+        final ConfigWriteResult result = writeOnce(key, value);
+        if (result != null && result.written()) {
+            revision.set(result.revision());
+        }
+        return result;
+    }
+
+    /**
+     * Writes a single typed key asynchronously against the currently tracked revision and returns
+     * the raw {@link ConfigWriteResult}, updating the tracked revision on success.
+     *
+     * @param <T> value type of the configuration key
+     * @param key typed configuration key to write
+     * @param value new value to persist
+     * @return stage completing with the raw {@link ConfigWriteResult}
+     */
+    public <T> CompletionStage<ConfigWriteResult> writeResultAsync(final ConfigKey<T> key, final T value) {
+        Objects.requireNonNull(key, "key");
+        return registry.write(key, value, revision.get()).thenApply(result -> {
+            if (result != null && result.written()) {
+                revision.set(result.revision());
+            }
+            return result;
+        });
     }
 
     /**

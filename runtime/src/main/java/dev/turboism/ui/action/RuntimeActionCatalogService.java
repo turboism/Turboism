@@ -1,6 +1,7 @@
 package dev.turboism.ui.action;
 
 import dev.turboism.core.action.RuntimeActionRegistry;
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.internal.core.KeybindingService;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.action.ActionCatalogService;
@@ -9,6 +10,7 @@ import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.ActionScope;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.permission.PermissionIds;
+import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import java.util.ArrayList;
@@ -18,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiPredicate;
 
 /**
@@ -39,6 +42,8 @@ public final class RuntimeActionCatalogService implements ActionCatalogService {
     private final PluginLogger logger;
     private final KeybindingService keybindingService;
     private final BiPredicate<String, String> keybindingsOpener;
+    private final DisposableScope disposableScope;
+    private final PluginEventOwnerKey eventOwner;
 
     /**
      * Creates a new {@code RuntimeActionCatalogService} instance without keybinding synchronization.
@@ -53,7 +58,7 @@ public final class RuntimeActionCatalogService implements ActionCatalogService {
             final RuntimeEditorUiActionRouter actionRouter,
             final CubismPermissionGate permissionGate,
             final PluginLogger logger) {
-        this(callerPluginId, actionRouter, permissionGate, logger, null, null);
+        this(callerPluginId, actionRouter, permissionGate, logger, null, null, null, null);
     }
 
     /**
@@ -74,12 +79,40 @@ public final class RuntimeActionCatalogService implements ActionCatalogService {
             final PluginLogger logger,
             final KeybindingService keybindingService,
             final BiPredicate<String, String> keybindingsOpener) {
+        this(callerPluginId, actionRouter, permissionGate, logger, keybindingService, keybindingsOpener, null, null);
+    }
+
+    /**
+     * Creates a new {@code RuntimeActionCatalogService} instance backed by the runtime
+     * {@link KeybindingService}, an optional controlled opener for the Keybindings window, and
+     * plugin lifecycle/event-ownership bindings for shortcut-change subscriptions.
+     *
+     * @param callerPluginId the caller plugin id
+     * @param actionRouter the action router
+     * @param permissionGate the permission gate
+     * @param logger the logger
+     * @param keybindingService optional runtime keybinding authority
+     * @param keybindingsOpener optional callback {@code (rowId, fallbackQuery) -> opened}
+     * @param disposableScope optional plugin disposable scope owning shortcut-change subscriptions
+     * @param eventOwner optional plugin event owner key for broker-isolated shortcut notifications
+     */
+    public RuntimeActionCatalogService(
+            final String callerPluginId,
+            final RuntimeEditorUiActionRouter actionRouter,
+            final CubismPermissionGate permissionGate,
+            final PluginLogger logger,
+            final KeybindingService keybindingService,
+            final BiPredicate<String, String> keybindingsOpener,
+            final DisposableScope disposableScope,
+            final PluginEventOwnerKey eventOwner) {
         this.callerPluginId = Objects.requireNonNull(callerPluginId, "callerPluginId");
         this.actionRouter = Objects.requireNonNull(actionRouter, "actionRouter");
         this.permissionGate = Objects.requireNonNull(permissionGate, "permissionGate");
         this.logger = Objects.requireNonNull(logger, "logger");
         this.keybindingService = keybindingService;
         this.keybindingsOpener = keybindingsOpener;
+        this.disposableScope = disposableScope;
+        this.eventOwner = eventOwner;
     }
 
     @Override
@@ -162,10 +195,44 @@ public final class RuntimeActionCatalogService implements ActionCatalogService {
     @Override
     public Registration subscribeShortcutChanges(final Runnable listener) {
         Objects.requireNonNull(listener, "listener");
-        if (keybindingService == null || !permissionGate.hasPermission(PermissionIds.TURBOISM_ACTION_INVOKE)) {
+        if (keybindingService == null
+                || !permissionGate.hasPermission(PermissionIds.TURBOISM_ACTION_INVOKE)
+                || (disposableScope != null && disposableScope.isSealed())) {
             return () -> {};
         }
-        return keybindingService.listen(listener);
+        final Registration underlying;
+        if (eventOwner != null && keybindingService instanceof OwnedKeybindingListenerSource ownedSource) {
+            try {
+                underlying = ownedSource.listen(eventOwner, listener);
+            } catch (IllegalStateException retired) {
+                if (disposableScope != null && disposableScope.isSealed()) {
+                    return () -> {};
+                }
+                throw retired;
+            }
+        } else {
+            underlying = keybindingService.listen(listener);
+        }
+        if (disposableScope == null) {
+            return underlying;
+        }
+        final AtomicBoolean closed = new AtomicBoolean();
+        final Registration idempotent = () -> {
+            if (closed.compareAndSet(false, true)) {
+                underlying.close();
+            }
+        };
+        final Registration adopted;
+        try {
+            adopted = disposableScope.register(idempotent);
+        } catch (RuntimeException fenced) {
+            idempotent.close();
+            return () -> {};
+        }
+        return () -> {
+            idempotent.close();
+            adopted.close();
+        };
     }
 
     @Override
