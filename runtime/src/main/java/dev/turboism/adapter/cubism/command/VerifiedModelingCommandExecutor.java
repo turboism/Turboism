@@ -237,21 +237,12 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
                 Aliases.MODELING_REFLECT_AXIS_BOTH,
                 Aliases.MODELING_UPDATE_MANAGER,
                 Aliases.MODELING_UPDATE_INSPECTOR);
-        support.requireModelingRollbackSelectors();
-        support.requireResolvable(
-                Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                Aliases.CANVAS_MODELING_VIEW,
-                Aliases.CANVAS_MODELING_DOC,
-                Aliases.CANVAS_MARK_DIRTY,
-                support.appInstanceAlias());
+        support.requireModelingContextSelectors();
+        support.requireResolvable(Aliases.CANVAS_MARK_DIRTY);
         final VerifiedMemberResolver resolver = support.resolver();
         final Object app = support.appInstance();
-        final Object viewContext =
-                support.callSites(resolver).canvasCurrentViewContext().invoke(app);
-        final Object document = support.modelingDocument(viewContext);
-        if (document == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
+        final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
+        final Object document = context.document();
         final Object editMode =
                 support.domainCallSites(modeling).modelingEditMode().invoke(document);
         if (editMode == null || support.isCanvasEditing(editMode)) {
