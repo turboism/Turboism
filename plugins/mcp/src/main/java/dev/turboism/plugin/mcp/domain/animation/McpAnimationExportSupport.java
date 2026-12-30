@@ -377,7 +377,8 @@ final class McpAnimationExportSupport {
                                 intOpt(map, "quality", d.quality()),
                                 boolOpt(map, "includeAudio", d.includeAudio()),
                                 format,
-                                parseSceneScope(map.get("sceneScope"), d.sceneScope()));
+                                parseSceneScope(map.get("sceneScope"), d.sceneScope()),
+                                boolOpt(map, "applyPhysicsAndMotionSync", d.applyPhysicsAndMotionSync()));
                     }
                     case "ANIMATED_GIF" -> {
                         final var d = EditorAnimatedGifExportOptions.defaults();
@@ -419,7 +420,8 @@ final class McpAnimationExportSupport {
                                 boolOpt(map, "transparentBackground", d.transparentBackground()),
                                 intOpt(map, "quality", d.quality()),
                                 intOpt(map, "zeroPadDigits", d.zeroPadDigits()),
-                                parseSceneScope(map.get("sceneScope"), d.sceneScope()));
+                                parseSceneScope(map.get("sceneScope"), d.sceneScope()),
+                                boolOpt(map, "applyPhysicsAndMotionSync", d.applyPhysicsAndMotionSync()));
                     }
                     default -> throw new IllegalArgumentException("Unsupported mediaKind: " + mediaKind);
                 };
