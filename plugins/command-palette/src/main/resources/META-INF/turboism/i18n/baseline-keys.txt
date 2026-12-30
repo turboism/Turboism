@@ -173,6 +173,9 @@ command.show.tool.palette
 command.show.tutorial.video
 command.show.user.operation
 command.show.vertex.index
+command.solo
+command.solo.enable.apply.color
+command.solo.enable.apply.opacity
 command.start.or.end.mesh.editor
 command.store.current.workspace.layout.as.default
 command.stroke.mesh.edit.add.segment.num
