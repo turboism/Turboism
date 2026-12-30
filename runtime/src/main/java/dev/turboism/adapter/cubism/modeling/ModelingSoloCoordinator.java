@@ -2,9 +2,9 @@ package dev.turboism.adapter.cubism.modeling;
 
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.sdk.cubism.event.ModelingSoloStateChangedEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloService;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloState;
+import dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloUpdateRequest;
 import java.util.Objects;
 

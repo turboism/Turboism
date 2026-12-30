@@ -1,14 +1,14 @@
 package dev.turboism.adapter.cubism.modeling;
 
-import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.ModelingSoloVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.sdk.cubism.event.ModelingSoloStateChangedEvent;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloService;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloState;
+import dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloUpdateRequest;
+import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -19,14 +19,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import javax.swing.SwingUtilities;
 
 /**
  * Verified runtime accessor for Cubism's native modeling-view solo mode.
  *
  * <p>All host invocations bind through the declarative {@link GeneratedModelingSoloCallSites}
- * call-site bundle (zero hardcoded obfuscated symbols) and execute on the Swing EDT via
- * {@link EditorHostThread#dispatch(String, java.util.function.Supplier)}. Cubism 5.3.00+ solo
+ * call-site bundle (zero hardcoded obfuscated symbols) and execute on the Swing EDT. Cubism 5.3.00+ solo
  * display controls ({@code enableApplyOpacityForSolo} / {@code enableApplyColorForSolo}) are
  * strictly fail-closed on {@code 5.0.00} through {@code 5.2.03}. State changes triggered either
  * through this service or via native Cubism menus/shortcuts are deduplicated against the last
@@ -88,13 +90,13 @@ public final class EditorModelingSoloAccess
         if (closed) {
             return false;
         }
-        return EditorHostThread.dispatch("modeling-solo.isAvailable", () -> activeModelingViewOrNull() != null);
+        return dispatchOnEdt("modeling-solo.isAvailable", () -> activeModelingViewOrNull() != null);
     }
 
     @Override
     public ModelingSoloState state() {
         requireOpen();
-        return EditorHostThread.dispatch("modeling-solo.read", () -> {
+        return dispatchOnEdt("modeling-solo.read", () -> {
             final Object view = requireActiveModelingView();
             final ModelingSoloState current = readStateOnEdt(view);
             lastStates.put(view, current);
@@ -113,7 +115,7 @@ public final class EditorModelingSoloAccess
                             + cubismVersion
                             + ").");
         }
-        return EditorHostThread.dispatch("modeling-solo.write", () -> {
+        return dispatchOnEdt("modeling-solo.write", () -> {
             final Object view = requireActiveModelingView();
             final ModelingSoloState previous = lastStates.computeIfAbsent(view, this::readStateOnEdt);
             if (!request.hasChanges()) {
@@ -206,11 +208,44 @@ public final class EditorModelingSoloAccess
     public ModelingSoloState observeBaseline(final Object modelingView) {
         Objects.requireNonNull(modelingView, "modelingView");
         requireOpen();
-        return EditorHostThread.dispatch("modeling-solo.observeBaseline", () -> {
+        return dispatchOnEdt("modeling-solo.observeBaseline", () -> {
             final ModelingSoloState current = readStateOnEdt(modelingView);
             lastStates.putIfAbsent(modelingView, current);
             return current;
         });
+    }
+
+    private static <T> T dispatchOnEdt(final String label, final Supplier<T> task) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            return task.get();
+        }
+        final AtomicReference<T> result = new AtomicReference<>();
+        final AtomicReference<RuntimeException> failure = new AtomicReference<>();
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                try {
+                    result.set(task.get());
+                } catch (final RuntimeException ex) {
+                    failure.set(ex);
+                }
+            });
+        } catch (final InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while dispatching " + label + " on Swing EDT.", interrupted);
+        } catch (final InvocationTargetException invocation) {
+            final Throwable cause = invocation.getCause();
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("EDT dispatch failed for " + label + ".", cause);
+        }
+        if (failure.get() != null) {
+            throw failure.get();
+        }
+        return result.get();
     }
 
     private void publishIfChanged(

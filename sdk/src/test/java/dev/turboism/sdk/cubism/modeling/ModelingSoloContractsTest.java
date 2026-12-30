@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.sdk.cubism.event.ModelingSoloStateChangedEvent;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.List;

@@ -97,6 +97,7 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.cubism.mirror.MirrorConflictEvent",
             "dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent",
             "dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent",
+            "dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent",
             "dev.turboism.sdk.cubism.preview.PreviewFocusEvent",
             "dev.turboism.sdk.cubism.recentpreview.RecentPreviewCapturedEvent",
             "dev.turboism.sdk.cubism.recentpreview.RecentPreviewDeletedEvent",
@@ -236,7 +237,7 @@ class SdkEventStratificationContractTest {
         assertEquals(
                 30,
                 byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION).size());
-        assertEquals(112, byMode.get(TurboismEvent.DeliveryMode.ASYNC).size());
+        assertEquals(113, byMode.get(TurboismEvent.DeliveryMode.ASYNC).size());
     }
 
     @Test

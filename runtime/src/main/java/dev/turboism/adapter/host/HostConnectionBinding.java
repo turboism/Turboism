@@ -338,7 +338,7 @@ final class HostConnectionBinding {
             editorAccess.bindEventBrokerSupplier(coordinators::currentEventBroker);
             final var resolver = candidate.editorModelResolver();
             if (resolver != null) {
-                dev.turboism.mapping.verification.ModelingSoloSliceLoader.resolveFor(resolver)
+                dev.turboism.mapping.verification.modeling.ModelingSoloSliceLoader.resolveFor(resolver)
                         .ifPresentOrElse(
                                 coordinators.modelingSoloCoordinator()::connect,
                                 coordinators.modelingSoloCoordinator()::disconnect);

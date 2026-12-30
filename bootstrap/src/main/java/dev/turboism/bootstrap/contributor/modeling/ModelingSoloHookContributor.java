@@ -1,13 +1,13 @@
-package dev.turboism.bootstrap.contributor;
+package dev.turboism.bootstrap.contributor.modeling;
 
 import dev.turboism.bootstrap.HookContributor;
 import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.NativeOptimizationHookContributor;
 import dev.turboism.bootstrap.WeaveDeferral;
-import dev.turboism.bootstrap.installer.VerifiedModelingSoloHookInstaller;
+import dev.turboism.bootstrap.installer.modeling.VerifiedModelingSoloHookInstaller;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.ModelingSoloSliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.modeling.ModelingSoloSliceLoader;
 import java.util.Optional;
 import java.util.Set;
 

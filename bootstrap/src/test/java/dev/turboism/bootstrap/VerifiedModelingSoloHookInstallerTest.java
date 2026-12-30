@@ -7,15 +7,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.modeling.ModelingSoloHookTransformer;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.bootstrap.contributor.ModelingSoloHookContributor;
+import dev.turboism.bootstrap.contributor.modeling.ModelingSoloHookContributor;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ModelingSoloSliceLoader;
 import dev.turboism.mapping.verification.ModelingSoloVerificationManifest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.modeling.ModelingSoloSliceLoader;
 import java.io.InputStream;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Proxy;

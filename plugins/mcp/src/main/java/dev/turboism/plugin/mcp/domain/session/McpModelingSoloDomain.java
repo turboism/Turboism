@@ -90,7 +90,7 @@ public final class McpModelingSoloDomain {
                         readToolDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         readVersionSupport(),
                         execution,
                         args -> toolEnvelope(dispatchRead())),
@@ -436,14 +436,14 @@ public final class McpModelingSoloDomain {
                         McpVersionSupport.OperationSupport.available(
                                 "read_solo",
                                 McpOperationEffect.READ,
-                                false,
+                                true,
                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                 CORE_SUPPORTED_VERSIONS,
                                 "Read active modeling-view solo state, target object IDs, and mask color (Cubism 5.0.00+)."),
                         McpVersionSupport.OperationSupport.available(
                                 "read_display_controls",
                                 McpOperationEffect.READ,
-                                false,
+                                true,
                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                 DISPLAY_CONTROL_SUPPORTED_VERSIONS,
                                 "Read solo applyOpacity and applyColor display-control flags (Cubism 5.3.00+).")));

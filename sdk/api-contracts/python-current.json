@@ -34107,36 +34107,6 @@
           "is_dataclass": true,
           "methods": {}
         },
-        "ModelingSoloStateChangedEvent": {
-          "bases": [
-            "SdkRecord",
-            "TurboismEvent"
-          ],
-          "dataclass_options": {
-            "eq": true,
-            "frozen": true,
-            "init": true,
-            "kw_only": false,
-            "order": false,
-            "slots": false
-          },
-          "fields": {
-            "current_state": {
-              "annotation": "_sdk_cubism_modeling.ModelingSoloState",
-              "has_default": true,
-              "order": 1,
-              "value": null
-            },
-            "previous_state": {
-              "annotation": "_sdk_cubism_modeling.ModelingSoloState",
-              "has_default": true,
-              "order": 0,
-              "value": null
-            }
-          },
-          "is_dataclass": true,
-          "methods": {}
-        },
         "OwViewerLifecycleEvent": {
           "bases": [
             "TurboismEvent"
@@ -39373,7 +39343,6 @@
         "ModelObjectLifecycleEvent",
         "ModelTemplateLifecycleEvent",
         "ModelUpdateEvent",
-        "ModelingSoloStateChangedEvent",
         "OwViewerLifecycleEvent",
         "ParameterStructureLifecycleEvent",
         "ParameterValueEvent",
@@ -89823,6 +89792,36 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "ModelingSoloStateChangedEvent": {
+          "bases": [
+            "SdkRecord",
+            "TurboismEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "current_state": {
+              "annotation": "ModelingSoloState",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "previous_state": {
+              "annotation": "ModelingSoloState",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "ModelingSoloUpdateRequest": {
           "bases": [
             "SdkRecord"
@@ -90153,6 +90152,7 @@
         "ModelingBrush",
         "ModelingSoloService",
         "ModelingSoloState",
+        "ModelingSoloStateChangedEvent",
         "ModelingSoloUpdateRequest",
         "ModelingTool",
         "ModelingToolContext",
@@ -90160,7 +90160,8 @@
         "SdkEnum",
         "SdkException",
         "SdkObject",
-        "SdkRecord"
+        "SdkRecord",
+        "TurboismEvent"
       ],
       "functions": {}
     },

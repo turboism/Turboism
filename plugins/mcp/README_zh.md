@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.45` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 236 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 238 个工具 · 27 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -297,6 +297,8 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.templates.apply` | 在独立原生 Undo 组中将 Cubism 模型模板应用到当前建模文档（需 Cubism `5.1.00+`）。 |
 | `turboism.external_app.read` | 读取 Cubism `5.1.00+` 外部应用 WebSocket 服务器状态、活动会话与已授权客户端摘要（令牌脱敏）。 |
 | `turboism.external_app.write` | 启停或重启 Cubism `5.1.00+` 外部应用 WebSocket 服务器并管理客户端授权条目（`set_auth`、`revoke_auth`、`save_auth`、`clear_old_auth`、`reset_auth`）。 |
+| `turboism.modeling.solo.read` | 读取当前 Cubism 建模视图的独显（Solo）状态、目标对象 ID、遮罩颜色、临时锁定摘要及 Cubism `5.3.00+` 显示控制开关（`applyOpacity`、`applyColor`）。 |
+| `turboism.modeling.solo.write` | 在 Swing EDT 上更新当前 Cubism 建模视图的独显（Solo）状态、目标对象 ID、遮罩颜色及 Cubism `5.3.00+` 显示控制开关，不修改模型文件或撤销历史。 |
 | `turboism.plugins.list` | 列出已安装插件的运行状态、活动世代、`hotReloadSafe` 标志及路径脱敏的诊断信息。 |
 | `turboism.plugins.details` | 读取指定 `pluginId` 的完整元数据、权限、能力、依赖及脱敏诊断。 |
 | `turboism.plugins.dev_contract` | 返回机器可读的宿主插件开发契约（SDK/宿主版本、权限 ID、服务类型、热重载前置条件）。 |
@@ -528,6 +530,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | `turboism://environment/runtime-diagnostics` | 最近的、有界且已净化的 MCP 运行时结果。 |
 | `turboism://host/editor-commands` | 当前可用的受支持 Editor 命令和类型化请求架构。 |
 | `turboism://external-app/status` | Cubism 5.1.00+ 外部应用程序 WebSocket 服务器实时状态、活动会话与已授权客户端摘要（令牌已脱敏）。 |
+| `turboism://active/modeling/solo` | 当前 Cubism 建模视图的实时独显状态、目标对象 ID、遮罩颜色、临时锁定摘要与 Cubism 5.3.00+ 显示控制开关。 |
 | `turboism://plugins/catalog` | 已安装插件目录实时快照（路径脱敏，由 `PluginLifecycleEvent` 事件驱动推送更新）。 |
 | `turboism://plugins/dev-contract` | 机器可读的宿主插件开发契约（SDK/宿主版本、权限 ID、服务类型与热重载前置条件）。 |
 | `turboism://guides/modeling-reference` | 内置 Live2D Cubism 建模层级、命名规范、五官/头体绑定、物理模拟与 MCP 执行指南（`text/markdown`）。 |
@@ -568,7 +571,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 236 个类型化工具工作流。 |
+| `mcp.tools` | 发布 238 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |

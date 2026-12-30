@@ -121,9 +121,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-/**
- * Composition root for assembling the MCP domain graph and launching {@link McpHttpServer}.
- */
+/** Composition root for assembling the MCP domain graph and launching {@link McpHttpServer}. */
 public final class McpServerLauncher {
 
     /** Constant or field for port property. */

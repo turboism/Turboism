@@ -277,7 +277,7 @@ public final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(236, toolDefinitions.size());
+            assertEquals(238, toolDefinitions.size());
             final List<String> owToolNames = toolDefinitions.stream()
                     .map(t -> String.valueOf(((Map<?, ?>) t).get("name")))
                     .toList();
@@ -329,7 +329,7 @@ public final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(236, toolDefinitions.size());
+            assertEquals(238, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.READ,
                     object(toolDefinitions.get(0)).get("name"));
@@ -574,7 +574,7 @@ public final class McpHttpServerIntegrationTest {
                     true,
                     sessionId,
                     Map.of("jsonrpc", "2.0", "id", 4, "method", "resources/list"));
-            assertEquals(26, array(result(resources).get("resources")).size());
+            assertEquals(27, array(result(resources).get("resources")).size());
             final HttpResponse<byte[]> guide = request(
                     server.endpoint(),
                     bearer(),
@@ -1606,7 +1606,7 @@ public final class McpHttpServerIntegrationTest {
                     true,
                     sessionId,
                     Map.of("jsonrpc", "2.0", "id", 10, "method", "resources/list"));
-            assertEquals(26, array(result(listed).get("resources")).size());
+            assertEquals(27, array(result(listed).get("resources")).size());
 
             final Map<String, Object> workspaceResource =
                     readResourceJson(server, sessionId, 100, McpDiagnosticsDomain.WORKSPACE);

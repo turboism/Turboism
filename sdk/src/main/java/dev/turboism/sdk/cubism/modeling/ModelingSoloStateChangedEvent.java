@@ -1,7 +1,6 @@
-package dev.turboism.sdk.cubism.event;
+package dev.turboism.sdk.cubism.modeling;
 
 import dev.turboism.sdk.CubismEditor;
-import dev.turboism.sdk.cubism.modeling.ModelingSoloState;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
 

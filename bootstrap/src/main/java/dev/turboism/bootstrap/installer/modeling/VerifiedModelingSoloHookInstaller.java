@@ -1,4 +1,4 @@
-package dev.turboism.bootstrap.installer;
+package dev.turboism.bootstrap.installer.modeling;
 
 import dev.turboism.adapter.cubism.modeling.ModelingSoloHookTransformer;
 import dev.turboism.adapter.cubism.modeling.NativeModelingSoloBridge;
