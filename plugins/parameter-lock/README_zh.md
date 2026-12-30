@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-lock
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.8` |
+| 版本 | `0.68.9` |
 | 插件 ID | `dev.turboism.plugin.parameter-lock` |
 | 类别 | `workflow` |
 | 标签 | parameter, lock, palette, safety |
@@ -132,6 +132,10 @@ interface: embedded
 | 重新打开模型后锁定未恢复 | 确保模型已保存，且 `.cmo3` 文件的原生 GUID 未被手动修改。 |
 
 ## 更新日志
+
+### 0.68.9
+
+- 递增修订版本号，使打包的插件产物与线上插件目录保持一致。
 
 ### 0.68.8
 

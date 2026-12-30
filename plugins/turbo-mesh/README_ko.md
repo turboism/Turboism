@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.turbo-mesh
-version: 0.1.6
+version: 0.1.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.1.6` |
+| 버전 | `0.1.7` |
 | 플러그인 ID | `dev.turboism.plugin.turbo-mesh` |
 | 카테고리 | `modeling` |
 | 태그 | mesh, artmesh, editing |
@@ -144,6 +144,10 @@ interface: embedded
 | 메시에 변화가 없음 | 메시의 삼각형 토폴로지가 유효하고 잠겨 있지 않은지 확인하세요. |
 
 ## 변경 이력
+
+### 0.1.7
+
+- 패키징된 플러그인 아티팩트를 라이브 플러그인 카탈로그와 맞추기 위해 패치 버전을 올렸습니다.
 
 ### 0.1.6
 
