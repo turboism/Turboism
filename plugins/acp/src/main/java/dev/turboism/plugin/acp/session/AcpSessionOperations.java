@@ -5,11 +5,13 @@ import dev.turboism.plugin.acp.protocol.AcpException;
 import dev.turboism.plugin.acp.protocol.AcpProcessTransport;
 import dev.turboism.plugin.acp.protocol.AcpSession;
 import dev.turboism.plugin.acp.support.AcpAttachment;
+import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpMarkdownExporter;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
 import dev.turboism.plugin.acp.support.AcpTargetSdk;
 import dev.turboism.plugin.acp.support.AgentLaunchSpec;
+import dev.turboism.plugin.acp.support.CustomModelOptionMerger;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.mcp.McpHttpConnection;
@@ -100,7 +102,7 @@ final class AcpSessionOperations {
                 controller.checkpoints.clearActiveCheckpoints();
                 controller.ui(() -> {
                     controller.view.clearTranscript();
-                    controller.view.showConfigOptions(created.configOptions());
+                    controller.view.showConfigOptions(controller.enrichedConfigOptions(created.configOptions()));
                     controller.view.showSessions(
                             List.of(new AcpSessionSummary(
                                     created.sessionId(), Instant.now().toString())),
@@ -186,7 +188,7 @@ final class AcpSessionOperations {
                         AcpChatController.REQUEST_TIMEOUT);
                 if (!controller.streamDispatch.completeLoadTransaction(load, loaded, () -> {
                     if (!reload || load.hasTranscript()) controller.view.clearTranscript();
-                    controller.view.showConfigOptions(loaded.configOptions());
+                    controller.view.showConfigOptions(controller.enrichedConfigOptions(loaded.configOptions()));
                 })) {
                     return;
                 }
@@ -206,7 +208,7 @@ final class AcpSessionOperations {
                     sessionId, controller.context.paths().stateDir(), connection, AcpChatController.REQUEST_TIMEOUT);
             if (!controller.streamDispatch.completeLoadTransaction(load, restored, () -> {
                 if (!reload || load.hasTranscript()) controller.view.clearTranscript();
-                controller.view.showConfigOptions(restored.configOptions());
+                controller.view.showConfigOptions(controller.enrichedConfigOptions(restored.configOptions()));
             })) {
                 return;
             }
@@ -506,7 +508,7 @@ final class AcpSessionOperations {
             rememberSession(created.sessionId(), "");
         }
         synchronized (controller.stateLock) {
-            controller.session = created;
+            controller.session = created.withConfigOptions(controller.enrichedConfigOptions(created.configOptions()));
             controller.sessionGeneration = controller.generationCounter;
             controller.activeConfigUpdate = null;
         }
@@ -665,6 +667,8 @@ final class AcpSessionOperations {
         });
         prompt.whenComplete((stopReason, failure) -> controller.submit(() -> {
             if (controller.client.get() != active) return;
+            controller.streamDispatch.flushThoughtSplitter(active, current.sessionId());
+            controller.streamDispatch.resetThoughtSplitter();
             final CubismHistory cubismHistory = controller.checkpoints.historyProvider();
             final HistorySnapshot after = controller.checkpoints.captureHistorySnapshotSafely();
             final TurnCheckpoint checkpoint =
@@ -868,13 +872,15 @@ final class AcpSessionOperations {
                 return;
             }
         }
+        final boolean persistCustomModel = isUnlistedModelSelection(current.option(id), value);
         controller.ui(() -> controller.view.showConfigUpdating(id));
         final AcpClient.PendingConfigUpdate update;
         try {
             update = active.setConfigOption(current.sessionId(), id, value);
         } catch (RuntimeException failure) {
             controller.context.logger().error("ACP configuration update failed before dispatch", failure);
-            controller.ui(() -> controller.view.showConfigFailure(id, current.configOptions()));
+            controller.ui(() ->
+                    controller.view.showConfigFailure(id, controller.enrichedConfigOptions(current.configOptions())));
             return;
         }
         synchronized (controller.stateLock) {
@@ -900,11 +906,19 @@ final class AcpSessionOperations {
                             return;
                         }
                         if (failure == null) {
-                            controller.session = latest.withConfigOptions(options);
+                            if (persistCustomModel) {
+                                final String agentId = controller.activeHarnessId != null
+                                        ? controller.activeHarnessId
+                                        : controller.settings.agentId();
+                                controller.settings.addCustomModel(
+                                        agentId, CustomModelOptionMerger.displayModelId(value));
+                            }
+                            controller.session = latest.withConfigOptions(controller.enrichedConfigOptions(options));
                         }
                     }
                     if (failure == null) {
-                        controller.ui(() -> controller.view.showConfigOptions(options));
+                        controller.ui(
+                                () -> controller.view.showConfigOptions(controller.enrichedConfigOptions(options)));
                         return;
                     }
                     final Throwable cause = unwrap(failure);
@@ -914,8 +928,15 @@ final class AcpSessionOperations {
                     } else {
                         controller.context.logger().error("ACP configuration update failed", cause);
                     }
-                    controller.ui(() -> controller.view.showConfigFailure(id, latest.configOptions()));
+                    final String detail = AcpClient.failureDetails(cause);
+                    controller.ui(() -> controller.view.showConfigFailure(
+                            id, controller.enrichedConfigOptions(latest.configOptions()), detail));
                 }));
+    }
+
+    private static boolean isUnlistedModelSelection(final AcpConfigOption option, final String value) {
+        if (!CustomModelOptionMerger.isModelOption(option) || value == null || value.isBlank()) return false;
+        return option.choices().stream().noneMatch(choice -> choice.value().equals(value));
     }
 
     private static Throwable unwrap(final Throwable failure) {

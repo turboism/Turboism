@@ -1,8 +1,8 @@
 package dev.turboism.plugin.acp.ui;
 
+import dev.turboism.plugin.acp.ui.render.AcpFonts;
 import dev.turboism.plugin.acp.ui.render.AcpMarkdownTableFont;
 import dev.turboism.plugin.acp.ui.render.AcpMarkdownTableRenderer;
-import java.awt.Font;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -368,7 +368,7 @@ public final class AcpMessageRenderer {
         final SimpleAttributeSet style = new SimpleAttributeSet(base);
         final int start = writer.offset;
         if (cursor.markdown && cursor.fence != null) {
-            codeStyle(style);
+            codeStyle(style, line);
             writer.append(line + "\n", style);
         } else if (cursor.markdown) {
             final Matcher image = IMAGE.matcher(line);
@@ -502,7 +502,7 @@ public final class AcpMessageRenderer {
             final SimpleAttributeSet base, final AcpMarkdownTableRenderer.InlineSpan span) {
         final SimpleAttributeSet style = new SimpleAttributeSet(base);
         if (span.code()) {
-            codeStyle(style);
+            codeStyle(style, span.text());
             return style;
         }
         if (span.bold()) {
@@ -541,8 +541,8 @@ public final class AcpMessageRenderer {
         }
     }
 
-    private static void codeStyle(final SimpleAttributeSet style) {
-        StyleConstants.setFontFamily(style, Font.MONOSPACED);
+    private static void codeStyle(final SimpleAttributeSet style, final String text) {
+        StyleConstants.setFontFamily(style, AcpFonts.codeFontFamilyFor(text));
         StyleConstants.setBackground(style, AcpChatTheme.codeBackground());
         StyleConstants.setItalic(style, false);
         StyleConstants.setBold(style, false);

@@ -175,6 +175,13 @@ class TextureAtlasProjectionReuseTest {
         return fixture;
     }
 
+    @Test
+    void deduplicatePageNamesDisambiguatesDuplicateAndBlankAtlasNames() {
+        assertEquals(
+                List.of("Hair", "Cloth2", "Cloth2 (2)", "Cloth2 (3)", "Atlas 5"),
+                TextureAtlasAuthoringState.deduplicatePageNames(List.of("Hair", "Cloth2", "Cloth2", "Cloth2", "  ")));
+    }
+
     private static TextureAtlasLayoutPlan movedPlan(final TextureAtlasLayoutPlan current) {
         return new TextureAtlasLayoutPlan(
                 current.pageWidth(),
