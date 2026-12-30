@@ -110,11 +110,11 @@ class StaticVerificationRecordRepositoryTest {
                                     ClipMaskVerificationManifest.RECORD_5_3_02
                                             .artifact()
                                             .sha256(),
-                                    16,
-                                    ClipMaskVerificationManifest.REQUIRED_ALIASES,
-                                    VerifiedClipMaskHostOperations.REQUIRED_ALIASES,
-                                    VerifiedClipMaskHostOperations.methodAliasesUsed(),
-                                    VerifiedClipMaskHostOperations.classAliasesUsed(),
+                                    32,
+                                    clipMask53ManifestAliases(),
+                                    clipMask53ImplementationAliases(),
+                                    clipMask53MethodAliases(),
+                                    clipMask53AttestationClassAliases(),
                                     "cubism-5.3.02-clipmask",
                                     Path.of("build/generated/draft/mapping-packs/cubism-5.3.02-clipmask.json"),
                                     Path.of("build/generated/draft/profiles/cubism-5.3.02.json"),
@@ -717,7 +717,7 @@ class StaticVerificationRecordRepositoryTest {
                         "Live2D_Cubism.jar",
                         ClipMaskVerificationManifest.RECORD_5_2_03.artifact().size(),
                         ClipMaskVerificationManifest.RECORD_5_2_03.artifact().sha256(),
-                        16,
+                        18,
                         ClipMaskVerificationManifest.REQUIRED_ALIASES,
                         VerifiedClipMaskHostOperations.REQUIRED_ALIASES,
                         VerifiedClipMaskHostOperations.methodAliasesUsed(),
@@ -1545,6 +1545,36 @@ class StaticVerificationRecordRepositoryTest {
 
     private static Set<String> projectWorkspaceMemberAliases() {
         return difference(projectWorkspaceImplementationAliases(), projectWorkspaceAttestationClassAliases());
+    }
+
+    private static Set<String> clipMask53ManifestAliases() {
+        return union(
+                ClipMaskVerificationManifest.REQUIRED_ALIASES,
+                union(
+                        ClipMaskVerificationManifest.OFFSCREEN_PART_ALIASES,
+                        ClipMaskVerificationManifest.OFFSCREEN_ALIAS_ALIASES));
+    }
+
+    private static Set<String> clipMask53ImplementationAliases() {
+        return union(
+                VerifiedClipMaskHostOperations.REQUIRED_ALIASES,
+                union(
+                        VerifiedClipMaskHostOperations.OFFSCREEN_PART_ALIASES,
+                        VerifiedClipMaskHostOperations.OFFSCREEN_ALIAS_ALIASES));
+    }
+
+    private static Set<String> clipMask53AttestationClassAliases() {
+        final Set<String> offscreenClassAliases = union(
+                        VerifiedClipMaskHostOperations.OFFSCREEN_PART_ALIASES,
+                        VerifiedClipMaskHostOperations.OFFSCREEN_ALIAS_ALIASES)
+                .stream()
+                .filter(alias -> alias.endsWith(".class"))
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        return union(VerifiedClipMaskHostOperations.classAliasesUsed(), offscreenClassAliases);
+    }
+
+    private static Set<String> clipMask53MethodAliases() {
+        return difference(clipMask53ImplementationAliases(), clipMask53AttestationClassAliases());
     }
 
     private static Set<String> union(final Set<String> first, final Set<String> second) {
