@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.45
+version: 0.68.46
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.45` |
+| Version | `0.68.46` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 236 tools · 26 resources · 2 templates · 11 prompts |
+| Public catalog | 238 tools · 26 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -366,6 +366,8 @@ Supported options include `--instance <id|pid>`, `--project <name|id|path>`, `--
 | `turboism.authoring.blend_shapes.read` | Reads Blend Shape parameter definitions, weights, and stored forms from an authoring snapshot. |
 | `turboism.authoring.blend_shapes.apply` | Applies typed Blend Shape parameter weight and form updates with native Undo. |
 | `turboism.authoring.head3d.load` | Loads a user-authorized `.glb` or `.obj` 3D head reference mesh from a one-use READ grant into the current MCP session. |
+| `turboism.authoring.intent.compile` | Compiles a declarative `axis` or `physics` authoring intent into schema-validated transaction `steps` with optional `expectedState` verification without mutating the model or Undo history. |
+| `turboism.authoring.intent.apply` | Compiles and atomically applies a declarative `axis` or `physics` authoring intent in one named Undo transaction with `expectedState` CAS checks and `geometrySafety` (`enforce` or `warn_only`) gating. |
 | `turboism.authoring.keyforms.manage` | Adds, removes, copies, reflects, or normalizes ordinary keyform entries on ArtMeshes, Warp Deformers, and Rotation Deformers with native Undo. |
 | `turboism.authoring.masks.import_psd` | Previews (`dryRun: true`) or imports clipping-mask relationships from an authorized PSD into the active model with native Undo. |
 | `turboism.authoring.meshes.inspect_texture` | Returns an ArtMesh's cropped PNG texture (optional wireframe overlay), coordinate affines, and alpha contours. |
@@ -615,7 +617,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 236 typed tool workflows. |
+| `mcp.tools` | Publishes 238 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
@@ -700,6 +702,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.46
+
+- Add declarative authoring intent compilation (`turboism.authoring.intent.compile`) and single-transaction atomic execution (`turboism.authoring.intent.apply`) for `axis` and `physics` authoring workflows with `expectedState` CAS checks and `geometrySafety` gating.
 
 ### 0.68.45
 
