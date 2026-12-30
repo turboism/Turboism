@@ -660,6 +660,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 
 ### 0.68.44
 
+- 面向 Cubism 5.3.00+ 扩展 `fade_setting`（支持 `-1` 继承时长和可选 `scope`）与 `reflect_fade`（支持可选 `sourceModelTrackName` 和 `targetSceneNames`）的 MCP 参数化命令契约。
 - 通过 `EditorSceneExportScope` 在 MCP 动作、视频、GIF 动图和 PNG 序列导出选项中支持可选的 `sceneScope`（`ACTIVE_SCENE`、`EXPORT_FLAGGED_SCENES`、`EXPLICIT_SCENES`）。
 
 ### 0.68.43
