@@ -411,7 +411,7 @@
     },
     "core": {
       "legacyFileLimits": {
-        "event/RuntimeEventBroker.java": 1852
+        "event/RuntimeEventBroker.java": 1788
       }
     },
     "diagnostics": { },
@@ -441,7 +441,7 @@
     "kernel": {
       "legacyFileLimits": {
         "KernelRuntime.java": 1147,
-        "LocalPluginRuntime.java": 1188
+        "LocalPluginRuntime.java": 1187
       }
     },
     "keybinding": {
