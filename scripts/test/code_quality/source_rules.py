@@ -86,6 +86,7 @@ FORBIDDEN_TIMER_PATTERN = re.compile(
     r"|\bScheduledThreadPoolExecutor\b"
     r"|\bLockSupport\.parkNanos\s*\("
     r"|\.wait\s*\((?=\s*[^)\s])"
+    r"|\.tryAcquire\s*\((?=[^;()]*(?:\([^;()]*\)[^;()]*)*,)"
 )
 PYTHON_TIMER_RUNTIME_ROOT = "scripts/python_sdk_template"
 PYTHON_TIMER_EXCLUDED_PLUGIN_DIRS = frozenset(

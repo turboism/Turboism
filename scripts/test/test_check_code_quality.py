@@ -1231,6 +1231,31 @@ def case_no_timers_rejects_forbidden_primitives(root: Path) -> None:
             "    }\n"
             "}\n",
         ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/TimedTryAcquireBad.java",
+            "package dev.turboism.sample;\n"
+            "import java.util.concurrent.Semaphore;\n"
+            "import java.util.concurrent.TimeUnit;\n"
+            "public final class TimedTryAcquireBad {\n"
+            "    private final Semaphore signal = new Semaphore(0);\n"
+            "    long intervalMillis() { return 50L; }\n"
+            "    void poll() throws InterruptedException {\n"
+            "        signal.tryAcquire(intervalMillis(), TimeUnit.MILLISECONDS);\n"
+            "    }\n"
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/TimedTryAcquirePermitsBad.java",
+            "package dev.turboism.sample;\n"
+            "import java.util.concurrent.Semaphore;\n"
+            "import java.util.concurrent.TimeUnit;\n"
+            "public final class TimedTryAcquirePermitsBad {\n"
+            "    private final Semaphore signal = new Semaphore(0);\n"
+            "    boolean poll() throws InterruptedException {\n"
+            "        return signal.tryAcquire(2, 50L, TimeUnit.MILLISECONDS);\n"
+            "    }\n"
+            "}\n",
+        ),
     ]
     for rel_path, content in samples:
         write(root, rel_path, content)
@@ -1255,6 +1280,10 @@ def case_no_timers_ignores_comments_strings_and_tests(root: Path) -> None:
         "    void awaitSignal() throws InterruptedException {\n"
         "        synchronized (monitor) { monitor.wait(); }\n"
         "    }\n"
+        "    boolean nonBlockingTryAcquire(java.util.concurrent.Semaphore s) {\n"
+        "        return s.tryAcquire() && s.tryAcquire(2) && checkPair(s.tryAcquire(), 1);\n"
+        "    }\n"
+        "    boolean checkPair(boolean ok, int n) { return ok && n > 0; }\n"
         "    void triggerZeroArg(Runnable r) { this.schedule(); }\n"
         "    void schedule() {}\n"
         "}\n",
