@@ -740,6 +740,161 @@ final class VerifiedExtendedEditorCommandsTest {
     }
 
     @Test
+    void parameterGroupSettingValidatesRenamesSyncsAndRollsBackIdChanges() {
+        final FakeHost host = new FakeHost();
+        final VerifiedParameterSettingsCommandExecutor executor = host.parameterSettingsExecutor();
+
+        // Duplicate ID is rejected by native ModelHandler before any mutation or undo admission.
+        final int undoPosBeforeDuplicate = host.undoPosition;
+        final EditorCommandResult duplicate = execute(
+                executor,
+                new EditorParameterGroupSettingRequest("ParamGroup2", "Brows", "Brow parameters", "ParamGroup1"));
+        assertEquals(EditorCommandResult.Status.INVALID_STATE, duplicate.status());
+        assertEquals("ParamGroup2", host.groups.get(1).getId().getIdString());
+        assertEquals(undoPosBeforeDuplicate, host.undoPosition);
+        assertEquals(0, host.paramInstanceUpdated);
+        assertEquals(0, host.updateParameterCalls);
+
+        // Invalid ID format is rejected by native ModelHandler.
+        final EditorCommandResult invalid = execute(
+                executor,
+                new EditorParameterGroupSettingRequest("ParamGroup2", "Brows", "Brow parameters", "Bad Group!Id"));
+        assertEquals(EditorCommandResult.Status.INVALID_STATE, invalid.status());
+        assertEquals("ParamGroup2", host.groups.get(1).getId().getIdString());
+        assertEquals(undoPosBeforeDuplicate, host.undoPosition);
+
+        // Valid rename updates ID, name, description, and syncs param instance + Parameter panel.
+        final EditorCommandResult renamed = execute(
+                executor,
+                new EditorParameterGroupSettingRequest("ParamGroup2", "Brows New", "Updated brows", "ParamGroupBrows"));
+        assertEquals(EditorCommandResult.Status.EXECUTED, renamed.status());
+        assertEquals("ParamGroupBrows", host.groups.get(1).getId().getIdString());
+        assertEquals("Brows New", host.groups.get(1).name());
+        assertEquals("Updated brows", host.groups.get(1).description());
+        assertEquals(1, host.paramInstanceUpdated);
+        assertTrue(host.lastUpdateParamInstanceFlag);
+        assertEquals(1, host.updateParameterCalls);
+
+        // Undo triggers GroupUndo listener to resync param instance + Parameter panel and restores old ID.
+        host.undo();
+        assertEquals("ParamGroup2", host.groups.get(1).getId().getIdString());
+        assertEquals("Brows", host.groups.get(1).name());
+        assertEquals("Brow parameters", host.groups.get(1).description());
+        assertEquals(2, host.paramInstanceUpdated);
+        assertEquals(2, host.updateParameterCalls);
+
+        // Redo triggers GroupUndo listener again and reapplies renamed ID.
+        host.redo();
+        assertEquals("ParamGroupBrows", host.groups.get(1).getId().getIdString());
+        assertEquals("Brows New", host.groups.get(1).name());
+        assertEquals(3, host.paramInstanceUpdated);
+        assertEquals(3, host.updateParameterCalls);
+
+        // Failure mid-transaction rolls back ID, name, description, and resyncs instances.
+        host.failOnGroupDescriptionWrite = true;
+        final int paramUpdatesBeforeFailure = host.paramInstanceUpdated;
+        final int panelUpdatesBeforeFailure = host.updateParameterCalls;
+        assertThrows(
+                RuntimeException.class,
+                () -> execute(
+                        executor,
+                        new EditorParameterGroupSettingRequest(
+                                "ParamGroupBrows", "Broken", "Will fail", "ParamGroupBroken")));
+        host.failOnGroupDescriptionWrite = false;
+        assertEquals("ParamGroupBrows", host.groups.get(1).getId().getIdString());
+        assertEquals("Brows New", host.groups.get(1).name());
+        assertEquals("Updated brows", host.groups.get(1).description());
+        assertTrue(host.paramInstanceUpdated > paramUpdatesBeforeFailure);
+        assertTrue(host.updateParameterCalls > panelUpdatesBeforeFailure);
+    }
+
+    @Test
+    void morphTargetConstraintEditFiltersMultiSelectionBatchesUndoAndSyncsInstancesAndInspector() {
+        final FakeHost host = new FakeHost();
+        final FakeParameterControllableSource eligibleA =
+                FakeParameterControllableSource.isolated("ArtMeshA", "guid-a", true, Set.of("ParamMorph"));
+        final FakeParameterControllableSource unsupported =
+                FakeParameterControllableSource.isolated("ArtMeshUnsupported", "guid-u", false, Set.of("ParamMorph"));
+        final FakeParameterControllableSource unbound =
+                FakeParameterControllableSource.isolated("ArtMeshUnbound", "guid-ub", true, Set.of("ParamOther"));
+        final FakeParameterControllableSource eligibleB =
+                FakeParameterControllableSource.isolated("ArtMeshB", "guid-b", true, Set.of("ParamMorph"));
+        host.selected.clear();
+        host.selected.add(new FakeImageCanvas()); // non-controllable
+        host.selected.add(unsupported);
+        host.selected.add(unbound);
+        final VerifiedParameterSettingsCommandExecutor executor = host.parameterSettingsExecutor();
+
+        // When no selected objects are eligible, fail closed without opening an undo transaction.
+        final int undoPosBefore = host.undoPosition;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.ADD,
+                                        "ParamMorph",
+                                        "ParamAngleX",
+                                        0.5f,
+                                        0.25f))
+                        .status());
+        assertEquals(undoPosBefore, host.undoPosition);
+        assertEquals(0, host.modelInstancesUpdated);
+        assertEquals(0, host.inspectorRefreshes);
+
+        // Mixed selection: ADD applies only to eligibleA and eligibleB inside a single GroupUndo.
+        host.selected.add(eligibleA);
+        host.selected.add(eligibleB);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.ADD,
+                                        "ParamMorph",
+                                        "ParamAngleX",
+                                        0.5f,
+                                        0.25f))
+                        .status());
+        assertEquals(undoPosBefore + 1, host.undoPosition, "multi-object ADD must merge into a single GroupUndo");
+        assertEquals(1, eligibleA.constraints().size());
+        assertEquals(1, eligibleB.constraints().size());
+        assertTrue(unsupported.constraints().isEmpty(), "unsupported BlendShape object must not receive constraints");
+        assertTrue(unbound.constraints().isEmpty(), "unbound morph target object must not receive constraints");
+        assertEquals(1, host.modelInstancesUpdated);
+        assertEquals(1, host.inspectorRefreshes);
+
+        // Undo reverts both eligible objects in one step and fires GroupUndo listener to sync model + inspector.
+        host.undo();
+        assertTrue(eligibleA.constraints().isEmpty());
+        assertTrue(eligibleB.constraints().isEmpty());
+        assertEquals(2, host.modelInstancesUpdated);
+        assertEquals(2, host.inspectorRefreshes);
+
+        // Redo restores both eligible objects and fires GroupUndo listener again.
+        host.redo();
+        assertEquals(1, eligibleA.constraints().size());
+        assertEquals(1, eligibleB.constraints().size());
+        assertEquals(3, host.modelInstancesUpdated);
+        assertEquals(3, host.inspectorRefreshes);
+
+        // CLEAR applies to all BlendShape-supported objects (including unbound, excluding unsupported).
+        unbound.constraints().add(new FakeConstraint("ParamOther", "ParamAngleX", 0.2f, 0.5f));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                new EditorMorphTargetConstraintEditRequest(
+                                        EditorMorphTargetConstraintEditRequest.Action.CLEAR, null, null, 0.0f, 0.0f))
+                        .status());
+        assertTrue(eligibleA.constraints().isEmpty());
+        assertTrue(eligibleB.constraints().isEmpty());
+        assertTrue(unbound.constraints().isEmpty());
+        assertEquals(4, host.modelInstancesUpdated);
+        assertEquals(4, host.inspectorRefreshes);
+    }
+
+    @Test
     void morphTargetConstraintEditsTargetTheSelectedConstraintSet() {
         final FakeHost host = new FakeHost();
         final VerifiedParameterSettingsCommandExecutor executor = host.parameterSettingsExecutor();
@@ -2163,6 +2318,8 @@ final class VerifiedExtendedEditorCommandsTest {
         int to30Calls;
         int statisticsWrites;
         int modelInstancesUpdated;
+        int paramInstanceUpdated;
+        boolean lastUpdateParamInstanceFlag;
         int canvasRepaints;
         String textureInputMode = "ATLAS";
         int reinitTextureInputCalls;
@@ -3241,6 +3398,61 @@ final class VerifiedExtendedEditorCommandsTest {
                             "repaintCanvas",
                             "(Z)V",
                             PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-command.extended.model-handler.validate-id",
+                            modelHandler,
+                            "validateId",
+                            "(Ljava/lang/String;ZL" + idMap + ";)L" + internal(FakeIdCheckResult.class) + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            "cubism.editor-command.extended.model-handler.get-id-map",
+                            modelHandler,
+                            "getIdMap",
+                            "()L" + idMap + ";",
+                            PUBLIC),
+                    StaticSelector.field(
+                            "cubism.editor-command.extended.model-handler.id-check-ok",
+                            internal(FakeIdCheckResult.class),
+                            "OK",
+                            "L" + internal(FakeIdCheckResult.class) + ";",
+                            PUBLIC | STATIC),
+                    StaticSelector.method(
+                            "cubism.editor-command.extended.model-source.update-param-instance",
+                            source,
+                            "updateParamInstance",
+                            "(Z)V",
+                            PUBLIC),
+                    StaticSelector.field(
+                            "cubism.editor-command.extended.morph-target-utils.instance",
+                            internal(FakeMorphTargetUtils.class),
+                            "INSTANCE",
+                            "L" + internal(FakeMorphTargetUtils.class) + ";",
+                            PUBLIC | STATIC),
+                    StaticSelector.method(
+                            "cubism.editor-command.extended.morph-target-utils.is-supported",
+                            internal(FakeMorphTargetUtils.class),
+                            "isSupported",
+                            "(L" + controllable + ";)Z",
+                            PUBLIC),
+                    StaticSelector.field(
+                            "cubism.editor-command.extended.morph-target-parameter-utils.instance",
+                            internal(FakeMorphTargetParameterUtils.class),
+                            "INSTANCE",
+                            "L" + internal(FakeMorphTargetParameterUtils.class) + ";",
+                            PUBLIC | STATIC),
+                    StaticSelector.method(
+                            "cubism.editor-command.extended.morph-target-parameter-utils.has-morph-target",
+                            internal(FakeMorphTargetParameterUtils.class),
+                            "hasMorphTarget",
+                            "(L" + controllable + ";L" + internal(FakeParameterGuid.class) + ";)Z",
+                            PUBLIC),
+                    StaticSelector.staticMethod(
+                            "cubism.editor-command.extended.morph-constraint-set.create-undo-default",
+                            constraintSet,
+                            "createUndoDefault",
+                            "(L" + constraintSet + ";Ljava/lang/String;ILjava/lang/Object;)L"
+                                    + internal(FakeSimpleUndo.class) + ";",
+                            PUBLIC | STATIC),
                     StaticSelector.method(
                             Aliases.EXTENDED_CONTROLLABLE_GET_ID, controllable, "getId", "()L" + id + ";", PUBLIC),
                     StaticSelector.method(
@@ -4902,6 +5114,13 @@ final class VerifiedExtendedEditorCommandsTest {
                 final String prevName = group.name();
                 final String prevDesc = group.description();
                 this.restoreAction = () -> {
+                    final FakeParameterGroupId curId = group.getId();
+                    final String curName = group.name();
+                    final String curDesc = group.description();
+                    this.redoAction = () -> {
+                        group.setId(curId);
+                        group.restore(curName, curDesc);
+                    };
                     group.setId(prevId);
                     group.restore(prevName, prevDesc);
                 };
@@ -4914,11 +5133,16 @@ final class VerifiedExtendedEditorCommandsTest {
             } else if (target instanceof FakeDrawable drawable) {
                 final FakeDrawableId prevId = drawable.getId();
                 this.restoreAction = () -> drawable.setId(prevId);
-            } else if (target instanceof FakeConstraintSet) {
-                final List<FakeConstraint> prevConstraints = List.copyOf(FakeHost.current.constraints);
+            } else if (target instanceof FakeConstraintSet set) {
+                final List<FakeConstraint> prevConstraints = List.copyOf(set.backingList());
                 this.restoreAction = () -> {
-                    FakeHost.current.constraints.clear();
-                    FakeHost.current.constraints.addAll(prevConstraints);
+                    final List<FakeConstraint> curConstraints = List.copyOf(set.backingList());
+                    this.redoAction = () -> {
+                        set.backingList().clear();
+                        set.backingList().addAll(curConstraints);
+                    };
+                    set.backingList().clear();
+                    set.backingList().addAll(prevConstraints);
                 };
             } else if (target instanceof FakeForm form) {
                 final FakeForm snapshot = form.deepCopy();
@@ -4984,7 +5208,7 @@ final class VerifiedExtendedEditorCommandsTest {
     }
 
     /** Fake undo group returned by {@code beginEdit} that only restores admitted {@link FakeUndoable} entries. */
-    public static final class FakeGroupUndo {
+    public static final class FakeGroupUndo extends FakeUndoable {
         final String label;
         final List<FakeUndoable> edits = new ArrayList<>();
         final List<Runnable> listeners = new ArrayList<>();
@@ -5010,18 +5234,22 @@ final class VerifiedExtendedEditorCommandsTest {
             return true;
         }
 
+        @Override
         public void undo() {
             for (int i = edits.size() - 1; i >= 0; i--) {
                 edits.get(i).undo();
             }
             listeners.forEach(Runnable::run);
+            notifyListeners();
         }
 
+        @Override
         void redo() {
             for (final FakeUndoable edit : edits) {
                 edit.redo();
             }
             listeners.forEach(Runnable::run);
+            notifyListeners();
         }
     }
 
@@ -5077,6 +5305,11 @@ final class VerifiedExtendedEditorCommandsTest {
 
         public FakeTextureManager getTextureManager() {
             return new FakeTextureManager();
+        }
+
+        public void updateParamInstance(final boolean flag) {
+            FakeHost.current.paramInstanceUpdated++;
+            FakeHost.current.lastUpdateParamInstanceFlag = flag;
         }
 
         public void updateModelInstances() {
@@ -5396,8 +5629,48 @@ final class VerifiedExtendedEditorCommandsTest {
         }
     }
 
-    /** Fake model handler mirroring {@code ModelHandler.a(Id, com.live2d.core.id.a)}. */
+    /** Fake ID validation result enum mirroring {@code ModelHandler$a}. */
+    public enum FakeIdCheckResult {
+        OK,
+        ERROR_INVALID,
+        ERROR_DUPLICATE
+    }
+
+    /** Fake model handler mirroring {@code ModelHandler.a(Id, com.live2d.core.id.a)} and ID validation. */
     static final class FakeModelHandler {
+        public FakeIdMap getIdMap() {
+            final FakeIdMap map = new FakeIdMap();
+            for (final FakeParameterGroup group : FakeHost.current.groups) {
+                map.add(group.getId().getIdString());
+            }
+            for (final FakeParameter parameter : FakeHost.current.parameters) {
+                map.add(parameter.getId().getIdString());
+            }
+            for (final FakePart part : FakeHost.current.parts) {
+                map.add(part.getId().getIdString());
+            }
+            for (final FakeDeformer deformer : FakeHost.current.deformers) {
+                map.add(deformer.getId().getIdString());
+            }
+            for (final FakeDrawable mesh : FakeHost.current.artMeshes) {
+                map.add(mesh.getId().getIdString());
+            }
+            for (final FakeDrawable path : FakeHost.current.artPaths) {
+                map.add(path.getId().getIdString());
+            }
+            return map;
+        }
+
+        public FakeIdCheckResult validateId(final String candidate, final boolean allowSpecial, final FakeIdMap idMap) {
+            if (candidate == null || candidate.isBlank() || !candidate.matches("[A-Za-z0-9_]+")) {
+                return FakeIdCheckResult.ERROR_INVALID;
+            }
+            if (idMap.contains(candidate)) {
+                return FakeIdCheckResult.ERROR_DUPLICATE;
+            }
+            return FakeIdCheckResult.OK;
+        }
+
         public FakeId createUniqueId(final FakeId candidate, final FakeIdMap idMap) {
             final String base = candidate.getIdString();
             if (base.equals(FakeHost.current.returnNullOnCreateUniqueIdCandidate)) {
@@ -5817,6 +6090,9 @@ final class VerifiedExtendedEditorCommandsTest {
         private final FakeId id;
         private final FakeParameterGuid guid;
         final List<Object> extensions = new ArrayList<>();
+        private final boolean morphSupported;
+        private final Set<String> boundMorphParameterIds;
+        private final FakeMorphTargetSet morphTargetSet;
 
         FakeParameterControllableSource() {
             this("ArtMesh0", "guid-controllable-1");
@@ -5827,8 +6103,29 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         FakeParameterControllableSource(final String id, final String guid) {
+            this(id, guid, true, null, null);
+        }
+
+        private FakeParameterControllableSource(
+                final String id,
+                final String guid,
+                final boolean morphSupported,
+                final Set<String> boundMorphParameterIds,
+                final List<FakeConstraint> isolatedConstraints) {
             this.id = new FakeId(id);
             this.guid = new FakeParameterGuid(guid);
+            this.morphSupported = morphSupported;
+            this.boundMorphParameterIds = boundMorphParameterIds;
+            this.morphTargetSet = new FakeMorphTargetSet(new FakeConstraintSet(isolatedConstraints));
+        }
+
+        static FakeParameterControllableSource isolated(
+                final String id,
+                final String guid,
+                final boolean morphSupported,
+                final Set<String> boundMorphParameterIds) {
+            return new FakeParameterControllableSource(
+                    id, guid, morphSupported, boundMorphParameterIds, new ArrayList<>());
         }
 
         public FakeId getId() {
@@ -5840,7 +6137,19 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         public FakeMorphTargetSet getKeyformMorphTargetSet() {
-            return new FakeMorphTargetSet();
+            return morphTargetSet;
+        }
+
+        boolean isMorphSupported() {
+            return morphSupported;
+        }
+
+        boolean hasBoundMorphParameter(final String parameterId) {
+            return boundMorphParameterIds == null || boundMorphParameterIds.contains(parameterId);
+        }
+
+        List<FakeConstraint> constraints() {
+            return morphTargetSet.getBlendWeightConstraintSet().backingList();
         }
 
         public List<Object> getExtensions() {
@@ -5849,6 +6158,28 @@ final class VerifiedExtendedEditorCommandsTest {
 
         public void addExtension(final Object extension, final int index) {
             extensions.add(index, extension);
+        }
+    }
+
+    /** Fake {@code MorphTargetUtils} singleton. */
+    public static final class FakeMorphTargetUtils {
+        public static final FakeMorphTargetUtils INSTANCE = new FakeMorphTargetUtils();
+
+        public boolean isSupported(final FakeParameterControllableSource source) {
+            return source != null && source.isMorphSupported();
+        }
+    }
+
+    /** Fake {@code MorphTargetParameterUtils} singleton. */
+    public static final class FakeMorphTargetParameterUtils {
+        public static final FakeMorphTargetParameterUtils INSTANCE = new FakeMorphTargetParameterUtils();
+
+        public boolean hasMorphTarget(final FakeParameterControllableSource source, final FakeParameterGuid paramGuid) {
+            if (source == null || paramGuid == null) {
+                return false;
+            }
+            final String parameterId = FakeHost.current.parameterId(paramGuid);
+            return parameterId != null && source.hasBoundMorphParameter(parameterId);
         }
     }
 
@@ -5933,15 +6264,41 @@ final class VerifiedExtendedEditorCommandsTest {
 
     /** Fake morph-target set exposing the blend-weight constraint set. */
     static final class FakeMorphTargetSet {
+        private final FakeConstraintSet constraintSet;
+
+        FakeMorphTargetSet() {
+            this(new FakeConstraintSet(null));
+        }
+
+        FakeMorphTargetSet(final FakeConstraintSet constraintSet) {
+            this.constraintSet = constraintSet;
+        }
+
         public FakeConstraintSet getBlendWeightConstraintSet() {
-            return new FakeConstraintSet();
+            return constraintSet;
         }
     }
 
     /** Fake blend-weight constraint set holding the constrained parameter pairs. */
     static final class FakeConstraintSet {
+        private final List<FakeConstraint> isolatedConstraints;
+
+        FakeConstraintSet(final List<FakeConstraint> isolatedConstraints) {
+            this.isolatedConstraints = isolatedConstraints;
+        }
+
+        List<FakeConstraint> backingList() {
+            return isolatedConstraints != null ? isolatedConstraints : FakeHost.current.constraints;
+        }
+
+        public static FakeSimpleUndo createUndoDefault(
+                final FakeConstraintSet target, final String label, final int mask, final Object marker) {
+            final String resolvedLabel = (mask & 1) != 0 ? "MorphTargetBlendWeightConstraintEditUndo" : label;
+            return new FakeSimpleUndo(resolvedLabel, target, null);
+        }
+
         public void clear() {
-            FakeHost.current.constraints.clear();
+            backingList().clear();
         }
 
         public boolean tryAdd(
@@ -5950,11 +6307,12 @@ final class VerifiedExtendedEditorCommandsTest {
                 final float constraintParameterValue,
                 final float blendWeight) {
             final FakeHost host = FakeHost.current;
-            host.constraints.add(new FakeConstraint(
-                    host.parameterId(morphTargetParameterGuid),
-                    host.parameterId(constraintParameterGuid),
-                    constraintParameterValue,
-                    blendWeight));
+            backingList()
+                    .add(new FakeConstraint(
+                            host.parameterId(morphTargetParameterGuid),
+                            host.parameterId(constraintParameterGuid),
+                            constraintParameterValue,
+                            blendWeight));
             return true;
         }
 
@@ -5963,7 +6321,7 @@ final class VerifiedExtendedEditorCommandsTest {
             final FakeHost host = FakeHost.current;
             final String morphTarget = host.parameterId(morphTargetParameterGuid);
             final String constraint = host.parameterId(constraintParameterGuid);
-            return host.constraints.stream()
+            return backingList().stream()
                     .filter(entry -> entry.morphTargetId().equals(morphTarget)
                             && entry.constraintId().equals(constraint))
                     .toList();
@@ -5974,7 +6332,7 @@ final class VerifiedExtendedEditorCommandsTest {
                 return;
             }
             for (final Object entry : entries) {
-                FakeHost.current.constraints.remove(entry);
+                backingList().remove(entry);
             }
         }
     }
