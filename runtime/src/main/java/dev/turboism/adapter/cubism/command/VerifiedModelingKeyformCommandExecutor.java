@@ -734,7 +734,7 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
         support.requireSimpleUndoSelectors();
-        return support.executeModelWideModelingEditRejectingFormAnimationView(
+        return support.executeModelWideModelingEdit(
                 modelingCommandResolver,
                 request.commandId(),
                 "Reverse All Keys",

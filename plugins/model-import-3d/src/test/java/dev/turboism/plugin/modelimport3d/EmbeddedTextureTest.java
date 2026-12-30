@@ -259,4 +259,81 @@ class EmbeddedTextureTest {
         var failure = assertThrows(IllegalArgumentException.class, () -> GlbSurfaceReader.read(input));
         assertEquals("aggregate source texture RGBA budget", failure.getMessage());
     }
+
+    @Test
+    void texturedPixelsLutMatchesReferenceMathPowAcrossAll256ChannelValues() {
+        int[] src = new int[256];
+        for (int i = 0; i < 256; i++) {
+            src[i] = 0xff000000 | (i << 16) | (((i * 7 + 13) & 255) << 8) | (255 - i);
+        }
+        var texture = new EmbeddedBaseColorTexture(0, 0, 256, 1, src);
+        for (var factor : List.of(
+                List.of(1d, 1d, 1d, 1d),
+                List.of(0.5d, 0.25d, 0.75d, 1d),
+                List.of(0d, 0.001d, 0.04045d, 1d),
+                List.of(0.123d, 0.456d, 0.789d, 1d))) {
+            var material = SurfaceBaseColorPlan.sourceMaterialPixels(texture, factor);
+            assertEquals(512, material.width());
+            assertEquals(4, material.height());
+            int[] actual = material.pixels();
+            for (int y = 0; y < material.height(); y++) {
+                int sy = Math.max(0, Math.min(0, y - 1));
+                for (int x = 0; x < material.width(); x++) {
+                    int sx = Math.max(0, Math.min(255, x - 1));
+                    int expected = referencePixel(src[sy * 256 + sx], factor);
+                    assertEquals(
+                            expected,
+                            actual[y * material.width() + x],
+                            "mismatch at (" + x + "," + y + ") for factor " + factor);
+                }
+            }
+        }
+    }
+
+    private static int referencePixel(int source, List<Double> factor) {
+        int pixel = 0xff000000;
+        for (int c = 0; c < 3; c++) {
+            int shift = 16 - 8 * c;
+            double srgb = ((source >>> shift) & 255) / 255d;
+            double linear = srgb <= .04045 ? srgb / 12.92 : Math.pow((srgb + .055) / 1.055, 2.4);
+            double scaled = linear * factor.get(c);
+            double outSrgb = scaled <= .0032568 ? 12.92 * scaled : 1.055 * Math.pow(scaled, 1 / 2.4) - .055;
+            pixel |= ((int) Math.round(255 * outSrgb)) << shift;
+        }
+        return pixel;
+    }
+
+    @Test
+    void embeddedBaseColorTexturePreservesValueEqualityCachedHashAndImmutability() {
+        int[] raw = {0xff112233, 0xff445566, 0xff778899, 0xffaabbcc};
+        var boxed = new ArrayList<Integer>();
+        for (int p : raw) boxed.add(p);
+
+        var fromArray = new EmbeddedBaseColorTexture(1, 2, 2, 2, raw);
+        var fromList = new EmbeddedBaseColorTexture(1, 2, 2, 2, boxed);
+        var differentPixel =
+                new EmbeddedBaseColorTexture(1, 2, 2, 2, new int[] {0xff112233, 0xff445566, 0xff778899, 0xffaabbcd});
+        var differentIndex = new EmbeddedBaseColorTexture(2, 2, 2, 2, raw);
+
+        // Mutating caller-owned inputs or copyPixels() must not affect the texture
+        raw[0] = 0xff000000;
+        boxed.set(0, 0xff000000);
+        int[] copy = fromArray.copyPixels();
+        copy[1] = 0xff000000;
+
+        assertEquals(0xff112233, fromArray.pixelAt(0));
+        assertEquals(0xff445566, fromArray.pixelAt(1));
+        assertEquals(0xff112233, fromList.pixelAt(0));
+        for (int i = 0; i < 4; i++) {
+            assertEquals(fromArray.pixelAt(i), fromArray.pixels().get(i));
+        }
+        assertThrows(
+                UnsupportedOperationException.class, () -> fromArray.pixels().set(0, 0));
+
+        // Distinct instances with identical pixels must be equal with matching hashCode
+        assertEquals(fromArray, fromList);
+        assertEquals(fromArray.hashCode(), fromList.hashCode());
+        assertNotEquals(fromArray, differentPixel);
+        assertNotEquals(fromArray, differentIndex);
+    }
 }

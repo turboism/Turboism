@@ -6744,36 +6744,6 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-command.modeling.view-context.form-animation.class",
-        "kind": "class",
-        "ownerInternalName": "com/live2d/cubism/view/context/CEViewContext_FormAnimationView",
-        "memberName": null,
-        "descriptor": null,
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 0,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.0.00-",
-      "mappingId": [
-        {
-          "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.215"
-        }
-      ]
-    },
-    {
-      "base": {
         "alias": "cubism.editor-command.modeling.morph-target-set.contains-parameter",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
@@ -7546,8 +7516,7 @@
         239,
         240,
         241,
-        242,
-        243
+        242
       ]
     },
     {
@@ -7752,8 +7721,7 @@
         239,
         240,
         241,
-        242,
-        243
+        242
       ]
     },
     {
@@ -7958,8 +7926,7 @@
         239,
         240,
         241,
-        242,
-        243
+        242
       ]
     },
     {
@@ -8172,8 +8139,7 @@
         239,
         240,
         241,
-        242,
-        243
+        242
       ]
     },
     {
@@ -8386,8 +8352,7 @@
         239,
         240,
         241,
-        242,
-        243
+        242
       ]
     },
     {
@@ -8600,8 +8565,7 @@
         239,
         240,
         241,
-        242,
-        243
+        242
       ]
     },
     {
@@ -8822,8 +8786,7 @@
         239,
         240,
         241,
-        242,
-        243
+        242
       ]
     },
     {
@@ -9044,8 +9007,7 @@
         239,
         240,
         241,
-        242,
-        243
+        242
       ]
     },
     {
@@ -9266,8 +9228,7 @@
         239,
         240,
         241,
-        242,
-        243
+        242
       ]
     }
   ],
