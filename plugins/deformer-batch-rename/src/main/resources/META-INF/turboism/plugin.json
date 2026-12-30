@@ -6,7 +6,7 @@
   "version": "0.69.0",
   "description": "Preview and batch rename Parts, Deformers, ArtMeshes, and Parameters with composable rules or deformer auto-derivation.",
   "entrypoints": [ "dev.turboism.plugin.deformerbatchrename.DeformerBatchRenamePlugin" ],
-  "turboismApi": "[0.70.0,)",
+  "turboismApi": "[0.70.20,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],
