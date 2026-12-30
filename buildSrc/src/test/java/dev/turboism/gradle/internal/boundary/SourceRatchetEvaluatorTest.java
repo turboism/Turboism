@@ -454,6 +454,37 @@ class SourceRatchetEvaluatorTest {
                 moduleViolations);
     }
 
+    @Test
+    void evaluatesDirectoryRatchetWithCustomFileExtensions(@TempDir Path tempDir) throws IOException {
+        Path gradleDir = tempDir.resolve("gradle");
+        Files.createDirectories(gradleDir.resolve("verification"));
+        writeLines(gradleDir.resolve("module-boundaries.gradle.kts"), 1200);
+        writeLines(gradleDir.resolve("verification/extra.gradle.kts"), 1050);
+        writeLines(gradleDir.resolve("ignored.java"), 5000);
+
+        SourceRatchetEvaluator.DirectoryRatchet spec = new SourceRatchetEvaluator.DirectoryRatchet(
+                "gradleScripts",
+                "Gradle build script",
+                "gradle",
+                SourceRatchetEvaluator.Scope.RECURSIVE,
+                null,
+                1000,
+                "",
+                "extract reusable logic to buildSrc",
+                Map.of("module-boundaries.gradle.kts", 1200),
+                Set.of(),
+                Set.of(),
+                Set.of(),
+                Set.of(".gradle.kts"));
+
+        List<String> violations = SourceRatchetEvaluator.evaluateDirectoryRatchet(tempDir, spec, true);
+        assertEquals(
+                List.of("Gradle build script line-count ratchet exceeded: "
+                        + "gradle/verification/extra.gradle.kts has 1050 lines (limit: 1000); "
+                        + "extract reusable logic to buildSrc"),
+                violations);
+    }
+
     private static void writeLines(Path file, int count) throws IOException {
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < count; i++) {
