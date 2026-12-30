@@ -300,7 +300,6 @@
         "cubism/editor/object/EditorObjectHierarchyEditCallSites.java": 1025,
         "cubism/editor/object/EditorObjectInspectorAccess.java": 1193,
         "cubism/editor/object/EditorObjectPropertyWriteSupport.java": 1136,
-        "cubism/editor/object/EditorObjectReadCallSites.java": 1192,
         "cubism/editor/object/EditorObjectReadProjectionSupport.java": 1102,
         "cubism/editor/object/callsites/EditorObjectBaseCallSites.java": 1560,
         "cubism/editor/ow/NativeExpressionPoseBridge.java": 1412,
