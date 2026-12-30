@@ -802,6 +802,294 @@ class CommandPaletteDialogTest {
         }
     }
 
+    @Test
+    void onQueryChangedCoalescesRelayoutAndSkipsRedundantPackWhenHeightUnchanged() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final List<ActionDescriptor> actions = new ArrayList<>();
+        for (int i = 0; i < 25; i++) {
+            actions.add(new ActionDescriptor(
+                    "dev.turboism.plugin.other", "other.item." + i, "Item Alpha " + i, Optional.empty()));
+        }
+        final TestContext context = new TestContext(
+                storage,
+                Set.of(),
+                actions,
+                cmd -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, cmd.id()),
+                null);
+        final RecentCommandStore store = new RecentCommandStore(storage, context.logger());
+
+        final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette =
+                        new CommandPaletteDialog(context, store, () -> "Search commands, Enter to run");
+                holder[0] = palette;
+                palette.show();
+                final int packsAfterShow = palette.packCountForTest();
+                assertEquals(1, packsAfterShow, "initial show() should pack exactly once");
+
+                // Multiple queries in the same EDT turn that keep visible rows capped at MAX_VISIBLE_ROWS.
+                palette.inputField().setText("I");
+                palette.inputField().setText("It");
+                palette.inputField().setText("Item");
+                palette.inputField().setText("Item Alpha");
+                assertEquals(packsAfterShow, palette.packCountForTest(), "relayout must be coalesced off-turn");
+            });
+            // Drain the single coalesced invokeLater relayout.
+            SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette = holder[0];
+                assertEquals(
+                        1,
+                        palette.packCountForTest(),
+                        "unchanged height (capped at MAX_VISIBLE_ROWS) must skip redundant dialog.pack()");
+
+                // Narrowing to 1 match changes height and triggers a single coalesced pack().
+                palette.inputField().setText("Item Alpha 1");
+                palette.inputField().setText("Item Alpha 19");
+            });
+            SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() -> assertEquals(
+                    2,
+                    holder[0].packCountForTest(),
+                    "multiple height-changing edits in one EDT turn must coalesce into one pack()"));
+        } finally {
+            if (holder[0] != null) {
+                SwingUtilities.invokeAndWait(holder[0]::dispose);
+            }
+        }
+    }
+
+    @Test
+    void asyncEntityRefreshUpdatesOpenDialogAndPreservesTypedEntityQuery() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
+        final java.util.concurrent.CountDownLatch scanStarted = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch releaseScan = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.ExecutorService worker =
+                java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "palette-async-entity"));
+
+        final dev.turboism.sdk.cubism.service.query.HierarchyNode root =
+                new dev.turboism.sdk.cubism.service.query.HierarchyNode(
+                        new dev.turboism.sdk.cubism.id.ModelObjectId("ModelRoot"),
+                        "Model",
+                        dev.turboism.sdk.cubism.service.query.HierarchyNode.Kind.MODEL,
+                        Optional.empty(),
+                        List.of());
+        final dev.turboism.sdk.cubism.service.query.HierarchyNode hair =
+                new dev.turboism.sdk.cubism.service.query.HierarchyNode(
+                        new dev.turboism.sdk.cubism.id.ModelObjectId("ArtMeshHair"),
+                        "Hair Front",
+                        dev.turboism.sdk.cubism.service.query.HierarchyNode.Kind.ART_MESH,
+                        Optional.of(root.id()),
+                        List.of());
+        final dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService hierarchyService =
+                new dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService() {
+                    @Override
+                    public Optional<dev.turboism.sdk.cubism.service.query.ModelHierarchy> currentHierarchy() {
+                        assertFalse(SwingUtilities.isEventDispatchThread(), "model scan must not run on Swing EDT");
+                        scanStarted.countDown();
+                        try {
+                            assertTrue(releaseScan.await(5, TimeUnit.SECONDS));
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            throw new AssertionError(interrupted);
+                        }
+                        return Optional.of(
+                                new dev.turboism.sdk.cubism.service.query.ModelHierarchy(root, List.of(root, hair)));
+                    }
+
+                    @Override
+                    public List<dev.turboism.sdk.cubism.service.query.HierarchyNode> childrenOf(
+                            final dev.turboism.sdk.cubism.id.ModelObjectId id) {
+                        return List.of();
+                    }
+
+                    @Override
+                    public Optional<dev.turboism.sdk.cubism.service.query.HierarchyNode> findNode(
+                            final dev.turboism.sdk.cubism.id.ModelObjectId id) {
+                        return Optional.empty();
+                    }
+                };
+        final dev.turboism.sdk.task.PluginTaskScheduler taskScheduler =
+                new dev.turboism.sdk.task.PluginTaskScheduler() {
+                    @Override
+                    public dev.turboism.sdk.task.TaskSubmission submit(
+                            final dev.turboism.sdk.task.PluginTaskRequest request) {
+                        final CompletableFuture<dev.turboism.sdk.task.TaskOutcome> completion =
+                                new CompletableFuture<>();
+                        worker.submit(() -> {
+                            try {
+                                request.action().run(new dev.turboism.sdk.plugin.CancellationToken() {
+                                    @Override
+                                    public boolean isCancellationRequested() {
+                                        return false;
+                                    }
+
+                                    @Override
+                                    public void checkCanceled() {}
+                                });
+                                final dev.turboism.sdk.task.TaskRunOutcome runOutcome =
+                                        new dev.turboism.sdk.task.TaskRunOutcome(
+                                                1,
+                                                dev.turboism.sdk.task.TaskRunOutcomeStatus.SUCCEEDED,
+                                                Optional.empty());
+                                completion.complete(new dev.turboism.sdk.task.TaskOutcome(
+                                        request.id(),
+                                        dev.turboism.sdk.task.TaskOutcomeStatus.SUCCEEDED,
+                                        1,
+                                        Optional.of(runOutcome),
+                                        Optional.empty()));
+                            } catch (Exception failure) {
+                                final dev.turboism.sdk.task.TaskFailure detail = new dev.turboism.sdk.task.TaskFailure(
+                                        "TEST_FAILURE", String.valueOf(failure.getMessage()));
+                                final dev.turboism.sdk.task.TaskRunOutcome runOutcome =
+                                        new dev.turboism.sdk.task.TaskRunOutcome(
+                                                1,
+                                                dev.turboism.sdk.task.TaskRunOutcomeStatus.FAILED,
+                                                Optional.of(detail));
+                                completion.complete(new dev.turboism.sdk.task.TaskOutcome(
+                                        request.id(),
+                                        dev.turboism.sdk.task.TaskOutcomeStatus.FAILED,
+                                        1,
+                                        Optional.of(runOutcome),
+                                        Optional.of(detail)));
+                            }
+                        });
+                        final dev.turboism.sdk.task.TaskHandle handle = new dev.turboism.sdk.task.TaskHandle() {
+                            @Override
+                            public dev.turboism.sdk.task.TaskId id() {
+                                return request.id();
+                            }
+
+                            @Override
+                            public dev.turboism.sdk.task.TaskProgress progress() {
+                                return new dev.turboism.sdk.task.TaskProgress(0, Optional.empty());
+                            }
+
+                            @Override
+                            public boolean cancel() {
+                                return false;
+                            }
+
+                            @Override
+                            public java.util.concurrent.CompletionStage<dev.turboism.sdk.task.TaskOutcome>
+                                    completion() {
+                                return completion;
+                            }
+
+                            @Override
+                            public void close() {}
+                        };
+                        return new dev.turboism.sdk.task.TaskSubmission(
+                                dev.turboism.sdk.task.TaskSubmissionStatus.ACCEPTED, handle, Optional.empty());
+                    }
+
+                    @Override
+                    @Deprecated
+                    public dev.turboism.sdk.task.TaskSubmission scheduleWithFixedDelay(
+                            final dev.turboism.sdk.task.FixedDelayTaskRequest request) {
+                        throw new UnsupportedOperationException("Periodic polling must not be used");
+                    }
+                };
+        final dev.turboism.sdk.ui.UiScheduler swingUiScheduler = new dev.turboism.sdk.ui.UiScheduler() {
+            @Override
+            public dev.turboism.sdk.plugin.Registration runOnUiThread(final Runnable task) {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    task.run();
+                } else {
+                    SwingUtilities.invokeLater(task);
+                }
+                return () -> {};
+            }
+
+            @Override
+            public dev.turboism.sdk.plugin.Registration runOnUiThreadLater(
+                    final Runnable task, final java.time.Duration delay) {
+                throw new UnsupportedOperationException("Delayed UI scheduling must not be used");
+            }
+        };
+
+        final FakePluginContext context =
+                new FakePluginContext(
+                        FakePluginContext.builder().tasks(taskScheduler).uiScheduler(swingUiScheduler)) {
+                    @Override
+                    public PluginServiceDirectory services() {
+                        return PluginServices.builder()
+                                .supply(
+                                        dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService.class,
+                                        () -> hierarchyService)
+                                .fallback(PluginServices.of(this))
+                                .build();
+                    }
+                };
+        final dev.turboism.plugin.commandpalette.domain.ModelEntityIndex entityIndex =
+                new dev.turboism.plugin.commandpalette.domain.ModelEntityIndex();
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final RecentCommandStore recentStore = new RecentCommandStore(storage, context.logger());
+        final PinnedCommandStore pinnedStore = new PinnedCommandStore(storage, context.logger());
+
+        final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette = new CommandPaletteDialog(
+                        context, recentStore, pinnedStore, entityIndex, () -> "Search commands, or type @");
+                holder[0] = palette;
+                // show() returns immediately without blocking on hierarchyService.
+                palette.show();
+                assertTrue(palette.isShowing());
+                palette.inputField().setText("@mesh hair");
+                assertEquals(0, palette.listModel().getSize());
+            });
+
+            assertTrue(scanStarted.await(5, TimeUnit.SECONDS), "async scan should start on worker thread");
+            releaseScan.countDown();
+
+            // Wait for worker completion and EDT UI update.
+            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            boolean updated = false;
+            while (System.nanoTime() < deadline && !updated) {
+                final boolean[] ready = new boolean[1];
+                SwingUtilities.invokeAndWait(() -> {
+                    ready[0] = holder[0].listModel().getSize() == 1
+                            && "@mesh hair".equals(holder[0].inputField().getText())
+                            && holder[0].selectedEntry() != null
+                            && "Hair Front".equals(holder[0].selectedEntry().name());
+                });
+                if (ready[0]) {
+                    updated = true;
+                } else {
+                    Thread.onSpinWait();
+                }
+            }
+            assertTrue(updated, "async refresh must preserve '@mesh hair' query and populate matched entity");
+        } finally {
+            worker.shutdownNow();
+            if (holder[0] != null) {
+                SwingUtilities.invokeAndWait(holder[0]::dispose);
+            }
+        }
+    }
+
+    @Test
+    void commandPaletteSourcesContainNoTimerOrPollingPrimitives() throws Exception {
+        final java.nio.file.Path mainSrc = java.nio.file.Path.of("src/main/java/dev/turboism/plugin/commandpalette");
+        try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.walk(mainSrc)) {
+            final List<java.nio.file.Path> javaFiles =
+                    files.filter(path -> path.toString().endsWith(".java")).toList();
+            assertFalse(javaFiles.isEmpty(), "expected command-palette Java sources under " + mainSrc);
+            for (final java.nio.file.Path file : javaFiles) {
+                final String source = java.nio.file.Files.readString(file, java.nio.charset.StandardCharsets.UTF_8);
+                final String rel = mainSrc.relativize(file).toString();
+                assertFalse(source.contains("javax.swing.Timer"), rel + " must not use javax.swing.Timer");
+                assertFalse(source.contains("java.util.Timer"), rel + " must not use java.util.Timer");
+                assertFalse(
+                        source.contains("ScheduledExecutorService"), rel + " must not use ScheduledExecutorService");
+                assertFalse(source.contains("scheduleWithFixedDelay"), rel + " must not use scheduleWithFixedDelay");
+            }
+        }
+    }
+
     private static final class TestContext extends FakePluginContext {
         private final PluginStorage storage;
         private final EditorCommandService commandService;

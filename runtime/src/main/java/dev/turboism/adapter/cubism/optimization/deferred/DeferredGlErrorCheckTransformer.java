@@ -53,7 +53,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
     }
 
     /** Production preference property controlling deferred GL error checks. */
-    public static final String ENABLE_PROPERTY = "turboism.optimization.mesaGlThread";
+    public static final String ENABLE_PROPERTY = OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY;
 
     private static volatile boolean configuredDefault = true;
     private static volatile boolean resolvedEnabled = computeEnabled();

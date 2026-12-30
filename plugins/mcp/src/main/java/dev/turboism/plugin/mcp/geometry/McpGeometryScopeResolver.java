@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -66,6 +67,31 @@ public final class McpGeometryScopeResolver {
             boolean fullScan,
             boolean samplingLimited,
             List<McpPreCommitGeometryGate.Warning> warnings) {}
+
+    private static final Set<String> STRUCTURAL_ARGUMENT_KEYS =
+            Set.of("parentDeformerId", "newParentDeformerId", "targetParentDeformerId", "parentId", "parentPartId");
+
+    private static final Set<String> NON_STRUCTURAL_KEYFORM_ACTIONS =
+            Set.of("create_points", "delete_points", "move_point");
+
+    private static final List<String> STRUCTURAL_TOKENS = List.of(
+            "create",
+            "delete",
+            "remove",
+            "reparent",
+            "parent",
+            "hierarchy",
+            "duplicate",
+            "clone",
+            "import",
+            "split",
+            "merge",
+            "reflect",
+            "skinning",
+            "mirror",
+            "auto_face",
+            "auto_yure",
+            "psd");
 
     private McpGeometryScopeResolver() {}
 
@@ -129,6 +155,131 @@ public final class McpGeometryScopeResolver {
     }
 
     /**
+     * Statically pre-analyzes planned transaction or draft steps before execution to determine
+     * whether a closed incremental geometry scope can be used for scoped snapshot capture.
+     *
+     * <p>Returns a closed {@link McpPreCommitGeometryGate.Scope} only when at least one
+     * {@link McpOperationEffect#UNDOABLE_WRITE} step is present and every write step has statically
+     * resolvable explicit geometry targets without {@code $ref} dynamic references or structural
+     * object/hierarchy mutations. Otherwise returns {@link McpPreCommitGeometryGate.Scope#empty()}
+     * so callers fall back to a full-model snapshot.</p>
+     *
+     * @param plannedSteps planned step invocations before execution
+     * @return closed static scope, or {@link McpPreCommitGeometryGate.Scope#empty()} for full-model fallback
+     */
+    public static McpPreCommitGeometryGate.Scope fromPlannedSteps(final List<StepInvocation> plannedSteps) {
+        if (plannedSteps == null || plannedSteps.isEmpty()) {
+            return McpPreCommitGeometryGate.Scope.empty();
+        }
+        final Set<String> artMeshes = new LinkedHashSet<>();
+        final Set<String> deformers = new LinkedHashSet<>();
+        final Set<String> glues = new LinkedHashSet<>();
+        final List<Map<String, Float>> explicitCoords = new ArrayList<>();
+        final Set<String> touchedParams = new LinkedHashSet<>();
+        boolean anyWriteStep = false;
+        for (StepInvocation step : plannedSteps) {
+            if (step == null || step.effect() != McpOperationEffect.UNDOABLE_WRITE) {
+                continue;
+            }
+            anyWriteStep = true;
+            if (isStructuralToolName(step.tool())
+                    || containsDynamicReference(step.arguments())
+                    || containsStructuralMutation(step.arguments())) {
+                return McpPreCommitGeometryGate.Scope.empty();
+            }
+            final Set<String> stepMeshes = new LinkedHashSet<>();
+            final Set<String> stepDeformers = new LinkedHashSet<>();
+            final Set<String> stepGlues = new LinkedHashSet<>();
+            extractFromArgumentMap(
+                    step.arguments(), stepMeshes, stepDeformers, stepGlues, explicitCoords, touchedParams);
+            if (stepMeshes.isEmpty() && stepDeformers.isEmpty() && stepGlues.isEmpty()) {
+                return McpPreCommitGeometryGate.Scope.empty();
+            }
+            artMeshes.addAll(stepMeshes);
+            deformers.addAll(stepDeformers);
+            glues.addAll(stepGlues);
+        }
+        if (!anyWriteStep) {
+            return McpPreCommitGeometryGate.Scope.empty();
+        }
+        return new McpPreCommitGeometryGate.Scope(artMeshes, deformers, glues, explicitCoords, touchedParams, false);
+    }
+
+    private static boolean isStructuralToolName(final String toolName) {
+        if (toolName == null || toolName.isBlank()) {
+            return true;
+        }
+        final String lower = toolName.toLowerCase(Locale.ROOT);
+        for (String token : STRUCTURAL_TOKENS) {
+            if (lower.contains(token)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsDynamicReference(final Object value) {
+        if (value instanceof Map<?, ?> map) {
+            if (map.size() == 1 && map.containsKey("$ref")) {
+                return true;
+            }
+            for (Object child : map.values()) {
+                if (containsDynamicReference(child)) {
+                    return true;
+                }
+            }
+        } else if (value instanceof List<?> list) {
+            for (Object item : list) {
+                if (containsDynamicReference(item)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsStructuralMutation(final Object value) {
+        if (value instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (!(entry.getKey() instanceof String key)) {
+                    continue;
+                }
+                if (STRUCTURAL_ARGUMENT_KEYS.contains(key)) {
+                    return true;
+                }
+                if (("action".equals(key) || "operation".equals(key))
+                        && entry.getValue() instanceof String actionName
+                        && isStructuralActionName(actionName)) {
+                    return true;
+                }
+                if (containsStructuralMutation(entry.getValue())) {
+                    return true;
+                }
+            }
+        } else if (value instanceof List<?> list) {
+            for (Object item : list) {
+                if (containsStructuralMutation(item)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isStructuralActionName(final String actionName) {
+        final String lower = actionName.toLowerCase(Locale.ROOT);
+        if (NON_STRUCTURAL_KEYFORM_ACTIONS.contains(lower)) {
+            return false;
+        }
+        for (String token : STRUCTURAL_TOKENS) {
+            if (lower.contains(token)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Resolves affected ArtMesh IDs (expanding Warp/Rotation deformers to descendant deformers and
      * child ArtMeshes, supplemented by baseline-vs-candidate diffs) and computes bounded sampled
      * parameter coordinates.
@@ -146,12 +297,14 @@ public final class McpGeometryScopeResolver {
             final McpPreCommitGeometryGate.Scope requested,
             final int maxTargets,
             final int maxCoordinates) {
-        final int totalModelDrawables = candidate.drawables().size();
-        if (totalModelDrawables == 0) {
-            return new ResolvedScope(List.of(), 0, 0, List.of(), 0, false, false, List.of());
+        final int totalModelDrawables = McpGeometrySnapshotCapture.totalModelDrawables(candidate);
+        final boolean fullScan = requested != null && requested.fullScan();
+        if (totalModelDrawables == 0 || candidate.drawables().isEmpty()) {
+            return new ResolvedScope(List.of(), 0, totalModelDrawables, List.of(), 0, fullScan, false, List.of());
         }
 
-        final Set<String> knownDrawables = new LinkedHashSet<>(totalModelDrawables);
+        final Set<String> knownDrawables =
+                new LinkedHashSet<>(candidate.drawables().size());
         for (McpSoftwarePoseEvaluator.DrawableNode node : candidate.drawables()) {
             knownDrawables.add(node.id());
         }
@@ -195,7 +348,6 @@ public final class McpGeometryScopeResolver {
             }
         }
 
-        final boolean fullScan = requested != null && requested.fullScan();
         if (fullScan) {
             resolvedTargets.addAll(knownDrawables);
         }

@@ -1,13 +1,12 @@
 package dev.turboism.adapter.cubism.optimization;
 
+import dev.turboism.adapter.bytecode.ClassfileMethodTable;
+import dev.turboism.adapter.bytecode.ClassfileMethodTable.MethodKey;
+import dev.turboism.adapter.bytecode.MethodShapeVisitor;
 import dev.turboism.mapping.verification.BytecodeContractTable;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -16,16 +15,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.LongAdder;
-import java.util.function.Consumer;
-import java.util.stream.Collectors;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ConstantDynamic;
-import org.objectweb.asm.Handle;
-import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.Type;
 
 /** Constant-pool-independent instruction, branch and handler identity for a reviewed native method. */
 public final class ReviewedMethodShape {
@@ -59,13 +52,126 @@ public final class ReviewedMethodShape {
     /** Diagnostic counters for unit tests verifying single-pass parsing and fingerprinting. */
     private static final LongAdder PARSE_COUNT = new LongAdder();
 
+    private static final LongAdder SINGLE_METHOD_PARSE_COUNT = new LongAdder();
+
     private static final LongAdder FINGERPRINT_COUNT = new LongAdder();
+
+    /** Active chained-dispatch scope on the calling thread, if any. */
+    private static final ThreadLocal<DispatchChainScope> ACTIVE_DISPATCH_CHAIN = new ThreadLocal<>();
 
     /** Identity of one class inspection: byte length, 64-bit fingerprint, and expected owner. */
     private record ClassKey(int byteLength, long fastDigest64, String owner) {}
 
-    /** Identity of one method within a parsed classfile. */
-    private record MethodId(String name, String descriptor) {}
+    /**
+     * Thread-local scope for a single chained transformer dispatch on one host class.
+     *
+     * <p>When multiple transformers sequentially rewrite different methods of the same class,
+     * this scope lets downstream {@link #inspectClass(byte[], String)} calls reuse the original
+     * {@link ClassShapes} for unmodified methods without fingerprinting intermediate byte arrays,
+     * re-parsing unmodified methods, or evicting entries from {@link #CLASS_SHAPES}. Any method
+     * modified by an upstream transformer is re-parsed on demand from the current {@code byte[]},
+     * and any structural or constant-pool mismatch fails closed to a full-class ASM parse.</p>
+     */
+    public static final class DispatchChainScope implements AutoCloseable {
+
+        private final String className;
+        private final byte[] originalBytes;
+        private final DispatchChainScope previous;
+        private ClassShapes originalShapes;
+        private ClassfileMethodTable originalTable;
+        private boolean originalTableAttempted;
+        private byte[] currentBytes;
+        private ClassShapes currentView;
+        private boolean invalidated;
+        private boolean closed;
+
+        private DispatchChainScope(
+                final String className, final byte[] originalBytes, final DispatchChainScope previous) {
+            this.className = className;
+            this.originalBytes = originalBytes;
+            this.previous = previous;
+            this.currentBytes = originalBytes;
+        }
+
+        /**
+         * Advances the chained class buffer after an upstream transformer returns modified bytes.
+         *
+         * @param nextBytes rewritten classfile bytes returned by an upstream transformer
+         */
+        public void advance(final byte[] nextBytes) {
+            if (nextBytes == null || nextBytes == currentBytes) {
+                return;
+            }
+            currentBytes = nextBytes;
+            currentView = null;
+        }
+
+        /** Restores any enclosing dispatch chain scope on the calling thread. */
+        @Override
+        public void close() {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            if (previous == null) {
+                ACTIVE_DISPATCH_CHAIN.remove();
+            } else {
+                ACTIVE_DISPATCH_CHAIN.set(previous);
+            }
+        }
+
+        private ClassShapes inspect(final byte[] bytes, final String owner) {
+            if (currentView != null) {
+                return currentView;
+            }
+            if (bytes == originalBytes) {
+                if (originalShapes == null) {
+                    originalShapes = inspectGlobal(originalBytes, owner);
+                }
+                currentView = originalShapes;
+                return currentView;
+            }
+            if (invalidated) {
+                currentView = parseClass(HostClassWriters.newClassReader(bytes), owner);
+                return currentView;
+            }
+            if (!originalTableAttempted) {
+                originalTableAttempted = true;
+                originalTable = ClassfileMethodTable.parse(originalBytes);
+            }
+            final ClassfileMethodTable currentTable = ClassfileMethodTable.parse(bytes);
+            final Set<MethodKey> modified =
+                    ClassfileMethodTable.diffModifiedMethods(originalBytes, originalTable, bytes, currentTable);
+            if (modified == null) {
+                invalidated = true;
+                currentView = parseClass(HostClassWriters.newClassReader(bytes), owner);
+                return currentView;
+            }
+            if (originalShapes == null) {
+                originalShapes = inspectGlobal(originalBytes, owner);
+            }
+            currentView = modified.isEmpty()
+                    ? originalShapes
+                    : originalShapes.withModifiedOverlay(Set.copyOf(modified), bytes);
+            return currentView;
+        }
+    }
+
+    /**
+     * Opens a thread-local chained-dispatch scope for {@code className} starting from
+     * {@code originalBytes}. Callers must close the returned scope in a {@code finally} block.
+     *
+     * @param className JVM internal name of the class being dispatched
+     * @param originalBytes initial classfile bytes passed into the transformer chain
+     * @return scope handle whose {@link DispatchChainScope#close()} restores any enclosing scope
+     */
+    public static DispatchChainScope beginDispatchChain(final String className, final byte[] originalBytes) {
+        Objects.requireNonNull(className, "className");
+        Objects.requireNonNull(originalBytes, "originalBytes");
+        final DispatchChainScope scope = new DispatchChainScope(className, originalBytes, ACTIVE_DISPATCH_CHAIN.get());
+        ACTIVE_DISPATCH_CHAIN.set(scope);
+        return scope;
+    }
 
     /**
      * Lightweight, immutable read-only view of all qualifying method shapes in a single classfile.
@@ -76,16 +182,38 @@ public final class ReviewedMethodShape {
      */
     public static final class ClassShapes {
 
-        private final String owner;
-        private final Map<MethodId, List<String>> shapes;
+        /** Sentinel stored in {@link #parsedModifiedShapes} for absent/non-qualifying modified methods. */
+        private static final List<String> ABSENT_SHAPE = List.of();
 
-        private ClassShapes(final String owner, final Map<MethodId, List<String>> shapes) {
+        private final String owner;
+        private final Map<MethodKey, List<String>> shapes;
+        private final Set<MethodKey> modifiedMethods;
+        private final byte[] overlayBytes;
+        private final ConcurrentHashMap<MethodKey, List<String>> parsedModifiedShapes;
+
+        private ClassShapes(final String owner, final Map<MethodKey, List<String>> shapes) {
+            this(owner, shapes, null, null, null);
+        }
+
+        private ClassShapes(
+                final String owner,
+                final Map<MethodKey, List<String>> shapes,
+                final Set<MethodKey> modifiedMethods,
+                final byte[] overlayBytes,
+                final ConcurrentHashMap<MethodKey, List<String>> parsedModifiedShapes) {
             this.owner = owner;
             this.shapes = shapes;
+            this.modifiedMethods = modifiedMethods;
+            this.overlayBytes = overlayBytes;
+            this.parsedModifiedShapes = parsedModifiedShapes;
         }
 
         private static ClassShapes empty(final String owner) {
             return new ClassShapes(owner, Map.of());
+        }
+
+        private ClassShapes withModifiedOverlay(final Set<MethodKey> modified, final byte[] currentBytes) {
+            return new ClassShapes(owner, shapes, modified, currentBytes, new ConcurrentHashMap<>(modified.size()));
         }
 
         /**
@@ -106,10 +234,22 @@ public final class ReviewedMethodShape {
          * @return the immutable semantic instructions, or {@code null} when the method does not qualify
          */
         public List<String> read(final String methodName, final String descriptor) {
-            if (methodName == null || descriptor == null || shapes.isEmpty()) {
+            if (methodName == null || descriptor == null) {
                 return null;
             }
-            return shapes.get(new MethodId(methodName, descriptor));
+            final MethodKey id = new MethodKey(methodName, descriptor);
+            if (modifiedMethods != null && modifiedMethods.contains(id)) {
+                final List<String> cached = parsedModifiedShapes.computeIfAbsent(id, key -> {
+                    final List<String> parsed = parseSingleMethod(
+                            HostClassWriters.newClassReader(overlayBytes), owner, key.name(), key.descriptor());
+                    return parsed == null ? ABSENT_SHAPE : parsed;
+                });
+                return cached == ABSENT_SHAPE ? null : cached;
+            }
+            if (shapes.isEmpty()) {
+                return null;
+            }
+            return shapes.get(id);
         }
 
         /**
@@ -230,6 +370,14 @@ public final class ReviewedMethodShape {
     public static ClassShapes inspectClass(final byte[] bytes, final String owner) {
         Objects.requireNonNull(bytes, "bytes");
         Objects.requireNonNull(owner, "owner");
+        final DispatchChainScope scope = ACTIVE_DISPATCH_CHAIN.get();
+        if (scope != null && !scope.closed && bytes == scope.currentBytes && owner.equals(scope.className)) {
+            return scope.inspect(bytes, owner);
+        }
+        return inspectGlobal(bytes, owner);
+    }
+
+    private static ClassShapes inspectGlobal(final byte[] bytes, final String owner) {
         FINGERPRINT_COUNT.increment();
         final ClassKey key = new ClassKey(bytes.length, HashMix64.fingerprintBytes(bytes), owner);
         final ClassShapes cached = CLASS_SHAPES.get(key);
@@ -395,6 +543,11 @@ public final class ReviewedMethodShape {
     /** Returns the cumulative number of class-level ASM parses performed in this JVM (test seam). */
     static long parseCountForTests() {
         return PARSE_COUNT.sum();
+    }
+
+    /** Returns the cumulative number of targeted single-method ASM re-parses in this JVM (test seam). */
+    static long singleMethodParseCountForTests() {
+        return SINGLE_METHOD_PARSE_COUNT.sum();
     }
 
     /** Returns the cumulative number of class byte fingerprints computed in this JVM (test seam). */
@@ -634,8 +787,8 @@ public final class ReviewedMethodShape {
         if (!owner.equals(reader.getClassName())) {
             return ClassShapes.empty(owner);
         }
-        final Set<MethodId> seen = new HashSet<>();
-        final Map<MethodId, List<String>> shapes = new HashMap<>();
+        final Set<MethodKey> seen = new HashSet<>();
+        final Map<MethodKey, List<String>> shapes = new HashMap<>();
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9) {
                     @Override
@@ -645,7 +798,7 @@ public final class ReviewedMethodShape {
                             final String desc,
                             final String signature,
                             final String[] exceptions) {
-                        final MethodId methodId = new MethodId(name, desc);
+                        final MethodKey methodId = new MethodKey(name, desc);
                         if (!seen.add(methodId)) {
                             // Duplicate (name, descriptor) in the same classfile fails closed to null.
                             shapes.remove(methodId);
@@ -654,145 +807,42 @@ public final class ReviewedMethodShape {
                         if ((access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
                             return null;
                         }
-                        return new ShapeMethodVisitor(access, shape -> shapes.put(methodId, shape));
+                        return new MethodShapeVisitor(access, shape -> shapes.put(methodId, shape));
                     }
                 },
                 ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return new ClassShapes(owner, Map.copyOf(shapes));
     }
 
-    private static final class ShapeMethodVisitor extends MethodVisitor {
-
-        private final int access;
-        private final Consumer<List<String>> sink;
-        private final List<String> ops = new ArrayList<>();
-        private final IdentityHashMap<Label, Integer> positions = new IdentityHashMap<>();
-        private final List<Jump> jumps = new ArrayList<>();
-        private final List<Switch> switches = new ArrayList<>();
-        private final List<Handler> handlers = new ArrayList<>();
-
-        private ShapeMethodVisitor(final int access, final Consumer<List<String>> sink) {
-            super(Opcodes.ASM9);
-            this.access = access;
-            this.sink = sink;
+    private static List<String> parseSingleMethod(
+            final ClassReader reader, final String owner, final String methodName, final String descriptor) {
+        SINGLE_METHOD_PARSE_COUNT.increment();
+        if (!owner.equals(reader.getClassName())) {
+            return null;
         }
-
-        @Override
-        public void visitLabel(final Label label) {
-            positions.put(label, ops.size());
-        }
-
-        @Override
-        public void visitInsn(final int op) {
-            ops.add("op:" + op);
-        }
-
-        @Override
-        public void visitIntInsn(final int op, final int operand) {
-            ops.add("int:" + op + ":" + operand);
-        }
-
-        @Override
-        public void visitVarInsn(final int op, final int variable) {
-            ops.add("var:" + op + ":" + variable);
-        }
-
-        @Override
-        public void visitTypeInsn(final int op, final String type) {
-            ops.add("type:" + op + ":" + encode(type));
-        }
-
-        @Override
-        public void visitFieldInsn(final int op, final String type, final String field, final String desc) {
-            ops.add("field:" + op + ":" + encode(type) + ":" + encode(field) + ":" + encode(desc));
-        }
-
-        @Override
-        public void visitMethodInsn(
-                final int op, final String type, final String method, final String desc, final boolean itf) {
-            ops.add(call(op, type, method, desc, itf));
-        }
-
-        @Override
-        public void visitLdcInsn(final Object value) {
-            ops.add("ldc:" + encode(constant(value)));
-        }
-
-        @Override
-        public void visitIincInsn(final int variable, final int increment) {
-            ops.add("inc:" + variable + ":" + increment);
-        }
-
-        @Override
-        public void visitJumpInsn(final int op, final Label label) {
-            jumps.add(new Jump(ops.size(), op, label));
-            ops.add("jump");
-        }
-
-        @Override
-        public void visitTableSwitchInsn(final int min, final int max, final Label fallback, final Label... targets) {
-            final int[] keys = new int[targets.length];
-            for (int i = 0; i < keys.length; i++) {
-                keys[i] = min + i;
-            }
-            switches.add(new Switch(ops.size(), "table:" + min + ":" + max, keys, fallback, targets.clone()));
-            ops.add("switch");
-        }
-
-        @Override
-        public void visitLookupSwitchInsn(final Label fallback, final int[] keys, final Label[] targets) {
-            switches.add(new Switch(ops.size(), "lookup", keys.clone(), fallback, targets.clone()));
-            ops.add("switch");
-        }
-
-        @Override
-        public void visitInvokeDynamicInsn(
-                final String name, final String desc, final Handle bootstrap, final Object... args) {
-            ops.add("dynamic:" + encode(name) + ":" + encode(desc) + ":" + encode(constant(bootstrap)) + ":"
-                    + constants(args));
-        }
-
-        @Override
-        public void visitMultiANewArrayInsn(final String desc, final int dimensions) {
-            ops.add("multiarray:" + encode(desc) + ":" + dimensions);
-        }
-
-        @Override
-        public void visitTryCatchBlock(final Label start, final Label end, final Label target, final String type) {
-            handlers.add(new Handler(start, end, target, type));
-        }
-
-        private int at(final Label label) {
-            final Integer value = positions.get(label);
-            if (value == null) {
-                throw new IllegalArgumentException("unresolved native method label");
-            }
-            return value;
-        }
-
-        @Override
-        public void visitEnd() {
-            for (final Jump jump : jumps) {
-                ops.set(jump.index(), "jump:" + jump.opcode() + ":" + at(jump.target()));
-            }
-            for (final Switch branch : switches) {
-                final String targets = Arrays.stream(branch.targets())
-                        .map(label -> Integer.toString(at(label)))
-                        .collect(Collectors.joining(","));
-                ops.set(
-                        branch.index(),
-                        "switch:" + branch.kind() + ":" + Arrays.toString(branch.keys()) + ":" + at(branch.fallback())
-                                + ":" + targets);
-            }
-            final List<String> result = new ArrayList<>();
-            result.add("access:" + access);
-            result.addAll(ops);
-            for (final Handler handler : handlers) {
-                result.add("handler:" + at(handler.start()) + ":" + at(handler.end()) + ":" + at(handler.target()) + ":"
-                        + encode(handler.type()));
-            }
-            sink.accept(List.copyOf(result));
-        }
+        final int[] count = {0};
+        final List<List<String>> results = new ArrayList<>(1);
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String desc,
+                            final String signature,
+                            final String[] exceptions) {
+                        if (!methodName.equals(name) || !descriptor.equals(desc)) {
+                            return null;
+                        }
+                        count[0]++;
+                        if (count[0] > 1 || (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
+                            return null;
+                        }
+                        return new MethodShapeVisitor(access, results::add);
+                    }
+                },
+                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return count[0] == 1 && results.size() == 1 ? results.get(0) : null;
     }
 
     /**
@@ -805,43 +855,6 @@ public final class ReviewedMethodShape {
      * @return {@code true} if invokes special succeeds
      */
     public static boolean invokesSpecial(List<String> shape, String owner, String name, String descriptor) {
-        return shape.contains(call(Opcodes.INVOKESPECIAL, owner, name, descriptor, false));
+        return shape.contains(MethodShapeVisitor.callToken(Opcodes.INVOKESPECIAL, owner, name, descriptor, false));
     }
-
-    private static String call(int op, String type, String method, String desc, boolean itf) {
-        return "call:" + op + ":" + encode(type) + ":" + encode(method) + ":" + encode(desc) + ":" + itf;
-    }
-
-    private static String encode(String text) {
-        return text == null ? "~" : Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private static String constants(Object[] values) {
-        return Arrays.stream(values).map(value -> encode(constant(value))).collect(Collectors.joining(","));
-    }
-
-    private static String constant(Object value) {
-        if (value instanceof String text) return "string:" + encode(text);
-        if (value instanceof Float number) return "float:" + Integer.toHexString(Float.floatToRawIntBits(number));
-        if (value instanceof Double number) return "double:" + Long.toHexString(Double.doubleToRawLongBits(number));
-        if (value instanceof Integer || value instanceof Long)
-            return value.getClass().getName() + ":" + value;
-        if (value instanceof Type type) return "type:" + encode(type.getDescriptor());
-        if (value instanceof Handle handle)
-            return "handle:" + handle.getTag() + ":" + encode(handle.getOwner()) + ":" + encode(handle.getName()) + ":"
-                    + encode(handle.getDesc()) + ":" + handle.isInterface();
-        if (value instanceof ConstantDynamic dynamic) {
-            Object[] args = new Object[dynamic.getBootstrapMethodArgumentCount()];
-            for (int i = 0; i < args.length; i++) args[i] = dynamic.getBootstrapMethodArgument(i);
-            return "constantDynamic:" + encode(dynamic.getName()) + ":" + encode(dynamic.getDescriptor()) + ":"
-                    + encode(constant(dynamic.getBootstrapMethod())) + ":" + constants(args);
-        }
-        throw new IllegalArgumentException("unsupported native classfile constant");
-    }
-
-    private record Jump(int index, int opcode, Label target) {}
-
-    private record Switch(int index, String kind, int[] keys, Label fallback, Label[] targets) {}
-
-    private record Handler(Label start, Label end, Label target, String type) {}
 }
