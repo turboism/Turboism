@@ -1,10 +1,11 @@
 package dev.turboism.plugin.mcp.domain.animation;
 
+import static dev.turboism.plugin.mcp.domain.animation.McpAnimationSchemaHelpers.*;
+import static dev.turboism.plugin.mcp.domain.animation.McpAnimationValueCodec.*;
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
-import dev.turboism.plugin.mcp.support.McpWriteResults;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
@@ -15,10 +16,8 @@ import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlanRequest;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
-import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationEasingPreset;
 import dev.turboism.sdk.cubism.model.AnimationIncomingSegment;
-import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationPasteKeyEntry;
 import dev.turboism.sdk.cubism.model.AnimationPasteMissingParameterPolicy;
 import dev.turboism.sdk.cubism.model.AnimationRetimeAnchor;
@@ -27,12 +26,9 @@ import dev.turboism.sdk.cubism.model.AnimationSelectionRetimePlan;
 import dev.turboism.sdk.cubism.model.AnimationSelectionRetimePlanRequest;
 import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeRequest;
 import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeResult;
-import dev.turboism.sdk.cubism.model.AnimationTimelineEditException;
-import dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -276,94 +272,66 @@ final class McpAnimationRetimePasteSupport {
     }
 
     static Map<String, Object> handleSelectionRetime(final McpAnimationDomain domain, final Map<String, Object> args) {
-        final boolean dryRun = optionalBoolean(args.get("dryRun"), false);
-        if (dryRun) {
-            try {
-                final AnimationDocument document = domain.requireAnimationDocument();
-                final AnimationScene scene =
-                        McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
-                final AnimationSelectionRetimeRequest request = parseRetimeRequest(args);
-                final AnimationSelectionRetimePlan plan = scene.planSelectionRetime(request);
-                return McpWriteResults.envelope(encodeRetimePlan(plan));
-            } catch (RuntimeException failure) {
-                return domain.error(domain.errorCode(failure));
-            }
-        }
-        return domain.idempotentWrite(McpAnimationDomain.SELECTION_RETIME, args, () -> {
-            final AnimationDocument document = domain.requireAnimationDocument();
-            final AnimationScene scene =
-                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
-            final AnimationSelectionRetimeRequest request = parseRetimeRequest(args);
-            try {
-                final AnimationSelectionRetimeResult result = scene.retimeSelection(request);
-                final Map<String, Object> out = new LinkedHashMap<>();
-                out.put("ok", true);
-                out.put("dryRun", false);
-                out.put("operationId", requireText(args.get("operationId"), "operationId"));
-                out.put("action", "retimeSelection");
-                out.put("valid", true);
-                out.put("anchorFrame", result.anchorFrame());
-                out.put("scaleFactor", result.scaleFactor());
-                out.put("fixedEnd", result.fixedEnd().name());
-                out.put(
-                        "affectedCount",
-                        result.movedKeyframes() + result.movedMarkers() + result.movedUserDataEvents());
-                out.put("affectedAttributes", result.affectedAttributes());
-                out.put("movedKeyframes", result.movedKeyframes());
-                out.put("movedMarkers", result.movedMarkers());
-                out.put("movedUserDataEvents", result.movedUserDataEvents());
-                out.put("issues", List.of());
-                return McpWriteResults.envelope(out);
-            } catch (AnimationTimelineEditException preflight) {
-                return preflightError(preflight.issues());
-            }
-        });
+        return domain.executeTimelineEdit(
+                McpAnimationDomain.SELECTION_RETIME,
+                args,
+                McpAnimationRetimePasteSupport::parseRetimeRequest,
+                (scene, request) -> encodeRetimePlan(scene.planSelectionRetime(request)),
+                (scene, request) -> encodeRetimeResult(
+                        scene.retimeSelection(request), requireText(args.get("operationId"), "operationId")));
     }
 
     static Map<String, Object> handleKeyframePaste(final McpAnimationDomain domain, final Map<String, Object> args) {
-        final boolean dryRun = optionalBoolean(args.get("dryRun"), false);
-        if (dryRun) {
-            try {
-                final AnimationDocument document = domain.requireAnimationDocument();
-                final AnimationScene scene =
-                        McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
-                final AnimationBezierKeyPasteRequest request = parsePasteRequest(args);
-                final AnimationBezierKeyPastePlan plan = scene.planBezierKeyPaste(request);
-                return McpWriteResults.envelope(encodePastePlan(plan));
-            } catch (RuntimeException failure) {
-                return domain.error(domain.errorCode(failure));
-            }
-        }
-        return domain.idempotentWrite(McpAnimationDomain.KEYFRAME_PASTE, args, () -> {
-            final AnimationDocument document = domain.requireAnimationDocument();
-            final AnimationScene scene =
-                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
-            final AnimationBezierKeyPasteRequest request = parsePasteRequest(args);
-            try {
-                final AnimationBezierKeyPasteResult result = scene.pasteKeysWithCurves(request);
-                final Map<String, Object> out = new LinkedHashMap<>();
-                out.put("ok", true);
-                out.put("dryRun", false);
-                out.put("operationId", requireText(args.get("operationId"), "operationId"));
-                out.put("action", "pasteKeys");
-                out.put("valid", true);
-                out.put("offsetFrame", result.offsetFrame());
-                out.put("affectedCount", result.writtenKeyframes());
-                out.put("affectedAttributes", result.affectedAttributes());
-                out.put("writtenKeyframes", result.writtenKeyframes());
-                out.put("createdAttributes", result.createdAttributes());
-                out.put("activatedAttributes", result.activatedAttributes());
-                out.put("unmatchedParameters", encodeUnmatchedParameters(result.unmatchedParameters()));
-                out.put("issues", List.of());
-                return McpWriteResults.envelope(out);
-            } catch (AnimationTimelineEditException preflight) {
-                return preflightError(preflight.issues());
-            }
-        });
+        return domain.executeTimelineEdit(
+                McpAnimationDomain.KEYFRAME_PASTE,
+                args,
+                McpAnimationRetimePasteSupport::parsePasteRequest,
+                (scene, request) -> encodePastePlan(scene.planBezierKeyPaste(request)),
+                (scene, request) -> encodePasteResult(
+                        scene.pasteKeysWithCurves(request), requireText(args.get("operationId"), "operationId")));
+    }
+
+    private static Map<String, Object> encodeRetimeResult(
+            final AnimationSelectionRetimeResult result, final String operationId) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("dryRun", false);
+        out.put("operationId", operationId);
+        out.put("action", "retimeSelection");
+        out.put("valid", true);
+        out.put("anchorFrame", result.anchorFrame());
+        out.put("scaleFactor", result.scaleFactor());
+        out.put("fixedEnd", result.fixedEnd().name());
+        out.put("affectedCount", result.movedKeyframes() + result.movedMarkers() + result.movedUserDataEvents());
+        out.put("affectedAttributes", result.affectedAttributes());
+        out.put("movedKeyframes", result.movedKeyframes());
+        out.put("movedMarkers", result.movedMarkers());
+        out.put("movedUserDataEvents", result.movedUserDataEvents());
+        out.put("issues", List.of());
+        return out;
+    }
+
+    private static Map<String, Object> encodePasteResult(
+            final AnimationBezierKeyPasteResult result, final String operationId) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("dryRun", false);
+        out.put("operationId", operationId);
+        out.put("action", "pasteKeys");
+        out.put("valid", true);
+        out.put("offsetFrame", result.offsetFrame());
+        out.put("affectedCount", result.writtenKeyframes());
+        out.put("affectedAttributes", result.affectedAttributes());
+        out.put("writtenKeyframes", result.writtenKeyframes());
+        out.put("createdAttributes", result.createdAttributes());
+        out.put("activatedAttributes", result.activatedAttributes());
+        out.put("unmatchedParameters", encodeUnmatchedParameters(result.unmatchedParameters()));
+        out.put("issues", List.of());
+        return out;
     }
 
     private static AnimationSelectionRetimeRequest parseRetimeRequest(final Map<String, Object> args) {
-        final AnimationRetimeAnchor fixedEnd = parseRetimeAnchor(args.get("fixedEnd"));
+        final AnimationRetimeAnchor fixedEnd = parseEnum(args.get("fixedEnd"), AnimationRetimeAnchor.class, "fixedEnd");
         final double scaleFactor = requireDouble(args.get("scaleFactor"), "scaleFactor");
         final Map<String, List<Integer>> selectedKeyframes =
                 parseFrameListMap(args.get("selectedKeyframesByAttributeGuid"), "selectedKeyframesByAttributeGuid");
@@ -392,7 +360,10 @@ final class McpAnimationRetimePasteSupport {
         final boolean replaceExisting = optionalBoolean(args.get("replaceExistingInRange"), false);
         final AnimationPasteMissingParameterPolicy policy = args.get("missingParameterPolicy") == null
                 ? AnimationPasteMissingParameterPolicy.AUTO_CREATE_OR_ACTIVATE
-                : parseMissingParameterPolicy(args.get("missingParameterPolicy"));
+                : parseEnum(
+                        args.get("missingParameterPolicy"),
+                        AnimationPasteMissingParameterPolicy.class,
+                        "missingParameterPolicy");
         final Object rawEntries = args.get("entries");
         if (!(rawEntries instanceof List<?> list)) {
             throw new IllegalArgumentException("entries must be an array");
@@ -412,8 +383,9 @@ final class McpAnimationRetimePasteSupport {
             final String attributeGuid = optionalText(map.get("attributeGuid"));
             final String parameterId = optionalText(map.get("parameterId"));
             final int sourceFrame = requireInt(map.get("sourceFrame"), prefix + ".sourceFrame");
-            final Optional<AnimationCurveType> curveType =
-                    map.get("curveType") == null ? Optional.empty() : Optional.of(parseCurveType(map.get("curveType")));
+            final Optional<AnimationCurveType> curveType = map.get("curveType") == null
+                    ? Optional.empty()
+                    : Optional.of(parseEnum(map.get("curveType"), AnimationCurveType.class, "curveType"));
             final Optional<AnimationIncomingSegment> incoming = map.get("incomingSegment") == null
                     ? Optional.empty()
                     : Optional.of(parseIncomingSegment(map.get("incomingSegment"), prefix + ".incomingSegment"));
@@ -467,15 +439,16 @@ final class McpAnimationRetimePasteSupport {
         if (!(raw instanceof Map<?, ?> map)) {
             throw new IllegalArgumentException(field + " must be an object");
         }
-        final AnimationCurveType curveType =
-                map.get("curveType") == null ? AnimationCurveType.BEZIER : parseCurveType(map.get("curveType"));
+        final AnimationCurveType curveType = map.get("curveType") == null
+                ? AnimationCurveType.BEZIER
+                : parseEnum(map.get("curveType"), AnimationCurveType.class, "curveType");
         final Optional<AnimationBezierHandle> prevOut =
                 Optional.ofNullable(optionalHandle(map.get("previousOutHandle"), field + ".previousOutHandle"));
         final Optional<AnimationBezierHandle> inHandle =
                 Optional.ofNullable(optionalHandle(map.get("inHandle"), field + ".inHandle"));
         final Optional<AnimationEasingPreset> preset = map.get("easingPreset") == null
                 ? Optional.empty()
-                : Optional.of(parseEasingPreset(map.get("easingPreset")));
+                : Optional.of(parseEnum(map.get("easingPreset"), AnimationEasingPreset.class, "easingPreset"));
         final boolean restrictedThirds = optionalBoolean(map.get("restrictedThirds"), false);
         return new AnimationIncomingSegment(curveType, preset, prevOut, inHandle, restrictedThirds);
     }
@@ -565,30 +538,6 @@ final class McpAnimationRetimePasteSupport {
         return out;
     }
 
-    private static List<Map<String, Object>> encodeKeyframes(final List<AnimationKeyframe> keyframes) {
-        final List<Map<String, Object>> list = new ArrayList<>(keyframes.size());
-        for (final AnimationKeyframe kf : keyframes) {
-            final Map<String, Object> m = new LinkedHashMap<>();
-            m.put("frame", kf.frame());
-            if (kf.value().isPresent()) {
-                m.put("value", kf.value().getAsDouble());
-            }
-            if (kf.pointValue().isPresent()) {
-                m.put("x", kf.pointValue().get().x());
-                m.put("y", kf.pointValue().get().y());
-            }
-            kf.curveType().ifPresent(ct -> m.put("curveType", ct.name()));
-            kf.inHandle().ifPresent(h -> m.put("inHandle", encodeHandle(h)));
-            kf.outHandle().ifPresent(h -> m.put("outHandle", encodeHandle(h)));
-            list.add(m);
-        }
-        return list;
-    }
-
-    private static Map<String, Object> encodeHandle(final AnimationBezierHandle h) {
-        return Map.of("frame", h.frame(), "value", h.value(), "corner", h.corner());
-    }
-
     private static List<Map<String, Object>> encodeUnmatchedParameters(
             final List<AnimationBezierKeyPastePlan.UnmatchedParameter> unmatched) {
         final List<Map<String, Object>> list = new ArrayList<>(unmatched.size());
@@ -597,60 +546,6 @@ final class McpAnimationRetimePasteSupport {
                     "trackGuid", u.trackGuid(), "parameterId", u.parameterId().value(), "reason", u.reason()));
         }
         return list;
-    }
-
-    private static List<Map<String, Object>> encodeIssues(final List<AnimationTimelineEditIssue> issues) {
-        final List<Map<String, Object>> list = new ArrayList<>(issues.size());
-        for (final AnimationTimelineEditIssue issue : issues) {
-            final Map<String, Object> m = new LinkedHashMap<>();
-            m.put("code", issue.code().name());
-            m.put("trackGuid", issue.trackGuid().orElse(null));
-            m.put("attributeGuid", issue.attributeGuid().orElse(null));
-            m.put(
-                    "sourceFrame",
-                    issue.sourceFrame().isPresent() ? issue.sourceFrame().getAsInt() : null);
-            m.put(
-                    "targetFrame",
-                    issue.targetFrame().isPresent() ? issue.targetFrame().getAsInt() : null);
-            m.put("message", issue.message());
-            list.add(m);
-        }
-        return list;
-    }
-
-    private static Map<String, Object> preflightError(final List<AnimationTimelineEditIssue> issues) {
-        final Map<String, Object> out = new LinkedHashMap<>();
-        out.put("ok", false);
-        out.put("error", "PREFLIGHT_FAILED");
-        out.put("issues", encodeIssues(issues));
-        return McpWriteResults.envelope(out);
-    }
-
-    private static Map<String, Object> issueSchema() {
-        final Map<String, Object> props = new LinkedHashMap<>();
-        props.put("code", text(64));
-        props.put("trackGuid", nullable(text(256)));
-        props.put("attributeGuid", nullable(text(256)));
-        props.put("sourceFrame", nullable(integer(Integer.MIN_VALUE, Integer.MAX_VALUE)));
-        props.put("targetFrame", nullable(integer(Integer.MIN_VALUE, Integer.MAX_VALUE)));
-        props.put("message", text(512));
-        return object(props, List.of("code", "message"));
-    }
-
-    private static Map<String, Object> handleSchema() {
-        final Map<String, Object> props = new LinkedHashMap<>();
-        props.put("frame", Map.of("type", "number"));
-        props.put("value", Map.of("type", "number"));
-        props.put("corner", Map.of("type", "boolean"));
-        return object(props, List.of("frame", "value", "corner"));
-    }
-
-    private static Map<String, Object> oneOfSuccessOrPreflightError(final Map<String, Object> success) {
-        final Map<String, Object> errProps = new LinkedHashMap<>();
-        errProps.put("ok", Map.of("const", false));
-        errProps.put("error", text(128));
-        errProps.put("issues", Map.of("type", "array", "items", issueSchema()));
-        return Map.of("type", "object", "oneOf", List.of(success, object(errProps, List.of("ok", "error"))));
     }
 
     private static Map<String, List<Integer>> parseFrameListMap(final Object raw, final String field) {
@@ -704,7 +599,7 @@ final class McpAnimationRetimePasteSupport {
                     throw new IllegalArgumentException(
                             "intervalPresetsByAttributeGuid." + attrGuid + " key must be an integer frame", ex);
                 }
-                presets.put(startFrame, parseEasingPreset(pe.getValue()));
+                presets.put(startFrame, parseEnum(pe.getValue(), AnimationEasingPreset.class, "easingPreset"));
             }
             out.put(attrGuid, presets);
         }
@@ -722,84 +617,5 @@ final class McpAnimationRetimePasteSupport {
         final double value = requireDouble(map.get("value"), field + ".value");
         final boolean corner = optionalBoolean(map.get("corner"), false);
         return new AnimationBezierHandle(frame, value, corner);
-    }
-
-    private static AnimationRetimeAnchor parseRetimeAnchor(final Object raw) {
-        final String text = requireText(raw, "fixedEnd").toUpperCase(Locale.ROOT);
-        try {
-            return AnimationRetimeAnchor.valueOf(text);
-        } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException("Unsupported fixedEnd: " + raw, ex);
-        }
-    }
-
-    private static AnimationPasteMissingParameterPolicy parseMissingParameterPolicy(final Object raw) {
-        final String text = requireText(raw, "missingParameterPolicy").toUpperCase(Locale.ROOT);
-        try {
-            return AnimationPasteMissingParameterPolicy.valueOf(text);
-        } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException("Unsupported missingParameterPolicy: " + raw, ex);
-        }
-    }
-
-    private static AnimationCurveType parseCurveType(final Object raw) {
-        final String text = requireText(raw, "curveType").toUpperCase(Locale.ROOT);
-        try {
-            return AnimationCurveType.valueOf(text);
-        } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException("Unsupported curveType: " + raw, ex);
-        }
-    }
-
-    private static AnimationEasingPreset parseEasingPreset(final Object raw) {
-        final String text = requireText(raw, "easingPreset").toUpperCase(Locale.ROOT);
-        try {
-            return AnimationEasingPreset.valueOf(text);
-        } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException("Unsupported easingPreset: " + raw, ex);
-        }
-    }
-
-    private static String optionalText(final Object raw) {
-        if (raw == null) {
-            return null;
-        }
-        final String text = String.valueOf(raw).trim();
-        return text.isEmpty() ? null : text;
-    }
-
-    private static String requireText(final Object raw, final String field) {
-        final String text = optionalText(raw);
-        if (text == null) {
-            throw new IllegalArgumentException(field + " must be a non-empty string");
-        }
-        return text;
-    }
-
-    private static int requireInt(final Object raw, final String field) {
-        if (raw instanceof Integer i) {
-            return i;
-        }
-        if (raw instanceof Number n && Math.rint(n.doubleValue()) == n.doubleValue()) {
-            return n.intValue();
-        }
-        throw new IllegalArgumentException(field + " must be an integer");
-    }
-
-    private static double requireDouble(final Object raw, final String field) {
-        if (raw instanceof Number n && Double.isFinite(n.doubleValue())) {
-            return n.doubleValue();
-        }
-        throw new IllegalArgumentException(field + " must be a finite number");
-    }
-
-    private static boolean optionalBoolean(final Object raw, final boolean defaultValue) {
-        if (raw == null) {
-            return defaultValue;
-        }
-        if (raw instanceof Boolean b) {
-            return b;
-        }
-        throw new IllegalArgumentException("Expected boolean value");
     }
 }
