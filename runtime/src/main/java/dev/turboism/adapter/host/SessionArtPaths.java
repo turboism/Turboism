@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.model.ArtPathLineAlignment;
 import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickParam;
 import dev.turboism.sdk.cubism.model.ArtPathLineInfoPickResult;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
+import dev.turboism.sdk.cubism.model.ArtPathPointBinding;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
@@ -26,6 +27,7 @@ import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.TriangleSurfacePoint;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -443,5 +445,31 @@ final class SessionArtPath
             final ArtPathAuthoringSnapshot expected, final List<ArtPathKeyformValues> edits) {
         final var input = List.copyOf(edits);
         host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformValues(expected, input));
+    }
+
+    @Override
+    public List<ArtPathPointBinding> pointBindings() {
+        return host.guarded(generation, delegate::pointBindings);
+    }
+
+    @Override
+    public Optional<ArtPathPointBinding> pointBinding(final int pointIndex) {
+        return host.guarded(generation, () -> delegate.pointBinding(pointIndex));
+    }
+
+    @Override
+    public void bindPointToArtMesh(
+            final int pointIndex, final ArtMeshId targetArtMeshId, final TriangleSurfacePoint surfacePoint) {
+        host.guardedVoid(generation, () -> delegate.bindPointToArtMesh(pointIndex, targetArtMeshId, surfacePoint));
+    }
+
+    @Override
+    public void unbindPoint(final int pointIndex) {
+        host.guardedVoid(generation, () -> delegate.unbindPoint(pointIndex));
+    }
+
+    @Override
+    public void unbindAllPoints() {
+        host.guardedVoid(generation, delegate::unbindAllPoints);
     }
 }
