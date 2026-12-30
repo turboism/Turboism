@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.recent-preview
-version: 0.68.14
+version: 0.68.15
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.14` |
+| 버전 | `0.68.15` |
 | 플러그인 ID | `dev.turboism.plugin.recent-preview` |
 | 카테고리 | `workflow` |
 | 태그 | recent-files, preview, navigation |
@@ -139,6 +139,10 @@ interface: swing
 | 캐시 용량이 증가함 | Turboism의 저장소 관리를 통해 이 플러그인의 캐시를 지우거나 Turboism이 중지된 상태에서 플러그인 캐시를 제거하세요. |
 
 ## 변경 이력
+
+### 0.68.15
+
+- 내부 플러그인 하위 패키지 리팩터링 및 공유 라이브러리 업데이트를 반영했습니다.
 
 ### 0.68.14
 

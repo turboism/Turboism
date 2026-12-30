@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.frame-animation-import
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.9` |
+| 버전 | `0.68.10` |
 | 플러그인 ID | `dev.turboism.plugin.frame-animation-import` |
 | 카테고리 | `modeling` |
 | 태그 | animation, frame-animation, sprite-sheet, parameter |
@@ -117,6 +117,10 @@ interface: swing
 | 가져오기가 중단됨 | 상태 알림과 런타임 로그에서 검증 세부 사유를 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.10
+
+- 내부 플러그인 하위 패키지 리팩터링 및 공유 라이브러리 업데이트를 반영했습니다.
 
 ### 0.68.9
 

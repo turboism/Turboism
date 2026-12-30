@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-lock
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism 매개변수 값의 의도치 않은 수정을 방지하고, 세션 간 �
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.8` |
+| 버전 | `0.68.9` |
 | 플러그인 ID | `dev.turboism.plugin.parameter-lock` |
 | 카테고리 | `workflow` |
 | 태그 | parameter, lock, palette, safety |
@@ -120,6 +120,10 @@ Cubism 매개변수 값의 의도치 않은 수정을 방지하고, 세션 간 �
 | 다시 연 후 잠금이 복원되지 않음 | 모델이 저장되었고 `.cmo3` 파일의 네이티브 GUID가 수동으로 변경되지 않았는지 확인합니다. |
 
 ## 변경 이력
+
+### 0.68.9
+
+- 내부 플러그인 하위 패키지 리팩터링 및 공유 라이브러리 업데이트를 반영했습니다.
 
 ### 0.68.8
 
