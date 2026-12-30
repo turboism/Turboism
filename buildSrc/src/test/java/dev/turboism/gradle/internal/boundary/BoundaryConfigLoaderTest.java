@@ -63,7 +63,7 @@ class BoundaryConfigLoaderTest {
                         .get("dev.turboism.sdk.cubism.model")
                         .maxOutgoing());
         assertEquals(
-                Integer.valueOf(22),
+                Integer.valueOf(23),
                 ratchets.packageEdgeRatchets()
                         .get(":sdk")
                         .get("dev.turboism.sdk.cubism.model")
