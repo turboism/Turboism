@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mirror-relation
-version: 0.70.17
+version: 0.70.18
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.70.17` |
+| バージョン | `0.70.18` |
 | プラグイン ID | `dev.turboism.plugin.mirror-relation` |
 | カテゴリ | `modeling` |
 | タグ | mirror, symmetry, deformer, artmesh, parts-tree |
@@ -96,6 +96,10 @@ Mirror Relation は標準の Turboism リリースパッケージに同梱され
 
 ## 変更履歴
 
+
+### 0.70.18
+
+- プラグイン内部を `domain/`・`service/`・`ui/` サブパッケージに整理し、`MirrorRelationPlugin` を責務ごとの協調クラスに分割しました。
 ### 0.70.17
 
 - ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。

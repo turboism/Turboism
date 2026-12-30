@@ -43,6 +43,7 @@ public final class RuntimeEventBroker {
     private final EventDeliveryPipeline pipeline;
     private final RuntimeEventContractCatalog contractCatalog = new RuntimeEventContractCatalog();
     private final PublicEventRouteCatalog publicRoutes = new PublicEventRouteCatalog();
+    private final EventSubscriberFailureRecorder failureRecorder;
     private final RuntimeEventSyncDispatcher syncDispatcher;
     private final RuntimeEventRetainedStore retainedStore;
     private final RuntimeEventSubscriberRegistrar subscriberRegistrar;
@@ -62,13 +63,14 @@ public final class RuntimeEventBroker {
 
     private RuntimeEventBroker() {
         this.synchronousOnly = true;
+        this.failureRecorder = new EventSubscriberFailureRecorder(ignored -> {});
         this.diagnostics = new EventDeliveryDiagnostics(ignored -> {}, DEFAULT_SLOW_DELIVERY);
         this.generations = new EventOwnerGenerations(null, DEFAULT_MAILBOX_CAPACITY, diagnostics);
         this.pipeline = new EventDeliveryPipeline(null, generations, registry, diagnostics, publicRoutes);
         this.syncDispatcher = new RuntimeEventSyncDispatcher(registry, generations, diagnostics, pipeline);
         this.retainedStore = new RuntimeEventRetainedStore(registry, generations, pipeline, publicRoutes);
         this.subscriberRegistrar =
-                new RuntimeEventSubscriberRegistrar(registry, generations, publicRoutes, ignored -> {});
+                new RuntimeEventSubscriberRegistrar(registry, generations, publicRoutes, failureRecorder);
     }
 
     /**
@@ -136,13 +138,14 @@ public final class RuntimeEventBroker {
             throw new IllegalArgumentException("mailboxCapacity must be positive");
         }
         this.synchronousOnly = false;
+        this.failureRecorder = new EventSubscriberFailureRecorder(subscriberFailureSink);
         this.diagnostics = new EventDeliveryDiagnostics(diagnosticSink, slowDeliveryThreshold);
         this.generations = new EventOwnerGenerations(value, mailboxCapacity, diagnostics);
         this.pipeline = new EventDeliveryPipeline(value, generations, registry, diagnostics, publicRoutes);
         this.syncDispatcher = new RuntimeEventSyncDispatcher(registry, generations, diagnostics, pipeline);
         this.retainedStore = new RuntimeEventRetainedStore(registry, generations, pipeline, publicRoutes);
         this.subscriberRegistrar =
-                new RuntimeEventSubscriberRegistrar(registry, generations, publicRoutes, subscriberFailureSink);
+                new RuntimeEventSubscriberRegistrar(registry, generations, publicRoutes, failureRecorder);
     }
 
     /**
@@ -223,8 +226,7 @@ public final class RuntimeEventBroker {
         final String resolvedExceptionType = exceptionType != null && !exceptionType.isBlank()
                 ? exceptionType.trim()
                 : "PythonAsyncCallbackException";
-        subscriberRegistrar.recordSubscriberFailure(
-                key, operationId, eventTypeName, resolvedExceptionType, false, message);
+        failureRecorder.record(key, operationId, eventTypeName, resolvedExceptionType, false, message);
     }
 
     /**
@@ -487,7 +489,7 @@ public final class RuntimeEventBroker {
                 true,
                 remoteAsyncDelivery,
                 PROGRAMMATIC_FAILURE_BOUNDARY,
-                subscriberRegistrar.wrapProgrammaticListener(key, PROGRAMMATIC_FAILURE_BOUNDARY, listener));
+                failureRecorder.wrapProgrammaticListener(key, PROGRAMMATIC_FAILURE_BOUNDARY, listener));
     }
 
     /**
@@ -546,7 +548,7 @@ public final class RuntimeEventBroker {
         final EventPriority effectivePriority = Objects.requireNonNull(priority, "priority");
         final EventThreadAffinity effectiveAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
         final Consumer<PluginCustomEvent> callback =
-                subscriberRegistrar.wrapProgrammaticListener(key, PROGRAMMATIC_FAILURE_BOUNDARY, listener);
+                failureRecorder.wrapProgrammaticListener(key, PROGRAMMATIC_FAILURE_BOUNDARY, listener);
         publicRoutes.requireCustomSubscription(key, routeKey.providerId(), routeKey.eventId());
         final EventSubscription<PluginCustomEvent> subscription;
         synchronized (generations.require(key).monitor()) {
@@ -592,7 +594,44 @@ public final class RuntimeEventBroker {
                 false,
                 false,
                 false,
+                false,
+                null,
                 listener);
+    }
+
+    /**
+     * Registers a plugin-attributed runtime-internal subscription without SDK event permission
+     * filtering or retained replay, recording subscriber runtime failures under {@code operationId}.
+     *
+     * @param <T> event type
+     * @param owner active or staged plugin generation key that owns the subscription
+     * @param type concrete internal event class
+     * @param priority dispatch priority
+     * @param operationId failure-attribution boundary identifier
+     * @param listener event callback
+     * @return registration handle that detaches this subscription when closed
+     */
+    public <T extends EventBus.TurboismEvent> Registration subscribeInternal(
+            final PluginEventOwnerKey owner,
+            final Class<T> type,
+            final EventPriority priority,
+            final String operationId,
+            final Consumer<T> listener) {
+        final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
+        final String boundary = Requirements.text(operationId, "operationId");
+        return subscribe(
+                key,
+                type,
+                Objects.requireNonNull(priority, "priority"),
+                EventThreadAffinity.ASYNC,
+                0,
+                0,
+                true,
+                false,
+                false,
+                false,
+                boundary,
+                failureRecorder.wrapProgrammaticListener(key, boundary, listener));
     }
 
     /**
@@ -621,6 +660,8 @@ public final class RuntimeEventBroker {
                 false,
                 false,
                 true,
+                false,
+                null,
                 listener);
     }
 
@@ -653,30 +694,6 @@ public final class RuntimeEventBroker {
                 false,
                 false,
                 true,
-                listener);
-    }
-
-    private <T extends EventBus.TurboismEvent> Registration subscribe(
-            final PluginEventOwnerKey owner,
-            final Class<T> type,
-            final EventPriority priority,
-            final EventThreadAffinity threadAffinity,
-            final int entrypointOrdinal,
-            final int methodOrdinal,
-            final boolean deliverWhileEnabling,
-            final boolean permissionFiltered,
-            final boolean replayRetained,
-            final Consumer<T> listener) {
-        return subscribe(
-                owner,
-                type,
-                priority,
-                threadAffinity,
-                entrypointOrdinal,
-                methodOrdinal,
-                deliverWhileEnabling,
-                permissionFiltered,
-                replayRetained,
                 false,
                 null,
                 listener);
@@ -1179,7 +1196,7 @@ public final class RuntimeEventBroker {
         if (!generations.close(owner)) {
             return;
         }
-        subscriberRegistrar.removeOwner(owner);
+        failureRecorder.removeInterceptor(owner);
         publicRoutes.remove(owner);
         pipeline.releaseOwner(owner);
         diagnostics.release(owner);

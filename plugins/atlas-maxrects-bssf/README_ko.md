@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism 텍스처 아틀라스 워크플로우에 MaxRects-BSSF 자동 레이아�
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.6` |
+| 버전 | `0.68.7` |
 | 플러그인 ID | `dev.turboism.plugin.texture-atlas` |
 | 카테고리 | `modeling` |
 | 태그 | texture-atlas, packing, auto-layout |

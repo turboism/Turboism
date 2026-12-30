@@ -43,8 +43,12 @@ class BoundaryConfigLoaderTest {
         assertEquals(1, ratchets.packageCycleBaselines().get(":bootstrap").size());
         assertEquals(1, ratchets.packageCycleBaselines().get(":sdk").size());
         assertEquals(1000, ratchets.deployablePlugins().get(":plugins:acp").maxFileLines());
-        assertTrue(!ratchets.deployablePlugins()
+        assertTrue(ratchets.deployablePlugins()
                 .get(":plugins:acp")
+                .legacyFileLimits()
+                .isEmpty());
+        assertTrue(!ratchets.deployablePlugins()
+                .get(":plugins:mcp")
                 .legacyFileLimits()
                 .isEmpty());
         assertTrue(ratchets.sharedPluginLibraries()
@@ -55,6 +59,9 @@ class BoundaryConfigLoaderTest {
                 .anyMatch(r -> "mcpDomainRoot".equals(r.id())
                         && Integer.valueOf(3).equals(r.maxFiles())
                         && Integer.valueOf(1500).equals(r.maxFileLines())));
+        assertTrue(ratchets.directoryRatchets().stream()
+                .anyMatch(r -> "pluginHighDensityAcpUi".equals(r.id())
+                        && Integer.valueOf(40).equals(r.maxFiles())));
         assertTrue(ratchets.directoryRatchets().stream().noneMatch(r -> "cubismSubPackages".equals(r.id())));
         assertTrue(ratchets.directoryRatchets().stream()
                 .anyMatch(r -> "runtimeHighDensityCubismEditorTimeline".equals(r.id())
@@ -83,12 +90,17 @@ class BoundaryConfigLoaderTest {
         BoundaryConfigLoader.PluginRulesConfig pluginRules =
                 BoundaryConfigLoader.loadPluginRules(boundariesDir.resolve("plugin-rules.json"), Set.of());
         assertEquals(1, pluginRules.schemaVersion());
-        assertEquals(25, pluginRules.subPackageSpecs().size());
+        assertEquals(30, pluginRules.subPackageSpecs().size());
         assertTrue(pluginRules
                 .subPackageSpecs()
                 .get(":plugins:mcp")
                 .nestedPackages()
                 .containsKey("domain"));
+        assertTrue(pluginRules
+                .subPackageSpecs()
+                .get(":plugins:acp")
+                .nestedPackages()
+                .containsKey("ui"));
         assertTrue(pluginRules.subPackageWaivers().isEmpty());
         assertTrue(pluginRules.permissionAuditWaivers().isEmpty());
     }

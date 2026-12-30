@@ -595,6 +595,64 @@ def test_core_model_read_mapping_packs(
                 "close",
                 "()V",
             ),
+            "cubism.core.partial-update-factor.class": class_selector(
+                "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor"
+            ),
+            "cubism.core.model.create-partial-update-model-factor": instance_selector(
+                model_owner,
+                "createPartialUpdateModelFactor",
+                "()Lcom/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor;",
+            ),
+            "cubism.core.model.partial-update": instance_selector(
+                model_owner,
+                "partialUpdate",
+                "(Lcom/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor;)V",
+            ),
+            "cubism.core.partial-update-factor.parts": instance_selector(
+                "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+                "getParts",
+                "()[I",
+            ),
+            "cubism.core.partial-update-factor.drawables": instance_selector(
+                "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+                "getDrawables",
+                "()[I",
+            ),
+            "cubism.core.partial-update-factor.deformers": instance_selector(
+                "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+                "getDeformers",
+                "()[I",
+            ),
+            "cubism.core.partial-update-factor.glues": instance_selector(
+                "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+                "getGlues",
+                "()[I",
+            ),
+            "cubism.core.partial-update-factor.reset-parts": instance_selector(
+                "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+                "resetParts",
+                "(I)V",
+            ),
+            "cubism.core.partial-update-factor.reset-drawables": instance_selector(
+                "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+                "resetDrawables",
+                "(I)V",
+            ),
+            "cubism.core.partial-update-factor.reset-deformers": instance_selector(
+                "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+                "resetDeformers",
+                "(I)V",
+            ),
+            "cubism.core.partial-update-factor.reset-glues": instance_selector(
+                "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+                "resetGlues",
+                "(I)V",
+            ),
+            "cubism.core.partial-update-factor.reset-all": instance_selector(
+                "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+                "resetAll",
+                "(I)V",
+            ),
         }
     )
     # CubismMoc.instantiate is the one static entry (public static, nothing forbidden).
@@ -612,6 +670,54 @@ def test_core_model_read_mapping_packs(
             )
             expected_for_version["cubism.core.model.get-render-orders"] = instance_selector(
                 model_owner, "getRenderOrders", "()[I"
+            )
+            offscreen_owner = "com/live2d/sdk/cubism/core/CubismOffscreenRendering"
+            expected_for_version.update(
+                {
+                    "cubism.core.model.get-offscreen-rendering": instance_selector(
+                        model_owner,
+                        "getOffscreenRendering",
+                        "()Lcom/live2d/sdk/cubism/core/CubismOffscreenRendering;",
+                    ),
+                    "cubism.core.offscreen-rendering.class": class_selector(offscreen_owner),
+                    "cubism.core.offscreen-rendering.count": instance_selector(
+                        offscreen_owner, "getCount", "()I"
+                    ),
+                    "cubism.core.offscreen-rendering.blend-modes": instance_selector(
+                        offscreen_owner, "getBlendModes", "()[I"
+                    ),
+                    "cubism.core.offscreen-rendering.opacities": instance_selector(
+                        offscreen_owner, "getOpacities", "()[F"
+                    ),
+                    "cubism.core.offscreen-rendering.owner-indices": instance_selector(
+                        offscreen_owner, "getOwnerIndices", "()[I"
+                    ),
+                    "cubism.core.offscreen-rendering.multiply-colors": instance_selector(
+                        offscreen_owner, "getMultiplyColors", "()[[F"
+                    ),
+                    "cubism.core.offscreen-rendering.screen-colors": instance_selector(
+                        offscreen_owner, "getScreenColors", "()[[F"
+                    ),
+                    "cubism.core.offscreen-rendering.mask-counts": instance_selector(
+                        offscreen_owner, "getMaskCounts", "()[I"
+                    ),
+                    "cubism.core.offscreen-rendering.masks": instance_selector(
+                        offscreen_owner, "getMasks", "()[[I"
+                    ),
+                    "cubism.core.offscreen-rendering.constant-flags": instance_selector(
+                        offscreen_owner, "getConstantFlags", "()[B"
+                    ),
+                    "cubism.core.partial-update-factor.offscreen-rendering": instance_selector(
+                        "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+                        "getOffscreenRendering",
+                        "()[I",
+                    ),
+                    "cubism.core.partial-update-factor.reset-offscreen-rendering": instance_selector(
+                        "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+                        "resetOffscreenRendering",
+                        "(I)V",
+                    ),
+                }
             )
         else:
             expected_for_version["cubism.core.drawables.render-orders"] = instance_selector(

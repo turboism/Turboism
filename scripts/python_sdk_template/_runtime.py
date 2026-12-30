@@ -85,6 +85,8 @@ _SUBMODULES: tuple[str, ...] = (
     "_runtime_handles",
     "_runtime_streams_tx",
     "_runtime_events",
+    "_runtime_transport_codec",
+    "_runtime_transport_callbacks",
     "_runtime_transport",
     "_runtime_worker",
 )

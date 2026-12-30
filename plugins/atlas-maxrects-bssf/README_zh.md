@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.6` |
+| 版本 | `0.68.7` |
 | 插件 ID | `dev.turboism.plugin.texture-atlas` |
 | 类别 | `modeling` |
 | 标签 | texture-atlas, packing, auto-layout |
@@ -222,6 +222,10 @@ Circle500、Geometry500各自对原生与新算法执行一次，均为同一 DW
 
 ## 更新日志
 
+
+### 0.68.7
+
+- 将设置持久化迁移至共享 `:plugins:shared:settings-binding` 模块。
 ### 0.68.6
 
 - 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
