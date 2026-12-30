@@ -88,21 +88,18 @@ public final class Cubism5MocMetadataExportHostValidationPlugin implements Turbo
     private void exercise(final CubismModel model, final StringBuilder report) {
         final String exp3Json = model.exportExpressionJson(0.5, 0.5, List.of());
         final boolean exp3Valid = exp3Json != null && exp3Json.contains("Live2D Expression");
-        report.append("export.exp3.length=").append(exp3Json == null ? 0 : exp3Json.length()).append('\n');
+        report.append("export.exp3.length=")
+                .append(exp3Json == null ? 0 : exp3Json.length())
+                .append('\n');
         assertions.record(
-                "export.expressionJson",
-                true,
-                exp3Valid,
-                exp3Valid ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+                "export.expressionJson", true, exp3Valid, exp3Valid ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         final String pose3Json = model.exportPoseJson(0.5, List.of());
         final boolean pose3Valid = pose3Json != null && pose3Json.contains("Live2D Pose");
-        report.append("export.pose3.length=").append(pose3Json == null ? 0 : pose3Json.length()).append('\n');
-        assertions.record(
-                "export.poseJson",
-                true,
-                pose3Valid,
-                pose3Valid ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        report.append("export.pose3.length=")
+                .append(pose3Json == null ? 0 : pose3Json.length())
+                .append('\n');
+        assertions.record("export.poseJson", true, pose3Valid, pose3Valid ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         final CubismMocExportSettings settings = new CubismMocExportSettings(
                 0f,
@@ -122,20 +119,22 @@ public final class Cubism5MocMetadataExportHostValidationPlugin implements Turbo
                 true);
         final CubismMocExport exported = model.exportMoc(settings);
         final boolean hasMocBytes = exported.moc3() != null && exported.moc3().length >= 64;
-        final boolean hasModelJson = exported.modelJson().isPresent() && !exported.modelJson().get().isBlank();
-        report.append("export.moc3.bytes=").append(exported.moc3() == null ? 0 : exported.moc3().length).append('\n');
+        final boolean hasModelJson =
+                exported.modelJson().isPresent() && !exported.modelJson().get().isBlank();
+        report.append("export.moc3.bytes=")
+                .append(exported.moc3() == null ? 0 : exported.moc3().length)
+                .append('\n');
         report.append("export.modelJson.present=").append(hasModelJson).append('\n');
-        report.append("export.userDataJson.present=").append(exported.userDataJson().isPresent()).append('\n');
+        report.append("export.userDataJson.present=")
+                .append(exported.userDataJson().isPresent())
+                .append('\n');
         assertions.record(
                 "export.moc3.bytes",
                 ">=64",
                 exported.moc3() == null ? 0 : exported.moc3().length,
                 hasMocBytes ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         assertions.record(
-                "export.modelJson.present",
-                true,
-                hasModelJson,
-                hasModelJson ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+                "export.modelJson.present", true, hasModelJson, hasModelJson ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
     }
 
     private void publish(final StringBuilder report) {

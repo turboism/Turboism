@@ -49,7 +49,8 @@ final class Ledger {
             Files.createDirectories(file.getParent());
         }
         final StringBuilder out = new StringBuilder();
-        document.forEach((key, value) -> out.append(key).append('=').append(value).append('\n'));
+        document.forEach(
+                (key, value) -> out.append(key).append('=').append(value).append('\n'));
         Files.writeString(file, out.toString(), StandardCharsets.UTF_8);
     }
 

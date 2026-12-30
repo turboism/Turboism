@@ -32,8 +32,7 @@ import java.util.Map;
  */
 public final class PartOpacity52WriteProbeAgent {
 
-    private PartOpacity52WriteProbeAgent() {
-    }
+    private PartOpacity52WriteProbeAgent() {}
 
     /**
      * Java agent entry: runs the probe once Cubism is up and writes the result
@@ -62,18 +61,15 @@ public final class PartOpacity52WriteProbeAgent {
         result.put("actual", "not-run (host matrix pending; see artifact evidence)");
         result.put("status", "PENDING");
         if (resultFile != null) {
-            Files.writeString(
-                resultFile,
-                writeProperties(result),
-                StandardCharsets.UTF_8
-            );
+            Files.writeString(resultFile, writeProperties(result), StandardCharsets.UTF_8);
         }
         return result;
     }
 
     static String writeProperties(final Map<String, String> values) {
         final StringBuilder builder = new StringBuilder();
-        values.forEach((key, value) -> builder.append(key).append('=').append(value).append('\n'));
+        values.forEach(
+                (key, value) -> builder.append(key).append('=').append(value).append('\n'));
         return builder.toString();
     }
 }

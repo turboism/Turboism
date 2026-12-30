@@ -4,13 +4,12 @@ import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import dev.turboism.validation.NativeFreeStartup;
-
-import javax.swing.SwingUtilities;
 import java.awt.Dialog;
 import java.awt.Window;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.SwingUtilities;
 
 /**
  * Multi-probe session coordinator. Loads {@code state/session/plan.json} delivered
@@ -28,6 +27,7 @@ public final class SessionCoordinatorPlugin implements TurboismPlugin {
     private static final String PLAN = "plan.json";
     /** Audited prompt responder is on unless this is explicitly {@code false}. */
     private static final String START_FREE_PROPERTY = "turboism.validation.session.startFree";
+
     private static final long POLL_MILLIS = 1_000L;
     private static final long SETTLE_MILLIS = 3_000L;
 
@@ -70,7 +70,8 @@ public final class SessionCoordinatorPlugin implements TurboismPlugin {
         // any gate so a malformed deployment fails fast instead of hanging the
         // readiness budget.
         logger.info("SESSION_BEGIN");
-        final Path home = stateDir.getParent() == null ? null : stateDir.getParent().getParent();
+        final Path home =
+                stateDir.getParent() == null ? null : stateDir.getParent().getParent();
         if (home == null) {
             logger.warn("SESSION_INERT reason=no-home-path");
             return;
@@ -89,8 +90,8 @@ public final class SessionCoordinatorPlugin implements TurboismPlugin {
             finish(2);
             return;
         }
-        logger.info("SESSION_PLAN session=" + plan.session()
-                + " hostVersion=" + plan.hostVersion() + " steps=" + plan.steps().size());
+        logger.info("SESSION_PLAN session=" + plan.session() + " hostVersion=" + plan.hostVersion() + " steps="
+                + plan.steps().size());
         // The coordinator is the session's single audited prompt responder:
         // session-flagged step probes keep their own responders off precisely
         // because the coordinator owns this coverage, so an unassisted launch
@@ -106,13 +107,12 @@ public final class SessionCoordinatorPlugin implements TurboismPlugin {
             logger.warn("SESSION_STARTUP_TIMEOUT");
             logDialogObservation("SESSION_STARTUP_DIALOGS ");
             logger.info("SESSION_END status=FAIL exitCode=2");
-            SessionRunner.abortAll(home, plan,
-                    "host never reached a usable document", logger::info);
+            SessionRunner.abortAll(home, plan, "host never reached a usable document", logger::info);
             finish(2);
             return;
         }
-        final SessionRunner.SessionOutcome outcome = SessionRunner.run(home, plan,
-                this::healthCheck, Thread::sleep, logger::info);
+        final SessionRunner.SessionOutcome outcome =
+                SessionRunner.run(home, plan, this::healthCheck, Thread::sleep, logger::info);
         final int exitCode = "PASS".equals(outcome.status()) ? 0 : 2;
         logger.info("SESSION_END status=" + outcome.status() + " exitCode=" + exitCode);
         finish(exitCode);

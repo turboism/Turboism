@@ -9,7 +9,6 @@ import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -88,13 +87,23 @@ public final class FakeAgent {
             promptThread.start();
             return;
         }
-        final Map<String, Object> result = switch (name) {
-            case "initialize" -> initializeResult();
-            case "session/new", "session/load" -> newSessionResult(params);
-            case "session/list" -> Map.of("sessions", List.of(Map.of("sessionId", "foreign-cli-session", "title", "Created outside Turboism"), Map.of("sessionId", "fake-session-1", "title", "Turboism-owned session")));
-            case "session/set_config_option" -> Map.of("configOptions", showcaseConfigOptions(String.valueOf(params.getOrDefault("value", "claude-sonnet-4-5"))));
-            default -> new LinkedHashMap<>();
-        };
+        final Map<String, Object> result =
+                switch (name) {
+                    case "initialize" -> initializeResult();
+                    case "session/new", "session/load" -> newSessionResult(params);
+                    case "session/list" ->
+                        Map.of(
+                                "sessions",
+                                List.of(
+                                        Map.of("sessionId", "foreign-cli-session", "title", "Created outside Turboism"),
+                                        Map.of("sessionId", "fake-session-1", "title", "Turboism-owned session")));
+                    case "session/set_config_option" ->
+                        Map.of(
+                                "configOptions",
+                                showcaseConfigOptions(
+                                        String.valueOf(params.getOrDefault("value", "claude-sonnet-4-5"))));
+                    default -> new LinkedHashMap<>();
+                };
         final LinkedHashMap<String, Object> response = new LinkedHashMap<>();
         response.put("jsonrpc", "2.0");
         response.put("id", id);
@@ -185,7 +194,9 @@ public final class FakeAgent {
         try {
             driveBridge();
         } catch (RuntimeException | IOException failure) {
-            ledger.fail("bridgeMcpInitialize", "scenario_error_" + failure.getClass().getSimpleName());
+            ledger.fail(
+                    "bridgeMcpInitialize",
+                    "scenario_error_" + failure.getClass().getSimpleName());
         }
         try {
             ledger.write(scenario.resultFile, scenario.runId);
@@ -225,8 +236,10 @@ public final class FakeAgent {
             final var cursors = new java.util.HashSet<String>();
             String cursor = null;
             for (int page = 0; page < 16; page++) {
-                final var tools = bridge.request("tools/list", cursor == null ? Map.of() : Map.of("cursor", cursor), timeout);
-                for (var tool : listValue(tools.get("tools"))) names.add(String.valueOf(objectValue(tool).get("name")));
+                final var tools =
+                        bridge.request("tools/list", cursor == null ? Map.of() : Map.of("cursor", cursor), timeout);
+                for (var tool : listValue(tools.get("tools")))
+                    names.add(String.valueOf(objectValue(tool).get("name")));
                 cursor = tools.get("nextCursor") instanceof String value && !value.isBlank() ? value : null;
                 if (cursor == null) break;
                 if (!cursors.add(cursor) || page == 15) throw new IOException("Invalid tool pagination");
@@ -236,15 +249,16 @@ public final class FakeAgent {
                 return;
             }
             ledger.pass("toolsListHasApply");
-            if (scenario.nativeRender && !names.containsAll(List.of("turboism.render.state", "turboism.render.capture"))) {
+            if (scenario.nativeRender
+                    && !names.containsAll(List.of("turboism.render.state", "turboism.render.capture"))) {
                 ledger.fail("nativeRenderTypedImage", "render_tools_missing");
                 return;
             }
 
             final Map<String, Object> historyBefore;
             try {
-                historyBefore =
-                        snapshotOf(structured(bridge.request("tools/call", toolCall("turboism.history.read", Map.of()), timeout)));
+                historyBefore = snapshotOf(
+                        structured(bridge.request("tools/call", toolCall("turboism.history.read", Map.of()), timeout)));
             } catch (IOException failure) {
                 failRenameChain("history_read_before_failed");
                 return;
@@ -277,11 +291,13 @@ public final class FakeAgent {
                         "tools/call",
                         toolCall(
                                 "turboism.model_objects.apply",
-                                Map.of("operations", List.of(Map.of(
-                                        "operation", "rename",
-                                        "kind", kind,
-                                        "id", id,
-                                        "name", newName)))),
+                                Map.of(
+                                        "operations",
+                                        List.of(Map.of(
+                                                "operation", "rename",
+                                                "kind", kind,
+                                                "id", id,
+                                                "name", newName)))),
                         timeout));
             } catch (IOException failure) {
                 failRenameChain("rename_call_failed");
@@ -302,8 +318,8 @@ public final class FakeAgent {
 
             final Map<String, Object> historyAfterRename;
             try {
-                historyAfterRename = snapshotOf(structured(
-                        bridge.request("tools/call", toolCall("turboism.history.read", Map.of()), timeout)));
+                historyAfterRename = snapshotOf(
+                        structured(bridge.request("tools/call", toolCall("turboism.history.read", Map.of()), timeout)));
             } catch (IOException failure) {
                 ledger.fail("undoRestored", "history_read_after_rename_failed");
                 return;
@@ -338,8 +354,8 @@ public final class FakeAgent {
 
             final Map<String, Object> historyAfterUndo;
             try {
-                historyAfterUndo = snapshotOf(structured(
-                        bridge.request("tools/call", toolCall("turboism.history.read", Map.of()), timeout)));
+                historyAfterUndo = snapshotOf(
+                        structured(bridge.request("tools/call", toolCall("turboism.history.read", Map.of()), timeout)));
             } catch (IOException failure) {
                 ledger.fail("historyPositionBalanced", "history_read_after_undo_failed");
                 return;
@@ -354,18 +370,40 @@ public final class FakeAgent {
                 try {
                     final var capture = NativeRender.capture(bridge, timeout);
                     Files.write(scenario.resultFile.resolveSibling("agent-native-render.png"), capture.png());
-                    Files.writeString(scenario.resultFile.resolveSibling("agent-native-render.json"), Json.stringify(capture.metadata()) + "\n");
-                    ledger.data("nativeRenderSha256", String.valueOf(capture.metadata().get("sha256")));
+                    Files.writeString(
+                            scenario.resultFile.resolveSibling("agent-native-render.json"),
+                            Json.stringify(capture.metadata()) + "\n");
+                    ledger.data(
+                            "nativeRenderSha256",
+                            String.valueOf(capture.metadata().get("sha256")));
                     ledger.pass("nativeRenderTypedImage");
                     final String key = "validation-native-render";
-                    sendUpdate(Map.of("sessionUpdate", "tool_call", "toolCallId", key,
-                            "title", "turboism.render.capture", "kind", "read", "status", "in_progress"));
-                    sendUpdate(Map.of("sessionUpdate", "tool_call_update", "toolCallId", key,
-                            "status", "completed", "rawOutput", capture.rawOutput()));
+                    sendUpdate(Map.of(
+                            "sessionUpdate",
+                            "tool_call",
+                            "toolCallId",
+                            key,
+                            "title",
+                            "turboism.render.capture",
+                            "kind",
+                            "read",
+                            "status",
+                            "in_progress"));
+                    sendUpdate(Map.of(
+                            "sessionUpdate",
+                            "tool_call_update",
+                            "toolCallId",
+                            key,
+                            "status",
+                            "completed",
+                            "rawOutput",
+                            capture.rawOutput()));
                     ledger.data("nativeRenderAcpFormat", "RAW_OUTPUT_ONLY");
                     ledger.pass("nativeRenderAcpForwarded");
                 } catch (IOException | IllegalArgumentException failure) {
-                    ledger.fail("nativeRenderTypedImage", "render_validation_" + failure.getClass().getSimpleName());
+                    ledger.fail(
+                            "nativeRenderTypedImage",
+                            "render_validation_" + failure.getClass().getSimpleName());
                     return;
                 }
             }
@@ -379,24 +417,37 @@ public final class FakeAgent {
     }
 
     private void sendUpdate(final Map<String, Object> update) throws IOException {
-        sendLine(protocolOutput, Json.stringify(Map.of("jsonrpc", "2.0", "method", "session/update",
-                "params", Map.of("sessionId", "fake-session-1", "update", update))));
+        sendLine(
+                protocolOutput,
+                Json.stringify(Map.of(
+                        "jsonrpc",
+                        "2.0",
+                        "method",
+                        "session/update",
+                        "params",
+                        Map.of("sessionId", "fake-session-1", "update", update))));
     }
 
     private void handleUiShowcasePrompt(final Object promptId, final Writer stdout) {
         try {
             sendUpdate(Map.of(
-                    "sessionUpdate", "config_option_update",
-                    "configOptions", showcaseConfigOptions("claude-sonnet-4-5")));
+                    "sessionUpdate",
+                    "config_option_update",
+                    "configOptions",
+                    showcaseConfigOptions("claude-sonnet-4-5")));
             sendUpdate(Map.of(
-                    "sessionUpdate", "plan",
-                    "entries", List.of(
+                    "sessionUpdate",
+                    "plan",
+                    "entries",
+                    List.of(
                             Map.of("content", "读取当前模型与图层结构", "status", "completed"),
                             Map.of("content", "调整呼吸参数与头部曲面", "status", "in_progress", "activeForm", "正在调整呼吸参数与头部曲面"),
                             Map.of("content", "捕获视口预览并复核细节", "status", "pending"))));
             sendUpdate(Map.of(
-                    "sessionUpdate", "agent_thought_chunk",
-                    "content", Map.of("type", "text", "text", "先读取当前工程图层与参数范围，确认 ParamAngleX 与 ParamBreath 的关键帧分布。")));
+                    "sessionUpdate",
+                    "agent_thought_chunk",
+                    "content",
+                    Map.of("type", "text", "text", "先读取当前工程图层与参数范围，确认 ParamAngleX 与 ParamBreath 的关键帧分布。")));
             sendUpdate(Map.of(
                     "sessionUpdate", "tool_call",
                     "toolCallId", "showcase-tool-read",
@@ -405,37 +456,77 @@ public final class FakeAgent {
                     "status", "completed",
                     "rawInput", Map.of("limit", 24)));
             sendUpdate(Map.of(
-                    "sessionUpdate", "agent_thought_chunk",
-                    "content", Map.of("type", "text", "text", "参数范围正常，下面申请修改呼吸与角度参数并重命名目标部件。")));
+                    "sessionUpdate",
+                    "agent_thought_chunk",
+                    "content",
+                    Map.of("type", "text", "text", "参数范围正常，下面申请修改呼吸与角度参数并重命名目标部件。")));
             sendUpdate(Map.of(
                     "sessionUpdate", "tool_call",
                     "toolCallId", "showcase-tool-apply",
                     "title", "turboism.parameters.apply",
                     "kind", "edit",
                     "status", "in_progress",
-                    "rawInput", Map.of(
-                            "operations", List.of(
-                                    Map.of("operation", "set_value", "id", "ParamAngleX", "value", 12.5),
-                                    Map.of("operation", "set_value", "id", "ParamBreath", "value", 0.65)))));
+                    "rawInput",
+                            Map.of(
+                                    "operations",
+                                    List.of(
+                                            Map.of("operation", "set_value", "id", "ParamAngleX", "value", 12.5),
+                                            Map.of("operation", "set_value", "id", "ParamBreath", "value", 0.65)))));
 
             final LinkedHashMap<String, Object> permReq = new LinkedHashMap<>();
             permReq.put("jsonrpc", "2.0");
             permReq.put("id", 7001L);
             permReq.put("method", "session/request_permission");
-            permReq.put("params", Map.of(
-                    "sessionId", "fake-session-1",
-                    "toolCall", Map.of(
-                            "toolCallId", "showcase-tool-apply",
-                            "title", "turboism.parameters.apply",
-                            "kind", "edit",
-                            "rawInput", Map.of(
-                                    "operations", List.of(
-                                            Map.of("operation", "set_value", "id", "ParamAngleX", "value", 12.5),
-                                            Map.of("operation", "set_value", "id", "ParamBreath", "value", 0.65)))),
-                    "options", List.of(
-                            Map.of("optionId", "allow_once", "name", "Allow once", "kind", "allow_once"),
-                            Map.of("optionId", "allow_always", "name", "Allow for session", "kind", "allow_always"),
-                            Map.of("optionId", "reject_once", "name", "Reject", "kind", "reject_once"))));
+            permReq.put(
+                    "params",
+                    Map.of(
+                            "sessionId", "fake-session-1",
+                            "toolCall",
+                                    Map.of(
+                                            "toolCallId", "showcase-tool-apply",
+                                            "title", "turboism.parameters.apply",
+                                            "kind", "edit",
+                                            "rawInput",
+                                                    Map.of(
+                                                            "operations",
+                                                            List.of(
+                                                                    Map.of(
+                                                                            "operation",
+                                                                            "set_value",
+                                                                            "id",
+                                                                            "ParamAngleX",
+                                                                            "value",
+                                                                            12.5),
+                                                                    Map.of(
+                                                                            "operation",
+                                                                            "set_value",
+                                                                            "id",
+                                                                            "ParamBreath",
+                                                                            "value",
+                                                                            0.65)))),
+                            "options",
+                                    List.of(
+                                            Map.of(
+                                                    "optionId",
+                                                    "allow_once",
+                                                    "name",
+                                                    "Allow once",
+                                                    "kind",
+                                                    "allow_once"),
+                                            Map.of(
+                                                    "optionId",
+                                                    "allow_always",
+                                                    "name",
+                                                    "Allow for session",
+                                                    "kind",
+                                                    "allow_always"),
+                                            Map.of(
+                                                    "optionId",
+                                                    "reject_once",
+                                                    "name",
+                                                    "Reject",
+                                                    "kind",
+                                                    "reject_once"))));
             sendLine(stdout, Json.stringify(permReq));
             try {
                 permissionDecision.get(25L, java.util.concurrent.TimeUnit.SECONDS);
@@ -447,7 +538,9 @@ public final class FakeAgent {
                     "sessionUpdate", "tool_call_update",
                     "toolCallId", "showcase-tool-apply",
                     "status", "completed",
-                    "content", List.of(Map.of("content", Map.of("type", "text", "text", "Applied 2 parameter updates.")))));
+                    "content",
+                            List.of(Map.of(
+                                    "content", Map.of("type", "text", "text", "Applied 2 parameter updates.")))));
 
             final String[] chunks = {
                 "已完成当前模型的参数检查与调整：\n\n",
@@ -459,8 +552,7 @@ public final class FakeAgent {
             for (String chunk : chunks) {
                 Thread.sleep(240L);
                 sendUpdate(Map.of(
-                        "sessionUpdate", "agent_message_chunk",
-                        "content", Map.of("type", "text", "text", chunk)));
+                        "sessionUpdate", "agent_message_chunk", "content", Map.of("type", "text", "text", chunk)));
             }
             sendUpdate(Map.of("sessionUpdate", "usage_update", "outputTokens", 96L));
 
@@ -494,9 +586,8 @@ public final class FakeAgent {
         for (String[] pair : models) {
             modelChoices.add(Map.of("value", pair[0], "name", pair[1], "description", pair[0]));
         }
-        final String resolvedCurrent = "claude-sonnet-4-5".equals(currentModel)
-                ? "anthropic/claude-sonnet-4-5"
-                : currentModel;
+        final String resolvedCurrent =
+                "claude-sonnet-4-5".equals(currentModel) ? "anthropic/claude-sonnet-4-5" : currentModel;
         return List.of(
                 Map.of(
                         "id", "model",
@@ -511,19 +602,21 @@ public final class FakeAgent {
                         "category", "thought_level",
                         "type", "select",
                         "currentValue", "high",
-                        "options", List.of(
-                                Map.of("value", "low", "name", "Low"),
-                                Map.of("value", "medium", "name", "Medium"),
-                                Map.of("value", "high", "name", "High"))),
+                        "options",
+                                List.of(
+                                        Map.of("value", "low", "name", "Low"),
+                                        Map.of("value", "medium", "name", "Medium"),
+                                        Map.of("value", "high", "name", "High"))),
                 Map.of(
                         "id", "permission",
                         "name", "Permissions",
                         "category", "permission",
                         "type", "select",
                         "currentValue", "ask",
-                        "options", List.of(
-                                Map.of("value", "ask", "name", "Ask permissions"),
-                                Map.of("value", "allow-session", "name", "Session trusted"))));
+                        "options",
+                                List.of(
+                                        Map.of("value", "ask", "name", "Ask permissions"),
+                                        Map.of("value", "allow-session", "name", "Session trusted"))));
     }
 
     private void failRenameChain(final String reason) {
@@ -542,8 +635,8 @@ public final class FakeAgent {
     }
 
     private Map<String, Object> readOverview(final BridgeClient bridge, final long timeout) throws IOException {
-        final Map<String, Object> response = bridge.request(
-                "resources/read", Map.of("uri", "turboism://active/model/overview"), timeout);
+        final Map<String, Object> response =
+                bridge.request("resources/read", Map.of("uri", "turboism://active/model/overview"), timeout);
         final List<Object> contents = listValue(response.get("contents"));
         if (contents.size() != 1) return null;
         final Map<String, Object> content = objectValue(contents.get(0));
@@ -622,7 +715,8 @@ public final class FakeAgent {
         if (!Boolean.TRUE.equals(rename.get("ok"))) return false;
         final List<Object> results = listValue(rename.get("results"));
         if (results.isEmpty()) return false;
-        final Map<String, Object> first = objectValue(objectValue(results.get(0)).get("result"));
+        final Map<String, Object> first =
+                objectValue(objectValue(results.get(0)).get("result"));
         return "APPLIED".equals(first.get("outcome"));
     }
 

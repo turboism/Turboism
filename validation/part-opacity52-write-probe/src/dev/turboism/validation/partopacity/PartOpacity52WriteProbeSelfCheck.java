@@ -14,8 +14,7 @@ public final class PartOpacity52WriteProbeSelfCheck {
             throw new AssertionError("probe status must be PENDING before the host matrix");
         }
         final String written = Files.readString(resultFile);
-        if (!written.contains("probe=part-opacity52-write")
-            || !written.contains("targetVersion=5.2.0")) {
+        if (!written.contains("probe=part-opacity52-write") || !written.contains("targetVersion=5.2.0")) {
             throw new AssertionError("probe result file is incomplete");
         }
         Files.deleteIfExists(resultFile);

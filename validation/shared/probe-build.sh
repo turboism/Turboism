@@ -13,8 +13,10 @@
 # its own build site, against the packaged jar.
 #
 # Optional call-site inputs, set after sourcing:
-#   PROBE_JAVAC_FLAGS       extra javac arguments, e.g. PROBE_JAVAC_FLAGS=(-encoding UTF-8)
-#   PROBE_REQUIRED_ENTRIES  extra jar entries the packaged probe must contain
+#   PROBE_JAVAC_FLAGS            extra javac arguments, e.g. PROBE_JAVAC_FLAGS=(-encoding UTF-8)
+#   PROBE_REQUIRED_ENTRIES       extra jar entries the packaged probe must contain
+#   PROBE_INCLUDE_HOST_MAPPINGS  set to 1 to force-package probe-host-mappings.json
+#                                (automatically enabled when ProbeHostMappingResolver.java is compiled)
 #
 # Usage:
 #   source "$(dirname "${BASH_SOURCE[0]}")/../shared/probe-build.sh"
@@ -27,6 +29,7 @@
 PROBE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PROBE_JAVAC_FLAGS=()
 PROBE_REQUIRED_ENTRIES=()
+PROBE_INCLUDE_HOST_MAPPINGS="${PROBE_INCLUDE_HOST_MAPPINGS:-0}"
 PROBE_TEMP_DIRS=()
 
 # Prints the current worktree id, using the same rule the host runners use.
@@ -64,9 +67,13 @@ probe_build_plugin_jar() {
     echo "error: probe_build_plugin_jar needs at least one source" >&2
     exit 2
   fi
+  local include_host_mappings="$PROBE_INCLUDE_HOST_MAPPINGS"
   local -a sources=()
   for source in "$@"; do
     [[ "$source" = /* ]] || source="$PROBE_ROOT/$source"
+    if [[ "$source" == */ProbeHostMappingResolver.java ]]; then
+      include_host_mappings=1
+    fi
     sources+=("$source")
   done
   sdk_jar="$(probe_sdk_jar)" || exit 1
@@ -75,10 +82,18 @@ probe_build_plugin_jar() {
   trap 'rm -rf "${PROBE_TEMP_DIRS[@]}"' EXIT
   javac --release 17 "${PROBE_JAVAC_FLAGS[@]}" -cp "$sdk_jar" -d "$out" "${sources[@]}"
   cp -r "$PROBE_ROOT/$base/src/META-INF" "$out/"
+  if [[ "$include_host_mappings" == "1" ]]; then
+    mkdir -p "$out/META-INF/turboism"
+    cp "$PROBE_ROOT/validation/shared/probe-host-mappings.json" \
+      "$out/META-INF/turboism/probe-host-mappings.json"
+  fi
   [[ "$output" = /* ]] || output="$PROBE_ROOT/$output"
   mkdir -p "$(dirname "$output")"
   jar cf "$output" -C "$out" .
   probe_require_entry "$output" META-INF/turboism/plugin.json
+  if [[ "$include_host_mappings" == "1" ]]; then
+    probe_require_entry "$output" META-INF/turboism/probe-host-mappings.json
+  fi
   for source in "${PROBE_REQUIRED_ENTRIES[@]}"; do
     probe_require_entry "$output" "$source"
   done

@@ -15,43 +15,55 @@ public final class NativeStartupAssistanceAgentTest {
     public static void main(String[] args) throws Exception {
         final String run = "queue-0123456789abcdef0123456789abcdef";
         NativeStartupAssistanceAgent.validateTaskHome(Path.of("/tmp", run, "turboism-home"), run);
-        for (Path invalid : new Path[] {Path.of("/tmp/normal-profile"),
-                Path.of("/tmp/another-task/turboism-home"), Path.of("/tmp", run, "other-home"), Path.of("/")}) {
+        for (Path invalid : new Path[] {
+            Path.of("/tmp/normal-profile"),
+            Path.of("/tmp/another-task/turboism-home"),
+            Path.of("/tmp", run, "other-home"),
+            Path.of("/")
+        }) {
             try {
                 NativeStartupAssistanceAgent.validateTaskHome(invalid, run);
                 throw new AssertionError("unbound home accepted");
-            } catch (IllegalArgumentException expected) { }
+            } catch (IllegalArgumentException expected) {
+            }
         }
         for (String invalid : new String[] {"", "normal-profile", "queue-../escape", run + "extra"}) {
             try {
                 NativeStartupAssistanceAgent.validateTaskHome(Path.of("/tmp", run, "turboism-home"), invalid);
                 throw new AssertionError("unbound run accepted");
-            } catch (IllegalArgumentException expected) { }
+            } catch (IllegalArgumentException expected) {
+            }
         }
 
         // User-authorized license selection: the PRO trial entry wins whenever
         // it is offered, the FREE entry is the fallback, and purchase,
         // activation-key or cancel entries are never selected.
-        final java.util.List<String> licenseButtons = java.util.List.of("", "Cancel",
-                "Activate PRO or Trial license", "Purchase PRO license",
-                "Start PRO Version Free Trial", "Start as FREE version");
-        if (!"Start PRO Version Free Trial".equals(
-                NativeFreeStartup.preferredStartButton("Start", licenseButtons)))
+        final java.util.List<String> licenseButtons = java.util.List.of(
+                "",
+                "Cancel",
+                "Activate PRO or Trial license",
+                "Purchase PRO license",
+                "Start PRO Version Free Trial",
+                "Start as FREE version");
+        if (!"Start PRO Version Free Trial".equals(NativeFreeStartup.preferredStartButton("Start", licenseButtons)))
             throw new AssertionError("PRO trial entry not preferred");
-        if (!"Start as FREE version".equals(
-                NativeFreeStartup.preferredStartButton("Start", licenseButtons, false)))
+        if (!"Start as FREE version".equals(NativeFreeStartup.preferredStartButton("Start", licenseButtons, false)))
             throw new AssertionError("FREE-only task selected a trial");
-        if (NativeFreeStartup.preferredStartButton("Start",
-                java.util.List.of("Start PRO Version Free Trial", "Purchase PRO license"), false) != null)
-            throw new AssertionError("FREE-only task accepted a trial-only dialog");
-        final java.util.List<String> alternateLicenseButtons = java.util.List.of("Cancel",
-                "PRO and Trial license activation", "Purchase PRO license",
-                "Start PRO Version Free Trial", "Start as FREE version");
-        if (!"Start PRO Version Free Trial".equals(
-                NativeFreeStartup.preferredStartButton("Start", alternateLicenseButtons)))
+        if (NativeFreeStartup.preferredStartButton(
+                        "Start", java.util.List.of("Start PRO Version Free Trial", "Purchase PRO license"), false)
+                != null) throw new AssertionError("FREE-only task accepted a trial-only dialog");
+        final java.util.List<String> alternateLicenseButtons = java.util.List.of(
+                "Cancel",
+                "PRO and Trial license activation",
+                "Purchase PRO license",
+                "Start PRO Version Free Trial",
+                "Start as FREE version");
+        if (!"Start PRO Version Free Trial"
+                .equals(NativeFreeStartup.preferredStartButton("Start", alternateLicenseButtons)))
             throw new AssertionError("PRO trial entry not preferred on the alternate label variant");
-        if (!"Start as FREE version".equals(NativeFreeStartup.preferredStartButton("Start",
-                java.util.List.of("Cancel", "Purchase PRO license", "Start as FREE version"))))
+        if (!"Start as FREE version"
+                .equals(NativeFreeStartup.preferredStartButton(
+                        "Start", java.util.List.of("Cancel", "Purchase PRO license", "Start as FREE version"))))
             throw new AssertionError("FREE fallback rejected");
 
         // Verify nativeStartupFreeOnly configuration contract (default, true, false).
@@ -62,32 +74,30 @@ public final class NativeStartupAssistanceAgentTest {
         try {
             // 1. Default (unset / cleared): PRO trial entry preferred
             System.clearProperty(freeOnlyKey);
-            if (!"Start PRO Version Free Trial".equals(
-                    NativeFreeStartup.preferredStartButton("Start", licenseButtons)))
+            if (!"Start PRO Version Free Trial".equals(NativeFreeStartup.preferredStartButton("Start", licenseButtons)))
                 throw new AssertionError("default contract must prefer PRO trial entry");
-            if (!"Start PRO Version Free Trial".equals(
-                    NativeFreeStartup.preferredStartButton("Start", alternateLicenseButtons)))
+            if (!"Start PRO Version Free Trial"
+                    .equals(NativeFreeStartup.preferredStartButton("Start", alternateLicenseButtons)))
                 throw new AssertionError("default contract must prefer PRO trial on alternate variant");
 
             // 2. Opt-in FREE-only (property = "true"): official FREE button selected, trial refused
             System.setProperty(freeOnlyKey, "true");
-            if (!"Start as FREE version".equals(
-                    NativeFreeStartup.preferredStartButton("Start", licenseButtons)))
+            if (!"Start as FREE version".equals(NativeFreeStartup.preferredStartButton("Start", licenseButtons)))
                 throw new AssertionError("free-only mode must select official FREE version button");
-            if (!"Start as FREE version".equals(
-                    NativeFreeStartup.preferredStartButton("Start", alternateLicenseButtons)))
-                throw new AssertionError("free-only mode must select official FREE version button on alternate variant");
-            if (NativeFreeStartup.preferredStartButton("Start",
-                    java.util.List.of("Start PRO Version Free Trial", "Purchase PRO license")) != null)
-                throw new AssertionError("free-only mode must not select trial on trial-only dialog");
+            if (!"Start as FREE version"
+                    .equals(NativeFreeStartup.preferredStartButton("Start", alternateLicenseButtons)))
+                throw new AssertionError(
+                        "free-only mode must select official FREE version button on alternate variant");
+            if (NativeFreeStartup.preferredStartButton(
+                            "Start", java.util.List.of("Start PRO Version Free Trial", "Purchase PRO license"))
+                    != null) throw new AssertionError("free-only mode must not select trial on trial-only dialog");
 
             // 3. Explicit false: PRO trial entry preferred
             System.setProperty(freeOnlyKey, "false");
-            if (!"Start PRO Version Free Trial".equals(
-                    NativeFreeStartup.preferredStartButton("Start", licenseButtons)))
+            if (!"Start PRO Version Free Trial".equals(NativeFreeStartup.preferredStartButton("Start", licenseButtons)))
                 throw new AssertionError("explicit false must preserve PRO trial preference");
-            if (!"Start PRO Version Free Trial".equals(
-                    NativeFreeStartup.preferredStartButton("Start", alternateLicenseButtons)))
+            if (!"Start PRO Version Free Trial"
+                    .equals(NativeFreeStartup.preferredStartButton("Start", alternateLicenseButtons)))
                 throw new AssertionError("explicit false must preserve PRO trial on alternate variant");
         } finally {
             if (previousFreeOnly == null) {
@@ -97,8 +107,10 @@ public final class NativeStartupAssistanceAgentTest {
             }
         }
         for (java.util.List<String> foreign : new java.util.List[] {
-                java.util.List.of("Cancel", "Activate PRO or Trial license", "Purchase PRO license"),
-                java.util.List.of("OK"), java.util.List.of()}) {
+            java.util.List.of("Cancel", "Activate PRO or Trial license", "Purchase PRO license"),
+            java.util.List.of("OK"),
+            java.util.List.of()
+        }) {
             if (NativeFreeStartup.preferredStartButton("Start", foreign) != null)
                 throw new AssertionError("unapproved license action selected");
         }
@@ -118,16 +130,17 @@ public final class NativeStartupAssistanceAgentTest {
                 + "a license. Once the Trial is activated, you cannot pause the Trial period. "
                 + "Would you like to start the Trial?";
         if (!NativeFreeStartup.isProTrialConfirm(null, trialConfirmText)
-                || !NativeFreeStartup.isProTrialConfirm("Select an Option",
-                        "<html>" + trialConfirmText + "</html>")
-                || !NativeFreeStartup.isProTrialConfirm("",
-                        "The Trial for the PRO version is available for a limited period of 42 days."))
+                || !NativeFreeStartup.isProTrialConfirm("Select an Option", "<html>" + trialConfirmText + "</html>")
+                || !NativeFreeStartup.isProTrialConfirm(
+                        "", "The Trial for the PRO version is available for a limited period of 42 days."))
             throw new AssertionError("trial start confirmation rejected");
-        for (String text : new String[] {"License activation successful",
-                "Trial license will expire in 42 day(s)",
-                "Would you like to start the trial as FREE user?",
-                "Purchase PRO license?",
-                "A new version has been released."}) {
+        for (String text : new String[] {
+            "License activation successful",
+            "Trial license will expire in 42 day(s)",
+            "Would you like to start the trial as FREE user?",
+            "Purchase PRO license?",
+            "A new version has been released."
+        }) {
             if (NativeFreeStartup.isProTrialConfirm("Confirm", text))
                 throw new AssertionError("foreign prompt matched the trial confirmation: " + text);
         }
@@ -138,20 +151,23 @@ public final class NativeStartupAssistanceAgentTest {
         final String activated = "The PRO trial license was activated successfully.";
         if (!NativeFreeStartup.isProTrialActivation("Confirm", activated, java.util.List.of("OK")))
             throw new AssertionError("trial activation confirmation rejected");
-        if (!NativeFreeStartup.isProTrialActivation("Information",
-                "<html>Trial activation succeeded.</html>", java.util.List.of("", "OK")))
+        if (!NativeFreeStartup.isProTrialActivation(
+                "Information", "<html>Trial activation succeeded.</html>", java.util.List.of("", "OK")))
             throw new AssertionError("HTML trial activation confirmation rejected");
         for (java.util.List<String> buttons : new java.util.List[] {
-                java.util.List.of("OK", "Cancel"), java.util.List.of("Yes", "No"),
-                java.util.List.of("Purchase PRO license"), java.util.List.of()}) {
+            java.util.List.of("OK", "Cancel"), java.util.List.of("Yes", "No"),
+            java.util.List.of("Purchase PRO license"), java.util.List.of()
+        }) {
             if (NativeFreeStartup.isProTrialActivation("Confirm", activated, buttons))
                 throw new AssertionError("activation confirmation with a non-OK choice accepted");
         }
-        for (String text : new String[] {"Trial license will expire in 42 day(s)",
-                "Would you like to start the trial?",
-                "Welcome! Start as FREE version with limited functions",
-                "The PRO trial license was cancelled.",
-                "The license was activated successfully."}) {
+        for (String text : new String[] {
+            "Trial license will expire in 42 day(s)",
+            "Would you like to start the trial?",
+            "Welcome! Start as FREE version with limited functions",
+            "The PRO trial license was cancelled.",
+            "The license was activated successfully."
+        }) {
             if (NativeFreeStartup.isProTrialActivation("Confirm", text, java.util.List.of("OK")))
                 throw new AssertionError("non-activation prompt accepted");
         }
@@ -159,16 +175,24 @@ public final class NativeStartupAssistanceAgentTest {
         // The non-modal Home news window is recognized exactly so the responder
         // can close the window itself without touching its browser/preference
         // controls.
-        if (!NativeFreeStartup.isHomeNewsDialog("Home", "Home ",
-                java.util.List.of("Opens upon start only when News and Release Notes have been updated",
-                        "", "A new version is available.", "Release Notes")))
-            throw new AssertionError("Home news window rejected");
-        if (NativeFreeStartup.isHomeNewsDialog("Start", "Home",
-                java.util.List.of("Opens upon start only when News and Release Notes have been updated",
-                        "A new version is available."))
-                || NativeFreeStartup.isHomeNewsDialog("Home", "Home",
-                        java.util.List.of("A new version is available."))
-                || NativeFreeStartup.isHomeNewsDialog("Home", "Home",
+        if (!NativeFreeStartup.isHomeNewsDialog(
+                "Home",
+                "Home ",
+                java.util.List.of(
+                        "Opens upon start only when News and Release Notes have been updated",
+                        "",
+                        "A new version is available.",
+                        "Release Notes"))) throw new AssertionError("Home news window rejected");
+        if (NativeFreeStartup.isHomeNewsDialog(
+                        "Start",
+                        "Home",
+                        java.util.List.of(
+                                "Opens upon start only when News and Release Notes have been updated",
+                                "A new version is available."))
+                || NativeFreeStartup.isHomeNewsDialog("Home", "Home", java.util.List.of("A new version is available."))
+                || NativeFreeStartup.isHomeNewsDialog(
+                        "Home",
+                        "Home",
                         java.util.List.of("Opens upon start only when News and Release Notes have been updated"))
                 || NativeFreeStartup.isHomeNewsDialog("Home", "Save changes?", java.util.List.of("OK")))
             throw new AssertionError("foreign window matched the Home news signature");
@@ -182,21 +206,32 @@ public final class NativeStartupAssistanceAgentTest {
                 + "<br>Version of the file you are trying to load: Cubism 5.2.3</body></html>";
         if (!NativeFreeStartup.isNewerModelPrompt("Warning", newerWarning)
                 || !NativeFreeStartup.isNewerModelPrompt("警告", newerWarning)
-                || !NativeFreeStartup.isNewerModelPrompt("Warning",
-                        "该文件由较新版本创建，打开时可能会损坏"))
+                || !NativeFreeStartup.isNewerModelPrompt("Warning", "该文件由较新版本创建，打开时可能会损坏"))
             throw new AssertionError("newer-file gate rejected");
-        if (NativeFreeStartup.isNewerModelPrompt("Note!",
+        if (NativeFreeStartup.isNewerModelPrompt(
+                        "Note!",
                         "A new version has been released. Do you want to exit the Editor and open the download page?")
                 || NativeFreeStartup.isNewerModelPrompt("Confirm", "Save changes?")
                 || NativeFreeStartup.isNewerModelPrompt("Warning", "A new version is available."))
             throw new AssertionError("foreign prompt matched the newer-file gate");
-        for (String label : new String[] {"Load", "Load(L)", "OK", "Open", "Yes", "Yes(Y)",
-                "加载", "打开", "确定", "ロード", "開く", "はい", "是"}) {
+        for (String label :
+                new String[] {"Load", "Load(L)", "OK", "Open", "Yes", "Yes(Y)", "加载", "打开", "确定", "ロード", "開く", "はい", "是"
+                }) {
             if (!NativeFreeStartup.isNewerModelAcceptLabel(label))
                 throw new AssertionError("newer-file accept label rejected: " + label);
         }
-        for (String label : new String[] {"Cancel", "Cancel(C)", "No", "No(N)", "取消", "否",
-                "キャンセル", "いいえ", "Purchase PRO license", "Activate PRO or Trial license"}) {
+        for (String label : new String[] {
+            "Cancel",
+            "Cancel(C)",
+            "No",
+            "No(N)",
+            "取消",
+            "否",
+            "キャンセル",
+            "いいえ",
+            "Purchase PRO license",
+            "Activate PRO or Trial license"
+        }) {
             if (NativeFreeStartup.isNewerModelAcceptLabel(label))
                 throw new AssertionError("non-accept label accepted for the newer-file gate: " + label);
         }
@@ -219,13 +254,12 @@ public final class NativeStartupAssistanceAgentTest {
                 + "terminate trial mode.<br></html>";
         if (!NativeFreeStartup.isActiveTrialWelcome("Confirm", activeWelcome5000))
             throw new AssertionError("5.0.00 active-trial welcome wording rejected");
-        if (NativeFreeStartup.isActiveTrialWelcome("Confirm",
-                        "The free trial for the PRO version is available for a limited period of 42 days.")
+        if (NativeFreeStartup.isActiveTrialWelcome(
+                        "Confirm", "The free trial for the PRO version is available for a limited period of 42 days.")
                 || NativeFreeStartup.isActiveTrialWelcome("Warning", activeWelcome)
                 || NativeFreeStartup.isActiveTrialWelcome("Confirm", "Welcome!"))
             throw new AssertionError("foreign confirm matched the active-trial welcome");
-        if (!"ACTIVE_TRIAL_WELCOME_ACKNOWLEDGED".equals(
-                NativeFreeStartup.promptAction("Confirm", activeWelcome, "OK")))
+        if (!"ACTIVE_TRIAL_WELCOME_ACKNOWLEDGED".equals(NativeFreeStartup.promptAction("Confirm", activeWelcome, "OK")))
             throw new AssertionError("active-trial welcome OK rejected");
         verifyAnnouncementStageHandling();
         System.out.println("PASS: startup assistance bound to queue task; foreign homes/runs rejected");
@@ -298,14 +332,12 @@ public final class NativeStartupAssistanceAgentTest {
 
             final Class<?> stageClass = Class.forName("javafx.stage.Stage", true, stageLoader);
             final Object stage = stageClass.getDeclaredConstructor().newInstance();
-            final Class<?> dialogClass = Class.forName(
-                    "com.live2d.cubism.appCtrlImpl.ui.dialog.a", true, stageLoader);
+            final Class<?> dialogClass = Class.forName("com.live2d.cubism.appCtrlImpl.ui.dialog.a", true, stageLoader);
             final var stageField = dialogClass.getDeclaredField("d");
             stageField.setAccessible(true);
             stageField.set(null, stage);
 
-            final String action =
-                    NativeFreeStartup.dismissAnnouncementStageIfPresent(List.of(stageLoader));
+            final String action = NativeFreeStartup.dismissAnnouncementStageIfPresent(List.of(stageLoader));
             if (!"ANNOUNCEMENT_STAGE_HIDDEN".equals(action)) {
                 throw new AssertionError("expected ANNOUNCEMENT_STAGE_HIDDEN, got: " + action);
             }
@@ -315,8 +347,7 @@ public final class NativeStartupAssistanceAgentTest {
             if ((int) stageClass.getField("hideCount").get(stage) != 1) {
                 throw new AssertionError("expected hideCount == 1");
             }
-            final Class<?> platformClass =
-                    Class.forName("javafx.application.Platform", true, stageLoader);
+            final Class<?> platformClass = Class.forName("javafx.application.Platform", true, stageLoader);
             if ((int) platformClass.getField("runLaterCount").get(null) != 1) {
                 throw new AssertionError("expected Platform.runLaterCount == 1");
             }
@@ -339,8 +370,7 @@ public final class NativeStartupAssistanceAgentTest {
         }
     }
 
-    private static URLClassLoader compileSyntheticClasses(final Map<String, String> sources)
-            throws Exception {
+    private static URLClassLoader compileSyntheticClasses(final Map<String, String> sources) throws Exception {
         final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) {
             throw new IllegalStateException("JDK compiler unavailable");
@@ -349,8 +379,8 @@ public final class NativeStartupAssistanceAgentTest {
         final Path srcDir = workDir.resolve("src");
         final Path classesDir = workDir.resolve("classes");
         Files.createDirectories(classesDir);
-        final java.util.List<String> args = new java.util.ArrayList<>(
-                List.of("--release", "17", "-d", classesDir.toString()));
+        final java.util.List<String> args =
+                new java.util.ArrayList<>(List.of("--release", "17", "-d", classesDir.toString()));
         for (final Map.Entry<String, String> entry : sources.entrySet()) {
             final Path file = srcDir.resolve(entry.getKey());
             Files.createDirectories(file.getParent());
@@ -366,9 +396,11 @@ public final class NativeStartupAssistanceAgentTest {
                 paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
                     try {
                         Files.deleteIfExists(path);
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) {
+                    }
                 });
-            } catch (Exception ignored) { }
+            } catch (Exception ignored) {
+            }
         }));
         return new URLClassLoader(new URL[] {classesDir.toUri().toURL()}, null);
     }

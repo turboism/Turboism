@@ -10,14 +10,20 @@ final class MeshResultSnapshot {
 
     static final class CacheNotReady extends IllegalStateException {
         private static final long serialVersionUID = 1L;
+
         CacheNotReady(int edgeVersion, int indexCacheVersion, int positionVersion, int vertexCacheVersion) {
-            super("native mesh cache is stale: edge=" + edgeVersion + " indexCache=" + indexCacheVersion
-                + " position=" + positionVersion + " vertexCache=" + vertexCacheVersion);
+            super("native mesh cache is stale: edge=" + edgeVersion + " indexCache=" + indexCacheVersion + " position="
+                    + positionVersion + " vertexCache=" + vertexCacheVersion);
         }
     }
 
-    record Result(int pointCount, int positionValues, int indexValues, int edgeVersion,
-                  String positionsSha256, String indicesSha256) {}
+    record Result(
+            int pointCount,
+            int positionValues,
+            int indexValues,
+            int edgeVersion,
+            String positionsSha256,
+            String indicesSha256) {}
 
     static Result capture(Object mesh) throws Exception {
         if (!SwingUtilities.isEventDispatchThread()) {
@@ -45,8 +51,12 @@ final class MeshResultSnapshot {
     }
 
     static Result snapshot(int pointCount, int edgeVersion, float[] positions, int[] indices) {
-        if (pointCount < 3 || positions == null || positions.length != (long) pointCount * 2
-                || indices == null || indices.length == 0 || indices.length % 3 != 0) {
+        if (pointCount < 3
+                || positions == null
+                || positions.length != (long) pointCount * 2
+                || indices == null
+                || indices.length == 0
+                || indices.length % 3 != 0) {
             throw new IllegalStateException("invalid native mesh result shape");
         }
         MessageDigest p = digest();
@@ -61,8 +71,13 @@ final class MeshResultSnapshot {
             if (value < 0 || value >= pointCount) throw new IllegalStateException("invalid triangle index");
             word(t, value);
         }
-        return new Result(pointCount, positions.length, indices.length, edgeVersion,
-            HexFormat.of().formatHex(p.digest()), HexFormat.of().formatHex(t.digest()));
+        return new Result(
+                pointCount,
+                positions.length,
+                indices.length,
+                edgeVersion,
+                HexFormat.of().formatHex(p.digest()),
+                HexFormat.of().formatHex(t.digest()));
     }
 
     private static int integer(Object value) {

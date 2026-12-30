@@ -6,9 +6,6 @@ import dev.turboism.sdk.plugin.TurboismPlugin;
 import dev.turboism.sdk.ui.CanvasHintHandle;
 import dev.turboism.sdk.ui.CanvasHintNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
-
-import javax.swing.JButton;
-import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Window;
@@ -20,6 +17,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
+import javax.swing.JButton;
+import javax.swing.SwingUtilities;
 
 /**
  * Task-local exerciser for the stable update checker on an exact Cubism host.
@@ -73,10 +72,8 @@ public final class UpdateCheckHostValidationPlugin implements TurboismPlugin {
 
     /** Reviewed exact host versions the runtime report may advertise as READY. */
     private static final List<String> REVIEWED_HOST_VERSIONS = List.of(
-        "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06",
-        "5.1.00", "5.1.01", "5.1.02", "5.1.03",
-        "5.2.00", "5.2.01", "5.2.02", "5.2.03",
-        "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04");
+            "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02",
+            "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04");
 
     /**
      * A supported host may legitimately report {@code version: UNKNOWN} in the runtime report while
@@ -115,9 +112,9 @@ public final class UpdateCheckHostValidationPlugin implements TurboismPlugin {
             return;
         }
         logger.info("UPDATE_CHECK_EXERCISER_READY"
-            + " hostVersion=" + hostVersion.orElse("unknown")
-            + " mode=" + mode()
-            + " locale=" + System.getProperty("turboism.locale", "host"));
+                + " hostVersion=" + hostVersion.orElse("unknown")
+                + " mode=" + mode()
+                + " locale=" + System.getProperty("turboism.locale", "host"));
 
         final List<String> failures = new ArrayList<>();
         final List<String> observations = new ArrayList<>();
@@ -136,9 +133,9 @@ public final class UpdateCheckHostValidationPlugin implements TurboismPlugin {
         final boolean pass = failures.isEmpty();
         writeResult(pass, failures, observations);
         logger.info("UPDATE_CHECK_EXERCISER_RESULT status=" + (pass ? "PASS" : "FAIL")
-            + " mode=" + mode()
-            + " failures=" + failures.size()
-            + " observations=" + observations.size());
+                + " mode=" + mode()
+                + " failures=" + failures.size()
+                + " observations=" + observations.size());
         for (final String failure : failures) {
             logger.warn("UPDATE_CHECK_EXERCISER_FAILURE " + failure);
         }
@@ -146,7 +143,7 @@ public final class UpdateCheckHostValidationPlugin implements TurboismPlugin {
             // The window is the artifact here. Park without exiting so the operator can inspect and
             // click; the runner's exit timeout owns cleanup.
             logger.info("UPDATE_CHECK_EXERCISER_DEMO_HANDOFF"
-                + " the editor is intentionally left running for human inspection");
+                    + " the editor is intentionally left running for human inspection");
             park();
             return;
         }
@@ -216,14 +213,11 @@ public final class UpdateCheckHostValidationPlugin implements TurboismPlugin {
     }
 
     /** Safe mode forbids networking, so the checker must never commit a request result. */
-    private void assertSafeModeNeverRequests(
-        final List<String> failures,
-        final List<String> observations
-    ) {
+    private void assertSafeModeNeverRequests(final List<String> failures, final List<String> observations) {
         final String state = awaitCommittedUpdateState(QUIET_WINDOW_MILLIS);
         if (state != null) {
-            failures.add("safe mode still performed a check and committed "
-                + UPDATE_STATE_FILE + ": " + summarize(state));
+            failures.add(
+                    "safe mode still performed a check and committed " + UPDATE_STATE_FILE + ": " + summarize(state));
         } else {
             observations.add("noUpdateStateWritten=true");
         }
@@ -269,10 +263,11 @@ public final class UpdateCheckHostValidationPlugin implements TurboismPlugin {
         final String hint = awaitCoreHintSent(DECISION_TIMEOUT_MILLIS);
         observations.add("coreHintSent=" + (hint == null ? "<none>" : hint));
         observations.add("expectedBuildNamed="
-            + (hint != null && !expectedBuild.isEmpty() && hint.contains("Build " + expectedBuild + ")")));
+                + (hint != null && !expectedBuild.isEmpty() && hint.contains("Build " + expectedBuild + ")")));
         observations.add("panelUpdateControls="
-            + (buttonNames().stream().anyMatch(name -> name.startsWith(UPDATE_CONTROL_PREFIX))
-                ? "present" : "absent"));
+                + (buttonNames().stream().anyMatch(name -> name.startsWith(UPDATE_CONTROL_PREFIX))
+                        ? "present"
+                        : "absent"));
         observations.add("waitingForHumanInspection=true");
     }
 
@@ -300,7 +295,8 @@ public final class UpdateCheckHostValidationPlugin implements TurboismPlugin {
             try {
                 final Optional<String> version = activeReviewedRuntimeVersion();
                 if (version.isPresent()) {
-                    final String modelId = context.cubism().model().active().id().value();
+                    final String modelId =
+                            context.cubism().model().active().id().value();
                     if (!modelId.isBlank()) {
                         return version;
                     }
@@ -309,7 +305,8 @@ public final class UpdateCheckHostValidationPlugin implements TurboismPlugin {
                     lastObservation = "runtime-report-not-MATCHED-READY-RUNNING";
                 }
             } catch (RuntimeException unavailable) {
-                lastObservation = "cubism-read-failed: " + unavailable.getClass().getSimpleName();
+                lastObservation =
+                        "cubism-read-failed: " + unavailable.getClass().getSimpleName();
             }
             sleep(SETTLE_STEP_MILLIS);
         }
@@ -327,8 +324,8 @@ public final class UpdateCheckHostValidationPlugin implements TurboismPlugin {
         try {
             final String json = Files.readString(report);
             final boolean ready = json.contains("\"identityState\":\"MATCHED\"")
-                && json.contains("\"adapterState\":\"READY\"")
-                && json.contains("\"runtimeState\":\"RUNNING\"");
+                    && json.contains("\"adapterState\":\"READY\"")
+                    && json.contains("\"runtimeState\":\"RUNNING\"");
             if (!ready) {
                 return Optional.empty();
             }
@@ -356,13 +353,11 @@ public final class UpdateCheckHostValidationPlugin implements TurboismPlugin {
      */
     private boolean nativeHintSurfaceAcceptsHints() {
         try {
-            final CanvasHintHandle handle = context.services().find(UiHostCapabilityService.class).orElse(UiHostCapabilityService.unavailable()).notifyCanvasHint(
-                new CanvasHintNotification(
-                    HINT_PROBE_ID,
-                    "Turboism update-check validation",
-                    CanvasHintNotification.UNTIL_DISMISSED
-                )
-            );
+            final CanvasHintHandle handle = context.services()
+                    .find(UiHostCapabilityService.class)
+                    .orElse(UiHostCapabilityService.unavailable())
+                    .notifyCanvasHint(new CanvasHintNotification(
+                            HINT_PROBE_ID, "Turboism update-check validation", CanvasHintNotification.UNTIL_DISMISSED));
             if (handle == null) return false;
             handle.renew();
             handle.close();
@@ -370,7 +365,7 @@ public final class UpdateCheckHostValidationPlugin implements TurboismPlugin {
             return true;
         } catch (RuntimeException unavailable) {
             logger.warn("CANVAS_HINT_PROBE id=" + HINT_PROBE_ID + " accepted=false reason="
-                + unavailable.getClass().getSimpleName());
+                    + unavailable.getClass().getSimpleName());
             return false;
         }
     }
@@ -396,11 +391,11 @@ public final class UpdateCheckHostValidationPlugin implements TurboismPlugin {
         final Path logs = home().resolve("logs/runtime");
         if (!Files.isDirectory(logs)) return null;
         try (Stream<Path> walk = Files.walk(logs)) {
-            final List<Path> files = walk
-                .filter(Files::isRegularFile)
-                .filter(path -> path.getFileName().toString().endsWith(".log"))
-                .sorted(Comparator.comparingLong(UpdateCheckHostValidationPlugin::lastModified).reversed())
-                .toList();
+            final List<Path> files = walk.filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().endsWith(".log"))
+                    .sorted(Comparator.comparingLong(UpdateCheckHostValidationPlugin::lastModified)
+                            .reversed())
+                    .toList();
             for (final Path file : files) {
                 final String text = Files.readString(file);
                 for (final String line : text.split("\r?\n")) {
@@ -487,27 +482,39 @@ public final class UpdateCheckHostValidationPlugin implements TurboismPlugin {
         return compact.length() <= 400 ? compact : compact.substring(0, 400) + "\u2026";
     }
 
-    private boolean writeResult(
-        final boolean pass,
-        final List<String> failures,
-        final List<String> observations
-    ) {
+    private boolean writeResult(final boolean pass, final List<String> failures, final List<String> observations) {
         final StringBuilder result = new StringBuilder()
-            .append("status=").append(pass ? "PASS" : "FAIL").append('\n')
-            .append("mode=").append(mode()).append('\n')
-            .append("evidenceKind=")
-            .append(DEMO_MODE.equals(mode()) ? "human-inspection-handoff" : "automated")
-            .append('\n')
-            .append("locale=").append(System.getProperty("turboism.locale", "host")).append('\n')
-            .append("failures=").append(failures.size()).append('\n')
-            .append("observations=").append(observations.size()).append('\n');
+                .append("status=")
+                .append(pass ? "PASS" : "FAIL")
+                .append('\n')
+                .append("mode=")
+                .append(mode())
+                .append('\n')
+                .append("evidenceKind=")
+                .append(DEMO_MODE.equals(mode()) ? "human-inspection-handoff" : "automated")
+                .append('\n')
+                .append("locale=")
+                .append(System.getProperty("turboism.locale", "host"))
+                .append('\n')
+                .append("failures=")
+                .append(failures.size())
+                .append('\n')
+                .append("observations=")
+                .append(observations.size())
+                .append('\n');
         for (int index = 0; index < failures.size(); index++) {
-            result.append("failure.").append(index).append('=')
-                .append(failures.get(index).replace('\n', ' ')).append('\n');
+            result.append("failure.")
+                    .append(index)
+                    .append('=')
+                    .append(failures.get(index).replace('\n', ' '))
+                    .append('\n');
         }
         for (int index = 0; index < observations.size(); index++) {
-            result.append("observation.").append(index).append('=')
-                .append(observations.get(index).replace('\n', ' ')).append('\n');
+            result.append("observation.")
+                    .append(index)
+                    .append('=')
+                    .append(observations.get(index).replace('\n', ' '))
+                    .append('\n');
         }
         try {
             Files.writeString(stateDir.resolve(RESULT), result.toString());
@@ -519,9 +526,9 @@ public final class UpdateCheckHostValidationPlugin implements TurboismPlugin {
 
     private <T> T onEdt(final java.util.concurrent.Callable<T> operation) {
         final java.util.concurrent.atomic.AtomicReference<T> result =
-            new java.util.concurrent.atomic.AtomicReference<>();
+                new java.util.concurrent.atomic.AtomicReference<>();
         final java.util.concurrent.atomic.AtomicReference<Throwable> failure =
-            new java.util.concurrent.atomic.AtomicReference<>();
+                new java.util.concurrent.atomic.AtomicReference<>();
         final Runnable runnable = () -> {
             try {
                 result.set(operation.call());
