@@ -27,7 +27,7 @@ class BoundaryConfigLoaderTest {
         assertEquals(1000, ratchets.defaultMaxFileLines());
         assertEquals(36, ratchets.runtimeTopPackages().size());
         assertEquals(6, ratchets.moduleRatchets().size());
-        assertEquals(49, ratchets.deployablePlugins().size());
+        assertEquals(50, ratchets.deployablePlugins().size());
         assertEquals(4, ratchets.sharedPluginLibraries().size());
         long totalRuntimeLegacy = ratchets.runtimeTopPackages().values().stream()
                 .mapToLong(r -> r.legacyFileLimits().size())
@@ -45,7 +45,7 @@ class BoundaryConfigLoaderTest {
         assertEquals(1, ratchets.packageEdgeRatchets().size());
         assertEquals(3, ratchets.packageEdgeRatchets().get(":sdk").size());
         assertEquals(
-                Integer.valueOf(26),
+                Integer.valueOf(27),
                 ratchets.packageEdgeRatchets()
                         .get(":sdk")
                         .get("dev.turboism.sdk.cubism")
@@ -57,7 +57,7 @@ class BoundaryConfigLoaderTest {
                         .get("dev.turboism.sdk.cubism")
                         .maxIncoming());
         assertEquals(
-                Integer.valueOf(15),
+                Integer.valueOf(16),
                 ratchets.packageEdgeRatchets()
                         .get(":sdk")
                         .get("dev.turboism.sdk.cubism.model")
@@ -329,6 +329,56 @@ class BoundaryConfigLoaderTest {
         GradleException overlapEx =
                 assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(overlapping, Set.of()));
         assertTrue(overlapEx.getMessage().contains("appears in multiple baseline cycles"));
+    }
+
+    @Test
+    void parsesAndValidatesDirectoryRatchetFileExtensions(@TempDir Path tempDir) throws IOException {
+        Path valid = tempDir.resolve("valid-extensions.json");
+        Files.writeString(
+                valid,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [{"
+                        + "\"id\": \"gradleScripts\","
+                        + "\"label\": \"Gradle build script\","
+                        + "\"directory\": \"gradle\","
+                        + "\"scope\": \"recursive\","
+                        + "\"maxFileLines\": 1000,"
+                        + "\"lineCountGuidance\": \"extract to buildSrc\","
+                        + "\"fileExtensions\": [\".gradle.kts\"]"
+                        + "}],"
+                        + "\"runtimeTopPackages\": {\"core\": 1000},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000},"
+                        + "\"sharedPluginLibraries\": {\":plugins:shared:io-utils\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        BoundaryConfigLoader.RatchetsConfig parsed = BoundaryConfigLoader.loadRatchets(valid, Set.of());
+        assertEquals(Set.of(".gradle.kts"), parsed.directoryRatchets().get(0).fileExtensions());
+
+        Path invalid = tempDir.resolve("invalid-extensions.json");
+        Files.writeString(
+                invalid,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [{"
+                        + "\"id\": \"gradleScripts\","
+                        + "\"label\": \"Gradle build script\","
+                        + "\"directory\": \"gradle\","
+                        + "\"scope\": \"recursive\","
+                        + "\"maxFileLines\": 1000,"
+                        + "\"lineCountGuidance\": \"extract to buildSrc\","
+                        + "\"fileExtensions\": [\"kts\"]"
+                        + "}],"
+                        + "\"runtimeTopPackages\": {\"core\": 1000},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000},"
+                        + "\"sharedPluginLibraries\": {\":plugins:shared:io-utils\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        GradleException invalidEx =
+                assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(invalid, Set.of()));
+        assertTrue(invalidEx.getMessage().contains("invalid file extension 'kts'"));
     }
 
     @Test

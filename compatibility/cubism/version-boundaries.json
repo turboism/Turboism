@@ -3302,6 +3302,752 @@
         "version": "5.3.00",
         "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
       }
+    },
+    {
+      "id": "command:DEFORMER_PALETTE_RESTRICT_DRAG_AND_DROP",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02"
+      ],
+      "reason": "Native command constant CMD_DEFORMER_PALETTE_RESTRICT_DRAG_AND_DROP was introduced in Cubism Editor 5.2.03.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.2.03",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "command:DRAW_ORDER_RULER_EDITABLE",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02"
+      ],
+      "reason": "Native command constant CMD_DRAW_ORDER_RULER_EDITABLE was introduced in Cubism Editor 5.2.03.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.2.03",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "command:PARAMETER_PALETTE_RESTRICT_DRAG_AND_DROP",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02"
+      ],
+      "reason": "Native command constant CMD_PARAMETER_PALETTE_RESTRICT_DRAG_AND_DROP was introduced in Cubism Editor 5.2.03.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.2.03",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "command:PART_PALETTE_RESTRICT_DRAG_AND_DROP",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02"
+      ],
+      "reason": "Native command constant CMD_PART_PALETTE_RESTRICT_DRAG_AND_DROP was introduced in Cubism Editor 5.2.03.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.2.03",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "command:REVERSE_TIMELINE_DISPLAY_FRAMESTEP",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02"
+      ],
+      "reason": "Native command constant CMD_REVERSE_TIMELINE_DISPLAY_FRAMESTEP was introduced in Cubism Editor 5.2.03.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.2.03",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "command:REVERSE_TIMELINE_FOCUS_ROW_ON_CLICK",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02"
+      ],
+      "reason": "Native command constant CMD_REVERSE_TIMELINE_FOCUS_ROW_ON_CLICK was introduced in Cubism Editor 5.2.03.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.2.03",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "command:REVERSE_TIMELINE_FRAMESTEP_IGNORE_ADDORREMOVE",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02"
+      ],
+      "reason": "Native command constant CMD_REVERSE_TIMELINE_FRAMESTEP_IGNORE_ADDORREMOVE was introduced in Cubism Editor 5.2.03.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.2.03",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "command:REVERSE_TIMELINE_OPERATION_OUTSIDE_DURATION",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02"
+      ],
+      "reason": "Native command constant CMD_REVERSE_TIMELINE_OPERATION_OUTSIDE_DURATION was introduced in Cubism Editor 5.2.03.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.2.03",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "command:BRUSH_COMMON_SHAPE_NEXT",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Native command constant CMD_BRUSH_COMMON_SHAPE_NEXT was introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "command:BRUSH_COMMON_SHAPE_PREV",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Native command constant CMD_BRUSH_COMMON_SHAPE_PREV was introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "command:CREATE_ALIAS",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Native command constant CMD_CREATE_ALIAS was introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "command:REVERSE_ENABLE_DRAW_INDICATOR_FRAME_RANGE",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Native command constant CMD_REVERSE_ENABLE_DRAW_INDICATOR_FRAME_RANGE was introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "command:SOLO_ENABLE_APPLY_COLOR",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Native command constant CMD_SOLO_ENABLE_APPLY_COLOR was introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "command:SOLO_ENABLE_APPLY_OPACITY",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Native command constant CMD_SOLO_ENABLE_APPLY_OPACITY was introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "command:TOOL_MODE_DEFORM_BRUSH_EXPANSION_BRUSH",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Native command constant CMD_TOOL_MODE_DEFORM_BRUSH_EXPANSION_BRUSH was introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "command:OPEN_RANDOM_POSE_SETTING",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03",
+        "5.3.00",
+        "5.3.01",
+        "5.3.02"
+      ],
+      "reason": "Native command constant CMD_OPEN_RANDOM_POSE_SETTING was introduced in Cubism Editor 5.3.03.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.03",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "command:PASTE_AS_COPIED_SHAPE",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03",
+        "5.3.00",
+        "5.3.01",
+        "5.3.02"
+      ],
+      "reason": "Native command constant CMD_PASTE_AS_COPIED_SHAPE was introduced in Cubism Editor 5.3.03.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.03",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "command:PLAY_OR_STOP_RANDOM_POSE",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03",
+        "5.3.00",
+        "5.3.01",
+        "5.3.02"
+      ],
+      "reason": "Native command constant CMD_PLAY_OR_STOP_RANDOM_POSE was introduced in Cubism Editor 5.3.03.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.03",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "command:REVERSE_TIMELINE_ENABLE_SCROLL_TO_PARAM_CTRL",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03",
+        "5.3.00",
+        "5.3.01",
+        "5.3.02"
+      ],
+      "reason": "Native command constant CMD_REVERSE_TIMELINE_ENABLE_SCROLL_TO_PARAM_CTRL was introduced in Cubism Editor 5.3.03.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.03",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "command:SET_CURRENT_PARAMETER_AS_DEFAULT",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03",
+        "5.3.00",
+        "5.3.01",
+        "5.3.02"
+      ],
+      "reason": "Native command constant CMD_SET_CURRENT_PARAMETER_AS_DEFAULT was introduced in Cubism Editor 5.3.03.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.03",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "command:TOOL_MODE_PARAM_CTRL_TARGET_EDIT",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03",
+        "5.3.00",
+        "5.3.01",
+        "5.3.02"
+      ],
+      "reason": "Native command constant CMD_TOOL_MODE_PARAM_CTRL_TARGET_EDIT was introduced in Cubism Editor 5.3.03.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.03",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "command:PALETTE_MOVE_HERE",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03",
+        "5.3.00",
+        "5.3.01",
+        "5.3.02",
+        "5.3.03"
+      ],
+      "reason": "Native command constant CMD_PALETTE_MOVE_HERE was introduced in Cubism Editor 5.3.04.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.04",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "command:PALETTE_SET_MOVE_TARGET",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03",
+        "5.3.00",
+        "5.3.01",
+        "5.3.02",
+        "5.3.03"
+      ],
+      "reason": "Native command constant CMD_PALETTE_SET_MOVE_TARGET was introduced in Cubism Editor 5.3.04.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.04",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.deformbrush.DeformBrushShape",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Native deformation brush shape enum (com/live2d/cubism/view/palette/tool/toolMode/BrushShapeType) was introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.deformbrush.DeformBrushService#setShape",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Native deformation brush shape accessors (getBrushShapeType/setBrushShapeType) were introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.deformbrush.DeformBrushService#setRotationDegrees",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Native deformation brush rotation accessors (getBrushRotate/setBrushRotate) were introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsUpdate.Builder#shape",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Native deformation brush shape settings (BrushShapeType) were introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsUpdate.Builder#rotationDegrees",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Native deformation brush rotation settings (getBrushRotate/setBrushRotate) were introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
     }
   ],
   "knownLimitations": []

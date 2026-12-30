@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.fade.VerifiedFadeCommandAliases;
 import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
+import dev.turboism.adapter.cubism.command.lipsync.VerifiedAnimationLipSyncAliases;
 import dev.turboism.adapter.cubism.command.modeling.VerifiedModelingScaleCallSites;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandAliases;
 import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
@@ -53,6 +54,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -2552,6 +2554,231 @@ class VerifiedWave1Wave2ExecutorsTest {
                 EditorCommandResult.Status.UNAVAILABLE,
                 noSlice.execute(new EditorLipSyncRequest("HeroModel", false, false))
                         .status());
+    }
+
+    @Test
+    void lipSyncSupportsMoc3NestedSceneTrackNonZeroTargetFrameVolumeTypeAndAudioKeyframeBakingWithUndoRedo() {
+        final FakeAudioTrack audioTrack = new FakeAudioTrack("voice.wav", "audio-guid-bake");
+        audioTrack.startFrame = 0;
+        audioTrack.endFrame = 10;
+        audioTrack.soundStartFrame = 0;
+        audioTrack.soundLevel = new FakeMovieSoundLevel(t -> 0.8);
+        // -6.0206 dB ~= 0.5x amplitude
+        for (int f = 0; f <= 10; f++) {
+            audioTrack.soundEffect.attrVolume.setValueAuto(f, -6.020599913279624);
+        }
+
+        final FakeSceneTrack nestedSceneTrack = new FakeSceneTrack("NestedVoiceScene", "scene-guid-bake");
+        nestedSceneTrack.startFrame = 0;
+        nestedSceneTrack.endFrame = 6;
+        nestedSceneTrack.soundStartFrame = 0;
+        nestedSceneTrack.muted = true;
+        nestedSceneTrack.soundLevel = new FakeMovieSoundLevel(t -> 0.6);
+
+        final FakeModelTrack modelTrack = new FakeModelTrack("HeroModel", new FakeLipSync());
+        final FakeMoc3Track moc3Track = new FakeMoc3Track("Moc3Avatar", new FakeLipSync());
+
+        final FakeAnimationHost host =
+                new FakeAnimationHost(List.of(audioTrack, nestedSceneTrack, modelTrack, moc3Track));
+        final VerifiedEditorCommandAdapter adapter = host.adapter("5.3.05");
+
+        // 1) Non-zero targetFrame (frame 15) writes static LipSync attributes at frame 15 without touching frame 0,
+        //    and Undo/Redo cleanly restores frame 15.
+        final int undoBeforeFrame15 = host.undoManager.pos;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter.execute(new EditorLipSyncRequest(
+                                "HeroModel",
+                                true,
+                                false,
+                                List.of("ParamMouthOpenY"),
+                                Optional.of("voice.wav"),
+                                Optional.of(80.0),
+                                Optional.of(0.15),
+                                Optional.of(1.75),
+                                Optional.of(0.55),
+                                15,
+                                false,
+                                OptionalInt.empty(),
+                                OptionalInt.empty(),
+                                EditorLipSyncRequest.DEFAULT_BAKE_FRAME_STEP,
+                                Optional.of(
+                                        dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.SOUND_SOURCE)))
+                        .status());
+        assertEquals(undoBeforeFrame15 + 1, host.undoManager.pos);
+        assertEquals(80.0, (Double) modelTrack.lipSync.effectLevelAttr.getValue(15), 1e-6);
+        assertEquals(0.15, (Double) modelTrack.lipSync.lipSyncBaseAttr.getValue(15), 1e-6);
+        assertEquals(1.75, (Double) modelTrack.lipSync.lipSyncScaleAttr.getValue(15), 1e-6);
+        assertEquals(0.55, (Double) modelTrack.lipSync.soundLevelAttr.getValue(15), 1e-6);
+        assertEquals(100.0, (Double) modelTrack.lipSync.effectLevelAttr.getValue(0), 1e-6);
+        assertEquals(1, modelTrack.lipSync.soundLevelAttr.getOptionParam("lipSyncVolumeType"));
+
+        host.undoManager.undo();
+        assertEquals(100.0, (Double) modelTrack.lipSync.effectLevelAttr.getValue(15), 1e-6);
+        assertEquals(0.0, (Double) modelTrack.lipSync.soundLevelAttr.getValue(15), 1e-6);
+        assertEquals(null, modelTrack.lipSync.soundLevelAttr.getOptionParam("lipSyncVolumeType"));
+
+        host.undoManager.redo();
+        assertEquals(80.0, (Double) modelTrack.lipSync.effectLevelAttr.getValue(15), 1e-6);
+        assertEquals(1, modelTrack.lipSync.soundLevelAttr.getOptionParam("lipSyncVolumeType"));
+
+        // 2) Audio keyframe baking onto LIVE2D_MODEL track from standard FakeAudioTrack with TRACK_OUTPUT (-6 dB =>
+        // 0.4)
+        //    Pre-populate stale keyframe at frame 3 inside [0, 10] and untouched keyframe at frame 20 outside [0, 10].
+        modelTrack.lipSync.soundLevelAttr.valueData.setDoubleValueAuto(3, 0.99);
+        modelTrack.lipSync.soundLevelAttr.valueData.setDoubleValueAuto(20, 0.77);
+        final int undoBeforeBake = host.undoManager.pos;
+        final int forceUpdatesBefore = modelTrack.lipSync.soundLevelAttr.valueData.forceUpdateCount;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter.execute(new EditorLipSyncRequest(
+                                "HeroModel",
+                                false,
+                                true,
+                                List.of("ParamMouthOpenY"),
+                                Optional.of("voice.wav"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                0,
+                                true,
+                                OptionalInt.of(0),
+                                OptionalInt.of(10),
+                                2,
+                                Optional.of(
+                                        dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT)))
+                        .status());
+        assertEquals(undoBeforeBake + 1, host.undoManager.pos);
+        assertTrue(modelTrack.lipSync.soundLevelAttr.valueData.forceUpdateCount > forceUpdatesBefore);
+        assertEquals(0, modelTrack.lipSync.soundLevelAttr.getOptionParam("lipSyncVolumeType"));
+        assertFalse(modelTrack.lipSync.soundLevelAttr.valueData.keyframes.containsKey(3), "stale keyframe cleared");
+        assertEquals(0.77, modelTrack.lipSync.soundLevelAttr.valueData.getDoubleValue(20), 1e-6);
+        for (int f = 0; f <= 10; f += 2) {
+            assertEquals(0.4, modelTrack.lipSync.soundLevelAttr.valueData.getDoubleValue(f), 1e-4);
+        }
+
+        // Undo restores exact pre-bake curve (frame 3 restored, baked frames removed); Redo replays baked curve.
+        host.undoManager.undo();
+        assertEquals(0.99, modelTrack.lipSync.soundLevelAttr.valueData.getDoubleValue(3), 1e-6);
+        assertFalse(modelTrack.lipSync.soundLevelAttr.valueData.keyframes.containsKey(0));
+        assertFalse(modelTrack.lipSync.soundLevelAttr.valueData.keyframes.containsKey(10));
+        assertEquals(0.77, modelTrack.lipSync.soundLevelAttr.valueData.getDoubleValue(20), 1e-6);
+
+        host.undoManager.redo();
+        assertFalse(modelTrack.lipSync.soundLevelAttr.valueData.keyframes.containsKey(3));
+        assertEquals(0.4, modelTrack.lipSync.soundLevelAttr.valueData.getDoubleValue(0), 1e-4);
+        assertEquals(0.4, modelTrack.lipSync.soundLevelAttr.valueData.getDoubleValue(10), 1e-4);
+
+        // 3) Audio keyframe baking onto MOC3 track from muted nested FakeSceneTrack:
+        //    - TRACK_OUTPUT => 0.0 (muted)
+        //    - SOUND_SOURCE => 0.6 (raw level ignoring mute)
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter.execute(new EditorLipSyncRequest(
+                                "Moc3Avatar",
+                                false,
+                                true,
+                                List.of("ParamMouthOpenY"),
+                                Optional.of("NestedVoiceScene"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                0,
+                                true,
+                                OptionalInt.empty(),
+                                OptionalInt.empty(),
+                                2,
+                                Optional.of(
+                                        dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT)))
+                        .status());
+        assertEquals(nestedSceneTrack.getGuid(), moc3Track.lipSync.syncTrackGuidValue());
+        assertEquals(0.0, moc3Track.lipSync.soundLevelAttr.valueData.getDoubleValue(0), 1e-6);
+        assertEquals(0.0, moc3Track.lipSync.soundLevelAttr.valueData.getDoubleValue(6), 1e-6);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter.execute(new EditorLipSyncRequest(
+                                "Moc3Avatar",
+                                false,
+                                true,
+                                List.of("ParamMouthOpenY"),
+                                Optional.of("NestedVoiceScene"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                0,
+                                true,
+                                OptionalInt.empty(),
+                                OptionalInt.empty(),
+                                2,
+                                Optional.of(
+                                        dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.SOUND_SOURCE)))
+                        .status());
+        assertEquals(0.6, moc3Track.lipSync.soundLevelAttr.valueData.getDoubleValue(0), 1e-5);
+        assertEquals(0.6, moc3Track.lipSync.soundLevelAttr.valueData.getDoubleValue(6), 1e-5);
+        assertEquals(1, moc3Track.lipSync.soundLevelAttr.getOptionParam("lipSyncVolumeType"));
+
+        // 4) Fail-fast INVALID_STATE with zero Undo pollution when MovieSoundLevel is null or isEditing is true.
+        audioTrack.soundLevel = null;
+        final int undoPosBeforeNullLevel = host.undoManager.pos;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter.execute(new EditorLipSyncRequest(
+                                "HeroModel",
+                                false,
+                                true,
+                                List.of(),
+                                Optional.of("voice.wav"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                0,
+                                true,
+                                OptionalInt.empty(),
+                                OptionalInt.empty(),
+                                2,
+                                Optional.empty()))
+                        .status());
+        assertEquals(undoPosBeforeNullLevel, host.undoManager.pos);
+        audioTrack.soundLevel = new FakeMovieSoundLevel(t -> 0.8);
+
+        host.editMode.editing = true;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter.execute(new EditorLipSyncRequest("HeroModel", true, false))
+                        .status());
+        assertEquals(undoPosBeforeNullLevel, host.undoManager.pos);
+        host.editMode.editing = false;
+
+        // 5) Rollback on mid-bake write failure restores undo position and pre-bake keyframes.
+        modelTrack.lipSync.soundLevelAttr.valueData.failOnWrite = true;
+        final int undoPosBeforeWriteFail = host.undoManager.pos;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                adapter.execute(new EditorLipSyncRequest(
+                                "HeroModel",
+                                false,
+                                true,
+                                List.of(),
+                                Optional.of("voice.wav"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                0,
+                                true,
+                                OptionalInt.of(0),
+                                OptionalInt.of(4),
+                                2,
+                                Optional.empty()))
+                        .status());
+        modelTrack.lipSync.soundLevelAttr.valueData.failOnWrite = false;
+        assertEquals(undoPosBeforeWriteFail, host.undoManager.pos);
+        assertEquals(0.4, modelTrack.lipSync.soundLevelAttr.valueData.getDoubleValue(0), 1e-4);
     }
 
     private static String internalName(final Class<?> type) {
@@ -6509,7 +6736,13 @@ class VerifiedWave1Wave2ExecutorsTest {
             String miC = internalName(FakeMovieInfo.class);
             String trkBaseC = internalName(FakeTrackBase.class);
             String trkGuidC = internalName(FakeTrackGuid.class);
-            String sndC = internalName(FakeAudioTrack.class);
+            String sndC = internalName(FakeSoundTrackInterface.class);
+            String javaSndC = internalName(FakeAudioTrack.class);
+            String sceneTrkC = internalName(FakeSceneTrack.class);
+            String sndEffC = internalName(FakeSoundEffect.class);
+            String mslC = internalName(FakeMovieSoundLevel.class);
+            String progC = internalName(FakeProgress.class);
+            String seqC = internalName(FakeMutableSequence.class);
             String trkC = internalName(FakeMotionExportableTrack.class);
             String kpC = internalName(FakeKeyParamEffect.class);
             String attrC = internalName(FakeAttr.class);
@@ -6729,7 +6962,110 @@ class VerifiedWave1Wave2ExecutorsTest {
                     StaticSelector.method(Aliases.ANIMATION_LIPSYNC_ATTR_BASE, lsCompC, "b", "()L" + idC + ";", PUB),
                     StaticSelector.method(Aliases.ANIMATION_LIPSYNC_ATTR_SCALE, lsCompC, "c", "()L" + idC + ";", PUB),
                     StaticSelector.method(
-                            Aliases.ANIMATION_LIPSYNC_ATTR_SOUND_LEVEL, lsCompC, "d", "()L" + idC + ";", PUB));
+                            Aliases.ANIMATION_LIPSYNC_ATTR_SOUND_LEVEL, lsCompC, "d", "()L" + idC + ";", PUB),
+                    StaticSelector.classSelector(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_JAVA_SOUND_TRACK_CLASS, javaSndC),
+                    StaticSelector.classSelector(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_SCENE_TRACK_CLASS, sceneTrkC),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_JAVA_SOUND_TRACK_GET_SOUND_LEVEL,
+                            javaSndC,
+                            "getSoundLevel",
+                            "(L" + progC + ";)L" + mslC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_SCENE_TRACK_GET_SOUND_LEVEL,
+                            sceneTrkC,
+                            "getSoundLevel",
+                            "(L" + progC + ";)L" + mslC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_SOUND_TRACK_GET_START_FRAME,
+                            sndC,
+                            "getSoundStartFrame",
+                            "()I",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_TRACK_GET_START,
+                            trkBaseC,
+                            "getStart",
+                            "()I",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_TRACK_GET_END, trkBaseC, "getEnd", "()I", PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_TRACK_GET_MUTE, trkBaseC, "isMuted", "()Z", PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_TRACK_GET_SOUND_EFFECT,
+                            trkBaseC,
+                            "getSoundEffect",
+                            "()L" + sndEffC + ";",
+                            PUB),
+                    StaticSelector.field(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_SOUND_EFFECT_ATTR_VOLUME,
+                            sndEffC,
+                            "attrVolume",
+                            "L" + attrC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MOVIE_INFO_GET_FPS, miC, "getFps", "()D", PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MOVIE_SOUND_LEVEL_GET_LEVEL01,
+                            mslC,
+                            "getLevel01",
+                            "(D)F",
+                            PUB),
+                    StaticSelector.classSelector(VerifiedAnimationLipSyncAliases.ANIMATION_PROGRESS_CLASS, progC),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_ATTR_F_GET_VALUE_DATA,
+                            attrC,
+                            "getValueData",
+                            "()L" + seqC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_ATTR_F_GET_KEY_FRAMES,
+                            attrC,
+                            "getKeyFrames",
+                            "()[I",
+                            PUB),
+                    StaticSelector.classSelector(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_CLASS, seqC),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_REMOVE_DOUBLE_VALUE_AUTO,
+                            seqC,
+                            "removeDoubleValueAuto",
+                            "(I)Z",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_SET_DOUBLE_VALUE_AUTO,
+                            seqC,
+                            "setDoubleValueAuto",
+                            "(ID)V",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_GET_DOUBLE_VALUE,
+                            seqC,
+                            "getDoubleValue",
+                            "(I)D",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_FORCE_UPDATE,
+                            seqC,
+                            "forceUpdate",
+                            "()V",
+                            PUB),
+                    StaticSelector.staticMethod(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_LIPSYNC_VOLUME_TYPE_TRACK_OUTPUT,
+                            lsC,
+                            "volumeTypeTrackOutput",
+                            "()I",
+                            PUB_STATIC),
+                    StaticSelector.staticMethod(
+                            VerifiedAnimationLipSyncAliases.ANIMATION_LIPSYNC_VOLUME_TYPE_SOUND_SOURCE,
+                            lsC,
+                            "volumeTypeSoundSource",
+                            "()I",
+                            PUB_STATIC));
             return TestVerifiedResolvers.create(
                     version,
                     EditorCommandAnimationVerificationManifest.ADAPTER_SLICE_ID,
@@ -7127,6 +7463,10 @@ class VerifiedWave1Wave2ExecutorsTest {
             }
             fadeOut = v;
         }
+
+        public double getFps() {
+            return 30.0;
+        }
     }
 
     public static final class FakeTrackGuid {
@@ -7147,9 +7487,37 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
+    public interface FakeProgress {
+        boolean isCanceled();
+    }
+
+    public static final class FakeMovieSoundLevel {
+        final java.util.function.DoubleUnaryOperator sampler;
+
+        FakeMovieSoundLevel(final java.util.function.DoubleUnaryOperator sampler) {
+            this.sampler = sampler;
+        }
+
+        public float getLevel01(final double timeSec) {
+            return (float) sampler.applyAsDouble(timeSec);
+        }
+    }
+
+    public static final class FakeSoundEffect {
+        public final FakeAttr attrVolume = new FakeAttr("VOLUME", true, 0.0);
+    }
+
+    public interface FakeSoundTrackInterface {
+        int getSoundStartFrame();
+    }
+
     public abstract static class FakeTrackBase {
         private final String name;
         private final FakeTrackGuid guid;
+        int startFrame = 0;
+        int endFrame = 10;
+        boolean muted = false;
+        final FakeSoundEffect soundEffect = new FakeSoundEffect();
 
         FakeTrackBase(final String name, final String guidValue) {
             this.name = name;
@@ -7163,11 +7531,57 @@ class VerifiedWave1Wave2ExecutorsTest {
         public FakeTrackGuid getGuid() {
             return guid;
         }
+
+        public int getStart() {
+            return startFrame;
+        }
+
+        public int getEnd() {
+            return endFrame;
+        }
+
+        public boolean isMuted() {
+            return muted;
+        }
+
+        public FakeSoundEffect getSoundEffect() {
+            return soundEffect;
+        }
     }
 
-    public static final class FakeAudioTrack extends FakeTrackBase {
+    public static final class FakeAudioTrack extends FakeTrackBase implements FakeSoundTrackInterface {
+        int soundStartFrame = 0;
+        FakeMovieSoundLevel soundLevel = new FakeMovieSoundLevel(t -> 0.8);
+
         FakeAudioTrack(final String name, final String guidValue) {
             super(name, guidValue);
+        }
+
+        @Override
+        public int getSoundStartFrame() {
+            return soundStartFrame;
+        }
+
+        public FakeMovieSoundLevel getSoundLevel(final FakeProgress progress) {
+            return soundLevel;
+        }
+    }
+
+    public static final class FakeSceneTrack extends FakeTrackBase implements FakeSoundTrackInterface {
+        int soundStartFrame = 0;
+        FakeMovieSoundLevel soundLevel = new FakeMovieSoundLevel(t -> 0.6);
+
+        FakeSceneTrack(final String name, final String guidValue) {
+            super(name, guidValue);
+        }
+
+        @Override
+        public int getSoundStartFrame() {
+            return soundStartFrame;
+        }
+
+        public FakeMovieSoundLevel getSoundLevel(final FakeProgress progress) {
+            return soundLevel;
         }
     }
 
@@ -7245,13 +7659,41 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
+    public static final class FakeMutableSequence {
+        final java.util.TreeMap<Integer, Double> keyframes = new java.util.TreeMap<>();
+        int forceUpdateCount;
+        boolean failOnWrite;
+
+        public boolean removeDoubleValueAuto(final int frame) {
+            return keyframes.remove(frame) != null;
+        }
+
+        public void setDoubleValueAuto(final int frame, final double value) {
+            if (failOnWrite) {
+                failOnWrite = false;
+                throw new IllegalStateException("simulated bake write failure");
+            }
+            keyframes.put(frame, value);
+        }
+
+        public double getDoubleValue(final int frame) {
+            return keyframes.getOrDefault(frame, 0.0);
+        }
+
+        public void forceUpdate() {
+            forceUpdateCount++;
+        }
+    }
+
     public static final class FakeAttr {
         public static final String OPTION_KEY_FADE_IN_MSEC = "fadeInMSec";
         public static final String OPTION_KEY_FADE_OUT_MSEC = "fadeOutMSec";
         private final FakeAttrId id;
         private final boolean editable;
         final Map<String, Object> options = new java.util.HashMap<>();
-        private Object value;
+        private final Object defaultValue;
+        final java.util.TreeMap<Integer, Object> frameValues = new java.util.TreeMap<>();
+        final FakeMutableSequence valueData = new FakeMutableSequence();
 
         FakeAttr(final String idString, final boolean editable) {
             this(idString, editable, 0.0);
@@ -7260,7 +7702,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         FakeAttr(final String idString, final boolean editable, final Object initialValue) {
             this.id = new FakeAttrId(idString);
             this.editable = editable;
-            this.value = initialValue;
+            this.defaultValue = initialValue;
         }
 
         public FakeAttrId getId() {
@@ -7272,11 +7714,25 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         public Object getValue(final int frame) {
-            return value;
+            return frameValues.getOrDefault(frame, defaultValue);
         }
 
         public void setValueAuto(final int frame, final Object newValue) {
-            this.value = newValue;
+            if (newValue == null) {
+                frameValues.remove(frame);
+            } else {
+                frameValues.put(frame, newValue);
+            }
+        }
+
+        public FakeMutableSequence getValueData() {
+            return valueData;
+        }
+
+        public int[] getKeyFrames() {
+            return valueData.keyframes.keySet().stream()
+                    .mapToInt(Integer::intValue)
+                    .toArray();
         }
 
         public Object getOptionParam(final String key) {
@@ -7284,7 +7740,11 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         public void setOptionParam(final String key, final Object value) {
-            options.put(key, value);
+            if (value == null) {
+                options.remove(key);
+            } else {
+                options.put(key, value);
+            }
         }
     }
 
@@ -7384,6 +7844,14 @@ class VerifiedWave1Wave2ExecutorsTest {
         public void setEffectParameterAttrIds(final FakeCArrayList list) {
             effectParameterAttrIds.clear();
             effectParameterAttrIds.addAll(list);
+        }
+
+        public static int volumeTypeTrackOutput() {
+            return 0;
+        }
+
+        public static int volumeTypeSoundSource() {
+            return 1;
         }
     }
 }

@@ -2,11 +2,11 @@
   "format": "turboism.plugin.meta",
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.deformer-batch-rename",
-  "name": "Batch Rename Deformers",
-  "version": "0.68.9",
-  "description": "Preview and rename Warp and Rotation Deformers from descendant names and bound parameters.",
+  "name": "Batch Rename",
+  "version": "0.69.0",
+  "description": "Preview and batch rename Parts, Deformers, ArtMeshes, and Parameters with composable rules or deformer auto-derivation.",
   "entrypoints": [ "dev.turboism.plugin.deformerbatchrename.DeformerBatchRenamePlugin" ],
-  "turboismApi": "[0.70.0,)",
+  "turboismApi": "[0.70.20,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],

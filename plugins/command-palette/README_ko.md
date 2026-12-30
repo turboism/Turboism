@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: launcher, commands, shortcut
-turboismApi: "[0.70.19,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
 interface: swing
 ---
@@ -41,7 +41,7 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 
 ## 요구 사항 및 호환성
 
-- **SDK API 범위:** `[0.70.19,)`.
+- **SDK API 범위:** `[0.70.20,)`.
 - **Cubism:** Cubism이 필요합니다. 지원되는 정확한 Cubism Editor 버전은 아래 자동 생성된 호환성 블록을 참조하십시오. 선언된 서비스와 기능을 사용할 수 있을 때만 각 호스트 기능을 노출합니다.
 - **인터페이스 모드:** `swing`.
 - **플러그인 의존성:** 선언되지 않음.
@@ -83,6 +83,7 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 | `turboism.cubism.project.read` | `application` | 명령 팔레트에서 사용 가능한 Cubism 작업 공간과 활성 작업 공간 상태를 읽습니다. |
 | `turboism.cubism.recent-file.read` | `application` | 최근 연 Cubism 프로젝트를 색인하고 선택한 프로젝트를 엽니다. |
 | `turboism.ui.workspace.modify` | `application` | 명령 팔레트에서 작업 공간을 전환하고 기본 작업 공간 레이아웃을 저장하거나 초기화합니다. |
+| `turboism.ui.workspace.observe` | `application` | 팔레트가 열려 있는 동안 활성 작업 공간이 변경되면 명령 팔레트의 작업 공간 항목을 새로 고칩니다. |
 | `turboism.file.read` | `application` | 플러그인 저장소에서 최근 실행 명령 목록을 불러옵니다. |
 | `turboism.file.write` | `application` | `SAVE` Editor 명령을 허용하고 최근 실행 명령을 저장합니다. |
 | `turboism.network.fetch` | `application` | Live2D 웹 페이지를 여는 Editor 명령 실행을 허용합니다. |
@@ -127,6 +128,7 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 ### 0.68.14
 
 - Cubism 5.0+ 작업 공간 관리(활성 배지 표시 및 작업 공간 전환, 기본 레이아웃 저장, 기본 레이아웃 초기화)를 명령 팔레트에 통합하고 세분화된 작업 공간 수정 권한을 적용했습니다.
+- Cubism 5.2–5.3에서 새로 지원되는 22개 `EditorCommand` 항목의 현지화 명령 라벨과 기준 i18n 키를 추가했습니다.
 
 ### 0.68.13
 
@@ -146,7 +148,7 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 
 ### 0.68.9
 
-- 최근 `.cmo3` 및 `.can3` 프로젝트를 퍼지 이름/경로 검색, 고정(`Alt+P`), 원스텝 열기와 함께 명령 팔레트에 색인하고 최소 Turboism API를 `[0.70.19,)`으로 상향했습니다.
+- 최근 `.cmo3` 및 `.can3` 프로젝트를 퍼지 이름/경로 검색, 고정(`Alt+P`), 원스텝 열기와 함께 명령 팔레트에 색인하고 최소 Turboism API를 `[0.70.20,)`으로 상향했습니다.
 
 ### 0.68.8
 

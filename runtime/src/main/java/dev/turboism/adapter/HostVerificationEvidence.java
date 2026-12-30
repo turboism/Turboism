@@ -35,6 +35,7 @@ import java.util.Set;
  * @param editorCommandExtended the editor command extended
  * @param shapeCopyPaste the shape copy paste
  * @param canvasOverlay the canvas overlay
+ * @param deformBrush the deform brush
  */
 public record HostVerificationEvidence(
         Slice projectWorkspace,
@@ -56,7 +57,8 @@ public record HostVerificationEvidence(
         Optional<Slice> editorCommandExport,
         Optional<Slice> editorCommandExtended,
         Optional<Slice> shapeCopyPaste,
-        Optional<Slice> canvasOverlay) {
+        Optional<Slice> canvasOverlay,
+        Optional<Slice> deformBrush) {
     /**
      * Compatibility constructor for evidence created before the shape copy/paste slice.
      *
@@ -117,6 +119,7 @@ public record HostVerificationEvidence(
                 editorCommandAnimation,
                 editorCommandExport,
                 editorCommandExtended,
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty());
     }
@@ -294,6 +297,7 @@ public record HostVerificationEvidence(
      * @param editorCommandExtended the editor command extended
      * @param shapeCopyPaste the shape copy paste
      * @param canvasOverlay the canvas overlay
+     * @param deformBrush the deform brush
      */
     public HostVerificationEvidence {
         projectWorkspace = Objects.requireNonNull(projectWorkspace, "projectWorkspace");
@@ -316,6 +320,7 @@ public record HostVerificationEvidence(
         editorCommandExtended = Objects.requireNonNull(editorCommandExtended, "editorCommandExtended");
         shapeCopyPaste = Objects.requireNonNull(shapeCopyPaste, "shapeCopyPaste");
         canvasOverlay = Objects.requireNonNull(canvasOverlay, "canvasOverlay");
+        deformBrush = Objects.requireNonNull(deformBrush, "deformBrush");
         if (coreRuntime.isPresent()) {
             HostVerificationEvidenceSupport.requireSameHostClassLoader(projectWorkspace, coreRuntime.orElseThrow());
         }
@@ -339,7 +344,8 @@ public record HostVerificationEvidence(
                         editorCommandExport,
                         editorCommandExtended,
                         shapeCopyPaste,
-                        canvasOverlay));
+                        canvasOverlay,
+                        deformBrush));
     }
 
     /**
@@ -419,7 +425,8 @@ public record HostVerificationEvidence(
                 editorCommandExport,
                 editorCommandExtended,
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -453,7 +460,8 @@ public record HostVerificationEvidence(
                 editorCommandExport,
                 editorCommandExtended,
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -487,7 +495,8 @@ public record HostVerificationEvidence(
                 editorCommandExport,
                 editorCommandExtended,
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -521,7 +530,8 @@ public record HostVerificationEvidence(
                 editorCommandExport,
                 editorCommandExtended,
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -555,7 +565,8 @@ public record HostVerificationEvidence(
                 editorCommandExport,
                 editorCommandExtended,
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -589,7 +600,8 @@ public record HostVerificationEvidence(
                 editorCommandExport,
                 editorCommandExtended,
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -623,7 +635,8 @@ public record HostVerificationEvidence(
                 editorCommandExport,
                 editorCommandExtended,
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -657,7 +670,8 @@ public record HostVerificationEvidence(
                 editorCommandExport,
                 editorCommandExtended,
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -691,7 +705,8 @@ public record HostVerificationEvidence(
                 editorCommandExport,
                 editorCommandExtended,
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -725,7 +740,8 @@ public record HostVerificationEvidence(
                 editorCommandExport,
                 editorCommandExtended,
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -760,7 +776,8 @@ public record HostVerificationEvidence(
                 editorCommandExport,
                 editorCommandExtended,
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -795,7 +812,8 @@ public record HostVerificationEvidence(
                 editorCommandExport,
                 editorCommandExtended,
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -830,7 +848,8 @@ public record HostVerificationEvidence(
                 editorCommandExport,
                 editorCommandExtended,
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -861,7 +880,8 @@ public record HostVerificationEvidence(
                 editorCommandExport,
                 editorCommandExtended,
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -892,7 +912,8 @@ public record HostVerificationEvidence(
                 editorCommandExport,
                 editorCommandExtended,
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -923,7 +944,8 @@ public record HostVerificationEvidence(
                 Optional.of(Objects.requireNonNull(slice, "editorCommandExport")),
                 editorCommandExtended,
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -954,7 +976,8 @@ public record HostVerificationEvidence(
                 editorCommandExport,
                 Optional.of(Objects.requireNonNull(slice, "editorCommandExtended")),
                 shapeCopyPaste,
-                canvasOverlay);
+                canvasOverlay,
+                deformBrush);
     }
 
     /**
@@ -965,58 +988,29 @@ public record HostVerificationEvidence(
      * @throws NullPointerException when {@code slice} is null
      */
     public HostVerificationEvidence addingShapeCopyPaste(final Slice slice) {
-        return new HostVerificationEvidence(
-                projectWorkspace,
-                clipMask,
-                editorModel,
-                coreRuntime,
-                mainToolbar,
-                embeddedPanel,
-                topMenu,
-                boundingBoxOverlayButton,
-                workspaceControl,
-                statusBar,
-                autoBackup,
-                editorFileCommands,
-                controlAppearance,
-                externalAppIntegration,
-                editorCommandModeling,
-                editorCommandAnimation,
-                editorCommandExport,
-                editorCommandExtended,
-                Optional.of(Objects.requireNonNull(slice, "shapeCopyPaste")),
-                canvasOverlay);
+        return HostVerificationEvidenceSupport.withShapeCopyPaste(this, slice);
     }
 
     /**
-     * Returns a copy that also carries the verified canvas overlay slice.
+     * Returns a copy that also carries the verified canvas-overlay slice.
      *
-     * @param slice the verified canvas overlay slice
-     * @return a copy with the canvas overlay slice present
+     * @param slice the verified canvas-overlay slice
+     * @return a copy with the canvas-overlay slice present
      * @throws NullPointerException when {@code slice} is null
      */
     public HostVerificationEvidence addingCanvasOverlay(final Slice slice) {
-        return new HostVerificationEvidence(
-                projectWorkspace,
-                clipMask,
-                editorModel,
-                coreRuntime,
-                mainToolbar,
-                embeddedPanel,
-                topMenu,
-                boundingBoxOverlayButton,
-                workspaceControl,
-                statusBar,
-                autoBackup,
-                editorFileCommands,
-                controlAppearance,
-                externalAppIntegration,
-                editorCommandModeling,
-                editorCommandAnimation,
-                editorCommandExport,
-                editorCommandExtended,
-                shapeCopyPaste,
-                Optional.of(Objects.requireNonNull(slice, "canvasOverlay")));
+        return HostVerificationEvidenceSupport.withCanvasOverlay(this, slice);
+    }
+
+    /**
+     * Returns a copy that also carries the verified deform-brush slice.
+     *
+     * @param slice the verified deform-brush slice
+     * @return a copy with the deform-brush slice present
+     * @throws NullPointerException when {@code slice} is null
+     */
+    public HostVerificationEvidence addingDeformBrush(final Slice slice) {
+        return HostVerificationEvidenceSupport.withDeformBrush(this, slice);
     }
 
     /**

@@ -405,9 +405,7 @@ public interface PhysicsSimulatorService {
          * @param max the max
          */
         public NormalizationRange {
-            if (!Float.isFinite(min) || !Float.isFinite(defaultValue) || !Float.isFinite(max)) {
-                throw new IllegalArgumentException("Normalization bounds must be finite.");
-            }
+            PhysicsSimulatorRequestValidation.validateNormalizationRange(min, defaultValue, max);
         }
     }
 
@@ -430,11 +428,7 @@ public interface PhysicsSimulatorService {
          * @param reverse the reverse
          */
         public InputPresetEntry {
-            Objects.requireNonNull(parameterId, "parameterId");
-            Objects.requireNonNull(type, "type");
-            if (parameterId.isBlank() || type.isBlank() || !Float.isFinite(weight)) {
-                throw new IllegalArgumentException("Invalid physics input preset entry.");
-            }
+            PhysicsSimulatorRequestValidation.validateInputPresetEntry(parameterId, type, weight);
         }
     }
 
@@ -464,16 +458,8 @@ public interface PhysicsSimulatorService {
          * @param length the length
          */
         public PendulumPresetVertex {
-            if (index < 0
-                    || !Float.isFinite(x)
-                    || !Float.isFinite(y)
-                    || !Float.isFinite(mobility)
-                    || !Float.isFinite(delay)
-                    || !Float.isFinite(acceleration)
-                    || !Float.isFinite(length)
-                    || length < 0.0F) {
-                throw new IllegalArgumentException("Invalid pendulum preset vertex.");
-            }
+            PhysicsSimulatorRequestValidation.validatePendulumVertex(
+                    index, x, y, mobility, delay, acceleration, length);
         }
     }
 
@@ -583,12 +569,9 @@ public interface PhysicsSimulatorService {
          */
         public CreatePresetRequest {
             Objects.requireNonNull(kind, "kind");
-            Objects.requireNonNull(name, "name");
-            if (name.isBlank()) {
-                throw new IllegalArgumentException("Preset name must not be blank.");
-            }
-            inputs = inputs == null ? List.of() : List.copyOf(inputs);
-            vertices = vertices == null ? List.of() : List.copyOf(vertices);
+            PhysicsSimulatorRequestValidation.requireNonBlank(name, "name", "Preset name must not be blank.");
+            inputs = PhysicsSimulatorRequestValidation.copyOrEmpty(inputs);
+            vertices = PhysicsSimulatorRequestValidation.copyOrEmpty(vertices);
         }
     }
 
@@ -618,16 +601,8 @@ public interface PhysicsSimulatorService {
          * @param createIfMissing the create if missing
          */
         public ApplyPresetRequest {
-            Objects.requireNonNull(groupId, "groupId");
-            if (groupId.isBlank()) {
-                throw new IllegalArgumentException("groupId must not be blank.");
-            }
-            groupName = groupName == null || groupName.isBlank() ? groupId : groupName;
-            if ((inputPresetName == null || inputPresetName.isBlank())
-                    && (pendulumPresetName == null || pendulumPresetName.isBlank())) {
-                throw new IllegalArgumentException(
-                        "At least one of inputPresetName or pendulumPresetName is required.");
-            }
+            groupName = PhysicsSimulatorRequestValidation.validateApplyPreset(
+                    groupId, groupName, inputPresetName, pendulumPresetName);
         }
     }
 
@@ -651,10 +626,8 @@ public interface PhysicsSimulatorService {
          * @param applyToLiveOutputs the apply to live outputs
          */
         public SimulationRequest {
-            groupIds = groupIds == null ? List.of() : List.copyOf(groupIds);
-            if (stepsPerSweep <= 0 || !Float.isFinite(excitationAmplitude) || excitationAmplitude <= 0.0F) {
-                throw new IllegalArgumentException("Invalid physics simulation request.");
-            }
+            groupIds = PhysicsSimulatorRequestValidation.copyOrEmpty(groupIds);
+            PhysicsSimulatorRequestValidation.validateSimulationRequest(stepsPerSweep, excitationAmplitude);
         }
     }
 
@@ -1019,14 +992,8 @@ public interface PhysicsSimulatorService {
          * @param autoUpdateMaxOutput the auto update max output
          */
         public OutputAdjustmentRequest {
-            Objects.requireNonNull(action, "action");
-            groupIds = groupIds == null ? List.of() : List.copyOf(groupIds);
-            if (!Float.isFinite(targetPercent)
-                    || targetPercent <= 0.0F
-                    || !Float.isFinite(maxScale)
-                    || maxScale <= 0.0F) {
-                throw new IllegalArgumentException("targetPercent and maxScale must be positive finite numbers.");
-            }
+            PhysicsSimulatorRequestValidation.validateOutputAdjustment(action, targetPercent, maxScale);
+            groupIds = PhysicsSimulatorRequestValidation.copyOrEmpty(groupIds);
         }
     }
 
@@ -1163,11 +1130,7 @@ public interface PhysicsSimulatorService {
          * @param weight the weight
          */
         public CursorTrackingBinding {
-            Objects.requireNonNull(parameterId, "parameterId");
-            Objects.requireNonNull(axis, "axis");
-            if (parameterId.isBlank() || !Float.isFinite(weight)) {
-                throw new IllegalArgumentException("Invalid cursor tracking binding.");
-            }
+            PhysicsSimulatorRequestValidation.validateCursorTrackingBinding(parameterId, axis, weight);
         }
     }
 
@@ -1241,12 +1204,10 @@ public interface PhysicsSimulatorService {
          * @param durationSeconds the resolved scene duration in seconds
          */
         public SceneGroupItemEntry {
-            sceneId = sceneId == null ? "" : sceneId;
-            sceneName = sceneName == null ? "" : sceneName;
+            sceneId = PhysicsSimulatorRequestValidation.nonNullOrEmpty(sceneId);
+            sceneName = PhysicsSimulatorRequestValidation.nonNullOrEmpty(sceneName);
             blendMode = blendMode == null ? SceneGroupBlendMode.OVERWRITE : blendMode;
-            if (!Float.isFinite(weight)) {
-                throw new IllegalArgumentException("Scene group item weight must be finite.");
-            }
+            PhysicsSimulatorRequestValidation.validateFiniteWeight(weight);
         }
     }
 
@@ -1363,13 +1324,11 @@ public interface PhysicsSimulatorService {
          */
         public PlaylistMutationRequest {
             Objects.requireNonNull(action, "action");
-            targetId = targetId == null ? "" : targetId;
-            name = name == null ? "" : name;
-            newName = newName == null ? "" : newName;
-            itemId = itemId == null ? "" : itemId;
-            if (weight != null && !Float.isFinite(weight.floatValue())) {
-                throw new IllegalArgumentException("Scene group item weight must be finite.");
-            }
+            targetId = PhysicsSimulatorRequestValidation.nonNullOrEmpty(targetId);
+            name = PhysicsSimulatorRequestValidation.nonNullOrEmpty(name);
+            newName = PhysicsSimulatorRequestValidation.nonNullOrEmpty(newName);
+            itemId = PhysicsSimulatorRequestValidation.nonNullOrEmpty(itemId);
+            PhysicsSimulatorRequestValidation.validateFiniteWeight(weight);
         }
 
         /**
@@ -1408,10 +1367,8 @@ public interface PhysicsSimulatorService {
          * @param enabled whether the parameter is included in random pose execution
          */
         public RandomPoseParameterEntry {
-            Objects.requireNonNull(parameterId, "parameterId");
-            if (parameterId.isBlank()) {
-                throw new IllegalArgumentException("Random pose parameterId must not be blank.");
-            }
+            PhysicsSimulatorRequestValidation.requireNonBlank(
+                    parameterId, "parameterId", "Random pose parameterId must not be blank.");
         }
     }
 
@@ -1430,10 +1387,8 @@ public interface PhysicsSimulatorService {
          * @param expanded whether the parameter group is expanded in the random pose UI
          */
         public RandomPoseGroupEntry {
-            Objects.requireNonNull(groupId, "groupId");
-            if (groupId.isBlank()) {
-                throw new IllegalArgumentException("Random pose groupId must not be blank.");
-            }
+            PhysicsSimulatorRequestValidation.requireNonBlank(
+                    groupId, "groupId", "Random pose groupId must not be blank.");
         }
     }
 

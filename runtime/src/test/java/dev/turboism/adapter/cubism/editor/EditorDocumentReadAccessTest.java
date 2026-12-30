@@ -48,7 +48,11 @@ import org.junit.jupiter.params.provider.ValueSource;
  * Read-only Editor document projections: auto-Yure evaluations, physics
  * settings documents, and animation file-content documents.
  */
-class EditorDocumentReadAccessTest {
+public class EditorDocumentReadAccessTest {
+
+    public static VerifiedMemberResolver writeResolverForTests(final String version) {
+        return writeResolver(version);
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"5.2.03", "5.3.02"})
@@ -920,6 +924,119 @@ class EditorDocumentReadAccessTest {
     }
 
     @Test
+    void lipSyncVolumeTypeAndAudioKeyframeBakingWorksOnLive2dModelAndMoc3TracksWithSoundAndSceneTracks() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.05"), "session-lipsync-bake").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final SceneEditMode editMode = sceneDocument(fixture, 0).currentEditMode();
+
+        final var live2dTrack = scene.tracks().get(0);
+        final var moc3Track = scene.addTrack(AnimationTrackKind.MOC3, "ExportedMoc3");
+        final SceneSource hostSceneSource = sceneDocument(fixture, 0).sceneSource();
+
+        // Add a standard SoundTrack and a nested SceneTrack to the scene root track
+        final String soundUuid = "33333333-4444-5555-6666-777777777777";
+        final SoundTrack hostSoundTrack = new SoundTrack(soundUuid, "VoiceClip", new int[0]);
+        hostSoundTrack.start = 0;
+        hostSoundTrack.duration = 10;
+        hostSoundTrack.soundStartFrame = 0;
+        hostSoundTrack.movieSoundLevel = new MovieSoundLevel(t -> 0.8);
+        // -6.0206 dB ~= 0.5x amplitude
+        for (int f = 0; f <= 10; f++) {
+            hostSoundTrack.soundEffect().attrVolume.values.put(f, -6.020599913279624);
+        }
+        hostSceneSource.rootTrack().childTracks().add(hostSoundTrack);
+
+        final String nestedSceneUuid = "44444444-5555-6666-7777-888888888888";
+        final SceneTrack hostSceneTrack = new SceneTrack(nestedSceneUuid, "NestedVoiceScene", "scene-nested");
+        hostSceneTrack.start = 0;
+        hostSceneTrack.duration = 6;
+        hostSceneTrack.soundStartFrame = 0;
+        hostSceneTrack.mute = true;
+        hostSceneTrack.movieSoundLevel = new MovieSoundLevel(t -> 0.6);
+        hostSceneSource.rootTrack().childTracks().add(hostSceneTrack);
+
+        // 1) VolumeType read/write on LIVE2D_MODEL track (default TRACK_OUTPUT -> SOUND_SOURCE -> TRACK_OUTPUT)
+        assertEquals(
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT,
+                live2dTrack.lipSyncEffect().orElseThrow().volumeType());
+        live2dTrack.setLipSyncEffect(new dev.turboism.sdk.cubism.model.AnimationLipSyncEffect(
+                true,
+                "VoiceSync",
+                List.of(new ParameterId("ParamMouthOpenY")),
+                java.util.Optional.of(soundUuid),
+                false,
+                true,
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.SOUND_SOURCE));
+        assertEquals(
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.SOUND_SOURCE,
+                live2dTrack.lipSyncEffect().orElseThrow().volumeType());
+
+        // 2) Bake onto LIVE2D_MODEL track from standard SoundTrack with TRACK_OUTPUT (-6 dB => 0.8 * 0.5 = 0.4)
+        final LipSyncEffect live2dHostLipSync = ((MotionExportableTrack)
+                        hostSceneSource.rootTrack().childTracks().get(0))
+                .lipSync();
+        // Pre-populate stale keyframe at frame 3 inside [0, 10] to verify clearing
+        live2dHostLipSync.soundLevelAttr.valueData.setDoubleValueAuto(3, 0.99);
+        final int undoBeforeLive2dBake = editMode.began;
+        final int bakedLive2dCount = live2dTrack.bakeLipSyncKeyframes(
+                soundUuid,
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT,
+                java.util.OptionalInt.of(0),
+                java.util.OptionalInt.of(10),
+                2);
+        assertEquals(6, bakedLive2dCount); // frames 0, 2, 4, 6, 8, 10
+        assertEquals(undoBeforeLive2dBake + 1, editMode.began);
+        assertEquals(undoBeforeLive2dBake + 1, editMode.ended);
+        assertFalse(live2dHostLipSync.soundLevelAttr.valueData.doubleValues.containsKey(3));
+        assertEquals(0.4, live2dHostLipSync.soundLevelAttr.valueData.getDoubleValue(0), 1e-4);
+        assertEquals(0.4, live2dHostLipSync.soundLevelAttr.valueData.getDoubleValue(10), 1e-4);
+        assertEquals(
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT,
+                live2dTrack.lipSyncEffect().orElseThrow().volumeType());
+        assertEquals(
+                java.util.Optional.of(soundUuid),
+                live2dTrack.lipSyncEffect().orElseThrow().syncTrackGuid());
+
+        // 3) Bake onto MOC3 track from muted nested SceneTrack:
+        //    - TRACK_OUTPUT produces 0.0 (muted)
+        //    - SOUND_SOURCE produces raw 0.6 (ignores mute)
+        final MotionExportableTrack moc3HostTrack =
+                (MotionExportableTrack) hostSceneSource.rootTrack().childTracks().stream()
+                        .filter(t -> moc3Track.guid().equals(t.guid().value()))
+                        .findFirst()
+                        .orElseThrow();
+        final int bakedMoc3Muted = moc3Track.bakeLipSyncKeyframes(
+                nestedSceneUuid,
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT,
+                java.util.OptionalInt.empty(),
+                java.util.OptionalInt.empty(),
+                2);
+        assertEquals(4, bakedMoc3Muted); // frames 0, 2, 4, 6
+        assertEquals(0.0, moc3HostTrack.lipSync().soundLevelAttr.valueData.getDoubleValue(0), 1e-6);
+
+        final int bakedMoc3Raw = moc3Track.bakeLipSyncKeyframes(
+                nestedSceneUuid,
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.SOUND_SOURCE,
+                java.util.OptionalInt.empty(),
+                java.util.OptionalInt.empty(),
+                2);
+        assertEquals(4, bakedMoc3Raw);
+        assertEquals(0.6, moc3HostTrack.lipSync().soundLevelAttr.valueData.getDoubleValue(0), 1e-5);
+        assertEquals(0.6, moc3HostTrack.lipSync().soundLevelAttr.valueData.getDoubleValue(6), 1e-5);
+        assertEquals(
+                dev.turboism.sdk.cubism.model.AnimationLipSyncEffect.VolumeType.SOUND_SOURCE,
+                moc3Track.lipSyncEffect().orElseThrow().volumeType());
+
+        // 4) Fail-fast when getSoundLevel returns null (no undo step opened)
+        hostSoundTrack.movieSoundLevel = null;
+        final int undoBeforeFail = editMode.began;
+        assertThrows(IllegalStateException.class, () -> live2dTrack.bakeLipSyncKeyframes(soundUuid));
+        assertEquals(undoBeforeFail, editMode.began);
+    }
+
+    @Test
     void applyCurveTypeRejectsNonFloatAttributesAndBadRanges() {
         final Fixture fixture = new Fixture();
         Host.document = fixture.document;
@@ -1212,6 +1329,111 @@ class EditorDocumentReadAccessTest {
         scene.removeTrack(added.guid());
         assertEquals(
                 4, model.animationDocuments().get(0).scenes().get(0).tracks().size());
+    }
+
+    @Test
+    void sceneDimensionsReadAndWriteUseSceneDocumentAsSourceOfTruthWithUndoRedo() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final SceneDocument sceneDoc = sceneDocument(fixture, 0);
+        final SceneSource sceneSource = sceneDoc.sceneSource();
+
+        // Simulate native inspector resizing CSceneDocument / CImageCanvas to 1600x900
+        // while legacy CMvMovieInfo remains stale at 1920x1080.
+        sceneSource.movieInfo().setWidth(1920);
+        sceneSource.movieInfo().setHeight(1080);
+        sceneDoc.setWidth(1600);
+        sceneDoc.setHeight(900);
+
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.05"), "session-a").active();
+        final AnimationScene initial =
+                model.animationDocuments().get(0).scenes().get(0);
+        assertEquals(1600, initial.width());
+        assertEquals(900, initial.height());
+
+        // Single-axis semantics: fixAspect does not implicitly couple setWidth/setHeight.
+        initial.setFixAspect(true);
+        sceneDoc.modified = false;
+        final int projectUpdatesBefore = sceneDoc.completePack.projectUpdates;
+        final int repaintsBefore = sceneDoc.completePack.repaints;
+
+        initial.setWidth(2560);
+        assertEquals(2560, sceneDoc.getWidth());
+        assertEquals(900, sceneDoc.getHeight());
+        assertEquals(1920, sceneSource.movieInfo().width());
+        assertTrue(sceneDoc.modified);
+        assertEquals(projectUpdatesBefore + 1, sceneDoc.completePack.projectUpdates);
+        assertEquals(repaintsBefore + 1, sceneDoc.completePack.repaints);
+
+        initial.setHeight(1440);
+        assertEquals(2560, sceneDoc.getWidth());
+        assertEquals(1440, sceneDoc.getHeight());
+        assertEquals(1080, sceneSource.movieInfo().height());
+
+        final AnimationScene updated =
+                model.animationDocuments().get(0).scenes().get(0);
+        assertEquals(2560, updated.width());
+        assertEquals(1440, updated.height());
+
+        // Event-driven Undo restores canvas height back to 900 and triggers completePack refresh.
+        final int projectUpdatesBeforeUndo = sceneDoc.completePack.projectUpdates;
+        final int repaintsBeforeUndo = sceneDoc.completePack.repaints;
+        sceneDoc.editMode.lastCommitted.undo();
+        assertEquals(2560, sceneDoc.getWidth());
+        assertEquals(900, sceneDoc.getHeight());
+        assertEquals(900, model.animationDocuments().get(0).scenes().get(0).height());
+        assertEquals(projectUpdatesBeforeUndo + 1, sceneDoc.completePack.projectUpdates);
+        assertEquals(repaintsBeforeUndo + 1, sceneDoc.completePack.repaints);
+
+        // Event-driven Redo restores canvas height back to 1440 and triggers completePack refresh.
+        sceneDoc.editMode.lastCommitted.redo();
+        assertEquals(2560, sceneDoc.getWidth());
+        assertEquals(1440, sceneDoc.getHeight());
+        assertEquals(1440, model.animationDocuments().get(0).scenes().get(0).height());
+        assertEquals(projectUpdatesBeforeUndo + 2, sceneDoc.completePack.projectUpdates);
+        assertEquals(repaintsBeforeUndo + 2, sceneDoc.completePack.repaints);
+    }
+
+    @Test
+    void sceneDimensionsFallBackToMovieInfoWhenSceneDocumentIsUnavailable() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+
+        // Add an offline/unopened scene that exists in Animation.scenes() but has no open CSceneDocument.
+        final SceneSource detachedScene = new SceneSource(
+                "Detached Scene",
+                "scene-guid-detached",
+                null,
+                new java.util.LinkedHashMap<>(),
+                new MovieInfo(0, 60, 30.0, 640, 360, false, 0, 60),
+                new GroupTrack("track-root-detached", "Root"));
+        Host.instance().currentProject().animation().animation().rawScenes().add(detachedScene);
+
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.05"), "session-a").active();
+        final AnimationScene detached = model.animationDocuments().get(0).scenes().stream()
+                .filter(s -> "scene-guid-detached".equals(s.guid()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(640, detached.width());
+        assertEquals(360, detached.height());
+
+        // Writing width/height falls back to CMvMovieInfo inside the active file's undo envelope.
+        detached.setWidth(1280);
+        detached.setHeight(720);
+        assertEquals(1280, detachedScene.movieInfo().width());
+        assertEquals(720, detachedScene.movieInfo().height());
+
+        final AnimationScene refreshed = model.animationDocuments().get(0).scenes().stream()
+                .filter(s -> "scene-guid-detached".equals(s.guid()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(1280, refreshed.width());
+        assertEquals(720, refreshed.height());
+
+        // Undo restores the CMvMovieInfo fallback height cleanly.
+        final SceneDocument activeDoc = sceneDocument(fixture, 0);
+        activeDoc.editMode.lastCommitted.undo();
+        assertEquals(360, detachedScene.movieInfo().height());
     }
 
     @Test
@@ -3581,6 +3803,8 @@ class EditorDocumentReadAccessTest {
         values.add(method("cubism.editor-model.movie-info.fps", MovieInfo.class, "fps", "()D"));
         values.add(method("cubism.editor-model.movie-info.width", MovieInfo.class, "width", "()I"));
         values.add(method("cubism.editor-model.movie-info.height", MovieInfo.class, "height", "()I"));
+        values.add(method("cubism.editor-model.scene-document.width", SceneDocument.class, "getWidth", "()I"));
+        values.add(method("cubism.editor-model.scene-document.height", SceneDocument.class, "getHeight", "()I"));
         values.add(method("cubism.editor-model.movie-info.loop-motion", MovieInfo.class, "isLoopMotion", "()Z"));
         values.add(method("cubism.editor-model.movie-info.workspace-start", MovieInfo.class, "workspaceStart", "()I"));
         values.add(method("cubism.editor-model.movie-info.workspace-end", MovieInfo.class, "workspaceEnd", "()I"));
@@ -4007,6 +4231,18 @@ class EditorDocumentReadAccessTest {
         values.add(method(
                 "cubism.editor-model.mutable-sequence.force-update", MutableSequence.class, "forceUpdate", "()V"));
         values.add(method(
+                "cubism.editor-model.mutable-sequence.double-value", MutableSequence.class, "getDoubleValue", "(I)D"));
+        values.add(method(
+                "cubism.editor-model.mutable-sequence.set-double-value-auto",
+                MutableSequence.class,
+                "setDoubleValueAuto",
+                "(ID)V"));
+        values.add(method(
+                "cubism.editor-model.mutable-sequence.remove-double-value-auto",
+                MutableSequence.class,
+                "removeDoubleValueAuto",
+                "(I)Z"));
+        values.add(method(
                 "cubism.editor-model.scene-source.set-scene-name",
                 SceneSource.class,
                 "setSceneName",
@@ -4218,6 +4454,66 @@ class EditorDocumentReadAccessTest {
                 "L" + internal(Id.class) + ";",
                 StaticSelector.ACCESS_PUBLIC,
                 24));
+        values.add(new StaticSelector(
+                "cubism.editor-model.effect-lip-sync.attr-sound-level",
+                "cubism.editor-model.effect-lip-sync.attr-sound-level",
+                StaticSelector.Kind.METHOD,
+                internal(LipSyncEffect.class),
+                "attrSoundLevel",
+                "()Ljava/lang/String;",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC,
+                0));
+        values.add(new StaticSelector(
+                "cubism.editor-model.effect-lip-sync.volume-type-track-output",
+                "cubism.editor-model.effect-lip-sync.volume-type-track-output",
+                StaticSelector.Kind.METHOD,
+                internal(LipSyncEffect.class),
+                "volumeTypeTrackOutput",
+                "()I",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC,
+                0));
+        values.add(new StaticSelector(
+                "cubism.editor-model.effect-lip-sync.volume-type-sound-source",
+                "cubism.editor-model.effect-lip-sync.volume-type-sound-source",
+                StaticSelector.Kind.METHOD,
+                internal(LipSyncEffect.class),
+                "volumeTypeSoundSource",
+                "()I",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC,
+                0));
+        values.add(method(
+                "cubism.editor-model.effect.get-attr",
+                Effect.class,
+                "getAttr",
+                "(Ljava/lang/String;)L" + internal(Attr.class) + ";"));
+        values.add(
+                StaticSelector.classSelector("cubism.editor-model.sound-track.class", internal(SoundTrackLike.class)));
+        values.add(method(
+                "cubism.editor-model.sound-track.get-start-frame", SoundTrackLike.class, "getSoundStartFrame", "()I"));
+        values.add(method("cubism.editor-model.sound-track.is-muted", SoundTrackLike.class, "isSoundMuted", "()Z"));
+        values.add(method(
+                "cubism.editor-model.track-sound.get-sound-level",
+                SoundTrack.class,
+                "getSoundLevel",
+                "(L" + internal(Progress.class) + ";)L" + internal(MovieSoundLevel.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.track-scene.get-sound-level",
+                SceneTrack.class,
+                "getSoundLevel",
+                "(L" + internal(Progress.class) + ";)L" + internal(MovieSoundLevel.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.movie-sound-level.get-level01", MovieSoundLevel.class, "getLevel01", "(D)F"));
+        values.add(method("cubism.editor-model.track-source.end", TrackSource.class, "end", "()I"));
+        values.add(StaticSelector.classSelector("cubism.editor-model.progress.class", internal(Progress.class)));
+        values.add(new StaticSelector(
+                "cubism.editor-model.effect-sound-default.attr-volume",
+                "cubism.editor-model.effect-sound-default.attr-volume",
+                StaticSelector.Kind.FIELD,
+                internal(SoundDefaultEffect.class),
+                "attrVolume",
+                "L" + internal(AttrF.class) + ";",
+                StaticSelector.ACCESS_PUBLIC,
+                8));
         values.add(StaticSelector.field(
                 "cubism.editor-model.attr.option-key-fade-in-msec",
                 internal(Attr.class),
@@ -4659,6 +4955,8 @@ class EditorDocumentReadAccessTest {
         values.add(method("cubism.editor-model.movie-info.set-fps", MovieInfo.class, "setFps", "(D)V"));
         values.add(method("cubism.editor-model.movie-info.set-width", MovieInfo.class, "setWidth", "(I)V"));
         values.add(method("cubism.editor-model.movie-info.set-height", MovieInfo.class, "setHeight", "(I)V"));
+        values.add(method("cubism.editor-model.scene-document.set-width", SceneDocument.class, "setWidth", "(I)V"));
+        values.add(method("cubism.editor-model.scene-document.set-height", SceneDocument.class, "setHeight", "(I)V"));
         values.add(method("cubism.editor-model.movie-info.set-loop-motion", MovieInfo.class, "setLoopMotion", "(Z)V"));
         values.add(method(
                 "cubism.editor-model.movie-info.set-workspace-start", MovieInfo.class, "setWorkspaceStart", "(I)V"));

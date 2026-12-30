@@ -81,6 +81,64 @@ class VerifiedEditorCommandAdapterTest {
     }
 
     @Test
+    void loadsAllNativeEditorCommandIdsFromJsonAndEnforces5303And5304Boundaries() {
+        for (EditorCommand command : EditorCommand.values()) {
+            String nativeId = NativeEditorCommandIds.id(command);
+            assertTrue(nativeId != null && nativeId.startsWith("CMD_"), "missing JSON native id for " + command.name());
+            assertEquals(Optional.of(command), NativeEditorCommandIds.commandForNativeId(nativeId));
+            assertEquals(command.id(), NativeEditorCommandIds.commandIdForNativeId(nativeId));
+        }
+
+        AtomicInteger calls = new AtomicInteger();
+        AtomicBoolean invokedOnEdt = new AtomicBoolean();
+        Host.install(menu(
+                item("CMD_SET_CURRENT_PARAMETER_AS_DEFAULT", true, calls, invokedOnEdt),
+                item("CMD_PASTE_AS_COPIED_SHAPE", true, calls, invokedOnEdt),
+                item("CMD_PLAY_OR_STOP_RANDOM_POSE", true, calls, invokedOnEdt),
+                item("CMD_PALETTE_SET_MOVE_TARGET", true, calls, invokedOnEdt),
+                item("CMD_PALETTE_MOVE_HERE", true, calls, invokedOnEdt)));
+
+        VerifiedEditorCommandAdapter v5302 = new VerifiedEditorCommandAdapter(resolver("5.3.02"));
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                v5302.execute(EditorCommand.SET_CURRENT_PARAMETER_AS_DEFAULT).status());
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                v5302.execute(EditorCommand.PASTE_AS_COPIED_SHAPE).status());
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                v5302.execute(EditorCommand.PLAY_OR_STOP_RANDOM_POSE).status());
+
+        VerifiedEditorCommandAdapter v5303 = new VerifiedEditorCommandAdapter(resolver("5.3.03"));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                v5303.execute(EditorCommand.SET_CURRENT_PARAMETER_AS_DEFAULT).status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                v5303.execute(EditorCommand.PASTE_AS_COPIED_SHAPE).status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                v5303.execute(EditorCommand.PLAY_OR_STOP_RANDOM_POSE).status());
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                v5303.execute(EditorCommand.PALETTE_SET_MOVE_TARGET).status());
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                v5303.execute(EditorCommand.PALETTE_MOVE_HERE).status());
+        assertEquals(3, calls.get());
+        assertTrue(invokedOnEdt.get());
+
+        VerifiedEditorCommandAdapter v5304 = new VerifiedEditorCommandAdapter(resolver("5.3.04"));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                v5304.execute(EditorCommand.PALETTE_SET_MOVE_TARGET).status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                v5304.execute(EditorCommand.PALETTE_MOVE_HERE).status());
+        assertEquals(5, calls.get());
+    }
+
+    @Test
     void sanitizesHostCallbackFailures() {
         JMenuItem failing = new JMenuItem("failing");
         failing.setActionCommand("CMD_NEXT_FRAME");

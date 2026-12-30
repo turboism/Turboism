@@ -1,26 +1,26 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.deformer-batch-rename
-version: 0.68.9
+version: 0.69.0
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: deformer, rename, batch-edit
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
 interface: swing
 ---
 
-# 变形器批量重命名
+# 批量重命名
 
 > **Turboism 官方插件** · **状态：预览版**
 
-根据子物体名称与绑定参数，为当前模型的弯曲、旋转变形器生成名称建议。先预览、选择，再确认批量重命名。
+通过可组合规则或变形器自动推导，预览并批量重命名部件、变形器、图形网格与参数。
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.9` |
+| 版本 | `0.69.0` |
 | 插件 ID | `dev.turboism.plugin.deformer-batch-rename` |
 | 分类 | `modeling` |
 | 标签 | deformer, rename, batch-edit |
@@ -34,7 +34,7 @@ interface: swing
 
 ## 要求与兼容性
 
-需要 Turboism 0.67.0 及以上版本和已打开的 Cubism 模型。下方兼容性由 SDK 推导，不代表已完成真机验证。
+需要 Turboism 0.70.20 及以上版本和已打开的 Cubism 模型。下方兼容性由 SDK 推导，不代表已完成真机验证。
 
 <!-- compatibility:begin -->
 **Cubism Editor 版本支持（自动生成）：** 全部审核版本（5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05，共 21 个精确版本）.
@@ -99,13 +99,18 @@ interface: swing
 
 ## 更新日志
 
+### 0.69.0
+
+- 升级为统一的多对象批量重命名工作台，支持对部件、变形器、图形网格与参数执行可组合规则重命名，并保留变形器自动推导模式。
+- 将最低 Turboism API 提升到 `[0.70.20,)`，以匹配多对象批量重命名 SDK 与窗口工厂接口。
+
 ### 0.68.9
 
 - 更新“安装与启用”一节，改为描述当前的随包发布与插件市场获取方式。
 
 ### 0.68.1
 
-- 将最低 Turboism API 提升到 [0.70.0,)，与插件实际使用的 SDK 成员一致。
+- 将最低 Turboism API 提升到 [0.70.20,)，与插件实际使用的 SDK 成员一致。
 
 ### 0.1.0
 

@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: launcher, commands, shortcut
-turboismApi: "[0.70.19,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
 interface: swing
 ---
@@ -40,7 +40,7 @@ interface: swing
 
 ## 要件と互換性
 
-- **SDK API 範囲:** `[0.70.19,)`。
+- **SDK API 範囲:** `[0.70.20,)`。
 - **Cubism:** Cubism が必要です。レビュー済みの Editor（`5.2.03`、`5.3.02`、`5.3.03` など）をサポートし、宣言されたサービスと機能が利用可能な場合にのみ各機能を提供します。
 - **インターフェースモード:** `swing`。
 - **プラグイン依存関係:** なし。
@@ -82,6 +82,7 @@ interface: swing
 | `turboism.cubism.project.read` | `application` | コマンドパレットで利用可能な Cubism ワークスペース一覧とアクティブ状態を読み取ります。 |
 | `turboism.cubism.recent-file.read` | `application` | 最近開いた Cubism プロジェクトをコマンドパレットに一覧表示し、選択したプロジェクトを開きます。 |
 | `turboism.ui.workspace.modify` | `application` | コマンドパレットからワークスペースを切り替え、既定のワークスペースレイアウトを保存またはリセットします。 |
+| `turboism.ui.workspace.observe` | `application` | パレット表示中にアクティブなワークスペースが切り替わった際、コマンドパレットのワークスペース項目を更新します。 |
 | `turboism.file.read` | `application` | プラグインストレージから最近実行したコマンド履歴を読み込みます。 |
 | `turboism.file.write` | `application` | SAVE などのファイル保存系 Editor コマンドをパレットから実行し、最近実行したコマンドをプラグインストレージに保存できるようにします。 |
 | `turboism.network.fetch` | `application` | Live2D ウェブページを開く Editor コマンドをパレットから起動できるようにします。 |
@@ -129,6 +130,7 @@ interface: swing
 
 - Cubism 5.0+ のワークスペース管理（アクティブバッジ付きワークスペース切り替え、既定レイアウトの保存、既定レイアウトのリセット）をコマンドパレットに統合し、細粒度のワークスペース変更権限に対応しました。
 - テーマカラー合成ヘルパーを SDK の `TurboismThemeTokens` に委譲しました。
+- Cubism 5.2–5.3 で新たに対応した 22 件の `EditorCommand` 項目について、各言語のコマンド名とベースライン i18n キーを追加しました。
 
 ### 0.68.13
 

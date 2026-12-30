@@ -72,8 +72,7 @@ public final class NativeWarpAltMirrorBridge {
 
     private static final String HOST_ADAPTER_PACKAGE = "dev.turboism.";
     private static final String MODELING_ACTION_PACKAGE = "com.live2d.cubism.view.context.action";
-    private static final String DEFORM_BRUSH_SETTINGS =
-            "com.live2d.cubism.view.palette.tool.toolMode.deformBrush.DeformBrushSetting";
+    private static final String DEFORM_BRUSH_SETTINGS = hostSymbol("deformBrushSettingClass");
     private static final String THREAD_CLASS = "java.lang.Thread";
     private static final String POINT_WRITE_METHOD = "moveToOnLocal";
     private static final String CANVAS_WRAPPER_CLASS = hostSymbol("canvasWrapperClass");

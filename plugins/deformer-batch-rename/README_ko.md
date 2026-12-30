@@ -1,26 +1,26 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.deformer-batch-rename
-version: 0.68.9
+version: 0.69.0
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: deformer, rename, batch-edit
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
 interface: swing
 ---
 
-# 디포머 이름 일괄 변경
+# 일괄 이름 변경
 
 > **Turboism 공식 플러그인** · **상태: 프리뷰**
 
-자손 오브젝트 이름과 연결된 파라미터를 바탕으로 현재 모델의 워프 및 회전 디포머에 대한 이름 제안을 생성합니다. 미리 보기에서 변경할 항목을 확인하고 선택한 뒤 일괄 적용할 수 있습니다.
+조합 가능한 규칙 또는 디포머 자동 추론으로 파츠, 디포머, 아트메쉬, 파라미터를 미리 보고 일괄 이름 변경합니다.
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.9` |
+| 버전 | `0.69.0` |
 | 플러그인 ID | `dev.turboism.plugin.deformer-batch-rename` |
 | 카테고리 | `modeling` |
 | 태그 | deformer, rename, batch-edit |
@@ -34,7 +34,7 @@ interface: swing
 
 ## 요구 사항 및 호환성
 
-Turboism 0.67.0 이상 버전과 열려 있는 Cubism 모델이 필요합니다. 아래 생성된 호환성 정보는 SDK에서 도출된 것이며 실제 호스트 검증을 의미하지 않습니다.
+Turboism 0.70.20 이상 버전과 열려 있는 Cubism 모델이 필요합니다. 아래 생성된 호환성 정보는 SDK에서 도출된 것이며 실제 호스트 검증을 의미하지 않습니다.
 
 <!-- compatibility:begin -->
 **Cubism Editor 버전 지원(자동 생성):** 검토된 모든 버전(5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05, 정확한 버전 21개).
@@ -99,13 +99,18 @@ Turboism 0.67.0 이상 버전과 열려 있는 Cubism 모델이 필요합니다.
 
 ## 변경 이력
 
+### 0.69.0
+
+- 파츠, 디포머, 아트메쉬, 파라미터에 대한 조합 가능한 규칙 기반 이름 변경과 디포머 자동 추론을 통합한 일괄 이름 변경 워크벤치로 업그레이드했습니다.
+- 다중 오브젝트 일괄 이름 변경 SDK 및 창 팩토리 API에 맞춰 최소 Turboism API를 `[0.70.20,)`으로 올렸습니다.
+
 ### 0.68.9
 
 - 설치 및 활성화 절을 현재의 번들 및 플러그인 마켓 배포에 맞게 갱신했습니다.
 
 ### 0.68.1
 
-- 플러그인이 실제로 사용하는 SDK 멤버에 맞춰 최소 Turboism API를 [0.70.0,)으로 올렸습니다.
+- 플러그인이 실제로 사용하는 SDK 멤버에 맞춰 최소 Turboism API를 [0.70.20,)으로 올렸습니다.
 
 ### 0.1.0
 

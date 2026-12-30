@@ -1073,6 +1073,81 @@
       "alias": "cubism.editor-model.attr.id",
       "kind": "method",
       "optional": true
+    },
+    "effectGetAttr": {
+      "alias": "cubism.editor-model.effect.get-attr",
+      "kind": "method",
+      "optional": true
+    },
+    "effectLipSyncAttrSoundLevel": {
+      "alias": "cubism.editor-model.effect-lip-sync.attr-sound-level",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "effectLipSyncVolumeTypeTrackOutput": {
+      "alias": "cubism.editor-model.effect-lip-sync.volume-type-track-output",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "effectLipSyncVolumeTypeSoundSource": {
+      "alias": "cubism.editor-model.effect-lip-sync.volume-type-sound-source",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "soundTrackClass": {
+      "alias": "cubism.editor-model.sound-track.class",
+      "kind": "class",
+      "optional": true
+    },
+    "soundTrackGetStartFrame": {
+      "alias": "cubism.editor-model.sound-track.get-start-frame",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSoundGetSoundLevel": {
+      "alias": "cubism.editor-model.track-sound.get-sound-level",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSceneGetSoundLevel": {
+      "alias": "cubism.editor-model.track-scene.get-sound-level",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceEnd": {
+      "alias": "cubism.editor-model.track-source.end",
+      "kind": "method",
+      "optional": true
+    },
+    "effectSoundDefaultAttrVolume": {
+      "alias": "cubism.editor-model.effect-sound-default.attr-volume",
+      "kind": "field",
+      "optional": true
+    },
+    "movieSoundLevelGetLevel01": {
+      "alias": "cubism.editor-model.movie-sound-level.get-level01",
+      "kind": "method",
+      "optional": true
+    },
+    "progressClass": {
+      "alias": "cubism.editor-model.progress.class",
+      "kind": "class",
+      "optional": true
+    },
+    "mutableSequenceRemoveDoubleValueAuto": {
+      "alias": "cubism.editor-model.mutable-sequence.remove-double-value-auto",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceSetDoubleValueAuto": {
+      "alias": "cubism.editor-model.mutable-sequence.set-double-value-auto",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceDoubleValue": {
+      "alias": "cubism.editor-model.mutable-sequence.double-value",
+      "kind": "method",
+      "optional": true
     }
   }
 }

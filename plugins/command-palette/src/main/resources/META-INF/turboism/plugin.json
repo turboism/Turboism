@@ -6,7 +6,7 @@
   "version": "0.68.15",
   "description": "Ctrl+K launcher over Cubism Editor menu commands, registered plugin actions, recent projects, and active model entities, searchable by id or localized name.",
   "entrypoints": [ "dev.turboism.plugin.commandpalette.CommandPalettePlugin" ],
-  "turboismApi": "[0.70.19,)",
+  "turboismApi": "[0.70.20,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],
@@ -54,6 +54,10 @@
     "id": "turboism.ui.workspace.modify",
     "scope": "application",
     "reason": "Switches the active Cubism Editor workspace and saves or resets the default workspace layout from the Command Palette."
+  }, {
+    "id": "turboism.ui.workspace.observe",
+    "scope": "application",
+    "reason": "Refreshes Command Palette workspace entries when the active workspace changes while the palette is open."
   }, {
     "id": "turboism.file.read",
     "scope": "application",

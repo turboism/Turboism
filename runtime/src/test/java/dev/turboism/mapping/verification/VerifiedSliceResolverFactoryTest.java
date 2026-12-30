@@ -26,6 +26,7 @@ class VerifiedSliceResolverFactoryTest {
             Map.entry(SliceRegistry.CLIP_MASK, "clipmask"),
             Map.entry(SliceRegistry.CONTROL_APPEARANCE, "ui-control-appearance"),
             Map.entry(SliceRegistry.CORE_PUBLIC_API, "core-model-read"),
+            Map.entry(SliceRegistry.DEFORM_BRUSH, "deform-brush"),
             Map.entry(SliceRegistry.DEFORMER_LIFECYCLE, "deformer-lifecycle"),
             Map.entry(SliceRegistry.EDITOR_COMMAND_ANIMATION, "editor-command-animation"),
             Map.entry(SliceRegistry.EDITOR_COMMAND_EXPORT, "editor-command-export"),
@@ -53,7 +54,10 @@ class VerifiedSliceResolverFactoryTest {
     @MethodSource("allDescriptors")
     void preservesReviewedSliceContract(final SliceDescriptor descriptor) throws Exception {
         final Path root = EditorSelectorContractTestPaths.projectRoot();
-        final String recordVersion = descriptor == SliceRegistry.HOST_CONFLICT_POLYGONS ? "5.3.05" : "5.2.03";
+        final String recordVersion =
+                descriptor == SliceRegistry.HOST_CONFLICT_POLYGONS || descriptor == SliceRegistry.DEFORM_BRUSH
+                        ? "5.3.05"
+                        : "5.2.03";
         final Path record = root.resolve(
                 "build/generated/verification/cubism-" + recordVersion + "-" + RECORDS.get(descriptor) + ".json");
         final var loaded = new StaticVerificationRecordLoader().load(record);

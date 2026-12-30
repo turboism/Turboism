@@ -1,9 +1,114 @@
 package dev.turboism.sdk.cubism.physics;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
 /** Package-private validation helpers for {@link PhysicsSimulatorService} request records. */
 final class PhysicsSimulatorRequestValidation {
 
     private PhysicsSimulatorRequestValidation() {}
+
+    static void validateNormalizationRange(final float min, final float defaultValue, final float max) {
+        if (!Float.isFinite(min) || !Float.isFinite(defaultValue) || !Float.isFinite(max)) {
+            throw new IllegalArgumentException("Normalization bounds must be finite.");
+        }
+    }
+
+    static void validateInputPresetEntry(final String parameterId, final String type, final float weight) {
+        Objects.requireNonNull(parameterId, "parameterId");
+        Objects.requireNonNull(type, "type");
+        if (parameterId.isBlank() || type.isBlank() || !Float.isFinite(weight)) {
+            throw new IllegalArgumentException("Invalid physics input preset entry.");
+        }
+    }
+
+    static void validatePendulumVertex(
+            final int index,
+            final float x,
+            final float y,
+            final float mobility,
+            final float delay,
+            final float acceleration,
+            final float length) {
+        if (index < 0
+                || !Float.isFinite(x)
+                || !Float.isFinite(y)
+                || !Float.isFinite(mobility)
+                || !Float.isFinite(delay)
+                || !Float.isFinite(acceleration)
+                || !Float.isFinite(length)
+                || length < 0.0F) {
+            throw new IllegalArgumentException("Invalid pendulum preset vertex.");
+        }
+    }
+
+    static void requireNonBlank(final String value, final String fieldName, final String message) {
+        Objects.requireNonNull(value, fieldName);
+        if (value.isBlank()) {
+            throw new IllegalArgumentException(message);
+        }
+    }
+
+    static String validateApplyPreset(
+            final String groupId,
+            final String groupName,
+            final String inputPresetName,
+            final String pendulumPresetName) {
+        requireNonBlank(groupId, "groupId", "groupId must not be blank.");
+        if ((inputPresetName == null || inputPresetName.isBlank())
+                && (pendulumPresetName == null || pendulumPresetName.isBlank())) {
+            throw new IllegalArgumentException("At least one of inputPresetName or pendulumPresetName is required.");
+        }
+        return groupName == null || groupName.isBlank() ? groupId : groupName;
+    }
+
+    static void validateSimulationRequest(final int stepsPerSweep, final float excitationAmplitude) {
+        if (stepsPerSweep <= 0 || !Float.isFinite(excitationAmplitude) || excitationAmplitude <= 0.0F) {
+            throw new IllegalArgumentException("Invalid physics simulation request.");
+        }
+    }
+
+    static void validateOutputAdjustment(
+            final PhysicsSimulatorService.OutputAdjustmentAction action,
+            final float targetPercent,
+            final float maxScale) {
+        Objects.requireNonNull(action, "action");
+        if (!Float.isFinite(targetPercent) || targetPercent <= 0.0F || !Float.isFinite(maxScale) || maxScale <= 0.0F) {
+            throw new IllegalArgumentException("targetPercent and maxScale must be positive finite numbers.");
+        }
+    }
+
+    static void validateCursorTrackingBinding(
+            final String parameterId, final PhysicsSimulatorService.CursorAxis axis, final float weight) {
+        Objects.requireNonNull(parameterId, "parameterId");
+        Objects.requireNonNull(axis, "axis");
+        if (parameterId.isBlank() || !Float.isFinite(weight)) {
+            throw new IllegalArgumentException("Invalid cursor tracking binding.");
+        }
+    }
+
+    static void validateFiniteWeight(final Float weight) {
+        if (weight != null && !Float.isFinite(weight)) {
+            throw new IllegalArgumentException("Scene group item weight must be finite.");
+        }
+    }
+
+    static <T> List<T> copyOrEmpty(final List<T> items) {
+        return items == null ? List.of() : List.copyOf(items);
+    }
+
+    static <K, V> Map<K, V> copyOrEmpty(final Map<K, V> map) {
+        return map == null ? Map.of() : Map.copyOf(map);
+    }
+
+    static String nonNullOrEmpty(final String value) {
+        return value == null ? "" : value;
+    }
+
+    static UnsupportedOperationException unavailable() {
+        return new UnsupportedOperationException("Physics simulator service is unavailable.");
+    }
 
     static String validateTransientRequest(
             final String rawMode,

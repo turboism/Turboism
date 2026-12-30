@@ -22,7 +22,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.48` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 239 tools · 26 resources · 2 templates · 11 prompts |
+| Public catalog | 241 tools · 26 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -407,6 +407,8 @@ Supported options include `--instance <id|pid>`, `--project <name|id|path>`, `--
 | `turboism.validation.check` | Runs direct warp Jacobian fold checks, ArtMesh topology/overlap checks, and keyform slope continuity checks across up to 64 active model objects without prior snapshot tokens. |
 | `turboism.validation.interval_scan` | Read-only, raster-free adaptive interval scanner for intermediate-pose ArtMesh flips, degeneracies, edge stretch, and tracked-vertex trajectory deviation along parameter paths or animation timelines. |
 | `turboism.validation.vts_audit` | Read-only deterministic 60Hz VTube Studio (`.vtube.json`) closed-loop face-tracking auditor checking nod-to-mouth leak, single-eye sclera containment across 16 extreme poses, gaze polarity, fast blink/speech response, and pitch/brow gain (G-VTS1..G-VTS5). |
+| `turboism.deform_brush.get` | Reads native Cubism Editor deformation brush capabilities and current settings snapshots for one brush kind or all supported kinds (`DEFORM`, `RESHAPE_WARP_DEFORMER`, `EXPANSION` on `5.3.00+`, `MESH_EDITOR_DEFORM` on `5.3.04+`), including `5.3.00+` shape and rotation. |
+| `turboism.deform_brush.update` | Partially updates one native Cubism Editor deformation brush setting (`size`, `hardness`, `level`, `pressureAdjustsSize`, and `5.3.00+` `shape`/`rotationDegrees`), with optional `EditorCommand.TOOL_MODE_MESH_EDIT_DEFORM_BRUSH` activation when `kind` is `MESH_EDITOR_DEFORM`. |
 | `turboism.shape.copy` | Copies current interpolated shapes for explicit model object IDs into a headless session snapshot without opening dialogs or mutating the system clipboard. |
 | `turboism.shape.blend_paste` | Applies a single-target or multi-target blend paste from a copied shape session within a single atomic native Undo transaction. |
 | `turboism.shape.mapped_paste` | Applies explicit source-to-target multi-object mapped shape paste (Cubism 5.2.00+; includes `CPart` and `CAlias` on 5.3.00+) within a single atomic native Undo transaction. |
@@ -618,7 +620,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 239 typed tool workflows. |
+| `mcp.tools` | Publishes 241 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
