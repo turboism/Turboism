@@ -52,7 +52,7 @@ cp "$repo_root/scripts/preview/README-clipmask-viewer-validation.md" "$bundle_ro
     turboism-agent.jar \
     plugins/clipmask-viewer.jar \
     plugins/clipmask-viewer-validation-exerciser.jar \
-    README.md > SHA256SUMS.txt
+    README.md >SHA256SUMS.txt
 )
 
 printf '[package] Windows clipmask-viewer validation bundle: %s\n' "$bundle_root"

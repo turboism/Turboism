@@ -31,43 +31,98 @@ public class InMemoryConfigRegistry implements PluginConfigRegistry {
 
     private static final Pattern IDENTIFIER = Pattern.compile("[a-z0-9][a-z0-9._-]{0,127}");
 
+    /** Typed configuration values stored by key. */
     public final Map<ConfigKey<?>, Object> values = new ConcurrentHashMap<>();
+
+    /** Scoped string values keyed by relative path and property name. */
     public final Map<String, Map<String, String>> scopedStrings = new ConcurrentHashMap<>();
+
+    /** Monotonic revision counter incremented on each successful write. */
     public final AtomicLong revision = new AtomicLong(0);
 
+    /** Most recently registered configuration schema. */
     public volatile ConfigSchema schema;
+
+    /** Most recently registered schema migrations. */
     public volatile List<ConfigMigration> migrations = List.of();
+
+    /** Most recently registered user-editable schema editor. */
     public volatile ConfigSchemaEditor editor;
+
+    /** Optional key name configured to fail {@link #writeString} calls for fault injection. */
     public volatile String failWriteStringKey;
 
+    /**
+     * Returns the most recently registered schema.
+     *
+     * @return last registered schema, or {@code null} if none
+     */
     public ConfigSchema lastSchema() {
         return schema;
     }
 
+    /**
+     * Returns the most recently registered schema migrations.
+     *
+     * @return immutable list of migrations
+     */
     public List<ConfigMigration> lastMigrations() {
         return migrations;
     }
 
+    /**
+     * Returns the most recently registered schema editor.
+     *
+     * @return last registered editor, or {@code null} if none
+     */
     public ConfigSchemaEditor lastEditor() {
         return editor;
     }
 
+    /**
+     * Returns the current configuration revision.
+     *
+     * @return current revision number
+     */
     public long revision() {
         return revision.get();
     }
 
+    /**
+     * Stores a typed value directly in memory without advancing revision checks.
+     *
+     * @param <T> value type
+     * @param key configuration key
+     * @param value value to store
+     * @return this registry for chaining
+     */
     public <T> InMemoryConfigRegistry set(final ConfigKey<T> key, final T value) {
         Objects.requireNonNull(key, "key");
         values.put(key, value);
         return this;
     }
 
+    /**
+     * Reads a stored typed value directly from memory.
+     *
+     * @param <T> value type
+     * @param key configuration key
+     * @return stored value if present
+     */
     @SuppressWarnings("unchecked")
     public <T> Optional<T> get(final ConfigKey<T> key) {
         Objects.requireNonNull(key, "key");
         return Optional.ofNullable((T) values.get(key));
     }
 
+    /**
+     * Stores a scoped string value directly in memory.
+     *
+     * @param relativePath scoped relative path
+     * @param key property key
+     * @param value property value
+     * @return this registry for chaining
+     */
     public InMemoryConfigRegistry setString(final String relativePath, final String key, final String value) {
         Objects.requireNonNull(relativePath, "relativePath");
         Objects.requireNonNull(key, "key");
@@ -78,6 +133,13 @@ public class InMemoryConfigRegistry implements PluginConfigRegistry {
         return this;
     }
 
+    /**
+     * Reads a scoped string value directly from memory.
+     *
+     * @param relativePath scoped relative path
+     * @param key property key
+     * @return stored string value if present
+     */
     public Optional<String> getString(final String relativePath, final String key) {
         Objects.requireNonNull(relativePath, "relativePath");
         Objects.requireNonNull(key, "key");
@@ -85,6 +147,11 @@ public class InMemoryConfigRegistry implements PluginConfigRegistry {
         return doc != null ? Optional.ofNullable(doc.get(key)) : Optional.empty();
     }
 
+    /**
+     * Configures a key name that causes {@link #writeString} to throw {@link PluginConfigException}.
+     *
+     * @param key key name that should fail writes, or {@code null} to disable failure injection
+     */
     public void setFailWriteStringKey(final String key) {
         this.failWriteStringKey = key;
     }

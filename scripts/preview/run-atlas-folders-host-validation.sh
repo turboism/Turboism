@@ -2,9 +2,12 @@
 # Exact-host folder layout UI validation; the shared Runner owns all host lifecycle.
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/host-validation-env.sh"
-version="${1:?version}"; shift
-label="${1:?run-label}"; shift
-algorithm="${1:?algorithm}"; shift
+version="${1:?version}"
+shift
+label="${1:?run-label}"
+shift
+algorithm="${1:?algorithm}"
+shift
 [[ "$algorithm" == maxrects || "$algorithm" == dalsoo || "$algorithm" == reopen ]] || exit 2
 turboism_require_task_version atlas-folders "$version"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

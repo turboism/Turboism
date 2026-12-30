@@ -20,7 +20,7 @@ fi
 
 turboism_require_task_version semantic-history-primary "$version" || exit 2
 fixture_tsv="$(turboism_select_fixture_tsv "$version")" || exit 2
-IFS=$'\t' read -r fixture_src fixture_sha256 <<< "$fixture_tsv"
+IFS=$'\t' read -r fixture_src fixture_sha256 <<<"$fixture_tsv"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 worktree_id="$(TURBOISM_WORKTREE_ID="${TURBOISM_WORKTREE_ID:-}" "$repo_root/scripts/dev/worktree-id.sh")"

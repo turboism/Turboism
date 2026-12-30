@@ -40,24 +40,28 @@ version="$7"
 language="${12:-${TURBOISM_HOST_VALIDATION_ENVIRONMENT_LANGUAGE:-}}"
 [ -n "$language" ] || fail "missing environment language argument (en, ja, ko, zh)"
 case "$language" in
-  en|ja|ko) ;;
-  zh|zh-Hans|zh-Hant) language=zh ;;
-  *) fail "unsupported language '$language' (en, ja, ko, zh)" ;;
+en | ja | ko) ;;
+zh | zh-Hans | zh-Hant) language=zh ;;
+*) fail "unsupported language '$language' (en, ja, ko, zh)" ;;
 esac
 
 # The runner's context argument 7 is the lane's version token (the adapter's
 # --version): the four-digit form of the reviewed Cubism build. The full Cubism
 # version strings stay accepted so the hook can also be exercised on its own.
 case "$version" in
-  5000|5001|5002|5003|5004|5005|5006|5.0.00|5.0.01|5.0.02|5.0.03|5.0.04|5.0.05|5.0.06)
-    edition="5.0" ;;
-  5100|5101|5102|5103|5.1.00|5.1.01|5.1.02|5.1.03)
-    edition="5.1" ;;
-  5200|5201|5202|5203|5.2.00|5.2.01|5.2.02|5.2.03)
-    edition="5.2" ;;
-  5300|5301|5302|5303|5304|5.3.00|5.3.01|5.3.02|5.3.03|5.3.04)
-    edition="5.3" ;;
-  *) fail "unsupported Cubism version '$version'" ;;
+5000 | 5001 | 5002 | 5003 | 5004 | 5005 | 5006 | 5.0.00 | 5.0.01 | 5.0.02 | 5.0.03 | 5.0.04 | 5.0.05 | 5.0.06)
+  edition="5.0"
+  ;;
+5100 | 5101 | 5102 | 5103 | 5.1.00 | 5.1.01 | 5.1.02 | 5.1.03)
+  edition="5.1"
+  ;;
+5200 | 5201 | 5202 | 5203 | 5.2.00 | 5.2.01 | 5.2.02 | 5.2.03)
+  edition="5.2"
+  ;;
+5300 | 5301 | 5302 | 5303 | 5304 | 5.3.00 | 5.3.01 | 5.3.02 | 5.3.03 | 5.3.04)
+  edition="5.3"
+  ;;
+*) fail "unsupported Cubism version '$version'" ;;
 esac
 
 data_root_parent="$prefix_dir/pfx/drive_c/users"
@@ -86,14 +90,14 @@ length=${#language}
 [ "$length" -le 255 ] || fail "language code is too long to serialize"
 # Fixed ObjectOutputStream header (magic, version, TC_STRING, high length byte),
 # then the length byte, then the UTF-8 payload.
-printf '\254\355\000\005\164\000' > "$target" || fail "cannot write $target"
-printf "$(printf '\\%03o' "$length")" >> "$target" || fail "cannot write $target"
-printf '%s' "$language" >> "$target" || fail "cannot write $target"
+printf '\254\355\000\005\164\000' >"$target" || fail "cannot write $target"
+printf "$(printf '\\%03o' "$length")" >>"$target" || fail "cannot write $target"
+printf '%s' "$language" >>"$target" || fail "cannot write $target"
 
 actual_hex="$(od -An -tx1 -v -- "$target" | tr -d ' \n')"
 expected_hex="aced00057400$(printf '%02x' "$length")$(printf '%s' "$language" | od -An -tx1 -v | tr -d ' \n')"
-[ "$actual_hex" = "$expected_hex" ] \
-  || fail "serialized language store does not match the expected bytes"
+[ "$actual_hex" = "$expected_hex" ] ||
+  fail "serialized language store does not match the expected bytes"
 
 # Record the launcher's language version so the evidence shows whether the seeded
 # Environment Settings language can be told apart from -Duser.language.
@@ -121,7 +125,7 @@ serialized_sha256="$(sha256sum -- "$target" | cut -d' ' -f1)"
   printf 'serializedHex=%s\n' "$actual_hex"
   printf 'previousSerializedHex=%s\n' "$previous_hex"
   printf 'rewrittenExistingValue=%s\n' "$rewritten"
-} > "$evidence_dir/environment-language.properties"
+} >"$evidence_dir/environment-language.properties"
 
 printf 'environment-language: seeded %s into %s (launcherLanguage=%s discriminating=%s)\n' \
   "$language" "$target" "$launcher_language" "$discriminating"

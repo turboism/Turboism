@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.43
+version: 0.68.45
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.43` |
+| Version | `0.68.45` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 236 tools · 26 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -700,6 +700,14 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.45
+
+- Add read-only, revision-anchored deletion impact preview (`preview_delete`, `preview_remove`) and bidirectional object reference graph (`relations`) operations to `turboism.model_objects.read` and `turboism.drawables.read`.
+
+### 0.68.44
+
+- Support optional `sceneScope` (`ACTIVE_SCENE`, `EXPORT_FLAGGED_SCENES`, `EXPLICIT_SCENES`) in MCP motion, video, animated GIF, and PNG sequence export options via `EditorSceneExportScope`.
 
 ### 0.68.43
 

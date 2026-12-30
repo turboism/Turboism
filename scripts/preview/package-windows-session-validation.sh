@@ -89,7 +89,7 @@ cp "$repo_root/validation/separate-save-path-host-probe/fixtures/save-directory-
     plugins/clipmask-viewer.jar \
     "${probe_jars[@]/#/plugins/}" \
     fixtures/save-directory-history.properties \
-    README.md > SHA256SUMS.txt
+    README.md >SHA256SUMS.txt
 )
 
 printf '[package] Windows multi-probe session validation bundle: %s\n' "$bundle_root"

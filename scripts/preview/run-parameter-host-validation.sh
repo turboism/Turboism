@@ -24,17 +24,17 @@ if [ "$#" -gt 0 ] && [[ "$1" != --* ]]; then
 fi
 
 case "$mode" in
-  matrix|model-edit-level|wave1|statistics-read|binding-read|binding-matrix|parameter-menu-smoke|persist-write|persist-read|plugin-scope-close|document-close|native-control-background|native-control-background-document-close|native-control-background-persist-write|native-control-background-persist-reopen|native-control-background-persist-final|perf-observe|perf-observe-zgc|perf-observe-batch|native-baseline|native-tuned|native-tuned2|native-tuned3|native-tuned4|native-tuned5|native-tuned6|native-tuned7) ;;
-  *)
-    echo "error: unsupported validation mode: $mode" >&2
-    exit 2
-    ;;
+matrix | model-edit-level | wave1 | statistics-read | binding-read | binding-matrix | parameter-menu-smoke | persist-write | persist-read | plugin-scope-close | document-close | native-control-background | native-control-background-document-close | native-control-background-persist-write | native-control-background-persist-reopen | native-control-background-persist-final | perf-observe | perf-observe-zgc | perf-observe-batch | native-baseline | native-tuned | native-tuned2 | native-tuned3 | native-tuned4 | native-tuned5 | native-tuned6 | native-tuned7) ;;
+*)
+  echo "error: unsupported validation mode: $mode" >&2
+  exit 2
+  ;;
 esac
 
 turboism_require_task_version parameter "$version" || exit 2
 
 fixture_tsv="$(turboism_select_fixture_tsv "$version")" || exit 2
-IFS=$'\t' read -r fixture_src fixture_sha256 <<< "$fixture_tsv"
+IFS=$'\t' read -r fixture_src fixture_sha256 <<<"$fixture_tsv"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 worktree_id="$(TURBOISM_WORKTREE_ID="${TURBOISM_WORKTREE_ID:-}" "$repo_root/scripts/dev/worktree-id.sh")"
@@ -144,40 +144,40 @@ if [ "$mode" = 'perf-observe-zgc' ] || [ "$mode" = 'perf-observe-batch' ]; then
 fi
 result_timeout=900
 case "$mode" in
-  perf-observe*)
-    # Heavy-model runs can spend ~20min in EDT-starved await before measuring.
-    result_timeout=2100
-    ;;
+perf-observe*)
+  # Heavy-model runs can spend ~20min in EDT-starved await before measuring.
+  result_timeout=2100
+  ;;
 esac
 case "$mode" in
-  persist-write|native-control-background-persist-write|native-control-background-persist-reopen|native-control-background-persist-final)
-    # Persistence validation may intentionally save the copied fixture.
-    fixture_policy=()
-    ;;
+persist-write | native-control-background-persist-write | native-control-background-persist-reopen | native-control-background-persist-final)
+  # Persistence validation may intentionally save the copied fixture.
+  fixture_policy=()
+  ;;
 esac
 case "$mode" in
-  native-control-background*)
-    extra_jvm_options+=(--jvm-option '-Dturboism.editorObjectValidation.trace=true')
-    ;;
+native-control-background*)
+  extra_jvm_options+=(--jvm-option '-Dturboism.editorObjectValidation.trace=true')
+  ;;
 esac
 case "$mode" in
-  perf-observe-zgc)
-    # Combined leg: Turboism + probe + ZGC — validates coexistence and
-    # measures the real write-burst under sub-millisecond-pause GC.
-    extra_jvm_options+=(--jvm-option '-XX:+UseZGC')
-    ;;
-  perf-observe-batch)
-    # R6 leg: identical perf-observe writes but all iterations run inside one
-    # ambient authoring transaction; the transaction commit should coalesce
-    # per-write PARAMETER_PALETTE refreshes into a single native
-    # "Update Parameter Structure" rebuild.
-    extra_jvm_options+=(--jvm-option '-Dturboism.perf.batchWrite=true')
-    ;;
+perf-observe-zgc)
+  # Combined leg: Turboism + probe + ZGC — validates coexistence and
+  # measures the real write-burst under sub-millisecond-pause GC.
+  extra_jvm_options+=(--jvm-option '-XX:+UseZGC')
+  ;;
+perf-observe-batch)
+  # R6 leg: identical perf-observe writes but all iterations run inside one
+  # ambient authoring transaction; the transaction commit should coalesce
+  # per-write PARAMETER_PALETTE refreshes into a single native
+  # "Update Parameter Structure" rebuild.
+  extra_jvm_options+=(--jvm-option '-Dturboism.perf.batchWrite=true')
+  ;;
 esac
 case "$mode" in
-  native-control-background-persist-*)
-    extra_jvm_options+=(--jvm-option '-Dturboism.validation.fixture={FIXTURE}')
-    ;;
+native-control-background-persist-*)
+  extra_jvm_options+=(--jvm-option '-Dturboism.validation.fixture={FIXTURE}')
+  ;;
 esac
 
 exec bash "$runner" \

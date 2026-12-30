@@ -20,6 +20,11 @@ public class RecordingMenuRegistry implements MenuRegistry {
         return () -> contributions.remove(contribution);
     }
 
+    /**
+     * Returns an immutable snapshot of active menu contributions.
+     *
+     * @return registered menu contributions
+     */
     public List<MenuContribution> contributions() {
         return List.copyOf(contributions);
     }

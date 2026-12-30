@@ -36,35 +36,74 @@ public class FakeDrawable implements Drawable {
     /** Morph Targets exposed through {@link #morphTargets()}; tests may mutate this list. */
     public final List<MorphTarget> morphTargets = new ArrayList<>();
 
+    /**
+     * Creates a fake drawable whose name and GUID default to {@code id}.
+     *
+     * @param id art mesh identifier
+     */
     public FakeDrawable(final String id) {
         this(id, id, id);
     }
 
+    /**
+     * Creates a fake drawable whose GUID defaults to {@code id}.
+     *
+     * @param id art mesh identifier
+     * @param name display name
+     */
     public FakeDrawable(final String id, final String name) {
         this(id, name, id);
     }
 
+    /**
+     * Creates a fake drawable with explicit identifier, name, and GUID.
+     *
+     * @param id art mesh identifier
+     * @param name display name
+     * @param guid stable GUID
+     */
     public FakeDrawable(final String id, final String name, final String guid) {
         this.id = new ArtMeshId(Objects.requireNonNull(id, "id"));
         this.name = Objects.requireNonNull(name, "name");
         this.guid = Objects.requireNonNull(guid, "guid");
     }
 
+    /**
+     * Sets the drawable appearance facade returned by {@link #ui()}.
+     *
+     * @param newUi drawable appearance
+     * @return this fake drawable
+     */
     public FakeDrawable withUi(final DrawableAppearance newUi) {
         this.ui = newUi;
         return this;
     }
 
+    /**
+     * Configures {@link #id()} to throw {@link UnsupportedOperationException}.
+     *
+     * @return this fake drawable
+     */
     public FakeDrawable failId() {
         this.failId = true;
         return this;
     }
 
+    /**
+     * Configures {@link #guid()} to throw {@link UnsupportedOperationException}.
+     *
+     * @return this fake drawable
+     */
     public FakeDrawable failGuid() {
         this.failGuid = true;
         return this;
     }
 
+    /**
+     * Configures {@link #name()} to throw {@link UnsupportedOperationException}.
+     *
+     * @return this fake drawable
+     */
     public FakeDrawable failName() {
         this.failName = true;
         return this;

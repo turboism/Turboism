@@ -38,10 +38,20 @@ public class RecordingEventBus implements EventBus {
         }
     }
 
+    /**
+     * Returns an immutable snapshot of all published events in publication order.
+     *
+     * @return published events
+     */
     public List<TurboismEvent> publishedEvents() {
         return List.copyOf(publishedEvents);
     }
 
+    /**
+     * Alias for {@link #publishedEvents()}.
+     *
+     * @return published events
+     */
     public List<TurboismEvent> published() {
         return publishedEvents();
     }

@@ -7,8 +7,20 @@ import org.gradle.api.Task
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.jvm.tasks.Jar
 
+/**
+ * Gradle extension exposed to first-party Turboism plugin subprojects for registering packaged JAR
+ * and generated event-subscriber catalog verification tasks.
+ */
 open class TurboismPluginExtension @Inject constructor(private val project: Project) {
 
+    /**
+     * Registers a verification task that validates the plugin's packaged JAR contains every entry
+     * in [requiredEntries], at least one class file, and only classes matching [classPrefix].
+     *
+     * @param taskName the Gradle task name to register on the owning plugin project
+     * @param requiredEntries JAR entry paths that must be present in the packaged artifact
+     * @param classPrefix required slash-delimited package prefix for every class in the JAR
+     */
     fun verifyJar(taskName: String, requiredEntries: Set<String>, classPrefix: String) {
         val pluginJar = project.tasks.named(JAR_TASK, Jar::class.java).flatMap { it.archiveFile }
         val verifyTask =
@@ -45,6 +57,12 @@ open class TurboismPluginExtension @Inject constructor(private val project: Proj
         }
     }
 
+    /**
+     * Registers [VerifyGeneratedSubscriberCatalog] for the owning plugin subproject and wires it
+     * into both the subproject `check` task and the root `checkGeneratedSubscriberCatalogs` gate.
+     *
+     * @param catalogClass optional fully qualified catalog class name expected in service metadata
+     */
     @JvmOverloads
     fun verifySubscriberCatalog(catalogClass: String? = null) {
         val verifyTask =

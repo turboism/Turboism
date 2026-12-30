@@ -12,8 +12,14 @@ bundle_root="$repo_root/build/manual-test/$worktree_id/windows-psd-clip-mask-val
 plugin_jar="$bundle_root/plugins/psd-clip-mask-import.jar"
 probe_jar="$bundle_root/plugins/psd-clip-mask-validation-probe.jar"
 
-[ -f "$plugin_jar" ] || { printf 'error: bundle plugin jar missing: %s\n' "$plugin_jar" >&2; exit 1; }
-[ -f "$probe_jar" ] || { printf 'error: bundle probe jar missing: %s\n' "$probe_jar" >&2; exit 1; }
+[ -f "$plugin_jar" ] || {
+  printf 'error: bundle plugin jar missing: %s\n' "$plugin_jar" >&2
+  exit 1
+}
+[ -f "$probe_jar" ] || {
+  printf 'error: bundle probe jar missing: %s\n' "$probe_jar" >&2
+  exit 1
+}
 
 # Production plugin descriptor declares baseName META-INF/turboism/i18n/messages
 # with locales en, ja, ko, zh-Hans, zh-Hant (dash -> underscore paths).

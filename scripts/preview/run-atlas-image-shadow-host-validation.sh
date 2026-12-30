@@ -34,7 +34,8 @@ fail() {
 # reads. A stored digest restated host build identity that the whole-JAR pin already decides,
 # and it broke on every reviewed regeneration of these files.
 require_config_booleans() {
-  local path="$1" label="$2"; shift 2
+  local path="$1" label="$2"
+  shift 2
   python3 - "$path" "$label" "$@" <<'PYCONFIG' || fail "$label does not carry the reviewed preference fields"
 import json, sys
 from pathlib import Path
@@ -117,8 +118,8 @@ for arg in "$@"; do
 done
 if [[ "$tri_identity_probe_flag" == 1 ]]; then
   [[ "$version" == 5303 ]] || fail '--tri-identity-probe is 5303-only'
-  [[ "$run_label" == t029-identity-01-heavy-nolayout ]] \
-    || fail '--tri-identity-probe requires the exact label t029-identity-01-heavy-nolayout'
+  [[ "$run_label" == t029-identity-01-heavy-nolayout ]] ||
+    fail '--tri-identity-probe requires the exact label t029-identity-01-heavy-nolayout'
 fi
 # T029-TRIAB: the dump+weave A/B flag is 5303-only and only ever runs on the interleaved
 # leg labels. A triab label without the flag would silently run baseline — fail closed
@@ -129,10 +130,10 @@ if [[ "$run_label" =~ ^t029-triab-(base|woven)([0-9]+)-heavy-nolayout(-jfr)?$ ]]
 fi
 if [[ "$tri_weave_ab_flag" == 1 || -n "$tri_weave_leg" ]]; then
   [[ "$version" == 5303 ]] || fail '--tri-weave-ab is 5303-only'
-  [[ -n "$tri_weave_leg" ]] \
-    || fail '--tri-weave-ab requires a label t029-triab-<base|woven><N>-heavy-nolayout[-jfr]'
-  [[ "$tri_weave_ab_flag" == 1 ]] \
-    || fail 'a t029-triab-* label requires --tri-weave-ab so the leg cannot run uninstrumented'
+  [[ -n "$tri_weave_leg" ]] ||
+    fail '--tri-weave-ab requires a label t029-triab-<base|woven><N>-heavy-nolayout[-jfr]'
+  [[ "$tri_weave_ab_flag" == 1 ]] ||
+    fail 'a t029-triab-* label requires --tri-weave-ab so the leg cannot run uninstrumented'
 fi
 # T029-DWEAVE: same bidirectional contract on its own label family. The DWEAVE leg
 # carries the dmWeave property namespace — a dweave label without the flag would run
@@ -143,10 +144,10 @@ if [[ "$run_label" =~ ^t029-dweave-(base|woven)([0-9]+)-heavy-nolayout(-jfr)?$ ]
 fi
 if [[ "$tri_dweave_flag" == 1 || -n "$tri_dweave_leg" ]]; then
   [[ "$version" == 5303 ]] || fail '--tri-dweave is 5303-only'
-  [[ -n "$tri_dweave_leg" ]] \
-    || fail '--tri-dweave requires a label t029-dweave-<base|woven><N>-heavy-nolayout[-jfr]'
-  [[ "$tri_dweave_flag" == 1 ]] \
-    || fail 'a t029-dweave-* label requires --tri-dweave so the leg cannot run uninstrumented'
+  [[ -n "$tri_dweave_leg" ]] ||
+    fail '--tri-dweave requires a label t029-dweave-<base|woven><N>-heavy-nolayout[-jfr]'
+  [[ "$tri_dweave_flag" == 1 ]] ||
+    fail 'a t029-dweave-* label requires --tri-dweave so the leg cannot run uninstrumented'
 fi
 # T029-TLINDEX: the four-method edge-index candidate in the tlWeave namespace —
 # identical bidirectional label<->flag contract on its own label family.
@@ -164,26 +165,26 @@ if [[ "$run_label" =~ ^t029-tlprod-(off|on)([0-9]+)-(heavy|std)-nolayout(-jfr)?$
   tri_tlprod_leg="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
 fi
 if [[ "$tri_tlindex_flag" == 1 || -n "$tri_tlindex_leg" || -n "$tri_tlprod_leg" ]]; then
-  [[ -n "$tri_tlindex_leg" || -n "$tri_tlprod_leg" ]] \
-    || fail '--tri-tlindex requires a label t029-tlindex-<base|woven><N>-heavy-nolayout[-jfr] or t029-tlprod-<off|on><N>-<heavy|std>-nolayout[-jfr]'
-  [[ "$tri_tlindex_flag" == 1 ]] \
-    || fail 'a t029-tlindex-*/t029-tlprod-* label requires --tri-tlindex so the leg cannot run uninstrumented'
+  [[ -n "$tri_tlindex_leg" || -n "$tri_tlprod_leg" ]] ||
+    fail '--tri-tlindex requires a label t029-tlindex-<base|woven><N>-heavy-nolayout[-jfr] or t029-tlprod-<off|on><N>-<heavy|std>-nolayout[-jfr]'
+  [[ "$tri_tlindex_flag" == 1 ]] ||
+    fail 'a t029-tlindex-*/t029-tlprod-* label requires --tri-tlindex so the leg cannot run uninstrumented'
   if [[ -n "$tri_tlindex_leg" ]]; then
     [[ "$version" == 5303 ]] || fail 't029-tlindex-* weave legs are 5303-only'
   fi
 fi
 case "$version" in
-  5303)
-    # Fixed path inside Runner's isolated 5303 Proton prefix, not a build-host path.
-    runtime_trusted_source_path='C:\Program Files\Live2D Cubism 5.3.03\app\lib\Live2D_Cubism.jar'
-    ;;
-  5302)
-    runtime_trusted_source_path='C:\Program Files\Live2D Cubism 5.3\app\lib\Live2D_Cubism.jar'
-    ;;
-  5203)
-    runtime_trusted_source_path='C:\Program Files\Live2D Cubism 5.2\app\lib\Live2D_Cubism.jar'
-    ;;
-  *) fail 'T040 admits only exact host versions 5303, 5302, and 5203' ;;
+5303)
+  # Fixed path inside Runner's isolated 5303 Proton prefix, not a build-host path.
+  runtime_trusted_source_path='C:\Program Files\Live2D Cubism 5.3.03\app\lib\Live2D_Cubism.jar'
+  ;;
+5302)
+  runtime_trusted_source_path='C:\Program Files\Live2D Cubism 5.3\app\lib\Live2D_Cubism.jar'
+  ;;
+5203)
+  runtime_trusted_source_path='C:\Program Files\Live2D Cubism 5.2\app\lib\Live2D_Cubism.jar'
+  ;;
+*) fail 'T040 admits only exact host versions 5303, 5302, and 5203' ;;
 esac
 official_jar_sha256="$(turboism_reviewed_jar_sha256 "$version")" || exit 2
 # 5302 has no reviewed profile in this wrapper outside the production TLINDEX rollout
@@ -198,8 +199,8 @@ fi
 # always used, so an unset property can never silently relax a budget. `-heavy` is 5303-only
 # outside the tlprod rollout legs — the production transformer evidence needs the heavy model
 # on every admitted version, so t029-tlprod-* labels may carry it under 5302/5203 as well.
-[[ "$run_label" == *-heavy* && "$version" != 5303 && -z "$tri_tlprod_leg" ]] \
-  && fail "-heavy is a 5303-only fixture profile outside t029-tlprod-* legs"
+[[ "$run_label" == *-heavy* && "$version" != 5303 && -z "$tri_tlprod_leg" ]] &&
+  fail "-heavy is a 5303-only fixture profile outside t029-tlprod-* legs"
 fixture_env_key="TURBOISM_HOST_VALIDATION_FIXTURE_$version"
 heavy_fixture_env_key="TURBOISM_ATLAS_IMAGE_SHADOW_FIXTURE_HEAVY_$version"
 startup_seconds=240
@@ -212,70 +213,70 @@ exit_timeout_seconds=120
 # work (deferred per-page texture generation) run before the editor closes.
 # Env-driven, bounded, unset = 0 = previous behavior.
 editor_settle_seconds="${TURBOISM_ATLAS_IMAGE_SHADOW_EDITOR_SETTLE_SECONDS:-0}"
-[[ "$editor_settle_seconds" =~ ^[0-9]{1,4}$ ]] \
-  || fail 'editor settle seconds must be 0-9999'
+[[ "$editor_settle_seconds" =~ ^[0-9]{1,4}$ ]] ||
+  fail 'editor settle seconds must be 0-9999'
 # Read-only menu-tree enumeration for fixed-contract label discovery (export path).
 # Env-driven, default off; the driver writes run/menu-tree.txt next to stage evidence.
 menu_dump="${TURBOISM_ATLAS_IMAGE_SHADOW_MENU_DUMP:-false}"
-[[ "$menu_dump" == "true" || "$menu_dump" == "false" ]] \
-  || fail 'menu dump must be true or false'
+[[ "$menu_dump" == "true" || "$menu_dump" == "false" ]] ||
+  fail 'menu dump must be true or false'
 # Export-dialog shape discovery: opens the host's moc3 export dialog, dumps its
 # component tree, then closes it via window-close. No export is ever confirmed.
 export_probe="${TURBOISM_ATLAS_IMAGE_SHADOW_EXPORT_PROBE:-false}"
-[[ "$export_probe" == "true" || "$export_probe" == "false" ]] \
-  || fail 'export probe must be true or false'
+[[ "$export_probe" == "true" || "$export_probe" == "false" ]] ||
+  fail 'export probe must be true or false'
 # Real-order export observation: the probe runs after the editor round-trip so the
 # export pipeline sees caches produced by the editor pass.
 export_after_editor="${TURBOISM_ATLAS_IMAGE_SHADOW_EXPORT_AFTER_EDITOR:-false}"
-[[ "$export_after_editor" == "true" || "$export_after_editor" == "false" ]] \
-  || fail 'export-after-editor flag must be true or false'
+[[ "$export_after_editor" == "true" || "$export_after_editor" == "false" ]] ||
+  fail 'export-after-editor flag must be true or false'
 # Second editor open→OK round-trip: exercises cache-reuse verdicts on the reopened
 # editor's fresh atlas instances.
 editor_reopen="${TURBOISM_ATLAS_IMAGE_SHADOW_EDITOR_REOPEN:-false}"
-[[ "$editor_reopen" == "true" || "$editor_reopen" == "false" ]] \
-  || fail 'editor-reopen flag must be true or false'
+[[ "$editor_reopen" == "true" || "$editor_reopen" == "false" ]] ||
+  fail 'editor-reopen flag must be true or false'
 resource_observation="${TURBOISM_ATLAS_IMAGE_SHADOW_RESOURCE_OBSERVATION:-false}"
-[[ "$resource_observation" == true || "$resource_observation" == false ]] \
-  || fail 'resource-observation flag must be true or false'
+[[ "$resource_observation" == true || "$resource_observation" == false ]] ||
+  fail 'resource-observation flag must be true or false'
 case "$run_label" in
-  *-heavy*)
-    fixture_env_key="$heavy_fixture_env_key"
-    fixture="${!heavy_fixture_env_key:-}"
-    fixture_name="$heavy_fixture_name"
-    fixture_sha256="$heavy_fixture_sha256"
-    startup_seconds=1800
-    close_poll_seconds=1800
-    layout_dialog_seconds=900
-    driver_timeout_seconds=3600
-    result_timeout_seconds=3600
-    exit_timeout_seconds=300
-    ;;
-  *)
-    # The default fixture stays behind the reviewed per-version key; the heavy profile above
-    # must not depend on that key being configured. Under 5203 the canonical name is the
-    # reviewed opacity52 basename rather than the local file's own name. Production legs
-    # do not bypass this fixed name/hash pair with an arbitrary environment-supplied hash.
-    turboism_select_fixture "$version" || exit 2
-    fixture="${fixture_src:-}"
-    if [[ "$version" == 5203 ]]; then
-      fixture_name="$opacity52_fixture_name"
-      fixture_sha256="$opacity52_fixture_sha256"
-    else
-      fixture_name="$circle100_fixture_name"
-      fixture_sha256="$circle100_fixture_sha256"
-    fi
-    ;;
+*-heavy*)
+  fixture_env_key="$heavy_fixture_env_key"
+  fixture="${!heavy_fixture_env_key:-}"
+  fixture_name="$heavy_fixture_name"
+  fixture_sha256="$heavy_fixture_sha256"
+  startup_seconds=1800
+  close_poll_seconds=1800
+  layout_dialog_seconds=900
+  driver_timeout_seconds=3600
+  result_timeout_seconds=3600
+  exit_timeout_seconds=300
+  ;;
+*)
+  # The default fixture stays behind the reviewed per-version key; the heavy profile above
+  # must not depend on that key being configured. Under 5203 the canonical name is the
+  # reviewed opacity52 basename rather than the local file's own name. Production legs
+  # do not bypass this fixed name/hash pair with an arbitrary environment-supplied hash.
+  turboism_select_fixture "$version" || exit 2
+  fixture="${fixture_src:-}"
+  if [[ "$version" == 5203 ]]; then
+    fixture_name="$opacity52_fixture_name"
+    fixture_sha256="$opacity52_fixture_sha256"
+  else
+    fixture_name="$circle100_fixture_name"
+    fixture_sha256="$circle100_fixture_sha256"
+  fi
+  ;;
 esac
 [[ -n "$fixture" ]] || fail "fixture requires $fixture_env_key in ignored .env/environment"
 [[ "$fixture" = /* ]] || fail "fixture source path must be absolute: $fixture"
 if [[ "$version" == 5303 ]]; then
-  [[ "$(basename -- "$fixture")" == "$fixture_name" ]] \
-    || fail "fixture source basename mismatch: $fixture"
+  [[ "$(basename -- "$fixture")" == "$fixture_name" ]] ||
+    fail "fixture source basename mismatch: $fixture"
 fi
 [[ -f "$fixture" && ! -L "$fixture" ]] || fail "fixture source is not a regular non-symlink file"
 fixture="$(realpath -e -- "$fixture")"
-[[ "$(sha256sum "$fixture" | cut -d' ' -f1)" == "$fixture_sha256" ]] \
-  || fail "allowlisted $fixture_name hash mismatch: $fixture"
+[[ "$(sha256sum "$fixture" | cut -d' ' -f1)" == "$fixture_sha256" ]] ||
+  fail "allowlisted $fixture_name hash mismatch: $fixture"
 
 # The layout scale is this scene's only per-job parameter, and the queue hands the wrapper
 # exactly {version} and {runLabel}: so it is selected here from an explicit, strictly
@@ -285,23 +286,23 @@ layout_scale_percent=40
 layout_scale_matches=0
 remaining_label="$run_label"
 while [[ "$remaining_label" == *-scale* ]]; do
-  [[ "$remaining_label" =~ -scale([0-9]+)(.*)$ ]] \
-    || fail "run label has a malformed layout scale: $run_label"
+  [[ "$remaining_label" =~ -scale([0-9]+)(.*)$ ]] ||
+    fail "run label has a malformed layout scale: $run_label"
   case "${BASH_REMATCH[1]}" in
-    40|60) layout_scale_percent="${BASH_REMATCH[1]}" ;;
-    *) fail "run label selects an unknown layout scale: $run_label" ;;
+  40 | 60) layout_scale_percent="${BASH_REMATCH[1]}" ;;
+  *) fail "run label selects an unknown layout scale: $run_label" ;;
   esac
   layout_scale_matches=$((layout_scale_matches + 1))
   remaining_label="${BASH_REMATCH[2]}"
 done
-[[ "$layout_scale_matches" -le 1 ]] \
-  || fail "run label selects the layout scale more than once: $run_label"
+[[ "$layout_scale_matches" -le 1 ]] ||
+  fail "run label selects the layout scale more than once: $run_label"
 
 # `-nolayout` models the "load / keep the texture set" path: the editor is opened and confirmed
 # without touching any layout. Default stays the auto-layout scenario.
 layout_mode=auto-scale
 case "$run_label" in
-  *-nolayout*) layout_mode=preserve ;;
+*-nolayout*) layout_mode=preserve ;;
 esac
 
 # Triangulation-hash A/B. `-meshprobe` installs the observation-only agent (identical
@@ -309,8 +310,8 @@ esac
 # need an explicitly supplied agent JAR, and both write their digest into the task home.
 mesh_hash_mode=''
 case "$run_label" in
-  *-meshfix*) mesh_hash_mode=fix ;;
-  *-meshprobe*) mesh_hash_mode=probe ;;
+*-meshfix*) mesh_hash_mode=fix ;;
+*-meshprobe*) mesh_hash_mode=probe ;;
 esac
 mesh_hash_agent=''
 mesh_hash_agent_sha256=''
@@ -318,14 +319,14 @@ mesh_hash_agent_sha256=''
 # preimage is kept here.
 if [[ -n "$mesh_hash_mode" ]]; then
   mesh_hash_agent="${TURBOISM_MESH_HASH_AGENT:-}"
-  [[ -n "$mesh_hash_agent" ]] \
-    || fail 'mesh hash labels require TURBOISM_MESH_HASH_AGENT'
+  [[ -n "$mesh_hash_agent" ]] ||
+    fail 'mesh hash labels require TURBOISM_MESH_HASH_AGENT'
   [[ "$mesh_hash_agent" = /* ]] || fail 'mesh hash agent path must be absolute'
-  [[ -f "$mesh_hash_agent" && ! -L "$mesh_hash_agent" ]] \
-    || fail 'mesh hash agent is not a regular non-symlink file'
+  [[ -f "$mesh_hash_agent" && ! -L "$mesh_hash_agent" ]] ||
+    fail 'mesh hash agent is not a regular non-symlink file'
   mesh_hash_agent="$(realpath -e -- "$mesh_hash_agent")"
-  [[ "$(basename -- "$mesh_hash_agent")" == mesh-hash-agent.jar ]] \
-    || fail 'mesh hash agent basename must be mesh-hash-agent.jar'
+  [[ "$(basename -- "$mesh_hash_agent")" == mesh-hash-agent.jar ]] ||
+    fail 'mesh hash agent basename must be mesh-hash-agent.jar'
   mesh_hash_agent_sha256="$(sha256sum "$mesh_hash_agent" | cut -d' ' -f1)"
 fi
 
@@ -335,16 +336,16 @@ fi
 # witness that the target class stayed unpatched; a fix-mode agent would mask the outcome.
 mesh_pref_off=0
 case "$run_label" in
-  *-meshoff*) mesh_pref_off=1 ;;
+*-meshoff*) mesh_pref_off=1 ;;
 esac
 mesh_off_config=''
 mesh_off_config_sha256=''
 if [[ "$mesh_pref_off" == 1 ]]; then
-  [[ "$mesh_hash_mode" == probe ]] \
-    || fail '-meshoff requires -meshprobe observation and forbids -meshfix'
+  [[ "$mesh_hash_mode" == probe ]] ||
+    fail '-meshoff requires -meshprobe observation and forbids -meshfix'
   mesh_off_config="$root/validation/mesh-triangulation-hash/home-config-meshoff.json"
-  [[ -f "$mesh_off_config" && ! -L "$mesh_off_config" ]] \
-    || fail 'mesh-off home config is not a regular non-symlink file'
+  [[ -f "$mesh_off_config" && ! -L "$mesh_off_config" ]] ||
+    fail 'mesh-off home config is not a regular non-symlink file'
   mesh_off_config="$(realpath -e -- "$mesh_off_config")"
   require_config_booleans "$mesh_off_config" 'mesh-off home config' meshTriangulationHashFix=false
   # Recorded for the run receipt only; admission is the field check above.
@@ -375,11 +376,11 @@ atlas_off_config=''
 atlas_off_config_sha256=''
 atlas_reuse_off_config_sha256=''
 if [[ "$atlas_pref_off" == 1 ]]; then
-  [[ "$mesh_pref_off" == 0 ]] \
-    || fail '-atlasoff cannot combine with -meshoff: a single home config is staged'
+  [[ "$mesh_pref_off" == 0 ]] ||
+    fail '-atlasoff cannot combine with -meshoff: a single home config is staged'
   atlas_off_config="$root/validation/atlas-image-tile-patch/home-config-atlasoff.json"
-  [[ -f "$atlas_off_config" && ! -L "$atlas_off_config" ]] \
-    || fail 'atlas-off home config is not a regular non-symlink file'
+  [[ -f "$atlas_off_config" && ! -L "$atlas_off_config" ]] ||
+    fail 'atlas-off home config is not a regular non-symlink file'
   atlas_off_config="$(realpath -e -- "$atlas_off_config")"
   require_config_booleans "$atlas_off_config" 'atlas-off home config' \
     atlasTileBbox=false atlasCacheReuse=false
@@ -387,11 +388,11 @@ if [[ "$atlas_pref_off" == 1 ]]; then
 fi
 reuse_off_config=''
 if [[ "$atlas_reuse_pref_off" == 1 ]]; then
-  [[ "$mesh_pref_off" == 0 && "$atlas_pref_off" == 0 ]] \
-    || fail '-reuseoff cannot combine with -meshoff/-atlasoff: one home config is staged'
+  [[ "$mesh_pref_off" == 0 && "$atlas_pref_off" == 0 ]] ||
+    fail '-reuseoff cannot combine with -meshoff/-atlasoff: one home config is staged'
   reuse_off_config="$root/validation/atlas-image-tile-patch/home-config-atlasreuseoff.json"
-  [[ -f "$reuse_off_config" && ! -L "$reuse_off_config" ]] \
-    || fail 'reuse-off home config is not a regular non-symlink file'
+  [[ -f "$reuse_off_config" && ! -L "$reuse_off_config" ]] ||
+    fail 'reuse-off home config is not a regular non-symlink file'
   reuse_off_config="$(realpath -e -- "$reuse_off_config")"
   require_config_booleans "$reuse_off_config" 'reuse-off home config' \
     atlasTileBbox=true atlasCacheReuse=false
@@ -408,11 +409,11 @@ tlindex_pref_off=0
 tlindex_off_config=''
 tlindex_off_config_sha256=''
 if [[ "$tlindex_pref_off" == 1 ]]; then
-  [[ "$mesh_pref_off" == 0 && "$atlas_pref_off" == 0 && "$atlas_reuse_pref_off" == 0 ]] \
-    || fail 'tlprod-off cannot combine with -meshoff/-atlasoff/-reuseoff: one home config is staged'
+  [[ "$mesh_pref_off" == 0 && "$atlas_pref_off" == 0 && "$atlas_reuse_pref_off" == 0 ]] ||
+    fail 'tlprod-off cannot combine with -meshoff/-atlasoff/-reuseoff: one home config is staged'
   tlindex_off_config="$root/validation/triangulation-tlindex/home-config-tlindexoff.json"
-  [[ -f "$tlindex_off_config" && ! -L "$tlindex_off_config" ]] \
-    || fail 'tlindex-off home config is not a regular non-symlink file'
+  [[ -f "$tlindex_off_config" && ! -L "$tlindex_off_config" ]] ||
+    fail 'tlindex-off home config is not a regular non-symlink file'
   tlindex_off_config="$(realpath -e -- "$tlindex_off_config")"
   require_config_booleans "$tlindex_off_config" 'tlindex-off home config' \
     meshTriangulationEdgeIndex=false
@@ -426,20 +427,20 @@ fi
 timing_agent=''
 timing_agent_sha256=''
 case "$run_label" in
-  *-atlastiming*)
-    [[ -z "$mesh_hash_mode" ]] \
-      || fail '-atlastiming forbids mesh agents: their probe work distorts measured durations'
-    timing_agent="${TURBOISM_ATLAS_TIMING_AGENT:-}"
-    [[ -n "$timing_agent" ]] \
-      || fail 'atlastiming labels require TURBOISM_ATLAS_TIMING_AGENT'
-    [[ "$timing_agent" = /* ]] || fail 'atlas timing agent path must be absolute'
-    [[ -f "$timing_agent" && ! -L "$timing_agent" ]] \
-      || fail 'atlas timing agent is not a regular non-symlink file'
-    timing_agent="$(realpath -e -- "$timing_agent")"
-    [[ "$(basename -- "$timing_agent")" == atlas-timing-agent.jar ]] \
-      || fail 'atlas timing agent basename must be atlas-timing-agent.jar'
-    timing_agent_sha256="$(sha256sum "$timing_agent" | cut -d' ' -f1)"
-    ;;
+*-atlastiming*)
+  [[ -z "$mesh_hash_mode" ]] ||
+    fail '-atlastiming forbids mesh agents: their probe work distorts measured durations'
+  timing_agent="${TURBOISM_ATLAS_TIMING_AGENT:-}"
+  [[ -n "$timing_agent" ]] ||
+    fail 'atlastiming labels require TURBOISM_ATLAS_TIMING_AGENT'
+  [[ "$timing_agent" = /* ]] || fail 'atlas timing agent path must be absolute'
+  [[ -f "$timing_agent" && ! -L "$timing_agent" ]] ||
+    fail 'atlas timing agent is not a regular non-symlink file'
+  timing_agent="$(realpath -e -- "$timing_agent")"
+  [[ "$(basename -- "$timing_agent")" == atlas-timing-agent.jar ]] ||
+    fail 'atlas timing agent basename must be atlas-timing-agent.jar'
+  timing_agent_sha256="$(sha256sum "$timing_agent" | cut -d' ' -f1)"
+  ;;
 esac
 
 # `-tilepatch` / `-tilepatchref` install the validation-only kernel-patch agent:
@@ -452,23 +453,23 @@ tilepatch_agent=''
 tilepatch_agent_sha256=''
 tilepatch_mode=''
 case "$run_label" in
-  *-tilepatchref*) tilepatch_mode=hashOnly ;;
-  *-tilepatch*)    tilepatch_mode=tiled ;;
+*-tilepatchref*) tilepatch_mode=hashOnly ;;
+*-tilepatch*) tilepatch_mode=tiled ;;
 esac
 if [[ -n "$tilepatch_mode" ]]; then
   tilepatch_agent="${TURBOISM_TILE_PATCH_AGENT:-}"
-  [[ -n "$tilepatch_agent" ]] \
-    || fail 'tilepatch labels require TURBOISM_TILE_PATCH_AGENT'
+  [[ -n "$tilepatch_agent" ]] ||
+    fail 'tilepatch labels require TURBOISM_TILE_PATCH_AGENT'
   [[ "$tilepatch_agent" = /* ]] || fail 'tile patch agent path must be absolute'
-  [[ -f "$tilepatch_agent" && ! -L "$tilepatch_agent" ]] \
-    || fail 'tile patch agent is not a regular non-symlink file'
+  [[ -f "$tilepatch_agent" && ! -L "$tilepatch_agent" ]] ||
+    fail 'tile patch agent is not a regular non-symlink file'
   tilepatch_agent="$(realpath -e -- "$tilepatch_agent")"
-  [[ "$(basename -- "$tilepatch_agent")" == tile-patch-agent.jar ]] \
-    || fail 'tile patch agent basename must be tile-patch-agent.jar'
+  [[ "$(basename -- "$tilepatch_agent")" == tile-patch-agent.jar ]] ||
+    fail 'tile patch agent basename must be tile-patch-agent.jar'
   tilepatch_agent_sha256="$(sha256sum "$tilepatch_agent" | cut -d' ' -f1)"
   if [[ "$tilepatch_mode" == tiled ]]; then
-    [[ "$atlas_pref_off" == 1 ]] \
-      || fail '-tilepatch requires -atlasoff: the production transformer must not race the validation agent for the same class'
+    [[ "$atlas_pref_off" == 1 ]] ||
+      fail '-tilepatch requires -atlasoff: the production transformer must not race the validation agent for the same class'
   fi
 fi
 
@@ -482,7 +483,7 @@ t039_before_main=0
 # task-owned home (never the fixture).
 jfr_enabled=0
 case "$run_label" in
-  *-jfr) jfr_enabled=1 ;;
+*-jfr) jfr_enabled=1 ;;
 esac
 
 # Both profiles share one delivery root; the 5203 bundle publishes under a versioned
@@ -503,63 +504,85 @@ tri_fresh_guard_metadata=0
 tri_single_agent_startup_probe=''
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --bundle-manifest)
-      [[ $# -ge 2 ]] || fail 'missing --bundle-manifest value'
-      [[ -z "${TURBOISM_ATLAS_IMAGE_SHADOW_BUNDLE_MANIFEST:-}" ]] \
-        || fail 'manifest supplied twice'
-      manifest="$2"; shift 2 ;;
-    --prepare-dir)
-      [[ $# -ge 2 ]] || fail 'missing --prepare-dir value'
-      [[ -z "$prepare_dir" && "$dry_run" == 0 ]] || fail 'prepare/dry-run may be selected once'
-      prepare_dir="$2"; shift 2 ;;
-    --tri-identity-probe)
-      [[ $# -ge 2 ]] || fail 'missing --tri-identity-probe value'
-      [[ -z "$tri_identity_probe" ]] || fail 'tri-identity probe supplied twice'
-      tri_identity_probe="$2"; shift 2 ;;
-    --tri-weave-ab)
-      [[ $# -ge 2 ]] || fail 'missing --tri-weave-ab value'
-      [[ -z "$tri_weave_ab" ]] || fail 'tri-weave-ab supplied twice'
-      tri_weave_ab="$2"; shift 2 ;;
-    --tri-dweave)
-      [[ $# -ge 2 ]] || fail 'missing --tri-dweave value'
-      [[ -z "$tri_dweave" ]] || fail 'tri-dweave supplied twice'
-      tri_dweave="$2"; shift 2 ;;
-    --tri-tlindex)
-      [[ $# -ge 2 ]] || fail 'missing --tri-tlindex value'
-      [[ -z "$tri_tlindex" ]] || fail 'tri-tlindex supplied twice'
-      tri_tlindex="$2"; shift 2 ;;
-    --tri-tlindex-home-config)
-      [[ $# -ge 2 ]] || fail 'missing --tri-tlindex-home-config value'
-      [[ -z "$tri_tlprod_home_config" ]] || fail 'production home config supplied twice'
-      tri_tlprod_home_config="$2"; shift 2 ;;
-    --tri-fresh-edge-guard-metadata)
-      [[ "$tri_fresh_guard_metadata" == 0 ]] || fail 'fresh-edge guard metadata supplied twice'
-      tri_fresh_guard_metadata=1; shift ;;
-    --tri-single-agent-startup-probe)
-      [[ $# -ge 2 ]] || fail 'missing --tri-single-agent-startup-probe value'
-      [[ -z "$tri_single_agent_startup_probe" ]] || fail 'single-agent startup probe supplied twice'
-      tri_single_agent_startup_probe="$2"; shift 2 ;;
-    --tri-weave-agent)
-      [[ $# -ge 2 ]] || fail 'missing --tri-weave-agent value'
-      [[ -z "$tri_weave_agent_arg" ]] || fail 'tri-weave-agent supplied twice'
-      tri_weave_agent_arg="$2"; shift 2 ;;
-    --dry-run)
-      [[ -z "$prepare_dir" && "$dry_run" == 0 ]] || fail 'prepare/dry-run may be selected once'
-      dry_run=1; shift ;;
-    *) usage ;;
+  --bundle-manifest)
+    [[ $# -ge 2 ]] || fail 'missing --bundle-manifest value'
+    [[ -z "${TURBOISM_ATLAS_IMAGE_SHADOW_BUNDLE_MANIFEST:-}" ]] ||
+      fail 'manifest supplied twice'
+    manifest="$2"
+    shift 2
+    ;;
+  --prepare-dir)
+    [[ $# -ge 2 ]] || fail 'missing --prepare-dir value'
+    [[ -z "$prepare_dir" && "$dry_run" == 0 ]] || fail 'prepare/dry-run may be selected once'
+    prepare_dir="$2"
+    shift 2
+    ;;
+  --tri-identity-probe)
+    [[ $# -ge 2 ]] || fail 'missing --tri-identity-probe value'
+    [[ -z "$tri_identity_probe" ]] || fail 'tri-identity probe supplied twice'
+    tri_identity_probe="$2"
+    shift 2
+    ;;
+  --tri-weave-ab)
+    [[ $# -ge 2 ]] || fail 'missing --tri-weave-ab value'
+    [[ -z "$tri_weave_ab" ]] || fail 'tri-weave-ab supplied twice'
+    tri_weave_ab="$2"
+    shift 2
+    ;;
+  --tri-dweave)
+    [[ $# -ge 2 ]] || fail 'missing --tri-dweave value'
+    [[ -z "$tri_dweave" ]] || fail 'tri-dweave supplied twice'
+    tri_dweave="$2"
+    shift 2
+    ;;
+  --tri-tlindex)
+    [[ $# -ge 2 ]] || fail 'missing --tri-tlindex value'
+    [[ -z "$tri_tlindex" ]] || fail 'tri-tlindex supplied twice'
+    tri_tlindex="$2"
+    shift 2
+    ;;
+  --tri-tlindex-home-config)
+    [[ $# -ge 2 ]] || fail 'missing --tri-tlindex-home-config value'
+    [[ -z "$tri_tlprod_home_config" ]] || fail 'production home config supplied twice'
+    tri_tlprod_home_config="$2"
+    shift 2
+    ;;
+  --tri-fresh-edge-guard-metadata)
+    [[ "$tri_fresh_guard_metadata" == 0 ]] || fail 'fresh-edge guard metadata supplied twice'
+    tri_fresh_guard_metadata=1
+    shift
+    ;;
+  --tri-single-agent-startup-probe)
+    [[ $# -ge 2 ]] || fail 'missing --tri-single-agent-startup-probe value'
+    [[ -z "$tri_single_agent_startup_probe" ]] || fail 'single-agent startup probe supplied twice'
+    tri_single_agent_startup_probe="$2"
+    shift 2
+    ;;
+  --tri-weave-agent)
+    [[ $# -ge 2 ]] || fail 'missing --tri-weave-agent value'
+    [[ -z "$tri_weave_agent_arg" ]] || fail 'tri-weave-agent supplied twice'
+    tri_weave_agent_arg="$2"
+    shift 2
+    ;;
+  --dry-run)
+    [[ -z "$prepare_dir" && "$dry_run" == 0 ]] || fail 'prepare/dry-run may be selected once'
+    dry_run=1
+    shift
+    ;;
+  *) usage ;;
   esac
 done
 
 if [[ "$tri_single_agent_flag" == 1 ]]; then
   [[ "$version" == 5203 || "$version" == 5302 || "$version" == 5303 ]] || fail 'single-agent scene admits only reviewed versions'
-  [[ -n "$tri_tlprod_leg" && "$tri_tlindex" == tl-dump-only ]] \
-    || fail 'single-agent scene requires a production tl-dump-only capture leg'
+  [[ -n "$tri_tlprod_leg" && "$tri_tlindex" == tl-dump-only ]] ||
+    fail 'single-agent scene requires a production tl-dump-only capture leg'
   [[ -n "$tri_tlprod_home_config" ]] || fail 'single-agent scene requires an explicit production home config'
-  [[ "$tri_single_agent_startup_probe" = /* && -f "$tri_single_agent_startup_probe"
-    && ! -L "$tri_single_agent_startup_probe" ]] || fail 'single-agent startup probe must be an absolute regular file'
+  [[ "$tri_single_agent_startup_probe" = /* && -f "$tri_single_agent_startup_probe" &&
+    ! -L "$tri_single_agent_startup_probe" ]] || fail 'single-agent startup probe must be an absolute regular file'
   tri_single_agent_startup_probe="$(realpath -e -- "$tri_single_agent_startup_probe")"
-  jar tf "$tri_single_agent_startup_probe" | grep -qx 'dev/turboism/validation/settingspage/SettingsPageProbePlugin.class' \
-    || fail 'single-agent startup probe entry is missing'
+  jar tf "$tri_single_agent_startup_probe" | grep -qx 'dev/turboism/validation/settingspage/SettingsPageProbePlugin.class' ||
+    fail 'single-agent startup probe entry is missing'
 fi
 
 # --tri-identity-probe (T029-IDENTITY): a single frozen diagnostic aux agent with the
@@ -567,13 +590,12 @@ fi
 # run label, only under 5303 (the version/label contract already rejected above).
 if [[ -n "$tri_identity_probe" ]]; then
   [[ "$tri_identity_probe" = /* ]] || fail 'tri-identity probe path must be absolute'
-  [[ -f "$tri_identity_probe" && ! -L "$tri_identity_probe" ]] \
-    || fail 'tri-identity probe is not a regular non-symlink file'
+  [[ -f "$tri_identity_probe" && ! -L "$tri_identity_probe" ]] ||
+    fail 'tri-identity probe is not a regular non-symlink file'
   tri_identity_probe="$(realpath -e -- "$tri_identity_probe")"
   # Whole-artifact identity for an external frozen probe; its source is not in this repository.
-  [[ "$(sha256sum "$tri_identity_probe" | cut -d' ' -f1)" == \
-      9c4a4ccc37c630c8134428334cd4131faccf8f6250e6f45035c659b3bb10ab71 ]] \
-    || fail 'tri-identity probe SHA-256 mismatch'
+  [[ "$(sha256sum "$tri_identity_probe" | cut -d' ' -f1)" == 9c4a4ccc37c630c8134428334cd4131faccf8f6250e6f45035c659b3bb10ab71 ]] ||
+    fail 'tri-identity probe SHA-256 mismatch'
 fi
 
 # --tri-weave-ab (T029-TRIAB): the mode must match the leg token encoded in the label —
@@ -585,13 +607,13 @@ tri_weave_agent=''
 tri_weave_agent_sha256=''
 if [[ -n "$tri_weave_ab" ]]; then
   case "$tri_weave_ab" in
-    dump-only|dump+weave) tri_weave_mode="$tri_weave_ab" ;;
-    *) fail '--tri-weave-ab mode must be dump-only or dump+weave' ;;
+  dump-only | dump+weave) tri_weave_mode="$tri_weave_ab" ;;
+  *) fail '--tri-weave-ab mode must be dump-only or dump+weave' ;;
   esac
   tri_weave_expected=dump-only
   [[ "$tri_weave_leg" == woven* ]] && tri_weave_expected='dump+weave'
-  [[ "$tri_weave_mode" == "$tri_weave_expected" ]] \
-    || fail "--tri-weave-ab $tri_weave_mode inconsistent with leg label $run_label"
+  [[ "$tri_weave_mode" == "$tri_weave_expected" ]] ||
+    fail "--tri-weave-ab $tri_weave_mode inconsistent with leg label $run_label"
 fi
 # --tri-dweave (T029-DWEAVE): identical label↔mode contract in the dmWeave namespace.
 # The two namespaces are mutually exclusive by construction — a triab label rejects a
@@ -599,41 +621,41 @@ fi
 tri_dweave_mode=''
 if [[ -n "$tri_dweave" ]]; then
   case "$tri_dweave" in
-    dm-dump-only|dm-dump+weave) tri_dweave_mode="$tri_dweave" ;;
-    *) fail '--tri-dweave mode must be dm-dump-only or dm-dump+weave' ;;
+  dm-dump-only | dm-dump+weave) tri_dweave_mode="$tri_dweave" ;;
+  *) fail '--tri-dweave mode must be dm-dump-only or dm-dump+weave' ;;
   esac
   tri_dweave_expected=dm-dump-only
   [[ "$tri_dweave_leg" == woven* ]] && tri_dweave_expected='dm-dump+weave'
-  [[ "$tri_dweave_mode" == "$tri_dweave_expected" ]] \
-    || fail "--tri-dweave $tri_dweave_mode inconsistent with leg label $run_label"
+  [[ "$tri_dweave_mode" == "$tri_dweave_expected" ]] ||
+    fail "--tri-dweave $tri_dweave_mode inconsistent with leg label $run_label"
 fi
 # --tri-tlindex (T029-TLINDEX): identical label<->mode contract, tlWeave namespace.
 tri_tlindex_mode=''
 if [[ -n "$tri_tlindex" ]]; then
   case "$tri_tlindex" in
-    tl-dump-only|tl-dump+weave) tri_tlindex_mode="$tri_tlindex" ;;
-    *) fail '--tri-tlindex mode must be tl-dump-only or tl-dump+weave' ;;
+  tl-dump-only | tl-dump+weave) tri_tlindex_mode="$tri_tlindex" ;;
+  *) fail '--tri-tlindex mode must be tl-dump-only or tl-dump+weave' ;;
   esac
   tri_tlindex_expected=tl-dump-only
   [[ "$tri_tlindex_leg" == woven* ]] && tri_tlindex_expected='tl-dump+weave'
   # tlprod legs forbid the validation weave entirely: the production transformer owns
   # TriangleList; the aux agent's only job is the identical b()Lk; capture on both legs.
   [[ -n "$tri_tlprod_leg" ]] && tri_tlindex_expected='tl-dump-only'
-  [[ "$tri_tlindex_mode" == "$tri_tlindex_expected" ]] \
-    || fail "--tri-tlindex $tri_tlindex_mode inconsistent with leg label $run_label"
+  [[ "$tri_tlindex_mode" == "$tri_tlindex_expected" ]] ||
+    fail "--tri-tlindex $tri_tlindex_mode inconsistent with leg label $run_label"
 fi
 if [[ "$tri_fresh_guard_metadata" == 1 ]]; then
-  [[ "$tri_tlprod_leg" == on* && "$tri_tlindex_mode" == tl-dump-only ]] \
-    || fail '--tri-fresh-edge-guard-metadata requires a production on capture leg'
+  [[ "$tri_tlprod_leg" == on* && "$tri_tlindex_mode" == tl-dump-only ]] ||
+    fail '--tri-fresh-edge-guard-metadata requires a production on capture leg'
 fi
 # A real settings probe may supply the exact config it wrote. This is restricted to
 # production legs, and the explicit Boolean must agree with their on/off identity.
 # The common Runner freezes the file and its SHA in the prepared input inventory.
 if [[ -n "$tri_tlprod_home_config" ]]; then
-  [[ -n "$tri_tlprod_leg" && "$tri_tlindex_mode" == tl-dump-only ]] \
-    || fail '--tri-tlindex-home-config requires a production capture leg'
-  [[ "$tri_tlprod_home_config" = /* && -f "$tri_tlprod_home_config" && ! -L "$tri_tlprod_home_config" ]] \
-    || fail 'production home config must be an absolute regular non-symlink file'
+  [[ -n "$tri_tlprod_leg" && "$tri_tlindex_mode" == tl-dump-only ]] ||
+    fail '--tri-tlindex-home-config requires a production capture leg'
+  [[ "$tri_tlprod_home_config" = /* && -f "$tri_tlprod_home_config" && ! -L "$tri_tlprod_home_config" ]] ||
+    fail 'production home config must be an absolute regular non-symlink file'
   tri_tlprod_home_config="$(realpath -e -- "$tri_tlprod_home_config")"
   python3 - "$tri_tlprod_home_config" "$tri_tlprod_leg" <<'PYTLCONFIG' || fail 'production home config does not match the leg'
 import json, sys
@@ -667,11 +689,11 @@ if [[ -n "$tri_weave_mode" || -n "$tri_dweave_mode" || -n "$tri_tlindex_mode" ]]
   tri_weave_agent="${tri_weave_agent_arg:-${TURBOISM_TRI_WEAVE_AGENT:-}}"
   [[ -n "$tri_weave_agent" ]] || fail '--tri-weave-ab/--tri-dweave/--tri-tlindex requires --tri-weave-agent or TURBOISM_TRI_WEAVE_AGENT'
   [[ "$tri_weave_agent" = /* ]] || fail 'tri-weave agent path must be absolute'
-  [[ -f "$tri_weave_agent" && ! -L "$tri_weave_agent" ]] \
-    || fail 'tri-weave agent is not a regular non-symlink file'
+  [[ -f "$tri_weave_agent" && ! -L "$tri_weave_agent" ]] ||
+    fail 'tri-weave agent is not a regular non-symlink file'
   tri_weave_agent="$(realpath -e -- "$tri_weave_agent")"
-  [[ "$(basename -- "$tri_weave_agent")" == tri-weave-agent.jar ]] \
-    || fail 'tri-weave agent basename must be tri-weave-agent.jar'
+  [[ "$(basename -- "$tri_weave_agent")" == tri-weave-agent.jar ]] ||
+    fail 'tri-weave agent basename must be tri-weave-agent.jar'
   tri_weave_agent_sha256="$(sha256sum "$tri_weave_agent" | cut -d' ' -f1)"
 fi
 
@@ -685,18 +707,18 @@ while IFS='=' read -r key value || [[ -n "$key$value" ]]; do
   [[ -n "$value" ]] || fail "empty manifest value: $key"
   [[ -z "${values[$key]+present}" ]] || fail "duplicate manifest key: $key"
   values[$key]="$value"
-done < "$manifest"
+done <"$manifest"
 
 # The 5203 bundle omits every t039* key: the T039 shadow agent is 5303-only, so both
 # the required-key list and the unknown-key allowlist are profile-specific.
 if [[ "$version" == 5303 ]]; then
-  required_keys=(schemaVersion scene worktreeId bundleRoot productionAgent productionAgentSha256 \
-    t039Agent t039AgentSha256 driver driverSha256 fixture fixtureName fixtureSha256 \
-    officialJarSha256 t039Profile t039SourceBinding t039TrustedSourcePath t039JarSha256 \
-    t039ClassSha256 t039ShapeSha256 t039LoaderClass t039HelperSha256 t039T038HelperSha256 \
+  required_keys=(schemaVersion scene worktreeId bundleRoot productionAgent productionAgentSha256
+    t039Agent t039AgentSha256 driver driverSha256 fixture fixtureName fixtureSha256
+    officialJarSha256 t039Profile t039SourceBinding t039TrustedSourcePath t039JarSha256
+    t039ClassSha256 t039ShapeSha256 t039LoaderClass t039HelperSha256 t039T038HelperSha256
     t039ShadowMode t039ShadowOptIn runnable)
 else
-  required_keys=(schemaVersion scene worktreeId bundleRoot productionAgent productionAgentSha256 \
+  required_keys=(schemaVersion scene worktreeId bundleRoot productionAgent productionAgentSha256
     driver driverSha256 fixture fixtureName fixtureSha256 officialJarSha256 runnable)
 fi
 for key in "${required_keys[@]}"; do
@@ -704,14 +726,15 @@ for key in "${required_keys[@]}"; do
 done
 for key in "${!values[@]}"; do
   case "$key" in
-    schemaVersion|scene|worktreeId|bundleRoot|productionAgent|productionAgentSha256|driver|driverSha256|fixture|fixtureName|fixtureSha256|officialJarSha256|runnable) ;;
-    t039*)
-      [[ "$version" == 5303 ]] || fail "5203 manifest must not carry T039 key: $key"
-      case "$key" in
-        t039Agent|t039AgentSha256|t039Profile|t039SourceBinding|t039TrustedSourcePath|t039JarSha256|t039ClassSha256|t039ShapeSha256|t039LoaderClass|t039HelperSha256|t039T038HelperSha256|t039ShadowMode|t039ShadowOptIn) ;;
-        *) fail "unknown manifest key: $key" ;;
-      esac ;;
+  schemaVersion | scene | worktreeId | bundleRoot | productionAgent | productionAgentSha256 | driver | driverSha256 | fixture | fixtureName | fixtureSha256 | officialJarSha256 | runnable) ;;
+  t039*)
+    [[ "$version" == 5303 ]] || fail "5203 manifest must not carry T039 key: $key"
+    case "$key" in
+    t039Agent | t039AgentSha256 | t039Profile | t039SourceBinding | t039TrustedSourcePath | t039JarSha256 | t039ClassSha256 | t039ShapeSha256 | t039LoaderClass | t039HelperSha256 | t039T038HelperSha256 | t039ShadowMode | t039ShadowOptIn) ;;
     *) fail "unknown manifest key: $key" ;;
+    esac
+    ;;
+  *) fail "unknown manifest key: $key" ;;
   esac
 done
 
@@ -726,8 +749,8 @@ if [[ "$version" == 5303 ]]; then
   [[ "${values[t039Profile]}" == 5303 ]] || fail 'T039 profile mismatch'
   [[ "${values[t039JarSha256]}" == "$official_jar_sha256" ]] || fail 'T039 official JAR hash mismatch'
   [[ "${values[t039SourceBinding]}" == "$runtime_source_binding" ]] || fail 'T039 source binding mismatch'
-  [[ "${values[t039TrustedSourcePath]}" == "$runtime_trusted_source_path" ]] \
-    || fail 'T039 trusted source path is not the fixed task-prefix candidate'
+  [[ "${values[t039TrustedSourcePath]}" == "$runtime_trusted_source_path" ]] ||
+    fail 'T039 trusted source path is not the fixed task-prefix candidate'
   [[ "${values[t039ShadowMode]}" == shadow-ready ]] || fail 'T039 shadow mode is not shadow-ready'
   [[ "${values[t039ShadowOptIn]}" == T039_SHADOW_EXPLICIT_OPT_IN ]] || fail 'T039 opt-in mismatch'
   # The T039 agent owns the target-byte contract: it compares these two values against its
@@ -762,8 +785,8 @@ require_artifact() {
 production_agent="$(require_artifact "${values[productionAgent]}" "${values[productionAgentSha256]}" \
   turboism-agent.jar productionAgent)"
 if [[ "$tri_single_agent_flag" == 1 ]]; then
-  jar tf "$production_agent" | grep -qx 'dev/turboism/bootstrap/TriangulationSingleAgentValidationHook.class' \
-    || fail 'single-agent scene requires the reviewed validation companion'
+  jar tf "$production_agent" | grep -qx 'dev/turboism/bootstrap/TriangulationSingleAgentValidationHook.class' ||
+    fail 'single-agent scene requires the reviewed validation companion'
 fi
 
 # When the production atlas preference is on under 5303, the production transformer and the
@@ -776,18 +799,18 @@ fi
 # production transformer sees the pristine e/g bytes and the reviewed digest admits them.
 if [[ "$version" == 5303 && "$atlas_pref_off" == 0 ]]; then
   if [[ "$tri_single_agent_flag" == 1 ]]; then
-    [[ "${values[t039AgentSha256]}" == "12d5fea3e9cbfaf5e16f7148731c3e499232f4679aefee127561e9cb52cb8680" ]] \
-      || fail 'single-agent 5303 requires the pinned owner-cold shadow sidecar'
-    jar tf "$production_agent" | grep -qx 'dev/turboism/bootstrap/TriangulationSingleAgentShadowPreHook.class' \
-      || fail 'single-agent 5303 requires the shadow pre-contributor'
+    [[ "${values[t039AgentSha256]}" == "12d5fea3e9cbfaf5e16f7148731c3e499232f4679aefee127561e9cb52cb8680" ]] ||
+      fail 'single-agent 5303 requires the pinned owner-cold shadow sidecar'
+    jar tf "$production_agent" | grep -qx 'dev/turboism/bootstrap/TriangulationSingleAgentShadowPreHook.class' ||
+      fail 'single-agent 5303 requires the shadow pre-contributor'
   else
-    [[ "${values[t039AgentSha256]}" == "725920f9c008a1c86d6a9ac99fa89e3cbcc55b35221462be247d2844c35f3fad" ]] \
-      || fail 'production-on runs require the pinned T039 build that produced the admitted woven digest'
+    [[ "${values[t039AgentSha256]}" == "725920f9c008a1c86d6a9ac99fa89e3cbcc55b35221462be247d2844c35f3fad" ]] ||
+      fail 'production-on runs require the pinned T039 build that produced the admitted woven digest'
     t039_before_main=1
   fi
 fi
-[[ "$version" != 5303 || "$tri_single_agent_flag" == 0 || "$atlas_pref_off" == 0 ]] \
-  || fail 'single-agent 5303 requires the reviewed production Atlas composition'
+[[ "$version" != 5303 || "$tri_single_agent_flag" == 0 || "$atlas_pref_off" == 0 ]] ||
+  fail 'single-agent 5303 requires the reviewed production Atlas composition'
 
 t039_agent=''
 if [[ "$version" == 5303 ]]; then
@@ -828,7 +851,7 @@ if [[ -n "$tri_identity_probe" ]]; then
 fi
 # T029-TRIAB / T029-DWEAVE: the dump+weave aux agent premains after production and
 # T039 and before the scene driver — the same physical jar serves both namespaces.
-if [[ "$tri_single_agent_flag" == 0 && ( -n "$tri_weave_mode" || -n "$tri_dweave_mode" || -n "$tri_tlindex_mode" ) ]]; then
+if [[ "$tri_single_agent_flag" == 0 && (-n "$tri_weave_mode" || -n "$tri_dweave_mode" || -n "$tri_tlindex_mode") ]]; then
   runner_args+=(--aux-agent "$tri_weave_agent:tri-weave-agent.jar")
 fi
 runner_args+=(
@@ -895,9 +918,9 @@ else
 fi
 
 if [[ "$resource_observation" == true ]]; then
-  [[ -n "$tri_tlprod_leg" && "$fixture_name" == "$heavy_fixture_name"
-    && "$layout_mode" == preserve && "$export_probe" == false ]] \
-    || fail 'resource observation requires explicit heavy TLPROD without layout/export'
+  [[ -n "$tri_tlprod_leg" && "$fixture_name" == "$heavy_fixture_name" &&
+    "$layout_mode" == preserve && "$export_probe" == false ]] ||
+    fail 'resource observation requires explicit heavy TLPROD without layout/export'
   # Separate resource protocol: three open/OK operations, 30-second baseline and
   # post-operation windows. The fixed capture agent still covers only its first four calls.
   runner_args+=(--jvm-option '-Dturboism.validation.atlasImageShadow.resourceObservation=true')
@@ -1010,20 +1033,20 @@ if [[ -n "$tri_tlindex_leg" ]]; then
   tl_run_id="tlindex-$tri_tlindex_leg"
 elif [[ -n "$tri_tlprod_leg" ]]; then
   case "$version" in
-    5303)
-      tl_pristine_sha=87835641dbc03a7a25ff302dd4f7c74eb9c1ac95b1e1f3a1bc987b9cf833fe29
-      tl_patched_sha=f3427cec0e5c0c7d93c8a2cf72351a82a39b635b15682afc291eb3a62dc888f5
-      ;;
-    5302)
-      tl_pristine_sha=87835641dbc03a7a25ff302dd4f7c74eb9c1ac95b1e1f3a1bc987b9cf833fe29
-      tl_patched_sha=f3427cec0e5c0c7d93c8a2cf72351a82a39b635b15682afc291eb3a62dc888f5
-      tl_expect_codesource='file:/C:/Program%%20Files/Live2D%%20Cubism%%205.3/app/lib/Live2D_Cubism.jar'
-      ;;
-    5203)
-      tl_pristine_sha=b0a11ffc8969e5a8d1266ca01db85dacb75ca4de64e14b9f282ba4c32169d920
-      tl_patched_sha=33bea8bc8bf437df71915b17a704a2283946424458b54848cdb8cdea35010cb4
-      tl_expect_codesource='file:/C:/Program%%20Files/Live2D%%20Cubism%%205.2/app/lib/Live2D_Cubism.jar'
-      ;;
+  5303)
+    tl_pristine_sha=87835641dbc03a7a25ff302dd4f7c74eb9c1ac95b1e1f3a1bc987b9cf833fe29
+    tl_patched_sha=f3427cec0e5c0c7d93c8a2cf72351a82a39b635b15682afc291eb3a62dc888f5
+    ;;
+  5302)
+    tl_pristine_sha=87835641dbc03a7a25ff302dd4f7c74eb9c1ac95b1e1f3a1bc987b9cf833fe29
+    tl_patched_sha=f3427cec0e5c0c7d93c8a2cf72351a82a39b635b15682afc291eb3a62dc888f5
+    tl_expect_codesource='file:/C:/Program%%20Files/Live2D%%20Cubism%%205.3/app/lib/Live2D_Cubism.jar'
+    ;;
+  5203)
+    tl_pristine_sha=b0a11ffc8969e5a8d1266ca01db85dacb75ca4de64e14b9f282ba4c32169d920
+    tl_patched_sha=33bea8bc8bf437df71915b17a704a2283946424458b54848cdb8cdea35010cb4
+    tl_expect_codesource='file:/C:/Program%%20Files/Live2D%%20Cubism%%205.2/app/lib/Live2D_Cubism.jar'
+    ;;
   esac
   tl_expect_class_sha="$tl_pristine_sha"
   [[ "$tri_tlprod_leg" == on* ]] && tl_expect_class_sha="$tl_patched_sha"
@@ -1106,7 +1129,7 @@ if [[ -n "$tilepatch_agent" ]]; then
 fi
 
 if [[ "$jfr_enabled" == 1 ]]; then
-  runner_args+=(--jvm-option \
+  runner_args+=(--jvm-option
     "-XX:StartFlightRecording=filename={HOME}\\atlas-profiling.jfr,settings=profile,stackdepth=256,maxsize=512m,dumponexit=true")
 fi
 if [[ -n "$prepare_dir" ]]; then
