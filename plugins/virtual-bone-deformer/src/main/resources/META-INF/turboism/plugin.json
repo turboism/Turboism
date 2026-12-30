@@ -39,6 +39,10 @@
     "scope": "application",
     "reason": "Report bone rig creation, baking, compilation, and export status feedback."
   }, {
+    "id": "turboism.ui.dialog.contribute",
+    "scope": "application",
+    "reason": "Show confirmation dialogs before destructive bone deletion or clearing attached native children."
+  }, {
     "id": "turboism.cubism.model.read",
     "scope": "application",
     "reason": "Read WarpDeformer grids, RotationDeformer chains, ArtMeshes, Parts, and parameters."
@@ -79,7 +83,7 @@
     "scope": "application",
     "reason": "Persist per-model virtual bone rig sidecar JSON in plugin storage without modifying .cmo3 files."
   } ],
-  "capabilities": [ "ui.context-menu.contribute", "ui.overlay.contribute", "ui.status.notify", "cubism.model.read", "cubism.model.write", "cubism.model.observe", "file.read", "file.write" ],
+  "capabilities": [ "ui.context-menu.contribute", "ui.overlay.contribute", "ui.status.notify", "ui.dialog.contribute", "cubism.model.read", "cubism.model.write", "cubism.model.observe", "file.read", "file.write" ],
   "environment": {
     "requiresCubism": true,
     "ui": "swing"

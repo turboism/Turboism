@@ -1,8 +1,10 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.bootstrap.BootstrapThreadFactory.PhaseExecutor;
+import dev.turboism.bootstrap.BootstrapThreadFactory.WaitStatus;
+import dev.turboism.bootstrap.HookInstallCostProbe.PhaseTotals;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ArtifactJarSession;
-import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -14,14 +16,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -43,16 +41,12 @@ final class HookInstallPipeline {
 
     /** Installs slower than this are named at INFO; a routine install stays at DEBUG. */
     private static final long SLOW_HOOK_INSTALL_MILLIS = 150L;
-    /** Upper bound on concurrent binding passes; each worker owns its own archive session. */
-    private static final int PARALLEL_BIND_THREADS = 4;
+    /** System property allowing explicit override of per-phase worker concurrency. */
+    static final String PHASE_THREADS_PROPERTY = "turboism.bootstrap.hookPhaseThreads";
     /** Bound on how long the weave stage waits for binding passes. */
     private static final long PARALLEL_BIND_TIMEOUT_MINUTES = 5L;
     /** Bound on how long parallel preparation waits for cancelled workers to quiesce. */
     private static final long PARALLEL_PREPARE_QUIESCE_SECONDS = 30L;
-    /** Thread-name prefix of the deferred binding lane. */
-    private static final String BIND_THREAD_PREFIX = "turboism-hook-bind";
-    /** Thread-name prefix of the concurrent read-only target preparation lane. */
-    private static final String PREPARE_THREAD_PREFIX = "turboism-hook-prepare";
 
     private final Supplier<HookRegistry> registry;
     private final Consumer<String> info;
@@ -106,6 +100,20 @@ final class HookInstallPipeline {
     }
 
     /**
+     * Resolves the bounded adaptive worker count for a hook phase from available CPU cores, with an
+     * optional explicit system property override ({@value #PHASE_THREADS_PROPERTY}).
+     */
+    static int resolvePhaseThreadCount(final int workItems) {
+        return resolvePhaseThreadCount(
+                workItems, Runtime.getRuntime().availableProcessors(), System.getProperty(PHASE_THREADS_PROPERTY));
+    }
+
+    static int resolvePhaseThreadCount(
+            final int workItems, final int availableProcessors, final String overrideProperty) {
+        return BootstrapThreadFactory.resolvePhaseThreadCount(workItems, availableProcessors, overrideProperty);
+    }
+
+    /**
      * Binds and weaves every contributor of one phase, in manifest declaration order.
      *
      * @param contributors the whole manifest, so the phase line can report its installed share
@@ -124,36 +132,25 @@ final class HookInstallPipeline {
                 ordered.add(contributor);
             }
         }
-        final PhaseCostAccumulator phaseCost = new PhaseCostAccumulator();
+        final PhaseTotals phaseCost = new PhaseTotals();
+        final PhaseExecutor phaseExecutor = new PhaseExecutor(ordered.size(), prepareQuiesceNanos);
         final Map<HookContributor, BoundHook> bound;
         final List<HookContributor> installed;
         try {
-            bound = bindPhaseHooks(phase, ordered, environment, phaseCost);
-            installed = weavePhaseHooks(ordered, bound, environment, phaseCost);
+            bound = bindPhaseHooks(phase, ordered, environment, phaseCost, phaseExecutor);
+            installed = weavePhaseHooks(ordered, bound, environment, phaseCost, phaseExecutor);
         } finally {
-            environment.endPhase();
+            try {
+                phaseExecutor.close();
+            } finally {
+                environment.endPhase();
+            }
         }
         final long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - phaseStartedAt);
-        final long loadedCaptures = phaseCost.loadedCaptures.get();
-        final long loadedCaptureMs = TimeUnit.NANOSECONDS.toMillis(phaseCost.loadedCaptureNanos.get());
-        final long referenceReads = phaseCost.referenceReads.get();
-        final long referenceReadMs = TimeUnit.NANOSECONDS.toMillis(phaseCost.referenceReadNanos.get());
-        final long prepareMs = TimeUnit.NANOSECONDS.toMillis(phaseCost.prepareNanos.get());
-        final long batchRetransforms = phaseCost.batchRetransforms.get();
-        environment
-                .startupTimeline()
-                .ifPresent(timeline -> timeline.recordHookPhase(
-                        phase.name(), elapsedMs, loadedCaptures, loadedCaptureMs, batchRetransforms));
         // Hook installation runs before the runtime exists, so its cost is invisible to the
         // runtime's phase timer even though every launch pays it.
-        info.accept("Turboism hook phase " + phase + " completed: installed=" + installed.size() + " of "
-                + contributors.size() + " elapsedMs=" + elapsedMs
-                + " loadedCaptures=" + loadedCaptures
-                + " loadedCaptureMs=" + loadedCaptureMs
-                + " referenceReads=" + referenceReads
-                + " referenceReadMs=" + referenceReadMs
-                + " prepareMs=" + prepareMs
-                + " batchRetransforms=" + batchRetransforms);
+        info.accept(phaseCost.recordAndFormatCompletion(
+                phase, environment, installed.size(), contributors.size(), elapsedMs));
         return installed;
     }
 
@@ -227,89 +224,150 @@ final class HookInstallPipeline {
     /** One hook that bound its weave and waits for the phase thread to run it. */
     private record BoundHook(HookContributor contributor, List<DeferredWeave> deferred, List<Runnable> afterWeave) {}
 
-    /** Thread-safe per-phase telemetry accumulated across pre-capture, bind workers, and weave. */
-    private static final class PhaseCostAccumulator {
-        private final AtomicLong loadedCaptures = new AtomicLong();
-        private final AtomicLong loadedCaptureNanos = new AtomicLong();
-        private final AtomicLong referenceReads = new AtomicLong();
-        private final AtomicLong referenceReadNanos = new AtomicLong();
-        private final AtomicLong prepareNanos = new AtomicLong();
-        private final AtomicLong batchRetransforms = new AtomicLong();
-
-        private void recordProbeTotals() {
-            final long captures = HookInstallCostProbe.loadedCaptures();
-            final long captureNanos = HookInstallCostProbe.loadedCaptureNanos();
-            if (captures > 0L) {
-                loadedCaptures.addAndGet(captures);
-                loadedCaptureNanos.addAndGet(captureNanos);
-            }
-            final long refs = HookInstallCostProbe.referenceReads();
-            final long refNanos = HookInstallCostProbe.referenceReadNanos();
-            if (refs > 0L) {
-                referenceReads.addAndGet(refs);
-                referenceReadNanos.addAndGet(refNanos);
-            }
-            final long prepNanos = HookInstallCostProbe.stepNanos("prepareMs");
-            if (prepNanos > 0L) {
-                prepareNanos.addAndGet(prepNanos);
-            }
-        }
-    }
-
     /** Active phase cost accumulator for the calling bind thread. */
-    private static final ThreadLocal<PhaseCostAccumulator> ACTIVE_PHASE_COST = new ThreadLocal<>();
+    private static final ThreadLocal<PhaseTotals> ACTIVE_PHASE_COST = new ThreadLocal<>();
 
     /**
      * Warms the phase-scoped {@link LoadedBytesCache} in one batched retransformation across all
      * admitted contributors before concurrent binding begins. Unloaded or unmodifiable classes are
      * skipped here so the owning installer handles them fail-closed during binding.
      */
-    private static void precapturePhaseTargets(
+    private void precapturePhaseTargets(
             final HookContributor.Phase phase,
             final List<HookContributor> ordered,
             final HookEnvironment environment,
-            final PhaseCostAccumulator phaseCost) {
-        final var rawInstrumentation = environment.instrumentation();
-        if (rawInstrumentation == null || !rawInstrumentation.isRetransformClassesSupported()) {
-            return;
-        }
-        final Set<Class<?>> unionTargets = new LinkedHashSet<>();
-        for (final HookContributor contributor : ordered) {
-            try {
-                if (NativeOptimizationPolicy.startupPolicyRefusal(contributor, environment) != null
-                        || !contributor.admitted(environment)) {
-                    continue;
+            final PhaseTotals phaseCost,
+            final PhaseExecutor phaseExecutor) {
+        final long precaptureStartedAt = System.nanoTime();
+        try {
+            final var rawInstrumentation = environment.instrumentation();
+            if (rawInstrumentation == null
+                    || !rawInstrumentation.isRetransformClassesSupported()
+                    || ordered.isEmpty()) {
+                return;
+            }
+            final Set<Class<?>> unionTargets = new LinkedHashSet<>();
+            if (ordered.size() == 1) {
+                collectContributorPrecaptureTargets(
+                        ordered.get(0), environment, rawInstrumentation, unionTargets, phaseCost);
+            } else {
+                final ArtifactJarSession.Scope parentScope = ArtifactJarSession.capture();
+                final AtomicReference<Throwable> fatalFailure = new AtomicReference<>();
+                final List<Future<Collection<Class<?>>>> futures = new CopyOnWriteArrayList<>();
+                final ExecutorService pool = phaseExecutor.executor();
+                for (final HookContributor contributor : ordered) {
+                    if (fatalFailure.get() != null) {
+                        break;
+                    }
+                    futures.add(pool.submit(() -> {
+                        HookInstallCostProbe.begin();
+                        try (ArtifactJarSession ignoredSession = ArtifactJarSession.join(parentScope)) {
+                            if (NativeOptimizationPolicy.startupPolicyRefusal(contributor, environment) != null
+                                    || !contributor.admitted(environment)) {
+                                return List.of();
+                            }
+                            final Collection<Class<?>> declared = contributor.precaptureTargets(environment);
+                            return declared == null || declared.isEmpty() ? List.of() : List.copyOf(declared);
+                        } catch (Throwable failure) {
+                            // @containment-exempt: records first fatal failure and cancels siblings before rethrowing
+                            // via FatalErrors.rethrowIfFatal
+                            if (FatalErrors.isFatal(failure)) {
+                                fatalFailure.compareAndSet(null, failure);
+                                BootstrapThreadFactory.cancelAll(futures);
+                                pool.shutdownNow();
+                            }
+                            FatalErrors.rethrowIfFatal(failure);
+                            RuntimeDiagnostics.debug(
+                                    "bootstrap",
+                                    "Turboism phase pre-capture skipped contributor " + contributor.id() + ": "
+                                            + failure.getClass().getSimpleName());
+                            return List.of();
+                        } finally {
+                            phaseCost.recordProbeTotals();
+                        }
+                    }));
                 }
-                final Collection<Class<?>> declared = contributor.precaptureTargets(environment);
-                if (declared == null || declared.isEmpty()) {
-                    continue;
+                final List<Collection<Class<?>>> collected = new ArrayList<>(futures.size());
+                final WaitStatus status = BootstrapThreadFactory.awaitFutures(
+                        futures, prepareTimeoutNanos, fatalFailure, collected, List.of());
+                if (status != WaitStatus.COMPLETED) {
+                    BootstrapThreadFactory.cancelAll(futures);
+                    phaseExecutor.shutdownNowAndAwaitQuiesce(prepareQuiesceNanos);
+                    final Throwable fatal = fatalFailure.get();
+                    if (fatal != null) {
+                        throw FatalErrors.propagate(fatal);
+                    }
+                    RuntimeDiagnostics.debug(
+                            "bootstrap",
+                            "Turboism phase pre-capture "
+                                    + (status == WaitStatus.TIMED_OUT ? "timed out" : "interrupted")
+                                    + "; falling back to per-hook capture for " + phase);
+                    return;
                 }
-                for (final Class<?> type : declared) {
-                    if (type != null && rawInstrumentation.isModifiableClass(type)) {
-                        unionTargets.add(type);
+                // Merge in manifest declaration order so unionTargets is deterministic.
+                for (final Collection<Class<?>> declared : collected) {
+                    if (declared == null || declared.isEmpty()) {
+                        continue;
+                    }
+                    for (final Class<?> type : declared) {
+                        if (type != null && rawInstrumentation.isModifiableClass(type)) {
+                            unionTargets.add(type);
+                        }
                     }
                 }
+            }
+            if (unionTargets.isEmpty()) {
+                return;
+            }
+            final HookEnvironment precaptureEnv = environment.forHook("TURBOISM_PHASE_PRECAPTURE_" + phase);
+            HookInstallCostProbe.begin();
+            try {
+                VerifiedHookInstallerSupport.captureLoadedBytes(
+                        precaptureEnv.instrumentation(),
+                        unionTargets,
+                        null,
+                        "phase pre-capture inspection absent",
+                        null);
             } catch (Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 RuntimeDiagnostics.debug(
                         "bootstrap",
-                        "Turboism phase pre-capture skipped contributor " + contributor.id() + ": "
+                        "Turboism phase pre-capture fell back to per-hook capture for " + phase + ": "
                                 + failure.getClass().getSimpleName());
+            } finally {
+                phaseCost.recordProbeTotals();
             }
+        } finally {
+            phaseCost.precaptureNanos.addAndGet(System.nanoTime() - precaptureStartedAt);
         }
-        if (unionTargets.isEmpty()) {
-            return;
-        }
-        final HookEnvironment precaptureEnv = environment.forHook("TURBOISM_PHASE_PRECAPTURE_" + phase);
+    }
+
+    private static void collectContributorPrecaptureTargets(
+            final HookContributor contributor,
+            final HookEnvironment environment,
+            final java.lang.instrument.Instrumentation rawInstrumentation,
+            final Set<Class<?>> unionTargets,
+            final PhaseTotals phaseCost) {
         HookInstallCostProbe.begin();
         try {
-            VerifiedHookInstallerSupport.captureLoadedBytes(
-                    precaptureEnv.instrumentation(), unionTargets, null, "phase pre-capture inspection absent", null);
+            if (NativeOptimizationPolicy.startupPolicyRefusal(contributor, environment) != null
+                    || !contributor.admitted(environment)) {
+                return;
+            }
+            final Collection<Class<?>> declared = contributor.precaptureTargets(environment);
+            if (declared == null || declared.isEmpty()) {
+                return;
+            }
+            for (final Class<?> type : declared) {
+                if (type != null && rawInstrumentation.isModifiableClass(type)) {
+                    unionTargets.add(type);
+                }
+            }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             RuntimeDiagnostics.debug(
                     "bootstrap",
-                    "Turboism phase pre-capture fell back to per-hook capture for " + phase + ": "
+                    "Turboism phase pre-capture skipped contributor " + contributor.id() + ": "
                             + failure.getClass().getSimpleName());
         } finally {
             phaseCost.recordProbeTotals();
@@ -326,73 +384,86 @@ final class HookInstallPipeline {
             final HookContributor.Phase phase,
             final List<HookContributor> ordered,
             final HookEnvironment environment,
-            final PhaseCostAccumulator phaseCost) {
-        precapturePhaseTargets(phase, ordered, environment, phaseCost);
-        final Map<HookContributor, BoundHook> bound = new IdentityHashMap<>();
-        final List<HookContributor> parallel = new ArrayList<>();
-        for (HookContributor contributor : ordered) {
-            if (contributor.defersWeave()) {
-                parallel.add(contributor);
-            }
-        }
-        if (parallel.size() > 1) {
-            bindConcurrently(parallel, environment, bound, phaseCost);
-        } else {
-            for (HookContributor contributor : parallel) {
-                try (WeaveDeferral.Batch batch = WeaveDeferral.begin(true)) {
-                    bindHook(contributor, environment, bound, batch, phaseCost);
+            final PhaseTotals phaseCost,
+            final PhaseExecutor phaseExecutor) {
+        precapturePhaseTargets(phase, ordered, environment, phaseCost, phaseExecutor);
+        final long bindStartedAt = System.nanoTime();
+        try {
+            final Map<HookContributor, BoundHook> bound = new IdentityHashMap<>();
+            final List<HookContributor> parallel = new ArrayList<>();
+            for (HookContributor contributor : ordered) {
+                if (contributor.defersWeave()) {
+                    parallel.add(contributor);
                 }
             }
-        }
-        final boolean batchSerialWeaves = phase == HookContributor.Phase.RUNTIME_STARTED;
-        for (HookContributor contributor : ordered) {
-            if (!contributor.defersWeave()) {
-                if (batchSerialWeaves) {
-                    try (WeaveDeferral.Batch batch = WeaveDeferral.begin(false)) {
+            if (parallel.size() > 1) {
+                bindConcurrently(parallel, environment, bound, phaseCost, phaseExecutor);
+            } else {
+                for (HookContributor contributor : parallel) {
+                    try (WeaveDeferral.Batch batch = WeaveDeferral.begin(true)) {
                         bindHook(contributor, environment, bound, batch, phaseCost);
                     }
-                } else {
-                    bindHook(contributor, environment, bound, null, phaseCost);
                 }
             }
+            final boolean batchSerialWeaves = phase == HookContributor.Phase.RUNTIME_STARTED;
+            for (HookContributor contributor : ordered) {
+                if (!contributor.defersWeave()) {
+                    if (batchSerialWeaves) {
+                        try (WeaveDeferral.Batch batch = WeaveDeferral.begin(false)) {
+                            bindHook(contributor, environment, bound, batch, phaseCost);
+                        }
+                    } else {
+                        bindHook(contributor, environment, bound, null, phaseCost);
+                    }
+                }
+            }
+            return bound;
+        } finally {
+            phaseCost.bindNanos.addAndGet(System.nanoTime() - bindStartedAt);
         }
-        return bound;
     }
 
     private void bindConcurrently(
             final List<HookContributor> contributors,
             final HookEnvironment environment,
             final Map<HookContributor, BoundHook> bound,
-            final PhaseCostAccumulator phaseCost) {
+            final PhaseTotals phaseCost,
+            final PhaseExecutor phaseExecutor) {
         final ArtifactJarSession.Scope parentScope = ArtifactJarSession.capture();
-        final ExecutorService pool = RuntimeThreads.fixedLane(
-                Math.min(PARALLEL_BIND_THREADS, contributors.size()),
-                contributors.size(),
-                RuntimeThreads.daemonThreads(
-                        BIND_THREAD_PREFIX, RuntimeThreads.contextClassLoader(HookInstallPipeline.class)));
-        try {
-            for (HookContributor contributor : contributors) {
-                pool.execute(() -> {
-                    try (WeaveDeferral.Batch batch = WeaveDeferral.begin(true);
-                            ArtifactJarSession ignoredSession = ArtifactJarSession.join(parentScope)) {
-                        bindHook(contributor, environment, bound, batch, phaseCost);
-                    } catch (Throwable failure) {
-                        // The weave stage reports the failure through the hook's own protocol; a
-                        // failed bind leaves the hook uninstalled, never half-registered.
-                        FatalErrors.rethrowIfFatal(failure);
-                        RuntimeDiagnostics.warn("bootstrap", "Turboism hook bind failed safely: " + contributor.id());
-                    }
-                });
+        final AtomicReference<Throwable> fatalFailure = new AtomicReference<>();
+        final List<Future<?>> futures = new CopyOnWriteArrayList<>();
+        final ExecutorService pool = phaseExecutor.executor();
+        for (final HookContributor contributor : contributors) {
+            if (fatalFailure.get() != null) {
+                break;
             }
-        } finally {
-            pool.shutdown();
-            try {
-                if (!pool.awaitTermination(PARALLEL_BIND_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
-                    pool.shutdownNow();
+            futures.add(pool.submit(() -> {
+                try (WeaveDeferral.Batch batch = WeaveDeferral.begin(true);
+                        ArtifactJarSession ignoredSession = ArtifactJarSession.join(parentScope)) {
+                    bindHook(contributor, environment, bound, batch, phaseCost);
+                } catch (Throwable failure) {
+                    // @containment-exempt: records first fatal failure and cancels siblings before rethrowing via
+                    // FatalErrors.rethrowIfFatal
+                    if (FatalErrors.isFatal(failure)) {
+                        fatalFailure.compareAndSet(null, failure);
+                        BootstrapThreadFactory.cancelAll(futures);
+                        pool.shutdownNow();
+                    }
+                    FatalErrors.rethrowIfFatal(failure);
+                    // The weave stage reports the failure through the hook's own protocol; a
+                    // failed bind leaves the hook uninstalled, never half-registered.
+                    RuntimeDiagnostics.warn("bootstrap", "Turboism hook bind failed safely: " + contributor.id());
                 }
-            } catch (InterruptedException interrupted) {
-                pool.shutdownNow();
-                Thread.currentThread().interrupt();
+            }));
+        }
+        final WaitStatus status = BootstrapThreadFactory.awaitFutures(
+                futures, TimeUnit.MINUTES.toNanos(PARALLEL_BIND_TIMEOUT_MINUTES), fatalFailure, null, null);
+        if (status != WaitStatus.COMPLETED) {
+            BootstrapThreadFactory.cancelAll(futures);
+            phaseExecutor.shutdownNowAndAwaitQuiesce(prepareQuiesceNanos);
+            final Throwable fatal = fatalFailure.get();
+            if (fatal != null) {
+                throw FatalErrors.propagate(fatal);
             }
         }
     }
@@ -402,8 +473,8 @@ final class HookInstallPipeline {
             final HookEnvironment environment,
             final Map<HookContributor, BoundHook> bound,
             final WeaveDeferral.Batch batch,
-            final PhaseCostAccumulator phaseCost) {
-        final PhaseCostAccumulator previous = ACTIVE_PHASE_COST.get();
+            final PhaseTotals phaseCost) {
+        final PhaseTotals previous = ACTIVE_PHASE_COST.get();
         ACTIVE_PHASE_COST.set(phaseCost);
         try {
             if (!installPhaseHook(contributor, environment)) {
@@ -443,7 +514,8 @@ final class HookInstallPipeline {
             final List<HookContributor> ordered,
             final Map<HookContributor, BoundHook> bound,
             final HookEnvironment environment,
-            final PhaseCostAccumulator phaseCost) {
+            final PhaseTotals phaseCost,
+            final PhaseExecutor phaseExecutor) {
         final List<BoundHook> deferredOrder = new ArrayList<>();
         for (HookContributor contributor : ordered) {
             final BoundHook pending = bound.get(contributor);
@@ -455,6 +527,7 @@ final class HookInstallPipeline {
                 deferredOrder.size() <= 1 ? Optional.empty() : retransform.gatewayFor(deferredWeaves(deferredOrder));
         if (batchGateway.isEmpty()) {
             final List<HookContributor> installed = new ArrayList<>();
+            final long inlineWeaveStartedAt = System.nanoTime();
             HookInstallCostProbe.begin();
             try {
                 for (HookContributor contributor : ordered) {
@@ -465,6 +538,9 @@ final class HookInstallPipeline {
                 }
             } finally {
                 phaseCost.recordProbeTotals();
+                if (!deferredOrder.isEmpty()) {
+                    phaseCost.retransformNanos.addAndGet(System.nanoTime() - inlineWeaveStartedAt);
+                }
             }
             return installed;
         }
@@ -475,41 +551,48 @@ final class HookInstallPipeline {
             }
         }
         final Map<BoundHook, Throwable> prepareFailures = new IdentityHashMap<>();
-        if (parallelPrepare.size() > 1) {
-            final PrepareOutcome outcome = prepareConcurrently(parallelPrepare, prepareFailures, phaseCost);
-            if (outcome != PrepareOutcome.COMPLETED) {
-                for (final BoundHook pending : deferredOrder) {
-                    disableHookCapabilities(pending.contributor(), environment);
-                    if (outcome == PrepareOutcome.ABORTED_QUIESCED) {
-                        registry.get().closeHook(pending.contributor().id(), warn, info);
-                    }
-                }
-                final List<HookContributor> installed = new ArrayList<>();
-                for (final HookContributor contributor : ordered) {
-                    final BoundHook pending = bound.get(contributor);
-                    if (pending != null && pending.deferred().isEmpty()) {
-                        installed.add(contributor);
-                    }
-                }
-                return installed;
-            }
-        }
         final List<BoundHook> preparedHooks = new ArrayList<>(deferredOrder.size());
         final Set<Class<?>> batchTargets = new LinkedHashSet<>();
-        HookInstallCostProbe.begin();
-        try (HookInstrumentation.BatchPrepareScope ignored = HookInstrumentation.beginBatchPrepare()) {
-            for (BoundHook pending : deferredOrder) {
-                if (prepareBoundHook(pending, environment, batchTargets, prepareFailures.get(pending))) {
-                    preparedHooks.add(pending);
+        final long prepareWallStartedAt = System.nanoTime();
+        try {
+            if (parallelPrepare.size() > 1) {
+                final PrepareOutcome outcome =
+                        prepareConcurrently(parallelPrepare, prepareFailures, phaseCost, phaseExecutor);
+                if (outcome != PrepareOutcome.COMPLETED) {
+                    for (final BoundHook pending : deferredOrder) {
+                        disableHookCapabilities(pending.contributor(), environment);
+                        if (outcome == PrepareOutcome.ABORTED_QUIESCED) {
+                            registry.get().closeHook(pending.contributor().id(), warn, info);
+                        }
+                    }
+                    final List<HookContributor> installed = new ArrayList<>();
+                    for (final HookContributor contributor : ordered) {
+                        final BoundHook pending = bound.get(contributor);
+                        if (pending != null && pending.deferred().isEmpty()) {
+                            installed.add(contributor);
+                        }
+                    }
+                    return installed;
                 }
             }
+            HookInstallCostProbe.begin();
+            try (HookInstrumentation.BatchPrepareScope ignored = HookInstrumentation.beginBatchPrepare()) {
+                for (BoundHook pending : deferredOrder) {
+                    if (prepareBoundHook(pending, environment, batchTargets, prepareFailures.get(pending))) {
+                        preparedHooks.add(pending);
+                    }
+                }
+            } finally {
+                phaseCost.recordProbeTotals();
+            }
         } finally {
-            phaseCost.recordProbeTotals();
+            phaseCost.prepareWallNanos.addAndGet(System.nanoTime() - prepareWallStartedAt);
         }
         final WeaveRetransform.Gateway gateway = batchGateway.orElseThrow();
         boolean batchSucceeded = true;
         if (!batchTargets.isEmpty()) {
             phaseCost.batchRetransforms.incrementAndGet();
+            final long retransformStartedAt = System.nanoTime();
             try {
                 gateway.retransform(batchTargets);
             } catch (Throwable failure) {
@@ -517,6 +600,8 @@ final class HookInstallPipeline {
                 batchSucceeded = false;
                 warn.accept("Turboism batched retransform fell back to per-hook weaving: "
                         + failure.getClass().getSimpleName());
+            } finally {
+                phaseCost.retransformNanos.addAndGet(System.nanoTime() - retransformStartedAt);
             }
         }
         final Set<HookContributor> wovenDeferred = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -539,6 +624,7 @@ final class HookInstallPipeline {
                     }
                 }
             }
+            final long replayStartedAt = System.nanoTime();
             HookInstallCostProbe.begin();
             try {
                 for (BoundHook pending : preparedHooks) {
@@ -548,6 +634,7 @@ final class HookInstallPipeline {
                 }
             } finally {
                 phaseCost.recordProbeTotals();
+                phaseCost.retransformNanos.addAndGet(System.nanoTime() - replayStartedAt);
             }
         }
         final List<HookContributor> installed = new ArrayList<>();
@@ -592,17 +679,13 @@ final class HookInstallPipeline {
     private PrepareOutcome prepareConcurrently(
             final List<BoundHook> hooks,
             final Map<BoundHook, Throwable> prepareFailures,
-            final PhaseCostAccumulator phaseCost) {
+            final PhaseTotals phaseCost,
+            final PhaseExecutor phaseExecutor) {
         final ArtifactJarSession.Scope parentScope = ArtifactJarSession.capture();
         final AtomicReference<Throwable> fatalFailure = new AtomicReference<>();
         final List<Future<?>> futures = new CopyOnWriteArrayList<>();
-        final ExecutorService pool = RuntimeThreads.fixedLane(
-                Math.min(PARALLEL_BIND_THREADS, hooks.size()),
-                hooks.size(),
-                RuntimeThreads.daemonThreads(
-                        PREPARE_THREAD_PREFIX, RuntimeThreads.contextClassLoader(HookInstallPipeline.class)));
-        boolean timedOut = false;
-        boolean interrupted = false;
+        final ExecutorService pool = phaseExecutor.executor();
+        WaitStatus status = WaitStatus.COMPLETED;
         boolean terminated = false;
         try {
             for (final BoundHook pending : hooks) {
@@ -620,7 +703,7 @@ final class HookInstallPipeline {
                         // FatalErrors.rethrowIfFatal
                         if (FatalErrors.isFatal(failure)) {
                             fatalFailure.compareAndSet(null, failure);
-                            cancelAll(futures);
+                            BootstrapThreadFactory.cancelAll(futures);
                             pool.shutdownNow();
                         }
                         FatalErrors.rethrowIfFatal(failure);
@@ -632,48 +715,21 @@ final class HookInstallPipeline {
                     }
                 }));
             }
-            if (fatalFailure.get() != null) {
-                cancelAll(futures);
-            }
-            final long deadlineNanos = System.nanoTime() + prepareTimeoutNanos;
-            for (final Future<?> future : futures) {
-                if (fatalFailure.get() != null) {
-                    break;
-                }
-                final long remainingNanos = deadlineNanos - System.nanoTime();
-                if (remainingNanos <= 0L) {
-                    timedOut = true;
-                    break;
-                }
-                try {
-                    future.get(remainingNanos, TimeUnit.NANOSECONDS);
-                } catch (TimeoutException timeout) {
-                    timedOut = true;
-                    break;
-                } catch (InterruptedException ie) {
-                    interrupted = true;
-                    Thread.currentThread().interrupt();
-                    break;
-                } catch (CancellationException | ExecutionException ignored) {
-                    // Worker already recorded fatalFailure or prepareFailures.
-                }
-            }
+            status = BootstrapThreadFactory.awaitFutures(futures, prepareTimeoutNanos, fatalFailure, null, null);
         } finally {
-            final boolean abort = fatalFailure.get() != null || timedOut || interrupted;
-            if (abort) {
-                cancelAll(futures);
-                pool.shutdownNow();
+            if (status != WaitStatus.COMPLETED || fatalFailure.get() != null) {
+                BootstrapThreadFactory.cancelAll(futures);
+                terminated = phaseExecutor.shutdownNowAndAwaitQuiesce(prepareQuiesceNanos);
             } else {
-                pool.shutdown();
+                terminated = phaseExecutor.shutdownAndAwaitQuiesce(prepareQuiesceNanos);
             }
-            terminated = awaitPoolQuiesce(pool, prepareQuiesceNanos);
         }
         final Throwable fatal = fatalFailure.get();
         if (fatal != null) {
             throw FatalErrors.propagate(fatal);
         }
-        if (timedOut || interrupted) {
-            final String reason = timedOut ? "timed out" : "interrupted";
+        if (status == WaitStatus.TIMED_OUT || status == WaitStatus.INTERRUPTED) {
+            final String reason = status == WaitStatus.TIMED_OUT ? "timed out" : "interrupted";
             RuntimeDiagnostics.error(
                     "bootstrap",
                     "Turboism parallel hook preparation " + reason + " (quiesced=" + terminated
@@ -691,39 +747,6 @@ final class HookInstallPipeline {
             return PrepareOutcome.ABORTED_UNQUIESCED;
         }
         return PrepareOutcome.COMPLETED;
-    }
-
-    private static void cancelAll(final List<Future<?>> futures) {
-        for (final Future<?> future : futures) {
-            future.cancel(true);
-        }
-    }
-
-    private static boolean awaitPoolQuiesce(final ExecutorService pool, final long quiesceNanos) {
-        boolean wasInterrupted = Thread.interrupted();
-        final long deadlineNanos = System.nanoTime() + Math.max(0L, quiesceNanos);
-        try {
-            while (true) {
-                if (pool.isTerminated()) {
-                    return true;
-                }
-                final long remainingNanos = deadlineNanos - System.nanoTime();
-                if (remainingNanos <= 0L) {
-                    return pool.isTerminated();
-                }
-                try {
-                    if (pool.awaitTermination(remainingNanos, TimeUnit.NANOSECONDS)) {
-                        return true;
-                    }
-                } catch (InterruptedException ie) {
-                    wasInterrupted = true;
-                }
-            }
-        } finally {
-            if (wasInterrupted) {
-                Thread.currentThread().interrupt();
-            }
-        }
     }
 
     private boolean prepareBoundHook(
@@ -840,7 +863,7 @@ final class HookInstallPipeline {
      * @return {@code true} when the hook installed and enrolled its handle
      */
     boolean installPhaseHook(final HookContributor contributor, final HookEnvironment environment) {
-        final PhaseCostAccumulator phaseCost = ACTIVE_PHASE_COST.get();
+        final PhaseTotals phaseCost = ACTIVE_PHASE_COST.get();
         boolean installed = false;
         try {
             final String refusal = NativeOptimizationPolicy.startupPolicyRefusal(contributor, environment);

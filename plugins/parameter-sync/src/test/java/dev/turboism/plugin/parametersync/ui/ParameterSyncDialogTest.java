@@ -199,6 +199,128 @@ class ParameterSyncDialogTest {
         dialog.dispose();
     }
 
+    @Test
+    void dialogManagesNamedGroupsAndPersistsImmediately() {
+        final DummyModel model = new DummyModel("m1");
+        model.addParam("ParamHandL", -1.0f, 1.0f);
+        model.addParam("ParamHandR", -1.0f, 1.0f);
+        model.addParam("ParamAngleX", -30.0f, 30.0f);
+        model.addParam("ParamBodyAngleX", -10.0f, 10.0f);
+
+        final SyncRuleSet ruleSet = new SyncRuleSet();
+        final AtomicInteger saveCalls = new AtomicInteger();
+        final ParameterSyncDialog dialog =
+                new ParameterSyncDialog(model, null, ruleSet, id -> saveCalls.incrementAndGet(), localization);
+        try {
+            // Create first named group
+            final var hands = dialog.createGroup("Hands Mirror");
+            assertNotNull(hands);
+            assertEquals(hands.id(), dialog.selectedGroupId());
+            assertEquals(1, saveCalls.get());
+
+            dialog.table().setValueAt(true, 0, ParameterSyncDialog.COL_SYNC);
+            dialog.table().setValueAt(true, 1, ParameterSyncDialog.COL_SYNC);
+            dialog.table()
+                    .setValueAt(
+                            dev.turboism.plugin.parametersync.domain.SyncMode.NORMALIZED_INVERTED,
+                            1,
+                            ParameterSyncDialog.COL_MODE);
+
+            // Create second named group and switch between them
+            final var headBody = dialog.createGroup("Head Body");
+            assertEquals(headBody.id(), dialog.selectedGroupId());
+            assertFalse((Boolean) dialog.table().getValueAt(0, ParameterSyncDialog.COL_SYNC));
+
+            dialog.table().setValueAt(true, 2, ParameterSyncDialog.COL_SYNC);
+            dialog.table().setValueAt(true, 3, ParameterSyncDialog.COL_SYNC);
+
+            // Rename active group
+            assertTrue(dialog.renameSelectedGroup("Head-Body Link"));
+            assertEquals(
+                    "Head-Body Link",
+                    ruleSet.findRule(headBody.id()).orElseThrow().name());
+
+            // Toggle group enable flag independently
+            assertTrue(dialog.groupEnabledCheck().isSelected());
+            dialog.groupEnabledCheck().doClick();
+            assertFalse(ruleSet.findRule(headBody.id()).orElseThrow().enabled());
+            assertTrue(ruleSet.findRule(hands.id()).orElseThrow().enabled());
+
+            // Switch back to Hands Mirror and verify rows restore
+            assertTrue(dialog.selectGroup(hands.id()));
+            assertTrue((Boolean) dialog.table().getValueAt(0, ParameterSyncDialog.COL_SYNC));
+            assertTrue((Boolean) dialog.table().getValueAt(1, ParameterSyncDialog.COL_SYNC));
+            assertEquals(
+                    dev.turboism.plugin.parametersync.domain.SyncMode.NORMALIZED_INVERTED,
+                    dialog.table().getValueAt(1, ParameterSyncDialog.COL_MODE));
+
+            // Delete Hands Mirror -> switches to remaining group
+            assertTrue(dialog.deleteSelectedGroup());
+            assertEquals(1, ruleSet.ruleCount());
+            assertEquals(headBody.id(), dialog.selectedGroupId());
+            assertTrue(saveCalls.get() >= 6);
+        } finally {
+            dialog.dispose();
+        }
+    }
+
+    @Test
+    void ratioAndOffsetAreEditableOnlyInRatioModeAndRejectInvalidInputs() {
+        final DummyModel model = new DummyModel("m1");
+        model.addParam("ParamAngleX", -30.0f, 30.0f);
+        model.addParam("ParamBodyAngleX", -10.0f, 10.0f);
+
+        final SyncRuleSet ruleSet = new SyncRuleSet();
+        final AtomicInteger saveCalls = new AtomicInteger();
+        final ParameterSyncDialog dialog =
+                new ParameterSyncDialog(model, null, ruleSet, id -> saveCalls.incrementAndGet(), localization);
+        try {
+            final var tableModel = dialog.table().getModel();
+            // Unchecked row: mode, ratio, offset are not editable
+            assertFalse(tableModel.isCellEditable(1, ParameterSyncDialog.COL_MODE));
+            assertFalse(tableModel.isCellEditable(1, ParameterSyncDialog.COL_RATIO));
+            assertFalse(tableModel.isCellEditable(1, ParameterSyncDialog.COL_OFFSET));
+
+            // Check row -> mode becomes editable, ratio/offset still locked in NORMALIZED_RANGE
+            dialog.table().setValueAt(true, 1, ParameterSyncDialog.COL_SYNC);
+            assertTrue(tableModel.isCellEditable(1, ParameterSyncDialog.COL_MODE));
+            assertFalse(tableModel.isCellEditable(1, ParameterSyncDialog.COL_RATIO));
+            assertFalse(tableModel.isCellEditable(1, ParameterSyncDialog.COL_OFFSET));
+
+            // Switch to RATIO mode -> ratio and offset become editable
+            dialog.table()
+                    .setValueAt(
+                            dev.turboism.plugin.parametersync.domain.SyncMode.RATIO, 1, ParameterSyncDialog.COL_MODE);
+            assertTrue(tableModel.isCellEditable(1, ParameterSyncDialog.COL_RATIO));
+            assertTrue(tableModel.isCellEditable(1, ParameterSyncDialog.COL_OFFSET));
+
+            // Valid ratio & offset persist
+            dialog.table().setValueAt("0.5", 1, ParameterSyncDialog.COL_RATIO);
+            dialog.table().setValueAt("-1.25", 1, ParameterSyncDialog.COL_OFFSET);
+            final var member = ruleSet.findRule(dialog.selectedGroupId())
+                    .orElseThrow()
+                    .member("ParamBodyAngleX")
+                    .orElseThrow();
+            assertEquals(0.5f, member.ratio(), 1e-4f);
+            assertEquals(-1.25f, member.offset(), 1e-4f);
+
+            // Invalid / non-finite values revert to previous valid values without saving
+            final int savesBeforeInvalid = saveCalls.get();
+            dialog.table().setValueAt("not-a-number", 1, ParameterSyncDialog.COL_RATIO);
+            dialog.table().setValueAt("NaN", 1, ParameterSyncDialog.COL_OFFSET);
+            dialog.table().setValueAt("Infinity", 1, ParameterSyncDialog.COL_RATIO);
+            assertEquals(savesBeforeInvalid, saveCalls.get());
+            final var afterInvalid = ruleSet.findRule(dialog.selectedGroupId())
+                    .orElseThrow()
+                    .member("ParamBodyAngleX")
+                    .orElseThrow();
+            assertEquals(0.5f, afterInvalid.ratio(), 1e-4f);
+            assertEquals(-1.25f, afterInvalid.offset(), 1e-4f);
+        } finally {
+            dialog.dispose();
+        }
+    }
+
     private static final class DummyModel implements CubismModel {
         private final String guid;
         private final Map<String, DummyParameter> params = new LinkedHashMap<>();

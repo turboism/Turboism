@@ -36,6 +36,13 @@ import java.util.function.Consumer;
 final class GatewayCallbackLifecycle {
 
     private static final Cleaner CALLBACK_PROXY_CLEANER = Cleaner.create();
+    private static final Map<String, Set<String>> ACTIVE_EDT_MUTATION_SCOPE_METHODS = Map.of(
+            AuthoringTransactionService.class.getName(),
+            Set.of("execute", "executeDryRun", "batchStoredSourceWrites"),
+            ModelTextures.class.getName(),
+            Set.of("withImageGroup"),
+            UiScheduler.class.getName(),
+            Set.of("callOnUiThread", "runUiTeardown"));
 
     private final PythonSdkGatewaySession session;
     private final AtomicBoolean sessionClosed;
@@ -115,6 +122,8 @@ final class GatewayCallbackLifecycle {
         final boolean effectiveSyncMarked = syncMarked || requiresSynchronousVoidCallback(interfaceType);
         final HandleCapabilityScope callbackScope =
                 session.components().invocationPermissions.currentCapabilityScope();
+        final CallCallbackContext activeContext = activeCallCallbackContext.get();
+        final boolean activeEdtMutationScope = activeContext != null && activeContext.activeEdtMutationScope;
         final Object proxy = Proxy.newProxyInstance(
                 interfaceType.getClassLoader(), new Class<?>[] {interfaceType}, (p, method, methodArgs) -> {
                     if (method.getDeclaringClass() == Object.class) {
@@ -131,6 +140,7 @@ final class GatewayCallbackLifecycle {
                             method.getName(),
                             methodArgs,
                             effectiveSyncMarked,
+                            activeEdtMutationScope,
                             callbackScope);
                 });
         registerProxyCleanerIfNeeded(proxy, List.of(callbackId));
@@ -145,6 +155,8 @@ final class GatewayCallbackLifecycle {
         final boolean effectiveSyncMarked = syncMarked || requiresSynchronousVoidCallback(interfaceType);
         final HandleCapabilityScope callbackScope =
                 session.components().invocationPermissions.currentCapabilityScope();
+        final CallCallbackContext activeContext = activeCallCallbackContext.get();
+        final boolean activeEdtMutationScope = activeContext != null && activeContext.activeEdtMutationScope;
         final Object proxy = Proxy.newProxyInstance(
                 interfaceType.getClassLoader(), new Class<?>[] {interfaceType}, (p, method, methodArgs) -> {
                     if (method.getDeclaringClass() == Object.class) {
@@ -174,6 +186,7 @@ final class GatewayCallbackLifecycle {
                             method.getName(),
                             methodArgs,
                             effectiveSyncMarked,
+                            activeEdtMutationScope,
                             callbackScope);
                 });
         final LinkedHashSet<Integer> distinctIds = new LinkedHashSet<>(methodMap.values());
@@ -223,10 +236,14 @@ final class GatewayCallbackLifecycle {
             final String methodName,
             final Object[] methodArgs,
             final boolean syncMarked,
+            final boolean activeEdtMutationScope,
             final HandleCapabilityScope callbackScope)
             throws Exception {
         final List<Object> encodedArgs = session.withCapabilityScope(
                 callbackScope, () -> session.components().wireCodec.encodeArgs(methodArgs));
+        final GatewaySyncCallbackCoordinator.EdtCallbackMode edtCallbackMode = activeEdtMutationScope
+                ? GatewaySyncCallbackCoordinator.EdtCallbackMode.ACTIVE_SCOPE
+                : GatewaySyncCallbackCoordinator.EdtCallbackMode.PASSIVE_HOST_EVENT;
         final Class<?> returnType = method.getReturnType();
         final boolean isVoid = returnType == void.class || returnType == Void.class;
         if (isVoid) {
@@ -239,13 +256,20 @@ final class GatewayCallbackLifecycle {
                             method,
                             methodArgs,
                             encodedArgs,
-                            syncMarked);
+                            syncMarked || activeEdtMutationScope,
+                            edtCallbackMode);
             return null;
         }
         final Object wireResult = session.components()
                 .syncCoordinator
                 .dispatchSyncCallback(
-                        interfaceDescriptor.rawType(), method, callbackId, methodName, methodArgs, encodedArgs);
+                        interfaceDescriptor.rawType(),
+                        method,
+                        callbackId,
+                        methodName,
+                        methodArgs,
+                        encodedArgs,
+                        edtCallbackMode);
         return session.fromWire(wireResult, CallbackReturnTypeResolver.resolve(interfaceDescriptor, method));
     }
 
@@ -298,6 +322,35 @@ final class GatewayCallbackLifecycle {
         return SyncVoidCallbackContracts.isCallScopedSynchronousMethod(ownerBinaryName, receiver, memberName);
     }
 
+    static boolean isActiveEdtMutationScopeMethod(
+            final String ownerBinaryName, final Object receiver, final String memberName) {
+        if (memberName == null || memberName.isEmpty()) {
+            return false;
+        }
+        if (ownerBinaryName != null && !ownerBinaryName.isEmpty()) {
+            final Set<String> allowed = ACTIVE_EDT_MUTATION_SCOPE_METHODS.get(ownerBinaryName);
+            if (allowed != null && allowed.contains(memberName)) {
+                return true;
+            }
+        }
+        if (receiver instanceof AuthoringTransactionService) {
+            return ACTIVE_EDT_MUTATION_SCOPE_METHODS
+                    .get(AuthoringTransactionService.class.getName())
+                    .contains(memberName);
+        }
+        if (receiver instanceof ModelTextures) {
+            return ACTIVE_EDT_MUTATION_SCOPE_METHODS
+                    .get(ModelTextures.class.getName())
+                    .contains(memberName);
+        }
+        if (receiver instanceof UiScheduler) {
+            return ACTIVE_EDT_MUTATION_SCOPE_METHODS
+                    .get(UiScheduler.class.getName())
+                    .contains(memberName);
+        }
+        return false;
+    }
+
     static Map<String, Integer> parseCallbackMethodMap(final Map<?, ?> rawMethodMap) {
         final Map<String, Integer> methodMap = new LinkedHashMap<>();
         for (Map.Entry<?, ?> entry : rawMethodMap.entrySet()) {
@@ -337,6 +390,7 @@ final class GatewayCallbackLifecycle {
     static final class CallCallbackContext {
         private final LazyCallbackIds lazyCallbackIds;
         final boolean callScopedOneShot;
+        final boolean activeEdtMutationScope;
         final String ownerBinaryName;
         final Class<?> receiverType;
         final String memberName;
@@ -346,7 +400,7 @@ final class GatewayCallbackLifecycle {
         boolean trackedByRegistration;
 
         CallCallbackContext(final LazyCallbackIds lazyCallbackIds, final boolean callScopedOneShot) {
-            this(lazyCallbackIds, callScopedOneShot, null, null, null);
+            this(lazyCallbackIds, callScopedOneShot, false, null, null, null);
         }
 
         CallCallbackContext(
@@ -355,8 +409,19 @@ final class GatewayCallbackLifecycle {
                 final String ownerBinaryName,
                 final Class<?> receiverType,
                 final String memberName) {
+            this(lazyCallbackIds, callScopedOneShot, false, ownerBinaryName, receiverType, memberName);
+        }
+
+        CallCallbackContext(
+                final LazyCallbackIds lazyCallbackIds,
+                final boolean callScopedOneShot,
+                final boolean activeEdtMutationScope,
+                final String ownerBinaryName,
+                final Class<?> receiverType,
+                final String memberName) {
             this.lazyCallbackIds = lazyCallbackIds;
             this.callScopedOneShot = callScopedOneShot;
+            this.activeEdtMutationScope = activeEdtMutationScope;
             this.ownerBinaryName = ownerBinaryName;
             this.receiverType = receiverType;
             this.memberName = memberName;

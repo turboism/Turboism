@@ -23,10 +23,12 @@ final class FrameUniformLocationCache implements AutoCloseable {
     private int[] occupiedSlots = new int[0];
     private int[] pendingSlots = new int[0];
     private int size, pendingCount;
-    private Object context;
-    private Thread owner, retainedOwner;
+    private volatile Object context;
+    private volatile Thread owner;
+    private Thread retainedOwner;
     private long sequence, scope;
-    private boolean active, closed;
+    private volatile long invalidationEpoch;
+    private volatile boolean active, closed, pendingClear;
 
     FrameUniformLocationCache(int bound) {
         if (bound < 1) throw new IllegalArgumentException("cache bound must be positive");
@@ -55,20 +57,26 @@ final class FrameUniformLocationCache implements AutoCloseable {
             close();
             return 0;
         }
-        scope = ++sequence;
-        owner = Thread.currentThread();
-        active = supported && current != null;
-        if (!(persistent && active && current == context && retainedOwner == Thread.currentThread())) {
-            context = active ? current : null;
+        final Thread caller = Thread.currentThread();
+        final boolean nextActive = supported && current != null;
+        if (pendingClear || !(persistent && nextActive && current == context && retainedOwner == caller)) {
             clear();
+            pendingClear = false;
+            context = nextActive ? current : null;
         }
+        scope = ++sequence;
+        owner = caller;
+        active = nextActive;
         return scope;
     }
 
-    private boolean owns(Object current) {
-        if (closed || !active || owner != Thread.currentThread()) return false;
-        if (current == null || current != context) {
-            invalidate();
+    private boolean ownsFast(final Thread caller, final Object current, final long epoch) {
+        if (closed || !active || pendingClear || owner != caller) return false;
+        final Object expectedContext = context;
+        if (current == null || current != expectedContext) {
+            if (!closed && active && !pendingClear && invalidationEpoch == epoch) {
+                invalidate();
+            }
             return false;
         }
         return true;
@@ -78,14 +86,26 @@ final class FrameUniformLocationCache implements AutoCloseable {
         return program > 0 && name != null && name.length() <= 512;
     }
 
-    synchronized int lookup(Object current, int program, String name) {
-        if (!owns(current) || !valid(program, name) || size == 0) return MISS;
-        int slot = find(program, name);
-        return names[slot] != null && confirmed[slot] ? locations[slot] : MISS;
+    int lookup(Object current, int program, String name) {
+        return lookup(Thread.currentThread(), current, program, name);
     }
 
-    synchronized void record(Object current, int program, String name, int result) {
-        if (!owns(current) || !valid(program, name)) return;
+    int lookup(final Thread caller, final Object current, final int program, final String name) {
+        final long epoch = invalidationEpoch;
+        if (!ownsFast(caller, current, epoch) || !valid(program, name) || size == 0) return MISS;
+        final int slot = find(program, name);
+        final int result = names[slot] != null && confirmed[slot] ? locations[slot] : MISS;
+        if (closed || !active || pendingClear || invalidationEpoch != epoch) return MISS;
+        return result;
+    }
+
+    void record(Object current, int program, String name, int result) {
+        record(Thread.currentThread(), current, program, name, result);
+    }
+
+    void record(final Thread caller, final Object current, final int program, final String name, final int result) {
+        final long epoch = invalidationEpoch;
+        if (!ownsFast(caller, current, epoch) || !valid(program, name)) return;
         if (result < -1) {
             invalidate();
             return;
@@ -98,23 +118,35 @@ final class FrameUniformLocationCache implements AutoCloseable {
                 confirmed[slot] = false;
                 pendingSlots[pendingCount++] = slot;
             }
-            return;
+        } else {
+            if (size == bound) return;
+            if (size == names.length / 2) {
+                grow();
+                slot = find(program, name);
+            }
+            names[slot] = name;
+            programs[slot] = program;
+            locations[slot] = result;
+            confirmed[slot] = false;
+            occupiedSlots[size++] = slot;
+            pendingSlots[pendingCount++] = slot;
         }
-        if (size == bound) return;
-        if (size == names.length / 2) {
-            grow();
-            slot = find(program, name);
+        if (closed || !active || pendingClear || invalidationEpoch != epoch) {
+            discardAfterConcurrentInvalidation();
         }
-        names[slot] = name;
-        programs[slot] = program;
-        locations[slot] = result;
-        confirmed[slot] = false;
-        occupiedSlots[size++] = slot;
-        pendingSlots[pendingCount++] = slot;
+    }
+
+    private synchronized void discardAfterConcurrentInvalidation() {
+        if (pendingClear && (owner == null || owner == Thread.currentThread())) {
+            clear();
+            pendingClear = false;
+        }
     }
 
     synchronized void checkedError(Object current, int error) {
-        if (!owns(current)) return;
+        final Thread caller = Thread.currentThread();
+        final long epoch = invalidationEpoch;
+        if (!ownsFast(caller, current, epoch)) return;
         if (error != 0) {
             invalidate();
             return;
@@ -124,9 +156,16 @@ final class FrameUniformLocationCache implements AutoCloseable {
     }
 
     synchronized void invalidate() {
-        clear();
         active = false;
+        invalidationEpoch++;
         context = null;
+        retainedOwner = null;
+        pendingClear = true;
+        final Thread currentOwner = owner;
+        if (currentOwner == null || currentOwner == Thread.currentThread()) {
+            clear();
+            pendingClear = false;
+        }
     }
 
     synchronized void end(long token) {
@@ -140,15 +179,17 @@ final class FrameUniformLocationCache implements AutoCloseable {
      * next frame's lookups. Without it the original per-frame wipe applies.
      */
     synchronized void end(long token, boolean retainConfirmed) {
-        if (owner != Thread.currentThread() || token == 0 || token != scope) return;
-        if (retainConfirmed && active) {
+        final Thread caller = Thread.currentThread();
+        if (owner != caller || token == 0 || token != scope) return;
+        if (retainConfirmed && active && !pendingClear && !closed) {
             for (int index = 0; index < pendingCount; index++) {
                 confirmed[pendingSlots[index]] = true;
             }
             pendingCount = 0;
-            retainedOwner = owner;
+            retainedOwner = caller;
         } else {
             clear();
+            pendingClear = false;
             context = null;
         }
         active = false;
@@ -212,15 +253,22 @@ final class FrameUniformLocationCache implements AutoCloseable {
     }
 
     synchronized int retained() {
-        return size;
+        return closed || pendingClear ? 0 : size;
     }
 
     @Override
     public synchronized void close() {
         closed = true;
-        clear();
         active = false;
+        invalidationEpoch++;
         context = null;
+        retainedOwner = null;
+        pendingClear = true;
+        final Thread currentOwner = owner;
+        if (currentOwner == null || currentOwner == Thread.currentThread()) {
+            clear();
+            pendingClear = false;
+        }
         owner = null;
         scope = 0;
     }
