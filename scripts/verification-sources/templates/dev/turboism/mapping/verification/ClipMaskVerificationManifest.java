@@ -219,7 +219,7 @@ public final class ClipMaskVerificationManifest {
     /** Capabilities the clip-mask slice exposes. */
     public static final Set<String> CAPABILITY_IDS = Set.of("cubism.clipmask.read");
 
-    /** Selector aliases both reviewed versions must authorise in full. */
+    /** Selector aliases all reviewed versions (5.0.00+) must authorise in full. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.clipmask.app-controller.class",
             "cubism.clipmask.app-controller.instance",
@@ -229,7 +229,9 @@ public final class ClipMaskVerificationManifest {
             "cubism.clipmask.modeling-document.model-source",
             "cubism.clipmask.model-source.class",
             "cubism.clipmask.model-source.all-art-meshes",
+            "cubism.clipmask.model-source.all-art-paths",
             "cubism.clipmask.art-mesh-source.class",
+            "cubism.clipmask.art-path-source.class",
             "cubism.clipmask.drawable-source.class",
             "cubism.clipmask.drawable-source.guid",
             "cubism.clipmask.drawable-source.clip-guid-list",
@@ -237,6 +239,39 @@ public final class ClipMaskVerificationManifest {
             "cubism.clipmask.drawable-guid.class",
             "cubism.clipmask.guid.class",
             "cubism.clipmask.guid.value");
+
+    /** Additive selector aliases required to read 5.3.00+ offscreen Part clip-mask targets. */
+    public static final Set<String> OFFSCREEN_PART_ALIASES = Set.of(
+            "cubism.clipmask.model-source.all-parts",
+            "cubism.clipmask.part-source.class",
+            "cubism.clipmask.part-source.guid",
+            "cubism.clipmask.part-source.use-offscreen",
+            "cubism.clipmask.part-source.clip-guid-list",
+            "cubism.clipmask.part-source.invert-clipping-mask",
+            "cubism.clipmask.part-guid.class");
+
+    /** Additive selector aliases required to read 5.3.00+ offscreen Alias clip-mask targets. */
+    public static final Set<String> OFFSCREEN_ALIAS_ALIASES = Set.of(
+            "cubism.clipmask.model-source.all-aliases",
+            "cubism.clipmask.alias-source.class",
+            "cubism.clipmask.alias-source.guid",
+            "cubism.clipmask.alias-source.use-offscreen",
+            "cubism.clipmask.alias-source.clip-guid-list",
+            "cubism.clipmask.alias-source.invert-clipping-mask",
+            "cubism.clipmask.alias-guid.class");
+
+    /**
+     * Returns the full set of required clip-mask aliases for Cubism 5.3.00 and later, including
+     * offscreen Part and Alias target selectors.
+     *
+     * @return immutable set of verified aliases for Cubism 5.3.00+
+     */
+    public static Set<String> cubism53PlusAliases() {
+        final java.util.HashSet<String> aliases = new java.util.HashSet<>(REQUIRED_ALIASES);
+        aliases.addAll(OFFSCREEN_PART_ALIASES);
+        aliases.addAll(OFFSCREEN_ALIAS_ALIASES);
+        return Set.copyOf(aliases);
+    }
 
     /**
      * Reviewed exact Cubism versions this clip-mask trust root can serve.
@@ -248,8 +283,10 @@ public final class ClipMaskVerificationManifest {
     }
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
-        return ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "clip-mask")
-                .toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, REQUIRED_ALIASES);
+        final ReviewedSliceRecord record = ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "clip-mask");
+        final Set<String> aliases =
+                record.cubismVersion().compareTo(CUBISM_VERSION_5_3_00) >= 0 ? cubism53PlusAliases() : REQUIRED_ALIASES;
+        return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, aliases);
     }
 
     private ClipMaskVerificationManifest() {}

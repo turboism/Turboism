@@ -40,6 +40,12 @@ final class PermissionCheckedAlias implements Alias {
     }
 
     @Override
+    public String guid() {
+        facade.requireModelRead("alias.guid");
+        return delegate.guid();
+    }
+
+    @Override
     public int index() {
         facade.requireModelRead("alias.index");
         return delegate.index();
