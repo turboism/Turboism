@@ -303,6 +303,39 @@ final class McpPluginDevelopmentGuideTest {
         assertTrue(
                 guide.contains("`turboism.ui.overlay.contribute`"),
                 "Guide must document the turboism.ui.overlay.contribute permission for canvas overlays");
+
+        assertFalse(
+                guide.contains("turboism._runtime.SdkInputStream"),
+                "Guide must not reference private turboism._runtime.SdkInputStream");
+        assertTrue(
+                guide.contains("from turboism import SdkInputStream"),
+                "Guide must document root package import from turboism import SdkInputStream");
+        assertTrue(
+                guide.contains("do **not** import from the private internal module `turboism._runtime`"),
+                "Guide must prohibit importing from private turboism._runtime");
+        assertTrue(
+                guide.contains("from turboism import SdkWritableStream")
+                        && guide.contains("java.io.OutputStream")
+                        && guide.contains("write(data: bytes, /)"),
+                "Guide must document SdkWritableStream root export, java.io.OutputStream mapping, and write(data: bytes, /) protocol");
+        assertTrue(
+                guide.contains("from turboism import ClosableSdkObject")
+                        && guide.contains("AutoCloseable")
+                        && guide.contains("`close()`"),
+                "Guide must document ClosableSdkObject root export, AutoCloseable proxy semantics, and close() / context-manager support");
+        assertTrue(
+                guide.contains("java.nio.charset.Charset") && guide.contains("Python `str` charset names"),
+                "Guide must document java.nio.charset.Charset mapping to Python str charset names");
+        assertTrue(
+                guide.contains("EditorFileCommand.CSV_IMPORT_MODEL_IDS")
+                        && guide.contains("EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER")
+                        && guide.contains("`turboism.cubism.model.write`"),
+                "Guide must document turboism.cubism.model.write requirement for CSV_IMPORT_MODEL_IDS and CSV_IMPORT_MODEL_IDS_PARAMETER");
+        assertTrue(
+                guide.contains("CubismOperation.IMPORT_MODEL_IDS")
+                        && guide.contains("`Before`/`On`/`After`")
+                        && guide.contains("CubismOperationOrigin.TURBOISM_API"),
+                "Guide must document CubismOperation.IMPORT_MODEL_IDS Before/On/After lifecycle under TURBOISM_API");
     }
 
     @Test

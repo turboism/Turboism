@@ -153,6 +153,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ### 0.1.7
 
+- Use the standard binary confirmation dialog (`confirmDialog`) with accurate keyform warning text, distinguish multi-selection with a dedicated warning, and localize in-progress and completion status notifications across all six locales.
+
+### 0.1.6
+
 - Refresh the install-and-enable section so it states the bundled and Plugin Market delivery.
 
 ### 0.1.5

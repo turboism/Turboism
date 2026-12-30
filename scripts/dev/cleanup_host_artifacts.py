@@ -590,11 +590,12 @@ def safe_delete_path(path: Path, context: SafetyContext) -> None:
 
 
 def format_bytes(num_bytes: int) -> str:
+    size = float(num_bytes)
     for unit in ("B", "KB", "MB", "GB"):
-        if abs(num_bytes) < 1024.0:
-            return f"{num_bytes:3.1f} {unit}"
-        num_bytes /= 1024.0
-    return f"{num_bytes:.1f} TB"
+        if abs(size) < 1024.0:
+            return f"{size:3.1f} {unit}"
+        size /= 1024.0
+    return f"{size:.1f} TB"
 
 
 def run_cleanup(
