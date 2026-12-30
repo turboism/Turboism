@@ -562,15 +562,6 @@ final class MocTargetCapabilityMatrix {
         }
     }
 
-    static <K, V> Map<K, V> safeMap(final Supplier<Map<K, V>> supplier) {
-        try {
-            final Map<K, V> result = supplier.get();
-            return result == null ? Map.of() : result;
-        } catch (UnsupportedOperationException ignored) {
-            return Map.of();
-        }
-    }
-
     static List<SceneIndex> captureSceneIndices(
             final List<AnimationScene> boundedScenes,
             final ModelIndex modelIndex,

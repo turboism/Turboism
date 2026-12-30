@@ -50,7 +50,6 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
 
     private static final Set<String> BLEND_SHAPE_BASE_ALIASES = union(
             Set.of(
-                    Aliases.EXTENDED_VIEW_CONTEXT_FORM_ANIMATION_VIEW,
                     Aliases.EXTENDED_PARAMETER_CONTROLLABLE_SOURCE_CLASS,
                     Aliases.EXTENDED_CONTROLLABLE_GET_GUID,
                     Aliases.EXTENDED_MODEL_GET_OBJECT,
@@ -252,11 +251,6 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final GeneratedCommandExtendedCallSites ext = support.extendedCallSites(extended);
-        final Object viewContext =
-                support.callSites(support.resolver()).canvasCurrentViewContext().invoke(app);
-        if (viewContext == null || ext.extendedViewContextFormAnimationView().isInstance(viewContext)) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         if (support.isCanvasEditing(context.editMode()) || context.model() == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
