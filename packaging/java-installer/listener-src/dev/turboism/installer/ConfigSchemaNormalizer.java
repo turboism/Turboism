@@ -51,116 +51,18 @@ final class ConfigSchemaNormalizer {
             "psdPassThroughBlend",
             "clipMaskPicker",
             "animationBaking");
-    private static final Set<String> ROOT_OPTIMIZATION_FIELDS = Set.of(
-            "meshTriangulationHashFix",
-            "atlasTileBbox",
-            "atlasCacheReuse",
-            "meshTriangulationEdgeIndex",
-            "atlasLoading",
-            "atlasInteractiveRender",
-            "triangulationSpatialIndex",
-            "modelOpenAcceleration",
-            "runtimeExportAcceleration",
-            "meshEditAcceleration",
-            "memoryLeakMitigation",
-            "psdPassThroughBlend",
-            "clipMaskPicker",
-            "animationBaking");
-    private static final Set<String> LEGACY_PROMOTED_DEFAULT_OFF_FIELDS = Set.of(
-            "mesaGlThread",
-            "meshInterpolation",
-            "shaderUniform",
-            "matrixScratch",
-            "modelInstanceCoalesce",
-            "extendedInterpolationSiblingElision",
-            "warpGridInterpolation",
-            "warpNormalPointElision",
-            "cameraMatrixCache",
-            "renderPassTraversal",
-            "meshHitTest",
-            "sceneHandlerCache",
-            "cursorValidationElision",
-            "parameterRowRepaint");
+    private static final Set<String> ROOT_OPTIMIZATION_FIELDS = ConfigMerge.rootOptimizationFields();
+    private static final Set<String> LEGACY_PROMOTED_DEFAULT_OFF_FIELDS = ConfigMerge.legacyPromotedDefaultOffFields();
     private static final Set<String> LOG_LEVELS = Set.of("TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL");
     private static final Set<String> LOCALES = Set.of("system", "en", "ja", "ko", "zh-Hans", "zh-Hant");
     private static final Set<String> HOOK_FIELDS = Set.of("disabledIds", "denylistedClasses", "startup");
     private static final Set<String> STARTUP_FIELDS =
             Set.of("skipUpdateCheck", "skipSplash", "skipInformation", "separateExportSaveDirectory");
     private static final Set<String> GUIDE_FIELDS = Set.of("showOnStartup");
-    private static final Set<String> LAUNCHER_FIELDS = Set.of(
-            "cubismJvm",
-            "graalVmPath",
-            "gc",
-            "zgc",
-            "memoryProfile",
-            "modelUpdateSkip",
-            "incrementalUpdate",
-            "incrementalUpdateAffecters",
-            "uniformLocationCache",
-            "uploadElision",
-            "meshSetupElision",
-            "inputPathElision",
-            "mesaGlThread",
-            "asyncReadback",
-            "meshInterpolation",
-            "shaderUniform",
-            "matrixScratch",
-            "imageArchiveReuse",
-            "floatArrayParseCache",
-            "textureUploadPreparation",
-            "warpPositionProjection",
-            "reinitPairElision",
-            "clipMaskDeduplication",
-            "clipMaskScissorClear",
-            "extendedInterpolationIncrementalSetup",
-            "modelInstanceCoalesce",
-            "inspectorPropertyBypass",
-            "extendedInterpolationSiblingElision",
-            "warpGridInterpolation",
-            "warpNormalPointElision",
-            "cameraMatrixCache",
-            "renderPassTraversal",
-            "meshHitTest",
-            "sceneHandlerCache",
-            "cursorValidationElision",
-            "parameterRowRepaint",
-            "warpDeformEditAcceleration");
+    private static final Set<String> LAUNCHER_FIELDS = ConfigMerge.launcherFields();
     private static final Set<String> TEXTURE_ATLAS_FIELDS = Set.of("algorithmId", "parallel");
     private static final Set<String> LEGACY_ROOT_LAUNCHER_FIELDS = Set.of("cubismJvm", "graalVmPath");
-    private static final Set<String> BOOLEAN_LAUNCHER_FIELDS = Set.of(
-            "zgc",
-            "modelUpdateSkip",
-            "incrementalUpdate",
-            "incrementalUpdateAffecters",
-            "uniformLocationCache",
-            "uploadElision",
-            "meshSetupElision",
-            "inputPathElision",
-            "mesaGlThread",
-            "asyncReadback",
-            "meshInterpolation",
-            "shaderUniform",
-            "matrixScratch",
-            "imageArchiveReuse",
-            "floatArrayParseCache",
-            "textureUploadPreparation",
-            "warpPositionProjection",
-            "reinitPairElision",
-            "clipMaskDeduplication",
-            "clipMaskScissorClear",
-            "extendedInterpolationIncrementalSetup",
-            "modelInstanceCoalesce",
-            "inspectorPropertyBypass",
-            "extendedInterpolationSiblingElision",
-            "warpGridInterpolation",
-            "warpNormalPointElision",
-            "cameraMatrixCache",
-            "renderPassTraversal",
-            "meshHitTest",
-            "sceneHandlerCache",
-            "cursorValidationElision",
-            "parameterRowRepaint",
-            "warpDeformEditAcceleration");
+    private static final Set<String> BOOLEAN_LAUNCHER_FIELDS = ConfigMerge.booleanLauncherFields();
     private static final Set<String> GC_MODES = Set.of("g1", "zgc", "shenandoah");
     private static final Set<String> MEMORY_PROFILES = Set.of("system", "balanced4g", "balanced4gFastSoft");
     private static final Set<String> CUBISM_JVMS = Set.of("graalvm", "bundled");

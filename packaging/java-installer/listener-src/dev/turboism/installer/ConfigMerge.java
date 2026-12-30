@@ -81,6 +81,124 @@ final class ConfigMerge {
     static final String INSTALLATION_STATE_FILE = "cubism-installations.json";
     static final String TEMPLATE_RESOURCE = "/turboism/config.template.json";
     static final long CURRENT_OPTIMIZATION_DEFAULTS_VERSION = 2L;
+    private static final Set<String> ROOT_OPTIMIZATION_FIELDS = Set.of(
+            "meshTriangulationHashFix",
+            "atlasTileBbox",
+            "atlasCacheReuse",
+            "meshTriangulationEdgeIndex",
+            "atlasLoading",
+            "atlasInteractiveRender",
+            "triangulationSpatialIndex",
+            "modelOpenAcceleration",
+            "runtimeExportAcceleration",
+            "meshEditAcceleration",
+            "memoryLeakMitigation",
+            "psdPassThroughBlend",
+            "clipMaskPicker",
+            "animationBaking");
+    private static final Set<String> LEGACY_PROMOTED_DEFAULT_OFF_FIELDS = Set.of(
+            "mesaGlThread",
+            "meshInterpolation",
+            "shaderUniform",
+            "matrixScratch",
+            "modelInstanceCoalesce",
+            "extendedInterpolationSiblingElision",
+            "warpGridInterpolation",
+            "warpNormalPointElision",
+            "cameraMatrixCache",
+            "renderPassTraversal",
+            "meshHitTest",
+            "sceneHandlerCache",
+            "cursorValidationElision",
+            "parameterRowRepaint");
+    private static final Set<String> LAUNCHER_FIELDS = Set.of(
+            "cubismJvm",
+            "graalVmPath",
+            "gc",
+            "zgc",
+            "memoryProfile",
+            "modelUpdateSkip",
+            "incrementalUpdate",
+            "incrementalUpdateAffecters",
+            "uniformLocationCache",
+            "uploadElision",
+            "meshSetupElision",
+            "inputPathElision",
+            "mesaGlThread",
+            "asyncReadback",
+            "meshInterpolation",
+            "shaderUniform",
+            "matrixScratch",
+            "imageArchiveReuse",
+            "floatArrayParseCache",
+            "textureUploadPreparation",
+            "warpPositionProjection",
+            "reinitPairElision",
+            "clipMaskDeduplication",
+            "clipMaskScissorClear",
+            "extendedInterpolationIncrementalSetup",
+            "modelInstanceCoalesce",
+            "inspectorPropertyBypass",
+            "extendedInterpolationSiblingElision",
+            "warpGridInterpolation",
+            "warpNormalPointElision",
+            "cameraMatrixCache",
+            "renderPassTraversal",
+            "meshHitTest",
+            "sceneHandlerCache",
+            "cursorValidationElision",
+            "parameterRowRepaint",
+            "warpDeformEditAcceleration");
+    private static final Set<String> BOOLEAN_LAUNCHER_FIELDS = Set.of(
+            "zgc",
+            "modelUpdateSkip",
+            "incrementalUpdate",
+            "incrementalUpdateAffecters",
+            "uniformLocationCache",
+            "uploadElision",
+            "meshSetupElision",
+            "inputPathElision",
+            "mesaGlThread",
+            "asyncReadback",
+            "meshInterpolation",
+            "shaderUniform",
+            "matrixScratch",
+            "imageArchiveReuse",
+            "floatArrayParseCache",
+            "textureUploadPreparation",
+            "warpPositionProjection",
+            "reinitPairElision",
+            "clipMaskDeduplication",
+            "clipMaskScissorClear",
+            "extendedInterpolationIncrementalSetup",
+            "modelInstanceCoalesce",
+            "inspectorPropertyBypass",
+            "extendedInterpolationSiblingElision",
+            "warpGridInterpolation",
+            "warpNormalPointElision",
+            "cameraMatrixCache",
+            "renderPassTraversal",
+            "meshHitTest",
+            "sceneHandlerCache",
+            "cursorValidationElision",
+            "parameterRowRepaint",
+            "warpDeformEditAcceleration");
+
+    static Set<String> rootOptimizationFields() {
+        return ROOT_OPTIMIZATION_FIELDS;
+    }
+
+    static Set<String> legacyPromotedDefaultOffFields() {
+        return LEGACY_PROMOTED_DEFAULT_OFF_FIELDS;
+    }
+
+    static Set<String> launcherFields() {
+        return LAUNCHER_FIELDS;
+    }
+
+    static Set<String> booleanLauncherFields() {
+        return BOOLEAN_LAUNCHER_FIELDS;
+    }
 
     static final class ConfigException extends Exception {
         ConfigException(String message) {
