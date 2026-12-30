@@ -8,6 +8,8 @@ import dev.turboism.plugin.acp.protocol.NativeCodexProvider;
 import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpPluginSettings;
+import dev.turboism.plugin.acp.support.AcpQuickCommand;
+import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.InputMethodEvent;
@@ -19,7 +21,9 @@ import java.text.AttributedCharacterIterator;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.AbstractAction;
@@ -33,10 +37,19 @@ import javax.swing.text.DefaultEditorKit;
 final class AcpComposerInputController {
 
     final AcpChatWindow window;
+    final Map<String, JButton> localCommands = new LinkedHashMap<>();
+    List<AcpSlashCommandSupport.CommandDescriptor> agentCommands = List.of();
+    boolean nativeCodex;
+    AcpPluginSettings quickCommandSettings;
+    boolean submittedAttachments;
 
     AcpComposerInputController(final AcpChatWindow window) {
         this.window = Objects.requireNonNull(window, "window");
     }
+
+    private static final String QUICK_UNAVAILABLE = "quick.unavailable";
+    private static final String QUICK_UNAVAILABLE_BUSY_ATTACHMENTS = "quick.unavailable-busy-attachments";
+    private static final int QUICK_DESCRIPTION_PREVIEW_CHARS = 120;
 
     /**
      * Handles set quick command settings.
@@ -44,48 +57,133 @@ final class AcpComposerInputController {
      * @param settings the settings
      */
     void setQuickCommandSettings(final AcpPluginSettings settings) {
+        quickCommandSettings = settings;
         window.quickCommands = new AcpComposerPanel.OptionButton(window.localization.text(AcpQuickCommands.TITLE));
         window.quickCommands.setName(AcpQuickCommands.BUTTON_NAME);
         AcpChatLayoutBuilder.configureCompactButton(window.quickCommands);
         window.quickCommands.addActionListener(ignored -> AcpQuickCommands.show(
-                window.agentFrame, window.localization, settings, window.prompt.getFont(), this::runQuickCommand));
+                window.agentFrame,
+                window.localization,
+                settings,
+                window.prompt.getFont(),
+                this::runQuickCommandFailureKey,
+                this::insertQuickCommand,
+                this::refreshCommands));
         window.composerOptionsPresenter.rebuildComposerOptions(window.currentConfigOptions);
+        refreshCommands();
     }
 
     boolean runQuickCommand(final String text) {
+        return runQuickCommandFailureKey(text) == null;
+    }
+
+    String runQuickCommandFailureKey(final String text) {
         if (!window.connected
                 || window.dispatchingFollowUp
                 || window.stopIntent != StopIntent.NONE
                 || window.attachmentLoads > 0
-                || !window.pendingAttachments.isEmpty()
-                || text.isBlank()) return false;
+                || text.isBlank()) {
+            return QUICK_UNAVAILABLE;
+        }
         if (window.prompting) {
+            if (!window.pendingAttachments.isEmpty()) {
+                return QUICK_UNAVAILABLE_BUSY_ATTACHMENTS;
+            }
             window.followUps.addLast(text);
             window.sessionPresenter.refreshTaskStatus();
         } else {
             dispatchPrompt(text, false);
         }
-        return true;
+        return null;
+    }
+
+    void insertQuickCommand(final String body) {
+        if (body == null || body.isBlank()) return;
+        final String existing = window.prompt.getText();
+        final int insertStart;
+        if (existing.isEmpty()) {
+            window.prompt.setText(body);
+            insertStart = 0;
+        } else {
+            final String separator = existing.endsWith("\n") ? "\n" : DRAFT_SEPARATOR;
+            insertStart = existing.length() + separator.length();
+            window.prompt.setText(existing + separator + body);
+        }
+        final var placeholder = AcpSlashCommandSupport.firstPlaceholder(body);
+        if (placeholder.isPresent()) {
+            window.prompt.select(
+                    insertStart + placeholder.get().start(),
+                    insertStart + placeholder.get().end());
+        } else {
+            window.prompt.setCaretPosition(insertStart + body.length());
+        }
+        window.prompt.requestFocusInWindow();
     }
 
     void showCommands(final List<String> commands, final boolean codex) {
-        window.agentCommands = List.copyOf(commands);
-        window.nativeCodex = codex;
+        showCommandDescriptors(AcpSlashCommandSupport.descriptorsFromNames(commands), codex);
+    }
+
+    void showCommandDescriptors(final List<AcpSlashCommandSupport.CommandDescriptor> commands, final boolean codex) {
+        agentCommands = AcpSlashCommandSupport.normalizeDescriptors(commands);
+        nativeCodex = codex;
         refreshCommands();
     }
 
     void refreshCommands() {
-        window.localCommands.clear();
-        if (window.nativeCodex) {
-            window.localCommands.put(NEW_COMMAND, window.newSession);
+        localCommands.clear();
+        if (nativeCodex) {
+            localCommands.put(NEW_COMMAND, window.newSession);
             window.composerOptionButtons.forEach((id, button) -> {
                 final String command = CODEX_OPTIONS.get(id);
-                if (command != null) window.localCommands.put(command, button);
+                if (command != null) localCommands.put(command, button);
             });
         }
-        final List<String> commands = new ArrayList<>(window.agentCommands);
-        commands.addAll(window.localCommands.keySet());
-        window.slashCommands.setCommands(commands);
+        final List<AcpSlashCommands.CompletionItem> items = new ArrayList<>();
+        final java.util.Set<String> seenCommands = new java.util.HashSet<>();
+        for (final AcpSlashCommandSupport.CommandDescriptor descriptor : agentCommands) {
+            if (!seenCommands.add(descriptor.name())) continue;
+            final String name = descriptor.name();
+            items.add(new AcpSlashCommands.CompletionItem(
+                    AcpSlashCommands.SourceKind.AGENT,
+                    name,
+                    name.startsWith(COMMAND_PREFIX) ? name.substring(1) : name,
+                    descriptor.description(),
+                    descriptor.inputHint(),
+                    name + " ",
+                    false));
+        }
+        localCommands.forEach((command, button) -> {
+            if (!seenCommands.add(command)) return;
+            final String description =
+                    button.getText() == null ? "" : button.getText().strip();
+            items.add(new AcpSlashCommands.CompletionItem(
+                    AcpSlashCommands.SourceKind.LOCAL,
+                    command,
+                    command.startsWith(COMMAND_PREFIX) ? command.substring(1) : command,
+                    description,
+                    "",
+                    command + " ",
+                    false));
+        });
+        if (quickCommandSettings != null) {
+            for (final AcpQuickCommand quick : quickCommandSettings.quickCommands()) {
+                final String label = quick.label(window.localization);
+                final String body = quick.body(window.localization);
+                items.add(new AcpSlashCommands.CompletionItem(
+                        AcpSlashCommands.SourceKind.QUICK, label, quick.name(), previewLine(body), "", body, true));
+            }
+        }
+        window.slashCommands.setItems(items);
+    }
+
+    private static String previewLine(final String body) {
+        if (body == null || body.isBlank()) return "";
+        final String collapsed = body.replaceAll("\\s+", " ").strip();
+        if (collapsed.length() <= QUICK_DESCRIPTION_PREVIEW_CHARS) return collapsed;
+        return collapsed.substring(
+                        0, AcpTranscriptRenderer.safePrefixLength(collapsed, QUICK_DESCRIPTION_PREVIEW_CHARS - 1))
+                + "…";
     }
 
     void addPersistentToggle(final AcpConfigOption option) {
@@ -117,7 +215,7 @@ final class AcpComposerInputController {
         if (!window.connected || window.dispatchingFollowUp || immediate && !window.prompting) return;
         final String text = window.prompt.getText().strip();
         if ((text.isEmpty() && window.pendingAttachments.isEmpty()) || window.attachmentLoads > 0) return;
-        final JButton local = window.localCommands.get(text);
+        final JButton local = localCommands.get(text);
         if (local != null && window.prompt.getText().startsWith(COMMAND_PREFIX)) {
             if (local.isEnabled() && window.pendingAttachments.isEmpty()) {
                 window.prompt.setText(EMPTY_COMMAND);
@@ -175,6 +273,7 @@ final class AcpComposerInputController {
             }
         }
         window.submittedPrompt = fromComposer ? text : null;
+        submittedAttachments = fromComposer || !window.pendingAttachments.isEmpty();
         window.onPrompt.accept(text);
     }
 
