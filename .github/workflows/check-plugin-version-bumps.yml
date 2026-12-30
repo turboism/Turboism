@@ -92,14 +92,19 @@ jobs:
               "gradle/test-skip-allowlist.txt",
               "gradle/test-zero-executed-allowlist.txt",
           }
+          non_plugin_shared_exact = {
+              "sdk/src/main/resources/dev/turboism/sdk/cubism/history/history-vocabulary.json",
+          }
           non_plugin_shared_prefixes = (
               "gradle/boundaries/",
               "sdk/api-contracts/",
           )
 
           def is_shared(path: str) -> bool:
-              if path in non_plugin_gradle_exact or any(
-                  path.startswith(prefix) for prefix in non_plugin_shared_prefixes
+              if (
+                  path in non_plugin_gradle_exact
+                  or path in non_plugin_shared_exact
+                  or any(path.startswith(prefix) for prefix in non_plugin_shared_prefixes)
               ):
                   return False
               return path in shared_exact or any(path.startswith(prefix) for prefix in shared_prefixes)
