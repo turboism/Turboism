@@ -419,9 +419,9 @@
     "distribution": { },
     "exportsettings": {
       "legacyFileLimits": {
-        "ProtectedExportHardener.java": 1171,
-        "ProtectedExportOrchestrator.java": 1424,
-        "ProtectedExportStaging.java": 1669,
+        "ProtectedExportHardener.java": 1158,
+        "ProtectedExportOrchestrator.java": 1416,
+        "ProtectedExportStaging.java": 1632,
         "RuntimeExportSettingsAuthority.java": 1159,
         "VerifiedProtectedExportHostOperations.java": 1185,
         "orchestration/ProtectedExportHostPort.java": 1034
