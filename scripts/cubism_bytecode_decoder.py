@@ -181,7 +181,7 @@ def decode_method_instructions_with_pc(
             (offset,) = struct.unpack_from(">h", code_bytes, pc + 1)
             instructions.append((pc, op, pc + offset))
             pc += 3
-        elif op == 0x15:  # iload <index>
+        elif op in (0x15, 0x19):  # iload <index>, aload <index>
             instructions.append((pc, op, code_bytes[pc + 1]))
             pc += 2
         elif op == 0xC4:  # wide

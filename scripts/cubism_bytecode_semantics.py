@@ -36,6 +36,10 @@ from cubism_bytecode_decoder import (
 from cubism_bytecode_decoder import (
     require_int_field_selector as _require_int_field_selector,
 )
+from cubism_legacy_ui_undo_semantics import (
+    LegacyUiVerificationContext,
+    verify_legacy_ui_undo_semantics,
+)
 
 _ID_CONVERTER_OWNER = "com/live2d/cubism/doc/model/io/IdConverter/CubismIdConverter"
 _ID_CONVERTER_ENGINE_OWNER = "com/live2d/cubism/doc/model/io/IdConverter/d"
@@ -208,7 +212,10 @@ def _extract_id_converter_dispatch_targets(
             code_bytes = body
             break
     if code_bytes is None:
-        return {}, f"missing dispatch method {_ID_CONVERTER_DISPATCH_DESC} in {_ID_CONVERTER_OWNER}"
+        return (
+            {},
+            f"missing dispatch method {_ID_CONVERTER_DISPATCH_DESC} in {_ID_CONVERTER_OWNER}",
+        )
 
     dispatches: dict[str, tuple[str, str, str]] = {}
     current_enum: str | None = None
@@ -249,7 +256,11 @@ def verify_id_converter_dispatch_semantics(
         if sel is None:
             failures.append(f"{filename}: missing required selector {alias!r} on {version}")
             continue
-        declared = (sel.get("ownerInternalName"), sel.get("memberName"), sel.get("descriptor"))
+        declared = (
+            sel.get("ownerInternalName"),
+            sel.get("memberName"),
+            sel.get("descriptor"),
+        )
         if declared != actual:
             failures.append(
                 f"{filename}: selector {alias!r} on {version} declares {declared} but "
@@ -753,5 +764,18 @@ def verify_editor_swing_history_undo_semantics(
         )
     _verify_morph_texture_remove_semantics(filename, version, jar_index, by_alias, failures)
     _verify_point_shape_add_remove_semantics(filename, version, jar_index, by_alias, failures)
+
+    verify_legacy_ui_undo_semantics(
+        LegacyUiVerificationContext(
+            filename=filename,
+            version=version,
+            jar_index=jar_index,
+            by_alias=by_alias,
+            failures=failures,
+            parse_class_method_code=_parse_class_method_code,
+            decode_method_instructions=_decode_method_instructions,
+            require_field_selector=_require_field_selector,
+        )
+    )
 
     return failures

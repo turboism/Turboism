@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.fade.VerifiedFadeCommandAliases;
+import dev.turboism.adapter.cubism.command.keyform.AutoBlend4CornerPropertySupport;
 import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
 import dev.turboism.adapter.cubism.command.lipsync.VerifiedAnimationLipSyncAliases;
 import dev.turboism.adapter.cubism.command.modeling.VerifiedModelingScaleCallSites;
@@ -1523,6 +1524,295 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     @Test
+    void autoBlend4CornerPreservesDisabledAttributesDuringNativeGeometryBlendAndSupportsColorSynthesis() {
+        FakeModelingHost host = new FakeModelingHost();
+        host.configure2DCornerGrid();
+        host.configure2DCornerGridForDeformer(host.rotationDeformerSource, host.paramAngleX, host.paramAngleY, 0f, 0f);
+        host.simulateHostAttributeOverwrite = true;
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+
+        // Set distinctive pre-existing corner attributes on both ArtMesh and Deformer.
+        FakeForm meshTopRight = host.cornerForm(30f, 30f);
+        meshTopRight.opacity = 0.77f;
+        meshTopRight.drawOrder = 612;
+        meshTopRight.multiplyColor.set(0.2f, 0.3f, 0.4f);
+        meshTopRight.multiplyColor.a = 0.9f;
+        meshTopRight.screenColor.set(0.11f, 0.22f, 0.33f);
+        meshTopRight.screenColor.a = 0.8f;
+
+        FakeDeformerForm defTopRight =
+                (FakeDeformerForm) host.rotationDeformerSource.genericKeyformsByGuid.get("30.0,30.0");
+        defTopRight.opacity = 0.66f;
+        defTopRight.multiplyColor.set(0.5f, 0.4f, 0.3f);
+        defTopRight.multiplyColor.a = 0.75f;
+        defTopRight.screenColor.set(0.15f, 0.25f, 0.35f);
+        defTopRight.screenColor.a = 0.65f;
+
+        // 1. Native geometry-only blend (mesh=true, deformer=true, all 4 attribute flags=false):
+        //    FakeAutoBlend simulates Cubism overwriting opacity/drawOrder/multiplyColor/screenColor,
+        //    and executor MUST restore every disabled attribute on both Drawable and Deformer.
+        host.selector.setItems(List.of(host.selectable, host.rotationDeformerSource));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(
+                                true,
+                                true,
+                                false,
+                                false,
+                                "ParamAngleX",
+                                "ParamAngleY",
+                                true,
+                                true,
+                                true,
+                                true,
+                                EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT,
+                                EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
+                                false,
+                                false,
+                                false,
+                                false))
+                        .status());
+        assertEquals(0.77f, meshTopRight.opacity, 1e-4f, "disabled opacity must be preserved on Drawable");
+        assertEquals(612, meshTopRight.drawOrder, "disabled drawOrder must be preserved on Drawable");
+        assertEquals(0.2f, meshTopRight.multiplyColor.r, 1e-4f, "disabled multiplyColor.r must be preserved");
+        assertEquals(0.3f, meshTopRight.multiplyColor.g, 1e-4f, "disabled multiplyColor.g must be preserved");
+        assertEquals(0.4f, meshTopRight.multiplyColor.b, 1e-4f, "disabled multiplyColor.b must be preserved");
+        assertEquals(0.9f, meshTopRight.multiplyColor.a, 1e-4f, "disabled multiplyColor.a must be preserved");
+        assertEquals(0.11f, meshTopRight.screenColor.r, 1e-4f, "disabled screenColor.r must be preserved");
+        assertEquals(0.22f, meshTopRight.screenColor.g, 1e-4f, "disabled screenColor.g must be preserved");
+        assertEquals(0.33f, meshTopRight.screenColor.b, 1e-4f, "disabled screenColor.b must be preserved");
+        assertEquals(0.8f, meshTopRight.screenColor.a, 1e-4f, "disabled screenColor.a must be preserved");
+
+        assertEquals(0.66f, defTopRight.opacity, 1e-4f, "disabled opacity must be preserved on Deformer");
+        assertEquals(0.5f, defTopRight.multiplyColor.r, 1e-4f, "disabled multiplyColor must be preserved on Deformer");
+        assertEquals(0.75f, defTopRight.multiplyColor.a, 1e-4f);
+        assertEquals(0.15f, defTopRight.screenColor.r, 1e-4f, "disabled screenColor must be preserved on Deformer");
+        assertEquals(0.65f, defTopRight.screenColor.a, 1e-4f);
+
+        // 2. Color-only synthesis (blendMultiplyColor=true, blendScreenColor=true; geometry/opacity/drawOrder=false):
+        //    Configure center=(0,0), right=(30,0), top=(0,30) colors so topRight=(30,30) synthesizes and clamps [0,1].
+        FakeForm center = host.cornerForm(0f, 0f);
+        FakeForm right = host.cornerForm(30f, 0f);
+        FakeForm top = host.cornerForm(0f, 30f);
+        center.multiplyColor.set(0.5f, 0.5f, 0.2f);
+        center.multiplyColor.a = 0.8f;
+        right.multiplyColor.set(0.8f, 0.9f, 0.1f);
+        right.multiplyColor.a = 0.9f;
+        top.multiplyColor.set(0.4f, 0.9f, 0.0f);
+        top.multiplyColor.a = 1.0f;
+        // Expected topRight multiplyColor = right + top - center = (0.7, clamp(1.3)=1.0, clamp(-0.1)=0.0,
+        // clamp(1.1)=1.0)
+        center.screenColor.set(0.1f, 0.2f, 0.3f);
+        center.screenColor.a = 0.5f;
+        right.screenColor.set(0.25f, 0.3f, 0.4f);
+        right.screenColor.a = 0.6f;
+        top.screenColor.set(0.15f, 0.4f, 0.5f);
+        top.screenColor.a = 0.7f;
+        // Expected topRight screenColor = right + top - center = (0.3, 0.5, 0.6, 0.8)
+
+        int autoBlendCallsBefore = host.autoBlendCalls;
+        host.selector.setItems(List.of(host.selectable));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(
+                                false,
+                                false,
+                                false,
+                                false,
+                                "ParamAngleX",
+                                "ParamAngleY",
+                                false,
+                                true,
+                                false,
+                                false,
+                                EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT,
+                                EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
+                                false,
+                                false,
+                                true,
+                                true))
+                        .status());
+        assertEquals(
+                autoBlendCallsBefore, host.autoBlendCalls, "color-only blend must not invoke native geometry blend");
+        assertEquals(0.7f, meshTopRight.multiplyColor.r, 1e-4f);
+        assertEquals(1.0f, meshTopRight.multiplyColor.g, 1e-4f);
+        assertEquals(0.0f, meshTopRight.multiplyColor.b, 1e-4f);
+        assertEquals(1.0f, meshTopRight.multiplyColor.a, 1e-4f);
+        assertEquals(0.3f, meshTopRight.screenColor.r, 1e-4f);
+        assertEquals(0.5f, meshTopRight.screenColor.g, 1e-4f);
+        assertEquals(0.6f, meshTopRight.screenColor.b, 1e-4f);
+        assertEquals(0.8f, meshTopRight.screenColor.a, 1e-4f);
+        // Opacity and drawOrder remain untouched.
+        assertEquals(0.77f, meshTopRight.opacity, 1e-4f);
+        assertEquals(612, meshTopRight.drawOrder);
+
+        // Single native Undo restores original colors.
+        host.undoManager.undo();
+        assertEquals(0.2f, meshTopRight.multiplyColor.r, 1e-4f);
+        assertEquals(0.11f, meshTopRight.screenColor.r, 1e-4f);
+    }
+
+    @Test
+    void autoBlend4CornerFiltersNonGeometryTargetsAndLeavesGlueUntouched() {
+        FakeModelingHost host = new FakeModelingHost();
+        host.configure2DCornerGrid();
+        host.configure2DCornerGridForDeformer(host.rotationDeformerSource, host.paramAngleX, host.paramAngleY, 0f, 0f);
+        FakeOffscreenPartSource part = new FakeOffscreenPartSource("Part_Blend", false);
+        host.configure2DCornerGridForPart(part, host.paramAngleX, host.paramAngleY, 0f, 0f);
+        FakeAliasSource alias = new FakeAliasSource("Alias_Blend");
+        host.configure2DCornerGridForAlias(alias, host.paramAngleX, host.paramAngleY, 0f, 0f);
+        FakeGlueSource glue = new FakeGlueSource("Glue_Blend");
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+
+        // Mixed selection containing ArtMesh, Deformer, Part, Alias, and Glue:
+        // blendMesh=true, blendDeformer=true, blendOpacity=true, blendDrawOrder=true
+        // Native applyAutoBlend4Corner MUST receive ONLY ArtMesh and Deformer (never Part, Alias, or Glue).
+        host.selector.setItems(List.of(host.selectable, host.rotationDeformerSource, part, alias, glue));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(
+                                true,
+                                true,
+                                true,
+                                true,
+                                "ParamAngleX",
+                                "ParamAngleY",
+                                false,
+                                true,
+                                false,
+                                false,
+                                EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT,
+                                EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
+                                false,
+                                false,
+                                false,
+                                false))
+                        .status());
+        assertEquals(List.of(host.selectable, host.rotationDeformerSource), host.lastAutoBlendTargets);
+        assertEquals(0, part.geometryBlendGeneration, "Part must never be passed to native geometry blend");
+        assertEquals(0, alias.geometryBlendGeneration, "Alias must never be passed to native geometry blend");
+        assertEquals(0, glue.geometryBlendGeneration, "Glue must never be passed to native geometry blend");
+
+        // Attribute synthesis still updated Part and Alias topRight=(30,30):
+        // opacity = 0.8 + 0.7 - 0.5 = 1.0; drawOrder = 540 + 520 - 500 = 560
+        FakePartForm partTopRight = (FakePartForm) part.genericKeyformsByGuid.get("30.0,30.0");
+        FakeAliasForm aliasTopRight = (FakeAliasForm) alias.genericKeyformsByGuid.get("30.0,30.0");
+        assertEquals(1.0f, partTopRight.opacity, 1e-4f);
+        assertEquals(560, partTopRight.drawOrder);
+        assertEquals(1.0f, aliasTopRight.opacity, 1e-4f);
+        assertEquals(560, aliasTopRight.drawOrder);
+
+        // Glue-only selection fails closed with INVALID_STATE (nothing blendable).
+        host.selector.setItems(List.of(glue));
+        int callsBefore = host.autoBlendCalls;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(
+                                true, true, true, true, "ParamAngleX", "ParamAngleY", true, true, true, true))
+                        .status());
+        assertEquals(callsBefore, host.autoBlendCalls);
+        assertEquals(0, glue.geometryBlendGeneration);
+    }
+
+    @Test
+    void autoBlend4CornerSynthesizesPartAndAliasAttributesAcrossVersionBoundaries() {
+        FakeModelingHost host = new FakeModelingHost();
+        FakeOffscreenPartSource part = new FakeOffscreenPartSource("Part_Ver", false);
+        host.configure2DCornerGridForPart(part, host.paramAngleX, host.paramAngleY, 0f, 0f);
+        FakeAliasSource alias = new FakeAliasSource("Alias_Ver");
+        host.configure2DCornerGridForAlias(alias, host.paramAngleX, host.paramAngleY, 0f, 0f);
+
+        // On 5.0.00: Part supports drawOrder synthesis (5.0.00+), but NOT opacity/color (5.3.00+).
+        VerifiedEditorCommandAdapter adapter50 = host.adapter("5.0.00");
+        host.selector.setItems(List.of(part));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter50
+                        .execute(new EditorAutoBlend4CornerRequest(
+                                false,
+                                false,
+                                false,
+                                true,
+                                "ParamAngleX",
+                                "ParamAngleY",
+                                false,
+                                true,
+                                false,
+                                false,
+                                EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT,
+                                EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
+                                false,
+                                false,
+                                false,
+                                false))
+                        .status());
+        FakePartForm partTopRight = (FakePartForm) part.genericKeyformsByGuid.get("30.0,30.0");
+        assertEquals(560, partTopRight.drawOrder, "Part drawOrder synthesis must work on 5.0.00");
+        host.undoManager.undo();
+        assertEquals(500, partTopRight.drawOrder);
+
+        // On 5.0.00: Part opacity-only fails closed (INVALID_STATE) because CPartForm.getOpacity is 5.3.00+.
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter50
+                        .execute(new EditorAutoBlend4CornerRequest(
+                                false, false, true, false, "ParamAngleX", "ParamAngleY", true, true, true, true))
+                        .status());
+
+        // On 5.0.00: Alias fails closed (INVALID_STATE) because CAliasSource/CAliasForm are 5.3.00+.
+        host.selector.setItems(List.of(alias));
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter50
+                        .execute(new EditorAutoBlend4CornerRequest(
+                                false, false, true, true, "ParamAngleX", "ParamAngleY", true, true, true, true))
+                        .status());
+
+        // On 5.3.05: Alias supports all 4 attributes (opacity, drawOrder, multiplyColor, screenColor) + Undo.
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+        FakeAliasForm aliasCenter = (FakeAliasForm) alias.genericKeyformsByGuid.get("0.0,0.0");
+        FakeAliasForm aliasRight = (FakeAliasForm) alias.genericKeyformsByGuid.get("30.0,0.0");
+        FakeAliasForm aliasTop = (FakeAliasForm) alias.genericKeyformsByGuid.get("0.0,30.0");
+        aliasCenter.multiplyColor.set(0.4f, 0.4f, 0.4f);
+        aliasRight.multiplyColor.set(0.6f, 0.5f, 0.4f);
+        aliasTop.multiplyColor.set(0.5f, 0.7f, 0.6f);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(
+                                false,
+                                false,
+                                true,
+                                true,
+                                "ParamAngleX",
+                                "ParamAngleY",
+                                false,
+                                true,
+                                false,
+                                false,
+                                EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT,
+                                EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM,
+                                false,
+                                false,
+                                true,
+                                false))
+                        .status());
+        FakeAliasForm aliasTopRight = (FakeAliasForm) alias.genericKeyformsByGuid.get("30.0,30.0");
+        assertEquals(1.0f, aliasTopRight.opacity, 1e-4f);
+        assertEquals(560, aliasTopRight.drawOrder);
+        assertEquals(0.7f, aliasTopRight.multiplyColor.r, 1e-4f);
+        assertEquals(0.8f, aliasTopRight.multiplyColor.g, 1e-4f);
+        assertEquals(0.6f, aliasTopRight.multiplyColor.b, 1e-4f);
+        host.undoManager.undo();
+        assertEquals(500, aliasTopRight.drawOrder);
+        assertEquals(1.0f, aliasTopRight.multiplyColor.r, 1e-4f);
+    }
+
+    @Test
     void addParameterForRotationDeformerMapsRuntimeInstancesFiltersMixedSelectionAndGuardsEmpty() {
         FakeModelingHost host = new FakeModelingHost();
         VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
@@ -2888,6 +3178,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         List<?> lastAddParamDeformers = List.of();
         boolean failOnAutoBlend;
         boolean returnNullAutoBlendEditData;
+        boolean simulateHostAttributeOverwrite;
 
         public static FakeModelingHost CURRENT;
         public static final FakeAutoBlend AUTO_BLEND = new FakeAutoBlend();
@@ -2981,6 +3272,132 @@ class VerifiedWave1Wave2ExecutorsTest {
                         cornerForm.drawOrder = 500;
                     }
                     mesh.keyformsByGuid.put(key, cornerForm);
+                    targetGrid.keyformsOnGrid.add(new FakeKeyformOnGrid(
+                            key,
+                            new FakeKeyformGridAccessKey(
+                                    List.of(new FakeKeyOnParameter(p1.guid, x), new FakeKeyOnParameter(p2.guid, y)))));
+                }
+            }
+        }
+
+        void configure2DCornerGridForDeformer(
+                final FakeControllable deformer,
+                final FakeParameter p1,
+                final FakeParameter p2,
+                final float base1,
+                final float base2) {
+            FakeGrid targetGrid = deformer.customGrid = new FakeGrid(new java.util.HashSet<>());
+            targetGrid.boundParameters.add(p1.guid);
+            targetGrid.boundParameters.add(p2.guid);
+            deformer.genericKeyformsByGuid.clear();
+            float[] xs = {p1.minValue, base1, p1.maxValue};
+            float[] ys = {p2.minValue, base2, p2.maxValue};
+            for (float x : xs) {
+                for (float y : ys) {
+                    String key = cornerKey(x, y);
+                    FakeDeformerForm form = new FakeDeformerForm();
+                    if (x == base1 && y == base2) {
+                        form.opacity = 0.5f;
+                    } else if (x == p1.minValue && y == base2) {
+                        form.opacity = 0.3f;
+                    } else if (x == p1.maxValue && y == base2) {
+                        form.opacity = 0.8f;
+                    } else if (x == base1 && y == p2.minValue) {
+                        form.opacity = 0.4f;
+                    } else if (x == base1 && y == p2.maxValue) {
+                        form.opacity = 0.7f;
+                    } else {
+                        form.opacity = 1.0f;
+                    }
+                    deformer.genericKeyformsByGuid.put(key, form);
+                    targetGrid.keyformsOnGrid.add(new FakeKeyformOnGrid(
+                            key,
+                            new FakeKeyformGridAccessKey(
+                                    List.of(new FakeKeyOnParameter(p1.guid, x), new FakeKeyOnParameter(p2.guid, y)))));
+                }
+            }
+        }
+
+        void configure2DCornerGridForPart(
+                final FakeOffscreenPartSource part,
+                final FakeParameter p1,
+                final FakeParameter p2,
+                final float base1,
+                final float base2) {
+            FakeGrid targetGrid = part.customGrid = new FakeGrid(new java.util.HashSet<>());
+            targetGrid.boundParameters.add(p1.guid);
+            targetGrid.boundParameters.add(p2.guid);
+            part.genericKeyformsByGuid.clear();
+            float[] xs = {p1.minValue, base1, p1.maxValue};
+            float[] ys = {p2.minValue, base2, p2.maxValue};
+            for (float x : xs) {
+                for (float y : ys) {
+                    String key = cornerKey(x, y);
+                    FakePartForm form = new FakePartForm();
+                    if (x == base1 && y == base2) {
+                        form.opacity = 0.5f;
+                        form.drawOrder = 500;
+                    } else if (x == p1.minValue && y == base2) {
+                        form.opacity = 0.3f;
+                        form.drawOrder = 480;
+                    } else if (x == p1.maxValue && y == base2) {
+                        form.opacity = 0.8f;
+                        form.drawOrder = 540;
+                    } else if (x == base1 && y == p2.minValue) {
+                        form.opacity = 0.4f;
+                        form.drawOrder = 490;
+                    } else if (x == base1 && y == p2.maxValue) {
+                        form.opacity = 0.7f;
+                        form.drawOrder = 520;
+                    } else {
+                        form.opacity = 1.0f;
+                        form.drawOrder = 500;
+                    }
+                    part.genericKeyformsByGuid.put(key, form);
+                    targetGrid.keyformsOnGrid.add(new FakeKeyformOnGrid(
+                            key,
+                            new FakeKeyformGridAccessKey(
+                                    List.of(new FakeKeyOnParameter(p1.guid, x), new FakeKeyOnParameter(p2.guid, y)))));
+                }
+            }
+        }
+
+        void configure2DCornerGridForAlias(
+                final FakeAliasSource alias,
+                final FakeParameter p1,
+                final FakeParameter p2,
+                final float base1,
+                final float base2) {
+            FakeGrid targetGrid = alias.customGrid = new FakeGrid(new java.util.HashSet<>());
+            targetGrid.boundParameters.add(p1.guid);
+            targetGrid.boundParameters.add(p2.guid);
+            alias.genericKeyformsByGuid.clear();
+            float[] xs = {p1.minValue, base1, p1.maxValue};
+            float[] ys = {p2.minValue, base2, p2.maxValue};
+            for (float x : xs) {
+                for (float y : ys) {
+                    String key = cornerKey(x, y);
+                    FakeAliasForm form = new FakeAliasForm();
+                    if (x == base1 && y == base2) {
+                        form.opacity = 0.5f;
+                        form.drawOrder = 500;
+                    } else if (x == p1.minValue && y == base2) {
+                        form.opacity = 0.3f;
+                        form.drawOrder = 480;
+                    } else if (x == p1.maxValue && y == base2) {
+                        form.opacity = 0.8f;
+                        form.drawOrder = 540;
+                    } else if (x == base1 && y == p2.minValue) {
+                        form.opacity = 0.4f;
+                        form.drawOrder = 490;
+                    } else if (x == base1 && y == p2.maxValue) {
+                        form.opacity = 0.7f;
+                        form.drawOrder = 520;
+                    } else {
+                        form.opacity = 1.0f;
+                        form.drawOrder = 500;
+                    }
+                    alias.genericKeyformsByGuid.put(key, form);
                     targetGrid.keyformsOnGrid.add(new FakeKeyformOnGrid(
                             key,
                             new FakeKeyformGridAccessKey(
@@ -3692,6 +4109,8 @@ class VerifiedWave1Wave2ExecutorsTest {
             String defFormC = internalName(FakeDeformerForm.class);
             String partSrcC = internalName(FakePartSourceBase.class);
             String partFormC = internalName(FakePartForm.class);
+            String aliasSrcC = internalName(FakeAliasSource.class);
+            String aliasFormC = internalName(FakeAliasForm.class);
             String floatColorC = internalName(FakeFloatColor.class);
             String paramSetC = internalName(FakeParameterSet.class);
             String morphSetC = internalName(FakeMorphTargetSet.class);
@@ -3937,6 +4356,12 @@ class VerifiedWave1Wave2ExecutorsTest {
                     StaticSelector.method(
                             MultiKeyCommandAliases.MODELING_FLOAT_COLOR_GET_B, floatColorC, "getB", "()F", PUB),
                     StaticSelector.method(
+                            AutoBlend4CornerPropertySupport.MODELING_FLOAT_COLOR_GET_A,
+                            floatColorC,
+                            "getA",
+                            "()F",
+                            PUB),
+                    StaticSelector.method(
                             MultiKeyCommandAliases.MODELING_FLOAT_COLOR_SET_R, floatColorC, "setR", "(F)V", PUB),
                     StaticSelector.method(
                             MultiKeyCommandAliases.MODELING_FLOAT_COLOR_SET_G, floatColorC, "setG", "(F)V", PUB),
@@ -3949,6 +4374,18 @@ class VerifiedWave1Wave2ExecutorsTest {
                             floatColorC,
                             "clamp",
                             "()L" + floatColorC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            MultiKeyCommandAliases.MODELING_PART_FORM_GET_DRAW_ORDER,
+                            partFormC,
+                            "getDrawOrder",
+                            "()I",
+                            PUB),
+                    StaticSelector.method(
+                            MultiKeyCommandAliases.MODELING_PART_FORM_SET_DRAW_ORDER,
+                            partFormC,
+                            "setDrawOrder",
+                            "(I)V",
                             PUB),
                     StaticSelector.method(
                             MultiKeyCommandAliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_GRID_EDIT,
@@ -4107,18 +4544,6 @@ class VerifiedWave1Wave2ExecutorsTest {
                 selectors.add(StaticSelector.method(
                         MultiKeyCommandAliases.MODELING_PART_FORM_SET_OPACITY, partFormC, "setOpacity", "(F)V", PUB));
                 selectors.add(StaticSelector.method(
-                        MultiKeyCommandAliases.MODELING_PART_FORM_GET_DRAW_ORDER,
-                        partFormC,
-                        "getDrawOrder",
-                        "()I",
-                        PUB));
-                selectors.add(StaticSelector.method(
-                        MultiKeyCommandAliases.MODELING_PART_FORM_SET_DRAW_ORDER,
-                        partFormC,
-                        "setDrawOrder",
-                        "(I)V",
-                        PUB));
-                selectors.add(StaticSelector.method(
                         MultiKeyCommandAliases.MODELING_PART_FORM_GET_MULTIPLY_COLOR,
                         partFormC,
                         "getMultiplyColor",
@@ -4127,6 +4552,46 @@ class VerifiedWave1Wave2ExecutorsTest {
                 selectors.add(StaticSelector.method(
                         MultiKeyCommandAliases.MODELING_PART_FORM_GET_SCREEN_COLOR,
                         partFormC,
+                        "getScreenColor",
+                        "()L" + floatColorC + ";",
+                        PUB));
+                selectors.add(StaticSelector.classSelector(
+                        AutoBlend4CornerPropertySupport.MODELING_ALIAS_SOURCE_CLASS, aliasSrcC));
+                selectors.add(StaticSelector.classSelector(
+                        AutoBlend4CornerPropertySupport.MODELING_ALIAS_FORM_CLASS, aliasFormC));
+                selectors.add(StaticSelector.method(
+                        AutoBlend4CornerPropertySupport.MODELING_ALIAS_FORM_GET_OPACITY,
+                        aliasFormC,
+                        "getOpacity",
+                        "()F",
+                        PUB));
+                selectors.add(StaticSelector.method(
+                        AutoBlend4CornerPropertySupport.MODELING_ALIAS_FORM_SET_OPACITY,
+                        aliasFormC,
+                        "setOpacity",
+                        "(F)V",
+                        PUB));
+                selectors.add(StaticSelector.method(
+                        AutoBlend4CornerPropertySupport.MODELING_ALIAS_FORM_GET_DRAW_ORDER,
+                        aliasFormC,
+                        "getDrawOrder",
+                        "()I",
+                        PUB));
+                selectors.add(StaticSelector.method(
+                        AutoBlend4CornerPropertySupport.MODELING_ALIAS_FORM_SET_DRAW_ORDER,
+                        aliasFormC,
+                        "setDrawOrder",
+                        "(I)V",
+                        PUB));
+                selectors.add(StaticSelector.method(
+                        AutoBlend4CornerPropertySupport.MODELING_ALIAS_FORM_GET_MULTIPLY_COLOR,
+                        aliasFormC,
+                        "getMultiplyColor",
+                        "()L" + floatColorC + ";",
+                        PUB));
+                selectors.add(StaticSelector.method(
+                        AutoBlend4CornerPropertySupport.MODELING_ALIAS_FORM_GET_SCREEN_COLOR,
+                        aliasFormC,
                         "getScreenColor",
                         "()L" + floatColorC + ";",
                         PUB));
@@ -4631,6 +5096,22 @@ class VerifiedWave1Wave2ExecutorsTest {
                 this.undoDrawableDeformerGuid = null;
                 this.undoGridKeyforms = null;
                 this.undoMorphTargets = null;
+            } else if (target instanceof FakeAliasForm af) {
+                this.undoDrawOrder = af.drawOrder;
+                this.undoOpacity = af.opacity;
+                this.undoPositions = null;
+                this.undoArtPathCoords = null;
+                this.undoWarpControlPoints = null;
+                this.undoRotationScale = 0f;
+                this.undoControllableRotScales = null;
+                this.undoMulColor = af.multiplyColor.snapshot();
+                this.undoScrColor = af.screenColor.snapshot();
+                this.undoExtensions = null;
+                this.undoExtensionSettings = null;
+                this.undoGeometryBlendGeneration = 0;
+                this.undoDrawableDeformerGuid = null;
+                this.undoGridKeyforms = null;
+                this.undoMorphTargets = null;
             } else if (target instanceof FakeArtMeshSource mesh) {
                 this.undoDrawOrder = 0;
                 this.undoOpacity = 0f;
@@ -4784,6 +5265,15 @@ class VerifiedWave1Wave2ExecutorsTest {
                 pf.opacity = undoOpacity;
                 pf.multiplyColor.restore(undoMulColor);
                 pf.screenColor.restore(undoScrColor);
+            } else if (target instanceof FakeAliasForm af) {
+                this.redoDrawOrder = af.drawOrder;
+                this.redoOpacity = af.opacity;
+                this.redoMulColor = af.multiplyColor.snapshot();
+                this.redoScrColor = af.screenColor.snapshot();
+                af.drawOrder = undoDrawOrder;
+                af.opacity = undoOpacity;
+                af.multiplyColor.restore(undoMulColor);
+                af.screenColor.restore(undoScrColor);
             } else if (target instanceof FakeArtMeshSource mesh) {
                 this.redoExtensions = new ArrayList<>(mesh.extensions);
                 this.redoExtensionSettings = snapshotExtensionSettings(mesh.extensions);
@@ -4859,6 +5349,11 @@ class VerifiedWave1Wave2ExecutorsTest {
                 pf.opacity = redoOpacity;
                 pf.multiplyColor.restore(redoMulColor);
                 pf.screenColor.restore(redoScrColor);
+            } else if (target instanceof FakeAliasForm af) {
+                af.drawOrder = redoDrawOrder;
+                af.opacity = redoOpacity;
+                af.multiplyColor.restore(redoMulColor);
+                af.screenColor.restore(redoScrColor);
             } else if (target instanceof FakeArtMeshSource mesh) {
                 mesh.extensions.clear();
                 mesh.extensions.addAll(redoExtensions);
@@ -5137,6 +5632,10 @@ class VerifiedWave1Wave2ExecutorsTest {
             return b;
         }
 
+        public float getA() {
+            return a;
+        }
+
         public void setR(final float v) {
             r = v;
         }
@@ -5304,6 +5803,37 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     public static final class FakePartForm {
+        float opacity = 1.0f;
+        int drawOrder = 500;
+        final FakeFloatColor multiplyColor = new FakeFloatColor(1f, 1f, 1f, 1f);
+        final FakeFloatColor screenColor = new FakeFloatColor(0f, 0f, 0f, 1f);
+
+        public float getOpacity() {
+            return opacity;
+        }
+
+        public void setOpacity(final float v) {
+            opacity = v;
+        }
+
+        public int getDrawOrder() {
+            return drawOrder;
+        }
+
+        public void setDrawOrder(final int v) {
+            drawOrder = v;
+        }
+
+        public FakeFloatColor getMultiplyColor() {
+            return multiplyColor;
+        }
+
+        public FakeFloatColor getScreenColor() {
+            return screenColor;
+        }
+    }
+
+    public static final class FakeAliasForm {
         float opacity = 1.0f;
         int drawOrder = 500;
         final FakeFloatColor multiplyColor = new FakeFloatColor(1f, 1f, 1f, 1f);
@@ -5613,6 +6143,12 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
+    public static final class FakeAliasSource extends FakeControllable {
+        FakeAliasSource(final String guid) {
+            super(guid);
+        }
+    }
+
     public static final class FakeKeyOnParameter {
         private final FakeParameterGuid parameterGuid;
         private final float value;
@@ -5702,6 +6238,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         final String guid;
         final FakeId id;
         final Map<Object, FakeForm> keyformsByGuid = new LinkedHashMap<>();
+        final Map<Object, Object> genericKeyformsByGuid = new LinkedHashMap<>();
         final List<Object> extensions = new ArrayList<>();
         final FakeControllableHandler handler = new FakeControllableHandler(this);
         final FakeMorphTargetSet morphTargetSet = new FakeMorphTargetSet();
@@ -5735,7 +6272,8 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         public Object getKeyform(final Object formGuid) {
-            return keyformsByGuid.get(formGuid);
+            Object form = keyformsByGuid.get(formGuid);
+            return form != null ? form : genericKeyformsByGuid.get(formGuid);
         }
 
         public FakeGrid keyformGrid() {
@@ -6409,6 +6947,25 @@ class VerifiedWave1Wave2ExecutorsTest {
             for (Object target : editData.targetObjects) {
                 if (target instanceof FakeControllable ctrl) {
                     ctrl.geometryBlendGeneration++;
+                    if (host.simulateHostAttributeOverwrite) {
+                        for (FakeForm form : ctrl.keyformsByGuid.values()) {
+                            form.opacity = 0.123f;
+                            form.drawOrder = 999;
+                            form.multiplyColor.set(0.99f, 0.88f, 0.77f);
+                            form.multiplyColor.a = 0.11f;
+                            form.screenColor.set(0.66f, 0.55f, 0.44f);
+                            form.screenColor.a = 0.22f;
+                        }
+                        for (Object genericForm : ctrl.genericKeyformsByGuid.values()) {
+                            if (genericForm instanceof FakeDeformerForm df) {
+                                df.opacity = 0.123f;
+                                df.multiplyColor.set(0.99f, 0.88f, 0.77f);
+                                df.multiplyColor.a = 0.11f;
+                                df.screenColor.set(0.66f, 0.55f, 0.44f);
+                                df.screenColor.a = 0.22f;
+                            }
+                        }
+                    }
                 }
             }
             if (host.failOnAutoBlend) {

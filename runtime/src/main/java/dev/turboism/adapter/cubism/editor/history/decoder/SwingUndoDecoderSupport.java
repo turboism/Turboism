@@ -76,7 +76,7 @@ final class SwingUndoDecoderSupport {
             return false;
         }
         try {
-            return HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactClass(alias, target));
+            return HistoryDecoderRuntime.withHandles(resolver, handles -> handles.isExactClass(alias, target));
         } catch (RuntimeException unavailable) {
             return false;
         }
@@ -99,8 +99,8 @@ final class SwingUndoDecoderSupport {
     private static Optional<Object> readFieldValue(
             final VerifiedMemberResolver resolver, final String alias, final Object target, final boolean isStatic) {
         try {
-            return Optional.ofNullable(HistoryDecoderCallSites.withHandles(resolver, handles -> {
-                final var field = handles.fieldByAlias(alias);
+            return Optional.ofNullable(HistoryDecoderRuntime.withHandles(resolver, handles -> {
+                final var field = isStatic ? handles.catalogStaticField(alias) : handles.catalogField(alias);
                 return isStatic ? field.readStatic() : field.read(target);
             }));
         } catch (Throwable failure) {
@@ -126,8 +126,8 @@ final class SwingUndoDecoderSupport {
             return Optional.empty();
         }
         try {
-            return Optional.ofNullable(HistoryDecoderCallSites.withHandles(
-                    resolver, handles -> handles.methodByAlias(alias).invoke(target)));
+            return Optional.ofNullable(HistoryDecoderRuntime.withHandles(
+                    resolver, handles -> handles.catalogMethod(alias).invoke(target)));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();
@@ -140,8 +140,8 @@ final class SwingUndoDecoderSupport {
             return Optional.empty();
         }
         try {
-            return Optional.ofNullable(HistoryDecoderCallSites.withHandles(
-                    resolver, handles -> handles.methodByAlias(alias).invoke(target, arguments)));
+            return Optional.ofNullable(HistoryDecoderRuntime.withHandles(
+                    resolver, handles -> handles.catalogMethod(alias).invoke(target, arguments)));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();

@@ -2,16 +2,30 @@
   "format": "turboism.host-bindings/v1",
   "schemaVersion": 1,
   "classes": {
+    "component": "@graphics3d.component.GComponent",
     "transform": "@graphics3d.component.GTransform",
     "entity": "@graphics3d.entity.GEntity",
     "vector3": "@graphics3d.type.GVector3",
     "matrix": "@graphics3d.type.GMatrix44",
+    "product": "@graphics3d.type.a",
     "meshRenderer": "@graphics3d.component.GMeshRenderer",
     "meshContainer": "@graphics3d.component.GMeshContainer",
     "mesh": "@graphics3d.mesh.a",
     "camera": "@graphics3d.GCamera"
   },
   "bindings": {
+    "componentGetEntity": {
+      "owner": "@class:component",
+      "member": "getEntity",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;",
+      "kind": "virtual"
+    },
+    "transformGetLocalToParent": {
+      "owner": "@class:transform",
+      "member": "getLocalToParentMatrix",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GMatrix44;",
+      "kind": "virtual"
+    },
     "transformGetEntity": {
       "owner": "@class:transform",
       "member": "getEntity",
@@ -124,6 +138,12 @@
       "member": "getTransform",
       "descriptor": "()Lcom/live2d/graphics3d/component/GTransform;",
       "kind": "virtual"
+    },
+    "productMultiply": {
+      "owner": "@class:product",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GMatrix44;Lcom/live2d/graphics3d/type/GMatrix44;)Lcom/live2d/graphics3d/type/GMatrix44;",
+      "kind": "staticCall"
     }
   }
 }

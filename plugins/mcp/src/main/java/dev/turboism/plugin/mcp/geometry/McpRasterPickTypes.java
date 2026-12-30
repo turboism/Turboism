@@ -302,4 +302,217 @@ public final class McpRasterPickTypes {
             return Map.copyOf(out);
         }
     }
+
+    /** Query rectangle in either pixel or model coordinates. */
+    public record PickQueryRect(double minX, double minY, double maxX, double maxY) {
+        /**
+         * Handles to map.
+         *
+         * @return the result
+         */
+        public Map<String, Object> toMap() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("minX", minX);
+            out.put("minY", minY);
+            out.put("maxX", maxX);
+            out.put("maxY", maxY);
+            return Map.copyOf(out);
+        }
+    }
+
+    /** Single ArtMesh rectangle intersection returned by CPU region hit-picking. */
+    public record PickRectHit(
+            String artMeshId,
+            String name,
+            int drawOrder,
+            int stableOrder,
+            float opacity,
+            boolean visibleInHierarchy,
+            PickQueryRect boundsModel,
+            PickQueryRect intersectionBoundsModel,
+            int intersectingTriangleCount,
+            PickQueryPoint sampleModelPoint,
+            Double sampledAlpha,
+            double effectiveAlpha,
+            String parentDeformerId,
+            List<ChainNode> deformerChain,
+            String parentPartId,
+            List<ChainNode> partChain) {
+        /**
+         * Handles to map.
+         *
+         * @return the result
+         */
+        public Map<String, Object> toMap() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("artMeshId", artMeshId);
+            out.put("name", name);
+            out.put("drawOrder", drawOrder);
+            out.put("opacity", (double) opacity);
+            out.put("visibleInHierarchy", visibleInHierarchy);
+            out.put("boundsModel", boundsModel.toMap());
+            out.put("intersectionBoundsModel", intersectionBoundsModel.toMap());
+            out.put("intersectingTriangleCount", intersectingTriangleCount);
+            out.put("sampleModelPoint", sampleModelPoint.toMap());
+            out.put("sampledAlpha", sampledAlpha);
+            out.put("effectiveAlpha", effectiveAlpha);
+            out.put("parentDeformerId", parentDeformerId);
+            out.put(
+                    "deformerChain",
+                    deformerChain.stream().map(ChainNode::toMap).toList());
+            out.put("parentPartId", parentPartId);
+            out.put("partChain", partChain.stream().map(ChainNode::toMap).toList());
+            return java.util.Collections.unmodifiableMap(out);
+        }
+    }
+
+    /** All ordered hits resolved for one pick query rectangle. */
+    public record PickRectResult(PickQueryRect queryRect, PickQueryRect modelRect, List<PickRectHit> hits) {
+        /**
+         * Handles to map.
+         *
+         * @return the result
+         */
+        public Map<String, Object> toMap() {
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("queryRect", queryRect.toMap());
+            out.put("modelRect", modelRect.toMap());
+            out.put("hitCount", hits.size());
+            out.put("hits", hits.stream().map(PickRectHit::toMap).toList());
+            return Map.copyOf(out);
+        }
+    }
+
+    /**
+     * Returns deformer chain nodes keyed by deformer ID for off-UI-thread hit-picking.
+     *
+     * @param snapshot pose snapshot
+     * @return map of deformer ID to chain node
+     */
+    public static Map<String, ChainNode> deformerChainNodes(final McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot) {
+        final Map<String, ChainNode> nodes =
+                new java.util.HashMap<>(snapshot.deformersById().size());
+        for (McpSoftwarePoseEvaluator.DeformerNode node :
+                snapshot.deformersById().values()) {
+            final String kind = node.warpSnapshot() != null
+                    ? "warp_deformer"
+                    : (node.rotationSnapshot() != null || node.staticRotationForm() != null)
+                            ? "rotation_deformer"
+                            : "deformer";
+            nodes.put(node.id(), new ChainNode(node.id(), node.name(), kind));
+        }
+        return Map.copyOf(nodes);
+    }
+
+    /**
+     * Returns deformer parent IDs keyed by deformer ID for off-UI-thread hit-picking.
+     *
+     * @param snapshot pose snapshot
+     * @return map of deformer ID to parent deformer ID
+     */
+    public static Map<String, String> deformerParentIds(final McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot) {
+        final Map<String, String> parents =
+                new java.util.HashMap<>(snapshot.deformersById().size());
+        for (McpSoftwarePoseEvaluator.DeformerNode node :
+                snapshot.deformersById().values()) {
+            if (node.parentDeformerId() != null) {
+                parents.put(node.id(), node.parentDeformerId());
+            }
+        }
+        return Map.copyOf(parents);
+    }
+
+    /**
+     * Returns part chain nodes keyed by part ID for off-UI-thread hit-picking.
+     *
+     * @param snapshot pose snapshot
+     * @return map of part ID to chain node
+     */
+    public static Map<String, ChainNode> partChainNodes(final McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot) {
+        final Map<String, ChainNode> nodes =
+                new java.util.HashMap<>(snapshot.partsById().size());
+        for (McpSoftwarePoseEvaluator.PartNode node : snapshot.partsById().values()) {
+            nodes.put(node.id(), new ChainNode(node.id(), node.name(), null));
+        }
+        return Map.copyOf(nodes);
+    }
+
+    /**
+     * Returns part parent IDs keyed by part ID for off-UI-thread hit-picking.
+     *
+     * @param snapshot pose snapshot
+     * @return map of part ID to parent part ID
+     */
+    public static Map<String, String> partParentIds(final McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot) {
+        final Map<String, String> parents =
+                new java.util.HashMap<>(snapshot.partsById().size());
+        for (McpSoftwarePoseEvaluator.PartNode node : snapshot.partsById().values()) {
+            if (node.parentPartId() != null) {
+                parents.put(node.id(), node.parentPartId());
+            }
+        }
+        return Map.copyOf(parents);
+    }
+
+    /**
+     * Resolves mixed ArtMesh, Deformer, Part, and Alias target IDs for off-UI-thread hit-picking.
+     *
+     * @param snapshot pose snapshot
+     * @param targetIds requested target IDs (empty or {@code null} means unfiltered)
+     * @return resolved set of target ArtMesh IDs, or {@code null} when unfiltered
+     */
+    public static java.util.Set<String> resolvePickTargetArtMeshIds(
+            final McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot, final List<String> targetIds) {
+        if (targetIds == null || targetIds.isEmpty()) {
+            return null;
+        }
+        final java.util.Set<String> knownDrawables =
+                new java.util.HashSet<>(snapshot.drawables().size());
+        for (McpSoftwarePoseEvaluator.DrawableNode node : snapshot.drawables()) {
+            knownDrawables.add(node.id());
+        }
+        final Map<String, dev.turboism.sdk.cubism.model.ModelObjectReference> rawAliasById =
+                new java.util.HashMap<>(snapshot.aliases().size());
+        for (McpSoftwarePoseEvaluator.AliasNode alias : snapshot.aliases()) {
+            if (alias.referenceObject() != null) {
+                rawAliasById.put(alias.id(), alias.referenceObject());
+            }
+        }
+        final List<String> artMeshIds = new java.util.ArrayList<>();
+        final List<String> deformerIds = new java.util.ArrayList<>();
+        final List<String> partIds = new java.util.ArrayList<>();
+        for (String rawId : targetIds) {
+            dev.turboism.sdk.cubism.model.ModelObjectReference ref = rawAliasById.get(rawId);
+            if (ref != null) {
+                final java.util.Set<String> visited = new java.util.LinkedHashSet<>();
+                visited.add(rawId);
+                while (ref != null && ref.kind() == dev.turboism.sdk.cubism.model.ModelObjectKind.ALIAS) {
+                    if (!visited.add(ref.id())) {
+                        ref = null;
+                        break;
+                    }
+                    ref = rawAliasById.get(ref.id());
+                }
+            }
+            if (ref != null) {
+                switch (ref.kind()) {
+                    case ART_MESH -> artMeshIds.add(ref.id());
+                    case WARP_DEFORMER, ROTATION_DEFORMER -> deformerIds.add(ref.id());
+                    case PART -> partIds.add(ref.id());
+                    default -> {
+                        // Non-mesh alias target ignored.
+                    }
+                }
+            } else if (knownDrawables.contains(rawId)) {
+                artMeshIds.add(rawId);
+            } else if (snapshot.deformersById().containsKey(rawId)) {
+                deformerIds.add(rawId);
+            } else if (snapshot.partsById().containsKey(rawId)) {
+                partIds.add(rawId);
+            } else {
+                throw new java.util.NoSuchElementException("Target ID not found: " + rawId);
+            }
+        }
+        return snapshot.resolveTargetArtMeshIds(artMeshIds, deformerIds, partIds, true, true);
+    }
 }

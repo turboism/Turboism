@@ -31,7 +31,7 @@ import java.util.function.Consumer;
  * a texture atlas has no reviewed image-local transform, so the write refuses it with a reason
  * that names the ArtMesh instead of drawing the layout in the wrong space.</p>
  */
-public final class EditorAutoMeshEditableWrite implements AutoMeshEditableWrite<AutoMeshResolvedTarget> {
+public final class EditorAutoMeshEditableWrite implements AutoMeshEditableWrite<AutoMeshResolvedTarget>, AutoCloseable {
 
     /** Reason code of a funnel call the write cannot follow back to an edit mode. */
     public static final String REASON_NO_EDIT_MODE = "no-edit-mode";
@@ -65,6 +65,7 @@ public final class EditorAutoMeshEditableWrite implements AutoMeshEditableWrite<
     private static final String SET_SOURCE_UVS = "cubism.editor-model.art-mesh-source.set-uvs";
 
     private final VerifiedMemberResolver resolver;
+    private final GeneratedEditorMeshCallSites handles;
     private final Consumer<String> diagnostics;
 
     /**
@@ -75,7 +76,13 @@ public final class EditorAutoMeshEditableWrite implements AutoMeshEditableWrite<
      */
     public EditorAutoMeshEditableWrite(final VerifiedMemberResolver resolver, final Consumer<String> diagnostics) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.handles = GeneratedEditorMeshCallSites.bind(this.resolver);
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
+    }
+
+    @Override
+    public void close() {
+        handles.close();
     }
 
     @Override
@@ -165,10 +172,10 @@ public final class EditorAutoMeshEditableWrite implements AutoMeshEditableWrite<
             case MODELING_MODE -> {
                 NativeAutoMeshWrite.applyToSource(
                         target.source(), editableMesh, geometry.pointsXY(), geometry.edgePairs());
-                resolver.invoke(
-                        SET_SOURCE_UVS,
-                        target.source(),
-                        geometry.textureUvsFor(NativeAutoMeshWrite.sourcePositions(target.source())));
+                handles.artMeshSourceSetUvs()
+                        .invoke(
+                                target.source(),
+                                geometry.textureUvsFor(NativeAutoMeshWrite.sourcePositions(target.source())));
             }
         }
         verifyAfterReplace(target.source());
@@ -239,11 +246,11 @@ public final class EditorAutoMeshEditableWrite implements AutoMeshEditableWrite<
             if (document == null) {
                 throw new AutoMeshWriteRefusal(REASON_NO_EDIT_MODE, MESSAGE_NO_EDIT_MODE);
             }
-            final Object current = resolver.invoke(CURRENT_EDIT_MODE, document);
+            final Object current = handles.modelingDocumentCurrentEditMode().invoke(document);
             if (funnel != AutoMeshFunnel.MESH_EDITOR_MODE) {
                 return requireEditMode(current);
             }
-            if (!resolver.isInstance(EDIT_MODE_CLASS, current)) {
+            if (!handles.meshEditorClass().isInstance(current)) {
                 final Object meshEditor = NativeMeshMirrorReflectionOps.call(
                         document, MODE_FOR_MESH_EDITOR, NativeMeshMirrorReflectionOps.NO_PARAMS);
                 return requireEditMode(meshEditor);

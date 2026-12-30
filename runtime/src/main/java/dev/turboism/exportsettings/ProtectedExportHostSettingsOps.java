@@ -2,9 +2,9 @@ package dev.turboism.exportsettings;
 
 import static dev.turboism.exportsettings.ProtectedExportHostModelReadWriteOps.enumName;
 import static dev.turboism.exportsettings.ProtectedExportHostModelReadWriteOps.listOf;
-import static dev.turboism.exportsettings.ProtectedExportHostVocabulary.*;
 
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,7 +22,7 @@ import java.util.Objects;
  */
 final class ProtectedExportHostSettingsOps {
 
-    private final VerifiedMemberResolver resolver;
+    private final GeneratedProtectedExportCallSites handles;
     private final ProtectedExportHostModelReadWriteOps model;
     private final boolean hasMotionSyncCorrection;
 
@@ -37,25 +37,33 @@ final class ProtectedExportHostSettingsOps {
             final VerifiedMemberResolver resolver,
             final ProtectedExportHostModelReadWriteOps model,
             final boolean hasMotionSyncCorrection) {
-        this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this(Objects.requireNonNull(model, "model").handles(), model, hasMotionSyncCorrection);
+        Objects.requireNonNull(resolver, "resolver");
+    }
+
+    ProtectedExportHostSettingsOps(
+            final GeneratedProtectedExportCallSites handles,
+            final ProtectedExportHostModelReadWriteOps model,
+            final boolean hasMotionSyncCorrection) {
+        this.handles = Objects.requireNonNull(handles, "handles");
         this.model = Objects.requireNonNull(model, "model");
         this.hasMotionSyncCorrection = hasMotionSyncCorrection;
     }
 
     boolean isPhysicsSettingsSource(final Object object) {
-        return resolver.isInstance(PHYSICS_SETTINGS_CLASS, object);
+        return handles.physicsSettingsClass().isInstance(object);
     }
 
     boolean isMotionSyncSettingSource(final Object object) {
-        return resolver.isInstance(MOTION_SYNC_CLASS, object);
+        return handles.motionSyncClass().isInstance(object);
     }
 
     String settingsGuid(final Object settingsSource) {
         if (isPhysicsSettingsSource(settingsSource)) {
-            return model.readGuid(resolver.invoke(PHYSICS_SETTINGS_GUID, settingsSource));
+            return model.readGuid(handles.physicsSettingsGuid().invoke(settingsSource));
         }
         if (isMotionSyncSettingSource(settingsSource)) {
-            return model.readGuid(resolver.invoke(MOTION_SYNC_GUID, settingsSource));
+            return model.readGuid(handles.motionSyncGuid().invoke(settingsSource));
         }
         return null;
     }
@@ -63,21 +71,21 @@ final class ProtectedExportHostSettingsOps {
     String settingsIdString(final Object settingsSource) {
         final Object id;
         if (isPhysicsSettingsSource(settingsSource)) {
-            id = resolver.invoke(PHYSICS_SETTINGS_ID, settingsSource);
+            id = handles.physicsSettingsId().invoke(settingsSource);
         } else if (isMotionSyncSettingSource(settingsSource)) {
-            id = resolver.invoke(MOTION_SYNC_ID, settingsSource);
+            id = handles.motionSyncId().invoke(settingsSource);
         } else {
             return null;
         }
-        return id == null ? null : (String) resolver.invoke(ID_STRING, id);
+        return id == null ? null : (String) handles.idString().invoke(id);
     }
 
     String settingsName(final Object settingsSource) {
         final Object name;
         if (isPhysicsSettingsSource(settingsSource)) {
-            name = resolver.invoke(PHYSICS_SETTINGS_NAME, settingsSource);
+            name = handles.physicsSettingsName().invoke(settingsSource);
         } else if (isMotionSyncSettingSource(settingsSource)) {
-            name = resolver.invoke(MOTION_SYNC_NAME, settingsSource);
+            name = handles.motionSyncName().invoke(settingsSource);
         } else {
             return null;
         }
@@ -101,17 +109,18 @@ final class ProtectedExportHostSettingsOps {
             return physicsSettingsSignature(modelSource, settingsSource);
         }
         if (isMotionSyncSettingSource(settingsSource)) {
-            final Object mapping = resolver.invoke(MOTION_SYNC_MAPPING, settingsSource);
-            final Object postProc = resolver.invoke(MOTION_SYNC_POSTPROC, settingsSource);
+            final Object mapping = handles.motionSyncMapping().invoke(settingsSource);
+            final Object postProc = handles.motionSyncPostproc().invoke(settingsSource);
             if (mapping == null || postProc == null) {
                 return null;
             }
             final List<String> tokens = new ArrayList<>();
             if (hasMotionSyncCorrection) {
-                tokens.add("version=" + enumName(resolver.invoke(MOTION_SYNC_VERSION, settingsSource)));
+                tokens.add("version=" + enumName(handles.motionSyncVersion().invoke(settingsSource)));
             }
-            tokens.add("mapping.checksum=" + resolver.invoke(MOTION_SYNC_MAPPING_CHECKSUM, mapping));
-            tokens.add("postproc.checksum=" + resolver.invoke(MOTION_SYNC_POSTPROC_CHECKSUM, postProc));
+            tokens.add("mapping.checksum=" + handles.motionSyncMappingChecksum().invoke(mapping));
+            tokens.add(
+                    "postproc.checksum=" + handles.motionSyncPostprocChecksum().invoke(postProc));
             return List.copyOf(tokens);
         }
         return null;
@@ -130,63 +139,65 @@ final class ProtectedExportHostSettingsOps {
             return null;
         }
         final List<String> tokens = new ArrayList<>();
-        tokens.add("enable=" + model.flagValue(PHYSICS_SETTINGS_ENABLE, settingsSource));
-        tokens.add("normalization.position=" + floatToken(PHYSICS_SETTINGS_NORM_POS_MIN, settingsSource)
-                + "|" + floatToken(PHYSICS_SETTINGS_NORM_POS_DEFAULT, settingsSource)
-                + "|" + floatToken(PHYSICS_SETTINGS_NORM_POS_MAX, settingsSource));
-        tokens.add("normalization.angle=" + floatToken(PHYSICS_SETTINGS_NORM_ANGLE_MIN, settingsSource)
-                + "|" + floatToken(PHYSICS_SETTINGS_NORM_ANGLE_DEFAULT, settingsSource)
-                + "|" + floatToken(PHYSICS_SETTINGS_NORM_ANGLE_MAX, settingsSource));
-        tokens.add("totalAngle=" + floatToken(PHYSICS_SETTINGS_TOTAL_ANGLE, settingsSource));
-        final List<?> inputs = listOf(resolver.invoke(PHYSICS_SETTINGS_INPUTS, settingsSource));
+        tokens.add("enable=" + model.flagValue(handles.physicsSettingsEnable(), settingsSource));
+        tokens.add("normalization.position=" + floatToken(handles.physicsSettingsNormPosMin(), settingsSource)
+                + "|" + floatToken(handles.physicsSettingsNormPosDefault(), settingsSource)
+                + "|" + floatToken(handles.physicsSettingsNormPosMax(), settingsSource));
+        tokens.add("normalization.angle=" + floatToken(handles.physicsSettingsNormAngleMin(), settingsSource)
+                + "|" + floatToken(handles.physicsSettingsNormAngleDefault(), settingsSource)
+                + "|" + floatToken(handles.physicsSettingsNormAngleMax(), settingsSource));
+        tokens.add("totalAngle=" + floatToken(handles.physicsSettingsTotalAngle(), settingsSource));
+        final List<?> inputs = listOf(handles.physicsSettingsInputs().invoke(settingsSource));
         for (int i = 0; i < inputs.size(); i++) {
             final Object input = inputs.get(i);
             if (input == null) {
                 return null;
             }
-            final String parameterId = physicsParameterId(parameterIds, resolver.invoke(PHYSICS_INPUT_SOURCE, input));
+            final String parameterId = physicsParameterId(
+                    parameterIds, handles.physicsInputSource().invoke(input));
             if (parameterId == null) {
                 return null;
             }
             tokens.add("input." + i + "=" + parameterId
-                    + "|" + floatToken(PHYSICS_INPUT_WEIGHT, input)
-                    + "|" + enumName(resolver.invoke(PHYSICS_INPUT_TYPE, input))
-                    + "|" + model.flagValue(PHYSICS_INPUT_REVERSE, input)
-                    + "|" + floatToken(PHYSICS_INPUT_ANGLE_SCALE, input)
-                    + "|" + vectorToken(resolver.invoke(PHYSICS_INPUT_TRANSLATION_SCALE, input)));
+                    + "|" + floatToken(handles.physicsInputWeight(), input)
+                    + "|" + enumName(handles.physicsInputType().invoke(input))
+                    + "|" + model.flagValue(handles.physicsInputReverse(), input)
+                    + "|" + floatToken(handles.physicsInputAngleScale(), input)
+                    + "|" + vectorToken(handles.physicsInputTranslationScale().invoke(input)));
         }
-        final List<?> outputs = listOf(resolver.invoke(PHYSICS_SETTINGS_OUTPUTS, settingsSource));
+        final List<?> outputs = listOf(handles.physicsSettingsOutputs().invoke(settingsSource));
         for (int i = 0; i < outputs.size(); i++) {
             final Object output = outputs.get(i);
             if (output == null) {
                 return null;
             }
-            final String parameterId =
-                    physicsParameterId(parameterIds, resolver.invoke(PHYSICS_OUTPUT_DESTINATION, output));
+            final String parameterId = physicsParameterId(
+                    parameterIds, handles.physicsOutputDestination().invoke(output));
             if (parameterId == null) {
                 return null;
             }
             tokens.add("output." + i + "=" + parameterId
-                    + "|" + resolver.invoke(PHYSICS_OUTPUT_VERTEX_INDEX, output)
-                    + "|" + floatToken(PHYSICS_OUTPUT_WEIGHT, output)
-                    + "|" + enumName(resolver.invoke(PHYSICS_OUTPUT_TYPE, output))
-                    + "|" + model.flagValue(PHYSICS_OUTPUT_REVERSE, output)
-                    + "|" + floatToken(PHYSICS_OUTPUT_ANGLE_SCALE, output)
-                    + "|" + vectorToken(resolver.invoke(PHYSICS_OUTPUT_TRANSLATION_SCALE, output))
-                    + "|" + floatToken(PHYSICS_OUTPUT_BELOW_MINIMUM, output)
-                    + "|" + floatToken(PHYSICS_OUTPUT_EXCEEDED_MAXIMUM, output));
+                    + "|" + handles.physicsOutputVertexIndex().invoke(output)
+                    + "|" + floatToken(handles.physicsOutputWeight(), output)
+                    + "|" + enumName(handles.physicsOutputType().invoke(output))
+                    + "|" + model.flagValue(handles.physicsOutputReverse(), output)
+                    + "|" + floatToken(handles.physicsOutputAngleScale(), output)
+                    + "|" + vectorToken(handles.physicsOutputTranslationScale().invoke(output))
+                    + "|" + floatToken(handles.physicsOutputBelowMinimum(), output)
+                    + "|" + floatToken(handles.physicsOutputExceededMaximum(), output));
         }
-        final List<?> vertices = listOf(resolver.invoke(PHYSICS_SETTINGS_VERTICES, settingsSource));
+        final List<?> vertices = listOf(handles.physicsSettingsVertices().invoke(settingsSource));
         for (int i = 0; i < vertices.size(); i++) {
             final Object vertex = vertices.get(i);
             if (vertex == null) {
                 return null;
             }
-            tokens.add("vertex." + i + "=" + vectorToken(resolver.invoke(PHYSICS_VERTEX_POSITION, vertex))
-                    + "|" + floatToken(PHYSICS_VERTEX_MOBILITY, vertex)
-                    + "|" + floatToken(PHYSICS_VERTEX_DELAY, vertex)
-                    + "|" + floatToken(PHYSICS_VERTEX_ACCELERATION, vertex)
-                    + "|" + floatToken(PHYSICS_VERTEX_RADIUS, vertex));
+            tokens.add("vertex." + i + "="
+                    + vectorToken(handles.physicsVertexPosition().invoke(vertex))
+                    + "|" + floatToken(handles.physicsVertexMobility(), vertex)
+                    + "|" + floatToken(handles.physicsVertexDelay(), vertex)
+                    + "|" + floatToken(handles.physicsVertexAcceleration(), vertex)
+                    + "|" + floatToken(handles.physicsVertexRadius(), vertex));
         }
         return List.copyOf(tokens);
     }
@@ -219,8 +230,8 @@ final class ProtectedExportHostSettingsOps {
     }
 
     /** Numeric member rendered as a signature token value. */
-    private String floatToken(final String alias, final Object source) {
-        return String.valueOf(resolver.invoke(alias, source));
+    private String floatToken(final VerifiedMethodCallSite callSite, final Object source) {
+        return String.valueOf(callSite.invoke(source));
     }
 
     /** {@code GVector2} rendered as {@code x,y}. */
@@ -228,7 +239,7 @@ final class ProtectedExportHostSettingsOps {
         if (vector == null) {
             return "null";
         }
-        return resolver.invoke(VECTOR2_X, vector) + "," + resolver.invoke(VECTOR2_Y, vector);
+        return handles.vector2X().invoke(vector) + "," + handles.vector2Y().invoke(vector);
     }
 
     /**
@@ -238,19 +249,19 @@ final class ProtectedExportHostSettingsOps {
      * set cannot be read is unpinnable ({@code null} → reject).
      */
     List<String> physicsSettingsSetSignature(final Object modelSource) {
-        final Object set = resolver.isInstance(MODEL_SOURCE_CLASS, modelSource)
-                ? resolver.invoke(MS_PHYSICS_SETTINGS_SET, modelSource)
+        final Object set = handles.modelSourceClass().isInstance(modelSource)
+                ? handles.msPhysicsSettingsSet().invoke(modelSource)
                 : null;
         if (set == null) {
             return model.allPhysicsSettings(modelSource).isEmpty() ? List.of() : null;
         }
-        final Object gravity = resolver.invoke(PHYSICS_SET_GRAVITY, set);
-        final Object wind = resolver.invoke(PHYSICS_SET_WIND, set);
+        final Object gravity = handles.physicsSetGravity().invoke(set);
+        final Object wind = handles.physicsSetWind().invoke(set);
         return List.of(
                 "gravity=" + vectorToken(gravity),
                 "wind=" + vectorToken(wind),
-                "fps=" + resolver.invoke(PHYSICS_SET_FPS, set),
-                "selected=" + model.readGuid(resolver.invoke(PHYSICS_SET_SELECTED, set)));
+                "fps=" + handles.physicsSetFps().invoke(set),
+                "selected=" + model.readGuid(handles.physicsSetSelected().invoke(set)));
     }
 
     /**
@@ -259,10 +270,10 @@ final class ProtectedExportHostSettingsOps {
      * GUID to resolve the pinned parameter ID.
      */
     String parameterSourceGuid(final Object parameterSource) {
-        if (!resolver.isInstance(PARAMETER_CLASS, parameterSource)) {
+        if (!handles.parameterClass().isInstance(parameterSource)) {
             return null;
         }
-        return model.readGuid(resolver.invoke(PARAMETER_SOURCE_GUID, parameterSource));
+        return model.readGuid(handles.parameterSourceGuid().invoke(parameterSource));
     }
 
     /**
@@ -271,11 +282,11 @@ final class ProtectedExportHostSettingsOps {
      */
     void setSettingsName(final Object settingsSource, final String name) {
         if (isPhysicsSettingsSource(settingsSource)) {
-            resolver.invoke(PHYSICS_SETTINGS_SET_NAME, settingsSource, Objects.requireNonNull(name, "name"));
+            handles.physicsSettingsSetName().invoke(settingsSource, Objects.requireNonNull(name, "name"));
             return;
         }
         if (isMotionSyncSettingSource(settingsSource)) {
-            resolver.invoke(MOTION_SYNC_SET_NAME, settingsSource, Objects.requireNonNull(name, "name"));
+            handles.motionSyncSetName().invoke(settingsSource, Objects.requireNonNull(name, "name"));
             return;
         }
         throw new IllegalStateException("object is not a settings source");
@@ -291,13 +302,13 @@ final class ProtectedExportHostSettingsOps {
     void setSettingsId(final Object settingsSource, final String idString) {
         Objects.requireNonNull(idString, "idString");
         if (isPhysicsSettingsSource(settingsSource)) {
-            resolver.invoke(
-                    PHYSICS_SETTINGS_SET_ID, settingsSource, resolver.construct(PHYSICS_SETTING_ID_CREATE, idString));
+            handles.physicsSettingsSetId()
+                    .invoke(settingsSource, handles.physicsSettingIdCreate().construct(idString));
             return;
         }
         if (isMotionSyncSettingSource(settingsSource)) {
-            resolver.writeField(
-                    MOTION_SYNC_ID_FIELD, settingsSource, resolver.construct(MOTION_SYNC_ID_CREATE, idString));
+            handles.motionSyncIdField()
+                    .write(settingsSource, handles.motionSyncIdCreate().construct(idString));
             return;
         }
         throw new IllegalStateException("object is not a settings source");

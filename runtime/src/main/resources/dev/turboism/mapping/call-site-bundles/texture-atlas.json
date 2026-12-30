@@ -1,0 +1,595 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.textureatlas",
+  "className": "GeneratedTextureAtlasCallSites",
+  "description": "Prebound verified call-site handle table for dev.turboism.adapter.cubism.textureatlas.",
+  "strictAccessors": true,
+  "entries": {
+    "affineClass": {
+      "alias": "cubism.texture-atlas.affine.class",
+      "kind": "class",
+      "optional": true
+    },
+    "affineCreate": {
+      "alias": "cubism.texture-atlas.affine.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "affineTranslate": {
+      "alias": "cubism.texture-atlas.affine.translate",
+      "kind": "method",
+      "optional": true
+    },
+    "atlasCreate": {
+      "alias": "cubism.texture-atlas.atlas.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "atlasEntries": {
+      "alias": "cubism.texture-atlas.atlas.entries",
+      "kind": "method",
+      "optional": true
+    },
+    "atlasHeight": {
+      "alias": "cubism.texture-atlas.atlas.height",
+      "kind": "method",
+      "optional": true
+    },
+    "atlasName": {
+      "alias": "cubism.texture-atlas.atlas.name",
+      "kind": "method",
+      "optional": true
+    },
+    "atlasUpdateTexture": {
+      "alias": "cubism.texture-atlas.atlas.update-texture",
+      "kind": "method",
+      "optional": true
+    },
+    "atlasWidth": {
+      "alias": "cubism.texture-atlas.atlas.width",
+      "kind": "method",
+      "optional": true
+    },
+    "dataModelClass": {
+      "alias": "cubism.texture-atlas.data-model.class",
+      "kind": "class",
+      "optional": true
+    },
+    "dataModelDocument": {
+      "alias": "cubism.texture-atlas.data-model.document",
+      "kind": "method",
+      "optional": true
+    },
+    "dataModelModelSource": {
+      "alias": "cubism.texture-atlas.data-model.model-source",
+      "kind": "method",
+      "optional": true
+    },
+    "dialogClass": {
+      "alias": "cubism.texture-atlas.dialog.class",
+      "kind": "class",
+      "optional": true
+    },
+    "editorModelAppControllerCompletePack": {
+      "alias": "cubism.editor-model.app-controller.complete-pack",
+      "kind": "method",
+      "optional": true
+    },
+    "editorModelAppControllerCurrentDocument": {
+      "alias": "cubism.editor-model.app-controller.current-document",
+      "kind": "method",
+      "optional": true
+    },
+    "editorModelAppControllerInstance": {
+      "alias": "cubism.editor-model.app-controller.instance",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "editorModelArtMeshSourceClass": {
+      "alias": "cubism.editor-model.art-mesh-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "editorModelArtMeshSourceIndices": {
+      "alias": "cubism.editor-model.art-mesh-source.indices",
+      "kind": "method",
+      "optional": true
+    },
+    "editorModelArtMeshSourcePositions": {
+      "alias": "cubism.editor-model.art-mesh-source.positions",
+      "kind": "method",
+      "optional": true
+    },
+    "editorModelCompletePackRepaintCanvas": {
+      "alias": "cubism.editor-model.complete-pack.repaint-canvas",
+      "kind": "method",
+      "optional": true
+    },
+    "editorModelEditModeBegin": {
+      "alias": "cubism.editor-model.edit-mode.begin",
+      "kind": "method",
+      "optional": true
+    },
+    "editorModelEditModeEnd": {
+      "alias": "cubism.editor-model.edit-mode.end",
+      "kind": "method",
+      "optional": true
+    },
+    "editorModelGuidValue": {
+      "alias": "cubism.editor-model.guid.value",
+      "kind": "method",
+      "optional": true
+    },
+    "editorModelModelSourceGuid": {
+      "alias": "cubism.editor-model.model-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "editorModelModelSourceUpdateInstances": {
+      "alias": "cubism.editor-model.model-source.update-instances",
+      "kind": "method",
+      "optional": true
+    },
+    "editorModelModelSourceVerify": {
+      "alias": "cubism.editor-model.model-source.verify",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "editorModelModelingDocumentClass": {
+      "alias": "cubism.editor-model.modeling-document.class",
+      "kind": "class",
+      "optional": true
+    },
+    "editorModelModelingDocumentEditMode": {
+      "alias": "cubism.editor-model.modeling-document.edit-mode",
+      "kind": "method",
+      "optional": true
+    },
+    "editorModelModelingDocumentMarkDirty": {
+      "alias": "cubism.editor-model.modeling-document.mark-dirty",
+      "kind": "method",
+      "optional": true
+    },
+    "editorModelModelingDocumentModelSource": {
+      "alias": "cubism.editor-model.modeling-document.model-source",
+      "kind": "method",
+      "optional": true
+    },
+    "editorModelTextureManagerHandler": {
+      "alias": "cubism.editor-model.texture-manager.handler",
+      "kind": "method",
+      "optional": true
+    },
+    "editorModelUndoAddListener": {
+      "alias": "cubism.editor-model.undo.add-listener",
+      "kind": "method",
+      "optional": true
+    },
+    "editorModelUndoGroupUndo": {
+      "alias": "cubism.editor-model.undo.group-undo",
+      "kind": "method",
+      "optional": true
+    },
+    "editorModelUndoListenerClass": {
+      "alias": "cubism.editor-model.undo-listener.class",
+      "kind": "class",
+      "optional": true
+    },
+    "entryClass": {
+      "alias": "cubism.texture-atlas.entry.class",
+      "kind": "class",
+      "optional": true
+    },
+    "entryCreate": {
+      "alias": "cubism.texture-atlas.entry.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "entryImage": {
+      "alias": "cubism.texture-atlas.entry.image",
+      "kind": "method",
+      "optional": true
+    },
+    "entryTransform": {
+      "alias": "cubism.texture-atlas.entry.transform",
+      "kind": "method",
+      "optional": true
+    },
+    "groupUndoAdd": {
+      "alias": "cubism.texture-atlas.group-undo.add",
+      "kind": "method",
+      "optional": true
+    },
+    "imageClass": {
+      "alias": "cubism.texture-atlas.image.class",
+      "kind": "class",
+      "optional": true
+    },
+    "imageGuid": {
+      "alias": "cubism.texture-atlas.image.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "imageHeight": {
+      "alias": "cubism.texture-atlas.image.height",
+      "kind": "method",
+      "optional": true
+    },
+    "imageLocalToCanvas": {
+      "alias": "cubism.texture-atlas.image.local-to-canvas",
+      "kind": "method",
+      "optional": true
+    },
+    "imageWidth": {
+      "alias": "cubism.texture-atlas.image.width",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceTextureManager": {
+      "alias": "cubism.texture-atlas.model-source.texture-manager",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeAffineCreate": {
+      "alias": "cubism.texture-atlas.native.affine.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "nativeContainerChildren": {
+      "alias": "cubism.texture-atlas.native.container.children",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeDataCurrentScale": {
+      "alias": "cubism.texture-atlas.native.data.current-scale",
+      "kind": "field",
+      "optional": true
+    },
+    "nativeDataHeight": {
+      "alias": "cubism.texture-atlas.native.data.height",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeDataImpl": {
+      "alias": "cubism.texture-atlas.native.data.impl",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeDataItems": {
+      "alias": "cubism.texture-atlas.native.data.items",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeDataScale": {
+      "alias": "cubism.texture-atlas.native.data.scale",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeDataWidth": {
+      "alias": "cubism.texture-atlas.native.data.width",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeEditLayerDrawDataShapes": {
+      "alias": "cubism.texture-atlas.native.edit-layer.draw-data-shapes",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeEditorAffineCreate": {
+      "alias": "cubism.texture-atlas.native.editor-affine.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "nativeImplContainer": {
+      "alias": "cubism.texture-atlas.native.impl.container",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeItemCurrentTransform": {
+      "alias": "cubism.texture-atlas.native.item.current-transform",
+      "kind": "field",
+      "optional": true
+    },
+    "nativeItemEditLayer": {
+      "alias": "cubism.texture-atlas.native.item.edit-layer",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeItemHeight": {
+      "alias": "cubism.texture-atlas.native.item.height",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeItemModelRect": {
+      "alias": "cubism.texture-atlas.native.item.model-rect",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeItemRect": {
+      "alias": "cubism.texture-atlas.native.item.rect",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeItemScale": {
+      "alias": "cubism.texture-atlas.native.item.scale",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeItemTransform": {
+      "alias": "cubism.texture-atlas.native.item.transform",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeItemWidth": {
+      "alias": "cubism.texture-atlas.native.item.width",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeLayerRefLayer": {
+      "alias": "cubism.texture-atlas.native.layer-ref.layer",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeLayerRefSetTransform": {
+      "alias": "cubism.texture-atlas.native.layer-ref.set-transform",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeLayerRefTransform": {
+      "alias": "cubism.texture-atlas.native.layer-ref.transform",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeReceiverClass": {
+      "alias": "cubism.texture-atlas.native.receiver.class",
+      "kind": "class",
+      "optional": true
+    },
+    "nativeReceiverData": {
+      "alias": "cubism.texture-atlas.native.receiver.data",
+      "kind": "field",
+      "optional": true
+    },
+    "nativeReceiverOverflow": {
+      "alias": "cubism.texture-atlas.native.receiver.overflow",
+      "kind": "field",
+      "optional": true
+    },
+    "nativeReceiverSettings": {
+      "alias": "cubism.texture-atlas.native.receiver.settings",
+      "kind": "field",
+      "optional": true
+    },
+    "nativeRectHeight": {
+      "alias": "cubism.texture-atlas.native.rect.height",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeRectWidth": {
+      "alias": "cubism.texture-atlas.native.rect.width",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeRectX": {
+      "alias": "cubism.texture-atlas.native.rect.x",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeRectY": {
+      "alias": "cubism.texture-atlas.native.rect.y",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeSettingsMargin": {
+      "alias": "cubism.texture-atlas.native.settings.margin",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeSettingsModelImage": {
+      "alias": "cubism.texture-atlas.native.settings.model-image",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeSettingsRotate": {
+      "alias": "cubism.texture-atlas.native.settings.rotate",
+      "kind": "method",
+      "optional": true
+    },
+    "nativeSettingsScale": {
+      "alias": "cubism.texture-atlas.native.settings.scale",
+      "kind": "method",
+      "optional": true
+    },
+    "pageEditCommandAddCreate": {
+      "alias": "cubism.texture-atlas.page-edit.command.add.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "pageEditCommandAddListener": {
+      "alias": "cubism.texture-atlas.page-edit.command.add-listener",
+      "kind": "method",
+      "optional": true
+    },
+    "pageEditCommandAddRedo": {
+      "alias": "cubism.texture-atlas.page-edit.command.add.redo",
+      "kind": "method",
+      "optional": true
+    },
+    "pageEditCommandDeleteCreate": {
+      "alias": "cubism.texture-atlas.page-edit.command.delete.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "pageEditCommandDeleteRedo": {
+      "alias": "cubism.texture-atlas.page-edit.command.delete.redo",
+      "kind": "method",
+      "optional": true
+    },
+    "pageEditCommandResizeCreate": {
+      "alias": "cubism.texture-atlas.page-edit.command.resize.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "pageEditCommandResizeRedo": {
+      "alias": "cubism.texture-atlas.page-edit.command.resize.redo",
+      "kind": "method",
+      "optional": true
+    },
+    "pageEditCommandSetCanRedo": {
+      "alias": "cubism.texture-atlas.page-edit.command.set-can-redo",
+      "kind": "method",
+      "optional": true
+    },
+    "pageEditContainerChildCount": {
+      "alias": "cubism.texture-atlas.page-edit.container.child-count",
+      "kind": "method",
+      "optional": true
+    },
+    "pageEditContainerSetDirty": {
+      "alias": "cubism.texture-atlas.page-edit.container.set-dirty",
+      "kind": "method",
+      "optional": true
+    },
+    "pageEditDataModelPages": {
+      "alias": "cubism.texture-atlas.page-edit.data-model.pages",
+      "kind": "method",
+      "optional": true
+    },
+    "pageEditDataModelUndoManager": {
+      "alias": "cubism.texture-atlas.page-edit.data-model.undo-manager",
+      "kind": "method",
+      "optional": true
+    },
+    "pageEditPageStateCreate": {
+      "alias": "cubism.texture-atlas.page-edit.page-state.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "pageEditPageStateHeight": {
+      "alias": "cubism.texture-atlas.page-edit.page-state.height",
+      "kind": "method",
+      "optional": true
+    },
+    "pageEditPageStateWidth": {
+      "alias": "cubism.texture-atlas.page-edit.page-state.width",
+      "kind": "method",
+      "optional": true
+    },
+    "pageEditUndoManagerAddEdit": {
+      "alias": "cubism.texture-atlas.page-edit.undo-manager.add-edit",
+      "kind": "method",
+      "optional": true
+    },
+    "pageEditViewRebuildTabs": {
+      "alias": "cubism.texture-atlas.page-edit.view.rebuild-tabs",
+      "kind": "method",
+      "optional": true
+    },
+    "scaleLockCanvasPageView": {
+      "alias": "cubism.texture-atlas.scale-lock.canvas-page-view",
+      "kind": "field",
+      "optional": true
+    },
+    "scaleLockCanvasPaint": {
+      "alias": "cubism.texture-atlas.scale-lock.canvas-paint",
+      "kind": "method",
+      "optional": true
+    },
+    "scaleLockCanvasTransform": {
+      "alias": "cubism.texture-atlas.scale-lock.canvas-transform",
+      "kind": "method",
+      "optional": true
+    },
+    "scaleLockEditLayerData": {
+      "alias": "cubism.texture-atlas.scale-lock.edit-layer-data",
+      "kind": "method",
+      "optional": true
+    },
+    "scaleLockEditLayerImage": {
+      "alias": "cubism.texture-atlas.scale-lock.edit-layer-image",
+      "kind": "method",
+      "optional": true
+    },
+    "scaleLockEditLayerRef": {
+      "alias": "cubism.texture-atlas.scale-lock.edit-layer-ref",
+      "kind": "method",
+      "optional": true
+    },
+    "scaleLockPageSelection": {
+      "alias": "cubism.texture-atlas.scale-lock.page-selection",
+      "kind": "method",
+      "optional": true
+    },
+    "scaleLockPageViewState": {
+      "alias": "cubism.texture-atlas.scale-lock.page-view-state",
+      "kind": "method",
+      "optional": true
+    },
+    "scaleLockSelectedLayers": {
+      "alias": "cubism.texture-atlas.scale-lock.selected-layers",
+      "kind": "method",
+      "optional": true
+    },
+    "statisticsDataModelCurrentPage": {
+      "alias": "cubism.texture-atlas.statistics.data-model.current-page",
+      "kind": "method",
+      "optional": true
+    },
+    "statisticsPageStateAtlas": {
+      "alias": "cubism.texture-atlas.statistics.page-state.atlas",
+      "kind": "method",
+      "optional": true
+    },
+    "statisticsViewDataModel": {
+      "alias": "cubism.texture-atlas.statistics.view-data-model",
+      "kind": "method",
+      "optional": true
+    },
+    "textureInputRelinkHelperInstance": {
+      "alias": "cubism.texture-atlas.texture-input-relink.helper-instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "textureInputRelinkRebuild": {
+      "alias": "cubism.texture-atlas.texture-input-relink.rebuild",
+      "kind": "method",
+      "optional": true
+    },
+    "textureManagerAtlases": {
+      "alias": "cubism.texture-atlas.texture-manager.atlases",
+      "kind": "method",
+      "optional": true
+    },
+    "textureManagerChangeInputToAtlas": {
+      "alias": "cubism.texture-atlas.texture-manager.change-input-to-atlas",
+      "kind": "method",
+      "optional": true
+    },
+    "textureManagerHandlerDrawableUses": {
+      "alias": "cubism.texture-atlas.texture-manager-handler.drawable-uses",
+      "kind": "method",
+      "optional": true
+    },
+    "textureManagerImages": {
+      "alias": "cubism.texture-atlas.texture-manager.images",
+      "kind": "method",
+      "optional": true
+    },
+    "textureManagerReinitInput": {
+      "alias": "cubism.texture-atlas.texture-manager.reinit-input",
+      "kind": "method",
+      "optional": true
+    },
+    "undoCreate": {
+      "alias": "cubism.texture-atlas.undo.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "undoForceRedo": {
+      "alias": "cubism.texture-atlas.undo.force-redo",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

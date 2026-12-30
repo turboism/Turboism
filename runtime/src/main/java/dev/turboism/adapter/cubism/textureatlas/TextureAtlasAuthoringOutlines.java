@@ -24,9 +24,17 @@ final class TextureAtlasAuthoringOutlines {
      * reads do not repeat host handler lookups.
      */
     static Map<?, ?> drawableUses(final VerifiedMemberResolver resolver, final Object manager) {
+        try (GeneratedTextureAtlasCallSites handles = GeneratedTextureAtlasCallSites.bind(resolver)) {
+            return drawableUses(handles, manager);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    static Map<?, ?> drawableUses(final GeneratedTextureAtlasCallSites handles, final Object manager) {
         try {
-            final Object handler = resolver.invoke("cubism.editor-model.texture-manager.handler", manager);
-            final Object uses = resolver.invoke("cubism.texture-atlas.texture-manager-handler.drawable-uses", handler);
+            final Object handler = handles.editorModelTextureManagerHandler().invoke(manager);
+            final Object uses = handles.textureManagerHandlerDrawableUses().invoke(handler);
             return uses instanceof Map<?, ?> map ? map : null;
         } catch (RuntimeException unavailable) {
             return null;
@@ -35,16 +43,25 @@ final class TextureAtlasAuthoringOutlines {
 
     /** Missing selectors, unsupported drawable kinds and degenerate geometry use full image bounds. */
     static TextureAtlasOutline read(final VerifiedMemberResolver resolver, final Object manager, final Object image) {
-        return read(resolver, drawableUses(resolver, manager), image);
+        try (GeneratedTextureAtlasCallSites handles = GeneratedTextureAtlasCallSites.bind(resolver)) {
+            return read(handles, drawableUses(handles, manager), image);
+        }
     }
 
     /** Reads one image outline using a pre-resolved {@code drawable-uses} map. */
     static TextureAtlasOutline read(
             final VerifiedMemberResolver resolver, final Map<?, ?> drawableUses, final Object image) {
+        try (GeneratedTextureAtlasCallSites handles = GeneratedTextureAtlasCallSites.bind(resolver)) {
+            return read(handles, drawableUses, image);
+        }
+    }
+
+    static TextureAtlasOutline read(
+            final GeneratedTextureAtlasCallSites handles, final Map<?, ?> drawableUses, final Object image) {
         try {
-            final int width = ((Number) resolver.invoke("cubism.texture-atlas.image.width", image)).intValue();
-            final int height = ((Number) resolver.invoke("cubism.texture-atlas.image.height", image)).intValue();
-            return read(resolver, drawableUses, image, width, height, true);
+            final int width = ((Number) handles.imageWidth().invoke(image)).intValue();
+            final int height = ((Number) handles.imageHeight().invoke(image)).intValue();
+            return read(handles, drawableUses, image, width, height, true);
         } catch (RuntimeException unavailable) {
             return null;
         }
@@ -60,7 +77,18 @@ final class TextureAtlasAuthoringOutlines {
             final Object image,
             final int width,
             final int height) {
-        return read(resolver, drawableUses, image, width, height, true);
+        try (GeneratedTextureAtlasCallSites handles = GeneratedTextureAtlasCallSites.bind(resolver)) {
+            return read(handles, drawableUses, image, width, height, true);
+        }
+    }
+
+    static TextureAtlasOutline read(
+            final GeneratedTextureAtlasCallSites handles,
+            final Map<?, ?> drawableUses,
+            final Object image,
+            final int width,
+            final int height) {
+        return read(handles, drawableUses, image, width, height, true);
     }
 
     /** Package-private entry point allowing tests to compare fast half-edge extraction against Area CSG. */
@@ -71,7 +99,19 @@ final class TextureAtlasAuthoringOutlines {
             final int width,
             final int height,
             final boolean useFastPath) {
-        final OutlineInputs inputs = inspect(resolver, drawableUses, image, width, height);
+        try (GeneratedTextureAtlasCallSites handles = GeneratedTextureAtlasCallSites.bind(resolver)) {
+            return read(handles, drawableUses, image, width, height, useFastPath);
+        }
+    }
+
+    static TextureAtlasOutline read(
+            final GeneratedTextureAtlasCallSites handles,
+            final Map<?, ?> drawableUses,
+            final Object image,
+            final int width,
+            final int height,
+            final boolean useFastPath) {
+        final OutlineInputs inputs = inspect(handles, drawableUses, image, width, height);
         return inputs == null ? null : extract(inputs, useFastPath);
     }
 
@@ -85,10 +125,21 @@ final class TextureAtlasAuthoringOutlines {
             final Object image,
             final int width,
             final int height) {
+        try (GeneratedTextureAtlasCallSites handles = GeneratedTextureAtlasCallSites.bind(resolver)) {
+            return inspect(handles, drawableUses, image, width, height);
+        }
+    }
+
+    static OutlineInputs inspect(
+            final GeneratedTextureAtlasCallSites handles,
+            final Map<?, ?> drawableUses,
+            final Object image,
+            final int width,
+            final int height) {
         if (drawableUses == null || width <= 0 || height <= 0) return null;
         try {
-            final Object guid = resolver.invoke("cubism.texture-atlas.image.guid", image);
-            return inspectWithGuid(resolver, drawableUses, image, guid, width, height);
+            final Object guid = handles.imageGuid().invoke(image);
+            return inspectWithGuid(handles, drawableUses, image, guid, width, height);
         } catch (RuntimeException unavailable) {
             return null;
         }
@@ -102,10 +153,22 @@ final class TextureAtlasAuthoringOutlines {
             final Object guid,
             final int width,
             final int height) {
+        try (GeneratedTextureAtlasCallSites handles = GeneratedTextureAtlasCallSites.bind(resolver)) {
+            return inspectWithGuid(handles, drawableUses, image, guid, width, height);
+        }
+    }
+
+    static OutlineInputs inspectWithGuid(
+            final GeneratedTextureAtlasCallSites handles,
+            final Map<?, ?> drawableUses,
+            final Object image,
+            final Object guid,
+            final int width,
+            final int height) {
         if (drawableUses == null || width <= 0 || height <= 0) return null;
         try {
             if (!(drawableUses.get(guid) instanceof Iterable<?> sources)) return null;
-            final Object raw = resolver.invoke("cubism.texture-atlas.image.local-to-canvas", image);
+            final Object raw = handles.imageLocalToCanvas().invoke(image);
             if (!(raw instanceof AffineTransform transform)) return null;
             final double[] matrix = new double[6];
             transform.getMatrix(matrix);
@@ -139,9 +202,10 @@ final class TextureAtlasAuthoringOutlines {
             long totalIndices = 0L;
             final List<MeshData> meshes = new ArrayList<>();
             for (Object source : sources) {
-                if (!resolver.isInstance("cubism.editor-model.art-mesh-source.class", source)) return null;
-                final Object positions = resolver.invoke("cubism.editor-model.art-mesh-source.positions", source);
-                final Object indices = resolver.invoke("cubism.editor-model.art-mesh-source.indices", source);
+                if (!handles.editorModelArtMeshSourceClass().isInstance(source)) return null;
+                final Object positions =
+                        handles.editorModelArtMeshSourcePositions().invoke(source);
+                final Object indices = handles.editorModelArtMeshSourceIndices().invoke(source);
                 if (!(positions instanceof float[] xy)
                         || !(indices instanceof int[] triangles)
                         || xy.length % 2 != 0

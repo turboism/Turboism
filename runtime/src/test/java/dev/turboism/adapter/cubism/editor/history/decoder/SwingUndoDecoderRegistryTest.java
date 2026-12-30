@@ -1112,8 +1112,10 @@ final class SwingUndoDecoderRegistryTest {
         final Class<?> fcClass = defineClassWithFields(
                 loader, fcClassSel.ownerInternalName(), delegateBaseInternal, List.of(fcDelegateSel));
 
+        final StaticSelector feAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-1.after");
         final StaticSelector feBeforeSel = resolver.verifiedSelector(
-                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-1.before");
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-2.before");
         final Class<?> baseDataIdClass = defineClassWithFields(
                 loader, internalFromDescriptor(feBeforeSel.descriptor()), idValueSel.ownerInternalName(), List.of());
         final Object baseDataIdOld = baseDataIdClass.getDeclaredConstructor().newInstance();
@@ -1138,13 +1140,8 @@ final class SwingUndoDecoderRegistryTest {
                                 "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-0.target")
                         .memberName(),
                 baseCreator);
+        setField(feEdit, feAfterSel.memberName(), baseDataIdNew);
         setField(feEdit, feBeforeSel.memberName(), baseDataIdOld);
-        setField(
-                feEdit,
-                resolver.verifiedSelector(
-                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-2.after")
-                        .memberName(),
-                baseDataIdNew);
 
         final Object fcWrappedFe = fcClass.getDeclaredConstructor().newInstance();
         setField(fcWrappedFe, fcDelegateSel.memberName(), feEdit);
@@ -1176,15 +1173,15 @@ final class SwingUndoDecoderRegistryTest {
         setField(
                 ffEdit,
                 resolver.verifiedSelector(
-                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-1.before")
+                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-1.after")
                         .memberName(),
-                baseDataIdOld);
+                baseDataIdNew);
         setField(
                 ffEdit,
                 resolver.verifiedSelector(
-                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-2.after")
+                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-2.before")
                         .memberName(),
-                baseDataIdNew);
+                baseDataIdOld);
         final Object fcWrappedFf = fcClass.getDeclaredConstructor().newInstance();
         setField(fcWrappedFf, fcDelegateSel.memberName(), ffEdit);
         final SwingUndoDecoderRegistry.SwingDecodeResult fcFfResult = registry.decode(resolver, fcWrappedFf);
@@ -2554,19 +2551,48 @@ final class SwingUndoDecoderRegistryTest {
                 Optional.of(HistoryVocabulary.encodeBoolean(false)),
                 fMResult.detail().changes().get(0).after());
 
-        // ui/A/g$g: target/after/before=jp/live2d/type_editor/a
+        // ui/A/g$g: target=a, before=b, after=c (jp/live2d/type_editor/a)
         final SwingUndoDecoderRegistry.SwingDecodeResult uiAGResult = decodeLegacyWithSlots(
                 loader,
                 resolver,
                 "jp-live2d-cubism-ui-cap-a-g-g",
-                Map.of("a", affineBefore, "b", affineAfter, "c", affineBefore));
+                Map.of("a", affineAfter, "b", affineBefore, "c", affineAfter));
         assertEquals(HistoryAction.DetailLevel.FULL, uiAGResult.detail().detailLevel());
         assertEquals(
-                Optional.of("[1.0,0.0,0.0;0.0,1.0,0.0]"),
+                Optional.of("[2.0,0.0,10.0;0.0,3.0,20.0]"),
                 uiAGResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("[1.0,0.0,0.0;0.0,1.0,0.0]"),
+                uiAGResult.detail().changes().get(0).before());
         assertEquals(
                 Optional.of("[2.0,0.0,10.0;0.0,3.0,20.0]"),
                 uiAGResult.detail().changes().get(0).after());
+
+        // f/z: before=a, after=b, target=c (Model)
+        final Object modelBefore = instantiateBean(modelType, Map.of(modelNameSel.memberName(), "ModelBefore"));
+        final Object modelAfter = instantiateBean(modelType, Map.of(modelNameSel.memberName(), "ModelAfter"));
+        final SwingUndoDecoderRegistry.SwingDecodeResult fZResult = decodeLegacyWithSlots(
+                loader, resolver, "jp-live2d-cubism-f-z", Map.of("a", modelBefore, "b", modelAfter, "c", modelObj));
+        assertEquals(HistoryAction.DetailLevel.FULL, fZResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("HeroModel"), fZResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("ModelBefore"), fZResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("ModelAfter"), fZResult.detail().changes().get(0).after());
+
+        // f/a: before=a ([D), after=b ([D)
+        final SwingUndoDecoderRegistry.SwingDecodeResult fAResult = decodeLegacyWithSlots(
+                loader, resolver, "jp-live2d-cubism-f-a", Map.of("a", new double[] {0.0, 0.5}, "b", new double[] {
+                    0.0, 1.0
+                }));
+        assertEquals(HistoryAction.DetailLevel.FULL, fAResult.detail().detailLevel());
+        assertEquals(
+                SwingUndoDecoderSupport.formatValue(resolver, new double[] {0.0, 0.5}),
+                fAResult.detail().changes().get(0).before());
+        assertEquals(
+                SwingUndoDecoderSupport.formatValue(resolver, new double[] {0.0, 1.0}),
+                fAResult.detail().changes().get(0).after());
 
         // view/event/aj$a: target=DDPointShapeFill + DDPointShapeFill$a, count=anchor/Point2D/weight, add-flag=g
         final StaticSelector ajClassSel = resolver.verifiedSelector(
