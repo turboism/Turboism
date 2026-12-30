@@ -669,7 +669,7 @@
         "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1495,
         "dev/turboism/plugin/mcp/domain/animation/McpAnimationProjection.java": 1097,
         "dev/turboism/plugin/mcp/domain/common/McpKeyformWritePlan.java": 1101,
-        "dev/turboism/plugin/mcp/domain/common/McpTransactionDomain.java": 1077,
+        "dev/turboism/plugin/mcp/domain/common/McpTransactionDomain.java": 1056,
         "dev/turboism/plugin/mcp/domain/keyform/McpKeyformHead3dProjector.java": 1061,
         "dev/turboism/plugin/mcp/domain/mesh/McpArtMeshGeometryDomain.java": 1129,
         "dev/turboism/plugin/mcp/domain/mesh/McpArtMeshGeometrySchemas.java": 1125,

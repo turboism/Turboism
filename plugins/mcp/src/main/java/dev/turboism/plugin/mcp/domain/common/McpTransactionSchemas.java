@@ -4,6 +4,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.immutableMap;
 import static java.util.Map.entry;
 
 import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
+import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
@@ -234,6 +235,89 @@ final class McpTransactionSchemas {
                                 entry("diagnosticId", immutableMap(entry("type", "string"))),
                                 entry("code", immutableMap(entry("type", "string"))),
                                 entry("safetyReport", McpPreCommitGeometryGate.safetyReportSchema()))),
+                entry("required", List.of("ok", "outcome", "steps")),
+                entry("additionalProperties", false));
+    }
+
+    static Map<String, Object> readBatchToolDefinition() {
+        return immutableMap(
+                entry("name", McpTransactionDomain.TRANSACTION_READ_BATCH),
+                entry("title", "Execute read-only snapshot batch"),
+                entry(
+                        "description",
+                        "Executes 1 to 32 read-only, transaction-eligible MCP tools inside a single UI-thread "
+                                + "snapshot frame with optional backward $ref JSON-pointer references and consistent "
+                                + "state verification. Strictly read-only; never mutates model state or Undo history."),
+                entry("inputSchema", readBatchInputSchema()),
+                entry("outputSchema", readBatchOutputSchema()),
+                entry(
+                        "annotations",
+                        immutableMap(
+                                entry("readOnlyHint", true),
+                                entry("destructiveHint", false),
+                                entry("idempotentHint", true))));
+    }
+
+    static Map<String, Object> readBatchInputSchema() {
+        final Map<String, Object> step = immutableMap(
+                entry("type", "object"),
+                entry(
+                        "properties",
+                        immutableMap(
+                                entry(
+                                        "id",
+                                        immutableMap(
+                                                entry("type", "string"),
+                                                entry("pattern", McpTransactionDomain.STEP_ID.pattern()))),
+                                entry("tool", immutableMap(entry("type", "string"), entry("minLength", 1))),
+                                entry("arguments", immutableMap(entry("type", "object"))))),
+                entry("required", List.of("id", "tool")),
+                entry("additionalProperties", false));
+        return immutableMap(
+                entry("type", "object"),
+                entry(
+                        "properties",
+                        immutableMap(
+                                entry(
+                                        "steps",
+                                        immutableMap(
+                                                entry("type", "array"),
+                                                entry("minItems", 1),
+                                                entry("maxItems", McpTransactionDomain.MAX_READ_BATCH_STEPS),
+                                                entry("items", step))),
+                                entry("expectedState", McpExpectedState.schema()))),
+                entry("required", List.of("steps")),
+                entry("additionalProperties", false));
+    }
+
+    static Map<String, Object> readBatchOutputSchema() {
+        final Map<String, Object> nullableState =
+                immutableMap(entry("oneOf", List.of(McpExpectedState.schema(), immutableMap(entry("type", "null")))));
+        return immutableMap(
+                entry("type", "object"),
+                entry(
+                        "properties",
+                        immutableMap(
+                                entry("ok", immutableMap(entry("type", "boolean"))),
+                                entry(
+                                        "outcome",
+                                        immutableMap(
+                                                entry("type", "string"),
+                                                entry(
+                                                        "enum",
+                                                        List.of(
+                                                                "COMPLETED",
+                                                                "STEP_FAILED",
+                                                                "REJECTED_STALE",
+                                                                "REJECTED_REQUEST")))),
+                                entry("state", nullableState),
+                                entry(
+                                        "steps",
+                                        immutableMap(
+                                                entry("type", "array"), entry("items", executedStepOutputSchema()))),
+                                entry("code", immutableMap(entry("type", "string"))),
+                                entry("diagnosticId", immutableMap(entry("type", "string"))),
+                                entry("message", immutableMap(entry("type", "string"))))),
                 entry("required", List.of("ok", "outcome", "steps")),
                 entry("additionalProperties", false));
     }
