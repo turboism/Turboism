@@ -325,13 +325,49 @@ public interface Deformer {
     }
 
     /**
-     * Returns whether this Deformer currently has a stored original shape (Cubism 5.2.00+).
+     * Returns whether this Deformer currently has an available stored original shape, matching
+     * Cubism's native {@code ACDeformerOriginalShape.isAvailable()} check (Cubism 5.2.00+).
      *
-     * @return {@code true} if an original shape is stored, otherwise {@code false}
+     * @return {@code true} if an available original shape is stored, otherwise {@code false}
      */
     @CubismEditor(from = "5.2.00")
     default boolean hasOriginalShape() {
         throw unavailable("Deformer original shape inspection");
+    }
+
+    /**
+     * Returns an immutable read-only snapshot of this Deformer's stored original shape, or
+     * {@link Optional#empty()} when no original shape record is attached (Cubism 5.2.00+).
+     *
+     * @return optional immutable original-shape snapshot
+     */
+    @CubismEditor(from = "5.2.00")
+    default Optional<DeformerOriginalShape> originalShape() {
+        throw unavailable("Deformer original shape inspection");
+    }
+
+    /**
+     * Updates the auto-refresh availability flag on this Deformer's stored original shape inside
+     * one native Undo entry without mutating editor selection state (Cubism 5.2.00+).
+     *
+     * @param autoRefreshAvailable {@code true} to enable auto-refresh, {@code false} to disable it
+     * @throws IllegalStateException when no available original shape is stored on this Deformer
+     */
+    @CubismEditor(from = "5.2.00")
+    default void setOriginalShapeAutoRefresh(final boolean autoRefreshAvailable) {
+        throw unavailable("Deformer original shape auto-refresh editing");
+    }
+
+    /**
+     * Locks (disables) auto-refresh on this Deformer's stored original shape via Cubism's native
+     * {@code lockAutoRefresh()} inside one native Undo entry without mutating editor selection
+     * state (Cubism 5.2.00+).
+     *
+     * @throws IllegalStateException when no available original shape is stored on this Deformer
+     */
+    @CubismEditor(from = "5.2.00")
+    default void lockOriginalShapeAutoRefresh() {
+        throw unavailable("Deformer original shape auto-refresh locking");
     }
 
     /**

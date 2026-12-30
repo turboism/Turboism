@@ -39657,11 +39657,16 @@
     "op": "original_shape",
     "familyTool": "turboism.family.deformer",
     "title": "Inspect or Manage Deformer Original Shape",
-    "description": "Inspects, restores, updates, or deletes a deformer's recorded original shape on Cubism 5.2.00+. Fails closed with UNAVAILABLE on 5.0.00–5.1.03.",
+    "description": "Inspects, restores, updates, deletes, or configures auto-refresh on a deformer's recorded original shape on Cubism 5.2.00+. Fails closed with UNAVAILABLE on 5.0.00–5.1.03.",
     "effect": "UNDOABLE_WRITE",
     "readOnly": false,
     "scopes": [ "all", "modeling", "authoring" ],
     "inputFields": [ {
+      "name": "autoRefreshAvailable",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
       "name": "deformerId",
       "type": "string",
       "required": true,
@@ -39738,6 +39743,96 @@
       "required": false,
       "description": ""
     }, {
+      "name": "originalShape",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.autoRefreshAvailable",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.available",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.baseAngle",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.circleRadiusTimesScale",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.col",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.creationMethod",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.globalAngle",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.globalScale",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.handleLength",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.kind",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.lastUpdatedTime",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.positions",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.positions.x",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.positions.y",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.reflectX",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.reflectY",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.row",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
       "name": "readbackUnavailable",
       "type": "boolean",
       "required": false,
@@ -39786,6 +39881,9 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "autoRefreshAvailable": {
+          "type": "boolean"
+        },
         "deformerId": {
           "maxLength": 256,
           "minLength": 1,
@@ -39827,7 +39925,7 @@
           "type": "object"
         },
         "operation": {
-          "enum": [ "inspect", "restore", "update", "delete" ],
+          "enum": [ "inspect", "restore", "update", "delete", "set_auto_refresh", "lock_auto_refresh" ],
           "type": "string"
         }
       },
@@ -39855,8 +39953,77 @@
           "type": "boolean"
         },
         "operation": {
-          "enum": [ "inspect", "restore", "update", "delete" ],
+          "enum": [ "inspect", "restore", "update", "delete", "set_auto_refresh", "lock_auto_refresh" ],
           "type": "string"
+        },
+        "originalShape": {
+          "additionalProperties": false,
+          "properties": {
+            "autoRefreshAvailable": {
+              "type": "boolean"
+            },
+            "available": {
+              "type": "boolean"
+            },
+            "baseAngle": {
+              "type": "number"
+            },
+            "circleRadiusTimesScale": {
+              "type": "number"
+            },
+            "col": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "creationMethod": {
+              "enum": [ "NOT_INITIALIZED", "DEFORMER_CREATED", "AFTER_KEY_ADDED", "MANUAL" ],
+              "type": "string"
+            },
+            "globalAngle": {
+              "type": "number"
+            },
+            "globalScale": {
+              "type": "number"
+            },
+            "handleLength": {
+              "type": "number"
+            },
+            "kind": {
+              "enum": [ "warp", "rotation" ],
+              "type": "string"
+            },
+            "lastUpdatedTime": {
+              "type": "string"
+            },
+            "positions": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "required": [ "x", "y" ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "reflectX": {
+              "type": "boolean"
+            },
+            "reflectY": {
+              "type": "boolean"
+            },
+            "row": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [ "autoRefreshAvailable", "available", "creationMethod", "kind", "positions" ],
+          "type": "object"
         },
         "readbackUnavailable": {
           "type": "boolean"

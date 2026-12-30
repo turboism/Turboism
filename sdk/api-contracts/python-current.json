@@ -71180,6 +71180,14 @@
                 "return_annotation": "int"
               }
             ],
+            "lock_original_shape_auto_refresh": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
             "locked": [
               {
                 "is_async": false,
@@ -71218,6 +71226,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "OrdinaryKeyformWriteSupport"
+              }
+            ],
+            "original_shape": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "DeformerOriginalShape | None"
               }
             ],
             "parameter_ids": [
@@ -71354,6 +71370,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "opacity"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_original_shape_auto_refresh": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "auto_refresh_available"
                   }
                 ],
                 "return_annotation": "None"
@@ -71911,6 +71942,250 @@
             }
           },
           "is_dataclass": false,
+          "methods": {}
+        },
+        "DeformerOriginalShape": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "auto_refresh_available": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "available": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "creation_method": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "DeformerOriginalShape.CreationMethod"
+              }
+            ],
+            "last_updated_time": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "Any | None"
+              }
+            ],
+            "positions": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "list[Point2]"
+              }
+            ]
+          }
+        },
+        "DeformerOriginalShape.CreationMethod": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "AFTER_KEY_ADDED": {
+              "annotation": "DeformerOriginalShape.CreationMethod",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.DeformerOriginalShape$CreationMethod",
+                "AFTER_KEY_ADDED"
+              ]
+            },
+            "DEFORMER_CREATED": {
+              "annotation": "DeformerOriginalShape.CreationMethod",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.DeformerOriginalShape$CreationMethod",
+                "DEFORMER_CREATED"
+              ]
+            },
+            "MANUAL": {
+              "annotation": "DeformerOriginalShape.CreationMethod",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.model.DeformerOriginalShape$CreationMethod",
+                "MANUAL"
+              ]
+            },
+            "NOT_INITIALIZED": {
+              "annotation": "DeformerOriginalShape.CreationMethod",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.DeformerOriginalShape$CreationMethod",
+                "NOT_INITIALIZED"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "DeformerOriginalShape.Rotation": {
+          "bases": [
+            "SdkRecord",
+            "DeformerOriginalShape"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "auto_refresh_available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "base_angle": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "circle_radius_times_scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "creation_method": {
+              "annotation": "DeformerOriginalShape.CreationMethod",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "global_angle": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "global_scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "handle_length": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "last_updated_time": {
+              "annotation": "Any | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "positions": {
+              "annotation": "list[Point2]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "reflect_x": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "reflect_y": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformerOriginalShape.Warp": {
+          "bases": [
+            "SdkRecord",
+            "DeformerOriginalShape"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "auto_refresh_available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "col": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "creation_method": {
+              "annotation": "DeformerOriginalShape.CreationMethod",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "last_updated_time": {
+              "annotation": "Any | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "positions": {
+              "annotation": "list[Point2]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "row": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
           "methods": {}
         },
         "DeformerRename": {
@@ -88600,6 +88875,9 @@
         "CoordinateSpace": {
           "annotation": null
         },
+        "CreationMethod": {
+          "annotation": null
+        },
         "CubismParameter": {
           "annotation": null
         },
@@ -88756,6 +89034,9 @@
         "ResolutionState": {
           "annotation": null
         },
+        "Rotation": {
+          "annotation": null
+        },
         "ScalarLoopClosure": {
           "annotation": null
         },
@@ -88853,6 +89134,9 @@
           "annotation": null
         },
         "ValidationIssue": {
+          "annotation": null
+        },
+        "Warp": {
           "annotation": null
         },
         "WeightLimit": {
@@ -88998,6 +89282,7 @@
         "ColorComposition",
         "ControllerSpec",
         "CoordinateSpace",
+        "CreationMethod",
         "CubismExportTexture",
         "CubismMocExport",
         "CubismMocExportSettings",
@@ -89015,6 +89300,7 @@
         "DeformerDeleteAndReflectResult",
         "DeformerEntry",
         "DeformerHierarchyIssue",
+        "DeformerOriginalShape",
         "DeformerRename",
         "DeformerValidationReport",
         "Deformers",
@@ -89167,6 +89453,7 @@
         "Rotate3DKeyformScope",
         "Rotate3DMethod",
         "Rotate3DTargetKind",
+        "Rotation",
         "RotationAuthoringSnapshot",
         "RotationChainPoseService",
         "RotationDeformer",
@@ -89219,6 +89506,7 @@
         "UserFileBakeRequest",
         "UserFileTrackBakeRequest",
         "ValidationIssue",
+        "Warp",
         "WarpAuthoringSnapshot",
         "WarpDeformer",
         "WarpDeformers",

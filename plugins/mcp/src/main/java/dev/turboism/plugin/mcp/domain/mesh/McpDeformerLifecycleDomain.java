@@ -28,8 +28,10 @@ import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.DeformerContainmentReport;
 import dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult;
+import dev.turboism.sdk.cubism.model.DeformerOriginalShape;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import java.util.ArrayList;
@@ -79,6 +81,10 @@ public final class McpDeformerLifecycleDomain {
     public static final String OP_ORIGINAL_SHAPE_UPDATE = "update";
     /** Constant or field for op original shape delete. */
     public static final String OP_ORIGINAL_SHAPE_DELETE = "delete";
+    /** Constant or field for op original shape set auto refresh. */
+    public static final String OP_ORIGINAL_SHAPE_SET_AUTO_REFRESH = "set_auto_refresh";
+    /** Constant or field for op original shape lock auto refresh. */
+    public static final String OP_ORIGINAL_SHAPE_LOCK_AUTO_REFRESH = "lock_auto_refresh";
     /** Constant or field for op add rotation parameter. */
     public static final String OP_ADD_ROTATION_PARAMETER = "add_rotation_parameter";
     /** Constant or field for op validate containment. */
@@ -87,7 +93,16 @@ public final class McpDeformerLifecycleDomain {
     public static final String OP_DELETE_AND_REFLECT = "delete_and_reflect";
 
     private static final List<String> ORIGINAL_SHAPE_OPS = List.of(
-            OP_ORIGINAL_SHAPE_INSPECT, OP_ORIGINAL_SHAPE_RESTORE, OP_ORIGINAL_SHAPE_UPDATE, OP_ORIGINAL_SHAPE_DELETE);
+            OP_ORIGINAL_SHAPE_INSPECT,
+            OP_ORIGINAL_SHAPE_RESTORE,
+            OP_ORIGINAL_SHAPE_UPDATE,
+            OP_ORIGINAL_SHAPE_DELETE,
+            OP_ORIGINAL_SHAPE_SET_AUTO_REFRESH,
+            OP_ORIGINAL_SHAPE_LOCK_AUTO_REFRESH);
+    private static final List<String> ORIGINAL_SHAPE_CREATION_METHODS = Arrays.stream(
+                    DeformerOriginalShape.CreationMethod.values())
+            .map(Enum::name)
+            .toList();
     private static final List<String> AUTO_SLOTS =
             Arrays.stream(AutoDeformerSlot.values()).map(Enum::name).toList();
     private static final int MAX_ID_LENGTH = 256;
@@ -97,7 +112,8 @@ public final class McpDeformerLifecycleDomain {
     private static final Set<String> ASSIGNMENT_KEYS = Set.of("artMeshId", "slot");
     private static final Set<String> SMART_EXPAND_KEYS = Set.of("expectedState", "deformerId");
     private static final Set<String> RESHAPE_KEYS = Set.of("expectedState", "deformerId", "editLevel");
-    private static final Set<String> ORIGINAL_SHAPE_KEYS = Set.of("expectedState", "operation", "deformerId");
+    private static final Set<String> ORIGINAL_SHAPE_KEYS =
+            Set.of("expectedState", "operation", "deformerId", "autoRefreshAvailable");
     private static final Set<String> ADD_ROTATION_PARAM_KEYS =
             Set.of("expectedState", "deformerId", "parameterName", "parameterId", "maxAngle");
     private static final Set<String> VALIDATE_CONTAINMENT_KEYS = Set.of("deformerId");
@@ -205,7 +221,7 @@ public final class McpDeformerLifecycleDomain {
                                                 true,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                                 v52,
-                                                "Checks whether a deformer currently has a recorded original shape."),
+                                                "Inspects a deformer's recorded original shape availability, geometry, metadata, and auto-refresh state."),
                                         McpVersionSupport.OperationSupport.available(
                                                 OP_ORIGINAL_SHAPE_RESTORE,
                                                 McpOperationEffect.UNDOABLE_WRITE,
@@ -226,7 +242,21 @@ public final class McpDeformerLifecycleDomain {
                                                 true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 v52,
-                                                "Deletes a deformer's recorded original shape inside one native Undo entry."))),
+                                                "Deletes a deformer's recorded original shape inside one native Undo entry."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_ORIGINAL_SHAPE_SET_AUTO_REFRESH,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                v52,
+                                                "Sets auto-refresh availability on a deformer's recorded original shape inside one native Undo entry."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_ORIGINAL_SHAPE_LOCK_AUTO_REFRESH,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                v52,
+                                                "Locks (disables) auto-refresh on a deformer's recorded original shape inside one native Undo entry."))),
                         execution,
                         this::originalShape),
                 McpRegisteredTool.typed(
@@ -393,6 +423,20 @@ public final class McpDeformerLifecycleDomain {
             }
             final DeformerId deformerId = new DeformerId(requiredText(args, "deformerId"));
             final boolean isRead = OP_ORIGINAL_SHAPE_INSPECT.equals(operation);
+            final boolean isSetAutoRefresh = OP_ORIGINAL_SHAPE_SET_AUTO_REFRESH.equals(operation);
+            final Boolean autoRefreshAvailable;
+            if (isSetAutoRefresh) {
+                final Object rawFlag = args.get("autoRefreshAvailable");
+                if (!(rawFlag instanceof Boolean flag)) {
+                    throw new IllegalArgumentException("autoRefreshAvailable must be a boolean for set_auto_refresh");
+                }
+                autoRefreshAvailable = flag;
+            } else {
+                if (args.containsKey("autoRefreshAvailable")) {
+                    throw new IllegalArgumentException("autoRefreshAvailable is only supported for set_auto_refresh");
+                }
+                autoRefreshAvailable = null;
+            }
             final Map<String, Object> expectedState = isRead ? null : parseStrictWave1State(args.get("expectedState"));
 
             final McpStoredAuthoringDomain.Context active = contextSupplier.get();
@@ -407,6 +451,8 @@ public final class McpDeformerLifecycleDomain {
 
             if (isRead) {
                 output.put("hasOriginalShape", deformer.hasOriginalShape());
+                deformer.originalShape()
+                        .ifPresent(snapshot -> output.put("originalShape", serializeOriginalShape(snapshot)));
                 output.put("state", active.binding());
                 return envelope(Collections.unmodifiableMap(output));
             }
@@ -415,15 +461,20 @@ public final class McpDeformerLifecycleDomain {
                 case OP_ORIGINAL_SHAPE_RESTORE -> deformer.restoreOriginalShape();
                 case OP_ORIGINAL_SHAPE_UPDATE -> deformer.updateOriginalShape();
                 case OP_ORIGINAL_SHAPE_DELETE -> deformer.deleteOriginalShape();
+                case OP_ORIGINAL_SHAPE_SET_AUTO_REFRESH ->
+                    deformer.setOriginalShapeAutoRefresh(Boolean.TRUE.equals(autoRefreshAvailable));
+                case OP_ORIGINAL_SHAPE_LOCK_AUTO_REFRESH -> deformer.lockOriginalShapeAutoRefresh();
                 default -> throw new IllegalArgumentException("Unsupported operation: " + operation);
             }
             output.put("undoEnvelope", "STANDALONE_NATIVE_UNDO");
             try {
                 final McpStoredAuthoringDomain.Context after = contextSupplier.get();
+                final Deformer refreshed = after.model().deformers().find(deformerId);
                 output.put("state", after.binding());
-                output.put(
-                        "hasOriginalShape",
-                        after.model().deformers().find(deformerId).hasOriginalShape());
+                output.put("hasOriginalShape", refreshed.hasOriginalShape());
+                refreshed
+                        .originalShape()
+                        .ifPresent(snapshot -> output.put("originalShape", serializeOriginalShape(snapshot)));
             } catch (RuntimeException readbackFailure) {
                 output.put("readbackUnavailable", true);
             }
@@ -678,19 +729,78 @@ public final class McpDeformerLifecycleDomain {
                 outputSchema);
     }
 
+    private static Map<String, Object> serializeOriginalShape(final DeformerOriginalShape snapshot) {
+        final Map<String, Object> map = new LinkedHashMap<>();
+        final List<Map<String, Object>> positions =
+                new ArrayList<>(snapshot.positions().size());
+        for (final Point2 p : snapshot.positions()) {
+            final Map<String, Object> pt = new LinkedHashMap<>();
+            pt.put("x", p.x());
+            pt.put("y", p.y());
+            positions.add(Collections.unmodifiableMap(pt));
+        }
+        if (snapshot instanceof DeformerOriginalShape.Warp warp) {
+            map.put("kind", "warp");
+            map.put("positions", Collections.unmodifiableList(positions));
+            warp.lastUpdatedTime().ifPresent(zdt -> map.put("lastUpdatedTime", zdt.toString()));
+            map.put("autoRefreshAvailable", warp.autoRefreshAvailable());
+            map.put("creationMethod", warp.creationMethod().name());
+            map.put("available", warp.available());
+            map.put("col", warp.col());
+            map.put("row", warp.row());
+        } else if (snapshot instanceof DeformerOriginalShape.Rotation rotation) {
+            map.put("kind", "rotation");
+            map.put("positions", Collections.unmodifiableList(positions));
+            rotation.lastUpdatedTime().ifPresent(zdt -> map.put("lastUpdatedTime", zdt.toString()));
+            map.put("autoRefreshAvailable", rotation.autoRefreshAvailable());
+            map.put("creationMethod", rotation.creationMethod().name());
+            map.put("available", rotation.available());
+            map.put("baseAngle", rotation.baseAngle());
+            map.put("globalAngle", rotation.globalAngle());
+            map.put("globalScale", rotation.globalScale());
+            map.put("circleRadiusTimesScale", rotation.circleRadiusTimesScale());
+            map.put("handleLength", rotation.handleLength());
+            map.put("reflectX", rotation.reflectX());
+            map.put("reflectY", rotation.reflectY());
+        }
+        return Collections.unmodifiableMap(map);
+    }
+
     private static Map<String, Object> originalShapeDefinition() {
         final Map<String, Object> inputSchema = object(
                 linked(
                         entry("expectedState", strictWave1Schema()),
                         entry("operation", enumSchema(ORIGINAL_SHAPE_OPS)),
-                        entry("deformerId", text(MAX_ID_LENGTH))),
+                        entry("deformerId", text(MAX_ID_LENGTH)),
+                        entry("autoRefreshAvailable", booleanSchema())),
                 List.of("operation", "deformerId"));
+        final Map<String, Object> pointSchema =
+                object(linked(entry("x", numberSchema()), entry("y", numberSchema())), List.of("x", "y"));
+        final Map<String, Object> originalShapeSchema = object(
+                linked(
+                        entry("kind", enumSchema(List.of("warp", "rotation"))),
+                        entry("positions", array(pointSchema)),
+                        entry("lastUpdatedTime", stringSchema()),
+                        entry("autoRefreshAvailable", booleanSchema()),
+                        entry("creationMethod", enumSchema(ORIGINAL_SHAPE_CREATION_METHODS)),
+                        entry("available", booleanSchema()),
+                        entry("col", nonNegativeInteger()),
+                        entry("row", nonNegativeInteger()),
+                        entry("baseAngle", numberSchema()),
+                        entry("globalAngle", numberSchema()),
+                        entry("globalScale", numberSchema()),
+                        entry("circleRadiusTimesScale", numberSchema()),
+                        entry("handleLength", numberSchema()),
+                        entry("reflectX", booleanSchema()),
+                        entry("reflectY", booleanSchema())),
+                List.of("kind", "positions", "autoRefreshAvailable", "creationMethod", "available"));
         final Map<String, Object> outputSchema = object(
                 linked(
                         entry("ok", Map.of("type", "boolean")),
                         entry("operation", enumSchema(ORIGINAL_SHAPE_OPS)),
                         entry("deformerId", text(MAX_ID_LENGTH)),
                         entry("hasOriginalShape", booleanSchema()),
+                        entry("originalShape", originalShapeSchema),
                         entry("undoEnvelope", stringSchema()),
                         entry("state", strictWave1Schema()),
                         entry("readbackUnavailable", booleanSchema()),
@@ -700,7 +810,7 @@ public final class McpDeformerLifecycleDomain {
         return writeToolDefinition(
                 ORIGINAL_SHAPE,
                 "Inspect or Manage Deformer Original Shape",
-                "Inspects, restores, updates, or deletes a deformer's recorded original shape on Cubism 5.2.00+. Fails closed with UNAVAILABLE on 5.0.00–5.1.03.",
+                "Inspects, restores, updates, deletes, or configures auto-refresh on a deformer's recorded original shape on Cubism 5.2.00+. Fails closed with UNAVAILABLE on 5.0.00–5.1.03.",
                 inputSchema,
                 outputSchema);
     }

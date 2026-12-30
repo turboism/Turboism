@@ -448,6 +448,45 @@ public final class EditorDeformerAndGlueReadViews {
         }
 
         @Override
+        public Optional<dev.turboism.sdk.cubism.model.DeformerOriginalShape> originalShape() {
+            return EditorHostThread.dispatch(
+                    "Read deformer original shape",
+                    () -> NativeDeformerLifecycleBridge.originalShape(
+                            resolver, current().source()));
+        }
+
+        @Override
+        public void setOriginalShapeAutoRefresh(final boolean autoRefreshAvailable) {
+            final DeformerRef value = current();
+            NativeDeformerLifecycleBridge.setOriginalShapeAutoRefresh(
+                    resolver,
+                    currentGuard,
+                    authoringCoordinator,
+                    authoringBinding,
+                    identity,
+                    modelSource,
+                    model,
+                    value.id(),
+                    value.source(),
+                    autoRefreshAvailable);
+        }
+
+        @Override
+        public void lockOriginalShapeAutoRefresh() {
+            final DeformerRef value = current();
+            NativeDeformerLifecycleBridge.lockOriginalShapeAutoRefresh(
+                    resolver,
+                    currentGuard,
+                    authoringCoordinator,
+                    authoringBinding,
+                    identity,
+                    modelSource,
+                    model,
+                    value.id(),
+                    value.source());
+        }
+
+        @Override
         public void restoreOriginalShape() {
             final DeformerRef value = current();
             NativeDeformerLifecycleBridge.restoreOriginalShape(

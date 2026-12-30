@@ -19,10 +19,13 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
 import dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult;
+import dev.turboism.sdk.cubism.model.DeformerOriginalShape;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.model.Point2;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -131,6 +134,36 @@ final class NativeDeformerLifecycleBridgeTest {
                 () -> NativeDeformerLifecycleBridge.hasOriginalShapeWithLifecycle(v50, new Object()));
         assertThrows(
                 UnsupportedOperationException.class,
+                () -> NativeDeformerLifecycleBridge.originalShapeWithLifecycle(v50, new Object()));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeDeformerLifecycleBridge.setOriginalShapeAutoRefresh(
+                        editorResolver,
+                        v50,
+                        (id, m) -> {},
+                        null,
+                        null,
+                        "model-1",
+                        new Object(),
+                        new Object(),
+                        "D1",
+                        new Object(),
+                        false));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeDeformerLifecycleBridge.lockOriginalShapeAutoRefresh(
+                        editorResolver,
+                        v50,
+                        (id, m) -> {},
+                        null,
+                        null,
+                        "model-1",
+                        new Object(),
+                        new Object(),
+                        "D1",
+                        new Object()));
+        assertThrows(
+                UnsupportedOperationException.class,
                 () -> NativeDeformerLifecycleBridge.restoreOriginalShape(
                         editorResolver,
                         v50,
@@ -186,6 +219,36 @@ final class NativeDeformerLifecycleBridgeTest {
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> NativeDeformerLifecycleBridge.hasOriginalShapeWithLifecycle(v51, new Object()));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeDeformerLifecycleBridge.originalShapeWithLifecycle(v51, new Object()));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeDeformerLifecycleBridge.setOriginalShapeAutoRefresh(
+                        editorResolver,
+                        v51,
+                        (id, m) -> {},
+                        null,
+                        null,
+                        "model-1",
+                        new Object(),
+                        new Object(),
+                        "D1",
+                        new Object(),
+                        false));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeDeformerLifecycleBridge.lockOriginalShapeAutoRefresh(
+                        editorResolver,
+                        v51,
+                        (id, m) -> {},
+                        null,
+                        null,
+                        "model-1",
+                        new Object(),
+                        new Object(),
+                        "D1",
+                        new Object()));
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> NativeDeformerLifecycleBridge.smartExpand(
@@ -659,6 +722,623 @@ final class NativeDeformerLifecycleBridgeTest {
                     Set.of("cubism.deformer.lifecycle.delete-and-reflect"),
                     Map.of(
                             "cubism.deformer.lifecycle.delete-and-reflect",
+                            lifecycleSelectors.stream()
+                                    .map(StaticSelector::alias)
+                                    .toList()),
+                    lifecycleSelectors,
+                    cl);
+        }
+
+        EditorAuthoringTransactionCoordinator.Binding binding() {
+            return new EditorAuthoringTransactionCoordinator.Binding(
+                    "test-plugin", "doc-1", 1L, "model-1", 1L, Thread.currentThread());
+        }
+
+        @Override
+        public boolean isCurrent(final EditorAuthoringTransactionCoordinator.Binding b) {
+            return true;
+        }
+
+        @Override
+        public HistorySnapshot history(final EditorAuthoringTransactionCoordinator.Binding b) {
+            return new HistorySnapshot(
+                    HistorySnapshot.Availability.AVAILABLE, 1L, historyRev, 0, List.of(), false, false);
+        }
+
+        @Override
+        public Object beginEdit(final EditorAuthoringTransactionCoordinator.Binding b, final String label) {
+            beginEditCalls.incrementAndGet();
+            return edit;
+        }
+
+        @Override
+        public void endEdit(
+                final EditorAuthoringTransactionCoordinator.Binding b, final Object e, final boolean abort) {
+            if (!abort) {
+                endEditCommits.incrementAndGet();
+                historyRev++;
+            }
+        }
+
+        @Override
+        public void undoEditGroup(final EditorAuthoringTransactionCoordinator.Binding b, final Object e) {}
+
+        @Override
+        public void refresh(
+                final EditorAuthoringTransactionCoordinator.Binding b,
+                final Set<EditorRefreshRequirement> requirements) {}
+
+        @Override
+        public Optional<String> committedHistoryEntryId(
+                final EditorAuthoringTransactionCoordinator.Binding b,
+                final HistorySnapshot before,
+                final HistorySnapshot after,
+                final String transactionId,
+                final String label) {
+            return Optional.of("entry-" + historyRev);
+        }
+
+        @Override
+        public String diagnosticId(final String code, final Throwable failure) {
+            return "diag-" + code;
+        }
+    }
+
+    @Test
+    void originalShapeReadHonorsIsAvailableAndMapsWarpAndRotationSnapshots() {
+        final OriginalShapeFixture f = new OriginalShapeFixture();
+
+        // Null original shape -> absent.
+        f.deformer.originalShape = null;
+        assertFalse(NativeDeformerLifecycleBridge.hasOriginalShapeWithLifecycle(f.lifecycleResolver, f.deformer));
+        assertEquals(
+                Optional.empty(),
+                NativeDeformerLifecycleBridge.originalShapeWithLifecycle(f.lifecycleResolver, f.deformer));
+
+        // Non-null shell with isAvailable() == false -> hasOriginalShape is false, snapshot reflects available=false.
+        final ZonedDateTime ts = ZonedDateTime.parse("2026-04-01T12:30:00Z");
+        final FakeWarpOriginalShape unavailable = new FakeWarpOriginalShape(
+                FakeCreationMethod.NOT_INITIALIZED, true, null, false, 2, 3, new float[] {1.0f, 2.0f});
+        f.deformer.originalShape = unavailable;
+        assertFalse(NativeDeformerLifecycleBridge.hasOriginalShapeWithLifecycle(f.lifecycleResolver, f.deformer));
+        final DeformerOriginalShape unavailSnap = NativeDeformerLifecycleBridge.originalShapeWithLifecycle(
+                        f.lifecycleResolver, f.deformer)
+                .orElseThrow();
+        assertFalse(unavailSnap.available());
+        assertEquals(DeformerOriginalShape.CreationMethod.NOT_INITIALIZED, unavailSnap.creationMethod());
+        assertEquals(Optional.empty(), unavailSnap.lastUpdatedTime());
+
+        // Available WarpDeformerOriginalShape snapshot.
+        final FakeWarpOriginalShape warpShape = new FakeWarpOriginalShape(
+                FakeCreationMethod.MANUAL, true, ts, true, 2, 3, new float[] {-10.5f, 20.25f, 30.0f, -40.5f});
+        f.deformer.originalShape = warpShape;
+        assertTrue(NativeDeformerLifecycleBridge.hasOriginalShapeWithLifecycle(f.lifecycleResolver, f.deformer));
+        final DeformerOriginalShape readWarp = NativeDeformerLifecycleBridge.originalShapeWithLifecycle(
+                        f.lifecycleResolver, f.deformer)
+                .orElseThrow();
+        assertTrue(readWarp instanceof DeformerOriginalShape.Warp);
+        final DeformerOriginalShape.Warp warp = (DeformerOriginalShape.Warp) readWarp;
+        assertEquals(DeformerOriginalShape.CreationMethod.MANUAL, warp.creationMethod());
+        assertTrue(warp.autoRefreshAvailable());
+        assertTrue(warp.available());
+        assertEquals(Optional.of(ts), warp.lastUpdatedTime());
+        assertEquals(2, warp.col());
+        assertEquals(3, warp.row());
+        assertEquals(List.of(new Point2(-10.5f, 20.25f), new Point2(30.0f, -40.5f)), warp.positions());
+
+        // Available RotationDeformerOriginalShape snapshot.
+        final FakeRotationOriginalShape rotShape = new FakeRotationOriginalShape(
+                FakeCreationMethod.AFTER_KEY_ADDED,
+                false,
+                ts,
+                true,
+                10.0f,
+                45.0f,
+                1.5f,
+                12.5f,
+                20.0f,
+                true,
+                false,
+                new float[] {12.5f, -4.25f});
+        f.deformer.originalShape = rotShape;
+        assertTrue(NativeDeformerLifecycleBridge.hasOriginalShapeWithLifecycle(f.lifecycleResolver, f.deformer));
+        final DeformerOriginalShape readRot = NativeDeformerLifecycleBridge.originalShapeWithLifecycle(
+                        f.lifecycleResolver, f.deformer)
+                .orElseThrow();
+        assertTrue(readRot instanceof DeformerOriginalShape.Rotation);
+        final DeformerOriginalShape.Rotation rot = (DeformerOriginalShape.Rotation) readRot;
+        assertEquals(DeformerOriginalShape.CreationMethod.AFTER_KEY_ADDED, rot.creationMethod());
+        assertFalse(rot.autoRefreshAvailable());
+        assertTrue(rot.available());
+        assertEquals(Optional.of(ts), rot.lastUpdatedTime());
+        assertEquals(10.0f, rot.baseAngle());
+        assertEquals(45.0f, rot.globalAngle());
+        assertEquals(1.5f, rot.globalScale());
+        assertEquals(12.5f, rot.circleRadiusTimesScale());
+        assertEquals(20.0f, rot.handleLength());
+        assertTrue(rot.reflectX());
+        assertFalse(rot.reflectY());
+        assertEquals(List.of(new Point2(12.5f, -4.25f)), rot.positions());
+    }
+
+    @Test
+    void setAndLockOriginalShapeAutoRefreshCapturePreMutationUndoAndSupportUndoRedo() {
+        final OriginalShapeFixture f = new OriginalShapeFixture();
+        final ZonedDateTime ts = ZonedDateTime.parse("2026-04-01T12:30:00Z");
+        final FakeWarpOriginalShape warpShape = new FakeWarpOriginalShape(
+                FakeCreationMethod.DEFORMER_CREATED, true, ts, true, 1, 1, new float[] {0.0f, 0.0f});
+        f.deformer.originalShape = warpShape;
+
+        // 1. Disable auto-refresh.
+        NativeDeformerLifecycleBridge.setOriginalShapeAutoRefresh(
+                f.editorResolver,
+                f.lifecycleResolver,
+                (id, m) -> {},
+                f.coordinator,
+                f::binding,
+                "model-1",
+                f.modelSource,
+                f.model,
+                "Warp1",
+                f.deformer,
+                false);
+        assertFalse(warpShape.autoRefreshAvailable);
+        assertEquals(1, f.beginEditCalls.get());
+        assertEquals(1, f.endEditCommits.get());
+        assertEquals(1, f.edit.undoables.size());
+        final FakeOriginalShapeUndo disableUndo = (FakeOriginalShapeUndo) f.edit.undoables.get(0);
+        assertTrue(
+                disableUndo.capturedAutoRefreshBeforeMutation,
+                "DeformerOriginalShapeUndo must be constructed BEFORE mutating autoRefreshAvailable");
+
+        // Undo restores true; redo restores false.
+        disableUndo.undo();
+        assertTrue(warpShape.autoRefreshAvailable);
+        disableUndo.redo();
+        assertFalse(warpShape.autoRefreshAvailable);
+
+        // 2. Re-enable auto-refresh.
+        NativeDeformerLifecycleBridge.setOriginalShapeAutoRefresh(
+                f.editorResolver,
+                f.lifecycleResolver,
+                (id, m) -> {},
+                f.coordinator,
+                f::binding,
+                "model-1",
+                f.modelSource,
+                f.model,
+                "Warp1",
+                f.deformer,
+                true);
+        assertTrue(warpShape.autoRefreshAvailable);
+        assertEquals(2, f.beginEditCalls.get());
+        assertEquals(2, f.endEditCommits.get());
+        assertEquals(2, f.edit.undoables.size());
+        final FakeOriginalShapeUndo enableUndo = (FakeOriginalShapeUndo) f.edit.undoables.get(1);
+        assertFalse(enableUndo.capturedAutoRefreshBeforeMutation);
+
+        // 3. Lock auto-refresh.
+        NativeDeformerLifecycleBridge.lockOriginalShapeAutoRefresh(
+                f.editorResolver,
+                f.lifecycleResolver,
+                (id, m) -> {},
+                f.coordinator,
+                f::binding,
+                "model-1",
+                f.modelSource,
+                f.model,
+                "Warp1",
+                f.deformer);
+        assertFalse(warpShape.autoRefreshAvailable);
+        assertTrue(warpShape.lockCalled);
+        assertEquals(3, f.beginEditCalls.get());
+        assertEquals(3, f.endEditCommits.get());
+        assertEquals(3, f.edit.undoables.size());
+        final FakeOriginalShapeUndo lockUndo = (FakeOriginalShapeUndo) f.edit.undoables.get(2);
+        assertTrue(lockUndo.capturedAutoRefreshBeforeMutation);
+        lockUndo.undo();
+        assertTrue(warpShape.autoRefreshAvailable);
+
+        // 4. Fails closed with IllegalStateException before opening transaction when unavailable.
+        warpShape.available = false;
+        assertThrows(
+                IllegalStateException.class,
+                () -> NativeDeformerLifecycleBridge.setOriginalShapeAutoRefresh(
+                        f.editorResolver,
+                        f.lifecycleResolver,
+                        (id, m) -> {},
+                        f.coordinator,
+                        f::binding,
+                        "model-1",
+                        f.modelSource,
+                        f.model,
+                        "Warp1",
+                        f.deformer,
+                        true));
+        assertThrows(
+                IllegalStateException.class,
+                () -> NativeDeformerLifecycleBridge.lockOriginalShapeAutoRefresh(
+                        f.editorResolver,
+                        f.lifecycleResolver,
+                        (id, m) -> {},
+                        f.coordinator,
+                        f::binding,
+                        "model-1",
+                        f.modelSource,
+                        f.model,
+                        "Warp1",
+                        f.deformer));
+        assertEquals(3, f.beginEditCalls.get());
+    }
+
+    private enum FakeCreationMethod {
+        NOT_INITIALIZED,
+        DEFORMER_CREATED,
+        AFTER_KEY_ADDED,
+        MANUAL
+    }
+
+    private static final class FakeOriginalShapeEdit {
+        final List<Object> undoables = new ArrayList<>();
+
+        public boolean addUndoable(final Object undo, final boolean flag) {
+            undoables.add(undo);
+            return true;
+        }
+    }
+
+    private static final class FakeOriginalShapeHelper {
+        public static final FakeOriginalShapeHelper INSTANCE = new FakeOriginalShapeHelper();
+
+        public FakeOriginalShape find(final FakeOriginalShapeDeformer deformer) {
+            return deformer.originalShape;
+        }
+
+        public void noop() {}
+    }
+
+    private abstract static class FakeOriginalShape {
+        final FakeCreationMethod creationMethod;
+        boolean autoRefreshAvailable;
+        final ZonedDateTime lastUpdatedTime;
+        boolean available;
+        boolean lockCalled;
+        final float[] positions;
+
+        FakeOriginalShape(
+                final FakeCreationMethod creationMethod,
+                final boolean autoRefreshAvailable,
+                final ZonedDateTime lastUpdatedTime,
+                final boolean available,
+                final float[] positions) {
+            this.creationMethod = creationMethod;
+            this.autoRefreshAvailable = autoRefreshAvailable;
+            this.lastUpdatedTime = lastUpdatedTime;
+            this.available = available;
+            this.positions = positions;
+        }
+
+        public boolean isAvailable() {
+            return available;
+        }
+
+        public FakeCreationMethod getCreationMethod() {
+            return creationMethod;
+        }
+
+        public boolean getAutoRefreshIsAvailable() {
+            return autoRefreshAvailable;
+        }
+
+        public void setAutoRefreshIsAvailable(final boolean value) {
+            this.autoRefreshAvailable = value;
+        }
+
+        public void lockAutoRefresh() {
+            this.lockCalled = true;
+            this.autoRefreshAvailable = false;
+        }
+
+        public ZonedDateTime getLastUpdatedTime() {
+            return lastUpdatedTime;
+        }
+
+        public float[] getPositions() {
+            return positions;
+        }
+    }
+
+    private static final class FakeWarpOriginalShape extends FakeOriginalShape {
+        final int col;
+        final int row;
+
+        FakeWarpOriginalShape(
+                final FakeCreationMethod creationMethod,
+                final boolean autoRefreshAvailable,
+                final ZonedDateTime lastUpdatedTime,
+                final boolean available,
+                final int col,
+                final int row,
+                final float[] positions) {
+            super(creationMethod, autoRefreshAvailable, lastUpdatedTime, available, positions);
+            this.col = col;
+            this.row = row;
+        }
+
+        public int getCol() {
+            return col;
+        }
+
+        public int getRow() {
+            return row;
+        }
+    }
+
+    private static final class FakeRotationOriginalShape extends FakeOriginalShape {
+        final float baseAngle;
+        final float globalAngle;
+        final float globalScale;
+        final float circleRadiusTimesScale;
+        final float handleLength;
+        final boolean reflectX;
+        final boolean reflectY;
+
+        FakeRotationOriginalShape(
+                final FakeCreationMethod creationMethod,
+                final boolean autoRefreshAvailable,
+                final ZonedDateTime lastUpdatedTime,
+                final boolean available,
+                final float baseAngle,
+                final float globalAngle,
+                final float globalScale,
+                final float circleRadiusTimesScale,
+                final float handleLength,
+                final boolean reflectX,
+                final boolean reflectY,
+                final float[] positions) {
+            super(creationMethod, autoRefreshAvailable, lastUpdatedTime, available, positions);
+            this.baseAngle = baseAngle;
+            this.globalAngle = globalAngle;
+            this.globalScale = globalScale;
+            this.circleRadiusTimesScale = circleRadiusTimesScale;
+            this.handleLength = handleLength;
+            this.reflectX = reflectX;
+            this.reflectY = reflectY;
+        }
+
+        public float getBaseAngle() {
+            return baseAngle;
+        }
+
+        public float getGlobalAngle() {
+            return globalAngle;
+        }
+
+        public float getGlobalScale() {
+            return globalScale;
+        }
+
+        public float getCircleRadiusTimesScale() {
+            return circleRadiusTimesScale;
+        }
+
+        public float getHandleLength() {
+            return handleLength;
+        }
+
+        public boolean isReflectX() {
+            return reflectX;
+        }
+
+        public boolean isReflectY() {
+            return reflectY;
+        }
+    }
+
+    public static final class FakeOriginalShapeDeformer {
+        FakeOriginalShape originalShape;
+    }
+
+    public static final class FakeOriginalShapeUndo {
+        final FakeOriginalShape target;
+        final boolean capturedAutoRefreshBeforeMutation;
+        boolean afterMutation;
+
+        public FakeOriginalShapeUndo(final FakeOriginalShapeDeformer deformer) {
+            this.target = deformer.originalShape;
+            this.capturedAutoRefreshBeforeMutation = target.autoRefreshAvailable;
+        }
+
+        void undo() {
+            afterMutation = target.autoRefreshAvailable;
+            target.autoRefreshAvailable = capturedAutoRefreshBeforeMutation;
+        }
+
+        void redo() {
+            target.autoRefreshAvailable = afterMutation;
+        }
+    }
+
+    private static final class OriginalShapeFixture implements EditorAuthoringTransactionCoordinator.Host {
+        final FakeModelSource modelSource = new FakeModelSource();
+        final Object model = new Object();
+        final FakeOriginalShapeDeformer deformer = new FakeOriginalShapeDeformer();
+        final FakeOriginalShapeEdit edit = new FakeOriginalShapeEdit();
+        final AtomicInteger beginEditCalls = new AtomicInteger();
+        final AtomicInteger endEditCommits = new AtomicInteger();
+        final EditorAuthoringTransactionCoordinator coordinator = new EditorAuthoringTransactionCoordinator(this);
+        final VerifiedMemberResolver editorResolver;
+        final VerifiedMemberResolver lifecycleResolver;
+        int historyRev = 1;
+
+        OriginalShapeFixture() {
+            final ClassLoader cl = NativeDeformerLifecycleBridgeTest.class.getClassLoader();
+            final List<StaticSelector> editorSelectors = List.of(
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.undo.add",
+                            FakeOriginalShapeEdit.class,
+                            "addUndoable",
+                            "(Ljava/lang/Object;Z)Z"),
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.model-source.update-instances",
+                            FakeModelSource.class,
+                            "updateInstances",
+                            "()V"));
+            this.editorResolver = TestVerifiedResolvers.create(
+                    "5.3.05",
+                    "fixture-editor",
+                    Set.of("cubism.editor-model.objects.read"),
+                    Map.of(
+                            "cubism.editor-model.objects.read",
+                            editorSelectors.stream().map(StaticSelector::alias).toList()),
+                    editorSelectors,
+                    cl);
+
+            final String helperInternal = EditorTestFixtures.internal(FakeOriginalShapeHelper.class);
+            final String helperDesc = "L" + helperInternal + ";";
+            final String shapeDesc = "L" + EditorTestFixtures.internal(FakeOriginalShape.class) + ";";
+            final String methodDesc = "L" + EditorTestFixtures.internal(FakeCreationMethod.class) + ";";
+            final String defDesc = "L" + EditorTestFixtures.internal(FakeOriginalShapeDeformer.class) + ";";
+            final List<StaticSelector> lifecycleSelectors = List.of(
+                    StaticSelector.classSelector(
+                            "cubism.deformer-lifecycle.original-shape.helper.class", helperInternal),
+                    StaticSelector.field(
+                            "cubism.deformer-lifecycle.original-shape.helper.instance",
+                            helperInternal,
+                            "INSTANCE",
+                            helperDesc,
+                            StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.helper.find",
+                            FakeOriginalShapeHelper.class,
+                            "find",
+                            "(" + defDesc + ")" + shapeDesc),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.helper.update",
+                            FakeOriginalShapeHelper.class,
+                            "noop",
+                            "()V"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.helper.delete",
+                            FakeOriginalShapeHelper.class,
+                            "noop",
+                            "()V"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.helper.restore",
+                            FakeOriginalShapeHelper.class,
+                            "noop",
+                            "()V"),
+                    StaticSelector.classSelector(
+                            "cubism.deformer-lifecycle.original-shape.base.class",
+                            EditorTestFixtures.internal(FakeOriginalShape.class)),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.base.positions",
+                            FakeOriginalShape.class,
+                            "getPositions",
+                            "()[F"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.base.last-updated-time",
+                            FakeOriginalShape.class,
+                            "getLastUpdatedTime",
+                            "()Ljava/time/ZonedDateTime;"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.base.auto-refresh",
+                            FakeOriginalShape.class,
+                            "getAutoRefreshIsAvailable",
+                            "()Z"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.base.set-auto-refresh",
+                            FakeOriginalShape.class,
+                            "setAutoRefreshIsAvailable",
+                            "(Z)V"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.base.lock-auto-refresh",
+                            FakeOriginalShape.class,
+                            "lockAutoRefresh",
+                            "()V"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.base.creation-method",
+                            FakeOriginalShape.class,
+                            "getCreationMethod",
+                            "()" + methodDesc),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.base.is-available",
+                            FakeOriginalShape.class,
+                            "isAvailable",
+                            "()Z"),
+                    StaticSelector.classSelector(
+                            "cubism.deformer-lifecycle.original-shape.warp.class",
+                            EditorTestFixtures.internal(FakeWarpOriginalShape.class)),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.warp.col",
+                            FakeWarpOriginalShape.class,
+                            "getCol",
+                            "()I"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.warp.row",
+                            FakeWarpOriginalShape.class,
+                            "getRow",
+                            "()I"),
+                    StaticSelector.classSelector(
+                            "cubism.deformer-lifecycle.original-shape.rotation.class",
+                            EditorTestFixtures.internal(FakeRotationOriginalShape.class)),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.rotation.base-angle",
+                            FakeRotationOriginalShape.class,
+                            "getBaseAngle",
+                            "()F"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.rotation.global-angle",
+                            FakeRotationOriginalShape.class,
+                            "getGlobalAngle",
+                            "()F"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.rotation.global-scale",
+                            FakeRotationOriginalShape.class,
+                            "getGlobalScale",
+                            "()F"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.rotation.circle-radius-times-scale",
+                            FakeRotationOriginalShape.class,
+                            "getCircleRadiusTimesScale",
+                            "()F"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.rotation.handle-length",
+                            FakeRotationOriginalShape.class,
+                            "getHandleLength",
+                            "()F"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.rotation.reflect-x",
+                            FakeRotationOriginalShape.class,
+                            "isReflectX",
+                            "()Z"),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.rotation.reflect-y",
+                            FakeRotationOriginalShape.class,
+                            "isReflectY",
+                            "()Z"),
+                    StaticSelector.classSelector(
+                            "cubism.deformer-lifecycle.original-shape.undo.class",
+                            EditorTestFixtures.internal(FakeOriginalShapeUndo.class)),
+                    StaticSelector.constructor(
+                            "cubism.deformer-lifecycle.original-shape.undo.init",
+                            EditorTestFixtures.internal(FakeOriginalShapeUndo.class),
+                            "(" + defDesc + ")V",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.classSelector(
+                            "cubism.deformer-lifecycle.original-shape.extension.class",
+                            EditorTestFixtures.internal(Object.class)),
+                    EditorTestFixtures.method(
+                            "cubism.deformer-lifecycle.original-shape.extension.get-original-shape",
+                            FakeOriginalShapeHelper.class,
+                            "noop",
+                            "()V"));
+            this.lifecycleResolver = TestVerifiedResolvers.create(
+                    "5.3.05",
+                    "fixture-lifecycle",
+                    Set.of("cubism.deformer.lifecycle.original-shape"),
+                    Map.of(
+                            "cubism.deformer.lifecycle.original-shape",
                             lifecycleSelectors.stream()
                                     .map(StaticSelector::alias)
                                     .toList()),

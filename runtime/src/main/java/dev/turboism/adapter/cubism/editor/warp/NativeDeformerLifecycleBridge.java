@@ -14,8 +14,11 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AutoCreateDeformersResult;
 import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
 import dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult;
+import dev.turboism.sdk.cubism.model.DeformerOriginalShape;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.model.Point2;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -24,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -109,6 +113,40 @@ final class NativeDeformerLifecycleBridge {
     private static final String ALIAS_ORIGINAL_SHAPE_DELETE = "cubism.deformer-lifecycle.original-shape.helper.delete";
     private static final String ALIAS_ORIGINAL_SHAPE_RESTORE =
             "cubism.deformer-lifecycle.original-shape.helper.restore";
+    private static final String ALIAS_ORIGINAL_SHAPE_POSITIONS =
+            "cubism.deformer-lifecycle.original-shape.base.positions";
+    private static final String ALIAS_ORIGINAL_SHAPE_LAST_UPDATED_TIME =
+            "cubism.deformer-lifecycle.original-shape.base.last-updated-time";
+    private static final String ALIAS_ORIGINAL_SHAPE_AUTO_REFRESH =
+            "cubism.deformer-lifecycle.original-shape.base.auto-refresh";
+    private static final String ALIAS_ORIGINAL_SHAPE_SET_AUTO_REFRESH =
+            "cubism.deformer-lifecycle.original-shape.base.set-auto-refresh";
+    private static final String ALIAS_ORIGINAL_SHAPE_LOCK_AUTO_REFRESH =
+            "cubism.deformer-lifecycle.original-shape.base.lock-auto-refresh";
+    private static final String ALIAS_ORIGINAL_SHAPE_CREATION_METHOD =
+            "cubism.deformer-lifecycle.original-shape.base.creation-method";
+    private static final String ALIAS_ORIGINAL_SHAPE_IS_AVAILABLE =
+            "cubism.deformer-lifecycle.original-shape.base.is-available";
+    private static final String ALIAS_ORIGINAL_SHAPE_WARP_CLASS = "cubism.deformer-lifecycle.original-shape.warp.class";
+    private static final String ALIAS_ORIGINAL_SHAPE_WARP_COL = "cubism.deformer-lifecycle.original-shape.warp.col";
+    private static final String ALIAS_ORIGINAL_SHAPE_WARP_ROW = "cubism.deformer-lifecycle.original-shape.warp.row";
+    private static final String ALIAS_ORIGINAL_SHAPE_ROTATION_CLASS =
+            "cubism.deformer-lifecycle.original-shape.rotation.class";
+    private static final String ALIAS_ORIGINAL_SHAPE_ROTATION_BASE_ANGLE =
+            "cubism.deformer-lifecycle.original-shape.rotation.base-angle";
+    private static final String ALIAS_ORIGINAL_SHAPE_ROTATION_GLOBAL_ANGLE =
+            "cubism.deformer-lifecycle.original-shape.rotation.global-angle";
+    private static final String ALIAS_ORIGINAL_SHAPE_ROTATION_GLOBAL_SCALE =
+            "cubism.deformer-lifecycle.original-shape.rotation.global-scale";
+    private static final String ALIAS_ORIGINAL_SHAPE_ROTATION_CIRCLE_RADIUS_TIMES_SCALE =
+            "cubism.deformer-lifecycle.original-shape.rotation.circle-radius-times-scale";
+    private static final String ALIAS_ORIGINAL_SHAPE_ROTATION_HANDLE_LENGTH =
+            "cubism.deformer-lifecycle.original-shape.rotation.handle-length";
+    private static final String ALIAS_ORIGINAL_SHAPE_ROTATION_REFLECT_X =
+            "cubism.deformer-lifecycle.original-shape.rotation.reflect-x";
+    private static final String ALIAS_ORIGINAL_SHAPE_ROTATION_REFLECT_Y =
+            "cubism.deformer-lifecycle.original-shape.rotation.reflect-y";
+    private static final String ALIAS_ORIGINAL_SHAPE_UNDO_INIT = "cubism.deformer-lifecycle.original-shape.undo.init";
 
     private static final String ALIAS_SMART_EXPAND_INSTANCE = "cubism.deformer-lifecycle.smart-expand.helper.instance";
     private static final String ALIAS_SMART_EXPAND_EXECUTE = "cubism.deformer-lifecycle.smart-expand.helper.expand";
@@ -371,7 +409,185 @@ final class NativeDeformerLifecycleBridge {
                 DeformerLifecycleVerificationManifest.ORIGINAL_SHAPE_ALIASES,
                 "Deformer original shape requires Cubism Editor 5.2.00 or later.");
         final Object helper = lifecycleResolver.readStaticField(ALIAS_ORIGINAL_SHAPE_INSTANCE);
-        return lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, deformerSource) != null;
+        final Object shape = lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, deformerSource);
+        return isOriginalShapeAvailable(lifecycleResolver, shape);
+    }
+
+    static Optional<DeformerOriginalShape> originalShape(
+            final VerifiedMemberResolver editorResolver, final Object deformerSource) {
+        return originalShapeWithLifecycle(
+                DeformerLifecycleSliceLoader.resolveFor(editorResolver).orElse(null), deformerSource);
+    }
+
+    static Optional<DeformerOriginalShape> originalShapeWithLifecycle(
+            final VerifiedMemberResolver lifecycleResolver, final Object deformerSource) {
+        Objects.requireNonNull(deformerSource, "deformerSource");
+        requireLifecycleAliases(
+                lifecycleResolver,
+                DeformerLifecycleVerificationManifest.ORIGINAL_SHAPE_ALIASES,
+                "Deformer original shape requires Cubism Editor 5.2.00 or later.");
+        final Object helper = lifecycleResolver.readStaticField(ALIAS_ORIGINAL_SHAPE_INSTANCE);
+        final Object shape = lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, deformerSource);
+        if (shape == null) {
+            return Optional.empty();
+        }
+        return Optional.of(readOriginalShapeSnapshot(lifecycleResolver, shape));
+    }
+
+    static void setOriginalShapeAutoRefresh(
+            final VerifiedMemberResolver editorResolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorAuthoringTransactionCoordinator coordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> binding,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String deformerId,
+            final Object deformerSource,
+            final boolean autoRefreshAvailable) {
+        setOriginalShapeAutoRefresh(
+                editorResolver,
+                DeformerLifecycleSliceLoader.resolveFor(editorResolver).orElse(null),
+                currentGuard,
+                coordinator,
+                binding,
+                identity,
+                modelSource,
+                model,
+                deformerId,
+                deformerSource,
+                autoRefreshAvailable);
+    }
+
+    static void setOriginalShapeAutoRefresh(
+            final VerifiedMemberResolver editorResolver,
+            final VerifiedMemberResolver lifecycleResolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorAuthoringTransactionCoordinator coordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> binding,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String deformerId,
+            final Object deformerSource,
+            final boolean autoRefreshAvailable) {
+        Objects.requireNonNull(editorResolver, "editorResolver");
+        Objects.requireNonNull(deformerSource, "deformerSource");
+        requireLifecycleAliases(
+                lifecycleResolver,
+                DeformerLifecycleVerificationManifest.ORIGINAL_SHAPE_ALIASES,
+                "Deformer original shape requires Cubism Editor 5.2.00 or later.");
+        requireCoordinator(coordinator, binding, "Set deformer original shape auto-refresh");
+
+        final CoordinatorAuthoringWriter writer = new CoordinatorAuthoringWriter(coordinator, editorResolver, binding);
+        EditorHostThread.dispatch("Set deformer original shape auto-refresh", () -> {
+            currentGuard.requireCurrent(identity, model);
+            final Object helper = lifecycleResolver.readStaticField(ALIAS_ORIGINAL_SHAPE_INSTANCE);
+            final Object shape = lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, deformerSource);
+            if (!isOriginalShapeAvailable(lifecycleResolver, shape)) {
+                throw new IllegalStateException(
+                        "Deformer has no available original shape to update auto-refresh: " + deformerId);
+            }
+            final String subjectId = identity + ":deformer:" + deformerId;
+            writer.apply(EditorAuthoringWrite.of(
+                            "cubism.deformer.original-shape.set-auto-refresh",
+                            "Turboism: Set Deformer Original Shape Auto-Refresh")
+                    .subject(subjectId)
+                    .refusalLabel("Deformer.setOriginalShapeAutoRefresh")
+                    .admit((edit, label) -> {
+                        final Object undo = lifecycleResolver.construct(ALIAS_ORIGINAL_SHAPE_UNDO_INIT, deformerSource);
+                        if (!Boolean.TRUE.equals(editorResolver.invoke(ALIAS_UNDO_ADD, edit, undo, Boolean.TRUE))) {
+                            throw new IllegalStateException(
+                                    "Deformer original shape auto-refresh Undo admission failed.");
+                        }
+                    })
+                    .mutate(() -> {
+                        lifecycleResolver.invoke(
+                                ALIAS_ORIGINAL_SHAPE_SET_AUTO_REFRESH, shape, Boolean.valueOf(autoRefreshAvailable));
+                        refreshModel(editorResolver, modelSource);
+                    })
+                    .verifyApplied(() -> verifyOriginalShapeAutoRefresh(
+                            lifecycleResolver, helper, deformerSource, autoRefreshAvailable))
+                    .refresh(LIFECYCLE_REFRESH)
+                    .build());
+            return null;
+        });
+    }
+
+    static void lockOriginalShapeAutoRefresh(
+            final VerifiedMemberResolver editorResolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorAuthoringTransactionCoordinator coordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> binding,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String deformerId,
+            final Object deformerSource) {
+        lockOriginalShapeAutoRefresh(
+                editorResolver,
+                DeformerLifecycleSliceLoader.resolveFor(editorResolver).orElse(null),
+                currentGuard,
+                coordinator,
+                binding,
+                identity,
+                modelSource,
+                model,
+                deformerId,
+                deformerSource);
+    }
+
+    static void lockOriginalShapeAutoRefresh(
+            final VerifiedMemberResolver editorResolver,
+            final VerifiedMemberResolver lifecycleResolver,
+            final EditorCurrentGuard currentGuard,
+            final EditorAuthoringTransactionCoordinator coordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> binding,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String deformerId,
+            final Object deformerSource) {
+        Objects.requireNonNull(editorResolver, "editorResolver");
+        Objects.requireNonNull(deformerSource, "deformerSource");
+        requireLifecycleAliases(
+                lifecycleResolver,
+                DeformerLifecycleVerificationManifest.ORIGINAL_SHAPE_ALIASES,
+                "Deformer original shape requires Cubism Editor 5.2.00 or later.");
+        requireCoordinator(coordinator, binding, "Lock deformer original shape auto-refresh");
+
+        final CoordinatorAuthoringWriter writer = new CoordinatorAuthoringWriter(coordinator, editorResolver, binding);
+        EditorHostThread.dispatch("Lock deformer original shape auto-refresh", () -> {
+            currentGuard.requireCurrent(identity, model);
+            final Object helper = lifecycleResolver.readStaticField(ALIAS_ORIGINAL_SHAPE_INSTANCE);
+            final Object shape = lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, deformerSource);
+            if (!isOriginalShapeAvailable(lifecycleResolver, shape)) {
+                throw new IllegalStateException(
+                        "Deformer has no available original shape to lock auto-refresh: " + deformerId);
+            }
+            final String subjectId = identity + ":deformer:" + deformerId;
+            writer.apply(EditorAuthoringWrite.of(
+                            "cubism.deformer.original-shape.lock-auto-refresh",
+                            "Turboism: Lock Deformer Original Shape Auto-Refresh")
+                    .subject(subjectId)
+                    .refusalLabel("Deformer.lockOriginalShapeAutoRefresh")
+                    .admit((edit, label) -> {
+                        final Object undo = lifecycleResolver.construct(ALIAS_ORIGINAL_SHAPE_UNDO_INIT, deformerSource);
+                        if (!Boolean.TRUE.equals(editorResolver.invoke(ALIAS_UNDO_ADD, edit, undo, Boolean.TRUE))) {
+                            throw new IllegalStateException(
+                                    "Deformer original shape auto-refresh Undo admission failed.");
+                        }
+                    })
+                    .mutate(() -> {
+                        lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_LOCK_AUTO_REFRESH, shape);
+                        refreshModel(editorResolver, modelSource);
+                    })
+                    .verifyApplied(
+                            () -> verifyOriginalShapeAutoRefresh(lifecycleResolver, helper, deformerSource, false))
+                    .refresh(LIFECYCLE_REFRESH)
+                    .build());
+            return null;
+        });
     }
 
     static void restoreOriginalShape(
@@ -420,7 +636,8 @@ final class NativeDeformerLifecycleBridge {
         EditorHostThread.dispatch("Restore deformer original shape", () -> {
             currentGuard.requireCurrent(identity, model);
             final Object helper = lifecycleResolver.readStaticField(ALIAS_ORIGINAL_SHAPE_INSTANCE);
-            if (lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, deformerSource) == null) {
+            final Object existing = lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, deformerSource);
+            if (!isOriginalShapeAvailable(lifecycleResolver, existing)) {
                 throw new IllegalStateException("Deformer has no saved original shape to restore: " + deformerId);
             }
             final ModelingContext ctx = resolveModelingContext(editorResolver);
@@ -436,7 +653,9 @@ final class NativeDeformerLifecycleBridge {
                     })
                     .mutate(() -> refreshModel(editorResolver, modelSource))
                     .verifyApplied(() -> deformerId.equals(readSourceId(editorResolver, deformerSource))
-                            && lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, deformerSource) != null)
+                            && isOriginalShapeAvailable(
+                                    lifecycleResolver,
+                                    lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, deformerSource)))
                     .refresh(LIFECYCLE_REFRESH)
                     .build());
             return null;
@@ -885,7 +1104,126 @@ final class NativeDeformerLifecycleBridge {
             final Object helper,
             final Object deformerInstance) {
         final Object source = editorResolver.invoke(ALIAS_DEFORMER_SOURCE, deformerInstance);
-        return source != null && lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, source) != null;
+        if (source == null) {
+            return false;
+        }
+        return isOriginalShapeAvailable(
+                lifecycleResolver, lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, source));
+    }
+
+    private static boolean isOriginalShapeAvailable(
+            final VerifiedMemberResolver lifecycleResolver, final Object shape) {
+        return shape != null && Boolean.TRUE.equals(lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_IS_AVAILABLE, shape));
+    }
+
+    private static boolean verifyOriginalShapeAutoRefresh(
+            final VerifiedMemberResolver lifecycleResolver,
+            final Object helper,
+            final Object deformerSource,
+            final boolean expected) {
+        final Object updated = lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, deformerSource);
+        return isOriginalShapeAvailable(lifecycleResolver, updated)
+                && Boolean.valueOf(expected)
+                        .equals(lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_AUTO_REFRESH, updated));
+    }
+
+    private static DeformerOriginalShape readOriginalShapeSnapshot(
+            final VerifiedMemberResolver lifecycleResolver, final Object shape) {
+        final List<Point2> positions = readPositions(lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_POSITIONS, shape));
+        final Object rawTime = lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_LAST_UPDATED_TIME, shape);
+        final Optional<ZonedDateTime> lastUpdatedTime =
+                rawTime instanceof ZonedDateTime zdt ? Optional.of(zdt) : Optional.empty();
+        final boolean autoRefreshAvailable =
+                Boolean.TRUE.equals(lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_AUTO_REFRESH, shape));
+        final DeformerOriginalShape.CreationMethod creationMethod =
+                readCreationMethod(lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_CREATION_METHOD, shape));
+        final boolean available =
+                Boolean.TRUE.equals(lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_IS_AVAILABLE, shape));
+
+        if (lifecycleResolver.isInstance(ALIAS_ORIGINAL_SHAPE_WARP_CLASS, shape)) {
+            final int col = requireInt(lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_WARP_COL, shape), "col");
+            final int row = requireInt(lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_WARP_ROW, shape), "row");
+            return new DeformerOriginalShape.Warp(
+                    positions, lastUpdatedTime, autoRefreshAvailable, creationMethod, available, col, row);
+        }
+        if (lifecycleResolver.isInstance(ALIAS_ORIGINAL_SHAPE_ROTATION_CLASS, shape)) {
+            final float baseAngle = requireFloat(
+                    lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_ROTATION_BASE_ANGLE, shape), "baseAngle");
+            final float globalAngle = requireFloat(
+                    lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_ROTATION_GLOBAL_ANGLE, shape), "globalAngle");
+            final float globalScale = requireFloat(
+                    lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_ROTATION_GLOBAL_SCALE, shape), "globalScale");
+            final float circleRadiusTimesScale = requireFloat(
+                    lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_ROTATION_CIRCLE_RADIUS_TIMES_SCALE, shape),
+                    "circleRadiusTimesScale");
+            final float handleLength = requireFloat(
+                    lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_ROTATION_HANDLE_LENGTH, shape), "handleLength");
+            final boolean reflectX =
+                    Boolean.TRUE.equals(lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_ROTATION_REFLECT_X, shape));
+            final boolean reflectY =
+                    Boolean.TRUE.equals(lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_ROTATION_REFLECT_Y, shape));
+            return new DeformerOriginalShape.Rotation(
+                    positions,
+                    lastUpdatedTime,
+                    autoRefreshAvailable,
+                    creationMethod,
+                    available,
+                    baseAngle,
+                    globalAngle,
+                    globalScale,
+                    circleRadiusTimesScale,
+                    handleLength,
+                    reflectX,
+                    reflectY);
+        }
+        throw new IllegalStateException("Unsupported native deformer original shape type: "
+                + shape.getClass().getName());
+    }
+
+    private static List<Point2> readPositions(final Object rawPositions) {
+        if (rawPositions == null) {
+            return List.of();
+        }
+        if (!(rawPositions instanceof float[] arr)) {
+            throw new IllegalStateException("Unexpected deformer original shape positions type: "
+                    + rawPositions.getClass().getName());
+        }
+        if ((arr.length & 1) != 0) {
+            throw new IllegalStateException("Deformer original shape positions length must be even: " + arr.length);
+        }
+        if (arr.length == 0) {
+            return List.of();
+        }
+        final List<Point2> points = new ArrayList<>(arr.length / 2);
+        for (int i = 0; i < arr.length; i += 2) {
+            points.add(new Point2(arr[i], arr[i + 1]));
+        }
+        return List.copyOf(points);
+    }
+
+    private static DeformerOriginalShape.CreationMethod readCreationMethod(final Object rawMethod) {
+        if (rawMethod instanceof Enum<?> hostEnum) {
+            try {
+                return DeformerOriginalShape.CreationMethod.valueOf(hostEnum.name());
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalStateException("Unknown native original shape CreationMethod: " + hostEnum.name(), ex);
+            }
+        }
+        throw new IllegalStateException("Missing or invalid native original shape CreationMethod: " + rawMethod);
+    }
+
+    private static int requireInt(final Object raw, final String name) {
+        if (raw instanceof Number n) {
+            return n.intValue();
+        }
+        throw new IllegalStateException("Missing or invalid integer field " + name + ": " + raw);
+    }
+
+    private static float requireFloat(final Object raw, final String name) {
+        if (raw instanceof Number n) {
+            return n.floatValue();
+        }
+        throw new IllegalStateException("Missing or invalid float field " + name + ": " + raw);
     }
 
     private static boolean hasParameterId(

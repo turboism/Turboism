@@ -2110,6 +2110,160 @@
       }
     },
     {
+      "id": "dev.turboism.sdk.cubism.model.DeformerOriginalShape",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Deformer original-shape snapshot model was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.DeformerOriginalShape.CreationMethod",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Deformer original-shape creation method enum was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.DeformerOriginalShape.Warp",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Warp deformer original-shape snapshot record was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.DeformerOriginalShape.Rotation",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Rotation deformer original-shape snapshot record was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Deformer#originalShape",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Deformer original-shape snapshot inspection was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Deformer#setOriginalShapeAutoRefresh",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Deformer original-shape auto-refresh control was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Deformer#lockOriginalShapeAutoRefresh",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Deformer original-shape auto-refresh locking was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
       "id": "dev.turboism.sdk.cubism.model.Deformer#restoreOriginalShape",
       "absentOn": [
         "5.0.00",

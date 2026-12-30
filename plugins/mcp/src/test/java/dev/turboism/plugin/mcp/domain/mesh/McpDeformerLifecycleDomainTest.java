@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp.domain.mesh;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
@@ -16,16 +17,20 @@ import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.DeformerContainmentReport;
 import dev.turboism.sdk.cubism.model.DeformerContainmentViolation;
 import dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult;
+import dev.turboism.sdk.cubism.model.DeformerOriginalShape;
 import dev.turboism.sdk.cubism.model.Deformers;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.lang.reflect.Proxy;
+import java.time.ZonedDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -61,6 +66,15 @@ final class McpDeformerLifecycleDomainTest {
                 McpDeformerLifecycleDomain.ORIGINAL_SHAPE, Map.of("operation", "inspect", "deformerId", "Warp1"));
         assertEquals(true, inspectRes.get("ok"), inspectRes.toString());
         assertEquals(true, inspectRes.get("hasOriginalShape"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> warpSnapshot = (Map<String, Object>) inspectRes.get("originalShape");
+        assertEquals("warp", warpSnapshot.get("kind"));
+        assertEquals("DEFORMER_CREATED", warpSnapshot.get("creationMethod"));
+        assertEquals(true, warpSnapshot.get("autoRefreshAvailable"));
+        assertEquals(true, warpSnapshot.get("available"));
+        assertEquals(2, warpSnapshot.get("col"));
+        assertEquals(3, warpSnapshot.get("row"));
+        assertEquals(2, ((List<?>) warpSnapshot.get("positions")).size());
 
         final Map<String, Object> restoreRes = f.call(
                 McpDeformerLifecycleDomain.ORIGINAL_SHAPE,
@@ -143,11 +157,143 @@ final class McpDeformerLifecycleDomainTest {
         assertEquals("STANDALONE_NATIVE_UNDO", res.get("undoEnvelope"));
     }
 
+    @Test
+    void originalShapeInspectRotationAbsentSetAutoRefreshAndLockAutoRefreshWorkWithGuards() {
+        final Fixture f = new Fixture();
+
+        // Inspect rotation deformer snapshot.
+        final Map<String, Object> rotInspect =
+                f.call(McpDeformerLifecycleDomain.ORIGINAL_SHAPE, Map.of("operation", "inspect", "deformerId", "Rot1"));
+        assertEquals(true, rotInspect.get("ok"), rotInspect.toString());
+        assertEquals(true, rotInspect.get("hasOriginalShape"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> rotSnap = (Map<String, Object>) rotInspect.get("originalShape");
+        assertEquals("rotation", rotSnap.get("kind"));
+        assertEquals("MANUAL", rotSnap.get("creationMethod"));
+        assertEquals(true, rotSnap.get("autoRefreshAvailable"));
+        assertEquals(true, rotSnap.get("available"));
+        assertEquals(10.0f, rotSnap.get("baseAngle"));
+        assertEquals(45.0f, rotSnap.get("globalAngle"));
+        assertEquals(1.5f, rotSnap.get("globalScale"));
+        assertEquals(12.5f, rotSnap.get("circleRadiusTimesScale"));
+        assertEquals(20.0f, rotSnap.get("handleLength"));
+        assertEquals(true, rotSnap.get("reflectX"));
+        assertEquals(false, rotSnap.get("reflectY"));
+
+        // set_auto_refresh -> false, with post-write readback.
+        final Map<String, Object> setFalse = f.call(
+                McpDeformerLifecycleDomain.ORIGINAL_SHAPE,
+                Map.of(
+                        "expectedState",
+                        f.state(),
+                        "operation",
+                        "set_auto_refresh",
+                        "deformerId",
+                        "Warp1",
+                        "autoRefreshAvailable",
+                        false));
+        assertEquals(true, setFalse.get("ok"), setFalse.toString());
+        assertEquals("set_auto_refresh", f.lastOriginalShapeOp.get());
+        assertFalse(f.warpAutoRefresh.get());
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> afterFalse = (Map<String, Object>) setFalse.get("originalShape");
+        assertEquals(false, afterFalse.get("autoRefreshAvailable"));
+
+        // set_auto_refresh -> true.
+        final Map<String, Object> setTrue = f.call(
+                McpDeformerLifecycleDomain.ORIGINAL_SHAPE,
+                Map.of(
+                        "expectedState",
+                        f.state(),
+                        "operation",
+                        "set_auto_refresh",
+                        "deformerId",
+                        "Warp1",
+                        "autoRefreshAvailable",
+                        true));
+        assertEquals(true, setTrue.get("ok"), setTrue.toString());
+        assertTrue(f.warpAutoRefresh.get());
+
+        // set_auto_refresh missing boolean -> INVALID_ARGUMENT.
+        final Map<String, Object> missingFlag = f.call(
+                McpDeformerLifecycleDomain.ORIGINAL_SHAPE,
+                Map.of("expectedState", f.state(), "operation", "set_auto_refresh", "deformerId", "Warp1"));
+        assertEquals(false, missingFlag.get("ok"));
+        assertEquals("INVALID_ARGUMENT", missingFlag.get("error"));
+
+        // lock_auto_refresh -> sets autoRefreshAvailable to false.
+        final Map<String, Object> lockRes = f.call(
+                McpDeformerLifecycleDomain.ORIGINAL_SHAPE,
+                Map.of("expectedState", f.state(), "operation", "lock_auto_refresh", "deformerId", "Warp1"));
+        assertEquals(true, lockRes.get("ok"), lockRes.toString());
+        assertEquals("lock_auto_refresh", f.lastOriginalShapeOp.get());
+        assertFalse(f.warpAutoRefresh.get());
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> afterLock = (Map<String, Object>) lockRes.get("originalShape");
+        assertEquals(false, afterLock.get("autoRefreshAvailable"));
+
+        // Stale expectedState fails closed on set_auto_refresh and lock_auto_refresh.
+        final Map<String, Object> stale = new LinkedHashMap<>(f.state());
+        stale.put("historyRevision", 77L);
+        final Map<String, Object> staleSet = f.call(
+                McpDeformerLifecycleDomain.ORIGINAL_SHAPE,
+                Map.of(
+                        "expectedState",
+                        stale,
+                        "operation",
+                        "set_auto_refresh",
+                        "deformerId",
+                        "Warp1",
+                        "autoRefreshAvailable",
+                        true));
+        assertEquals(false, staleSet.get("ok"));
+        assertEquals("STALE_STATE", staleSet.get("error"));
+        assertFalse(f.warpAutoRefresh.get());
+
+        final Map<String, Object> staleLock = f.call(
+                McpDeformerLifecycleDomain.ORIGINAL_SHAPE,
+                Map.of("expectedState", stale, "operation", "lock_auto_refresh", "deformerId", "Warp1"));
+        assertEquals(false, staleLock.get("ok"));
+        assertEquals("STALE_STATE", staleLock.get("error"));
+
+        // Absent original shape -> hasOriginalShape: false, originalShape: null.
+        f.warpHasOriginalShape.set(false);
+        final Map<String, Object> absentInspect = f.call(
+                McpDeformerLifecycleDomain.ORIGINAL_SHAPE, Map.of("operation", "inspect", "deformerId", "Warp1"));
+        assertEquals(true, absentInspect.get("ok"), absentInspect.toString());
+        assertEquals(false, absentInspect.get("hasOriginalShape"));
+        assertNull(absentInspect.get("originalShape"));
+
+        // Unsupported version fails closed with UNAVAILABLE.
+        f.unsupported = true;
+        final Map<String, Object> unavailSet = f.call(
+                McpDeformerLifecycleDomain.ORIGINAL_SHAPE,
+                Map.of(
+                        "expectedState",
+                        f.state(),
+                        "operation",
+                        "set_auto_refresh",
+                        "deformerId",
+                        "Warp1",
+                        "autoRefreshAvailable",
+                        false));
+        assertEquals(false, unavailSet.get("ok"));
+        assertEquals("UNAVAILABLE", unavailSet.get("error"));
+        final Map<String, Object> unavailLock = f.call(
+                McpDeformerLifecycleDomain.ORIGINAL_SHAPE,
+                Map.of("expectedState", f.state(), "operation", "lock_auto_refresh", "deformerId", "Warp1"));
+        assertEquals(false, unavailLock.get("ok"));
+        assertEquals("UNAVAILABLE", unavailLock.get("error"));
+    }
+
     private static final class Fixture {
         final AtomicBoolean smartExpanded = new AtomicBoolean();
         final AtomicBoolean deletedAndReflected = new AtomicBoolean();
         final AtomicInteger lastEditLevel = new AtomicInteger();
         final AtomicReference<String> lastOriginalShapeOp = new AtomicReference<>();
+        final AtomicBoolean warpHasOriginalShape = new AtomicBoolean(true);
+        final AtomicBoolean warpAutoRefresh = new AtomicBoolean(true);
+        final ZonedDateTime updatedAt = ZonedDateTime.parse("2026-04-01T12:30:00Z");
         boolean unsupported;
 
         final DeformerContainmentReport report = new DeformerContainmentReport(
@@ -184,7 +330,31 @@ final class McpDeformerLifecycleDomainTest {
             }
             case "hasOriginalShape" -> {
                 if (unsupported) throw new UnsupportedOperationException("5.2+ only");
-                yield true;
+                yield warpHasOriginalShape.get();
+            }
+            case "originalShape" -> {
+                if (unsupported) throw new UnsupportedOperationException("5.2+ only");
+                if (!warpHasOriginalShape.get()) yield Optional.empty();
+                yield Optional.of(new DeformerOriginalShape.Warp(
+                        List.of(new Point2(-10.5f, 20.25f), new Point2(30.0f, -40.5f)),
+                        Optional.of(updatedAt),
+                        warpAutoRefresh.get(),
+                        DeformerOriginalShape.CreationMethod.DEFORMER_CREATED,
+                        true,
+                        2,
+                        3));
+            }
+            case "setOriginalShapeAutoRefresh" -> {
+                if (unsupported) throw new UnsupportedOperationException("5.2+ only");
+                lastOriginalShapeOp.set("set_auto_refresh");
+                warpAutoRefresh.set((Boolean) args[0]);
+                yield null;
+            }
+            case "lockOriginalShapeAutoRefresh" -> {
+                if (unsupported) throw new UnsupportedOperationException("5.2+ only");
+                lastOriginalShapeOp.set("lock_auto_refresh");
+                warpAutoRefresh.set(false);
+                yield null;
             }
             case "restoreOriginalShape" -> {
                 if (unsupported) throw new UnsupportedOperationException("5.2+ only");
@@ -216,6 +386,26 @@ final class McpDeformerLifecycleDomainTest {
         final RotationDeformer rotation = proxy(RotationDeformer.class, (name, args) -> switch (name) {
             case "id" -> new DeformerId("Rot1");
             case "addRotationParameter" -> (ParameterId) args[1];
+            case "hasOriginalShape" -> {
+                if (unsupported) throw new UnsupportedOperationException("5.2+ only");
+                yield true;
+            }
+            case "originalShape" -> {
+                if (unsupported) throw new UnsupportedOperationException("5.2+ only");
+                yield Optional.of(new DeformerOriginalShape.Rotation(
+                        List.of(new Point2(12.5f, -4.25f)),
+                        Optional.of(updatedAt),
+                        true,
+                        DeformerOriginalShape.CreationMethod.MANUAL,
+                        true,
+                        10.0f,
+                        45.0f,
+                        1.5f,
+                        12.5f,
+                        20.0f,
+                        true,
+                        false));
+            }
             default -> throw new AssertionError("Unexpected RotationDeformer call: " + name);
         });
 
