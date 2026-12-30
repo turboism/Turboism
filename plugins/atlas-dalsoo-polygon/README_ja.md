@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-dalsoo
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -25,7 +25,7 @@ MIT ライセンスの `whitegreen/Dalsoo-Bin-Packing`（コミット `bde2a3e`�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.9` |
+| バージョン | `0.68.10` |
 | プラグイン ID | `dev.turboism.plugin.texture-atlas-dalsoo` |
 | カテゴリ | `modeling` |
 | タグ | texture-atlas, packing, polygon, auto-layout |
@@ -210,6 +210,10 @@ Dalsooは500個のホスト輪郭を取得し、矩形へのフォールバッ�
 
 ## 変更履歴
 
+
+### 0.68.10
+
+- 設定の永続化を共有 `:plugins:shared:settings-binding` モジュールに移行しました。
 ### 0.68.9
 
 - 「インストールと有効化」を、現在の同梱およびプラグインマーケット配信に合わせて更新しました。

@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 /** Minimal {@link PluginDescriptor} test double for the PSD clip-mask import plugin. */
-final class TestPluginDescriptor implements PluginDescriptor {
+public final class TestPluginDescriptor implements PluginDescriptor {
 
     @Override
     public String id() {

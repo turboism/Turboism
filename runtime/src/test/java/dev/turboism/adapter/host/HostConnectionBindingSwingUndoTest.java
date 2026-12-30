@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.RuntimeHostAdapters;
+import dev.turboism.adapter.cubism.command.EditorCommandAdapter;
+import dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter;
 import dev.turboism.adapter.cubism.editor.history.SwingUndoBridge;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.EntrypointSubscriberCatalog;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
@@ -145,6 +148,50 @@ final class HostConnectionBindingSwingUndoTest {
             assertTrue(session.history().subEditorSnapshots().isEmpty());
         } finally {
             scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void dynamicEditorCommandAdapterDelegatesConditionalVetoGuardAndSessionAttachReflectsIt() {
+        final DynamicEditorCommandAdapter dynamic = new DynamicEditorCommandAdapter();
+        assertFalse(DeferredSemanticLifecycleScope.isVetoGuarded(dynamic));
+
+        final VerifiedEditorCommandAdapter verified = new VerifiedEditorCommandAdapter(null, null, null);
+        try {
+            dynamic.connect(verified);
+            assertTrue(DeferredSemanticLifecycleScope.isVetoGuarded(dynamic));
+            dynamic.deactivate();
+            assertFalse(DeferredSemanticLifecycleScope.isVetoGuarded(dynamic));
+
+            final HostSession session = new HostSession(
+                    () -> Optional.of(HostSessionTest.descriptor("param-group-binding-session")),
+                    ignored -> new HostAdapterConnection() {
+                        @Override
+                        public RuntimeHostAdapters adapters() {
+                            return HostSessionTest.adapters("param-group-binding-session");
+                        }
+
+                        @Override
+                        public EditorCommandAdapter editorCommands() {
+                            return verified;
+                        }
+
+                        @Override
+                        public void close() {}
+                    });
+            try {
+                assertEquals(HostSession.State.ACTIVE, session.refresh());
+                assertTrue(
+                        DeferredSemanticLifecycleScope.isVetoGuarded(session.editorCommands()),
+                        "HostSession attached with VerifiedEditorCommandAdapter must expose veto-guarded command adapter");
+            } finally {
+                session.close();
+            }
+            assertFalse(
+                    DeferredSemanticLifecycleScope.isVetoGuarded(session.editorCommands()),
+                    "Detached HostSession must fall back to non-veto-guarded unavailable adapter");
+        } finally {
+            verified.close();
         }
     }
 

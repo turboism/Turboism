@@ -11,6 +11,7 @@ import dev.turboism.adapter.cubism.editor.timeline.EditorAnimationModelReplaceme
 import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.core.event.LifecycleOperationVetoedException;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContract;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -1219,9 +1220,7 @@ final class VerifiedSnapshotCommandExecutor {
                 PHYSICS_SETTINGS_SET,
                 PHYSICS_VERIFIED_SET,
                 PHYSICS_EXPORTER_CREATE,
-                PHYSICS_EXPORT_JSON)) {
-            return unavailable(command);
-        }
+                PHYSICS_EXPORT_JSON)) return unavailable(command);
         final Object source = ops.activeModelSource();
         if (source == null) return invalidState(command);
         final Object physicsSet =
@@ -1245,8 +1244,8 @@ final class VerifiedSnapshotCommandExecutor {
             return executed(command);
         } catch (UnsupportedOperationException unavailable) {
             return unavailable(command);
-        } catch (IllegalStateException invalidState) {
-            return invalidState(command);
+        } catch (IllegalStateException e) {
+            return e instanceof LifecycleOperationVetoedException ? rejected(command) : invalidState(command);
         } catch (IllegalArgumentException invalidFile) {
             return failed(command);
         }

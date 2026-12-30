@@ -4,7 +4,9 @@ import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.ui.appearance.model.DeformerAppearance;
+import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /** One Cubism deformer. */
@@ -325,13 +327,49 @@ public interface Deformer {
     }
 
     /**
-     * Returns whether this Deformer currently has a stored original shape (Cubism 5.2.00+).
+     * Returns whether this Deformer currently has an available stored original shape, matching
+     * Cubism's native {@code ACDeformerOriginalShape.isAvailable()} check (Cubism 5.2.00+).
      *
-     * @return {@code true} if an original shape is stored, otherwise {@code false}
+     * @return {@code true} if an available original shape is stored, otherwise {@code false}
      */
     @CubismEditor(from = "5.2.00")
     default boolean hasOriginalShape() {
         throw unavailable("Deformer original shape inspection");
+    }
+
+    /**
+     * Returns an immutable read-only snapshot of this Deformer's stored original shape, or
+     * {@link Optional#empty()} when no original shape record is attached (Cubism 5.2.00+).
+     *
+     * @return optional immutable original-shape snapshot
+     */
+    @CubismEditor(from = "5.2.00")
+    default Optional<OriginalShape> originalShape() {
+        throw unavailable("Deformer original shape inspection");
+    }
+
+    /**
+     * Updates the auto-refresh availability flag on this Deformer's stored original shape inside
+     * one native Undo entry without mutating editor selection state (Cubism 5.2.00+).
+     *
+     * @param autoRefreshAvailable {@code true} to enable auto-refresh, {@code false} to disable it
+     * @throws IllegalStateException when no available original shape is stored on this Deformer
+     */
+    @CubismEditor(from = "5.2.00")
+    default void setOriginalShapeAutoRefresh(final boolean autoRefreshAvailable) {
+        throw unavailable("Deformer original shape auto-refresh editing");
+    }
+
+    /**
+     * Locks (disables) auto-refresh on this Deformer's stored original shape via Cubism's native
+     * {@code lockAutoRefresh()} inside one native Undo entry without mutating editor selection
+     * state (Cubism 5.2.00+).
+     *
+     * @throws IllegalStateException when no available original shape is stored on this Deformer
+     */
+    @CubismEditor(from = "5.2.00")
+    default void lockOriginalShapeAutoRefresh() {
+        throw unavailable("Deformer original shape auto-refresh locking");
     }
 
     /**
@@ -409,6 +447,176 @@ public interface Deformer {
     default Point2 transformCanvasToLocal(final Point2 canvasPoint) {
         java.util.Objects.requireNonNull(canvasPoint, "canvasPoint");
         throw unavailable("Deformer canvas-to-local transform");
+    }
+
+    /**
+     * Immutable read-only snapshot of a deformer's recorded original shape (Cubism 5.2.00+).
+     *
+     * <p>Instances are either {@link Warp} for warp deformers or {@link Rotation} for rotation
+     * deformers. A snapshot reflects the native {@code ACDeformerOriginalShape} state at read time,
+     * including geometry, update metadata, availability, and auto-refresh policy.</p>
+     */
+    @CubismEditor(from = "5.2.00")
+    sealed interface OriginalShape permits OriginalShape.Warp, OriginalShape.Rotation {
+
+        /**
+         * How the deformer's recorded original shape was created or last initialized.
+         */
+        @CubismEditor(from = "5.2.00")
+        enum CreationMethod {
+            /** Original shape has not been initialized yet. */
+            NOT_INITIALIZED,
+            /** Captured automatically when the deformer was created. */
+            DEFORMER_CREATED,
+            /** Captured automatically after a keyform was added. */
+            AFTER_KEY_ADDED,
+            /** Captured explicitly by user or API update action. */
+            MANUAL
+        }
+
+        /**
+         * Returns the immutable sequence of 2D control-point or anchor positions stored in the
+         * original shape.
+         *
+         * @return immutable list of finite 2D positions
+         */
+        List<Point2> positions();
+
+        /**
+         * Returns the timestamp when the original shape was last updated, or {@link
+         * Optional#empty()} when uninitialized.
+         *
+         * @return optional last updated timestamp
+         */
+        Optional<Instant> lastUpdatedTime();
+
+        /**
+         * Returns whether Cubism auto-refresh is currently enabled for this original shape.
+         *
+         * @return {@code true} if auto-refresh is enabled, otherwise {@code false}
+         */
+        boolean autoRefreshAvailable();
+
+        /**
+         * Returns how this original shape record was created.
+         *
+         * @return the creation method
+         */
+        CreationMethod creationMethod();
+
+        /**
+         * Returns whether Cubism considers this original shape available (matching native {@code
+         * ACDeformerOriginalShape.isAvailable()}, i.e. {@link #lastUpdatedTime()} is present).
+         *
+         * @return {@code true} if the original shape is available, otherwise {@code false}
+         */
+        boolean available();
+
+        /**
+         * Immutable original-shape snapshot for a {@link WarpDeformer}.
+         *
+         * @param positions immutable control-point positions
+         * @param lastUpdatedTime optional timestamp of last update
+         * @param autoRefreshAvailable whether auto-refresh is enabled
+         * @param creationMethod how the original shape was created
+         * @param available whether the original shape is available
+         * @param col column count of the recorded warp grid
+         * @param row row count of the recorded warp grid
+         */
+        @CubismEditor(from = "5.2.00")
+        record Warp(
+                List<Point2> positions,
+                Optional<Instant> lastUpdatedTime,
+                boolean autoRefreshAvailable,
+                CreationMethod creationMethod,
+                boolean available,
+                int col,
+                int row)
+                implements OriginalShape {
+
+            /**
+             * Creates a new {@code Warp} original-shape snapshot.
+             *
+             * @param positions immutable control-point positions
+             * @param lastUpdatedTime optional timestamp of last update
+             * @param autoRefreshAvailable whether auto-refresh is enabled
+             * @param creationMethod how the original shape was created
+             * @param available whether the original shape is available
+             * @param col column count of the recorded warp grid
+             * @param row row count of the recorded warp grid
+             */
+            public Warp {
+                positions = List.copyOf(Objects.requireNonNull(positions, "positions"));
+                Objects.requireNonNull(lastUpdatedTime, "lastUpdatedTime");
+                Objects.requireNonNull(creationMethod, "creationMethod");
+                if (col < 0) {
+                    throw new IllegalArgumentException("col must be non-negative: " + col);
+                }
+                if (row < 0) {
+                    throw new IllegalArgumentException("row must be non-negative: " + row);
+                }
+            }
+        }
+
+        /**
+         * Immutable original-shape snapshot for a {@link RotationDeformer}.
+         *
+         * @param positions immutable anchor/control positions
+         * @param lastUpdatedTime optional timestamp of last update
+         * @param autoRefreshAvailable whether auto-refresh is enabled
+         * @param creationMethod how the original shape was created
+         * @param available whether the original shape is available
+         * @param baseAngle recorded base angle in degrees
+         * @param globalAngle recorded global angle in degrees
+         * @param globalScale recorded global scale factor
+         * @param circleRadiusTimesScale recorded circle radius multiplied by global scale
+         * @param handleLength recorded handle length on canvas
+         * @param reflectX whether horizontal reflection is enabled
+         * @param reflectY whether vertical reflection is enabled
+         */
+        @CubismEditor(from = "5.2.00")
+        record Rotation(
+                List<Point2> positions,
+                Optional<Instant> lastUpdatedTime,
+                boolean autoRefreshAvailable,
+                CreationMethod creationMethod,
+                boolean available,
+                float baseAngle,
+                float globalAngle,
+                float globalScale,
+                float circleRadiusTimesScale,
+                float handleLength,
+                boolean reflectX,
+                boolean reflectY)
+                implements OriginalShape {
+
+            /**
+             * Creates a new {@code Rotation} original-shape snapshot.
+             *
+             * @param positions immutable anchor/control positions
+             * @param lastUpdatedTime optional timestamp of last update
+             * @param autoRefreshAvailable whether auto-refresh is enabled
+             * @param creationMethod how the original shape was created
+             * @param available whether the original shape is available
+             * @param baseAngle recorded base angle in degrees
+             * @param globalAngle recorded global angle in degrees
+             * @param globalScale recorded global scale factor
+             * @param circleRadiusTimesScale recorded circle radius multiplied by global scale
+             * @param handleLength recorded handle length on canvas
+             * @param reflectX whether horizontal reflection is enabled
+             * @param reflectY whether vertical reflection is enabled
+             */
+            public Rotation {
+                positions = List.copyOf(Objects.requireNonNull(positions, "positions"));
+                Objects.requireNonNull(lastUpdatedTime, "lastUpdatedTime");
+                Objects.requireNonNull(creationMethod, "creationMethod");
+                ModelContracts.requireFinite(baseAngle, "baseAngle");
+                ModelContracts.requireFinite(globalAngle, "globalAngle");
+                ModelContracts.requireFinite(globalScale, "globalScale");
+                ModelContracts.requireFinite(circleRadiusTimesScale, "circleRadiusTimesScale");
+                ModelContracts.requireFinite(handleLength, "handleLength");
+            }
+        }
     }
 
     private static UnsupportedOperationException unavailable(final String feature) {

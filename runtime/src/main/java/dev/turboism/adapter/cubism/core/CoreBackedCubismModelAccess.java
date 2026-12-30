@@ -668,17 +668,12 @@ public final class CoreBackedCubismModelAccess implements CubismModelAccess {
 
         @Override
         public dev.turboism.sdk.cubism.model.ColorComposition colorComposition() {
-            return switch (current().blendMode()) {
-                case NORMAL -> dev.turboism.sdk.cubism.model.ColorComposition.NORMAL;
-                case ADDITIVE -> dev.turboism.sdk.cubism.model.ColorComposition.ADD;
-                case MULTIPLICATIVE -> dev.turboism.sdk.cubism.model.ColorComposition.MULTIPLY;
-                case ADVANCED, UNKNOWN -> dev.turboism.sdk.cubism.model.ColorComposition.UNKNOWN;
-            };
+            return current().colorComposition();
         }
 
         @Override
         public dev.turboism.sdk.cubism.model.AlphaComposition alphaComposition() {
-            return dev.turboism.sdk.cubism.model.AlphaComposition.UNKNOWN;
+            return current().alphaComposition();
         }
 
         @Override

@@ -167,29 +167,64 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
         final ExportLifecycleEvent.Descriptor checked = Objects.requireNonNull(descriptor, "descriptor");
         final RuntimeEventBroker broker = eventBroker;
         if (broker == null) {
-            return new Invocation(checked, Optional.empty());
+            return new Invocation(checked, Optional.empty(), true);
         }
-        final Optional<String> veto =
-                broker.publishRuntimeCancellableScoped(ExportLifecycleEvent.BeforeVeto.class, () -> {
-                    final ExportLifecycleEvent.BeforeVeto.Callback callback =
-                            ExportLifecycleEvent.BeforeVeto.openCallback(checked);
-                    return new RuntimeEventBroker.CancellableCallback() {
-                        @Override
-                        public ExportLifecycleEvent.BeforeVeto event() {
-                            return callback.event();
-                        }
-
-                        @Override
-                        public void close() {
-                            callback.close();
-                        }
-                    };
-                });
+        final Optional<String> veto = publishBeforeVeto(broker, checked);
         if (veto.isPresent()) {
-            return new Invocation(checked, veto);
+            return new Invocation(checked, veto, false);
         }
         publishBeforeSafely(broker, checked);
-        return new Invocation(checked, Optional.empty());
+        return new Invocation(checked, Optional.empty(), true);
+    }
+
+    /**
+     * Runs only the synchronous {@link ExportLifecycleEvent.BeforeVeto} check without immediately
+     * publishing {@link ExportLifecycleEvent.Before}.
+     *
+     * <p>Callers must later invoke {@link #activateBefore(Invocation)} once downstream domain
+     * {@code BeforeVeto} checks have admitted the export. If {@link #activateBefore(Invocation)} is
+     * never called (for example because a downstream domain veto cancelled the export),
+     * {@link #complete(Invocation, boolean, Optional)} is a strict no-op and zero {@code Before},
+     * {@code On}, or {@code After} phases are emitted.</p>
+     *
+     * @param descriptor immutable, sanitized export descriptor
+     * @return invocation handle tracking veto, activation, and settlement state
+     */
+    public Invocation beginDeferred(final ExportLifecycleEvent.Descriptor descriptor) {
+        final ExportLifecycleEvent.Descriptor checked = Objects.requireNonNull(descriptor, "descriptor");
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return new Invocation(checked, Optional.empty(), false);
+        }
+        final Optional<String> veto = publishBeforeVeto(broker, checked);
+        if (veto.isPresent()) {
+            return new Invocation(checked, veto, false);
+        }
+        return new Invocation(checked, Optional.empty(), false);
+    }
+
+    /**
+     * Idempotently publishes {@link ExportLifecycleEvent.Before} for a deferred {@link Invocation}
+     * returned by {@link #beginDeferred(ExportLifecycleEvent.Descriptor)}.
+     *
+     * <p>Calling this method on a {@code null}, cancelled, already-activated, or already-settled
+     * invocation is a strict no-op.</p>
+     *
+     * @param invocation the deferred invocation handle to activate
+     * @return {@code true} if this call transitioned the invocation to the activated state
+     */
+    public boolean activateBefore(final Invocation invocation) {
+        if (invocation == null
+                || invocation.isCancelled()
+                || invocation.isSettled()
+                || !invocation.tryMarkBeforePublished()) {
+            return false;
+        }
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker != null) {
+            publishBeforeSafely(broker, invocation.descriptor());
+        }
+        return true;
     }
 
     /**
@@ -220,7 +255,10 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
             final boolean succeeded,
             final Optional<String> failureSummary,
             final Optional<String> resolvedTargetName) {
-        if (invocation == null || invocation.isCancelled() || !invocation.tryMarkSettled()) {
+        if (invocation == null
+                || invocation.isCancelled()
+                || !invocation.isBeforePublished()
+                || !invocation.tryMarkSettled()) {
             return;
         }
         final RuntimeEventBroker broker = eventBroker;
@@ -360,6 +398,25 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
         return Optional.of(value.trim());
     }
 
+    private static Optional<String> publishBeforeVeto(
+            final RuntimeEventBroker broker, final ExportLifecycleEvent.Descriptor descriptor) {
+        return broker.publishRuntimeCancellableScoped(ExportLifecycleEvent.BeforeVeto.class, () -> {
+            final ExportLifecycleEvent.BeforeVeto.Callback callback =
+                    ExportLifecycleEvent.BeforeVeto.openCallback(descriptor);
+            return new RuntimeEventBroker.CancellableCallback() {
+                @Override
+                public ExportLifecycleEvent.BeforeVeto event() {
+                    return callback.event();
+                }
+
+                @Override
+                public void close() {
+                    callback.close();
+                }
+            };
+        });
+    }
+
     private static void publishBeforeSafely(
             final RuntimeEventBroker broker, final ExportLifecycleEvent.Descriptor descriptor) {
         try {
@@ -374,12 +431,16 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
     public static final class Invocation {
         private final ExportLifecycleEvent.Descriptor descriptor;
         private final Optional<String> cancellationReason;
+        private final AtomicBoolean beforePublished;
         private final AtomicBoolean settled = new AtomicBoolean();
 
         private Invocation(
-                final ExportLifecycleEvent.Descriptor descriptor, final Optional<String> cancellationReason) {
+                final ExportLifecycleEvent.Descriptor descriptor,
+                final Optional<String> cancellationReason,
+                final boolean beforePublished) {
             this.descriptor = Objects.requireNonNull(descriptor, "descriptor");
             this.cancellationReason = Objects.requireNonNull(cancellationReason, "cancellationReason");
+            this.beforePublished = new AtomicBoolean(beforePublished);
         }
 
         /**
@@ -401,12 +462,29 @@ public final class ExportLifecycleCoordinator implements AutoCloseable {
         }
 
         /**
+         * Returns whether {@link ExportLifecycleEvent.Before} has been activated for this invocation.
+         *
+         * @return {@code true} when {@code Before} was published eagerly or via {@link #activateBefore}
+         */
+        public boolean isBeforePublished() {
+            return beforePublished.get();
+        }
+
+        /**
          * Returns the first cancellation reason recorded during {@code BeforeVeto}, if any.
          *
          * @return optional cancellation reason
          */
         public Optional<String> cancellationReason() {
             return cancellationReason;
+        }
+
+        private boolean isSettled() {
+            return settled.get();
+        }
+
+        private boolean tryMarkBeforePublished() {
+            return beforePublished.compareAndSet(false, true);
         }
 
         private boolean tryMarkSettled() {

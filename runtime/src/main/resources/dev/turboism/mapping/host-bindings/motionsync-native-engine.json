@@ -1,0 +1,148 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "classes": {
+    "motionSync": "@sdk.cubism.motionsync.CubismMotionSync",
+    "engineType": "@sdk.cubism.motionsync.EngineType",
+    "engine": "@sdk.cubism.motionsync.ICubismMotionSyncEngine",
+    "engineVersion": "@sdk.cubism.motionsync.CubismMotionSyncEngineVersion",
+    "engineCri": "@sdk.cubism.motionsync.CubismMotionSyncEngineCRI",
+    "mappingInfo": "@sdk.cubism.motionsync.CubismMotionSyncMappingInfo",
+    "processorCri": "@sdk.cubism.motionsync.CubismMotionSyncProcessorCRI",
+    "analysisResult": "@sdk.cubism.motionsync.CubismMotionSyncAnalysisResult"
+  },
+  "bindings": {
+    "motionSyncInstallEngine": {
+      "owner": "@class:motionSync",
+      "member": "installEngine",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/sdk/cubism/motionsync/ICubismMotionSyncEngine;",
+      "kind": "staticCall"
+    },
+    "motionSyncGetEngine": {
+      "owner": "@class:motionSync",
+      "member": "getEngine",
+      "descriptor": "(Lcom/live2d/sdk/cubism/motionsync/EngineType;)Lcom/live2d/sdk/cubism/motionsync/ICubismMotionSyncEngine;",
+      "kind": "staticCall"
+    },
+    "motionSyncGetEngines": {
+      "owner": "@class:motionSync",
+      "member": "getEngines",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "staticCall"
+    },
+    "engineTypeCriField": {
+      "owner": "@class:engineType",
+      "member": "CRI",
+      "descriptor": "Lcom/live2d/sdk/cubism/motionsync/EngineType;",
+      "kind": "getter"
+    },
+    "engineTypeGetName": {
+      "owner": "@class:engineType",
+      "member": "getName",
+      "descriptor": "()Ljava/lang/String;",
+      "kind": "virtual"
+    },
+    "engineGetType": {
+      "owner": "@class:engine",
+      "member": "getType",
+      "descriptor": "()Lcom/live2d/sdk/cubism/motionsync/EngineType;",
+      "kind": "virtual"
+    },
+    "engineGetVersion": {
+      "owner": "@class:engine",
+      "member": "getVersion",
+      "descriptor": "()Lcom/live2d/sdk/cubism/motionsync/CubismMotionSyncEngineVersion;",
+      "kind": "virtual"
+    },
+    "engineGetName": {
+      "owner": "@class:engine",
+      "member": "getName",
+      "descriptor": "()Ljava/lang/String;",
+      "kind": "virtual"
+    },
+    "engineIsClosed": {
+      "owner": "@class:engine",
+      "member": "isClosed",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "engineVersionGetMajor": {
+      "owner": "@class:engineVersion",
+      "member": "getMajor",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "engineVersionGetMinor": {
+      "owner": "@class:engineVersion",
+      "member": "getMinor",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "engineVersionGetPatch": {
+      "owner": "@class:engineVersion",
+      "member": "getPatch",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "engineVersionGetVersionNumber": {
+      "owner": "@class:engineVersion",
+      "member": "getVersionNumber",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "engineCriCreateProcessor": {
+      "owner": "@class:engineCri",
+      "member": "createProcessor",
+      "descriptor": "([Lcom/live2d/sdk/cubism/motionsync/CubismMotionSyncMappingInfo;I)Lcom/live2d/sdk/cubism/motionsync/CubismMotionSyncProcessorCRI;",
+      "kind": "virtual"
+    },
+    "mappingInfoNew": {
+      "owner": "@class:mappingInfo",
+      "member": "<init>",
+      "descriptor": "(Ljava/lang/String;[Ljava/lang/String;[FFZ)V",
+      "kind": "construct"
+    },
+    "processorAnalyze": {
+      "owner": "@class:processorCri",
+      "member": "analyze",
+      "descriptor": "([FIFIF)Lcom/live2d/sdk/cubism/motionsync/CubismMotionSyncAnalysisResult;",
+      "kind": "virtual"
+    },
+    "processorGetSampleRate": {
+      "owner": "@class:processorCri",
+      "member": "getSampleRate",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "processorGetBitDepth": {
+      "owner": "@class:processorCri",
+      "member": "getBitDepth",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "processorIsClosed": {
+      "owner": "@class:processorCri",
+      "member": "isClosed",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "processorClose": {
+      "owner": "@class:processorCri",
+      "member": "close",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "analysisResultGetValues": {
+      "owner": "@class:analysisResult",
+      "member": "getValues",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "analysisResultGetProcessedSampleCount": {
+      "owner": "@class:analysisResult",
+      "member": "getProcessedSampleCount",
+      "descriptor": "()I",
+      "kind": "virtual"
+    }
+  }
+}

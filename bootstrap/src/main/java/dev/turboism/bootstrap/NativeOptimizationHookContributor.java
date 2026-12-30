@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap;
 
-import dev.turboism.bootstrap.installer.VerifiedHookInstaller;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 
 /**
@@ -111,11 +110,47 @@ public abstract class NativeOptimizationHookContributor implements ReportedHookC
     @Override
     public final void bind(final HookEnvironment environment) {
         if (complete) {
-            if (installedHandle instanceof VerifiedHookInstaller verified) {
-                verified.bind(environment);
+            if (installedHandle instanceof BindableHandle bindable) {
+                bindable.bind(environment);
             }
             log(environment, protocolId + " installation=COMPLETE phase=runtime-ready");
         }
+    }
+
+    /**
+     * Root-package lifecycle handle SPI for hook installers that optionally bind runtime-owned
+     * services once {@code KernelRuntime} has started.
+     */
+    public interface BindableHandle extends AutoCloseable {
+
+        /**
+         * Optionally binds runtime-owned services once {@code KernelRuntime} has started.
+         *
+         * @param environment the runtime-ready hook environment
+         */
+        default void bind(final HookEnvironment environment) {}
+    }
+
+    /**
+     * Root-package SPI for verified installers invoked by {@link DeclarativeHooks.DeclarativeHook#verified}.
+     */
+    public interface VerifiedHook extends BindableHandle {
+
+        /**
+         * Re-runs the installer's own reviewed-contract gate against the launch facts.
+         *
+         * @param context the launch facts for this attempt
+         * @return whether this installer's reviewed contract admits the host
+         */
+        boolean admits(InstallContext context);
+
+        /**
+         * Installs the weave through {@link VerifiedInstall}.
+         *
+         * @throws Exception when the host is admitted but verification, registration,
+         *     retransformation, or a post-check fails
+         */
+        void install() throws Exception;
     }
 
     /**

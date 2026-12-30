@@ -1,5 +1,6 @@
 package dev.turboism.plugin.acp.ui;
 
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Frame;
@@ -125,7 +126,8 @@ final class AcpWindowShadow extends JPanel {
         final Graphics2D g = (Graphics2D) graphics.create();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            final int maxAlpha = AcpChatTheme.isDark() ? DARK_MAX_ALPHA : LIGHT_MAX_ALPHA;
+            final int maxAlpha =
+                    TurboismThemeTokens.isDark(AcpChatTheme.background()) ? DARK_MAX_ALPHA : LIGHT_MAX_ALPHA;
             for (int layer = SHADOW_LAYERS; layer >= 1; layer--) {
                 final double ratio = 1.0 - (double) (layer - 1) / (double) SHADOW_LAYERS;
                 final int alpha = (int) Math.round(maxAlpha * ratio * ratio);

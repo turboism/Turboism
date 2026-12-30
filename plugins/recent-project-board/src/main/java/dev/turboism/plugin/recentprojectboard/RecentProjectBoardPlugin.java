@@ -1,5 +1,7 @@
 package dev.turboism.plugin.recentprojectboard;
 
+import dev.turboism.plugin.recentprojectboard.service.PinnedProjectStore;
+import dev.turboism.plugin.recentprojectboard.ui.RecentProjectBoardActions;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -59,16 +61,16 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class RecentProjectBoardPlugin implements TurboismPlugin {
 
     static final String PANEL_ID = "recent-project-board.viewport";
-    static final String OPEN_ACTION_ID = "recent-project-board.open";
-    static final String CREATE_ACTION_ID = "recent-project-board.create";
-    static final String CREATE_ANIMATION_ACTION_ID = "recent-project-board.create-animation";
-    static final String LAYOUT_ACTION_ID = "recent-project-board.layout";
-    static final String DELETE_ACTION_ID = "recent-project-board.delete";
-    static final String PIN_ACTION_ID = "recent-project-board.pin";
-    static final String SEARCH_ACTION_ID = "recent-project-board.search";
-    static final String TYPE_FILTER_ACTION_ID = "recent-project-board.type-filter";
-    static final String CLEAR_FILTER_ACTION_ID = "recent-project-board.clear-filter";
-    static final String PRUNE_PINS_ACTION_ID = "recent-project-board.prune-pins";
+    static final String OPEN_ACTION_ID = RecentProjectBoardActions.OPEN_ACTION_ID;
+    static final String CREATE_ACTION_ID = RecentProjectBoardActions.CREATE_ACTION_ID;
+    static final String CREATE_ANIMATION_ACTION_ID = RecentProjectBoardActions.CREATE_ANIMATION_ACTION_ID;
+    static final String LAYOUT_ACTION_ID = RecentProjectBoardActions.LAYOUT_ACTION_ID;
+    static final String DELETE_ACTION_ID = RecentProjectBoardActions.DELETE_ACTION_ID;
+    static final String PIN_ACTION_ID = RecentProjectBoardActions.PIN_ACTION_ID;
+    static final String SEARCH_ACTION_ID = RecentProjectBoardActions.SEARCH_ACTION_ID;
+    static final String TYPE_FILTER_ACTION_ID = RecentProjectBoardActions.TYPE_FILTER_ACTION_ID;
+    static final String CLEAR_FILTER_ACTION_ID = RecentProjectBoardActions.CLEAR_FILTER_ACTION_ID;
+    static final String PRUNE_PINS_ACTION_ID = RecentProjectBoardActions.PRUNE_PINS_ACTION_ID;
     static final String PANEL_PLACEMENT = "viewport";
     static final int IMAGE_MAX_WIDTH = 220;
     static final int IMAGE_MAX_HEIGHT = 220;
@@ -1135,11 +1137,10 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
 
     /** Puts back a thumbnail whose provider deletion failed, so the board never hides a cached image. */
     private void restorePreview(final String idValue, final byte[] png) {
-        if (png == null) {
-            return;
+        if (png != null) {
+            previews.putIfAbsent(idValue, png);
+            dispatchRefresh();
         }
-        previews.putIfAbsent(idValue, png);
-        dispatchRefresh();
     }
 
     private void closeBoard() {
@@ -1157,7 +1158,6 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
         }
     }
 
-    /** Test hook: whether the board is currently enabled. */
     boolean isEnabled() {
         return enabled;
     }

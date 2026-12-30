@@ -2,11 +2,10 @@ package dev.turboism.plugin.acp.support;
 
 import dev.turboism.plugin.ioutils.PluginAtomicFiles;
 import dev.turboism.plugin.ioutils.PluginSha256;
+import dev.turboism.plugin.settingsbinding.ScopedPropertiesBridge;
 import dev.turboism.sdk.config.PluginConfigException;
 import dev.turboism.sdk.config.PluginConfigRegistry;
-import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginLogger;
-import dev.turboism.sdk.plugin.Registration;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -42,11 +41,9 @@ public final class AcpPluginSettings implements AutoCloseable {
     static final Set<String> PORTABLE_KEYS = Set.of(INITIAL_PROMPT, TARGET_SDK, GUIDE_SHOWN, QUICK_COMMANDS);
     static final Set<String> NON_PORTABLE_KEYS = Set.of(CUSTOM_COMMAND, PROXY_ADDRESS, SESSION_ID);
 
-    private final PluginConfigRegistry config;
+    private final ScopedPropertiesBridge properties;
     private final PluginLogger logger;
     private final Path approvalHashFile;
-    private final Registration readScope;
-    private final Registration writeScope;
     private String agentIdSnapshot;
     private String customCommandSnapshot;
     private String approvedCustomCommandHash;
@@ -76,16 +73,11 @@ public final class AcpPluginSettings implements AutoCloseable {
      * @param stateDir optional local state directory for custom command approval hashes
      */
     public AcpPluginSettings(final PluginConfigRegistry config, final PluginLogger logger, final Path stateDir) {
-        this.config = Objects.requireNonNull(config, "config");
+        Objects.requireNonNull(config, "config");
         this.logger = Objects.requireNonNull(logger, "logger");
         this.approvalHashFile = stateDir == null ? null : stateDir.resolve(APPROVED_CUSTOM_COMMAND_FILE);
-        Registration read = null;
-        Registration write = null;
+        this.properties = ScopedPropertiesBridge.open(config, FILE);
         try {
-            read = config.readScope(FILE);
-            write = config.writeScope(FILE);
-            readScope = read;
-            writeScope = write;
             agentIdSnapshot = normalizeStored(read(AGENT_ID, null));
             if (agentIdSnapshot != null
                     && !AgentProfileCatalog.CUSTOM_AGENT_ID.equals(agentIdSnapshot)
@@ -107,18 +99,8 @@ public final class AcpPluginSettings implements AutoCloseable {
             targetSdkSnapshot = AcpTargetSdk.fromId(read(TARGET_SDK, null));
             guideShownSnapshot = Boolean.parseBoolean(read(GUIDE_SHOWN, null));
         } catch (RuntimeException | Error failure) {
-            // @containment-exempt: DisposableScope closes write and read before rethrow with fatal prioritized
-            try (DisposableScope rollback = new DisposableScope()) {
-                if (read != null) rollback.register(read);
-                if (write != null) rollback.register(write);
-                rollback.register(() -> {
-                    throw failure;
-                });
-            } catch (Exception rollbackFailure) {
-                if (rollbackFailure instanceof RuntimeException runtime) throw runtime;
-                throw new IllegalStateException(
-                        "Turboism ACP settings initialization rollback failed", rollbackFailure);
-            }
+            // @containment-exempt: ScopedPropertiesBridge closes write and read before rethrow with fatal prioritized
+            properties.closeAndRethrow(failure);
             throw failure;
         }
     }
@@ -416,13 +398,7 @@ public final class AcpPluginSettings implements AutoCloseable {
 
     @Override
     public void close() {
-        try (DisposableScope closeScope = new DisposableScope()) {
-            closeScope.register(readScope);
-            closeScope.register(writeScope);
-        } catch (Exception e) {
-            if (e instanceof RuntimeException runtime) throw runtime;
-            throw new IllegalStateException("Turboism ACP settings close failed", e);
-        }
+        properties.close();
     }
 
     /**
@@ -450,11 +426,11 @@ public final class AcpPluginSettings implements AutoCloseable {
     }
 
     private void write(final String key, final String value) throws PluginConfigException {
-        config.writeString(FILE, key, value == null ? "" : value);
+        properties.writeString(key, value);
     }
 
     private String read(final String key, final String fallback) {
-        return config.readString(FILE, key).orElse(fallback);
+        return properties.readString(key, fallback);
     }
 
     private String readApprovedCustomCommandHash() {
