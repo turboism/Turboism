@@ -71842,7 +71842,7 @@
                 "is_async": false,
                 "kind": "property",
                 "params": [],
-                "return_annotation": "Any | None"
+                "return_annotation": "float | None"
               }
             ],
             "positions": [
@@ -71963,7 +71963,7 @@
               "value": null
             },
             "last_updated_time": {
-              "annotation": "Any | None",
+              "annotation": "float | None",
               "has_default": true,
               "order": 1,
               "value": null
@@ -72029,7 +72029,7 @@
               "value": null
             },
             "last_updated_time": {
-              "annotation": "Any | None",
+              "annotation": "float | None",
               "has_default": true,
               "order": 1,
               "value": null

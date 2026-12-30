@@ -4,7 +4,7 @@ import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.ui.appearance.model.DeformerAppearance;
-import java.time.ZonedDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -488,7 +488,7 @@ public interface Deformer {
          *
          * @return optional last updated timestamp
          */
-        Optional<ZonedDateTime> lastUpdatedTime();
+        Optional<Instant> lastUpdatedTime();
 
         /**
          * Returns whether Cubism auto-refresh is currently enabled for this original shape.
@@ -526,7 +526,7 @@ public interface Deformer {
         @CubismEditor(from = "5.2.00")
         record Warp(
                 List<Point2> positions,
-                Optional<ZonedDateTime> lastUpdatedTime,
+                Optional<Instant> lastUpdatedTime,
                 boolean autoRefreshAvailable,
                 CreationMethod creationMethod,
                 boolean available,
@@ -577,7 +577,7 @@ public interface Deformer {
         @CubismEditor(from = "5.2.00")
         record Rotation(
                 List<Point2> positions,
-                Optional<ZonedDateTime> lastUpdatedTime,
+                Optional<Instant> lastUpdatedTime,
                 boolean autoRefreshAvailable,
                 CreationMethod creationMethod,
                 boolean available,

@@ -11,6 +11,7 @@ import dev.turboism.mapping.verification.DeformerLifecycleVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Point2;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -445,8 +446,9 @@ final class NativeDeformerOriginalShapeBridge {
             final GeneratedDeformerOriginalShapeCallSites sites, final Object shape) {
         final List<Point2> positions = readPositions(sites.positions().invoke(shape));
         final Object rawTime = sites.lastUpdatedTime().invoke(shape);
-        final Optional<ZonedDateTime> lastUpdatedTime =
-                rawTime instanceof ZonedDateTime zdt ? Optional.of(zdt) : Optional.empty();
+        final Optional<Instant> lastUpdatedTime = rawTime instanceof ZonedDateTime zdt
+                ? Optional.of(zdt.toInstant())
+                : rawTime instanceof Instant instant ? Optional.of(instant) : Optional.empty();
         final boolean autoRefreshAvailable =
                 Boolean.TRUE.equals(sites.autoRefreshAvailable().invoke(shape));
         final Deformer.OriginalShape.CreationMethod creationMethod =

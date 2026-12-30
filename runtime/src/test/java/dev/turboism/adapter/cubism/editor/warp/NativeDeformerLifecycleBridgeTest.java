@@ -821,7 +821,7 @@ final class NativeDeformerLifecycleBridgeTest {
         assertEquals(Deformer.OriginalShape.CreationMethod.MANUAL, warp.creationMethod());
         assertTrue(warp.autoRefreshAvailable());
         assertTrue(warp.available());
-        assertEquals(Optional.of(ts), warp.lastUpdatedTime());
+        assertEquals(Optional.of(ts.toInstant()), warp.lastUpdatedTime());
         assertEquals(2, warp.col());
         assertEquals(3, warp.row());
         assertEquals(List.of(new Point2(-10.5f, 20.25f), new Point2(30.0f, -40.5f)), warp.positions());
@@ -850,7 +850,7 @@ final class NativeDeformerLifecycleBridgeTest {
         assertEquals(Deformer.OriginalShape.CreationMethod.AFTER_KEY_ADDED, rot.creationMethod());
         assertFalse(rot.autoRefreshAvailable());
         assertTrue(rot.available());
-        assertEquals(Optional.of(ts), rot.lastUpdatedTime());
+        assertEquals(Optional.of(ts.toInstant()), rot.lastUpdatedTime());
         assertEquals(10.0f, rot.baseAngle());
         assertEquals(45.0f, rot.globalAngle());
         assertEquals(1.5f, rot.globalScale());

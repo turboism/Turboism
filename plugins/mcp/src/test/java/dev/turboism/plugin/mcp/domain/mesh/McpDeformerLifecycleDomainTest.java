@@ -26,7 +26,7 @@ import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.lang.reflect.Proxy;
-import java.time.ZonedDateTime;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -293,7 +293,7 @@ final class McpDeformerLifecycleDomainTest {
         final AtomicReference<String> lastOriginalShapeOp = new AtomicReference<>();
         final AtomicBoolean warpHasOriginalShape = new AtomicBoolean(true);
         final AtomicBoolean warpAutoRefresh = new AtomicBoolean(true);
-        final ZonedDateTime updatedAt = ZonedDateTime.parse("2026-04-01T12:30:00Z");
+        final Instant updatedAt = Instant.parse("2026-04-01T12:30:00Z");
         boolean unsupported;
 
         final DeformerContainmentReport report = new DeformerContainmentReport(
