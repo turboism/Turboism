@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.47
+version: 0.68.48
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.47` |
+| Version | `0.68.48` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 240 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -705,6 +705,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.48
+
+- Add modeling-view solo mode tools (`turboism.modeling.solo.read`, `turboism.modeling.solo.write`) and read-only resource `turboism://active/modeling/solo`, including Cubism 5.3.00+ solo opacity/color display controls.
 
 ### 0.68.47
 

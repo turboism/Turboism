@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.47
+version: 0.68.48
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.47` |
+| 版本 | `0.68.48` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 240 个工具 · 27 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -658,6 +658,10 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.48
+
+- 新增建模视图独显模式工具（`turboism.modeling.solo.read`、`turboism.modeling.solo.write`）与只读资源 `turboism://active/modeling/solo`，支持 Cubism 5.3.00+ 独显不透明度与颜色显示控制。
 
 ### 0.68.47
 
