@@ -175,7 +175,7 @@ final class EventDeliveryPipeline {
                 || !publicRoutes.mayReceive(subscription.owner(), concreteType)) {
             return;
         }
-        final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
+        final EventOwnerMailbox owner = generations.find(subscription.owner());
         if (owner == null
                 || !mayDeliver(subscription, concreteType)
                 || !owner.beginSynchronousDeliverySnapshot(subscription, retentionKey, sequence, stillRetained)) {
@@ -238,7 +238,7 @@ final class EventDeliveryPipeline {
         if (!criticalEvent && subscription.quarantined()) {
             return;
         }
-        final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
+        final EventOwnerMailbox owner = generations.find(subscription.owner());
         if (owner == null
                 || !subscription.accepts(owner.lifecycleSnapshot())
                 || !mayDeliver(subscription, concreteType)) {
@@ -255,7 +255,7 @@ final class EventDeliveryPipeline {
         }
     }
 
-    private void scheduleDrain(final EventOwnerGenerations.OwnerMailbox owner) {
+    private void scheduleDrain(final EventOwnerMailbox owner) {
         if (scheduler == null) {
             drain(owner);
             return;
@@ -269,7 +269,7 @@ final class EventDeliveryPipeline {
         }
     }
 
-    private void drain(final EventOwnerGenerations.OwnerMailbox owner) {
+    private void drain(final EventOwnerMailbox owner) {
         boolean handedOffToEdt = false;
         try {
             while (true) {
@@ -305,7 +305,7 @@ final class EventDeliveryPipeline {
         }
     }
 
-    private boolean scheduleEdtDelivery(final EventOwnerGenerations.OwnerMailbox owner, final EventDelivery delivery) {
+    private boolean scheduleEdtDelivery(final EventOwnerMailbox owner, final EventDelivery delivery) {
         final EventOwnerGenerations.PendingEdtDelivery pending =
                 generations.registerEdtDelivery(owner, () -> deliverOnEdt(owner, delivery));
         try {
@@ -325,7 +325,7 @@ final class EventDeliveryPipeline {
         }
     }
 
-    private void deliverOnEdt(final EventOwnerGenerations.OwnerMailbox owner, final EventDelivery initialDelivery) {
+    private void deliverOnEdt(final EventOwnerMailbox owner, final EventDelivery initialDelivery) {
         final long turnStartedNanos = System.nanoTime();
         int processedInTurn = 0;
         boolean requeuedToEdt = false;
@@ -378,7 +378,7 @@ final class EventDeliveryPipeline {
     }
 
     private void executeDelivery(
-            final EventOwnerGenerations.OwnerMailbox owner,
+            final EventOwnerMailbox owner,
             final EventDelivery delivery,
             final Class<?> concreteType,
             final boolean criticalEvent) {
