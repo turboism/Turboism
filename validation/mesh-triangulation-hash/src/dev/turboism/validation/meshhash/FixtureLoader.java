@@ -11,16 +11,14 @@ final class FixtureLoader extends ClassLoader {
     private final Map<String, byte[]> classes;
     private final String childPrefix;
 
-    FixtureLoader(final ClassLoader parent, final String childPrefix,
-                  final Map<String, byte[]> classes) {
+    FixtureLoader(final ClassLoader parent, final String childPrefix, final Map<String, byte[]> classes) {
         super(parent);
         this.childPrefix = childPrefix;
         this.classes = classes;
     }
 
     @Override
-    protected Class<?> loadClass(final String name, final boolean resolve)
-            throws ClassNotFoundException {
+    protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
         if (!name.startsWith(childPrefix)) {
             return super.loadClass(name, resolve);
         }

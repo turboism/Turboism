@@ -25,8 +25,7 @@ public final class PairLike<F, S> {
     @Override
     public boolean equals(final Object other) {
         if (!(other instanceof PairLike<?, ?> pair)) return false;
-        return java.util.Objects.equals(first, pair.first)
-            && java.util.Objects.equals(second, pair.second);
+        return java.util.Objects.equals(first, pair.first) && java.util.Objects.equals(second, pair.second);
     }
 
     @Override

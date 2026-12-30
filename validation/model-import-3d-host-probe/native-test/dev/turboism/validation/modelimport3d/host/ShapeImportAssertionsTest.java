@@ -35,47 +35,83 @@ final class ShapeImportAssertionsTest {
         var world = new World();
         var data = new LinkedHashMap<String, Object>();
         ShapeImportProbe.run(world::model, world::history, world::restore, world.transactions(), data);
-        check(data.get("status").equals("PASS") && data.get("failure") == null
-            && data.get("finallyRestored").equals(true), "probe reports PASS with restore");
+        check(
+                data.get("status").equals("PASS")
+                        && data.get("failure") == null
+                        && data.get("finallyRestored").equals(true),
+                "probe reports PASS with restore");
         var rows = (List<Map<String, Object>>) data.get("checks");
-        check(rows.size() == 10 && rows.stream().allMatch(r -> r.get("status").equals("PASS")
-            && r.get("actual").equals(true) && r.get("evidenceKind").equals("EXACT_HOST")), "10 checks pass");
-        check(((Map<String, Object>) data.get("geometryTransaction")).get("outcome").equals("COMMITTED")
-            && ((Map<String, Object>) data.get("keyformTransaction")).get("outcome").equals("COMMITTED"),
-            "both transactions committed");
+        check(
+                rows.size() == 10
+                        && rows.stream()
+                                .allMatch(r -> r.get("status").equals("PASS")
+                                        && r.get("actual").equals(true)
+                                        && r.get("evidenceKind").equals("EXACT_HOST")),
+                "10 checks pass");
+        check(
+                ((Map<String, Object>) data.get("geometryTransaction"))
+                                .get("outcome")
+                                .equals("COMMITTED")
+                        && ((Map<String, Object>) data.get("keyformTransaction"))
+                                .get("outcome")
+                                .equals("COMMITTED"),
+                "both transactions committed");
         var ids = new java.util.HashSet<String>();
         for (var row : rows) ids.add((String) row.get("id"));
-        check(ids.equals(Set.of("rotationParameterCreated", "geometryCommitted", "geometryReadback",
-            "keyformsCommitted", "keyformReadback", "defaultFormIsZeroPose", "keyformUndo",
-            "keyformRedo", "undoStable", "historyPositionRestored")), "frozen check id inventory");
+        check(
+                ids.equals(Set.of(
+                        "rotationParameterCreated",
+                        "geometryCommitted",
+                        "geometryReadback",
+                        "keyformsCommitted",
+                        "keyformReadback",
+                        "defaultFormIsZeroPose",
+                        "keyformUndo",
+                        "keyformRedo",
+                        "undoStable",
+                        "historyPositionRestored")),
+                "frozen check id inventory");
         for (String key : List.of("initialHistory", "restoredHistory")) {
             var row = (Map<String, Object>) data.get(key);
-            check(row != null && row.get("documentBindingId") instanceof String d && !d.isEmpty()
-                && row.get("managerBindingId") instanceof String m && !m.isEmpty(),
-                key + " carries the document/manager binding identities the oracle requires");
+            check(
+                    row != null
+                            && row.get("documentBindingId") instanceof String d
+                            && !d.isEmpty()
+                            && row.get("managerBindingId") instanceof String m
+                            && !m.isEmpty(),
+                    key + " carries the document/manager binding identities the oracle requires");
         }
-        check(data.get("bindings") instanceof List<?> b && b.size() == 2,
-            "two object-level parameter bindings observed");
-        check(data.get("protectedDomain") instanceof Map<?, ?> p
-            && p.containsKey("tri") && p.containsKey("quad"), "protected domain evidence observed");
+        check(
+                data.get("bindings") instanceof List<?> b && b.size() == 2,
+                "two object-level parameter bindings observed");
+        check(
+                data.get("protectedDomain") instanceof Map<?, ?> p && p.containsKey("tri") && p.containsKey("quad"),
+                "protected domain evidence observed");
         var json = NativeReport.json(data);
-        check(json.contains("\"documentBindingId\"") && json.contains("\"managerBindingId\"")
-            && !json.contains("textureIndex"), "producer serializes the oracle contract");
+        check(
+                json.contains("\"documentBindingId\"")
+                        && json.contains("\"managerBindingId\"")
+                        && !json.contains("textureIndex"),
+                "producer serializes the oracle contract");
         var unbound = new World(true);
         var unboundData = new LinkedHashMap<String, Object>();
         try {
-            ShapeImportProbe.run(unbound::model, unbound::history, unbound::restore,
-                unbound.transactions(), unboundData);
+            ShapeImportProbe.run(
+                    unbound::model, unbound::history, unbound::restore, unbound.transactions(), unboundData);
             check(false, "probe must not pass without materialized bindings");
         } catch (Exception expected) {
-            check(String.valueOf(expected).contains("axis identity missing")
-                && "FAIL".equals(unboundData.get("status")),
-                "unbound world fails closed at the axis check: " + expected);
+            check(
+                    String.valueOf(expected).contains("axis identity missing")
+                            && "FAIL".equals(unboundData.get("status")),
+                    "unbound world fails closed at the axis check: " + expected);
         }
         System.out.println("ShapeImportAssertionsTest checks=" + checks + " PASS");
     }
 
-    private static void check(boolean value, String message) { NativeAssertions.require(value, message); checks++; }
+    private static void check(boolean value, String message) {
+        NativeAssertions.require(value, message);
+        checks++;
+    }
 
     /**
      * SDK stub world mirroring the verified host semantics: an ArtMesh's
@@ -90,7 +126,7 @@ final class ShapeImportAssertionsTest {
      * restores the exact pre-write form positions.
      */
     private static final class World {
-        private record Binding(String guid, List<Float> keys) { }
+        private record Binding(String guid, List<Float> keys) {}
 
         private int position, revision = 5, generation = 1;
         private final Map<String, ParameterDefinition> paramDefs = new LinkedHashMap<>();
@@ -102,6 +138,7 @@ final class ShapeImportAssertionsTest {
         private final Map<String, Map<String, Binding>> bindings = new LinkedHashMap<>();
         /** cellKey -> stored form positions; "mesh|default" is the unbound default form. */
         private final Map<String, float[]> committedForms = new LinkedHashMap<>();
+
         private final List<String> pendingKeys = new ArrayList<>();
         private final Map<String, float[]> pendingValues = new LinkedHashMap<>();
         /** journal position -> entries {cellKey, before, after} for exact undo/redo. */
@@ -109,8 +146,13 @@ final class ShapeImportAssertionsTest {
         /** When true, bind() never materializes bindings — an unbound host world. */
         private final boolean noBind;
 
-        World() { this(false); }
-        World(boolean noBind) { this.noBind = noBind; }
+        World() {
+            this(false);
+        }
+
+        World(boolean noBind) {
+            this.noBind = noBind;
+        }
 
         CubismModel model() {
             return proxy(CubismModel.class, (p, method, args) -> switch (method.getName()) {
@@ -122,25 +164,36 @@ final class ShapeImportAssertionsTest {
         }
 
         private Object parametersProxy() {
-            return proxy(dev.turboism.sdk.cubism.model.Parameters.class, (p, method, args) -> switch (method.getName()) {
-                case "createMany" -> {
-                    for (Object def : (List<?>) args[0]) {
-                        var d = (ParameterDefinition) def; paramDefs.put(d.id().value(), d);
-                    }
-                    yield null;
-                }
-                case "find" -> paramDefs.containsKey(((ParameterId) args[0]).value())
-                    ? parameterProxy((ParameterId) args[0]) : null;
-                default -> throw new AssertionError("unexpected Parameters call " + method.getName());
-            });
+            return proxy(
+                    dev.turboism.sdk.cubism.model.Parameters.class, (p, method, args) -> switch (method.getName()) {
+                        case "createMany" -> {
+                            for (Object def : (List<?>) args[0]) {
+                                var d = (ParameterDefinition) def;
+                                paramDefs.put(d.id().value(), d);
+                            }
+                            yield null;
+                        }
+                        case "find" ->
+                            paramDefs.containsKey(((ParameterId) args[0]).value())
+                                    ? parameterProxy((ParameterId) args[0])
+                                    : null;
+                        default -> throw new AssertionError("unexpected Parameters call " + method.getName());
+                    });
         }
 
         private Object parameterProxy(ParameterId id) {
             return proxy(dev.turboism.sdk.cubism.model.Parameter.class, (p, method, args) -> switch (method.getName()) {
                 case "id" -> id;
-                case "keyValues" -> new dev.turboism.sdk.cubism.model.FloatSequence() {
-                    public int size() { return 0; } public float get(int i) { throw new IndexOutOfBoundsException(); }
-                };
+                case "keyValues" ->
+                    new dev.turboism.sdk.cubism.model.FloatSequence() {
+                        public int size() {
+                            return 0;
+                        }
+
+                        public float get(int i) {
+                            throw new IndexOutOfBoundsException();
+                        }
+                    };
                 default -> throw new AssertionError("unexpected Parameter call " + method.getName());
             });
         }
@@ -148,20 +201,26 @@ final class ShapeImportAssertionsTest {
         private Object drawablesProxy() {
             return proxy(dev.turboism.sdk.cubism.model.Drawables.class, (p, method, args) -> switch (method.getName()) {
                 case "create" -> {
-                    var name = (String) args[0]; meshNames.add(name);
+                    var name = (String) args[0];
+                    meshNames.add(name);
                     // Real 5.3.02 hosts mint ids like "ArtMeshMI3D_B0_TRI": model
                     // the id separately from the display name so no code path can
                     // silently assume name == id.
                     var meshId = new ArtMeshId("ArtMesh" + name);
                     meshIds.put(meshId.value(), name);
-                    geometryByMesh.put(name, args.length > 3 && args[3] instanceof ArtMeshGeometry geometry
-                        ? geometry : defaultGeometry(name));
-                    committedForms.put(name + "|default", toFloats(geometryByMesh.get(name).positions()));
+                    geometryByMesh.put(
+                            name,
+                            args.length > 3 && args[3] instanceof ArtMeshGeometry geometry
+                                    ? geometry
+                                    : defaultGeometry(name));
+                    committedForms.put(
+                            name + "|default", toFloats(geometryByMesh.get(name).positions()));
                     yield meshProxy(name, meshId);
                 }
                 case "all" -> {
                     yield meshNames.stream()
-                        .map(n -> meshProxy(n, new ArtMeshId("ArtMesh" + n))).toList();
+                            .map(n -> meshProxy(n, new ArtMeshId("ArtMesh" + n)))
+                            .toList();
                 }
                 default -> throw new AssertionError("unexpected Drawables call " + method.getName());
             });
@@ -176,7 +235,10 @@ final class ShapeImportAssertionsTest {
         private Object meshProxy(String name, ArtMeshId id) {
             return proxy(Drawable.class, (p, method, args) -> switch (method.getName()) {
                 case "id" -> id;
-                case "replaceGeometry" -> { geometryByMesh.put(name, (ArtMeshGeometry) args[0]); yield null; }
+                case "replaceGeometry" -> {
+                    geometryByMesh.put(name, (ArtMeshGeometry) args[0]);
+                    yield null;
+                }
                 case "geometry" -> geometryByMesh.get(name);
                 case "ordinaryKeyform" -> keyformProxy(name, (List<ArtMeshAuthoringSnapshot.Coordinate>) args[0]);
                 case "authoringSnapshot" -> snapshotProxy(name, id);
@@ -186,8 +248,10 @@ final class ShapeImportAssertionsTest {
 
         private Object bindingOps(ParameterId pid) {
             return proxy(ParameterBindingOperations.class, (p, method, args) -> switch (method.getName()) {
-                case "bind" -> { bind(pid, (ParameterBindingTarget) args[0],
-                    (List<ParameterBindingPoint>) args[1]); yield null; }
+                case "bind" -> {
+                    bind(pid, (ParameterBindingTarget) args[0], (List<ParameterBindingPoint>) args[1]);
+                    yield null;
+                }
                 case "unbind" -> {
                     var mesh = ((ParameterBindingTarget) args[0]).id();
                     var meshBindings = bindings.get(mesh);
@@ -207,7 +271,7 @@ final class ShapeImportAssertionsTest {
             }
             var keys = points.stream().map(ParameterBindingPoint::value).toList();
             bindings.computeIfAbsent(target.id(), m -> new LinkedHashMap<>())
-                .put(pid.value(), new Binding("guid-" + pid.value() + "@" + target.id(), keys));
+                    .put(pid.value(), new Binding("guid-" + pid.value() + "@" + target.id(), keys));
         }
 
         private ArtMeshAuthoringSnapshot snapshotProxy(String mesh, ArtMeshId id) {
@@ -217,30 +281,38 @@ final class ShapeImportAssertionsTest {
             var defaults = new LinkedHashMap<String, Float>();
             for (var e : meshBindings.entrySet()) {
                 var def = paramDefs.get(e.getKey());
-                axes.add(new ArtMeshAuthoringSnapshot.Axis(e.getValue().guid(), new ParameterId(e.getKey()),
-                    def.minimumValue(), def.defaultValue(), def.maximumValue(), e.getValue().keys()));
+                axes.add(new ArtMeshAuthoringSnapshot.Axis(
+                        e.getValue().guid(),
+                        new ParameterId(e.getKey()),
+                        def.minimumValue(),
+                        def.defaultValue(),
+                        def.maximumValue(),
+                        e.getValue().keys()));
                 defaults.put(e.getValue().guid(), def.defaultValue());
             }
             var cells = new ArrayList<ArtMeshAuthoringSnapshot.Cell>();
             var forms = new ArrayList<ArtMeshAuthoringSnapshot.Form>();
             var seen = new LinkedHashMap<String, String>();
-            forms.add(new ArtMeshAuthoringSnapshot.Form("default-" + mesh,
-                fromFloats(formPositions(mesh + "|default", source)), 0));
+            forms.add(new ArtMeshAuthoringSnapshot.Form(
+                    "default-" + mesh, fromFloats(formPositions(mesh + "|default", source)), 0));
             seen.put("default-" + mesh, "default-" + mesh);
             for (var combo : combos(meshBindings)) {
                 if (combo.isEmpty()) continue;
                 var cellKey = cellKey(mesh, combo, defaults);
-                var formGuid = cellKey.endsWith("|default") ? "default-" + mesh
-                    : "form-" + Integer.toHexString(cellKey.hashCode());
-                cells.add(new ArtMeshAuthoringSnapshot.Cell(formGuid, combo.entrySet().stream()
-                    .map(e -> new ArtMeshAuthoringSnapshot.Coordinate(e.getKey(), e.getValue())).toList()));
+                var formGuid = cellKey.endsWith("|default")
+                        ? "default-" + mesh
+                        : "form-" + Integer.toHexString(cellKey.hashCode());
+                cells.add(new ArtMeshAuthoringSnapshot.Cell(
+                        formGuid,
+                        combo.entrySet().stream()
+                                .map(e -> new ArtMeshAuthoringSnapshot.Coordinate(e.getKey(), e.getValue()))
+                                .toList()));
                 if (seen.putIfAbsent(formGuid, cellKey) == null) {
-                    forms.add(new ArtMeshAuthoringSnapshot.Form(formGuid,
-                        fromFloats(formPositions(cellKey, source)), 0));
+                    forms.add(
+                            new ArtMeshAuthoringSnapshot.Form(formGuid, fromFloats(formPositions(cellKey, source)), 0));
                 }
             }
-            return new ArtMeshAuthoringSnapshot(id, "source-" + mesh,
-                source, axes, cells, forms, List.of());
+            return new ArtMeshAuthoringSnapshot(id, "source-" + mesh, source, axes, cells, forms, List.of());
         }
 
         /** Complete tuples: the cartesian product of every bound axis' declared keys. */
@@ -252,7 +324,8 @@ final class ShapeImportAssertionsTest {
                 for (var partial : result) {
                     for (float key : e.getValue().keys()) {
                         var tuple = new LinkedHashMap<>(partial);
-                        tuple.put(e.getValue().guid(), key); next.add(tuple);
+                        tuple.put(e.getValue().guid(), key);
+                        next.add(tuple);
                     }
                 }
                 result = next;
@@ -263,8 +336,9 @@ final class ShapeImportAssertionsTest {
         private String cellKey(String mesh, Map<String, Float> tuple, Map<String, Float> defaults) {
             if (tuple.equals(defaults) && !tuple.isEmpty()) return mesh + "|default";
             var key = new StringBuilder(mesh);
-            tuple.entrySet().stream().sorted(Map.Entry.comparingByKey())
-                .forEach(e -> key.append('|').append(e.getKey()).append('@').append(e.getValue()));
+            tuple.entrySet().stream()
+                    .sorted(Map.Entry.comparingByKey())
+                    .forEach(e -> key.append('|').append(e.getKey()).append('@').append(e.getValue()));
             return key.toString();
         }
 
@@ -310,10 +384,11 @@ final class ShapeImportAssertionsTest {
                         throw new UnsupportedOperationException("default keyform position editing is not available");
                     }
                     pendingKeys.add(cellKey);
-                    pendingValues.put(cellKey, toFloats((List<Point2>) args[0])); yield null;
+                    pendingValues.put(cellKey, toFloats((List<Point2>) args[0]));
+                    yield null;
                 }
-                case "snapshot" -> new ArtMeshAuthoringSnapshot.Form(formGuid,
-                    fromFloats(formPositions(cellKey, source)), 0);
+                case "snapshot" ->
+                    new ArtMeshAuthoringSnapshot.Form(formGuid, fromFloats(formPositions(cellKey, source)), 0);
                 case "coordinates" -> coords;
                 case "defaultKeyform" -> formGuid.equals("default-" + mesh);
                 default -> throw new AssertionError("unexpected ArtMeshKeyform call " + method.getName());
@@ -322,7 +397,10 @@ final class ShapeImportAssertionsTest {
 
         private static float[] toFloats(List<Point2> points) {
             var out = new float[points.size() * 2];
-            for (int i = 0; i < points.size(); i++) { out[2 * i] = points.get(i).x(); out[2 * i + 1] = points.get(i).y(); }
+            for (int i = 0; i < points.size(); i++) {
+                out[2 * i] = points.get(i).x();
+                out[2 * i + 1] = points.get(i).y();
+            }
             return out;
         }
 
@@ -334,51 +412,70 @@ final class ShapeImportAssertionsTest {
         }
 
         private AuthoringTransactionService txService() {
-            return proxy(dev.turboism.sdk.cubism.transaction.AuthoringTransactionService.class,
-                (p, method, args) -> switch (method.getName()) {
-                    case "execute" -> {
-                        pendingKeys.clear(); pendingValues.clear();
-                        ((dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork<Object>) args[1]).run();
-                        position++;
-                        var applied = new ArrayList<Object[]>();
-                        for (String key : pendingKeys) {
-                            applied.add(new Object[] {key, committedForms.get(key), pendingValues.get(key)});
-                            committedForms.put(key, pendingValues.get(key));
+            return proxy(
+                    dev.turboism.sdk.cubism.transaction.AuthoringTransactionService.class,
+                    (p, method, args) -> switch (method.getName()) {
+                        case "execute" -> {
+                            pendingKeys.clear();
+                            pendingValues.clear();
+                            ((dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork<Object>) args[1]).run();
+                            position++;
+                            var applied = new ArrayList<Object[]>();
+                            for (String key : pendingKeys) {
+                                applied.add(new Object[] {key, committedForms.get(key), pendingValues.get(key)});
+                                committedForms.put(key, pendingValues.get(key));
+                            }
+                            if (!applied.isEmpty()) journal.put(position, applied);
+                            yield AuthoringTransactionResult.committed(
+                                    null,
+                                    new dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt(
+                                            "b0-tx",
+                                            String.valueOf(args[0]),
+                                            history(),
+                                            history(),
+                                            java.util.Optional.of("b0-entry-" + position)));
                         }
-                        if (!applied.isEmpty()) journal.put(position, applied);
-                        yield AuthoringTransactionResult.committed(null,
-                            new dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt(
-                                "b0-tx", String.valueOf(args[0]), history(), history(),
-                                java.util.Optional.of("b0-entry-" + position)));
-                    }
-                    default -> throw new AssertionError("unexpected transaction call " + method.getName());
-                });
+                        default -> throw new AssertionError("unexpected transaction call " + method.getName());
+                    });
         }
 
-        AuthoringTransactionService transactions() { return txService(); }
+        AuthoringTransactionService transactions() {
+            return txService();
+        }
 
         HistorySnapshot history() {
             var entries = new ArrayList<dev.turboism.sdk.cubism.history.HistoryEntry>();
-            for (int i = 0; i < position; i++) entries.add(new dev.turboism.sdk.cubism.history.HistoryEntry(i, "b0", true));
-            return new HistorySnapshot(HistorySnapshot.Availability.AVAILABLE, generation, revision++,
-                position, entries, position > 0, true, "document-binding", "manager-binding");
+            for (int i = 0; i < position; i++)
+                entries.add(new dev.turboism.sdk.cubism.history.HistoryEntry(i, "b0", true));
+            return new HistorySnapshot(
+                    HistorySnapshot.Availability.AVAILABLE,
+                    generation,
+                    revision++,
+                    position,
+                    entries,
+                    position > 0,
+                    true,
+                    "document-binding",
+                    "manager-binding");
         }
 
         void restore(int target) {
             while (position > target) {
                 var applied = journal.get(position);
-                if (applied != null) for (Object[] kv : applied) {
-                    if (kv[1] == null) committedForms.remove((String) kv[0]);
-                    else committedForms.put((String) kv[0], (float[]) kv[1]);
-                }
+                if (applied != null)
+                    for (Object[] kv : applied) {
+                        if (kv[1] == null) committedForms.remove((String) kv[0]);
+                        else committedForms.put((String) kv[0], (float[]) kv[1]);
+                    }
                 position--;
             }
             while (position < target) {
                 position++;
                 var applied = journal.get(position);
-                if (applied != null) for (Object[] kv : applied) {
-                    committedForms.put((String) kv[0], (float[]) kv[2]);
-                }
+                if (applied != null)
+                    for (Object[] kv : applied) {
+                        committedForms.put((String) kv[0], (float[]) kv[2]);
+                    }
             }
         }
     }

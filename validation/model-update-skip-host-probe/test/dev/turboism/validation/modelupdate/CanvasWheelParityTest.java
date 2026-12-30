@@ -32,34 +32,43 @@ public final class CanvasWheelParityTest {
             if (!EventQueue.isDispatchThread()) throw new AssertionError("metadata left EDT");
             return "camera=" + (changingMetadata ? canvas.frames : 0) + "\n";
         });
-        var verify = CanvasWheelWorkload.class.getDeclaredMethod("verifyUniformPixelsAtState", String.class, StringBuilder.class);
+        var verify = CanvasWheelWorkload.class.getDeclaredMethod(
+                "verifyUniformPixelsAtState", String.class, StringBuilder.class);
         verify.setAccessible(true);
         StringBuilder report = new StringBuilder();
         try {
-            System.getProperties().put(NarrowUniformTrial.STATS,
-                (Supplier<Map<String, Long>>) () -> Map.of("active", 1L, "completedFrames", canvas.frames,
-                    "queries", canvas.frames, "hits", canvas.hits));
+            System.getProperties().put(NarrowUniformTrial.STATS, (Supplier<Map<String, Long>>) () -> Map.of(
+                    "active", 1L, "completedFrames", canvas.frames, "queries", canvas.frames, "hits", canvas.hits));
             try {
                 Object digest = verify.invoke(workload, "fixed", report);
-                if (incorrectCachedImage || changingMetadata) throw new AssertionError("changed cached pixel was accepted");
-                if (!(digest instanceof String value) || value.length() != 64) throw new AssertionError("digest missing");
+                if (incorrectCachedImage || changingMetadata)
+                    throw new AssertionError("changed cached pixel was accepted");
+                if (!(digest instanceof String value) || value.length() != 64)
+                    throw new AssertionError("digest missing");
             } catch (InvocationTargetException failure) {
-                if (!incorrectCachedImage && !changingMetadata) throw new AssertionError("queued action split wheel parity controls", failure.getCause());
+                if (!incorrectCachedImage && !changingMetadata)
+                    throw new AssertionError("queued action split wheel parity controls", failure.getCause());
                 Throwable cause = failure.getCause();
                 if (cause instanceof java.util.concurrent.ExecutionException) cause = cause.getCause();
                 if (!(cause instanceof IllegalStateException)
-                    || !cause.getMessage().contains(changingMetadata ? "camera/viewport changed" : "pixel mismatch")) throw failure;
+                        || !cause.getMessage()
+                                .contains(changingMetadata ? "camera/viewport changed" : "pixel mismatch"))
+                    throw failure;
             }
             if (changingMetadata) return;
-            if (!java.nio.file.Files.readString(state.resolve("wheel-pixels-fixed.properties")).equals("camera=0\n")) throw new AssertionError("metadata absent");
-            var saved = javax.imageio.ImageIO.read(state.resolve("wheel-pixels-fixed.png").toFile());
+            if (!java.nio.file.Files.readString(state.resolve("wheel-pixels-fixed.properties"))
+                    .equals("camera=0\n")) throw new AssertionError("metadata absent");
+            var saved = javax.imageio.ImageIO.read(
+                    state.resolve("wheel-pixels-fixed.png").toFile());
             if (saved.getRGB(0, 0) != Color.BLUE.getRGB() || saved.getRGB(7, 7) != Color.RED.getRGB()) {
                 throw new AssertionError("diagnostic must preserve the original atomic native capture");
             }
-            EventQueue.invokeAndWait(() -> { });
+            EventQueue.invokeAndWait(() -> {});
             if (!canvas.transitioned) throw new AssertionError("queued action was dropped");
-            if (!canvas.variants.equals(List.of(false, false, true, false))) throw new AssertionError("capture order changed");
-            if (!report.toString().contains("distinctPixelsAtLeast=")) throw new AssertionError("nonblank evidence missing");
+            if (!canvas.variants.equals(List.of(false, false, true, false)))
+                throw new AssertionError("capture order changed");
+            if (!report.toString().contains("distinctPixelsAtLeast="))
+                throw new AssertionError("nonblank evidence missing");
         } finally {
             java.nio.file.Files.deleteIfExists(state.resolve("wheel-pixels-fixed.properties"));
             java.nio.file.Files.deleteIfExists(state.resolve("wheel-pixels-fixed.png"));
@@ -81,11 +90,14 @@ public final class CanvasWheelParityTest {
         private final List<Boolean> variants = new ArrayList<>();
         private long frames, hits;
         private boolean transitioned;
+
         Canvas(boolean incorrectCachedImage) {
             this.incorrectCachedImage = incorrectCachedImage;
             setSize(8, 8);
         }
-        @Override public void paint(Graphics graphics) {
+
+        @Override
+        public void paint(Graphics graphics) {
             if (!EventQueue.isDispatchThread()) throw new AssertionError("paint left EDT");
             boolean enabled = Boolean.getBoolean(NarrowUniformTrial.ENABLE);
             variants.add(enabled);

@@ -10,6 +10,7 @@ import javax.swing.SwingUtilities;
 final class NativeAutoConnect {
     private static final String MAIN = "com.live2d.cubism.doc.modeling.CModelingEditMode_Main";
     private static final String EDIT = "com.live2d.cubism.doc.modeling.CModelingEditMode_MeshEditor";
+
     private NativeAutoConnect() {}
 
     record MeshResult(String sourceId, MeshResultSnapshot.Result result) {}
@@ -47,17 +48,19 @@ final class NativeAutoConnect {
         return List.copyOf(ids);
     }
 
-    static void connect(Object controller, Binding binding, boolean rebuild, boolean preserveBorder)
-            throws Exception {
+    static void connect(Object controller, Binding binding, boolean rebuild, boolean preserveBorder) throws Exception {
         Object doc = boundDocument(controller, binding);
         Object mode = call(doc, "getCurrentEditMode");
         require(mode.getClass().getName().equals(EDIT), "requires native mesh mode");
         require(!list(call(mode, "getEditDataList")).isEmpty(), "empty native edit data");
         Class<?> manual = Class.forName(
-            "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual",
-            false, mode.getClass().getClassLoader());
-        Object panel = callReturning(manual.getField("INSTANCE").get(null), "getToolPanel",
-            "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolPanel_MeshEdit");
+                "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual",
+                false,
+                mode.getClass().getClassLoader());
+        Object panel = callReturning(
+                manual.getField("INSTANCE").get(null),
+                "getToolPanel",
+                "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolPanel_MeshEdit");
         Object rebuildBox = call(panel, "getCheckboxRebuildMesh");
         Object borderBox = call(panel, "getCheckboxSaveBorderOfEdge");
         invokeNamed(rebuildBox, "setSelected", rebuild);
@@ -65,13 +68,13 @@ final class NativeAutoConnect {
         require(Boolean.valueOf(rebuild).equals(call(rebuildBox, "isSelected")), "rebuild option mismatch");
         require(Boolean.valueOf(preserveBorder).equals(call(borderBox, "isSelected")), "border option mismatch");
         invokeNamed(controller, "command_meshEditConnectAuto", doc);
-        require(boundDocument(controller, binding) == doc && call(doc, "getCurrentEditMode") == mode,
-            "native context changed during auto-connect");
+        require(
+                boundDocument(controller, binding) == doc && call(doc, "getCurrentEditMode") == mode,
+                "native context changed during auto-connect");
     }
 
     /** Call in a later EDT observation after native repaint, not by forcing cache generation. */
-    static List<MeshResult> capture(Object controller, Binding binding, List<String> expectedIds)
-            throws Exception {
+    static List<MeshResult> capture(Object controller, Binding binding, List<String> expectedIds) throws Exception {
         Object mode = call(boundDocument(controller, binding), "getCurrentEditMode");
         require(mode.getClass().getName().equals(EDIT), "mesh mode ended before capture");
         List<MeshResult> results = new ArrayList<>();
@@ -79,31 +82,42 @@ final class NativeAutoConnect {
             String id = call(call(data, "a"), "getId").toString();
             results.add(new MeshResult(id, MeshResultSnapshot.capture(call(data, "b"))));
         }
-        require(results.stream().map(MeshResult::sourceId).toList().equals(expectedIds),
-            "edit data order/identity differs from selected source IDs");
+        require(
+                results.stream().map(MeshResult::sourceId).toList().equals(expectedIds),
+                "edit data order/identity differs from selected source IDs");
         return List.copyOf(results);
     }
 
     static int leave(Object controller, Binding binding, java.awt.Window main) throws Exception {
         Object doc = boundDocument(controller, binding);
-        require(call(doc, "getCurrentEditMode").getClass().getName().equals(EDIT),
-            "native mesh mode missing before cancel");
+        require(
+                call(doc, "getCurrentEditMode").getClass().getName().equals(EDIT),
+                "native mesh mode missing before cancel");
         // Exact reviewed native cancel resource, resolved from the same locale source as editCancel.
         Class<?> locale = Class.forName("b.c", false, controller.getClass().getClassLoader());
         Object message = invokeNamed(locale.getField("a").get(null), "a", "CUB3-0009", (Object) new String[0]);
         require(message instanceof String && !message.equals("CUB3-0009"), "native cancel resource unavailable");
         int answers;
-        try (NativeCancelPrompt prompt = new NativeCancelPrompt(main, (String) message, () -> {
-            require(boundDocument(controller, binding) == doc
-                    && call(doc, "getCurrentEditMode").getClass().getName().equals(EDIT),
-                "task context changed during cancel prompt");
-        }, 10_000)) {
+        try (NativeCancelPrompt prompt = new NativeCancelPrompt(
+                main,
+                (String) message,
+                () -> {
+                    require(
+                            boundDocument(controller, binding) == doc
+                                    && call(doc, "getCurrentEditMode")
+                                            .getClass()
+                                            .getName()
+                                            .equals(EDIT),
+                            "task context changed during cancel prompt");
+                },
+                10_000)) {
             invokeNamed(controller, "command_cancelMeshEditor", doc);
             answers = prompt.requireSuccess();
         }
-        require(boundDocument(controller, binding) == doc
-                && call(doc, "getCurrentEditMode").getClass().getName().equals(MAIN),
-            "native mesh cancel did not restore main mode");
+        require(
+                boundDocument(controller, binding) == doc
+                        && call(doc, "getCurrentEditMode").getClass().getName().equals(MAIN),
+                "native mesh cancel did not restore main mode");
         return answers;
     }
 
@@ -113,16 +127,19 @@ final class NativeAutoConnect {
         private final File capturedFile;
         private final String path;
         private volatile boolean verified;
+
         private Binding(Object document, File file) {
             this.document = document;
             capturedFile = file;
             path = file.getPath();
         }
+
         void verifyFixture(File fixture) throws Exception {
             require(!SwingUtilities.isEventDispatchThread(), "fixture canonicalization must run off EDT");
             require(!verified, "binding already verified");
-            require(capturedFile.getCanonicalFile().equals(fixture.getCanonicalFile()),
-                "active document is not task fixture");
+            require(
+                    capturedFile.getCanonicalFile().equals(fixture.getCanonicalFile()),
+                    "active document is not task fixture");
             verified = true;
         }
     }
@@ -141,8 +158,7 @@ final class NativeAutoConnect {
         Object doc = call(controller, "getCurrentDoc");
         require(doc == binding.document, "active document identity changed");
         Object file = call(call(doc, "getFileContent"), "getFile");
-        require(file instanceof File && ((File) file).getPath().equals(binding.path),
-            "active document path changed");
+        require(file instanceof File && ((File) file).getPath().equals(binding.path), "active document path changed");
         return doc;
     }
 
@@ -168,8 +184,10 @@ final class NativeAutoConnect {
     static Object callReturning(Object receiver, String name, String returnType) throws Exception {
         Method selected = null;
         for (Method method : receiver.getClass().getMethods()) {
-            if (!method.getName().equals(name) || method.getParameterCount() != 0
-                    || !method.getReturnType().getName().equals(returnType) || method.isBridge()) continue;
+            if (!method.getName().equals(name)
+                    || method.getParameterCount() != 0
+                    || !method.getReturnType().getName().equals(returnType)
+                    || method.isBridge()) continue;
             require(selected == null, "ambiguous native return descriptor: " + name);
             selected = method;
         }
@@ -180,11 +198,13 @@ final class NativeAutoConnect {
     static Object invokeNamed(Object receiver, String name, Object... args) throws Exception {
         Method selected = null;
         for (Method method : receiver.getClass().getMethods()) {
-            if (!method.getName().equals(name) || method.getParameterCount() != args.length || method.isBridge()) continue;
+            if (!method.getName().equals(name) || method.getParameterCount() != args.length || method.isBridge())
+                continue;
             Class<?>[] types = method.getParameterTypes();
             boolean matches = true;
             for (int i = 0; i < args.length; i++) {
-                Class<?> type = types[i] == boolean.class ? Boolean.class : types[i] == int.class ? Integer.class : types[i];
+                Class<?> type =
+                        types[i] == boolean.class ? Boolean.class : types[i] == int.class ? Integer.class : types[i];
                 matches &= args[i] != null && type.isInstance(args[i]);
             }
             if (!matches) continue;

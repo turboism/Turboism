@@ -3,26 +3,12 @@ package dev.turboism.validation.settingspage;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.TurboismPlugin;
-
-import javax.swing.AbstractButton;
-import javax.swing.JButton;
-import javax.swing.JCheckBox;
-import javax.swing.JDialog;
-import javax.swing.JMenu;
-import javax.swing.JMenuBar;
-import javax.swing.JMenuItem;
-import javax.swing.JOptionPane;
-import javax.swing.JTabbedPane;
-import javax.swing.JScrollPane;
-import javax.swing.JComponent;
-import java.awt.Rectangle;
-import java.awt.event.MouseWheelEvent;
-import javax.swing.SwingUtilities;
-
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Frame;
+import java.awt.Rectangle;
 import java.awt.Window;
+import java.awt.event.MouseWheelEvent;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -36,6 +22,18 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.AbstractButton;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
+import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
+import javax.swing.SwingUtilities;
 
 /**
  * Task-local exerciser for the Turboism Settings page on an exact 5.3.03 host.
@@ -53,15 +51,15 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
     private static final boolean PERFORMANCE = Boolean.getBoolean("turboism.validation.settingsPerformance");
     private static final boolean EDGE_INDEX = Boolean.getBoolean("turboism.validation.settingsEdgeIndex");
     private static final boolean STARTUP_ONLY = Boolean.getBoolean("turboism.validation.settingsStartupReadOnly");
-    private static final boolean PREPARE_TASK_CONFIG = Boolean.getBoolean("turboism.validation.settingsPrepareTaskConfig");
-    private static final String PREF_KEY = EDGE_INDEX ? "meshTriangulationEdgeIndex"
-        : PERFORMANCE ? "uniformLocationCache" : "meshTriangulationHashFix";
+    private static final boolean PREPARE_TASK_CONFIG =
+            Boolean.getBoolean("turboism.validation.settingsPrepareTaskConfig");
+    private static final String PREF_KEY = EDGE_INDEX
+            ? "meshTriangulationEdgeIndex"
+            : PERFORMANCE ? "uniformLocationCache" : "meshTriangulationHashFix";
     private static final String REVIEWED_VERSION = "5.3.03";
     private static final List<String> REVIEWED_HOST_VERSIONS = List.of(
-        "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06",
-        "5.1.00", "5.1.01", "5.1.02", "5.1.03",
-        "5.2.00", "5.2.01", "5.2.02", "5.2.03",
-        "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04");
+            "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02",
+            "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04");
 
     private static final long MENU_TIMEOUT_MILLIS = 300_000L;
     private static final long DIALOG_TIMEOUT_MILLIS = 60_000L;
@@ -73,37 +71,32 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
     /** {@code common.turboism}: identical in every shipped catalog. */
     private static final String MENU_ROOT_LABEL = "Turboism";
     /** {@code main-toolbar.settings-menu.label} across all shipped catalogs. */
-    private static final Set<String> SETTINGS_ITEM_LABELS =
-        Set.of("Settings", "設定", "설정", "设置");
+    private static final Set<String> SETTINGS_ITEM_LABELS = Set.of("Settings", "設定", "설정", "设置");
     /** {@code window.settings.title} across all shipped catalogs. */
-    private static final Set<String> SETTINGS_TITLES = Set.of(
-        "Turboism Settings", "Turboism 設定", "Turboism 설정", "Turboism 设置");
+    private static final Set<String> SETTINGS_TITLES =
+            Set.of("Turboism Settings", "Turboism 設定", "Turboism 설정", "Turboism 设置");
     /** {@code settings.tab.performance} across all shipped catalogs. */
-    private static final Set<String> PERFORMANCE_TAB_TITLES =
-        Set.of("Performance", "パフォーマンス", "성능", "性能", "效能");
+    private static final Set<String> PERFORMANCE_TAB_TITLES = Set.of("Performance", "パフォーマンス", "성능", "性能", "效能");
     /** {@code settings.mesh-triangulation.hash-degeneracy} across all shipped catalogs. */
     private static final Set<String> MESH_TOGGLE_LABELS = Set.of(
-        "Fix mesh triangulation hash degeneracy",
-        "メッシュ三角分割のハッシュ縮退を修正",
-        "メ시 삼각분할 해시 퇴화 수정",
-        "修复网格三角化的哈希退化",
-        "修復網格三角化的雜湊退化");
+            "Fix mesh triangulation hash degeneracy",
+            "メッシュ三角分割のハッシュ縮退を修正",
+            "メ시 삼각분할 해시 퇴화 수정",
+            "修复网格三角化的哈希退化",
+            "修復網格三角化的雜湊退化");
     /** {@code settings.mesh-triangulation.edge-index} across all shipped catalogs. */
     private static final Set<String> EDGE_INDEX_LABELS = Set.of(
-        "Index mesh triangulation edge lookups",
-        "メッシュ三角分割の辺検索を索引化",
-        "메시 삼각분할의 엣지 조회 인덱싱",
-        "索引网格三角化的边查询",
-        "將網格三角化的邊查詢索引化");
+            "Index mesh triangulation edge lookups",
+            "メッシュ三角分割の辺検索を索引化",
+            "메시 삼각분할의 엣지 조회 인덱싱",
+            "索引网格三角化的边查询",
+            "將網格三角化的邊查詢索引化");
     /** {@code common.apply} across all shipped catalogs. */
-    private static final Set<String> APPLY_LABELS =
-        Set.of("Apply", "適用", "적용", "应用", "套用");
+    private static final Set<String> APPLY_LABELS = Set.of("Apply", "適用", "적용", "应用", "套用");
     /** {@code common.ok} across all shipped catalogs. */
-    private static final Set<String> OK_LABELS =
-        Set.of("OK", "確認", "확인", "确定", "確定");
+    private static final Set<String> OK_LABELS = Set.of("OK", "確認", "확인", "确定", "確定");
     /** {@code common.cancel} across all shipped catalogs. */
-    private static final Set<String> CANCEL_LABELS =
-        Set.of("Cancel", "キャンセル", "취소", "取消");
+    private static final Set<String> CANCEL_LABELS = Set.of("Cancel", "キャンセル", "취소", "取消");
 
     private PluginLogger logger;
     private PluginContext context;
@@ -146,10 +139,13 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
                 throw new IllegalArgumentException("read-only startup requires edge-index mode");
             }
             if (PREPARE_TASK_CONFIG) {
-                final TaskConfigFixture.Prepared prepared = TaskConfigFixture.prepare(turboismHome,
-                    System.getProperty("turboism.validation.settingsTaskConfigExpectedRun"),
-                    System.getProperty("turboism.validation.settingsTaskConfigExpectedSha"),
-                    EDGE_INDEX, PERFORMANCE, STARTUP_ONLY);
+                final TaskConfigFixture.Prepared prepared = TaskConfigFixture.prepare(
+                        turboismHome,
+                        System.getProperty("turboism.validation.settingsTaskConfigExpectedRun"),
+                        System.getProperty("turboism.validation.settingsTaskConfigExpectedSha"),
+                        EDGE_INDEX,
+                        PERFORMANCE,
+                        STARTUP_ONLY);
                 evidence.put("taskConfigInitiallyWritable", Boolean.toString(prepared.initiallyWritable()));
                 evidence.put("taskConfigPrepared", "true");
                 evidence.put("taskConfigBeforeSha256", prepared.beforeSha256());
@@ -162,8 +158,7 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
             final JMenuItem settingsItem = awaitSettingsItem();
             step("readiness", settingsItem != null ? "menu-ready" : "timeout");
             if (settingsItem == null) {
-                failures.add("Turboism settings menu item was not found within "
-                    + MENU_TIMEOUT_MILLIS + "ms");
+                failures.add("Turboism settings menu item was not found within " + MENU_TIMEOUT_MILLIS + "ms");
                 return;
             }
             if (PERFORMANCE || EDGE_INDEX) awaitModelAndRenderer();
@@ -174,13 +169,17 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
                 }
                 final Boolean persisted = persistedValue();
                 check(Boolean.valueOf(expected).equals(persisted), "startup preference differs from the leg");
-                check(java.util.Arrays.equals(startupConfig, Files.readAllBytes(turboismHome.resolve("config.json"))),
-                    "config changed during read-only startup inspection");
+                check(
+                        java.util.Arrays.equals(startupConfig, Files.readAllBytes(turboismHome.resolve("config.json"))),
+                        "config changed during read-only startup inspection");
                 evidence.put("mode", "startup-read-only");
                 evidence.put("expectedEdgeIndex", expected);
                 evidence.put("persistedEdgeIndex", Objects.toString(persisted));
-                evidence.put("startupConfigSha256", java.util.HexFormat.of().formatHex(
-                    java.security.MessageDigest.getInstance("SHA-256").digest(startupConfig)));
+                evidence.put(
+                        "startupConfigSha256",
+                        java.util.HexFormat.of()
+                                .formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                                        .digest(startupConfig)));
                 evidence.put("settingsOpened", "false");
                 evidence.put("configWritten", "false");
                 evidence.put("editorExitOwnedBySceneDriver", "true");
@@ -190,10 +189,12 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
             }
             pass = failures.isEmpty();
         } catch (Throwable failure) {
-            final Throwable cause = failure instanceof InvocationTargetException invocation
-                && invocation.getCause() != null ? invocation.getCause() : failure;
-            failures.add("probe aborted: " + cause.getClass().getSimpleName()
-                + " " + Objects.toString(cause.getMessage(), ""));
+            final Throwable cause =
+                    failure instanceof InvocationTargetException invocation && invocation.getCause() != null
+                            ? invocation.getCause()
+                            : failure;
+            failures.add("probe aborted: " + cause.getClass().getSimpleName() + " "
+                    + Objects.toString(cause.getMessage(), ""));
         } finally {
             if (!failures.isEmpty()) pass = false;
             if (!writeResult(pass) && STARTUP_ONLY) pass = false;
@@ -234,14 +235,17 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         if (EDGE_INDEX) {
             check("triangulation-edge-index".equals(first.checkbox.getName()), "edge-index contribution ID differs");
             check(EDGE_INDEX_LABELS.contains(first.checkbox.getText()), "edge-index label is missing or untranslated");
-            evidence.put("edgeIndexI18nLabelVerified", Boolean.toString(EDGE_INDEX_LABELS.contains(first.checkbox.getText())));
+            evidence.put(
+                    "edgeIndexI18nLabelVerified",
+                    Boolean.toString(EDGE_INDEX_LABELS.contains(first.checkbox.getText())));
             onEdt(() -> {
                 first.checkbox.scrollRectToVisible(new Rectangle(first.checkbox.getSize()));
                 return null;
             });
             final boolean visible = onEdtSettled(() -> first.checkbox.isShowing()
-                && first.checkbox.getWidth() > 0 && first.checkbox.getHeight() > 0
-                && first.checkbox.getVisibleRect().contains(new Rectangle(first.checkbox.getSize())));
+                    && first.checkbox.getWidth() > 0
+                    && first.checkbox.getHeight() > 0
+                    && first.checkbox.getVisibleRect().contains(new Rectangle(first.checkbox.getSize())));
             check(visible, "edge-index checkbox is not fully visible in its actual performance viewport");
             evidence.put("edgeIndexControlVisible", Boolean.toString(visible));
         }
@@ -249,13 +253,13 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         if (PERFORMANCE) verifyPerformanceViewport(dialog, first);
         final Boolean persistedAtStart = persistedValue();
         final boolean expectedInitial = persistedAtStart == null || persistedAtStart;
-        evidence.put("persistedAtStart",
-            persistedAtStart == null ? "absent" : persistedAtStart.toString());
+        evidence.put("persistedAtStart", persistedAtStart == null ? "absent" : persistedAtStart.toString());
         final JCheckBox box = first.checkbox;
         final boolean initial = onEdtSettled(box::isSelected);
         evidence.put("initialSelected", Boolean.toString(initial));
-        check(initial == expectedInitial,
-            "initial checkbox state " + initial + " did not match persisted " + expectedInitial);
+        check(
+                initial == expectedInitial,
+                "initial checkbox state " + initial + " did not match persisted " + expectedInitial);
 
         // Phase 2: toggle the preference and persist through the real Apply path.
         final boolean proposed = !initial;
@@ -270,24 +274,30 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         final String applyMessage = awaitModalMessage();
         evidence.put("applyDialogMessage", applyMessage);
         final Boolean persistedAfterApply = persistedValue();
-        evidence.put("persistedAfterApply",
-            persistedAfterApply == null ? "absent" : persistedAfterApply.toString());
-        check((persistedAfterApply == null || persistedAfterApply) == proposed,
-            "Apply did not persist " + proposed + " (observed "
-                + (persistedAfterApply == null ? "absent" : persistedAfterApply) + ")");
+        evidence.put("persistedAfterApply", persistedAfterApply == null ? "absent" : persistedAfterApply.toString());
+        check(
+                (persistedAfterApply == null || persistedAfterApply) == proposed,
+                "Apply did not persist " + proposed + " (observed "
+                        + (persistedAfterApply == null ? "absent" : persistedAfterApply) + ")");
 
         if (EDGE_INDEX) snapshotConfig(proposed);
 
         // Phase 3: cancel an UNSAVED opposite value, not merely an unchanged dialog.
         // Existing modes keep their original scenario; edge-index proves Cancel really
         // discards a pending change instead of relying on Apply's previous save.
-        if (EDGE_INDEX) onEdt(() -> { box.doClick(); return null; });
+        if (EDGE_INDEX)
+            onEdt(() -> {
+                box.doClick();
+                return null;
+            });
         onEdt(() -> clickButton(dialog, CANCEL_LABELS));
         awaitHidden(dialog);
         if (EDGE_INDEX) {
             final Boolean afterCancel = persistedValue();
             check(Boolean.valueOf(proposed).equals(afterCancel), "Cancel persisted an unsaved edge-index change");
-            evidence.put("cancelPreservesAppliedValue", Boolean.toString(Boolean.valueOf(proposed).equals(afterCancel)));
+            evidence.put(
+                    "cancelPreservesAppliedValue",
+                    Boolean.toString(Boolean.valueOf(proposed).equals(afterCancel)));
         }
         final JMenuItem settingsItemAgain = awaitSettingsItem();
         if (settingsItemAgain == null) {
@@ -309,8 +319,7 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         final JCheckBox restoreBox = second.checkbox;
         final boolean readBack = onEdtSettled(restoreBox::isSelected);
         evidence.put("reopenedSelected", Boolean.toString(readBack));
-        check(readBack == proposed,
-            "reopened checkbox state " + readBack + " did not reflect persisted " + proposed);
+        check(readBack == proposed, "reopened checkbox state " + readBack + " did not reflect persisted " + proposed);
 
         // Phase 4: restore the entry value and persist it through the real OK path.
         onEdt(() -> {
@@ -323,11 +332,11 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         evidence.put("okDialogMessage", okMessage);
         awaitHidden(reopened);
         final Boolean persistedAtEnd = persistedValue();
-        evidence.put("persistedAtEnd",
-            persistedAtEnd == null ? "absent" : persistedAtEnd.toString());
-        check((persistedAtEnd == null || persistedAtEnd) == expectedInitial,
-            "restored save did not persist " + expectedInitial + " (observed "
-                + (persistedAtEnd == null ? "absent" : persistedAtEnd) + ")");
+        evidence.put("persistedAtEnd", persistedAtEnd == null ? "absent" : persistedAtEnd.toString());
+        check(
+                (persistedAtEnd == null || persistedAtEnd) == expectedInitial,
+                "restored save did not persist " + expectedInitial + " (observed "
+                        + (persistedAtEnd == null ? "absent" : persistedAtEnd) + ")");
         if (EDGE_INDEX) {
             snapshotConfig(expectedInitial);
             // OK must also survive another real dialog creation, not just a file read.
@@ -337,10 +346,12 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
             final JDialog finalDialog = awaitSettingsDialog();
             if (finalDialog == null) throw new IllegalStateException("settings dialog missing after OK");
             final TargetControl saved = locateToggle(finalDialog);
-            check(saved != null && onEdtSettled(saved.checkbox::isSelected) == expectedInitial,
-                "OK saved value did not survive reopening");
-            evidence.put("reopenedAfterOkSelected", saved == null ? "missing"
-                : Boolean.toString(onEdtSettled(saved.checkbox::isSelected)));
+            check(
+                    saved != null && onEdtSettled(saved.checkbox::isSelected) == expectedInitial,
+                    "OK saved value did not survive reopening");
+            evidence.put(
+                    "reopenedAfterOkSelected",
+                    saved == null ? "missing" : Boolean.toString(onEdtSettled(saved.checkbox::isSelected)));
             onEdt(() -> clickButton(finalDialog, CANCEL_LABELS));
             awaitHidden(finalDialog);
         }
@@ -354,14 +365,15 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         Files.createDirectories(stateDir);
         final String name = "edge-index-ui-" + (expected ? "on" : "off") + ".json";
         final Path destination = stateDir.resolve(name);
-        Files.copy(turboismHome.resolve("config.json"), destination,
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        final byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(Files.readAllBytes(destination));
-        evidence.put("uiConfig." + (expected ? "on" : "off") + ".path",
-            "state/dev.turboism.validation.settingspage/" + name);
-        evidence.put("uiConfig." + (expected ? "on" : "off") + ".sha256",
-            java.util.HexFormat.of().formatHex(digest));
+        Files.copy(turboismHome.resolve("config.json"), destination, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        final byte[] digest =
+                java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(destination));
+        evidence.put(
+                "uiConfig." + (expected ? "on" : "off") + ".path",
+                "state/dev.turboism.validation.settingspage/" + name);
+        evidence.put(
+                "uiConfig." + (expected ? "on" : "off") + ".sha256",
+                java.util.HexFormat.of().formatHex(digest));
     }
 
     private void awaitModelAndRenderer() throws Exception {
@@ -372,9 +384,11 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
                 final String model = context.cubism().model().active().id().value();
                 final Object slot = System.getProperties().get("turboism.uniform-location.stats");
                 if (slot instanceof java.util.function.Supplier<?> supplier
-                    && supplier.get() instanceof Map<?, ?> counters
-                    && counters.get("active") instanceof Number active && active.longValue() == 1
-                    && counters.get("completedFrames") instanceof Number frames && frames.longValue() > 0) {
+                        && supplier.get() instanceof Map<?, ?> counters
+                        && counters.get("active") instanceof Number active
+                        && active.longValue() == 1
+                        && counters.get("completedFrames") instanceof Number frames
+                        && frames.longValue() > 0) {
                     evidence.put("activeModel", model);
                     evidence.put("uniformHookInstalled", "true");
                     evidence.put("completedFramesBeforeSettings", frames.toString());
@@ -386,15 +400,21 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
             }
             Thread.sleep(POLL_MILLIS);
         }
-        throw new IllegalStateException("model and native renderer did not become ready"
-            + (lastFailure == null ? "" : ": " + lastFailure.getClass().getSimpleName()
-                + " " + Objects.toString(lastFailure.getMessage(), "")), lastFailure);
+        throw new IllegalStateException(
+                "model and native renderer did not become ready"
+                        + (lastFailure == null
+                                ? ""
+                                : ": " + lastFailure.getClass().getSimpleName() + " "
+                                        + Objects.toString(lastFailure.getMessage(), "")),
+                lastFailure);
     }
 
     private void verifyPerformanceViewport(final JDialog dialog, final TargetControl target) throws Exception {
         onEdt(() -> {
-            dialog.setSize(620, 340); dialog.validate();
-            dialog.toFront(); dialog.requestFocus();
+            dialog.setSize(620, 340);
+            dialog.validate();
+            dialog.toFront();
+            dialog.requestFocus();
             return null;
         });
         final long activationDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
@@ -409,10 +429,15 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
                 for (Window window : Window.getWindows()) {
                     if (!window.isShowing()) continue;
                     if (details.length() > 0) details.append('|');
-                    details.append(safeTitle(window)).append(" focused=").append(window.isFocused())
-                        .append(" focusable=").append(window.isFocusableWindow())
-                        .append(" enabled=").append(window.isEnabled());
-                    if (window instanceof java.awt.Dialog value) details.append(" modal=").append(value.isModal());
+                    details.append(safeTitle(window))
+                            .append(" focused=")
+                            .append(window.isFocused())
+                            .append(" focusable=")
+                            .append(window.isFocusableWindow())
+                            .append(" enabled=")
+                            .append(window.isEnabled());
+                    if (window instanceof java.awt.Dialog value)
+                        details.append(" modal=").append(value.isModal());
                 }
                 return details.toString();
             }));
@@ -421,38 +446,61 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         evidence.put("settingsWindowFocused", "true");
         final JScrollPane scroll = onEdtSettled(() -> {
             final Component page = findTabbedPane(dialog).getComponentAt(target.tabIndex);
-            if (!(page instanceof JScrollPane pane)) throw new IllegalStateException("Performance tab has no scroll viewport");
+            if (!(page instanceof JScrollPane pane))
+                throw new IllegalStateException("Performance tab has no scroll viewport");
             return pane;
         });
         final AtomicReference<JCheckBox> focusTarget = new AtomicReference<>();
         onEdt(() -> {
-            if (!scroll.getVerticalScrollBar().isVisible()) throw new IllegalStateException("short dialog did not expose overflow");
+            if (!scroll.getVerticalScrollBar().isVisible())
+                throw new IllegalStateException("short dialog did not expose overflow");
             final List<JCheckBox> boxes = new ArrayList<>();
             collect(scroll, JCheckBox.class, boxes);
             if (boxes.size() < 5) throw new IllegalStateException("performance controls are missing");
-            final JCheckBox incremental = boxes.stream().filter(box -> "incremental-update".equals(box.getName()))
-                .findFirst().orElseThrow();
-            if (incremental.isSelected()) throw new IllegalStateException("experimental Slice B unexpectedly defaults on");
+            final JCheckBox incremental = boxes.stream()
+                    .filter(box -> "incremental-update".equals(box.getName()))
+                    .findFirst()
+                    .orElseThrow();
+            if (incremental.isSelected())
+                throw new IllegalStateException("experimental Slice B unexpectedly defaults on");
             evidence.put("incrementalDefaultOff", "true");
             final int initial = scroll.getVerticalScrollBar().getValue();
-            scroll.dispatchEvent(new MouseWheelEvent(scroll, MouseWheelEvent.MOUSE_WHEEL,
-                System.currentTimeMillis(), 0, 20, 20, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, 1));
-            if (scroll.getVerticalScrollBar().getValue() <= initial) throw new IllegalStateException("wheel did not scroll");
+            scroll.dispatchEvent(new MouseWheelEvent(
+                    scroll,
+                    MouseWheelEvent.MOUSE_WHEEL,
+                    System.currentTimeMillis(),
+                    0,
+                    20,
+                    20,
+                    0,
+                    false,
+                    MouseWheelEvent.WHEEL_UNIT_SCROLL,
+                    3,
+                    1));
+            if (scroll.getVerticalScrollBar().getValue() <= initial)
+                throw new IllegalStateException("wheel did not scroll");
             evidence.put("wheelScrolls", "true");
             scroll.getVerticalScrollBar().setValue(scroll.getVerticalScrollBar().getMaximum());
             final JCheckBox last = boxes.get(boxes.size() - 1);
             focusTarget.set(last);
-            Rectangle lastBounds = SwingUtilities.convertRectangle(last.getParent(), last.getBounds(), scroll.getViewport().getView());
-            if (!scroll.getViewport().getViewRect().intersects(lastBounds)) throw new IllegalStateException("last checkbox remains unreachable");
+            Rectangle lastBounds = SwingUtilities.convertRectangle(
+                    last.getParent(), last.getBounds(), scroll.getViewport().getView());
+            if (!scroll.getViewport().getViewRect().intersects(lastBounds))
+                throw new IllegalStateException("last checkbox remains unreachable");
             evidence.put("lastCheckboxReachable", "true");
             final List<JButton> buttons = new ArrayList<>();
             collect(dialog, JButton.class, buttons);
             int actions = 0;
             for (JButton button : buttons) {
-                if (APPLY_LABELS.contains(button.getText()) || OK_LABELS.contains(button.getText()) || CANCEL_LABELS.contains(button.getText())) {
-                    if (SwingUtilities.isDescendingFrom(button, scroll)) throw new IllegalStateException("dialog action scrolls with settings");
-                    Rectangle bounds = SwingUtilities.convertRectangle(button.getParent(), button.getBounds(), dialog.getContentPane());
-                    if (!new Rectangle(dialog.getContentPane().getSize()).contains(bounds)) throw new IllegalStateException("dialog action is clipped");
+                if (APPLY_LABELS.contains(button.getText())
+                        || OK_LABELS.contains(button.getText())
+                        || CANCEL_LABELS.contains(button.getText())) {
+                    if (SwingUtilities.isDescendingFrom(button, scroll))
+                        throw new IllegalStateException("dialog action scrolls with settings");
+                    Rectangle bounds = SwingUtilities.convertRectangle(
+                            button.getParent(), button.getBounds(), dialog.getContentPane());
+                    if (!new Rectangle(dialog.getContentPane().getSize()).contains(bounds))
+                        throw new IllegalStateException("dialog action is clipped");
                     actions++;
                 }
             }
@@ -466,9 +514,13 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         boolean focusVisible = false;
         while (!focusVisible && System.nanoTime() < focusDeadline) {
             focusVisible = onEdtSettled(() -> {
-                final Component focused = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+                final Component focused = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager()
+                        .getFocusOwner();
                 if (focused != focusTarget.get() || !SwingUtilities.isDescendingFrom(focused, scroll)) return false;
-                Rectangle bounds = SwingUtilities.convertRectangle(focused.getParent(), focused.getBounds(), scroll.getViewport().getView());
+                Rectangle bounds = SwingUtilities.convertRectangle(
+                        focused.getParent(),
+                        focused.getBounds(),
+                        scroll.getViewport().getView());
                 return scroll.getViewport().getViewRect().intersects(bounds);
             });
             if (!focusVisible) Thread.sleep(POLL_MILLIS);
@@ -477,7 +529,8 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         evidence.put("keyboardFocusRevealed", "true");
         onEdt(() -> {
             final JComponent view = (JComponent) scroll.getViewport().getView();
-            view.scrollRectToVisible(SwingUtilities.convertRectangle(target.checkbox.getParent(), target.checkbox.getBounds(), view));
+            view.scrollRectToVisible(
+                    SwingUtilities.convertRectangle(target.checkbox.getParent(), target.checkbox.getBounds(), view));
             return null;
         });
         evidence.put("shortDialog", "620x340");
@@ -501,8 +554,7 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
                 return trimmed;
             }
             if (trimmed.length() == 4 && trimmed.startsWith("5")) {
-                final String dotted =
-                    trimmed.charAt(0) + "." + trimmed.charAt(1) + "." + trimmed.substring(2);
+                final String dotted = trimmed.charAt(0) + "." + trimmed.charAt(1) + "." + trimmed.substring(2);
                 if (REVIEWED_HOST_VERSIONS.contains(dotted)) {
                     return dotted;
                 }
@@ -554,7 +606,8 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
                 final JMenuItem found = findItem(nested, labels);
                 if (found != null) return found;
             } else if (component instanceof JMenuItem item
-                && item.getText() != null && labels.contains(item.getText())) {
+                    && item.getText() != null
+                    && labels.contains(item.getText())) {
                 return item;
             }
         }
@@ -609,12 +662,15 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
                 for (final JCheckBox box : boxes) {
                     if (summary.length() > 0) summary.append('|');
                     summary.append(Objects.toString(box.getText(), "?"))
-                        .append('=').append(box.isSelected());
+                            .append('=')
+                            .append(box.isSelected());
                 }
                 for (final JCheckBox box : boxes) {
-                    if (EDGE_INDEX ? "triangulation-edge-index".equals(box.getName())
-                        : PERFORMANCE ? "uniform-location-cache".equals(box.getName())
-                        : box.getText() != null && MESH_TOGGLE_LABELS.contains(box.getText())) {
+                    if (EDGE_INDEX
+                            ? "triangulation-edge-index".equals(box.getName())
+                            : PERFORMANCE
+                                    ? "uniform-location-cache".equals(box.getName())
+                                    : box.getText() != null && MESH_TOGGLE_LABELS.contains(box.getText())) {
                         return new TargetControl(index, title, box, summary.toString());
                     }
                 }
@@ -655,9 +711,7 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         return found.isEmpty() ? null : found.get(0);
     }
 
-    private static <T extends Component> void collect(
-        final Container root, final Class<T> type, final List<T> out
-    ) {
+    private static <T extends Component> void collect(final Container root, final Class<T> type, final List<T> out) {
         for (final Component component : root.getComponents()) {
             if (type.isInstance(component)) out.add(type.cast(component));
             if (component instanceof Container nested) collect(nested, type, out);
@@ -680,8 +734,10 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         final List<AbstractButton> buttons = new ArrayList<>();
         collect(root, AbstractButton.class, buttons);
         for (final AbstractButton button : buttons) {
-            if (button.getText() != null && labels.contains(button.getText())
-                && button.isEnabled() && button.isShowing()) {
+            if (button.getText() != null
+                    && labels.contains(button.getText())
+                    && button.isEnabled()
+                    && button.isShowing()) {
                 button.doClick();
                 return true;
             }
@@ -754,7 +810,8 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
 
     private static String safeTitle(final Window window) {
         return window instanceof JDialog dialog
-            ? Objects.toString(dialog.getTitle(), "") : window.getClass().getSimpleName();
+                ? Objects.toString(dialog.getTitle(), "")
+                : window.getClass().getSimpleName();
     }
 
     // ------------------------------------------------------------------ persisted state
@@ -769,9 +826,9 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         final Path config = turboismHome.resolve("config.json");
         try {
             final String json = Files.readString(config, StandardCharsets.UTF_8);
-            final java.util.regex.Matcher matcher = java.util.regex.Pattern
-                .compile("\"" + PREF_KEY + "\"\\s*:\\s*(true|false)")
-                .matcher(json);
+            final java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(
+                            "\"" + PREF_KEY + "\"\\s*:\\s*(true|false)")
+                    .matcher(json);
             if (!matcher.find()) return null;
             return Boolean.valueOf(matcher.group(1));
         } catch (java.io.IOException | RuntimeException unreadable) {
@@ -794,16 +851,23 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         final StringBuilder body = new StringBuilder();
         body.append("schemaVersion=1\n");
         body.append("plugin=dev.turboism.validation.settingspage\n");
-        body.append("reviewedHostVersion=").append(reviewedHostVersionLabel(hostVersionLabel())).append('\n');
+        body.append("reviewedHostVersion=")
+                .append(reviewedHostVersionLabel(hostVersionLabel()))
+                .append('\n');
         for (final Map.Entry<String, String> entry : evidence.entrySet()) {
-            body.append(entry.getKey()).append('=')
-                .append(entry.getValue().replace('\n', ' ')).append('\n');
+            body.append(entry.getKey())
+                    .append('=')
+                    .append(entry.getValue().replace('\n', ' '))
+                    .append('\n');
         }
         body.append("steps=").append(String.join(",", steps)).append('\n');
         body.append("failures=").append(Integer.toString(failures.size())).append('\n');
         for (int index = 0; index < failures.size(); index++) {
-            body.append("failure.").append(index).append('=')
-                .append(failures.get(index).replace('\n', ' ')).append('\n');
+            body.append("failure.")
+                    .append(index)
+                    .append('=')
+                    .append(failures.get(index).replace('\n', ' '))
+                    .append('\n');
         }
         body.append("status=").append(pass ? "PASS" : "FAIL").append('\n');
         try {
@@ -817,8 +881,7 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
     }
 
     private void logResult(final boolean pass) {
-        logger.info("SETTINGS_PAGE_PROBE_RESULT status=" + (pass ? "PASS" : "FAIL")
-            + " failures=" + failures.size());
+        logger.info("SETTINGS_PAGE_PROBE_RESULT status=" + (pass ? "PASS" : "FAIL") + " failures=" + failures.size());
         for (final String failure : failures) {
             logger.warn("SETTINGS_PAGE_PROBE_FAILURE " + failure);
         }
@@ -888,7 +951,5 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         SwingUtilities.invokeLater(operation);
     }
 
-    private record TargetControl(int tabIndex, String tabTitle, JCheckBox checkbox,
-                                 String siblingSummary) {
-    }
+    private record TargetControl(int tabIndex, String tabTitle, JCheckBox checkbox, String siblingSummary) {}
 }

@@ -22,8 +22,12 @@ public final class AtlasImageLoadProbeSelfCheck {
         try (var in = AtlasImageLoadProbeSelfCheck.class.getResourceAsStream("/" + TARGET + ".class")) {
             hash = AtlasImageLoadProbeAgent.streamHash(in);
         }
-        final String origin = AtlasImageLoadProbeSelfCheck.class.getProtectionDomain()
-            .getCodeSource().getLocation().toURI().toString();
+        final String origin = AtlasImageLoadProbeSelfCheck.class
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI()
+                .toString();
         live = new AtlasImageLoadProbeAgent.Recorder(Map.of(TARGET, hash), origin, TARGET);
         instrumentation.addTransformer(live, false);
         for (Class<?> type : instrumentation.getAllLoadedClasses()) live.alreadyLoaded(type);
@@ -41,17 +45,21 @@ public final class AtlasImageLoadProbeSelfCheck {
         final Path temp = Files.createTempDirectory("atlas-probe-selfcheck-");
         final String origin = temp.resolve("fake.jar").toUri().toString();
         final ProtectionDomain domain = new ProtectionDomain(
-            new CodeSource(java.net.URI.create(origin).toURL(), (java.security.cert.Certificate[]) null), null);
+                new CodeSource(java.net.URI.create(origin).toURL(), (java.security.cert.Certificate[]) null), null);
         var good = recorder(hash, origin);
         check(good.transform(null, "target", null, domain, bytes) == null, "observer never transforms");
-        check(java.util.Arrays.equals(bytes, new byte[]{1, 2, 3}), "input bytes unchanged");
+        check(java.util.Arrays.equals(bytes, new byte[] {1, 2, 3}), "input bytes unchanged");
         check(good.snapshot().getProperty("event.0").contains("sha256=" + hash), "actual byte hash reported");
         check(good.snapshot().getProperty("event.0").contains("source="), "actual source reported");
-        check("NOT_OBSERVED".equals(good.snapshot().getProperty("definitionSucceeded")), "definition success not claimed");
-        check("NOT_OBSERVED".equals(good.snapshot().getProperty("retransformationCoverage")), "no retransformation claim");
+        check(
+                "NOT_OBSERVED".equals(good.snapshot().getProperty("definitionSucceeded")),
+                "definition success not claimed");
+        check(
+                "NOT_OBSERVED".equals(good.snapshot().getProperty("retransformationCoverage")),
+                "no retransformation claim");
         check("PASS".equals(good.snapshot().getProperty("status")), "matching identity");
         var wrong = recorder(hash, origin);
-        wrong.transform(null, "target", null, domain, new byte[]{9});
+        wrong.transform(null, "target", null, domain, new byte[] {9});
         blocked(wrong, "wrong bytes");
         wrong = recorder(hash, origin + "-other");
         wrong.transform(null, "target", null, domain, bytes);
@@ -76,42 +84,65 @@ public final class AtlasImageLoadProbeSelfCheck {
         ignored.transform(null, "unrelated", null, domain, bytes);
         check("0".equals(ignored.snapshot().getProperty("eventCount")), "unrelated class ignored");
         check("run-001".equals(AtlasImageLoadProbeAgent.validRunId("run-001")), "run ID allowed");
-        try { AtlasImageLoadProbeAgent.validRunId("../escape"); throw new AssertionError("run ID accepted"); }
-        catch (IllegalArgumentException expected) { checks++; }
-        try { AtlasImageLoadProbeAgent.required(new Properties(), "missing"); throw new AssertionError("missing accepted"); }
-        catch (IllegalArgumentException expected) { checks++; }
+        try {
+            AtlasImageLoadProbeAgent.validRunId("../escape");
+            throw new AssertionError("run ID accepted");
+        } catch (IllegalArgumentException expected) {
+            checks++;
+        }
+        try {
+            AtlasImageLoadProbeAgent.required(new Properties(), "missing");
+            throw new AssertionError("missing accepted");
+        } catch (IllegalArgumentException expected) {
+            checks++;
+        }
         final Path run = temp.resolve("run-001");
         Files.createDirectory(run);
-        try { Files.createDirectory(run); throw new AssertionError("duplicate output accepted"); }
-        catch (java.nio.file.FileAlreadyExistsException expected) { checks++; }
+        try {
+            Files.createDirectory(run);
+            throw new AssertionError("duplicate output accepted");
+        } catch (java.nio.file.FileAlreadyExistsException expected) {
+            checks++;
+        }
         final Path output = run.resolve("result.properties");
         AtlasImageLoadProbeAgent.write(output, live.snapshot());
         final Properties persisted = new Properties();
-        try (var in = Files.newInputStream(output)) { persisted.load(in); }
+        try (var in = Files.newInputStream(output)) {
+            persisted.load(in);
+        }
         check("PASS".equals(persisted.getProperty("status")), "result readback");
-        final var loaded = new AtlasImageLoadProbeAgent.Recorder(
-            Map.of("java/lang/String", "unused"), origin, "java/lang/String");
+        final var loaded =
+                new AtlasImageLoadProbeAgent.Recorder(Map.of("java/lang/String", "unused"), origin, "java/lang/String");
         loaded.alreadyLoaded(String.class);
-        check(loaded.snapshot().getProperty("event.0").contains("runtimeByteHash=NOT_OBSERVED"),
-            "already loaded byte hash not invented");
-        check(AtlasImageLoadProbeAgent.REVIEWED.size() == 20
-            && AtlasImageLoadProbeAgent.targets("5000").contains("com/live2d/util/d/g")
-            && AtlasImageLoadProbeAgent.targets("5002").contains("com/live2d/util/d/g")
-            && AtlasImageLoadProbeAgent.targets("5003").contains("com/live2d/util/e/g")
-            && AtlasImageLoadProbeAgent.targets("5203").contains("com/live2d/util/e/g"), "5000-5203 targets");
-        check(AtlasImageLoadProbeAgent.targets("5300").contains("com/live2d/util/f/g")
-            && AtlasImageLoadProbeAgent.targets("5303").contains("com/live2d/util/f/g")
-            && AtlasImageLoadProbeAgent.targets("5304").contains("com/live2d/util/f/g"), "5300-5304 targets");
-        Files.delete(output); Files.delete(run); Files.delete(temp);
+        check(
+                loaded.snapshot().getProperty("event.0").contains("runtimeByteHash=NOT_OBSERVED"),
+                "already loaded byte hash not invented");
+        check(
+                AtlasImageLoadProbeAgent.REVIEWED.size() == 20
+                        && AtlasImageLoadProbeAgent.targets("5000").contains("com/live2d/util/d/g")
+                        && AtlasImageLoadProbeAgent.targets("5002").contains("com/live2d/util/d/g")
+                        && AtlasImageLoadProbeAgent.targets("5003").contains("com/live2d/util/e/g")
+                        && AtlasImageLoadProbeAgent.targets("5203").contains("com/live2d/util/e/g"),
+                "5000-5203 targets");
+        check(
+                AtlasImageLoadProbeAgent.targets("5300").contains("com/live2d/util/f/g")
+                        && AtlasImageLoadProbeAgent.targets("5303").contains("com/live2d/util/f/g")
+                        && AtlasImageLoadProbeAgent.targets("5304").contains("com/live2d/util/f/g"),
+                "5300-5304 targets");
+        Files.delete(output);
+        Files.delete(run);
+        Files.delete(temp);
         System.out.println("ATLAS_IMAGE_PROBE_SELFCHECK PASS checks=" + checks + " hostExecuted=false");
     }
 
     private static AtlasImageLoadProbeAgent.Recorder recorder(final String hash, final String origin) {
         return new AtlasImageLoadProbeAgent.Recorder(Map.of("target", hash), origin, "target");
     }
+
     private static void blocked(final AtlasImageLoadProbeAgent.Recorder recorder, final String label) {
         check("BLOCKED".equals(recorder.snapshot().getProperty("status")), label);
     }
+
     private static void check(final boolean condition, final String label) {
         if (!condition) throw new AssertionError(label);
         checks++;

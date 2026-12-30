@@ -14,9 +14,11 @@ final class BenchmarkResources implements AutoCloseable {
     private final List<BufferPoolMXBean> buffers = ManagementFactory.getPlatformMXBeans(BufferPoolMXBean.class);
     private final List<GarbageCollectorMXBean> collectors = ManagementFactory.getGarbageCollectorMXBeans();
     private final com.sun.management.OperatingSystemMXBean os =
-        ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean bean ? bean : null;
+            ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean bean
+                    ? bean
+                    : null;
     private final com.sun.management.ThreadMXBean threads =
-        ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean bean ? bean : null;
+            ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean bean ? bean : null;
     private final long edtId;
     private final ProcessMemorySample nativeMemory;
     private String nativeStatus;
@@ -31,43 +33,61 @@ final class BenchmarkResources implements AutoCloseable {
     BenchmarkResources(ClassLoader hostLoader, long edtId) {
         this.edtId = edtId;
         ProcessMemorySample created = null;
-        try { created = new ProcessMemorySample(hostLoader); nativeStatus = "PSAPI-working-set-and-private-commit"; }
-        catch (ReflectiveOperationException | RuntimeException | LinkageError absent) {
+        try {
+            created = new ProcessMemorySample(hostLoader);
+            nativeStatus = "PSAPI-working-set-and-private-commit";
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError absent) {
             nativeStatus = "unavailable:" + absent.getClass().getSimpleName();
         }
         nativeMemory = created;
     }
+
     void start() {
         if (sampler != null) throw new IllegalStateException("resource window cannot restart");
         sample();
-        allocationBefore = allocated(); cpuBefore = cpu();
-        gcBefore = gc(false); gcMillisBefore = gc(true);
+        allocationBefore = allocated();
+        cpuBefore = cpu();
+        gcBefore = gc(false);
+        gcMillisBefore = gc(true);
         started = System.nanoTime();
         running = true;
-        sampler = new Thread(() -> {
-            while (running) {
-                try { Thread.sleep(250L); }
-                catch (InterruptedException end) { return; }
-                if (running) sample();
-            }
-        }, "turboism-benchmark-resources");
+        sampler = new Thread(
+                () -> {
+                    while (running) {
+                        try {
+                            Thread.sleep(250L);
+                        } catch (InterruptedException end) {
+                            return;
+                        }
+                        if (running) sample();
+                    }
+                },
+                "turboism-benchmark-resources");
         sampler.setDaemon(true);
         sampler.start();
     }
+
     void stop() throws InterruptedException {
         if (!running) return;
-        ended = System.nanoTime(); cpuAfter = cpu(); allocationAfter = allocated();
-        gcAfter = gc(false); gcMillisAfter = gc(true);
+        ended = System.nanoTime();
+        cpuAfter = cpu();
+        allocationAfter = allocated();
+        gcAfter = gc(false);
+        gcMillisAfter = gc(true);
         running = false;
-        sampler.interrupt(); sampler.join(2000L);
+        sampler.interrupt();
+        sampler.join(2000L);
         if (sampler.isAlive()) throw new IllegalStateException("resource sampler did not stop");
         sample();
     }
+
     private synchronized void sample() {
         long start = System.nanoTime();
         try {
             var heap = memory.getHeapMemoryUsage();
-            samples++; heapSum += heap.getUsed(); heapPeak = Math.max(heapPeak, heap.getUsed());
+            samples++;
+            heapSum += heap.getUsed();
+            heapPeak = Math.max(heapPeak, heap.getUsed());
             committedPeak = Math.max(committedPeak, heap.getCommitted());
             nonHeapPeak = Math.max(nonHeapPeak, memory.getNonHeapMemoryUsage().getUsed());
             long direct = 0L;
@@ -79,22 +99,33 @@ final class BenchmarkResources implements AutoCloseable {
                     if (reading.workingSet() <= 0 || reading.privateCommit() < 0) {
                         throw new IllegalStateException("invalid PSAPI counters");
                     }
-                    nativeSamples++; workingSum += reading.workingSet();
+                    nativeSamples++;
+                    workingSum += reading.workingSet();
                     workingPeak = Math.max(workingPeak, reading.workingSet());
                     privatePeak = Math.max(privatePeak, reading.privateCommit());
                 } catch (ReflectiveOperationException | RuntimeException nativeFailure) {
-                    nativeStatus = "partial-or-unavailable:" + nativeFailure.getClass().getSimpleName(); failures++;
+                    nativeStatus =
+                            "partial-or-unavailable:" + nativeFailure.getClass().getSimpleName();
+                    failures++;
                 }
             }
-        } catch (RuntimeException failure) { failures++; }
-        finally { sampleNanos += System.nanoTime() - start; }
+        } catch (RuntimeException failure) {
+            failures++;
+        } finally {
+            sampleNanos += System.nanoTime() - start;
+        }
     }
-    private long cpu() { return os == null ? -1L : os.getProcessCpuTime(); }
+
+    private long cpu() {
+        return os == null ? -1L : os.getProcessCpuTime();
+    }
+
     private long allocated() {
-        if (threads == null || !threads.isThreadAllocatedMemorySupported()
-            || !threads.isThreadAllocatedMemoryEnabled()) return -1L;
+        if (threads == null || !threads.isThreadAllocatedMemorySupported() || !threads.isThreadAllocatedMemoryEnabled())
+            return -1L;
         return threads.getThreadAllocatedBytes(edtId);
     }
+
     private long gc(boolean millis) {
         long total = 0L;
         for (var collector : collectors) {
@@ -104,11 +135,15 @@ final class BenchmarkResources implements AutoCloseable {
         }
         return total;
     }
-    static long delta(long before, long after) { return before < 0L || after < before ? -1L : after - before; }
-    static double cpuPercent(long cpuNanos, long wallNanos, int processors) {
-        return cpuNanos < 0L || wallNanos <= 0L || processors < 1 ? -1.0
-            : 100.0 * cpuNanos / wallNanos / processors;
+
+    static long delta(long before, long after) {
+        return before < 0L || after < before ? -1L : after - before;
     }
+
+    static double cpuPercent(long cpuNanos, long wallNanos, int processors) {
+        return cpuNanos < 0L || wallNanos <= 0L || processors < 1 ? -1.0 : 100.0 * cpuNanos / wallNanos / processors;
+    }
+
     synchronized Map<String, Object> snapshot() {
         if (running || ended == 0L) throw new IllegalStateException("resource window not complete");
         long wall = ended - started, cpu = delta(cpuBefore, cpuAfter);
@@ -116,10 +151,14 @@ final class BenchmarkResources implements AutoCloseable {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("source", "MXBeans+optional-own-process-PSAPI");
         out.put("nativeMemoryStatus", nativeStatus);
-        out.put("sampleIntervalMillis", 250); out.put("samples", samples);
-        out.put("nativeSamples", nativeSamples); out.put("sampleFailures", failures);
-        out.put("samplerNanos", sampleNanos); out.put("wallNanos", wall);
-        out.put("availableProcessors", processors); out.put("processCpuNanos", cpu);
+        out.put("sampleIntervalMillis", 250);
+        out.put("samples", samples);
+        out.put("nativeSamples", nativeSamples);
+        out.put("sampleFailures", failures);
+        out.put("samplerNanos", sampleNanos);
+        out.put("wallNanos", wall);
+        out.put("availableProcessors", processors);
+        out.put("processCpuNanos", cpu);
         out.put("processCpuPercentOneCore", cpuPercent(cpu, wall, 1));
         out.put("processCpuPercentMachine", cpuPercent(cpu, wall, processors));
         out.put("edtAllocatedBytes", delta(allocationBefore, allocationAfter));
@@ -136,5 +175,9 @@ final class BenchmarkResources implements AutoCloseable {
         out.put("gcCollectionMillis", delta(gcMillisBefore, gcMillisAfter));
         return out;
     }
-    @Override public void close() throws InterruptedException { stop(); }
+
+    @Override
+    public void close() throws InterruptedException {
+        stop();
+    }
 }

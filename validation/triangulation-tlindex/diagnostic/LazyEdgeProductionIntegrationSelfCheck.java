@@ -62,6 +62,7 @@ public final class LazyEdgeProductionIntegrationSelfCheck implements Opcodes {
             "TRIANGULATION_LAZY_EDGE_PATCHED",
             "TRIANGULATION_ANGLE_GUARD_PATCHED",
             "TRIANGULATION_LOCAL_BUILDER_PATCHED");
+
     private static final String ADMISSION_RECEIPT = "TRIANGULATION_LAZY_EDGE_ADMISSION reason=";
     private static final String CONTRACT_MATCH = "OWNED_DEFINITION_CONTRACT_MATCH";
     private static final String SHAPE_REFUSAL = "LIVE_DEPENDENCY_REJECTED";
@@ -79,8 +80,9 @@ public final class LazyEdgeProductionIntegrationSelfCheck implements Opcodes {
 
     private static TriangulationEdgeIndexTransformer transformer(
             Consumer<String> receipt, TriangulationDefinitionLifecycle owner) throws Exception {
-        Constructor<TriangulationEdgeIndexTransformer> constructor = TriangulationEdgeIndexTransformer.class
-                .getDeclaredConstructor(Consumer.class, TriangulationDefinitionLifecycle.class);
+        Constructor<TriangulationEdgeIndexTransformer> constructor =
+                TriangulationEdgeIndexTransformer.class.getDeclaredConstructor(
+                        Consumer.class, TriangulationDefinitionLifecycle.class);
         constructor.setAccessible(true);
         return constructor.newInstance(receipt, owner);
     }
@@ -158,8 +160,7 @@ public final class LazyEdgeProductionIntegrationSelfCheck implements Opcodes {
         expected.addAll(ANGLE_SINGLETONS);
         List<Path> libraries;
         try (var stream = Files.list(official.getParent())) {
-            libraries = stream
-                    .filter(path -> path.getFileName().toString().endsWith(".jar"))
+            libraries = stream.filter(path -> path.getFileName().toString().endsWith(".jar"))
                     .sorted()
                     .toList();
         }
@@ -172,11 +173,7 @@ public final class LazyEdgeProductionIntegrationSelfCheck implements Opcodes {
         ClassFileTransformer observer = new ClassFileTransformer() {
             @Override
             public byte[] transform(
-                    ClassLoader loader,
-                    String name,
-                    Class<?> type,
-                    ProtectionDomain domain,
-                    byte[] bytes) {
+                    ClassLoader loader, String name, Class<?> type, ProtectionDomain domain, byte[] bytes) {
                 if (name == null) return null;
                 if (type == null && name.equals(H)) initialHost.set(bytes.clone());
                 if (tampered && name.equals(J)) bytes = changed(bytes);
@@ -228,14 +225,15 @@ public final class LazyEdgeProductionIntegrationSelfCheck implements Opcodes {
                         if (name.equals(host.getName())) continue;
                         require(observed.containsKey(name), "uncaptured dependency " + name);
                     }
-                    require(
-                            ANGLE_SINGLETONS.stream().anyMatch(observed::containsKey),
-                            "uncaptured angle singleton");
+                    require(ANGLE_SINGLETONS.stream().anyMatch(observed::containsKey), "uncaptured angle singleton");
                     byte[] output = initialHost.get();
                     require(output != null, "initial host output missing");
                     for (String phase : PHASE_RECEIPTS) {
                         require(
-                                receipts.stream().filter(s -> s.startsWith(phase)).count() == 1,
+                                receipts.stream()
+                                                .filter(s -> s.startsWith(phase))
+                                                .count()
+                                        == 1,
                                 "phase receipt missing or duplicated: " + phase);
                     }
                     Files.write(out.resolve("h.initial-output.class"), output);

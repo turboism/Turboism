@@ -94,8 +94,12 @@ final class StageEvidence {
     private final long closePollBudgetSeconds;
     private final long layoutDialogBudgetSeconds;
 
-    StageEvidence(final Path target, final String scene, final long startupBudgetSeconds,
-                  final long closePollBudgetSeconds, final long layoutDialogBudgetSeconds) {
+    StageEvidence(
+            final Path target,
+            final String scene,
+            final long startupBudgetSeconds,
+            final long closePollBudgetSeconds,
+            final long layoutDialogBudgetSeconds) {
         this.target = target;
         this.scene = scene;
         this.startupBudgetSeconds = startupBudgetSeconds;
@@ -129,8 +133,11 @@ final class StageEvidence {
         event("ON_EDT", "STARTED", 0L);
     }
 
-    synchronized void onEdtEnded(final FixedEdt.Operation operation, final FixedEdt.State state,
-                                  final String outcome, final long elapsedMillis) {
+    synchronized void onEdtEnded(
+            final FixedEdt.Operation operation,
+            final FixedEdt.State state,
+            final String outcome,
+            final long elapsedMillis) {
         onEdtCompleted++;
         onEdtLastOperation = operation.name();
         onEdtLastState = state.name();
@@ -138,8 +145,7 @@ final class StageEvidence {
         event("ON_EDT", "ENDED", elapsedMillis);
     }
 
-    synchronized void onEdtWaitTimedOut(final FixedEdt.Operation operation,
-                                         final FixedEdt.State state) {
+    synchronized void onEdtWaitTimedOut(final FixedEdt.Operation operation, final FixedEdt.State state) {
         onEdtTimedOut++;
         timedOut = true;
         startedAtTimeout = state == FixedEdt.State.STARTED;
@@ -149,8 +155,7 @@ final class StageEvidence {
         event("ON_EDT", "WAIT_TIMEOUT", 0L);
     }
 
-    synchronized void onEdtWaitInterrupted(final FixedEdt.Operation operation,
-                                            final FixedEdt.State state) {
+    synchronized void onEdtWaitInterrupted(final FixedEdt.Operation operation, final FixedEdt.State state) {
         onEdtLastOperation = operation.name();
         onEdtLastState = state.name();
         onEdtLastOutcome = "INTERRUPTED";
@@ -186,17 +191,21 @@ final class StageEvidence {
      * input stays fail-closed, while non-modal windows such as Swing popups or the host's own
      * palettes are recorded but cannot block this scene.
      */
-    synchronized void editorClosePoll(final long pollCount, final boolean closed,
-                                      final boolean editorVisible, final boolean unexpected,
-                                      final long unexpectedCount, final String unexpectedClasses,
-                                      final long toleratedCount, final String toleratedClasses,
-                                      final long pollMillis) {
+    synchronized void editorClosePoll(
+            final long pollCount,
+            final boolean closed,
+            final boolean editorVisible,
+            final boolean unexpected,
+            final long unexpectedCount,
+            final String unexpectedClasses,
+            final long toleratedCount,
+            final String toleratedClasses,
+            final long pollMillis) {
         editorClosePollCount = pollCount;
         editorClosed = closed;
         editorClosePollVisible = editorVisible;
         editorClosePollUnexpected = editorClosePollUnexpected || unexpected;
-        editorUnexpectedWindowCount = Math.max(editorUnexpectedWindowCount,
-            Math.max(0L, unexpectedCount));
+        editorUnexpectedWindowCount = Math.max(editorUnexpectedWindowCount, Math.max(0L, unexpectedCount));
         if (unexpectedCount > 0L) editorUnexpectedWindowClasses = unexpectedClasses;
         editorNonModalWindowCount = Math.max(editorNonModalWindowCount, Math.max(0L, toleratedCount));
         if (toleratedCount > 0L) editorNonModalWindowClasses = toleratedClasses;
@@ -211,13 +220,13 @@ final class StageEvidence {
         event("EDITOR_CLOSE", "POLL_EXPIRED", editorClosePollMillis);
     }
 
-
     /** Host windows already showing before the scene acts; only later windows stay suspicious. */
     synchronized void baseline(final long windowCount, final String windowClasses) {
         baselineWindowCount = Math.max(0L, windowCount);
         baselineWindowClasses = windowClasses;
         event("MAIN", "BASELINE", 0L);
     }
+
     synchronized void editorActionWaitStarted() {
         editorActionWaitStarted = true;
         event("EDITOR_ACTION", "WAIT_START", 0L);
@@ -279,36 +288,37 @@ final class StageEvidence {
      * Outcome of the best-effort native exit. The run is already published when this is recorded,
      * so a click that never returns is host lifecycle evidence, not a scene failure.
      */
-    synchronized void nativeExitProbe(final boolean clickCompleted, final long clickMillis,
-                                      final int windowSamples, final int windowCount,
-                                      final String windowClasses, final int nonDaemonThreadCount,
-                                      final String nonDaemonThreadNames) {
+    synchronized void nativeExitProbe(
+            final boolean clickCompleted,
+            final long clickMillis,
+            final int windowSamples,
+            final int windowCount,
+            final String windowClasses,
+            final int nonDaemonThreadCount,
+            final String nonDaemonThreadNames) {
         this.nativeExitReturned = clickCompleted;
         this.nativeExitClickMillis = Math.max(0L, clickMillis);
         this.exitWindowSamples = Math.max(0, windowSamples);
         this.exitWindowCount = Math.max(0, windowCount);
-        this.exitWindowClasses = windowClasses == null || windowClasses.isEmpty()
-            ? "NONE" : windowClasses;
+        this.exitWindowClasses = windowClasses == null || windowClasses.isEmpty() ? "NONE" : windowClasses;
         this.exitNonDaemonThreadCount = Math.max(0, nonDaemonThreadCount);
-        this.exitNonDaemonThreadNames = nonDaemonThreadNames == null || nonDaemonThreadNames.isEmpty()
-            ? "NONE" : nonDaemonThreadNames;
-        event("NATIVE_EXIT", clickCompleted ? "RETURNED" : "POSTED_NOT_RETURNED",
-            this.nativeExitClickMillis);
+        this.exitNonDaemonThreadNames =
+                nonDaemonThreadNames == null || nonDaemonThreadNames.isEmpty() ? "NONE" : nonDaemonThreadNames;
+        event("NATIVE_EXIT", clickCompleted ? "RETURNED" : "POSTED_NOT_RETURNED", this.nativeExitClickMillis);
     }
 
     /**
      * Host exit prompt observation. A prompt the scene may not answer is still recorded, because an
      * unanswered prompt is the reason a graceful host exit never happens.
      */
-    synchronized void exitPrompt(final boolean seen, final String answer, final int buttonCount,
-                                 final String classes, final long millis) {
+    synchronized void exitPrompt(
+            final boolean seen, final String answer, final int buttonCount, final String classes, final long millis) {
         this.exitPromptSeen = seen;
         this.exitPromptAnswer = answer == null || answer.isEmpty() ? "NONE" : answer;
         this.exitPromptButtonCount = Math.max(0, buttonCount);
         this.exitPromptClasses = classes == null || classes.isEmpty() ? "NONE" : classes;
         this.exitPromptMillis = Math.max(0L, millis);
-        event("NATIVE_EXIT", seen ? "PROMPT_" + this.exitPromptAnswer : "PROMPT_NONE",
-            this.exitPromptMillis);
+        event("NATIVE_EXIT", seen ? "PROMPT_" + this.exitPromptAnswer : "PROMPT_NONE", this.exitPromptMillis);
     }
     /** Host-readiness gate outcome: queued/slow round trips prove the EDT is still saturated. */
     synchronized void readiness(final int rounds, final int slowRounds, final long lastRoundMillis) {
@@ -404,13 +414,10 @@ final class StageEvidence {
         append(content, "layoutDialogBudgetSeconds", Long.toString(layoutDialogBudgetSeconds));
         append(content, "layout.preserved", Boolean.toString(layoutPreserved));
         append(content, "layout.attempted", Boolean.toString(layoutAttempted));
-        append(content, "edtStartBudgetSeconds",
-            Long.toString(ShadowSceneContract.EDT_START_TIMEOUT_SECONDS));
-        append(content, "edtQueryBudgetSeconds",
-            Long.toString(ShadowSceneContract.EDT_QUERY_TIMEOUT_SECONDS));
+        append(content, "edtStartBudgetSeconds", Long.toString(ShadowSceneContract.EDT_START_TIMEOUT_SECONDS));
+        append(content, "edtQueryBudgetSeconds", Long.toString(ShadowSceneContract.EDT_QUERY_TIMEOUT_SECONDS));
         append(content, "edtReadyRounds", Integer.toString(ShadowSceneContract.EDT_READY_ROUNDS));
-        append(content, "edtReadyRoundMillis",
-            Long.toString(ShadowSceneContract.EDT_READY_ROUND_MILLIS));
+        append(content, "edtReadyRoundMillis", Long.toString(ShadowSceneContract.EDT_READY_ROUND_MILLIS));
         append(content, "onEdt.queued", Long.toString(onEdtQueued));
         append(content, "onEdt.started", Long.toString(onEdtStarted));
         append(content, "onEdt.completed", Long.toString(onEdtCompleted));
@@ -431,8 +438,7 @@ final class StageEvidence {
         append(content, "editor.closed", Boolean.toString(editorClosed));
         append(content, "editor.closePollVisible", Boolean.toString(editorClosePollVisible));
         append(content, "editor.closePollUnexpected", Boolean.toString(editorClosePollUnexpected));
-        append(content, "editor.unexpectedWindowCount",
-            Long.toString(editorUnexpectedWindowCount));
+        append(content, "editor.unexpectedWindowCount", Long.toString(editorUnexpectedWindowCount));
         append(content, "editor.unexpectedWindowClasses", editorUnexpectedWindowClasses);
         append(content, "editor.nonModalWindowCount", Long.toString(editorNonModalWindowCount));
         append(content, "editor.nonModalWindowClasses", editorNonModalWindowClasses);
@@ -483,11 +489,14 @@ final class StageEvidence {
         try {
             Files.createDirectories(parent);
             temporary = Files.createTempFile(parent, ".t040-stage-", ".tmp");
-            Files.writeString(temporary, content, StandardCharsets.UTF_8,
-                StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+            Files.writeString(
+                    temporary,
+                    content,
+                    StandardCharsets.UTF_8,
+                    StandardOpenOption.TRUNCATE_EXISTING,
+                    StandardOpenOption.WRITE);
             try {
-                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING);
+                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException unsupported) {
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
             }

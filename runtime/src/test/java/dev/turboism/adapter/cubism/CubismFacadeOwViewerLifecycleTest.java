@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator;
+import dev.turboism.adapter.cubism.permission.EditorTrackAssetGrantBridge;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.permissions.CubismPermissionGate;
@@ -15,6 +16,7 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.motionsync.MotionSyncService;
@@ -29,6 +31,7 @@ import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.PluginDescriptor;
+import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.test.Stubs;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
@@ -38,6 +41,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
@@ -299,6 +304,253 @@ final class CubismFacadeOwViewerLifecycleTest {
         assertEquals(1, calls.get());
     }
 
+    @Test
+    void exportBeforeVetoCancelsAllEightOwExportOverloadsWithoutLeakingOuterPhases() {
+        final Harness harness = new Harness();
+        harness.shouldVetoExport.set(true);
+
+        final Path projectPath = Path.of("project.model3.json");
+        final Path exprPath = Path.of("smile.exp3.json");
+        final Path posePath = Path.of("pose.pose3.json");
+
+        assertExportVetoedCleanly(
+                harness,
+                OwViewerLifecycleEvent.Operation.SAVE_EXPRESSION_POSE_PROJECT_AS,
+                ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                () -> harness.facade.expressionPose().saveProjectAs(projectPath));
+        withWriteGrant(
+                projectPath,
+                handle -> assertExportVetoedCleanly(
+                        harness,
+                        OwViewerLifecycleEvent.Operation.SAVE_EXPRESSION_POSE_PROJECT_AS,
+                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                        () -> harness.facade.expressionPose().saveProjectAs(handle)));
+
+        assertExportVetoedCleanly(
+                harness,
+                OwViewerLifecycleEvent.Operation.SAVE_EXPRESSION_TO,
+                ExportLifecycleEvent.Kind.EXPRESSION,
+                () -> harness.facade.expressionPose().saveExpressionTo("Smile", exprPath));
+        withWriteGrant(
+                exprPath,
+                handle -> assertExportVetoedCleanly(
+                        harness,
+                        OwViewerLifecycleEvent.Operation.SAVE_EXPRESSION_TO,
+                        ExportLifecycleEvent.Kind.EXPRESSION,
+                        () -> harness.facade.expressionPose().saveExpressionTo("Smile", handle)));
+
+        assertExportVetoedCleanly(
+                harness,
+                OwViewerLifecycleEvent.Operation.SAVE_POSE_TO,
+                ExportLifecycleEvent.Kind.POSE,
+                () -> harness.facade.expressionPose().savePoseTo(posePath));
+        withWriteGrant(
+                posePath,
+                handle -> assertExportVetoedCleanly(
+                        harness,
+                        OwViewerLifecycleEvent.Operation.SAVE_POSE_TO,
+                        ExportLifecycleEvent.Kind.POSE,
+                        () -> harness.facade.expressionPose().savePoseTo(handle)));
+
+        assertExportVetoedCleanly(
+                harness,
+                OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT_AS,
+                ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                () -> harness.facade.owProject().saveProjectAs(projectPath));
+        withWriteGrant(
+                projectPath,
+                handle -> assertExportVetoedCleanly(
+                        harness,
+                        OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT_AS,
+                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                        () -> harness.facade.owProject().saveProjectAs(handle)));
+    }
+
+    @Test
+    void owViewerBeforeVetoShortCircuitsBeforeExportVetoOnOwExportOverload() {
+        final Harness harness = new Harness();
+        harness.shouldVeto.set(true);
+        harness.shouldVetoExport.set(true);
+
+        final IllegalStateException veto = assertThrows(
+                IllegalStateException.class,
+                () -> harness.facade.owProject().saveProjectAs(Path.of("project.model3.json")));
+        assertTrue(veto.getMessage().contains("blocked-by-ow-policy"));
+        assertEquals(0, harness.delegateCalls.get());
+        assertEquals(List.of("BeforeVeto:SAVE_OW_PROJECT_AS"), harness.owPhases);
+        assertTrue(harness.opPhases.isEmpty());
+        assertTrue(harness.exportPhases.isEmpty(), "OW veto must short-circuit before ExportLifecycleEvent.BeforeVeto");
+    }
+
+    @Test
+    void owWriteExportNormalPathEmitsFullNestedThreeFamilyLifecycle() {
+        final Harness harness = new Harness();
+        harness.returnValidSnapshots.set(true);
+
+        harness.clear();
+        harness.facade.expressionPose().saveProjectAs(Path.of("project.model3.json"));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:SAVE_EXPRESSION_POSE_PROJECT_AS",
+                        "ExportBeforeVeto:OW_MODEL_PROJECT",
+                        "Before:SAVE_EXPRESSION_POSE_PROJECT_AS",
+                        "OpBefore:MANAGE_OW_EXPRESSION_POSE",
+                        "ExportBefore:OW_MODEL_PROJECT",
+                        "ExportOn:OW_MODEL_PROJECT",
+                        "ExportAfter:OW_MODEL_PROJECT:true",
+                        "OpOn:MANAGE_OW_EXPRESSION_POSE",
+                        "OpAfter:MANAGE_OW_EXPRESSION_POSE",
+                        "On:SAVE_EXPRESSION_POSE_PROJECT_AS",
+                        "After:SAVE_EXPRESSION_POSE_PROJECT_AS:true"),
+                harness.allPhases);
+
+        harness.clear();
+        harness.facade.expressionPose().saveExpressionTo("Smile", Path.of("smile.exp3.json"));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:SAVE_EXPRESSION_TO",
+                        "ExportBeforeVeto:EXPRESSION",
+                        "Before:SAVE_EXPRESSION_TO",
+                        "OpBefore:MANAGE_OW_EXPRESSION_POSE",
+                        "ExportBefore:EXPRESSION",
+                        "ExportOn:EXPRESSION",
+                        "ExportAfter:EXPRESSION:true",
+                        "OpOn:MANAGE_OW_EXPRESSION_POSE",
+                        "OpAfter:MANAGE_OW_EXPRESSION_POSE",
+                        "On:SAVE_EXPRESSION_TO",
+                        "After:SAVE_EXPRESSION_TO:true"),
+                harness.allPhases);
+
+        harness.clear();
+        harness.facade.expressionPose().savePoseTo(Path.of("pose.pose3.json"));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:SAVE_POSE_TO",
+                        "ExportBeforeVeto:POSE",
+                        "Before:SAVE_POSE_TO",
+                        "OpBefore:MANAGE_OW_EXPRESSION_POSE",
+                        "ExportBefore:POSE",
+                        "ExportOn:POSE",
+                        "ExportAfter:POSE:true",
+                        "OpOn:MANAGE_OW_EXPRESSION_POSE",
+                        "OpAfter:MANAGE_OW_EXPRESSION_POSE",
+                        "On:SAVE_POSE_TO",
+                        "After:SAVE_POSE_TO:true"),
+                harness.allPhases);
+
+        harness.clear();
+        harness.facade.owProject().saveProjectAs(Path.of("project.model3.json"));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:SAVE_OW_PROJECT_AS",
+                        "ExportBeforeVeto:OW_MODEL_PROJECT",
+                        "Before:SAVE_OW_PROJECT_AS",
+                        "OpBefore:UPDATE_OW_PROJECT",
+                        "ExportBefore:OW_MODEL_PROJECT",
+                        "ExportOn:OW_MODEL_PROJECT",
+                        "ExportAfter:OW_MODEL_PROJECT:true",
+                        "OpOn:UPDATE_OW_PROJECT",
+                        "OpAfter:UPDATE_OW_PROJECT",
+                        "On:SAVE_OW_PROJECT_AS",
+                        "After:SAVE_OW_PROJECT_AS:true"),
+                harness.allPhases);
+        assertEquals(4, harness.delegateCalls.get());
+    }
+
+    @Test
+    void owWriteExportHostFailureEmitsPairedFailureAfterAcrossAllThreeFamilies() {
+        final Harness harness = new Harness();
+        harness.throwOnDelegate.set(true);
+
+        final IllegalStateException error = assertThrows(
+                IllegalStateException.class,
+                () -> harness.facade.owProject().saveProjectAs(Path.of("project.model3.json")));
+        assertEquals("simulated-host-failure", error.getMessage());
+        assertEquals(1, harness.delegateCalls.get());
+        assertEquals(
+                List.of(
+                        "BeforeVeto:SAVE_OW_PROJECT_AS",
+                        "ExportBeforeVeto:OW_MODEL_PROJECT",
+                        "Before:SAVE_OW_PROJECT_AS",
+                        "OpBefore:UPDATE_OW_PROJECT",
+                        "ExportBefore:OW_MODEL_PROJECT",
+                        "ExportAfter:OW_MODEL_PROJECT:false",
+                        "OpAfter:UPDATE_OW_PROJECT",
+                        "After:SAVE_OW_PROJECT_AS:false"),
+                harness.allPhases);
+    }
+
+    @Test
+    void owWriteExportSkipsExportVetoAndLifecycleWhenExportScopeAlreadyActiveOnThread() {
+        final Harness harness = new Harness();
+        harness.shouldVetoExport.set(true);
+        harness.returnValidSnapshots.set(true);
+
+        harness.coordinator.exportLifecycle().runWithinActiveScope(() -> {
+            harness.facade.owProject().saveProjectAs(Path.of("project.model3.json"));
+            return null;
+        });
+
+        assertEquals(1, harness.delegateCalls.get());
+        assertTrue(harness.exportPhases.isEmpty(), "reentrant export scope must skip ExportLifecycleEvent");
+        assertFourPhase(
+                harness, OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT_AS, CubismOperation.UPDATE_OW_PROJECT);
+    }
+
+    private static void assertExportVetoedCleanly(
+            final Harness harness,
+            final OwViewerLifecycleEvent.Operation expectedOwOp,
+            final ExportLifecycleEvent.Kind expectedExportKind,
+            final Runnable action) {
+        harness.clear();
+        final int callsBefore = harness.delegateCalls.get();
+        final IllegalStateException veto = assertThrows(IllegalStateException.class, action::run);
+        assertTrue(veto.getMessage().contains("blocked-by-export-policy"));
+        assertEquals(callsBefore, harness.delegateCalls.get(), "vetoed export must not invoke host delegate");
+        assertEquals(List.of("BeforeVeto:" + expectedOwOp), harness.owPhases);
+        assertTrue(harness.opPhases.isEmpty(), "vetoed export must not publish any CubismOperationLifecycleEvent");
+        assertEquals(List.of("ExportBeforeVeto:" + expectedExportKind), harness.exportPhases);
+        assertEquals(
+                List.of("BeforeVeto:" + expectedOwOp, "ExportBeforeVeto:" + expectedExportKind), harness.allPhases);
+    }
+
+    private static void withWriteGrant(final Path resolvedPath, final Consumer<UserFileHandle> body) {
+        final BiFunction<String, UserFileHandle, Path> previous = readPreviousWriteResolver();
+        final UserFileHandle handle = (UserFileHandle) Proxy.newProxyInstance(
+                UserFileHandle.class.getClassLoader(), new Class<?>[] {UserFileHandle.class}, (proxy, method, args) -> {
+                    if ("displayName".equals(method.getName())) {
+                        return resolvedPath.getFileName().toString();
+                    }
+                    if ("toString".equals(method.getName())) {
+                        return "UserFileHandle[" + resolvedPath.getFileName() + "]";
+                    }
+                    if ("hashCode".equals(method.getName())) {
+                        return System.identityHashCode(proxy);
+                    }
+                    if ("equals".equals(method.getName())) {
+                        return proxy == args[0];
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        EditorTrackAssetGrantBridge.registerWriteFileResolver((pluginId, h) -> h == handle ? resolvedPath : null);
+        try {
+            body.accept(handle);
+        } finally {
+            EditorTrackAssetGrantBridge.registerWriteFileResolver(previous);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static BiFunction<String, UserFileHandle, Path> readPreviousWriteResolver() {
+        try {
+            final var field = EditorTrackAssetGrantBridge.class.getDeclaredField("writeFileResolver");
+            field.setAccessible(true);
+            return (BiFunction<String, UserFileHandle, Path>) field.get(null);
+        } catch (ReflectiveOperationException exception) {
+            throw new AssertionError(exception);
+        }
+    }
+
     private static void assertFourPhase(
             final Harness harness,
             final OwViewerLifecycleEvent.Operation expectedOwOp,
@@ -319,12 +571,20 @@ final class CubismFacadeOwViewerLifecycleTest {
             final EditorObjectLifecycleCoordinator coordinator,
             final AtomicInteger delegateCalls,
             final AtomicBoolean throwOnDelegate) {
+        return buildFacade(coordinator, delegateCalls, throwOnDelegate, new AtomicBoolean(false));
+    }
+
+    private static CubismFacadeImpl buildFacade(
+            final EditorObjectLifecycleCoordinator coordinator,
+            final AtomicInteger delegateCalls,
+            final AtomicBoolean throwOnDelegate,
+            final AtomicBoolean returnValidSnapshots) {
         final List<dev.turboism.sdk.permission.PluginPermission> allPermissions = PermissionIds.KNOWN_IDS.stream()
                 .map(CubismFacadeTestFixtures::permission)
                 .toList();
         final CubismPermissionGate gate =
                 new CubismPermissionGate("plugin.ow.test", allPermissions, audit -> {}, FIXED_CLOCK);
-        final CubismEditorBridgePort bridge = new StubBridgePort(delegateCalls, throwOnDelegate);
+        final CubismEditorBridgePort bridge = new StubBridgePort(delegateCalls, throwOnDelegate, returnValidSnapshots);
         return CubismFacadeImpl.builder(sampleSource(), gate)
                 .editorObjectLifecycle(coordinator)
                 .editorBridgeServices(bridge)
@@ -335,10 +595,14 @@ final class CubismFacadeOwViewerLifecycleTest {
         final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
         final EditorObjectLifecycleCoordinator coordinator = new EditorObjectLifecycleCoordinator();
         final AtomicBoolean shouldVeto = new AtomicBoolean(false);
+        final AtomicBoolean shouldVetoExport = new AtomicBoolean(false);
         final AtomicBoolean throwOnDelegate = new AtomicBoolean(false);
+        final AtomicBoolean returnValidSnapshots = new AtomicBoolean(false);
         final AtomicInteger delegateCalls = new AtomicInteger(0);
         final List<String> owPhases = new ArrayList<>();
         final List<String> opPhases = new ArrayList<>();
+        final List<String> exportPhases = new ArrayList<>();
+        final List<String> allPhases = new ArrayList<>();
         Optional<String> lastOwSubjectId = Optional.empty();
         final CubismFacadeImpl facade;
 
@@ -346,44 +610,81 @@ final class CubismFacadeOwViewerLifecycleTest {
             coordinator.attachEventBroker(broker);
             final RuntimeEventBroker.Owner owner = broker.admit("ow.lifecycle.test");
             broker.subscribe(owner.key(), OwViewerLifecycleEvent.BeforeVeto.class, event -> {
-                owPhases.add("BeforeVeto:" + event.operation());
+                final String entry = "BeforeVeto:" + event.operation();
+                owPhases.add(entry);
+                allPhases.add(entry);
                 lastOwSubjectId = event.subjectId();
                 if (shouldVeto.get()) {
                     event.cancel("blocked-by-ow-policy");
                 }
             });
             broker.subscribe(owner.key(), OwViewerLifecycleEvent.Before.class, event -> {
-                owPhases.add("Before:" + event.operation());
+                final String entry = "Before:" + event.operation();
+                owPhases.add(entry);
+                allPhases.add(entry);
                 lastOwSubjectId = event.subjectId();
             });
             broker.subscribe(owner.key(), OwViewerLifecycleEvent.On.class, event -> {
-                owPhases.add("On:" + event.operation());
+                final String entry = "On:" + event.operation();
+                owPhases.add(entry);
+                allPhases.add(entry);
                 lastOwSubjectId = event.subjectId();
             });
             broker.subscribe(owner.key(), OwViewerLifecycleEvent.After.class, event -> {
-                owPhases.add("After:" + event.operation() + ":" + event.succeeded());
+                final String entry = "After:" + event.operation() + ":" + event.succeeded();
+                owPhases.add(entry);
+                allPhases.add(entry);
                 lastOwSubjectId = event.subjectId();
             });
             broker.subscribe(owner.key(), CubismOperationLifecycleEvent.Before.class, event -> {
                 assertEquals(
                         CubismOperationOrigin.TURBOISM_API, event.operation().origin());
-                opPhases.add("OpBefore:" + event.operation().operation());
+                final String entry = "OpBefore:" + event.operation().operation();
+                opPhases.add(entry);
+                allPhases.add(entry);
             });
-            broker.subscribe(
-                    owner.key(),
-                    CubismOperationLifecycleEvent.On.class,
-                    event -> opPhases.add("OpOn:" + event.operation().operation()));
-            broker.subscribe(
-                    owner.key(),
-                    CubismOperationLifecycleEvent.After.class,
-                    event -> opPhases.add("OpAfter:" + event.operation().operation()));
+            broker.subscribe(owner.key(), CubismOperationLifecycleEvent.On.class, event -> {
+                final String entry = "OpOn:" + event.operation().operation();
+                opPhases.add(entry);
+                allPhases.add(entry);
+            });
+            broker.subscribe(owner.key(), CubismOperationLifecycleEvent.After.class, event -> {
+                final String entry = "OpAfter:" + event.operation().operation();
+                opPhases.add(entry);
+                allPhases.add(entry);
+            });
+            broker.subscribe(owner.key(), ExportLifecycleEvent.BeforeVeto.class, event -> {
+                final String entry = "ExportBeforeVeto:" + event.descriptor().kind();
+                exportPhases.add(entry);
+                allPhases.add(entry);
+                if (shouldVetoExport.get()) {
+                    event.cancel("blocked-by-export-policy");
+                }
+            });
+            broker.subscribe(owner.key(), ExportLifecycleEvent.Before.class, event -> {
+                final String entry = "ExportBefore:" + event.descriptor().kind();
+                exportPhases.add(entry);
+                allPhases.add(entry);
+            });
+            broker.subscribe(owner.key(), ExportLifecycleEvent.On.class, event -> {
+                final String entry = "ExportOn:" + event.descriptor().kind();
+                exportPhases.add(entry);
+                allPhases.add(entry);
+            });
+            broker.subscribe(owner.key(), ExportLifecycleEvent.After.class, event -> {
+                final String entry = "ExportAfter:" + event.descriptor().kind() + ":" + event.succeeded();
+                exportPhases.add(entry);
+                allPhases.add(entry);
+            });
             owner.activate();
-            facade = buildFacade(coordinator, delegateCalls, throwOnDelegate);
+            facade = buildFacade(coordinator, delegateCalls, throwOnDelegate, returnValidSnapshots);
         }
 
         void clear() {
             owPhases.clear();
             opPhases.clear();
+            exportPhases.clear();
+            allPhases.clear();
             lastOwSubjectId = Optional.empty();
         }
     }
@@ -397,19 +698,32 @@ final class CubismFacadeOwViewerLifecycleTest {
         private final OwModelSettingsService owModelSettings;
         private final OwProjectService owProject;
 
-        StubBridgePort(final AtomicInteger delegateCalls, final AtomicBoolean throwOnDelegate) {
-            this.expressionPose = recordingProxy(NativeExpressionPoseService.class, delegateCalls, throwOnDelegate);
-            this.motionSync = recordingProxy(MotionSyncService.class, delegateCalls, throwOnDelegate);
-            this.owHitAreas = recordingProxy(OwHitAreaService.class, delegateCalls, throwOnDelegate);
-            this.owMotions = recordingProxy(OwMotionService.class, delegateCalls, throwOnDelegate);
-            this.owUserData = recordingProxy(OwUserDataService.class, delegateCalls, throwOnDelegate);
-            this.owModelSettings = recordingProxy(OwModelSettingsService.class, delegateCalls, throwOnDelegate);
-            this.owProject = recordingProxy(OwProjectService.class, delegateCalls, throwOnDelegate);
+        StubBridgePort(
+                final AtomicInteger delegateCalls,
+                final AtomicBoolean throwOnDelegate,
+                final AtomicBoolean returnValidSnapshots) {
+            this.expressionPose = recordingProxy(
+                    NativeExpressionPoseService.class, delegateCalls, throwOnDelegate, returnValidSnapshots);
+            this.motionSync =
+                    recordingProxy(MotionSyncService.class, delegateCalls, throwOnDelegate, returnValidSnapshots);
+            this.owHitAreas =
+                    recordingProxy(OwHitAreaService.class, delegateCalls, throwOnDelegate, returnValidSnapshots);
+            this.owMotions =
+                    recordingProxy(OwMotionService.class, delegateCalls, throwOnDelegate, returnValidSnapshots);
+            this.owUserData =
+                    recordingProxy(OwUserDataService.class, delegateCalls, throwOnDelegate, returnValidSnapshots);
+            this.owModelSettings =
+                    recordingProxy(OwModelSettingsService.class, delegateCalls, throwOnDelegate, returnValidSnapshots);
+            this.owProject =
+                    recordingProxy(OwProjectService.class, delegateCalls, throwOnDelegate, returnValidSnapshots);
         }
 
         @SuppressWarnings("unchecked")
         private static <T> T recordingProxy(
-                final Class<T> iface, final AtomicInteger delegateCalls, final AtomicBoolean throwOnDelegate) {
+                final Class<T> iface,
+                final AtomicInteger delegateCalls,
+                final AtomicBoolean throwOnDelegate,
+                final AtomicBoolean returnValidSnapshots) {
             return (T) Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[] {iface}, (proxy, method, args) -> {
                 if (method.getDeclaringClass() == Object.class) {
                     return switch (method.getName()) {
@@ -424,6 +738,33 @@ final class CubismFacadeOwViewerLifecycleTest {
                     throw new IllegalStateException("simulated-host-failure");
                 }
                 final Class<?> ret = method.getReturnType();
+                if (returnValidSnapshots.get()) {
+                    if (ret == NativeExpressionPoseService.ViewerWindowState.class) {
+                        return new NativeExpressionPoseService.ViewerWindowState(
+                                true,
+                                true,
+                                true,
+                                true,
+                                "project.model3.json",
+                                "",
+                                0,
+                                false,
+                                "project.model3.json",
+                                false);
+                    }
+                    if (ret == NativeExpressionPoseService.ExpressionSnapshot.class) {
+                        return new NativeExpressionPoseService.ExpressionSnapshot(
+                                "Smile", "smile.exp3.json", 500, 500, false, List.of());
+                    }
+                    if (ret == NativeExpressionPoseService.PoseSnapshot.class) {
+                        return new NativeExpressionPoseService.PoseSnapshot(
+                                true, true, "pose.pose3.json", 500, false, List.of(), List.of());
+                    }
+                    if (ret == OwProjectService.ProjectStateSnapshot.class) {
+                        return new OwProjectService.ProjectStateSnapshot(
+                                true, "project.model3.json", "project.model3.json", false);
+                    }
+                }
                 if (ret == boolean.class) return Boolean.FALSE;
                 if (ret == int.class) return 0;
                 if (ret == long.class) return 0L;

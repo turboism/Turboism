@@ -79,10 +79,14 @@ public final class PhysicsEditorHostValidationPlugin implements TurboismPlugin {
         final StringBuilder report = new StringBuilder();
         report.append("probe=physics-editor-host-probe\n");
         if (!targetDir.isEmpty()) {
-            report.append("targetPluginDir=").append(ProbeAssertions.singleLine(targetDir)).append('\n');
+            report.append("targetPluginDir=")
+                    .append(ProbeAssertions.singleLine(targetDir))
+                    .append('\n');
         }
         if (!targetId.isEmpty()) {
-            report.append("targetPluginId=").append(ProbeAssertions.singleLine(targetId)).append('\n');
+            report.append("targetPluginId=")
+                    .append(ProbeAssertions.singleLine(targetId))
+                    .append('\n');
         }
         try {
             final Optional<CubismModel> activeModel = ActiveModelGate.await(context, READY_TIMEOUT_MILLIS);
@@ -126,19 +130,23 @@ public final class PhysicsEditorHostValidationPlugin implements TurboismPlugin {
                     focusEvents.size(),
                     !focusEvents.isEmpty() ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
             if (!focusEvents.isEmpty()) {
-                report.append("initialFocusKind=").append(focusEvents.get(0).kind().name()).append('\n');
+                report.append("initialFocusKind=")
+                        .append(focusEvents.get(0).kind().name())
+                        .append('\n');
             }
         }
 
         if ("physics-editor-group-batch".equals(targetDir)) {
-            final boolean tablesPresent = context.services().find(HostTableSurfaceService.class).isPresent();
+            final boolean tablesPresent =
+                    context.services().find(HostTableSurfaceService.class).isPresent();
             assertions.record(
                     "hostTableSurface.available",
                     true,
                     tablesPresent,
                     tablesPresent ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         } else if ("physics-runtime-parameter-monitor".equals(targetDir)) {
-            final boolean panelsPresent = context.services().find(HostPanelSurfaceService.class).isPresent();
+            final boolean panelsPresent =
+                    context.services().find(HostPanelSurfaceService.class).isPresent();
             assertions.record(
                     "hostPanelSurface.available",
                     true,

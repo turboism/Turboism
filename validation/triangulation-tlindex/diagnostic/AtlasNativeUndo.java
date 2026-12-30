@@ -27,8 +27,9 @@ final class AtlasNativeUndo {
         return new AtlasUndoGuard.Snapshot(doc, manager, index, list);
     }
 
-    static void undo(Object controller, File taskFixture, AtlasUndoGuard.Snapshot before,
-                     AtlasUndoGuard.Snapshot applied) throws Exception {
+    static void undo(
+            Object controller, File taskFixture, AtlasUndoGuard.Snapshot before, AtlasUndoGuard.Snapshot applied)
+            throws Exception {
         requireEdt();
         AtlasUndoGuard.requireSingleNewEdit(before, applied);
         AtlasUndoGuard.requireUnchanged(applied, snapshot(controller, taskFixture));
@@ -37,7 +38,8 @@ final class AtlasNativeUndo {
         }
         Method command = null;
         for (Method candidate : controller.getClass().getMethods()) {
-            if (candidate.getName().equals("command_undo") && candidate.getParameterCount() == 1
+            if (candidate.getName().equals("command_undo")
+                    && candidate.getParameterCount() == 1
                     && candidate.getReturnType() == void.class
                     && candidate.getParameterTypes()[0].isInstance(applied.document())) {
                 if (command != null) throw new IllegalStateException("ambiguous native undo command");

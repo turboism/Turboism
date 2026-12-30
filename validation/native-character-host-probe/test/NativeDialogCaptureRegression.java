@@ -9,13 +9,14 @@ public final class NativeDialogCaptureRegression {
         var armed = new AtomicBoolean();
         var pane = new JOptionPane("Import complete", JOptionPane.INFORMATION_MESSAGE);
         var dialog = new JDialog() {
-            @Override public boolean isShowing() {
+            @Override
+            public boolean isShowing() {
                 boolean showing = super.isShowing();
-                boolean probeRead = java.util.Arrays.stream(Thread.currentThread().getStackTrace())
+                boolean probeRead = java.util.Arrays.stream(
+                                Thread.currentThread().getStackTrace())
                         .anyMatch(f -> f.getClassName().equals(NativeCharacterHostProbe.class.getName())
                                 && f.getMethodName().equals("visible"));
-                if (showing && probeRead && armed.compareAndSet(true, false))
-                    EventQueue.invokeLater(this::dispose);
+                if (showing && probeRead && armed.compareAndSet(true, false)) EventQueue.invokeLater(this::dispose);
                 return showing;
             }
         };

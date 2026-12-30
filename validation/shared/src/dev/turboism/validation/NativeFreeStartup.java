@@ -35,17 +35,15 @@ public final class NativeFreeStartup {
     /** News windows already closed once; bounds the evidence line to one per instance. */
     private static final Set<Window> CLOSED_NEWS_WINDOWS =
             Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
-    private static final String ANNOUNCEMENT_DIALOG_CLASS =
-            "com.live2d.cubism.appCtrlImpl.ui.dialog.a";
+
+    private static final String ANNOUNCEMENT_DIALOG_CLASS = "com.live2d.cubism.appCtrlImpl.ui.dialog.a";
     private static final String ANNOUNCEMENT_STAGE_FIELD = "d";
     private static final String JAVAFX_PLATFORM_CLASS = "javafx.application.Platform";
     private static final String UUCONFIG_CLASS = "com.live2d.util.UUConfig";
     private static final String UUCONFIG_INSTANCE_FIELD = "a";
     private static final String UUCONFIG_WRITE_METHOD = "b";
-    private static final String ANNOUNCEMENT_DO_NOT_SHOW_TODAY_KEY =
-            "AnnouncementDialog_DoNotShowAgainToday";
-    private static final String ANNOUNCEMENT_LAST_OPENED_DATE_KEY =
-            "AnnouncementDialog_LastOpenedDate";
+    private static final String ANNOUNCEMENT_DO_NOT_SHOW_TODAY_KEY = "AnnouncementDialog_DoNotShowAgainToday";
+    private static final String ANNOUNCEMENT_LAST_OPENED_DATE_KEY = "AnnouncementDialog_LastOpenedDate";
     private static final int ANNOUNCEMENT_SUPPRESSED_DATE = 99991231;
     private static final long ANNOUNCEMENT_HIDE_WAIT_MILLIS = 250L;
     /** Announcement stages already hidden; maps stage instance to last hide attempt millis. */
@@ -76,9 +74,9 @@ public final class NativeFreeStartup {
     /** Attempt budget per dialog: bounds the retry of an answer whose target
      * keeps showing (a stubborn modal must not be clicked forever). */
     private static final int MAX_DELIVERY_ATTEMPTS = 8;
+
     private static final int DELIVERY_VERIFY_MILLIS = 800;
-    private static final Map<Dialog, Integer> DELIVERY_ATTEMPTS =
-            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Dialog, Integer> DELIVERY_ATTEMPTS = Collections.synchronizedMap(new WeakHashMap<>());
     /** The active-trial welcome expiry phrase, with the day count as data. */
     private static final java.util.regex.Pattern TRIAL_EXPIRY_DAYS =
             java.util.regex.Pattern.compile("Trial (license|period) will expire in [1-9]\\d* day\\(s\\)");
@@ -135,8 +133,7 @@ public final class NativeFreeStartup {
      * when the dialog is gone or the budget is spent.
      */
     private static boolean unmarkForRetry(final Dialog dialog) {
-        if (!dialog.isShowing()
-                || DELIVERY_ATTEMPTS.merge(dialog, 1, Integer::sum) >= MAX_DELIVERY_ATTEMPTS) {
+        if (!dialog.isShowing() || DELIVERY_ATTEMPTS.merge(dialog, 1, Integer::sum) >= MAX_DELIVERY_ATTEMPTS) {
             return false;
         }
         ACTIONED_DIALOGS.remove(dialog);
@@ -202,7 +199,8 @@ public final class NativeFreeStartup {
         pending.add(root);
         for (int index = 0; index < pending.size() && index < 200; index++) {
             final Component component = pending.get(index);
-            if (component instanceof JLabel label) labels.append(label.getText()).append('\n');
+            if (component instanceof JLabel label)
+                labels.append(label.getText()).append('\n');
             if (component instanceof Container container && pending.size() < 200) {
                 pending.addAll(Arrays.asList(container.getComponents()));
             }
@@ -284,9 +282,12 @@ public final class NativeFreeStartup {
     /** Label set that dismisses without enabling anything; never clicked here. */
     private static boolean isCancelClassLabel(final String label) {
         final String base = baseLabel(label);
-        return "Cancel".equals(base) || "No".equals(base)
-                || "取消".equals(base) || "否".equals(base)
-                || "キャンセル".equals(base) || "いいえ".equals(base);
+        return "Cancel".equals(base)
+                || "No".equals(base)
+                || "取消".equals(base)
+                || "否".equals(base)
+                || "キャンセル".equals(base)
+                || "いいえ".equals(base);
     }
 
     /**
@@ -297,9 +298,12 @@ public final class NativeFreeStartup {
      */
     private static boolean isNeutralClassLabel(final String label) {
         final String base = baseLabel(label);
-        return "Don't show again".equals(base) || "Don’t show again".equals(base)
-                || "Do not show again".equals(base) || "不再提示".equals(base)
-                || "不再显示".equals(base) || "今後表示しない".equals(base);
+        return "Don't show again".equals(base)
+                || "Don’t show again".equals(base)
+                || "Do not show again".equals(base)
+                || "不再提示".equals(base)
+                || "不再显示".equals(base)
+                || "今後表示しない".equals(base);
     }
 
     /**
@@ -311,10 +315,18 @@ public final class NativeFreeStartup {
      */
     static boolean isNewerModelAcceptLabel(final String label) {
         final String base = baseLabel(label);
-        return "Load".equals(base) || "OK".equals(base) || "Open".equals(base)
-                || "Yes".equals(base) || "加载".equals(base) || "打开".equals(base)
-                || "确定".equals(base) || "確定".equals(base) || "ロード".equals(base)
-                || "開く".equals(base) || "はい".equals(base) || "是".equals(base);
+        return "Load".equals(base)
+                || "OK".equals(base)
+                || "Open".equals(base)
+                || "Yes".equals(base)
+                || "加载".equals(base)
+                || "打开".equals(base)
+                || "确定".equals(base)
+                || "確定".equals(base)
+                || "ロード".equals(base)
+                || "開く".equals(base)
+                || "はい".equals(base)
+                || "是".equals(base);
     }
 
     /**
@@ -328,8 +340,8 @@ public final class NativeFreeStartup {
         // Locale/resource variants disagree on casing ("Would you like to
         // start the Trial?" on some installs, "...start the trial?" and "The
         // free trial..." on others), so match case-insensitively.
-        final String plain = text.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ")
-                .trim().toLowerCase(Locale.ROOT);
+        final String plain =
+                text.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
         return plain.contains("limited period of 42 days") && plain.contains("trial");
     }
 
@@ -339,8 +351,8 @@ public final class NativeFreeStartup {
      * cancel class label, and at least one confirm-class entry must exist.
      * Anything else (purchase, activation, unknown labels) refuses the click.
      */
-    private static AbstractButton proTrialConfirmButton(final List<AbstractButton> buttons,
-            final List<String> buttonTexts) {
+    private static AbstractButton proTrialConfirmButton(
+            final List<AbstractButton> buttons, final List<String> buttonTexts) {
         AbstractButton confirm = null;
         AbstractButton ok = null;
         for (int index = 0; index < buttons.size(); index++) {
@@ -363,8 +375,7 @@ public final class NativeFreeStartup {
      * report: every labelled choice must be an OK-class button so no
      * destructive or purchase option can be clicked.
      */
-    public static boolean isProTrialActivation(final String title, final String text,
-            final List<String> buttonTexts) {
+    public static boolean isProTrialActivation(final String title, final String text, final List<String> buttonTexts) {
         if (text == null || buttonTexts == null) return false;
         boolean okSeen = false;
         for (String label : buttonTexts) {
@@ -374,10 +385,10 @@ public final class NativeFreeStartup {
         }
         if (!okSeen) return false;
         final String combined = ((title == null ? "" : title) + " " + text)
-                .replaceAll("<[^>]*>", " ").toLowerCase(Locale.ROOT);
+                .replaceAll("<[^>]*>", " ")
+                .toLowerCase(Locale.ROOT);
         return combined.contains("activation successful")
-                || (combined.contains("trial")
-                        && (combined.contains("activat") || combined.contains("success")));
+                || (combined.contains("trial") && (combined.contains("activat") || combined.contains("success")));
     }
 
     /**
@@ -387,8 +398,7 @@ public final class NativeFreeStartup {
      * handling closes the window itself, never its controls, which open the
      * download page or release notes, or toggle a startup preference.
      */
-    public static boolean isHomeNewsDialog(final String title, final String text,
-            final List<String> buttonTexts) {
+    public static boolean isHomeNewsDialog(final String title, final String text, final List<String> buttonTexts) {
         if (!"Home".equals(title)) return false;
         final StringBuilder combined = new StringBuilder(text == null ? "" : text);
         if (buttonTexts != null) {
@@ -397,13 +407,14 @@ public final class NativeFreeStartup {
             }
         }
         final String value = combined.toString();
-        return value.contains("A new version is available.")
-                && value.contains("News and Release Notes");
+        return value.contains("A new version is available.") && value.contains("News and Release Notes");
     }
 
     /** Matches only the FREE welcome message, not trial or general confirmations. */
     public static boolean isWelcome(final String title, final String text) {
-        return "Confirm".equals(title) && text != null && text.contains("Welcome!")
+        return "Confirm".equals(title)
+                && text != null
+                && text.contains("Welcome!")
                 && text.contains("Start as FREE version with limited functions");
     }
 
@@ -420,15 +431,15 @@ public final class NativeFreeStartup {
      */
     public static boolean isActiveTrialWelcome(final String title, final String text) {
         if (!"Confirm".equals(title) || text == null) return false;
-        final String plain = text.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
-        return plain.contains("Welcome!")
-                && TRIAL_EXPIRY_DAYS.matcher(plain).find()
-                && plain.contains("terminate");
+        final String plain =
+                text.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
+        return plain.contains("Welcome!") && TRIAL_EXPIRY_DAYS.matcher(plain).find() && plain.contains("terminate");
     }
 
     /** Known native warning; user explicitly authorized opening the task fixture. */
     public static boolean isNewerModel(final String title, final String text) {
-        return "Warning".equals(title) && text != null
+        return "Warning".equals(title)
+                && text != null
                 && text.contains("The file you are trying to load was created using a newer version")
                 && text.contains("Current editor version:")
                 && text.contains("Version of the file you are trying to load:");
@@ -446,15 +457,16 @@ public final class NativeFreeStartup {
     public static boolean isNewerModelPrompt(final String title, final String text) {
         if (isNewerModel(title, text)) return true;
         if (text == null) return false;
-        if (isUpdatePage(title, text) || isProTrialConfirm(title, text)
-                || isHomeNewsDialog(title, text, null) || isWelcome(title, text)
+        if (isUpdatePage(title, text)
+                || isProTrialConfirm(title, text)
+                || isHomeNewsDialog(title, text, null)
+                || isWelcome(title, text)
                 || isActiveTrialWelcome(title, text)) {
             return false;
         }
-        final String plain = text.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ")
-                .trim().toLowerCase(Locale.ROOT);
-        return plain.contains("newer version") || plain.contains("破損")
-                || plain.contains("损坏") || plain.contains("受損");
+        final String plain =
+                text.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
+        return plain.contains("newer version") || plain.contains("破損") || plain.contains("损坏") || plain.contains("受損");
     }
 
     /**
@@ -463,8 +475,8 @@ public final class NativeFreeStartup {
      * label and at least one accept must exist. Anything else (purchase,
      * activation, unknown third actions) refuses the answer entirely.
      */
-    private static AbstractButton newerModelAcceptButton(final List<AbstractButton> buttons,
-            final List<String> buttonTexts) {
+    private static AbstractButton newerModelAcceptButton(
+            final List<AbstractButton> buttons, final List<String> buttonTexts) {
         AbstractButton accept = null;
         for (int index = 0; index < buttons.size(); index++) {
             final String label = index < buttonTexts.size() ? buttonTexts.get(index) : null;
@@ -480,25 +492,31 @@ public final class NativeFreeStartup {
 
     /** Known update prompt; never exit the editor or open its download page. */
     public static boolean isUpdatePage(final String title, final String text) {
-        return "Note!".equals(title) && text != null
+        return "Note!".equals(title)
+                && text != null
                 && text.contains("A new version has been released.")
                 && text.contains("Do you want to exit the Editor and open the download page?");
     }
 
     public static String promptAction(final String title, final String text, final String button) {
         final String baseButton = baseLabel(button);
-        if (isActiveTrialWelcome(title, text) && ("OK".equals(baseButton) || "Continue".equals(baseButton)
-                || "确定".equals(baseButton) || "继续使用".equals(baseButton))) {
+        if (isActiveTrialWelcome(title, text)
+                && ("OK".equals(baseButton)
+                        || "Continue".equals(baseButton)
+                        || "确定".equals(baseButton)
+                        || "继续使用".equals(baseButton))) {
             return "ACTIVE_TRIAL_WELCOME_ACKNOWLEDGED";
         }
         if (("Information Dialog Box".equals(title) || "Information".equals(title))
-                && "OK".equals(baseButton) && text != null
+                && "OK".equals(baseButton)
+                && text != null
                 && text.contains("Screen Color is only available in the PRO version.")
                 && text.contains("Save failed. Please try again meeting the restrictions.")) {
             return "FREE_SCREEN_COLOR_SAVE_FAILURE_ACKNOWLEDGED";
         }
         if (("Information Dialog Box".equals(title) || "Information".equals(title))
-                && "OK".equals(baseButton) && text != null
+                && "OK".equals(baseButton)
+                && text != null
                 && text.contains("Multiply Color is only available in the PRO version.")
                 && text.contains("Save failed. Please try again meeting the restrictions.")) {
             return "FREE_MULTIPLY_COLOR_SAVE_FAILURE_ACKNOWLEDGED";
@@ -509,18 +527,21 @@ public final class NativeFreeStartup {
         // rejected save. Listed after the feature-specific rules above so they
         // keep their own evidence labels.
         if (("Information Dialog Box".equals(title) || "Information".equals(title))
-                && "OK".equals(baseButton) && text != null
+                && "OK".equals(baseButton)
+                && text != null
                 && text.contains("Save failed. Please try again meeting the restrictions.")) {
             return "FREE_SAVE_RESTRICTION_ACKNOWLEDGED";
         }
         // CUBI-1477: the same restriction family on the native export path.
         if (("Information Dialog Box".equals(title) || "Information".equals(title))
-                && "OK".equals(baseButton) && text != null
+                && "OK".equals(baseButton)
+                && text != null
                 && text.contains("Export failed. Please try again meeting the restrictions.")) {
             return "FREE_EXPORT_RESTRICTION_ACKNOWLEDGED";
         }
         if (("Information Dialog Box".equals(title) || "Information".equals(title))
-                && text != null && "OK".equals(baseButton)
+                && text != null
+                && "OK".equals(baseButton)
                 && text.contains("FREE version - The max number of Parameters allowed per object: 2")
                 && text.contains("This operation is cancelled as 3 parameters are set.")) {
             return "FREE_PARAMETER_LIMIT_ACKNOWLEDGED";
@@ -547,7 +568,8 @@ public final class NativeFreeStartup {
             final StringBuilder text = new StringBuilder();
             for (int index = 0; index < pending.size() && index < 200; index++) {
                 final Component component = pending.get(index);
-                if (component instanceof JLabel label && label.isShowing()) text.append(label.getText()).append(' ');
+                if (component instanceof JLabel label && label.isShowing())
+                    text.append(label.getText()).append(' ');
                 if (component instanceof AbstractButton button && button.isShowing()) {
                     text.append("button=").append(button.getText());
                     if (!button.isEnabled()) text.append("(disabled)");
@@ -558,8 +580,8 @@ public final class NativeFreeStartup {
                 }
             }
             final String value = text.toString().replace('\n', ' ').replace('\r', ' ');
-            descriptions.add("class=" + dialog.getClass().getName() + " title=" + dialog.getTitle()
-                    + " modal=" + dialog.isModal() + " text=" + value.substring(0, Math.min(1024, value.length())));
+            descriptions.add("class=" + dialog.getClass().getName() + " title=" + dialog.getTitle() + " modal="
+                    + dialog.isModal() + " text=" + value.substring(0, Math.min(1024, value.length())));
             if (descriptions.size() == 8) break;
         }
         return descriptions.toString();
@@ -591,7 +613,8 @@ public final class NativeFreeStartup {
                 final List<String> buttonTexts = new ArrayList<>();
                 for (int index = 0; index < pending.size(); index++) {
                     final Component component = pending.get(index);
-                    if (component instanceof JLabel label) labels.append(label.getText()).append('\n');
+                    if (component instanceof JLabel label)
+                        labels.append(label.getText()).append('\n');
                     if (component instanceof AbstractButton button && button.isShowing()) {
                         buttons.add(button);
                         buttonTexts.add(button.getText());
@@ -604,7 +627,8 @@ public final class NativeFreeStartup {
                 // The non-modal news window never carries a user decision; close it
                 // once per instance and keep scanning so a coexisting modal is
                 // still handled in this pass.
-                if (!dialog.isModal() && !CLOSED_NEWS_WINDOWS.contains(dialog)
+                if (!dialog.isModal()
+                        && !CLOSED_NEWS_WINDOWS.contains(dialog)
                         && isHomeNewsDialog(dialog.getTitle(), labels.toString(), buttonTexts)) {
                     CLOSED_NEWS_WINDOWS.add(dialog);
                     ACTIONED_DIALOGS.add(dialog);
@@ -622,10 +646,10 @@ public final class NativeFreeStartup {
                         if (startChoice.equals(button.getText()) && button.isEnabled()) {
                             ACTIONED_DIALOGS.add(dialog);
                             deferClick(dialog, button);
-                            trialObservationUntilMillis = System.currentTimeMillis()
-                                    + TRIAL_OBSERVATION_MILLIS;
+                            trialObservationUntilMillis = System.currentTimeMillis() + TRIAL_OBSERVATION_MILLIS;
                             return isTrialStartButton(dialog.getTitle(), startChoice)
-                                    ? "START_PRO_TRIAL_SELECTED" : "START_FREE_SELECTED";
+                                    ? "START_PRO_TRIAL_SELECTED"
+                                    : "START_FREE_SELECTED";
                         }
                     }
                 }
@@ -634,8 +658,7 @@ public final class NativeFreeStartup {
                     if (confirm != null && confirm.isEnabled()) {
                         ACTIONED_DIALOGS.add(dialog);
                         deferClick(dialog, confirm);
-                        trialObservationUntilMillis = System.currentTimeMillis()
-                                + TRIAL_OBSERVATION_MILLIS;
+                        trialObservationUntilMillis = System.currentTimeMillis() + TRIAL_OBSERVATION_MILLIS;
                         return "PRO_TRIAL_CONFIRMED";
                     }
                     if (confirm != null) {
@@ -651,20 +674,21 @@ public final class NativeFreeStartup {
                         deferClick(dialog, ok);
                         return "FREE_WELCOME_CONFIRMED";
                     }
-                    System.out.println("NATIVE_VALIDATION_PROMPT_DISABLED title="
-                            + dialog.getTitle() + " button=OK action=FREE_WELCOME_CONFIRMED");
+                    System.out.println("NATIVE_VALIDATION_PROMPT_DISABLED title=" + dialog.getTitle()
+                            + " button=OK action=FREE_WELCOME_CONFIRMED");
                 }
-                if (allowTrial && ok != null && isProTrialActivation(dialog.getTitle(), labels.toString(), buttonTexts)) {
+                if (allowTrial
+                        && ok != null
+                        && isProTrialActivation(dialog.getTitle(), labels.toString(), buttonTexts)) {
                     if (ok.isEnabled()) {
                         ACTIONED_DIALOGS.add(dialog);
                         System.setProperty("turboism.validation.observedLicenseMode", "PRO_TRIAL_STARTED");
                         deferClick(dialog, ok);
-                        trialObservationUntilMillis = System.currentTimeMillis()
-                                + TRIAL_OBSERVATION_MILLIS;
+                        trialObservationUntilMillis = System.currentTimeMillis() + TRIAL_OBSERVATION_MILLIS;
                         return "PRO_TRIAL_ACTIVATED_ACKNOWLEDGED";
                     }
-                    System.out.println("NATIVE_VALIDATION_PROMPT_DISABLED title="
-                            + dialog.getTitle() + " button=OK action=PRO_TRIAL_ACTIVATED_ACKNOWLEDGED");
+                    System.out.println("NATIVE_VALIDATION_PROMPT_DISABLED title=" + dialog.getTitle()
+                            + " button=OK action=PRO_TRIAL_ACTIVATED_ACKNOWLEDGED");
                 }
                 // The newer-file gate default-focuses Cancel: the answer must
                 // reach the accept control itself. The EDT-deferred runnable
@@ -689,7 +713,8 @@ public final class NativeFreeStartup {
                     if (action == null) continue;
                     if (!button.isEnabled()) {
                         System.out.println("NATIVE_VALIDATION_PROMPT_DISABLED title="
-                                + dialog.getTitle() + " text=" + labels.toString().replace('\n', ' ')
+                                + dialog.getTitle() + " text="
+                                + labels.toString().replace('\n', ' ')
                                 + " button=" + button.getText() + " action=" + action);
                         continue;
                     }
@@ -750,7 +775,8 @@ public final class NativeFreeStartup {
             final StringBuilder text = new StringBuilder();
             for (int index = 0; index < pending.size() && index < 200; index++) {
                 final Component component = pending.get(index);
-                if (component instanceof JLabel label && label.isShowing()) text.append(label.getText()).append(' ');
+                if (component instanceof JLabel label && label.isShowing())
+                    text.append(label.getText()).append(' ');
                 if (component instanceof AbstractButton button && button.isShowing()) {
                     text.append("button=").append(button.getText());
                     if (!button.isEnabled()) text.append("(disabled)");
@@ -761,7 +787,8 @@ public final class NativeFreeStartup {
                 }
             }
             final String value = text.toString().replace('\n', ' ').replace('\r', ' ');
-            final StringBuilder entry = new StringBuilder("class=").append(window.getClass().getName());
+            final StringBuilder entry =
+                    new StringBuilder("class=").append(window.getClass().getName());
             if (window instanceof java.awt.Frame frame) {
                 entry.append(" title=").append(frame.getTitle());
             } else if (window instanceof Dialog dialog) {
@@ -770,8 +797,8 @@ public final class NativeFreeStartup {
             if (window instanceof Dialog dialog) {
                 entry.append(" modal=").append(dialog.isModal());
                 final Window owner = dialog.getOwner();
-                entry.append(" owner=").append(owner == null ? "null"
-                        : owner.getClass().getName());
+                entry.append(" owner=")
+                        .append(owner == null ? "null" : owner.getClass().getName());
             }
             entry.append(" text=").append(value, 0, Math.min(512, value.length()));
             descriptions.add(entry.toString());
@@ -844,8 +871,7 @@ public final class NativeFreeStartup {
 
     private static Object findAnnouncementStage(final ClassLoader loader) {
         try {
-            final Class<?> dialogClass =
-                    Class.forName(ANNOUNCEMENT_DIALOG_CLASS, false, loader);
+            final Class<?> dialogClass = Class.forName(ANNOUNCEMENT_DIALOG_CLASS, false, loader);
             final var stageField = dialogClass.getDeclaredField(ANNOUNCEMENT_STAGE_FIELD);
             stageField.setAccessible(true);
             return stageField.get(null);
@@ -892,13 +918,10 @@ public final class NativeFreeStartup {
             instanceField.setAccessible(true);
             final Object config = instanceField.get(null);
             if (config == null) return;
-            final var writeMethod =
-                    configClass.getMethod(UUCONFIG_WRITE_METHOD, String.class, Object.class);
+            final var writeMethod = configClass.getMethod(UUCONFIG_WRITE_METHOD, String.class, Object.class);
             writeMethod.invoke(config, ANNOUNCEMENT_DO_NOT_SHOW_TODAY_KEY, Boolean.TRUE);
             writeMethod.invoke(
-                    config,
-                    ANNOUNCEMENT_LAST_OPENED_DATE_KEY,
-                    Integer.valueOf(ANNOUNCEMENT_SUPPRESSED_DATE));
+                    config, ANNOUNCEMENT_LAST_OPENED_DATE_KEY, Integer.valueOf(ANNOUNCEMENT_SUPPRESSED_DATE));
         } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
             // UUConfig absent or signature differs on this build; stage hide still proceeds.
         }
@@ -906,8 +929,8 @@ public final class NativeFreeStartup {
 
     private static boolean hideJavaFxStage(final Object stage, final ClassLoader fallbackLoader) {
         try {
-            final Class<?> platformClass = loadClass(
-                    JAVAFX_PLATFORM_CLASS, stage.getClass().getClassLoader(), fallbackLoader);
+            final Class<?> platformClass =
+                    loadClass(JAVAFX_PLATFORM_CLASS, stage.getClass().getClassLoader(), fallbackLoader);
             final var runLater = platformClass.getMethod("runLater", Runnable.class);
             final var hideMethod = stage.getClass().getMethod("hide");
             HIDDEN_ANNOUNCEMENT_STAGES.put(stage, System.currentTimeMillis());
@@ -937,8 +960,7 @@ public final class NativeFreeStartup {
         }
     }
 
-    private static Class<?> loadClass(
-            final String name, final ClassLoader primary, final ClassLoader fallback)
+    private static Class<?> loadClass(final String name, final ClassLoader primary, final ClassLoader fallback)
             throws ClassNotFoundException {
         if (primary != null) {
             try {

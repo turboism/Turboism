@@ -18,7 +18,30 @@ import dev.turboism.sdk.cubism.model.WarpGrid;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
-
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.KeyboardFocusManager;
+import java.awt.MouseInfo;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.Robot;
+import java.awt.Window;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.io.IOException;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JDialog;
@@ -28,33 +51,8 @@ import javax.swing.JTable;
 import javax.swing.JToggleButton;
 import javax.swing.JTree;
 import javax.swing.JWindow;
-import javax.swing.plaf.basic.BasicArrowButton;
 import javax.swing.SwingUtilities;
-import java.awt.Component;
-import java.awt.Container;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.awt.MouseInfo;
-import java.awt.Robot;
-import java.awt.Window;
-import java.awt.KeyboardFocusManager;
-import java.awt.event.InputEvent;
-import java.awt.event.KeyEvent;
-import java.io.IOException;
-import java.lang.reflect.Method;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.HashMap;
-import java.util.TreeMap;
+import javax.swing.plaf.basic.BasicArrowButton;
 
 /**
  * Task-local exact-host probe for the {@code boundingbox-warp-mirror} feature.
@@ -116,12 +114,25 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * selection before an arrow-navigation probe identifies the list.
      */
     private static final double[][] SELECTION_PROBE_GRID = {
-        { 0.10, 0.10 }, { 0.10, 0.30 }, { 0.10, 0.50 }, { 0.10, 0.70 },
-        { 0.20, 0.10 }, { 0.20, 0.30 }, { 0.20, 0.50 }, { 0.20, 0.70 },
-        { 0.05, 0.30 }, { 0.05, 0.60 },
-        { 0.90, 0.10 }, { 0.90, 0.30 }, { 0.90, 0.50 }, { 0.90, 0.70 },
-        { 0.80, 0.30 }, { 0.80, 0.60 },
-        { 0.35, 0.30 }, { 0.50, 0.15 }, { 0.50, 0.50 },
+        {0.10, 0.10},
+        {0.10, 0.30},
+        {0.10, 0.50},
+        {0.10, 0.70},
+        {0.20, 0.10},
+        {0.20, 0.30},
+        {0.20, 0.50},
+        {0.20, 0.70},
+        {0.05, 0.30},
+        {0.05, 0.60},
+        {0.90, 0.10},
+        {0.90, 0.30},
+        {0.90, 0.50},
+        {0.90, 0.70},
+        {0.80, 0.30},
+        {0.80, 0.60},
+        {0.35, 0.30},
+        {0.50, 0.15},
+        {0.50, 0.50},
     };
 
     private PluginContext context;
@@ -185,8 +196,10 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             } else {
                 report.put("target.id", target.id().value());
                 report.put("target.name", target.name());
-                report.put("target.descendants",
-                    Integer.toString(descendantFormSnapshot(target.id().value()).size()));
+                report.put(
+                        "target.descendants",
+                        Integer.toString(
+                                descendantFormSnapshot(target.id().value()).size()));
                 runDirections(target, report, failures);
                 runNoChange(target, report, failures);
                 runNegativeTargets(report, failures);
@@ -232,7 +245,8 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                     return true;
                 }
             } catch (RuntimeException | Error failure) {
-                failures.add("model readiness snapshot failed: " + failure.getClass().getSimpleName());
+                failures.add(
+                        "model readiness snapshot failed: " + failure.getClass().getSimpleName());
                 return false;
             }
             sleep(MODEL_READY_STEP_MILLIS);
@@ -253,10 +267,12 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     private WarpDeformer awaitWarpMirrorTarget(final List<WarpDeformer> warps, final Report report) {
         final long deadline = System.currentTimeMillis() + WARP_MIRROR_BIND_TIMEOUT_MILLIS;
         int attempts = 0;
-        for (;;) {
+        for (; ; ) {
             attempts++;
             final WarpDeformer target = selectTarget(warps, report);
-            if (target != null || stopped || !allApplyOutcomesUnavailable(report)
+            if (target != null
+                    || stopped
+                    || !allApplyOutcomesUnavailable(report)
                     || System.currentTimeMillis() >= deadline) {
                 report.put("warpMirrorBindAttempts", Integer.toString(attempts));
                 if (attempts > 1) logger.info("WARP_MIRROR_BIND_WAIT attempts=" + attempts);
@@ -280,9 +296,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             if (value.startsWith("BLOCKED")) {
                 if (!value.equals("BLOCKED UNAVAILABLE")) return false;
                 saw = true;
-            } else if (value.startsWith("APPLIED")
-                    || value.startsWith("NO_CHANGE")
-                    || value.startsWith("THREW")) {
+            } else if (value.startsWith("APPLIED") || value.startsWith("NO_CHANGE") || value.startsWith("THREW")) {
                 return false;
             }
         }
@@ -311,7 +325,9 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             final String id = deformer.id().value();
             try {
                 final WarpGrid grid = deformer.grid();
-                if (grid.rows() < 2 || grid.columns() < 2 || grid.controlPoints().isEmpty()) {
+                if (grid.rows() < 2
+                        || grid.columns() < 2
+                        || grid.controlPoints().isEmpty()) {
                     report.put("scan." + id, "SKIP degenerate-grid");
                     continue;
                 }
@@ -321,33 +337,34 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             }
             final WarpMirrorResult probe;
             try {
-                probe = context.cubism().warpMirror().apply(
-                    new WarpMirrorRequest(deformer.id(), WarpMirrorDirection.LEFT_TO_RIGHT, true));
+                probe = context.cubism()
+                        .warpMirror()
+                        .apply(new WarpMirrorRequest(deformer.id(), WarpMirrorDirection.LEFT_TO_RIGHT, true));
             } catch (RuntimeException | Error failure) {
                 report.put("scan." + id, "THREW " + failure.getClass().getSimpleName());
                 continue;
             }
             report.put("scan." + id, probe.outcome().name() + " " + blockerCodes(probe));
             logger.info("WARP_MIRROR_SCAN " + id + " outcome=" + probe.outcome().name()
-                + " blockers=" + blockerCodes(probe)
-                + (probe.blockers().isEmpty() ? "" : " details=" + blockerDetails(probe)));
+                    + " blockers=" + blockerCodes(probe)
+                    + (probe.blockers().isEmpty() ? "" : " details=" + blockerDetails(probe)));
             if (probe.outcome() == dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.BLOCKED) {
                 try {
-                    final WarpMirrorResult bare = context.cubism().warpMirror().apply(
-                        new WarpMirrorRequest(deformer.id(),
-                            WarpMirrorDirection.LEFT_TO_RIGHT, false));
-                    report.put("scan." + id + ".noPreserve",
-                        bare.outcome().name() + " " + blockerCodes(bare));
+                    final WarpMirrorResult bare = context.cubism()
+                            .warpMirror()
+                            .apply(new WarpMirrorRequest(deformer.id(), WarpMirrorDirection.LEFT_TO_RIGHT, false));
+                    report.put("scan." + id + ".noPreserve", bare.outcome().name() + " " + blockerCodes(bare));
                     logger.info("WARP_MIRROR_SCAN_NOPRESERVE " + id + " outcome="
-                        + bare.outcome().name() + " blockers=" + blockerCodes(bare)
-                        + (bare.blockers().isEmpty() ? "" : " details=" + blockerDetails(bare)));
+                            + bare.outcome().name() + " blockers=" + blockerCodes(bare)
+                            + (bare.blockers().isEmpty() ? "" : " details=" + blockerDetails(bare)));
                     if (bare.outcome() == dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.APPLIED) {
                         history().undo(1);
                         sleep(SETTLE_MILLIS);
                     }
                 } catch (RuntimeException | Error failure) {
-                    report.put("scan." + id + ".noPreserve",
-                        "THREW " + failure.getClass().getSimpleName());
+                    report.put(
+                            "scan." + id + ".noPreserve",
+                            "THREW " + failure.getClass().getSimpleName());
                 }
             }
             if (probe.outcome() != dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.APPLIED) {
@@ -357,10 +374,10 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 history().undo(1);
                 sleep(SETTLE_MILLIS);
             } catch (RuntimeException | Error failure) {
-                report.put("scan." + id + ".undo", "FAILED " + failure.getClass().getSimpleName());
+                report.put(
+                        "scan." + id + ".undo", "FAILED " + failure.getClass().getSimpleName());
             }
-            if (firstWithDescendants == null
-                && !descendantFormSnapshot(id).isEmpty()) {
+            if (firstWithDescendants == null && !descendantFormSnapshot(id).isEmpty()) {
                 firstWithDescendants = deformer;
             }
             if (!filter.isEmpty() && safeName(deformer).contains(filter)) {
@@ -384,25 +401,21 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
 
     private static String blockerCodes(final WarpMirrorResult result) {
         return result.blockers().stream()
-            .map(blocker -> blocker.code().name())
-            .reduce("", (a, b) -> a.isEmpty() ? b : a + "," + b);
+                .map(blocker -> blocker.code().name())
+                .reduce("", (a, b) -> a.isEmpty() ? b : a + "," + b);
     }
 
     private static String blockerDetails(final WarpMirrorResult result) {
         return result.blockers().stream()
-            .map(blocker -> blocker.code().name() + "(" + blocker.reason() + ")")
-            .reduce("", (a, b) -> a.isEmpty() ? b : a + " | " + b);
+                .map(blocker -> blocker.code().name() + "(" + blocker.reason() + ")")
+                .reduce("", (a, b) -> a.isEmpty() ? b : a + " | " + b);
     }
 
     // ------------------------------------------------------------------
     // Direction evidence
     // ------------------------------------------------------------------
 
-    private void runDirections(
-        final WarpDeformer target,
-        final Report report,
-        final List<String> failures
-    ) {
+    private void runDirections(final WarpDeformer target, final Report report, final List<String> failures) {
         for (WarpMirrorDirection direction : WarpMirrorDirection.values()) {
             if (stopped) {
                 return;
@@ -414,49 +427,52 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     }
 
     private void runDirection(
-        final WarpDeformer target,
-        final WarpMirrorDirection direction,
-        final boolean preserve,
-        final Report report,
-        final List<String> failures
-    ) {
-        runDirection(target, direction, preserve,
-            "direction." + direction.name() + (preserve ? "" : ".noPreserve") + ".",
-            report, failures);
+            final WarpDeformer target,
+            final WarpMirrorDirection direction,
+            final boolean preserve,
+            final Report report,
+            final List<String> failures) {
+        runDirection(
+                target,
+                direction,
+                preserve,
+                "direction." + direction.name() + (preserve ? "" : ".noPreserve") + ".",
+                report,
+                failures);
     }
 
     private void runDirection(
-        final WarpDeformer target,
-        final WarpMirrorDirection direction,
-        final boolean preserve,
-        final String prefix,
-        final Report report,
-        final List<String> failures
-    ) {
+            final WarpDeformer target,
+            final WarpMirrorDirection direction,
+            final boolean preserve,
+            final String prefix,
+            final Report report,
+            final List<String> failures) {
         final WarpGrid before;
         final Map<String, String> formsBefore;
         try {
             before = target.grid();
         } catch (RuntimeException | Error failure) {
-            failures.add(direction + " grid pre-read failed: " + failure.getClass().getSimpleName());
+            failures.add(
+                    direction + " grid pre-read failed: " + failure.getClass().getSimpleName());
             return;
         }
         try {
             formsBefore = descendantFormSnapshot(target.id().value());
         } catch (RuntimeException | Error failure) {
             failures.add(direction + " descendant pre-read failed: "
-                + failure.getClass().getSimpleName());
+                    + failure.getClass().getSimpleName());
             return;
         }
         report.put(prefix + "before", fingerprint(before));
-        final Map<String, float[]> evalBefore = descendantDrawableEvalSnapshot(target.id().value());
+        final Map<String, float[]> evalBefore =
+                descendantDrawableEvalSnapshot(target.id().value());
         final int historyBefore = historyPosition();
         final LogMark followLogMark = preserve ? null : markRuntimeLog();
 
         final WarpMirrorResult result;
         try {
-            result = context.cubism().warpMirror().apply(
-                new WarpMirrorRequest(target.id(), direction, preserve));
+            result = context.cubism().warpMirror().apply(new WarpMirrorRequest(target.id(), direction, preserve));
         } catch (RuntimeException | Error failure) {
             failures.add(direction + " apply threw: " + failure.getClass().getName());
             return;
@@ -465,32 +481,41 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         report.put(prefix + "outcome", result.outcome().name());
         report.put(prefix + "blockers", blockerCodes(result));
         report.put(prefix + "blockerDetails", blockerDetails(result));
-        report.put(prefix + "historyEntriesCreated",
-            Integer.toString(Math.max(0, historyPosition() - historyBefore)));
-        logger.info("WARP_MIRROR_DIRECTION " + direction.name() + " preserve=" + preserve
-            + " outcome=" + result.outcome().name());
+        report.put(prefix + "historyEntriesCreated", Integer.toString(Math.max(0, historyPosition() - historyBefore)));
+        logger.info("WARP_MIRROR_DIRECTION " + direction.name() + " preserve=" + preserve + " outcome="
+                + result.outcome().name());
 
         switch (result.outcome()) {
-            case APPLIED -> verifyApplied(target, direction, preserve, before, formsBefore,
-                evalBefore, followLogMark, prefix, report, failures);
+            case APPLIED ->
+                verifyApplied(
+                        target,
+                        direction,
+                        preserve,
+                        before,
+                        formsBefore,
+                        evalBefore,
+                        followLogMark,
+                        prefix,
+                        report,
+                        failures);
             case NO_CHANGE -> {
                 report.put(prefix + "note", "grid already symmetric for this direction");
             }
             default -> {
-                failures.add(direction + " (preserve=" + preserve + ") blocked: "
-                    + report.get(prefix + "blockers"));
+                failures.add(direction + " (preserve=" + preserve + ") blocked: " + report.get(prefix + "blockers"));
                 // Rejection/rollback evidence: a blocked apply must leave the target
                 // grid, every descendant stored form, and the history position
                 // exactly as they were.
                 try {
-                    report.put(prefix + "blockedGridUnchanged",
-                        Boolean.toString(samePoints(before, target.grid())));
-                    report.put(prefix + "blockedFormsUnchanged",
-                        Boolean.toString(formsBefore.equals(
-                            descendantFormSnapshot(target.id().value()))));
+                    report.put(prefix + "blockedGridUnchanged", Boolean.toString(samePoints(before, target.grid())));
+                    report.put(
+                            prefix + "blockedFormsUnchanged",
+                            Boolean.toString(formsBefore.equals(
+                                    descendantFormSnapshot(target.id().value()))));
                 } catch (RuntimeException | Error failure) {
-                    report.put(prefix + "blockedUnchangedRead",
-                        "failed:" + failure.getClass().getSimpleName());
+                    report.put(
+                            prefix + "blockedUnchangedRead",
+                            "failed:" + failure.getClass().getSimpleName());
                 }
             }
         }
@@ -500,9 +525,8 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     private int historyPosition() {
         try {
             final dev.turboism.sdk.cubism.history.HistorySnapshot snapshot =
-                history().snapshot();
-            if (snapshot.availability()
-                == dev.turboism.sdk.cubism.history.HistorySnapshot.Availability.AVAILABLE) {
+                    history().snapshot();
+            if (snapshot.availability() == dev.turboism.sdk.cubism.history.HistorySnapshot.Availability.AVAILABLE) {
                 return snapshot.position();
             }
         } catch (RuntimeException | Error ignored) {
@@ -511,30 +535,30 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     }
 
     private void verifyApplied(
-        final WarpDeformer target,
-        final WarpMirrorDirection direction,
-        final boolean preserve,
-        final WarpGrid before,
-        final Map<String, String> formsBefore,
-        final Map<String, float[]> evalBefore,
-        final LogMark followLogMark,
-        final String prefix,
-        final Report report,
-        final List<String> failures
-    ) {
+            final WarpDeformer target,
+            final WarpMirrorDirection direction,
+            final boolean preserve,
+            final WarpGrid before,
+            final Map<String, String> formsBefore,
+            final Map<String, float[]> evalBefore,
+            final LogMark followLogMark,
+            final String prefix,
+            final Report report,
+            final List<String> failures) {
         final WarpGrid after;
         final Map<String, String> formsAfter;
         try {
             after = target.grid();
         } catch (RuntimeException | Error failure) {
-            failures.add(direction + " grid post-read failed: " + failure.getClass().getSimpleName());
+            failures.add(
+                    direction + " grid post-read failed: " + failure.getClass().getSimpleName());
             return;
         }
         try {
             formsAfter = descendantFormSnapshot(target.id().value());
         } catch (RuntimeException | Error failure) {
             failures.add(direction + " descendant post-read failed: "
-                + failure.getClass().getSimpleName());
+                    + failure.getClass().getSimpleName());
             return;
         }
         report.put(prefix + "after", fingerprint(after));
@@ -545,8 +569,8 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         if (check.checked == 0) {
             failures.add(direction + " produced no checkable target-side points");
         } else if (check.mismatched > 0) {
-            failures.add(direction + " target-side points do not equal the named source reflection: "
-                + check.mismatched + "/" + check.checked);
+            failures.add(direction + " target-side points do not equal the named source reflection: " + check.mismatched
+                    + "/" + check.checked);
         }
 
         report.put(prefix + "descendantCount", Integer.toString(formsBefore.size()));
@@ -563,15 +587,14 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         report.put(prefix + "descendantFormsChanged", Integer.toString(changed));
         report.put(prefix + "descendantFormsUnchanged", Integer.toString(unchanged));
         if (!formsBefore.keySet().equals(formsAfter.keySet())) {
-            failures.add(direction + " descendant set changed during apply: "
-                + formsBefore.keySet() + " -> " + formsAfter.keySet());
+            failures.add(direction + " descendant set changed during apply: " + formsBefore.keySet() + " -> "
+                    + formsAfter.keySet());
         }
         // preserve=ON is certified by the service's internal fail-closed residual check;
         // the SDK additionally shows compensation actually wrote descendant stored forms
         // whenever the descendant geometry needed it. preserve=OFF must never write them.
         if (!preserve && changed > 0) {
-            failures.add(direction + " preserve=OFF but " + changed
-                + " descendant stored form(s) were rewritten");
+            failures.add(direction + " preserve=OFF but " + changed + " descendant stored form(s) were rewritten");
         }
         // Stored-position comparison through the descendants' own drawables. In the
         // editor backend Drawable.vertexPositions() returns geometry().positions() —
@@ -579,12 +602,13 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         // only re-confirm stored-form immutability under preserve=OFF. The genuine
         // evaluated-geometry signal comes from the runtime-side follow observation
         // logged inside the mirror transaction and read back below.
-        final Map<String, float[]> evalAfter = descendantDrawableEvalSnapshot(target.id().value());
-        report.put(prefix + "descendantStoredDrawables",
-            Integer.toString(evalAfter.size()));
-        report.put(prefix + "descendantStoredScan",
-            "total=" + evalScanTotal + ",parentMatched=" + evalScanParentMatched
-                + (evalScanReadFailed.isEmpty() ? "" : ",readFailed=" + evalScanReadFailed));
+        final Map<String, float[]> evalAfter =
+                descendantDrawableEvalSnapshot(target.id().value());
+        report.put(prefix + "descendantStoredDrawables", Integer.toString(evalAfter.size()));
+        report.put(
+                prefix + "descendantStoredScan",
+                "total=" + evalScanTotal + ",parentMatched=" + evalScanParentMatched
+                        + (evalScanReadFailed.isEmpty() ? "" : ",readFailed=" + evalScanReadFailed));
         int evalChanged = 0;
         int evalCompared = 0;
         double evalMaxDelta = 0.0;
@@ -595,17 +619,20 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             double objectMax = 0.0;
             final float[] beforeEval = entry.getValue();
             for (int index = 0; index < Math.min(beforeEval.length, afterEval.length); index += 2) {
-                objectMax = Math.max(objectMax, Math.hypot(
-                    (double) afterEval[index] - beforeEval[index],
-                    (double) afterEval[index + 1] - beforeEval[index + 1]));
+                objectMax = Math.max(
+                        objectMax,
+                        Math.hypot(
+                                (double) afterEval[index] - beforeEval[index],
+                                (double) afterEval[index + 1] - beforeEval[index + 1]));
             }
             evalMaxDelta = Math.max(evalMaxDelta, objectMax);
             if (objectMax > 0.001) evalChanged++;
         }
         report.put(prefix + "descendantStoredPositionsCompared", Integer.toString(evalCompared));
         report.put(prefix + "descendantStoredPositionsChanged", Integer.toString(evalChanged));
-        report.put(prefix + "descendantStoredPositionsMaxDelta",
-            String.format(java.util.Locale.ROOT, "%.4f", evalMaxDelta));
+        report.put(
+                prefix + "descendantStoredPositionsMaxDelta",
+                String.format(java.util.Locale.ROOT, "%.4f", evalMaxDelta));
         if (!preserve) {
             final String[] follow = descendantFollowObservation(followLogMark);
             report.put(prefix + "descendantFollow.logged", follow[0]);
@@ -613,8 +640,9 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             report.put(prefix + "descendantFollow.maxDelta", follow[2]);
             report.put(prefix + "descendantFollow.detail", follow[3]);
             if (evalCompared > 0) {
-                report.put(prefix + "descendantEvaluationsChanged.flagged",
-                    descendantVertexChanges(target.id().value()));
+                report.put(
+                        prefix + "descendantEvaluationsChanged.flagged",
+                        descendantVertexChanges(target.id().value()));
             }
         }
 
@@ -638,7 +666,8 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             for (Deformer deformer : model.deformers().all()) {
                 byId.put(deformer.id().value(), deformer);
             }
-            final List<dev.turboism.sdk.cubism.model.Drawable> all = model.drawables().all();
+            final List<dev.turboism.sdk.cubism.model.Drawable> all =
+                    model.drawables().all();
             evalScanTotal = all.size();
             for (dev.turboism.sdk.cubism.model.Drawable drawable : all) {
                 if (!isDescendantDrawable(drawable, targetId, byId)) {
@@ -646,8 +675,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 }
                 evalScanParentMatched++;
                 try {
-                    final dev.turboism.sdk.cubism.model.FloatSequence positions =
-                        drawable.vertexPositions();
+                    final dev.turboism.sdk.cubism.model.FloatSequence positions = drawable.vertexPositions();
                     final float[] values = new float[positions.size()];
                     for (int index = 0; index < values.length; index++) {
                         values[index] = positions.get(index);
@@ -670,8 +698,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     private String evalScanReadFailed = "";
 
     /** Byte position in the runtime log captured just before an apply call. */
-    private record LogMark(Path path, long offset) {
-    }
+    private record LogMark(Path path, long offset) {}
 
     /**
      * Locates the live console stream that carries {@code System.Logger} output —
@@ -696,15 +723,14 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     private Path consolePath() {
         try {
             final Path stateDir = context.paths().stateDir();
-            final Path home = stateDir.getParent() == null
-                ? null : stateDir.getParent().getParent();
+            final Path home =
+                    stateDir.getParent() == null ? null : stateDir.getParent().getParent();
             if (home == null) {
                 return null;
             }
             final Path queueDir = home.getParent();
             if (queueDir != null) {
-                final Path console = queueDir.resolve("evidence")
-                    .resolve("cubism-console.txt");
+                final Path console = queueDir.resolve("evidence").resolve("cubism-console.txt");
                 if (Files.isRegularFile(console)) {
                     return console;
                 }
@@ -741,27 +767,23 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      */
     private String[] descendantFollowObservation(final LogMark mark) {
         if (mark == null || mark.path() == null) {
-            return new String[] { "no-log-mark", "", "", "" };
+            return new String[] {"no-log-mark", "", "", ""};
         }
         try {
             final long size = Files.size(mark.path());
             final long offset = Math.min(mark.offset(), size);
             final String tail;
-            try (var channel = Files.newByteChannel(mark.path(),
-                java.util.EnumSet.of(StandardOpenOption.READ))) {
+            try (var channel = Files.newByteChannel(mark.path(), java.util.EnumSet.of(StandardOpenOption.READ))) {
                 channel.position(offset);
                 final var buffer = java.nio.ByteBuffer.allocate((int) (size - offset));
-                while (buffer.hasRemaining() && channel.read(buffer) != -1) {
-                }
-                tail = new String(buffer.array(), 0, buffer.position(),
-                    StandardCharsets.UTF_8);
+                while (buffer.hasRemaining() && channel.read(buffer) != -1) {}
+                tail = new String(buffer.array(), 0, buffer.position(), StandardCharsets.UTF_8);
             }
             String compared = "";
             String maxDelta = "";
             final StringBuilder detail = new StringBuilder();
             for (String line : tail.split("\\R")) {
-                final int summary = line.indexOf(
-                    "Warp mirror descendant follow summary:");
+                final int summary = line.indexOf("Warp mirror descendant follow summary:");
                 if (summary >= 0) {
                     final String rest = line.substring(summary);
                     for (String token : rest.split("[,\\s]+")) {
@@ -778,8 +800,8 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                     if (detail.length() > 0) {
                         detail.append("; ");
                     }
-                    String text = line.substring(perObject
-                        + "Warp mirror descendant follow:".length()).trim();
+                    String text = line.substring(perObject + "Warp mirror descendant follow:".length())
+                            .trim();
                     final int frameTail = text.indexOf(" ] at ");
                     if (frameTail >= 0) {
                         text = text.substring(0, frameTail);
@@ -787,13 +809,9 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                     detail.append(text);
                 }
             }
-            return new String[] {
-                compared.isEmpty() ? "no-marker" : "true",
-                compared, maxDelta, detail.toString()
-            };
+            return new String[] {compared.isEmpty() ? "no-marker" : "true", compared, maxDelta, detail.toString()};
         } catch (RuntimeException | IOException | Error failure) {
-            return new String[] { "read-failed:" + failure.getClass().getSimpleName(),
-                "", "", "" };
+            return new String[] {"read-failed:" + failure.getClass().getSimpleName(), "", "", ""};
         }
     }
 
@@ -811,7 +829,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 byId.put(deformer.id().value(), deformer);
             }
             final List<dev.turboism.sdk.cubism.model.Drawable> drawables =
-                model.drawables().all();
+                    model.drawables().all();
             final long deadline = System.currentTimeMillis() + 1_500L;
             final List<String> changed = new ArrayList<>();
             while (System.currentTimeMillis() < deadline && changed.isEmpty()) {
@@ -838,10 +856,9 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     }
 
     private static boolean isDescendantDrawable(
-        final dev.turboism.sdk.cubism.model.Drawable drawable,
-        final String ancestorId,
-        final Map<String, Deformer> byId
-    ) {
+            final dev.turboism.sdk.cubism.model.Drawable drawable,
+            final String ancestorId,
+            final Map<String, Deformer> byId) {
         String parent;
         try {
             parent = drawable.parentDeformerId().map(DeformerId::value).orElse(null);
@@ -869,56 +886,46 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * untouched.
      */
     static DirectionCheck verifyDirection(
-        final WarpGrid before,
-        final WarpGrid after,
-        final WarpMirrorDirection direction
-    ) {
+            final WarpGrid before, final WarpGrid after, final WarpMirrorDirection direction) {
         final List<Point2> from = before.controlPoints();
         final List<Point2> to = after.controlPoints();
-        if (from.size() != to.size()
-            || before.rows() != after.rows()
-            || before.columns() != after.columns()) {
+        if (from.size() != to.size() || before.rows() != after.rows() || before.columns() != after.columns()) {
             return new DirectionCheck(0, 0);
         }
         final int pointColumns = before.columns() + 1;
         final int pointRows = before.rows() + 1;
-        final boolean vertical = direction == WarpMirrorDirection.LEFT_TO_RIGHT
-            || direction == WarpMirrorDirection.RIGHT_TO_LEFT;
+        final boolean vertical =
+                direction == WarpMirrorDirection.LEFT_TO_RIGHT || direction == WarpMirrorDirection.RIGHT_TO_LEFT;
         final int lineCount = vertical ? pointColumns : pointRows;
         final int lineSize = vertical ? pointRows : pointColumns;
         final int centerLeft = (lineCount - 1) / 2;
         final int centerRight = lineCount / 2;
         final float axis = (lineMean(from, pointColumns, vertical, centerLeft)
-            + lineMean(from, pointColumns, vertical, centerRight)) * 0.5f;
+                        + lineMean(from, pointColumns, vertical, centerRight))
+                * 0.5f;
         // Source side is spatial, not storage order — mirrors WarpMirrorPairing.
-        final boolean ascending = lineMean(from, pointColumns, vertical, 0)
-            <= lineMean(from, pointColumns, vertical, lineCount - 1);
-        final boolean wantsLowSide = direction == WarpMirrorDirection.LEFT_TO_RIGHT
-            || direction == WarpMirrorDirection.TOP_TO_BOTTOM;
+        final boolean ascending =
+                lineMean(from, pointColumns, vertical, 0) <= lineMean(from, pointColumns, vertical, lineCount - 1);
+        final boolean wantsLowSide =
+                direction == WarpMirrorDirection.LEFT_TO_RIGHT || direction == WarpMirrorDirection.TOP_TO_BOTTOM;
         final boolean lowerIsSource = wantsLowSide == ascending;
 
         int checked = 0;
         int mismatched = 0;
         for (int line = 0; line < lineSize; line++) {
             for (int index = 0; index < lineCount; index++) {
-                final boolean target = lowerIsSource
-                    ? index > centerLeft
-                    : index < centerRight;
+                final boolean target = lowerIsSource ? index > centerLeft : index < centerRight;
                 if (!target) {
                     continue;
                 }
                 final int source = lineCount - 1 - index;
-                final Point2 preSource = from.get(vertical
-                    ? line * pointColumns + source
-                    : source * pointColumns + line);
-                final Point2 post = to.get(vertical
-                    ? line * pointColumns + index
-                    : index * pointColumns + line);
+                final Point2 preSource =
+                        from.get(vertical ? line * pointColumns + source : source * pointColumns + line);
+                final Point2 post = to.get(vertical ? line * pointColumns + index : index * pointColumns + line);
                 checked++;
                 final float expectedX = vertical ? 2.0f * axis - preSource.x() : preSource.x();
                 final float expectedY = vertical ? preSource.y() : 2.0f * axis - preSource.y();
-                if (Math.abs(post.x() - expectedX) > POINT_EPSILON
-                    || Math.abs(post.y() - expectedY) > POINT_EPSILON) {
+                if (Math.abs(post.x() - expectedX) > POINT_EPSILON || Math.abs(post.y() - expectedY) > POINT_EPSILON) {
                     mismatched++;
                 }
             }
@@ -928,31 +935,24 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
 
     /** Mean axis-direction coordinate of one grid column (vertical) or row. */
     private static float lineMean(
-        final List<Point2> points,
-        final int pointColumns,
-        final boolean vertical,
-        final int index
-    ) {
+            final List<Point2> points, final int pointColumns, final boolean vertical, final int index) {
         final int lineSize = vertical ? points.size() / pointColumns : pointColumns;
         float sum = 0f;
         for (int line = 0; line < lineSize; line++) {
-            final Point2 point = points.get(vertical
-                ? line * pointColumns + index
-                : index * pointColumns + line);
+            final Point2 point = points.get(vertical ? line * pointColumns + index : index * pointColumns + line);
             sum += vertical ? point.x() : point.y();
         }
         return sum / lineSize;
     }
 
     private void recordUndoRedo(
-        final WarpDeformer target,
-        final WarpGrid before,
-        final WarpGrid applied,
-        final Map<String, String> formsBefore,
-        final String prefix,
-        final Report report,
-        final List<String> failures
-    ) {
+            final WarpDeformer target,
+            final WarpGrid before,
+            final WarpGrid applied,
+            final Map<String, String> formsBefore,
+            final String prefix,
+            final Report report,
+            final List<String> failures) {
         final CubismHistory history;
         try {
             history = context.cubism().history();
@@ -965,15 +965,15 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         sleep(SETTLE_MILLIS);
         try {
             final boolean gridRestored = samePoints(before, target.grid());
-            final boolean formsRestored = formsBefore
-                .equals(descendantFormSnapshot(target.id().value()));
+            final boolean formsRestored =
+                    formsBefore.equals(descendantFormSnapshot(target.id().value()));
             report.put(prefix + "undoRestored", Boolean.toString(gridRestored));
             report.put(prefix + "undoDescendantsRestored", Boolean.toString(formsRestored));
-            logger.info("WARP_MIRROR_UNDO outcome=" + undo.outcome().name()
-                + " gridRestored=" + gridRestored + " descendantsRestored=" + formsRestored);
+            logger.info("WARP_MIRROR_UNDO outcome=" + undo.outcome().name() + " gridRestored=" + gridRestored
+                    + " descendantsRestored=" + formsRestored);
             if (!gridRestored || !formsRestored) {
-                failures.add("single undo did not atomically restore grid+descendants: grid="
-                    + gridRestored + " descendants=" + formsRestored);
+                failures.add("single undo did not atomically restore grid+descendants: grid=" + gridRestored
+                        + " descendants=" + formsRestored);
             }
         } catch (RuntimeException | Error failure) {
             failures.add("post-undo read failed: " + failure.getClass().getSimpleName());
@@ -986,8 +986,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         try {
             final boolean redoReapplied = samePoints(applied, target.grid());
             report.put(prefix + "redoReapplied", Boolean.toString(redoReapplied));
-            logger.info("WARP_MIRROR_REDO outcome=" + redo.outcome().name()
-                + " reapplied=" + redoReapplied);
+            logger.info("WARP_MIRROR_REDO outcome=" + redo.outcome().name() + " reapplied=" + redoReapplied);
             if (!redoReapplied) {
                 failures.add("redo did not reapply the mirrored grid");
             }
@@ -1004,13 +1003,12 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * unperturbed grid).
      */
     private void restoreBaseline(
-        final WarpDeformer target,
-        final WarpGrid before,
-        final int historyBefore,
-        final Report report,
-        final String prefix,
-        final List<String> failures
-    ) {
+            final WarpDeformer target,
+            final WarpGrid before,
+            final int historyBefore,
+            final Report report,
+            final String prefix,
+            final List<String> failures) {
         try {
             int guard = 0;
             int position = historyPosition();
@@ -1027,8 +1025,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                     sleep(SETTLE_MILLIS);
                 }
             }
-            report.put(prefix + "baselineRestored",
-                Boolean.toString(samePoints(before, target.grid())));
+            report.put(prefix + "baselineRestored", Boolean.toString(samePoints(before, target.grid())));
         } catch (RuntimeException | Error failure) {
             failures.add("baseline restore undo failed: " + failure.getClass().getSimpleName());
         }
@@ -1046,11 +1043,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * Applies LEFT_TO_RIGHT twice: the second call must report NO_CHANGE and create no
      * extra Undo entry (undoing once must already restore the original grid).
      */
-    private void runNoChange(
-        final WarpDeformer target,
-        final Report report,
-        final List<String> failures
-    ) {
+    private void runNoChange(final WarpDeformer target, final Report report, final List<String> failures) {
         final WarpGrid baseline;
         try {
             baseline = target.grid();
@@ -1059,29 +1052,30 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             return;
         }
         try {
-            final WarpMirrorResult first = context.cubism().warpMirror().apply(
-                new WarpMirrorRequest(target.id(), WarpMirrorDirection.LEFT_TO_RIGHT, true));
+            final WarpMirrorResult first = context.cubism()
+                    .warpMirror()
+                    .apply(new WarpMirrorRequest(target.id(), WarpMirrorDirection.LEFT_TO_RIGHT, true));
             report.put("noChange.firstOutcome", first.outcome().name());
             report.put("noChange.firstBlockers", blockerCodes(first));
             sleep(SETTLE_MILLIS);
-            final WarpMirrorResult second = context.cubism().warpMirror().apply(
-                new WarpMirrorRequest(target.id(), WarpMirrorDirection.LEFT_TO_RIGHT, true));
+            final WarpMirrorResult second = context.cubism()
+                    .warpMirror()
+                    .apply(new WarpMirrorRequest(target.id(), WarpMirrorDirection.LEFT_TO_RIGHT, true));
             report.put("noChange.secondOutcome", second.outcome().name());
             report.put("noChange.secondBlockers", blockerCodes(second));
-            logger.info("WARP_MIRROR_NO_CHANGE first=" + first.outcome().name()
-                + " second=" + second.outcome().name());
+            logger.info("WARP_MIRROR_NO_CHANGE first=" + first.outcome().name() + " second="
+                    + second.outcome().name());
             if (first.outcome() == dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.APPLIED
-                && second.outcome() != dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.NO_CHANGE) {
+                    && second.outcome() != dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.NO_CHANGE) {
                 failures.add("re-applying LEFT_TO_RIGHT on an already-mirrored grid reported "
-                    + second.outcome().name() + " instead of NO_CHANGE");
+                        + second.outcome().name() + " instead of NO_CHANGE");
             }
             // One undo per real write: undo once for the APPLIED op; nothing else expected.
             history().undo(1);
             sleep(SETTLE_MILLIS);
             final boolean restored = samePoints(baseline, target.grid());
             report.put("noChange.baselineRestored", Boolean.toString(restored));
-            if (first.outcome() == dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.APPLIED
-                && !restored) {
+            if (first.outcome() == dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.APPLIED && !restored) {
                 failures.add("undo after NO_CHANGE sequence did not restore the baseline grid");
             }
         } catch (RuntimeException | Error failure) {
@@ -1091,18 +1085,20 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
 
     private void runNegativeTargets(final Report report, final List<String> failures) {
         try {
-            final WarpMirrorResult missing = context.cubism().warpMirror().apply(
-                new WarpMirrorRequest(
-                    new DeformerId("turboism-probe-no-such-warp"),
-                    WarpMirrorDirection.LEFT_TO_RIGHT,
-                    true));
+            final WarpMirrorResult missing = context.cubism()
+                    .warpMirror()
+                    .apply(new WarpMirrorRequest(
+                            new DeformerId("turboism-probe-no-such-warp"), WarpMirrorDirection.LEFT_TO_RIGHT, true));
             report.put("negative.missingOutcome", missing.outcome().name());
-            report.put("negative.missingBlockers", missing.blockers().stream()
-                .map(blocker -> blocker.code().name()).reduce("",
-                    (a, b) -> a.isEmpty() ? b : a + "," + b));
+            report.put(
+                    "negative.missingBlockers",
+                    missing.blockers().stream()
+                            .map(blocker -> blocker.code().name())
+                            .reduce("", (a, b) -> a.isEmpty() ? b : a + "," + b));
             logger.info("WARP_MIRROR_NEGATIVE missing=" + missing.outcome().name());
             if (missing.outcome() != dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.BLOCKED) {
-                failures.add("non-existent target was not rejected: " + missing.outcome().name());
+                failures.add("non-existent target was not rejected: "
+                        + missing.outcome().name());
             }
         } catch (RuntimeException | Error failure) {
             failures.add("negative target probe threw: " + failure.getClass().getSimpleName());
@@ -1141,19 +1137,23 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 continue;
             }
             final RotationDeformerForm form = rotation.form();
-            snapshot.put("rotation:" + rotation.id().value(), String.format(Locale.ROOT,
-                "%.4f|%.4f|%.4f|%.4f|%b|%b",
-                form.angle(), form.originX(), form.originY(), form.scale(),
-                form.reflectedX(), form.reflectedY()));
+            snapshot.put(
+                    "rotation:" + rotation.id().value(),
+                    String.format(
+                            Locale.ROOT,
+                            "%.4f|%.4f|%.4f|%.4f|%b|%b",
+                            form.angle(),
+                            form.originX(),
+                            form.originY(),
+                            form.scale(),
+                            form.reflectedX(),
+                            form.reflectedY()));
         }
         return snapshot;
     }
 
     private static boolean isDescendantOf(
-        final Deformer deformer,
-        final String ancestorId,
-        final Map<String, Deformer> byId
-    ) {
+            final Deformer deformer, final String ancestorId, final Map<String, Deformer> byId) {
         Deformer current = deformer;
         for (int depth = 0; depth < 64; depth++) {
             final String parent;
@@ -1184,7 +1184,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         }
         for (int index = 0; index < a.size(); index++) {
             if (Math.abs(a.get(index).x() - b.get(index).x()) > POINT_EPSILON
-                || Math.abs(a.get(index).y() - b.get(index).y()) > POINT_EPSILON) {
+                    || Math.abs(a.get(index).y() - b.get(index).y()) > POINT_EPSILON) {
                 return false;
             }
         }
@@ -1209,7 +1209,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     }
 
     /** Validation-only direction-check tally. */
-    record DirectionCheck(int checked, int mismatched) { }
+    record DirectionCheck(int checked, int mismatched) {}
 
     // ------------------------------------------------------------------
     // Vertical-direction APPLIED evidence
@@ -1222,11 +1222,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * undoable model edit), then runs both vertical directions against the asymmetric grid.
      * The perturbation is undone afterwards so the baseline is restored.
      */
-    private void runVerticalDirections(
-        final WarpDeformer target,
-        final Report report,
-        final List<String> failures
-    ) {
+    private void runVerticalDirections(final WarpDeformer target, final Report report, final List<String> failures) {
         final WarpGrid original;
         try {
             original = target.grid();
@@ -1252,11 +1248,9 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         WarpGrid perturbed = original;
         if (points.size() > lowerIndex) {
             final Point2 upper = points.get(upperIndex);
-            perturbed = perturbed.withControlPoint(
-                upperIndex, upper.x(), upper.y() + 8.0f);
+            perturbed = perturbed.withControlPoint(upperIndex, upper.x(), upper.y() + 8.0f);
             final Point2 lower = points.get(lowerIndex);
-            perturbed = perturbed.withControlPoint(
-                lowerIndex, lower.x(), lower.y() + 8.0f);
+            perturbed = perturbed.withControlPoint(lowerIndex, lower.x(), lower.y() + 8.0f);
         } else {
             final Point2 first = points.get(0);
             perturbed = perturbed.withControlPoint(0, first.x(), first.y() + 8.0f);
@@ -1266,27 +1260,33 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             target.replaceGrid(perturbed);
         } catch (RuntimeException | Error failure) {
             report.put("vertical.perturb", "FAILED " + failure.getClass().getSimpleName());
-            failures.add("vertical perturbation write failed: " + failure.getClass().getSimpleName());
+            failures.add(
+                    "vertical perturbation write failed: " + failure.getClass().getSimpleName());
             return;
         }
-        report.put("vertical.perturbHistoryEntry",
-            Integer.toString(Math.max(0, historyPosition() - historyBeforePerturb)));
+        report.put(
+                "vertical.perturbHistoryEntry",
+                Integer.toString(Math.max(0, historyPosition() - historyBeforePerturb)));
         sleep(SETTLE_MILLIS);
         try {
-            report.put("vertical.perturbApplied",
-                Boolean.toString(samePoints(perturbed, target.grid())));
+            report.put("vertical.perturbApplied", Boolean.toString(samePoints(perturbed, target.grid())));
         } catch (RuntimeException | Error failure) {
             report.put("vertical.perturbApplied", "read-failed");
         }
-        runDirection(target, WarpMirrorDirection.TOP_TO_BOTTOM, true,
-            "vertical.direction.TOP_TO_BOTTOM.", report, failures);
-        runDirection(target, WarpMirrorDirection.BOTTOM_TO_TOP, true,
-            "vertical.direction.BOTTOM_TO_TOP.", report, failures);
+        runDirection(
+                target, WarpMirrorDirection.TOP_TO_BOTTOM, true, "vertical.direction.TOP_TO_BOTTOM.", report, failures);
+        runDirection(
+                target, WarpMirrorDirection.BOTTOM_TO_TOP, true, "vertical.direction.BOTTOM_TO_TOP.", report, failures);
         // preserve=false on the perturbed grid: the parent mirror genuinely moves the
         // lattice, so descendant drawables must report changed evaluated positions
         // while their stored forms stay untouched.
-        runDirection(target, WarpMirrorDirection.TOP_TO_BOTTOM, false,
-            "vertical.direction.TOP_TO_BOTTOM.noPreserve.", report, failures);
+        runDirection(
+                target,
+                WarpMirrorDirection.TOP_TO_BOTTOM,
+                false,
+                "vertical.direction.TOP_TO_BOTTOM.noPreserve.",
+                report,
+                failures);
         // Undo back to the pre-perturbation history position removes the perturbation
         // write itself (each APPLIED direction above already restored itself).
         try {
@@ -1312,11 +1312,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     // Lock rejection (pre-write, no partial write)
     // ------------------------------------------------------------------
 
-    private void runLockedRejection(
-        final WarpDeformer target,
-        final Report report,
-        final List<String> failures
-    ) {
+    private void runLockedRejection(final WarpDeformer target, final Report report, final List<String> failures) {
         final WarpGrid before;
         try {
             before = target.grid();
@@ -1327,24 +1323,26 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         try {
             target.setLocked(true);
         } catch (RuntimeException | Error failure) {
-            report.put("locked.note", "setLocked unavailable: " + failure.getClass().getSimpleName());
+            report.put(
+                    "locked.note",
+                    "setLocked unavailable: " + failure.getClass().getSimpleName());
             return;
         }
         sleep(SETTLE_MILLIS);
         try {
             report.put("locked.flagSet", Boolean.toString(target.locked()));
-            final WarpMirrorResult result = context.cubism().warpMirror().apply(
-                new WarpMirrorRequest(target.id(), WarpMirrorDirection.LEFT_TO_RIGHT, true));
+            final WarpMirrorResult result = context.cubism()
+                    .warpMirror()
+                    .apply(new WarpMirrorRequest(target.id(), WarpMirrorDirection.LEFT_TO_RIGHT, true));
             report.put("locked.outcome", result.outcome().name());
             report.put("locked.blockers", blockerCodes(result));
             sleep(SETTLE_MILLIS);
-            report.put("locked.gridUnchanged",
-                Boolean.toString(samePoints(before, target.grid())));
+            report.put("locked.gridUnchanged", Boolean.toString(samePoints(before, target.grid())));
             if (result.outcome() != dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.BLOCKED) {
-                failures.add("locked target was not rejected: " + result.outcome().name());
+                failures.add(
+                        "locked target was not rejected: " + result.outcome().name());
             } else if (!blockerCodes(result).contains("LOCKED")) {
-                failures.add("locked rejection did not carry a LOCKED blocker: "
-                    + blockerCodes(result));
+                failures.add("locked rejection did not carry a LOCKED blocker: " + blockerCodes(result));
             }
             if (!samePoints(before, target.grid())) {
                 failures.add("locked rejection left a partial write on the target grid");
@@ -1369,10 +1367,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * all untouched.
      */
     private void runDescendantLockedRejection(
-        final WarpDeformer target,
-        final Report report,
-        final List<String> failures
-    ) {
+            final WarpDeformer target, final Report report, final List<String> failures) {
         final String prefix = "locked.descendant.";
         RotationDeformer child = null;
         try {
@@ -1388,8 +1383,9 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 }
             }
         } catch (RuntimeException | Error failure) {
-            report.put(prefix + "note", "descendant scan failed: "
-                + failure.getClass().getSimpleName());
+            report.put(
+                    prefix + "note",
+                    "descendant scan failed: " + failure.getClass().getSimpleName());
             return;
         }
         if (child == null) {
@@ -1403,37 +1399,40 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             before = target.grid();
             formsBefore = descendantFormSnapshot(target.id().value());
         } catch (RuntimeException | Error failure) {
-            failures.add("descendant-lock pre-read failed: " + failure.getClass().getSimpleName());
+            failures.add(
+                    "descendant-lock pre-read failed: " + failure.getClass().getSimpleName());
             return;
         }
         try {
             child.setLocked(true);
         } catch (RuntimeException | Error failure) {
-            report.put(prefix + "note", "setLocked unavailable: "
-                + failure.getClass().getSimpleName());
+            report.put(
+                    prefix + "note",
+                    "setLocked unavailable: " + failure.getClass().getSimpleName());
             return;
         }
         sleep(SETTLE_MILLIS);
         try {
             report.put(prefix + "flagSet", Boolean.toString(child.locked()));
             final int historyBefore = historyPosition();
-            final WarpMirrorResult result = context.cubism().warpMirror().apply(
-                new WarpMirrorRequest(target.id(), WarpMirrorDirection.LEFT_TO_RIGHT, true));
+            final WarpMirrorResult result = context.cubism()
+                    .warpMirror()
+                    .apply(new WarpMirrorRequest(target.id(), WarpMirrorDirection.LEFT_TO_RIGHT, true));
             report.put(prefix + "outcome", result.outcome().name());
             report.put(prefix + "blockers", blockerCodes(result));
             sleep(SETTLE_MILLIS);
-            report.put(prefix + "gridUnchanged",
-                Boolean.toString(samePoints(before, target.grid())));
-            report.put(prefix + "formsUnchanged",
-                Boolean.toString(formsBefore.equals(descendantFormSnapshot(target.id().value()))));
-            report.put(prefix + "historyEntriesCreated",
-                Integer.toString(Math.max(0, historyPosition() - historyBefore)));
+            report.put(prefix + "gridUnchanged", Boolean.toString(samePoints(before, target.grid())));
+            report.put(
+                    prefix + "formsUnchanged",
+                    Boolean.toString(formsBefore.equals(
+                            descendantFormSnapshot(target.id().value()))));
+            report.put(
+                    prefix + "historyEntriesCreated", Integer.toString(Math.max(0, historyPosition() - historyBefore)));
             if (result.outcome() != dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.BLOCKED) {
                 failures.add("descendant-locked apply was not rejected: "
-                    + result.outcome().name());
+                        + result.outcome().name());
             } else if (!blockerCodes(result).contains("DESCENDANT_LOCKED")) {
-                failures.add("descendant-locked rejection missed DESCENDANT_LOCKED: "
-                    + blockerCodes(result));
+                failures.add("descendant-locked rejection missed DESCENDANT_LOCKED: " + blockerCodes(result));
             }
         } catch (RuntimeException | Error failure) {
             failures.add("descendant-locked probe failed: " + failure.getClass().getSimpleName());
@@ -1459,10 +1458,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * Two history entries and a two-step undo restore verify per-target atomicity.
      */
     private void runOrderedWarpPairCase(
-        final List<WarpDeformer> warps,
-        final Report report,
-        final List<String> failures
-    ) {
+            final List<WarpDeformer> warps, final Report report, final List<String> failures) {
         final String prefix = "multi.";
         final Map<String, Deformer> byId = new HashMap<>();
         try {
@@ -1471,8 +1467,9 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 byId.put(deformer.id().value(), deformer);
             }
         } catch (RuntimeException | Error failure) {
-            report.put(prefix + "note", "hierarchy scan failed: "
-                + failure.getClass().getSimpleName());
+            report.put(
+                    prefix + "note",
+                    "hierarchy scan failed: " + failure.getClass().getSimpleName());
             return;
         }
         WarpDeformer parent = null;
@@ -1489,12 +1486,11 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 if (parents.length() > 0) {
                     parents.append(';');
                 }
-                parents.append(warp.id().value()).append("->")
-                    .append(parentId.isEmpty() ? "root" : parentId);
+                parents.append(warp.id().value()).append("->").append(parentId.isEmpty() ? "root" : parentId);
             }
             for (WarpDeformer ancestor : warps) {
                 if (!ancestor.id().value().equals(warp.id().value())
-                    && isDescendantOf(warp, ancestor.id().value(), byId)) {
+                        && isDescendantOf(warp, ancestor.id().value(), byId)) {
                     parent = ancestor;
                     child = warp;
                     break;
@@ -1509,8 +1505,9 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             report.put(prefix + "nestedWarpPair", "none-in-fixture");
             return;
         }
-        report.put(prefix + "nestedWarpPair",
-            "parent=" + parent.id().value() + ",child=" + child.id().value());
+        report.put(
+                prefix + "nestedWarpPair",
+                "parent=" + parent.id().value() + ",child=" + child.id().value());
         report.put(prefix + "order", "parent-first");
 
         final WarpGrid parentBefore;
@@ -1535,23 +1532,21 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             final int perturbIndex = childColumns + 2;
             if (childPoints.size() > perturbIndex) {
                 final Point2 point = childPoints.get(perturbIndex);
-                child.replaceGrid(childBefore.withControlPoint(
-                    perturbIndex, point.x(), point.y() + 0.05f));
+                child.replaceGrid(childBefore.withControlPoint(perturbIndex, point.x(), point.y() + 0.05f));
                 sleep(SETTLE_MILLIS);
-                report.put(prefix + "child.perturbApplied",
-                    Boolean.toString(!samePoints(childBefore, child.grid())));
+                report.put(prefix + "child.perturbApplied", Boolean.toString(!samePoints(childBefore, child.grid())));
             }
         } catch (RuntimeException | Error failure) {
-            report.put(prefix + "child.perturb",
-                "FAILED " + failure.getClass().getSimpleName());
+            report.put(prefix + "child.perturb", "FAILED " + failure.getClass().getSimpleName());
         }
         final int historyAfterPerturb = historyPosition();
         // Parent mirror first: the child Warp's stored grid must be rewritten by
         // compensation so its evaluated canvas geometry survives the parent mirror.
         final WarpMirrorResult parentResult;
         try {
-            parentResult = context.cubism().warpMirror().apply(
-                new WarpMirrorRequest(parent.id(), WarpMirrorDirection.LEFT_TO_RIGHT, true));
+            parentResult = context.cubism()
+                    .warpMirror()
+                    .apply(new WarpMirrorRequest(parent.id(), WarpMirrorDirection.LEFT_TO_RIGHT, true));
         } catch (RuntimeException | Error failure) {
             failures.add("multi parent apply threw: " + failure.getClass().getSimpleName());
             return;
@@ -1568,8 +1563,8 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         try {
             childAfterParent = child.grid();
         } catch (RuntimeException | Error failure) {
-            failures.add("multi child post-parent read failed: "
-                + failure.getClass().getSimpleName());
+            failures.add(
+                    "multi child post-parent read failed: " + failure.getClass().getSimpleName());
             restoreToPosition(historyBefore, report, prefix + "parent.");
             return;
         }
@@ -1578,8 +1573,9 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         // apply: the child's stored grid must now reflect across its own axis.
         final WarpMirrorResult childResult;
         try {
-            childResult = context.cubism().warpMirror().apply(
-                new WarpMirrorRequest(child.id(), WarpMirrorDirection.LEFT_TO_RIGHT, true));
+            childResult = context.cubism()
+                    .warpMirror()
+                    .apply(new WarpMirrorRequest(child.id(), WarpMirrorDirection.LEFT_TO_RIGHT, true));
         } catch (RuntimeException | Error failure) {
             failures.add("multi child apply threw: " + failure.getClass().getSimpleName());
             restoreToPosition(historyBefore, report, prefix + "parent.");
@@ -1588,32 +1584,33 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         sleep(SETTLE_MILLIS);
         report.put(prefix + "child.outcome", childResult.outcome().name());
         report.put(prefix + "child.blockers", blockerCodes(childResult));
-        report.put(prefix + "historyEntriesCreated",
-            Integer.toString(Math.max(0, historyPosition() - historyAfterPerturb)));
-        report.put(prefix + "perturbHistoryEntry",
-            Integer.toString(Math.max(0, historyAfterPerturb - historyBefore)));
+        report.put(
+                prefix + "historyEntriesCreated",
+                Integer.toString(Math.max(0, historyPosition() - historyAfterPerturb)));
+        report.put(prefix + "perturbHistoryEntry", Integer.toString(Math.max(0, historyAfterPerturb - historyBefore)));
         if (childResult.outcome() == dev.turboism.sdk.cubism.mirror.WarpMirrorOutcome.APPLIED) {
             final DirectionCheck check;
             try {
-                check = verifyDirection(childAfterParent, child.grid(),
-                    WarpMirrorDirection.LEFT_TO_RIGHT);
+                check = verifyDirection(childAfterParent, child.grid(), WarpMirrorDirection.LEFT_TO_RIGHT);
             } catch (RuntimeException | Error failure) {
                 failures.add("multi child mirror check read failed: "
-                    + failure.getClass().getSimpleName());
+                        + failure.getClass().getSimpleName());
                 restoreToPosition(historyBefore, report, prefix);
                 return;
             }
             report.put(prefix + "child.checked", Integer.toString(check.checked));
             report.put(prefix + "child.mismatched", Integer.toString(check.mismatched));
             if (check.checked == 0 || check.mismatched > 0) {
-                failures.add("multi child grid did not reflect across its own axis: "
-                    + check.mismatched + "/" + check.checked);
+                failures.add("multi child grid did not reflect across its own axis: " + check.mismatched + "/"
+                        + check.checked);
             }
             // The child's mirror intent must persist — i.e. the parent compensation
             // must not have clobbered the child's own mirrored grid.
             report.put(prefix + "child.gridAfterOwnMirror", "persisted");
         } else {
-            report.put(prefix + "child.note", "child apply outcome=" + childResult.outcome().name());
+            report.put(
+                    prefix + "child.note",
+                    "child apply outcome=" + childResult.outcome().name());
         }
         restoreToPosition(historyBefore, report, prefix);
     }
@@ -1622,11 +1619,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * Undoes history entries until {@code position} is reached again, reporting the
      * restored position under {@code prefix + "baselineRestored"}.
      */
-    private void restoreToPosition(
-        final int position,
-        final Report report,
-        final String prefix
-    ) {
+    private void restoreToPosition(final int position, final Report report, final String prefix) {
         if (position < 0) {
             return;
         }
@@ -1636,13 +1629,13 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 history().undo(1);
                 sleep(SETTLE_MILLIS);
             } catch (RuntimeException | Error failure) {
-                report.put(prefix + "baselineRestored", "undo-failed:"
-                    + failure.getClass().getSimpleName());
+                report.put(
+                        prefix + "baselineRestored",
+                        "undo-failed:" + failure.getClass().getSimpleName());
                 return;
             }
         }
-        report.put(prefix + "baselineRestored",
-            Boolean.toString(historyPosition() == position));
+        report.put(prefix + "baselineRestored", Boolean.toString(historyPosition() == position));
     }
 
     // ------------------------------------------------------------------
@@ -1658,7 +1651,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     private void runDrawableEvaluationProbe(final WarpDeformer target, final Report report) {
         try {
             final List<dev.turboism.sdk.cubism.model.Drawable> drawables =
-                context.cubism().model().active().drawables().all();
+                    context.cubism().model().active().drawables().all();
             report.put("drawables.count", Integer.toString(drawables.size()));
             report.put("drawables.available", "true");
         } catch (RuntimeException | Error failure) {
@@ -1680,11 +1673,10 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     // Every step is bounded; an unattended run records explicit ui.gap entries.
 
     private void runUiEvidence(
-        final WarpDeformer target,
-        final List<WarpDeformer> warps,
-        final Report report,
-        final List<String> failures
-    ) {
+            final WarpDeformer target,
+            final List<WarpDeformer> warps,
+            final Report report,
+            final List<String> failures) {
         report.put("ui.mode", "assisted");
         try {
             robot = new Robot();
@@ -1702,11 +1694,10 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     }
 
     private void runUiSteps(
-        final WarpDeformer target,
-        final List<WarpDeformer> warps,
-        final Report report,
-        final List<String> failures
-    ) {
+            final WarpDeformer target,
+            final List<WarpDeformer> warps,
+            final Report report,
+            final List<String> failures) {
         final String targetName = target.id().value();
         dismissBlockingDialogs(report);
         // Dump the full component tree once so the evidence shows which component
@@ -1714,13 +1705,11 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         dumpComponentTree(report, "ui.select.target");
         // Step 1: real selection through the native object list. Try the automated
         // surface-probe + arrow-walk first; fall back to the assisted manual gesture.
-        if (!attemptAutomatedSelection(targetName, safeName(target),
-            report, "ui.select.target")) {
+        if (!attemptAutomatedSelection(targetName, safeName(target), report, "ui.select.target")) {
             instruct("步骤1: 在对象列表中单击选中 Warp 变形器「" + safeName(target)
-                + "」 (id=" + targetName + ")\n"
-                + "请在 Cubism 窗口的对象栏中点击该对象。探针会持续检测选择状态。");
-            if (!awaitSelectionContains(targetName, safeName(target), false,
-                report, "ui.select.target")) {
+                    + "」 (id=" + targetName + ")\n"
+                    + "请在 Cubism 窗口的对象栏中点击该对象。探针会持续检测选择状态。");
+            if (!awaitSelectionContains(targetName, safeName(target), false, report, "ui.select.target")) {
                 return;
             }
         }
@@ -1734,7 +1723,8 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             sleep(SETTLE_MILLIS);
             report.put("ui.vertical.perturbApplied", "true");
         } catch (RuntimeException | Error failure) {
-            report.put("ui.vertical.perturbApplied", "failed:" + failure.getClass().getSimpleName());
+            report.put(
+                    "ui.vertical.perturbApplied", "failed:" + failure.getClass().getSimpleName());
         }
         // Steps 2-5: four direction choices through the real overlay + dialog.
         runUiDirectionCase(target, WarpMirrorDirection.TOP_TO_BOTTOM, true, report, failures);
@@ -1745,11 +1735,10 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             try {
                 history().undo(1);
                 sleep(SETTLE_MILLIS);
-                report.put("ui.vertical.baselineRestored",
-                    Boolean.toString(samePoints(uiBaseline, target.grid())));
+                report.put("ui.vertical.baselineRestored", Boolean.toString(samePoints(uiBaseline, target.grid())));
             } catch (RuntimeException | Error failure) {
                 failures.add("ui vertical baseline undo failed: "
-                    + failure.getClass().getSimpleName());
+                        + failure.getClass().getSimpleName());
             }
         }
         runUiDirectionCase(target, WarpMirrorDirection.LEFT_TO_RIGHT, true, report, failures);
@@ -1771,15 +1760,13 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
 
     /** One full UI cycle: overlay click -> dialog -> direction pick -> OK -> apply -> undo. */
     private void runUiDirectionCase(
-        final WarpDeformer target,
-        final WarpMirrorDirection direction,
-        final boolean preserve,
-        final Report report,
-        final List<String> failures
-    ) {
+            final WarpDeformer target,
+            final WarpMirrorDirection direction,
+            final boolean preserve,
+            final Report report,
+            final List<String> failures) {
         final String prefix = "ui.direction." + direction.name() + ".";
-        final JDialog dialog = awaitOverlayClickAndDialog(
-            List.of(target.id().value()), target.name(), report, prefix);
+        final JDialog dialog = awaitOverlayClickAndDialog(List.of(target.id().value()), target.name(), report, prefix);
         if (dialog == null) {
             return;
         }
@@ -1806,8 +1793,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             clickComponent(directionButton);
             sleep(300);
             final JButton ok = invokeOnEdt(() -> dialog.getRootPane().getDefaultButton());
-            report.put(prefix + "confirmEnabled",
-                Boolean.toString(ok != null && invokeOnEdt(ok::isEnabled)));
+            report.put(prefix + "confirmEnabled", Boolean.toString(ok != null && invokeOnEdt(ok::isEnabled)));
             final String tooltip = invokeOnEdt(directionButton::getToolTipText);
             report.put(prefix + "directionTooltip", String.valueOf(tooltip));
             if (ok == null || !invokeOnEdt(ok::isEnabled)) {
@@ -1826,11 +1812,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         }
     }
 
-    private void runUiPreserveOffCase(
-        final WarpDeformer target,
-        final Report report,
-        final List<String> failures
-    ) {
+    private void runUiPreserveOffCase(final WarpDeformer target, final Report report, final List<String> failures) {
         final String prefix = "ui.preserveOff.";
         final Map<String, String> formsBefore;
         try {
@@ -1839,8 +1821,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             formsBeforeFailed(report, prefix, failure);
             return;
         }
-        final JDialog dialog = awaitOverlayClickAndDialog(
-            List.of(target.id().value()), target.name(), report, prefix);
+        final JDialog dialog = awaitOverlayClickAndDialog(List.of(target.id().value()), target.name(), report, prefix);
         if (dialog == null) {
             return;
         }
@@ -1853,15 +1834,13 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             }
             clickComponent(preserveBox);
             sleep(300);
-            report.put(prefix + "checkboxAfterClick",
-                Boolean.toString(invokeOnEdt(preserveBox::isSelected)));
+            report.put(prefix + "checkboxAfterClick", Boolean.toString(invokeOnEdt(preserveBox::isSelected)));
             if (invokeOnEdt(preserveBox::isSelected)) {
                 failures.add("ui: preserve checkbox did not uncheck on click");
                 disposeDialog(dialog);
                 return;
             }
-            final BasicArrowButton directionButton =
-                directionButton(dialog, WarpMirrorDirection.LEFT_TO_RIGHT);
+            final BasicArrowButton directionButton = directionButton(dialog, WarpMirrorDirection.LEFT_TO_RIGHT);
             if (directionButton != null) {
                 clickComponent(directionButton);
                 sleep(300);
@@ -1874,7 +1853,8 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             }
             final String changed = awaitGridChange(target, fingerprint(before), UI_APPLY_TIMEOUT_MILLIS);
             report.put(prefix + "applied", changed);
-            final Map<String, String> formsAfter = descendantFormSnapshot(target.id().value());
+            final Map<String, String> formsAfter =
+                    descendantFormSnapshot(target.id().value());
             int changedForms = 0;
             for (Map.Entry<String, String> entry : formsBefore.entrySet()) {
                 if (!entry.getValue().equals(formsAfter.get(entry.getKey()))) {
@@ -1883,13 +1863,11 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             }
             report.put(prefix + "descendantFormsChanged", Integer.toString(changedForms));
             if (changedForms > 0) {
-                failures.add("ui: preserve=OFF rewrote " + changedForms
-                    + " descendant stored form(s)");
+                failures.add("ui: preserve=OFF rewrote " + changedForms + " descendant stored form(s)");
             }
             history().undo(1);
             sleep(SETTLE_MILLIS);
-            report.put(prefix + "undoRestored",
-                Boolean.toString(samePoints(before, target.grid())));
+            report.put(prefix + "undoRestored", Boolean.toString(samePoints(before, target.grid())));
         } catch (RuntimeException | Error failure) {
             failures.add("ui preserve-off case failed: " + failure.getClass().getSimpleName());
         } finally {
@@ -1897,14 +1875,9 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         }
     }
 
-    private void runUiCancelCase(
-        final WarpDeformer target,
-        final Report report,
-        final List<String> failures
-    ) {
+    private void runUiCancelCase(final WarpDeformer target, final Report report, final List<String> failures) {
         final String prefix = "ui.cancel.";
-        final JDialog dialog = awaitOverlayClickAndDialog(
-            List.of(target.id().value()), target.name(), report, prefix);
+        final JDialog dialog = awaitOverlayClickAndDialog(List.of(target.id().value()), target.name(), report, prefix);
         if (dialog == null) {
             return;
         }
@@ -1930,11 +1903,10 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 return;
             }
             sleep(SETTLE_MILLIS);
-            report.put(prefix + "gridUnchanged",
-                Boolean.toString(samePoints(before, target.grid())));
+            report.put(prefix + "gridUnchanged", Boolean.toString(samePoints(before, target.grid())));
             final HistorySnapshot historyAfter = history().snapshot();
             final boolean noEntry = historyAfter.position() == historyBefore.position()
-                && historyAfter.entries().size() == historyBefore.entries().size();
+                    && historyAfter.entries().size() == historyBefore.entries().size();
             report.put(prefix + "historyUnchanged", Boolean.toString(noEntry));
             if (!samePoints(before, target.grid()) || !noEntry) {
                 failures.add("ui: Cancel produced a write or a history entry");
@@ -1947,11 +1919,10 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     }
 
     private void runUiMultiSelectCase(
-        final WarpDeformer target,
-        final List<WarpDeformer> warps,
-        final Report report,
-        final List<String> failures
-    ) {
+            final WarpDeformer target,
+            final List<WarpDeformer> warps,
+            final Report report,
+            final List<String> failures) {
         final String prefix = "ui.multi.";
         // Prefer a nested warp pair (parent+child both warps) for ordering evidence.
         final CubismModel model = context.cubism().model().active();
@@ -1962,7 +1933,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         WarpDeformer child = null;
         for (WarpDeformer candidate : warps) {
             if (!candidate.id().equals(target.id())
-                && isDescendantOf(candidate, target.id().value(), byId)) {
+                    && isDescendantOf(candidate, target.id().value(), byId)) {
                 child = candidate;
                 break;
             }
@@ -1970,32 +1941,38 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         if (child == null) {
             report.put(prefix + "nestedPair", "fixture-has-none");
             instruct("多选步骤: 请按住 Ctrl 同时选中 Warp「" + safeName(target)
-                + "」和任意另一个对象（如 Part/ArtMesh）\n"
-                + "探针将验证只有 Warp 被作为镜像目标处理。");
-            if (!awaitSelectionContains(target.id().value(), safeName(target), true,
-                report, prefix + "mixedSelection")) {
+                    + "」和任意另一个对象（如 Part/ArtMesh）\n"
+                    + "探针将验证只有 Warp 被作为镜像目标处理。");
+            if (!awaitSelectionContains(
+                    target.id().value(), safeName(target), true, report, prefix + "mixedSelection")) {
                 return;
             }
         } else {
             report.put(prefix + "childId", child.id().value());
             // Real two-row host gesture first: click parent row, Ctrl+click
             // child row in the native object JTree; manual only as fallback.
-            if (!attemptJTreeMultiSelect(target.id().value(), child.id().value(),
-                safeName(target), safeName(child),
-                report, prefix + "selection")) {
-                instruct("多选步骤: 请按住 Ctrl 同时选中父 Warp「" + safeName(target)
-                    + "」与子 Warp「" + safeName(child) + "」");
-                if (!awaitMultiSelection(target.id().value(), safeName(target),
-                    child.id().value(), safeName(child),
-                    report, prefix + "selection")) {
+            if (!attemptJTreeMultiSelect(
+                    target.id().value(),
+                    child.id().value(),
+                    safeName(target),
+                    safeName(child),
+                    report,
+                    prefix + "selection")) {
+                instruct("多选步骤: 请按住 Ctrl 同时选中父 Warp「" + safeName(target) + "」与子 Warp「" + safeName(child) + "」");
+                if (!awaitMultiSelection(
+                        target.id().value(),
+                        safeName(target),
+                        child.id().value(),
+                        safeName(child),
+                        report,
+                        prefix + "selection")) {
                     return;
                 }
             } else {
                 report.put(prefix + "selection.mode", "automated-ctrl-click");
             }
         }
-        final JDialog dialog = awaitOverlayClickAndDialog(
-            List.of(target.id().value()), target.name(), report, prefix);
+        final JDialog dialog = awaitOverlayClickAndDialog(List.of(target.id().value()), target.name(), report, prefix);
         if (dialog == null) {
             return;
         }
@@ -2003,8 +1980,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             final WarpGrid parentBefore = target.grid();
             final WarpGrid childBefore = child != null ? child.grid() : null;
             final HistorySnapshot historyBefore = history().snapshot();
-            final BasicArrowButton directionButton =
-                directionButton(dialog, WarpMirrorDirection.LEFT_TO_RIGHT);
+            final BasicArrowButton directionButton = directionButton(dialog, WarpMirrorDirection.LEFT_TO_RIGHT);
             if (directionButton != null) {
                 clickComponent(directionButton);
                 sleep(300);
@@ -2015,12 +1991,12 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 failures.add("ui: multi-select dialog did not close after OK");
                 return;
             }
-            final String parentChanged =
-                awaitGridChange(target, fingerprint(parentBefore), UI_APPLY_TIMEOUT_MILLIS);
+            final String parentChanged = awaitGridChange(target, fingerprint(parentBefore), UI_APPLY_TIMEOUT_MILLIS);
             report.put(prefix + "parentApplied", parentChanged);
             final HistorySnapshot historyAfter = history().snapshot();
-            report.put(prefix + "historyEntriesDelta",
-                Integer.toString(historyAfter.position() - historyBefore.position()));
+            report.put(
+                    prefix + "historyEntriesDelta",
+                    Integer.toString(historyAfter.position() - historyBefore.position()));
             if (child != null) {
                 final boolean childChanged = !samePoints(childBefore, child.grid());
                 report.put(prefix + "childApplied", Boolean.toString(childChanged));
@@ -2028,19 +2004,17 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 // belongs to the child; a single undo must restore the child only.
                 history().undo(1);
                 sleep(SETTLE_MILLIS);
-                report.put(prefix + "undo1ChildRestored",
-                    Boolean.toString(samePoints(childBefore, child.grid())));
-                report.put(prefix + "undo1ParentStillMirrored",
-                    Boolean.toString(!samePoints(parentBefore, target.grid())));
+                report.put(prefix + "undo1ChildRestored", Boolean.toString(samePoints(childBefore, child.grid())));
+                report.put(
+                        prefix + "undo1ParentStillMirrored",
+                        Boolean.toString(!samePoints(parentBefore, target.grid())));
                 history().undo(1);
                 sleep(SETTLE_MILLIS);
-                report.put(prefix + "undo2ParentRestored",
-                    Boolean.toString(samePoints(parentBefore, target.grid())));
+                report.put(prefix + "undo2ParentRestored", Boolean.toString(samePoints(parentBefore, target.grid())));
             } else {
                 history().undo(1);
                 sleep(SETTLE_MILLIS);
-                report.put(prefix + "undoRestored",
-                    Boolean.toString(samePoints(parentBefore, target.grid())));
+                report.put(prefix + "undoRestored", Boolean.toString(samePoints(parentBefore, target.grid())));
             }
         } catch (RuntimeException | Error failure) {
             failures.add("ui multi-select case failed: " + failure.getClass().getSimpleName());
@@ -2049,14 +2023,9 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         }
     }
 
-    private void runUiNoTargetCase(
-        final WarpDeformer target,
-        final Report report,
-        final List<String> failures
-    ) {
+    private void runUiNoTargetCase(final WarpDeformer target, final Report report, final List<String> failures) {
         final String prefix = "ui.noTarget.";
-        instruct("最后一步: 请在对象列表中选中一个非 Warp 对象（Part 或 ArtMesh），或空选\n"
-            + "然后点击 overlay 镜像按钮。预期：弹出“无可用目标”提示，且不产生任何写入。");
+        instruct("最后一步: 请在对象列表中选中一个非 Warp 对象（Part 或 ArtMesh），或空选\n" + "然后点击 overlay 镜像按钮。预期：弹出“无可用目标”提示，且不产生任何写入。");
         final GuideState guide = new GuideState();
         final long deadline = System.currentTimeMillis() + UI_STEP_TIMEOUT_MILLIS;
         boolean ready = false;
@@ -2085,8 +2054,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         }
         if (info == null) {
             instruct("请点击 overlay 镜像按钮 —— 预期出现提示弹窗而不是方向弹窗。");
-            info = awaitInfoDialog(
-                DIALOG_TIMEOUT_MILLIS, List.of(), null, report, prefix);
+            info = awaitInfoDialog(DIALOG_TIMEOUT_MILLIS, List.of(), null, report, prefix);
             if (info != null) {
                 report.put(prefix + "clickMode", "manual");
             }
@@ -2113,28 +2081,21 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * plugin's overlay click path, so its appearance is the click evidence.
      */
     private JDialog awaitOverlayClickAndDialog(
-        final List<String> requiredSelection,
-        final String rowLabel,
-        final Report report,
-        final String prefix
-    ) {
+            final List<String> requiredSelection, final String rowLabel, final Report report, final String prefix) {
         // First try a real Robot click at the live button bounds published by the
         // runtime (BBOX_OVERLAY_BUTTON_RECT markers in cubism-console.txt). A dialog
         // that opens from such a click is genuine overlay-click evidence. When the
         // marker or the coordinate mapping is unavailable, fall back to the assisted
         // manual gesture.
-        final JDialog automated = attemptAutomatedOverlayClick(
-            requiredSelection, report, prefix);
+        final JDialog automated = attemptAutomatedOverlayClick(requiredSelection, report, prefix);
         if (automated != null) {
             report.put(prefix + "clickMode", "automated-coords");
             report.put(prefix + "dialogTitle", String.valueOf(automated.getTitle()));
             report.put(prefix + "dialogBounds", String.valueOf(automated.getBounds()));
             return automated;
         }
-        instruct("请点击画布上选中对象 bounding box 旁的镜像 overlay 按钮\n"
-            + "（白色镜像图标，位于原生按钮列的最下方一个）");
-        final JDialog dialog = awaitMirrorDialog(
-            DIALOG_TIMEOUT_MILLIS, requiredSelection, rowLabel, report, prefix);
+        instruct("请点击画布上选中对象 bounding box 旁的镜像 overlay 按钮\n" + "（白色镜像图标，位于原生按钮列的最下方一个）");
+        final JDialog dialog = awaitMirrorDialog(DIALOG_TIMEOUT_MILLIS, requiredSelection, rowLabel, report, prefix);
         if (dialog == null) {
             report.put(prefix + "gap", "overlay-click dialog timeout");
             return null;
@@ -2156,10 +2117,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * of drifting the fixture state.
      */
     private JDialog attemptAutomatedOverlayClick(
-        final List<String> requiredSelection,
-        final Report report,
-        final String prefix
-    ) {
+            final List<String> requiredSelection, final Report report, final String prefix) {
         return attemptAutomatedClick(requiredSelection, false, report, prefix);
     }
 
@@ -2173,11 +2131,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * drifting the fixture state.
      */
     private JDialog attemptAutomatedClick(
-        final List<String> requiredSelection,
-        final boolean expectInfo,
-        final Report report,
-        final String prefix
-    ) {
+            final List<String> requiredSelection, final boolean expectInfo, final Report report, final String prefix) {
         if (robot == null) {
             return null;
         }
@@ -2186,9 +2140,10 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             report.put(prefix + "clickAuto", "no-marker");
             return null;
         }
-        report.put(prefix + "clickAutoBounds",
-            "rect=" + bounds[0] + "," + bounds[1] + "," + bounds[2] + "," + bounds[3]
-                + " world=" + bounds[4] + "," + bounds[5]);
+        report.put(
+                prefix + "clickAutoBounds",
+                "rect=" + bounds[0] + "," + bounds[1] + "," + bounds[2] + "," + bounds[3] + " world=" + bounds[4] + ","
+                        + bounds[5]);
         final List<Component> surfaces = invokeOnEdt(this::glSurfaceCandidates);
         if (surfaces.isEmpty()) {
             report.put(prefix + "clickAuto", "no-gl-surface");
@@ -2221,11 +2176,10 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
             attempts++;
             final JDialog dialog = expectInfo
-                ? awaitInfoDialog(1500, List.of(), null, report, prefix)
-                : awaitMirrorDialog(1500, requiredSelection, null, report, prefix);
+                    ? awaitInfoDialog(1500, List.of(), null, report, prefix)
+                    : awaitMirrorDialog(1500, requiredSelection, null, report, prefix);
             if (dialog != null) {
-                report.put(prefix + "clickAuto",
-                    "hit=" + point.x + "," + point.y + " attempts=" + attempts);
+                report.put(prefix + "clickAuto", "hit=" + point.x + "," + point.y + " attempts=" + attempts);
                 return dialog;
             }
         }
@@ -2290,20 +2244,16 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             final long size = Files.size(console);
             final long start = Math.max(0L, size - 512L * 1024L);
             final String tail;
-            try (var channel = Files.newByteChannel(console,
-                java.util.EnumSet.of(StandardOpenOption.READ))) {
+            try (var channel = Files.newByteChannel(console, java.util.EnumSet.of(StandardOpenOption.READ))) {
                 channel.position(start);
                 final var buffer = java.nio.ByteBuffer.allocate((int) (size - start));
-                while (buffer.hasRemaining() && channel.read(buffer) != -1) {
-                }
-                tail = new String(buffer.array(), 0, buffer.position(),
-                    StandardCharsets.UTF_8);
+                while (buffer.hasRemaining() && channel.read(buffer) != -1) {}
+                tail = new String(buffer.array(), 0, buffer.position(), StandardCharsets.UTF_8);
             }
             float[] latest = null;
             for (String line : tail.split("\\R")) {
                 final int marker = line.indexOf("BBOX_OVERLAY_BUTTON_RECT ");
-                if (marker < 0
-                    || !line.contains("boundingbox-warp-mirror")) {
+                if (marker < 0 || !line.contains("boundingbox-warp-mirror")) {
                     continue;
                 }
                 final float rectX = markerFloat(line, "rect=", 0);
@@ -2312,7 +2262,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 final float rectH = markerFloat(line, "rect=", 3);
                 final float worldX = markerFloat(line, "world=", 0);
                 final float worldY = markerFloat(line, "world=", 1);
-                latest = new float[] { rectX, rectY, rectW, rectH, worldX, worldY };
+                latest = new float[] {rectX, rectY, rectW, rectH, worldX, worldY};
             }
             return latest;
         } catch (RuntimeException | IOException | Error failure) {
@@ -2350,18 +2300,17 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         for (Window window : Window.getWindows()) {
             collectGlSurfaces(window, found);
         }
-        found.sort((a, b) -> Long.compare(
-            (long) b.getWidth() * b.getHeight(),
-            (long) a.getWidth() * a.getHeight()));
+        found.sort((a, b) -> Long.compare((long) b.getWidth() * b.getHeight(), (long) a.getWidth() * a.getHeight()));
         return found.size() > 3 ? found.subList(0, 3) : found;
     }
 
     private void collectGlSurfaces(final Component component, final List<Component> out) {
         final String name = component.getClass().getName();
         if ((component instanceof java.awt.Canvas
-                || name.matches("(?i).*(GLJPanel|GLCanvas|jogamp|NewtCanvas|glWrapper|GLWindow).*"))
-            && component.isShowing()
-            && component.getWidth() >= 200 && component.getHeight() >= 200) {
+                        || name.matches("(?i).*(GLJPanel|GLCanvas|jogamp|NewtCanvas|glWrapper|GLWindow).*"))
+                && component.isShowing()
+                && component.getWidth() >= 200
+                && component.getHeight() >= 200) {
             out.add(component);
         }
         if (component instanceof Container container) {
@@ -2375,10 +2324,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * Candidate screen points: rect-center and world translation, each mapped through
      * the surface-local direct and y-flipped conventions, largest surfaces first.
      */
-    private List<Point> candidateClickPoints(
-        final float[] bounds,
-        final List<Component> surfaces
-    ) {
+    private List<Point> candidateClickPoints(final float[] bounds, final List<Component> surfaces) {
         final List<Point> points = new ArrayList<>();
         final java.util.Set<Long> seen = new java.util.HashSet<>();
         final float cx = bounds[0] + bounds[2] / 2f;
@@ -2402,16 +2348,12 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 top = origin;
                 final int h = node.getHeight();
                 if (!Float.isNaN(cx) && !Float.isNaN(cy)) {
-                    addCandidate(points, seen, origin.x + Math.round(cx),
-                        origin.y + Math.round(cy));
-                    addCandidate(points, seen, origin.x + Math.round(cx),
-                        origin.y + h - Math.round(cy));
+                    addCandidate(points, seen, origin.x + Math.round(cx), origin.y + Math.round(cy));
+                    addCandidate(points, seen, origin.x + Math.round(cx), origin.y + h - Math.round(cy));
                 }
                 if (!Float.isNaN(bounds[4]) && !Float.isNaN(bounds[5])) {
-                    addCandidate(points, seen, origin.x + Math.round(bounds[4]),
-                        origin.y + Math.round(bounds[5]));
-                    addCandidate(points, seen, origin.x + Math.round(bounds[4]),
-                        origin.y + h - Math.round(bounds[5]));
+                    addCandidate(points, seen, origin.x + Math.round(bounds[4]), origin.y + Math.round(bounds[5]));
+                    addCandidate(points, seen, origin.x + Math.round(bounds[4]), origin.y + h - Math.round(bounds[5]));
                 }
                 if (node instanceof Window) {
                     break;
@@ -2425,8 +2367,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             }
             if (top != null && !Float.isNaN(cx) && !Float.isNaN(cy)) {
                 for (int oy = surfaceOrigin.y - 8; oy > top.y; oy -= 8) {
-                    addCandidate(points, seen, surfaceOrigin.x + Math.round(cx),
-                        oy + Math.round(cy));
+                    addCandidate(points, seen, surfaceOrigin.x + Math.round(cx), oy + Math.round(cy));
                 }
             }
         }
@@ -2434,11 +2375,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     }
 
     private static void addCandidate(
-        final List<Point> points,
-        final java.util.Set<Long> seen,
-        final int x,
-        final int y
-    ) {
+            final List<Point> points, final java.util.Set<Long> seen, final int x, final int y) {
         if (seen.add(((long) x << 32) | (y & 0xffffffffL))) {
             points.add(new Point(x, y));
         }
@@ -2452,20 +2389,12 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * through the SDK, never simulated. Returns {@code false} so the caller falls
      * back to the assisted manual gesture.
      */
-    private boolean attemptAutomatedSelection(
-        final String targetId,
-        final Report report,
-        final String key
-    ) {
+    private boolean attemptAutomatedSelection(final String targetId, final Report report, final String key) {
         return attemptAutomatedSelection(targetId, null, report, key);
     }
 
     private boolean attemptAutomatedSelection(
-        final String targetId,
-        final String displayName,
-        final Report report,
-        final String key
-    ) {
+            final String targetId, final String displayName, final Report report, final String key) {
         if (robot == null) {
             return false;
         }
@@ -2473,26 +2402,20 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             report.put(key, "already-selected");
             return true;
         }
-        pendingTreeGoalLabel = displayName != null && !displayName.isEmpty()
-            ? displayName : targetId;
+        pendingTreeGoalLabel = displayName != null && !displayName.isEmpty() ? displayName : targetId;
         try {
-            return attemptAutomatedSelectionGoal(
-                report, key, () -> selectionContains(targetId));
+            return attemptAutomatedSelectionGoal(report, key, () -> selectionContains(targetId));
         } finally {
             pendingTreeGoalLabel = null;
         }
     }
 
     /** Walks the object list until a non-warp object (or nothing) is selected. */
-    private boolean attemptAutomatedNonWarpSelection(
-        final Report report,
-        final String prefix
-    ) {
+    private boolean attemptAutomatedNonWarpSelection(final Report report, final String prefix) {
         if (robot == null) {
             return false;
         }
-        return attemptAutomatedSelectionGoal(report, prefix + "auto",
-            () -> selectionHasNoWarp());
+        return attemptAutomatedSelectionGoal(report, prefix + "auto", () -> selectionHasNoWarp());
     }
 
     private interface SelectionGoal {
@@ -2505,11 +2428,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * change the reported selection, then walks rows with arrow keys until the goal
      * reports reached — every step verified through the SDK, never simulated.
      */
-    private boolean attemptAutomatedSelectionGoal(
-        final Report report,
-        final String key,
-        final SelectionGoal goal
-    ) {
+    private boolean attemptAutomatedSelectionGoal(final Report report, final String key, final SelectionGoal goal) {
         setInstructionVisible(false);
         try {
             raiseMainWindow();
@@ -2534,8 +2453,12 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 if (surfaceDiag.length() > 0) {
                     surfaceDiag.append(";");
                 }
-                surfaceDiag.append(surface.getClass().getSimpleName())
-                    .append("@").append(surface.getWidth()).append("x").append(surface.getHeight());
+                surfaceDiag
+                        .append(surface.getClass().getSimpleName())
+                        .append("@")
+                        .append(surface.getWidth())
+                        .append("x")
+                        .append(surface.getHeight());
             }
             report.put(key + "AutoSurfaces", surfaceDiag.toString());
             Component panel = null;
@@ -2559,12 +2482,15 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                         if (productiveDiag.length() > 0) {
                             productiveDiag.append(";");
                         }
-                        productiveDiag.append(surface.getClass().getSimpleName())
-                            .append("@").append(point[0]).append(",").append(point[1]);
+                        productiveDiag
+                                .append(surface.getClass().getSimpleName())
+                                .append("@")
+                                .append(point[0])
+                                .append(",")
+                                .append(point[1]);
                     }
                     if (goal.reached()) {
-                        report.put(key + "Auto",
-                            "reached-by-click x=" + point[0]);
+                        report.put(key + "Auto", "reached-by-click x=" + point[0]);
                         return true;
                     }
                     final String signature = selectionSignature();
@@ -2574,8 +2500,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                     sleep(150);
                     if (!selectionSignature().equals(signature)) {
                         panel = surface;
-                        hitPoint = surface.getClass().getSimpleName()
-                            + "@" + point[0] + "," + point[1];
+                        hitPoint = surface.getClass().getSimpleName() + "@" + point[0] + "," + point[1];
                         break outer;
                     }
                     robot.keyPress(KeyEvent.VK_UP);
@@ -2584,8 +2509,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                     sleep(150);
                     if (!selectionSignature().equals(signature)) {
                         panel = surface;
-                        hitPoint = surface.getClass().getSimpleName()
-                            + "@" + point[0] + "," + point[1];
+                        hitPoint = surface.getClass().getSimpleName() + "@" + point[0] + "," + point[1];
                         break outer;
                     }
                     // A click that selects but never navigates is a non-list
@@ -2601,8 +2525,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 lastClickDiag = null;
             }
             if (panel == null) {
-                if (!productive.isEmpty()
-                    && rowScanSelection(productive, goal, report, key)) {
+                if (!productive.isEmpty() && rowScanSelection(productive, goal, report, key)) {
                     return true;
                 }
                 report.put(key + "Auto", "no-nav-surface");
@@ -2645,11 +2568,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * name) is tried first, then a bounded top-down row scan. Returns true when
      * the goal reports reached through the real host selection state.
      */
-    private boolean attemptTableSelection(
-        final Report report,
-        final String key,
-        final SelectionGoal goal
-    ) {
+    private boolean attemptTableSelection(final Report report, final String key, final SelectionGoal goal) {
         final List<JTable> tables = invokeOnEdt(this::findRowTables);
         report.put(key + "AutoTables", Integer.toString(tables.size()));
         for (int ti = 0; ti < tables.size(); ti++) {
@@ -2670,8 +2589,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                         clickTableRow(table, row, false);
                         sleep(280);
                         if (goal.reached()) {
-                            report.put(key + "Auto",
-                                "table-label-hit row=" + row + " label=" + label);
+                            report.put(key + "Auto", "table-label-hit row=" + row + " label=" + label);
                             return true;
                         }
                     }
@@ -2687,12 +2605,12 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 }
                 final String after = selectionSignature();
                 if (!after.equals(before)
-                    && report.get(key + "AutoTableClickHit").isEmpty()) {
-                    report.put(key + "AutoTableClickHit",
-                        "row=" + row + " sig=" + after);
+                        && report.get(key + "AutoTableClickHit").isEmpty()) {
+                    report.put(key + "AutoTableClickHit", "row=" + row + " sig=" + after);
                 }
-                if (lastClickDiag != null && lastClickDiag[0] != null
-                    && report.get(key + "AutoTableClickDiag").isEmpty()) {
+                if (lastClickDiag != null
+                        && lastClickDiag[0] != null
+                        && report.get(key + "AutoTableClickDiag").isEmpty()) {
                     report.put(key + "AutoTableClickDiag", lastClickDiag[0]);
                 }
             }
@@ -2706,18 +2624,24 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         return invokeOnEdt(() -> {
             final StringBuilder out = new StringBuilder(160);
             out.append(table.getClass().getName())
-                .append('@').append(table.getWidth()).append('x')
-                .append(table.getHeight())
-                .append(" rows=").append(table.getRowCount())
-                .append(" cols=").append(table.getColumnCount());
+                    .append('@')
+                    .append(table.getWidth())
+                    .append('x')
+                    .append(table.getHeight())
+                    .append(" rows=")
+                    .append(table.getRowCount())
+                    .append(" cols=")
+                    .append(table.getColumnCount());
             final int limit = Math.min(table.getRowCount(), 12);
             for (int r = 0; r < limit; r++) {
                 out.append(" |r").append(r).append('=');
                 for (int c = 0; c < table.getColumnCount(); c++) {
                     final Object value = table.getValueAt(r, c);
-                    out.append('[').append(c).append(']')
-                        .append(value == null ? "null" : String.valueOf(value))
-                        .append(' ');
+                    out.append('[')
+                            .append(c)
+                            .append(']')
+                            .append(value == null ? "null" : String.valueOf(value))
+                            .append(' ');
                 }
             }
             return out.toString();
@@ -2742,11 +2666,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * Same JTable-based driving through a {@link JTree} fallback for hosts that
      * mount a plain tree instead of the deformer TreeTable.
      */
-    private boolean attemptJTreeSelection(
-        final Report report,
-        final String key,
-        final SelectionGoal goal
-    ) {
+    private boolean attemptJTreeSelection(final Report report, final String key, final SelectionGoal goal) {
         final List<JTree> trees = invokeOnEdt(this::findJTrees);
         report.put(key + "AutoTrees", Integer.toString(trees.size()));
         for (JTree tree : trees) {
@@ -2766,15 +2686,13 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                     final int r = row;
                     final String label = invokeOnEdt(() -> {
                         final var path = tree.getPathForRow(r);
-                        return path == null ? ""
-                            : String.valueOf(path.getLastPathComponent());
+                        return path == null ? "" : String.valueOf(path.getLastPathComponent());
                     });
                     if (label.contains(wanted)) {
                         clickJTreeRow(tree, row);
                         sleep(280);
                         if (goal.reached()) {
-                            report.put(key + "Auto",
-                                "jtree-label-hit row=" + row + " label=" + label);
+                            report.put(key + "Auto", "jtree-label-hit row=" + row + " label=" + label);
                             return true;
                         }
                     }
@@ -2814,14 +2732,12 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         try {
             runOnEdt(() -> tree.scrollRowToVisible(row));
             sleep(60);
-            final java.awt.Rectangle bounds =
-                invokeOnEdt(() -> tree.getRowBounds(row));
+            final java.awt.Rectangle bounds = invokeOnEdt(() -> tree.getRowBounds(row));
             final java.awt.Point origin = tree.getLocationOnScreen();
             if (bounds == null || origin == null) {
                 return;
             }
-            preciseMouseMove(origin.x + bounds.x + bounds.width / 2,
-                origin.y + bounds.y + bounds.height / 2);
+            preciseMouseMove(origin.x + bounds.x + bounds.width / 2, origin.y + bounds.y + bounds.height / 2);
             robot.delay(60);
             if (ctrl) {
                 robot.keyPress(KeyEvent.VK_CONTROL);
@@ -2862,13 +2778,12 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * additive host gestures, verified through the SDK.
      */
     private boolean attemptJTreeMultiSelect(
-        final String firstId,
-        final String secondId,
-        final String firstName,
-        final String secondName,
-        final Report report,
-        final String key
-    ) {
+            final String firstId,
+            final String secondId,
+            final String firstName,
+            final String secondName,
+            final Report report,
+            final String key) {
         if (robot == null) {
             return false;
         }
@@ -2880,17 +2795,13 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 if (stopped || uiAborted) {
                     return false;
                 }
-                final String firstMarker = firstName != null && !firstName.isEmpty()
-                    ? firstName : firstId;
-                final String secondMarker = secondName != null && !secondName.isEmpty()
-                    ? secondName : secondId;
+                final String firstMarker = firstName != null && !firstName.isEmpty() ? firstName : firstId;
+                final String secondMarker = secondName != null && !secondName.isEmpty() ? secondName : secondId;
                 final int first = findTableRowByLabel(table, firstMarker);
                 final int second = findTableRowByLabel(table, secondMarker);
-                report.put(key + "AutoTableRows",
-                    "first=" + first + " second=" + second);
+                report.put(key + "AutoTableRows", "first=" + first + " second=" + second);
                 if (first < 0 || second < 0 || first == second) {
-                    if (tableMultiSelectByScan(table, firstId, secondId,
-                        report, key)) {
+                    if (tableMultiSelectByScan(table, firstId, secondId, report, key)) {
                         return true;
                     }
                     continue;
@@ -2903,8 +2814,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 clickTableRow(table, second, true);
                 sleep(300);
                 if (selectionContains(firstId) && selectionContains(secondId)) {
-                    report.put(key + "Auto", "table-ctrl-click rows="
-                        + first + "," + second);
+                    report.put(key + "Auto", "table-ctrl-click rows=" + first + "," + second);
                     return true;
                 }
             }
@@ -2916,18 +2826,15 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                     }
                 });
                 sleep(200);
-                final String firstMarker = firstName != null && !firstName.isEmpty()
-                    ? firstName : firstId;
-                final String secondMarker = secondName != null && !secondName.isEmpty()
-                    ? secondName : secondId;
+                final String firstMarker = firstName != null && !firstName.isEmpty() ? firstName : firstId;
+                final String secondMarker = secondName != null && !secondName.isEmpty() ? secondName : secondId;
                 int first = findJTreeRowByLabel(tree, firstMarker);
                 int second = findJTreeRowByLabel(tree, secondMarker);
                 report.put(key + "AutoRows", "first=" + first + " second=" + second);
                 if (first < 0 || second < 0 || first == second) {
                     // Labels are display names (no id embedded): fall back to an
                     // SDK-driven row scan — real clicks, verified per click.
-                    if (jTreeMultiSelectByScan(tree, firstId, secondId,
-                        report, key)) {
+                    if (jTreeMultiSelectByScan(tree, firstId, secondId, report, key)) {
                         return true;
                     }
                     continue;
@@ -2940,8 +2847,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 clickJTreeRow(tree, second, true);
                 sleep(300);
                 if (selectionContains(firstId) && selectionContains(secondId)) {
-                    report.put(key + "Auto", "jtree-ctrl-click rows="
-                        + first + "," + second);
+                    report.put(key + "Auto", "jtree-ctrl-click rows=" + first + "," + second);
                     return true;
                 }
             }
@@ -2973,12 +2879,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * target joins the selection. Bounded; each gesture is verified.
      */
     private boolean tableMultiSelectByScan(
-        final JTable table,
-        final String firstId,
-        final String secondId,
-        final Report report,
-        final String key
-    ) {
+            final JTable table, final String firstId, final String secondId, final Report report, final String key) {
         final int rows = invokeOnEdt(table::getRowCount);
         int firstRow = -1;
         for (int row = 0; row < rows && row < 160 && !stopped && !uiAborted; row++) {
@@ -2999,8 +2900,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             clickTableRow(table, row, true);
             sleep(240);
             if (selectionContains(secondId) && selectionContains(firstId)) {
-                report.put(key + "Auto", "table-ctrl-scan rows="
-                    + firstRow + "," + row);
+                report.put(key + "Auto", "table-ctrl-scan rows=" + firstRow + "," + row);
                 return true;
             }
         }
@@ -3014,12 +2914,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * second target joins the selection. Bounded; each gesture is verified.
      */
     private boolean jTreeMultiSelectByScan(
-        final JTree tree,
-        final String firstId,
-        final String secondId,
-        final Report report,
-        final String key
-    ) {
+            final JTree tree, final String firstId, final String secondId, final Report report, final String key) {
         final int rows = invokeOnEdt(tree::getRowCount);
         int firstRow = -1;
         for (int row = 0; row < rows && row < 120 && !stopped && !uiAborted; row++) {
@@ -3041,8 +2936,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             clickJTreeRow(tree, row, true);
             sleep(240);
             if (selectionContains(secondId) && selectionContains(firstId)) {
-                report.put(key + "Auto", "jtree-ctrl-scan rows="
-                    + firstRow + "," + row);
+                report.put(key + "Auto", "jtree-ctrl-scan rows=" + firstRow + "," + row);
                 return true;
             }
         }
@@ -3057,8 +2951,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      */
     private void clickTableRow(final JTable table, final int row, final boolean ctrl) {
         try {
-            final int labelCol = Math.max(0,
-                invokeOnEdt(table::getColumnCount) - 1);
+            final int labelCol = Math.max(0, invokeOnEdt(table::getColumnCount) - 1);
             runOnEdt(() -> {
                 final var rect = table.getCellRect(row, labelCol, true);
                 if (rect != null) {
@@ -3066,8 +2959,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 }
             });
             sleep(60);
-            final java.awt.Rectangle rect =
-                invokeOnEdt(() -> table.getCellRect(row, labelCol, true));
+            final java.awt.Rectangle rect = invokeOnEdt(() -> table.getCellRect(row, labelCol, true));
             final java.awt.Point origin = table.getLocationOnScreen();
             if (rect == null || origin == null) {
                 return;
@@ -3080,15 +2972,14 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             if (lastClickDiag != null) {
                 try {
                     final java.awt.Point actual =
-                        java.awt.MouseInfo.getPointerInfo().getLocation();
+                            java.awt.MouseInfo.getPointerInfo().getLocation();
                     lastClickDiag[0] = "tableRow=" + row + " want=" + wantX + ","
-                        + wantY + " actual=" + actual.x + "," + actual.y
-                        + " cellRect=" + rect.x + "," + rect.y + ","
-                        + rect.width + "x" + rect.height
-                        + " origin=" + origin.x + "," + origin.y
-                        + " swingSees=" + invokeOnEdt(
-                            () -> table.getMousePosition() != null)
-                        + " topAt=" + componentAtScreenPoint(wantX, wantY);
+                            + wantY + " actual=" + actual.x + "," + actual.y
+                            + " cellRect=" + rect.x + "," + rect.y + ","
+                            + rect.width + "x" + rect.height
+                            + " origin=" + origin.x + "," + origin.y
+                            + " swingSees=" + invokeOnEdt(() -> table.getMousePosition() != null)
+                            + " topAt=" + componentAtScreenPoint(wantX, wantY);
                 } catch (RuntimeException | Error ignored) {
                 }
             }
@@ -3138,8 +3029,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             if (stopped || uiAborted) {
                 return;
             }
-            final java.awt.Point origin = invokeOnEdt(
-                () -> safeLocationOnScreen(table));
+            final java.awt.Point origin = invokeOnEdt(() -> safeLocationOnScreen(table));
             if (origin == null) {
                 continue;
             }
@@ -3149,28 +3039,35 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             outer:
             for (int ring = 0; ring <= 400 && !stopped && !uiAborted; ring += 20) {
                 final int[][] offsets = ring == 0
-                    ? new int[][]{{0, 0}}
-                    : new int[][]{{ring, 0}, {-ring, 0}, {0, ring}, {0, -ring},
-                        {ring, ring}, {-ring, ring}, {ring, -ring},
-                        {-ring, -ring}};
+                        ? new int[][] {{0, 0}}
+                        : new int[][] {
+                            {ring, 0},
+                            {-ring, 0},
+                            {0, ring},
+                            {0, -ring},
+                            {ring, ring},
+                            {-ring, ring},
+                            {ring, -ring},
+                            {-ring, -ring}
+                        };
                 for (int[] offset : offsets) {
                     final int px = cx + offset[0];
                     final int py = cy + offset[1];
                     robot.mouseMove(px, py);
                     robot.delay(50);
                     probed++;
-                    final java.awt.Point inside =
-                        invokeOnEdt(() -> table.getMousePosition());
+                    final java.awt.Point inside = invokeOnEdt(() -> table.getMousePosition());
                     if (inside != null) {
                         final java.awt.Point robotAt =
-                            java.awt.MouseInfo.getPointerInfo().getLocation();
-                        spaceDelta = new java.awt.Point(
-                            robotAt.x - origin.x - inside.x,
-                            robotAt.y - origin.y - inside.y);
-                        report.put(key + "AutoCalib", "delta="
-                            + spaceDelta.x + "," + spaceDelta.y
-                            + " hit=" + px + "," + py + " probed=" + probed
-                            + " table=" + table.getClass().getSimpleName());
+                                java.awt.MouseInfo.getPointerInfo().getLocation();
+                        spaceDelta =
+                                new java.awt.Point(robotAt.x - origin.x - inside.x, robotAt.y - origin.y - inside.y);
+                        report.put(
+                                key + "AutoCalib",
+                                "delta="
+                                        + spaceDelta.x + "," + spaceDelta.y
+                                        + " hit=" + px + "," + py + " probed=" + probed
+                                        + " table=" + table.getClass().getSimpleName());
                         return;
                     }
                 }
@@ -3189,27 +3086,27 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      */
     private String probeClickDelivery() {
         final java.util.concurrent.atomic.AtomicReference<java.awt.Point> hit =
-            new java.util.concurrent.atomic.AtomicReference<>();
-        final java.util.concurrent.CountDownLatch latch =
-            new java.util.concurrent.CountDownLatch(1);
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
         final JWindow[] windowRef = new JWindow[1];
         try {
             runOnEdt(() -> {
                 final JWindow window = new JWindow();
                 window.setSize(200, 200);
                 window.setLocation(700, 300);
-                final java.awt.event.MouseAdapter adapter =
-                    new java.awt.event.MouseAdapter() {
+                final java.awt.event.MouseAdapter adapter = new java.awt.event.MouseAdapter() {
                     @Override
                     public void mouseClicked(final java.awt.event.MouseEvent e) {
                         hit.set(e.getPoint());
                         latch.countDown();
                     }
+
                     @Override
                     public void mousePressed(final java.awt.event.MouseEvent e) {
                         hit.set(e.getPoint());
                         latch.countDown();
                     }
+
                     @Override
                     public void mouseMoved(final java.awt.event.MouseEvent e) {
                         hit.compareAndSet(null, e.getPoint());
@@ -3222,10 +3119,8 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 windowRef[0] = window;
             });
             sleep(400);
-            final java.util.concurrent.atomic.AtomicInteger lastX =
-                new java.util.concurrent.atomic.AtomicInteger();
-            final java.util.concurrent.atomic.AtomicInteger lastY =
-                new java.util.concurrent.atomic.AtomicInteger();
+            final java.util.concurrent.atomic.AtomicInteger lastX = new java.util.concurrent.atomic.AtomicInteger();
+            final java.util.concurrent.atomic.AtomicInteger lastY = new java.util.concurrent.atomic.AtomicInteger();
             // Move-only full-screen scan: mouseMoved fires the listener without
             // clicking anything — finds the window's physical position with
             // zero risk of triggering real UI actions.
@@ -3239,11 +3134,10 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             }
             if (hit.get() != null) {
                 final java.awt.Point p = hit.get();
-                final java.awt.Point at = invokeOnEdt(
-                    () -> windowRef[0].getLocationOnScreen());
+                final java.awt.Point at = invokeOnEdt(() -> windowRef[0].getLocationOnScreen());
                 return "moveHit last=" + lastX.get() + "," + lastY.get()
-                    + " local=" + p.x + "," + p.y
-                    + " windowAt=" + at.x + "," + at.y;
+                        + " local=" + p.x + "," + p.y
+                        + " windowAt=" + at.x + "," + at.y;
             }
             return "never";
         } catch (RuntimeException | Error e) {
@@ -3267,16 +3161,23 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         final StringBuilder out = new StringBuilder(240);
         try {
             out.append("buttons=").append(MouseInfo.getNumberOfButtons());
-            final java.awt.GraphicsDevice[] devices = java.awt.GraphicsEnvironment
-                .getLocalGraphicsEnvironment().getScreenDevices();
+            final java.awt.GraphicsDevice[] devices =
+                    java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices();
             out.append(" devices=").append(devices.length);
             for (java.awt.GraphicsDevice device : devices) {
                 final java.awt.Rectangle bounds =
-                    device.getDefaultConfiguration().getBounds();
-                out.append(" [").append(device.getIDstring()).append(' ')
-                    .append(bounds.x).append(',').append(bounds.y).append(' ')
-                    .append(bounds.width).append('x').append(bounds.height)
-                    .append(']');
+                        device.getDefaultConfiguration().getBounds();
+                out.append(" [")
+                        .append(device.getIDstring())
+                        .append(' ')
+                        .append(bounds.x)
+                        .append(',')
+                        .append(bounds.y)
+                        .append(' ')
+                        .append(bounds.width)
+                        .append('x')
+                        .append(bounds.height)
+                        .append(']');
             }
             for (Window window : Window.getWindows()) {
                 if (!window.isShowing()) {
@@ -3284,16 +3185,22 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 }
                 try {
                     final java.awt.Point at = window.getLocationOnScreen();
-                    out.append(" win=").append(window.getClass().getSimpleName())
-                        .append('@').append(at.x).append(',').append(at.y)
-                        .append(' ').append(window.getWidth()).append('x')
-                        .append(window.getHeight());
+                    out.append(" win=")
+                            .append(window.getClass().getSimpleName())
+                            .append('@')
+                            .append(at.x)
+                            .append(',')
+                            .append(at.y)
+                            .append(' ')
+                            .append(window.getWidth())
+                            .append('x')
+                            .append(window.getHeight());
                 } catch (RuntimeException | Error ignored) {
                 }
             }
             try {
-                final java.awt.image.BufferedImage shot = robot
-                    .createScreenCapture(new java.awt.Rectangle(0, 0, 64, 64));
+                final java.awt.image.BufferedImage shot =
+                        robot.createScreenCapture(new java.awt.Rectangle(0, 0, 64, 64));
                 int sample = 0;
                 if (shot != null) {
                     for (int sx = 0; sx < 64; sx += 16) {
@@ -3302,8 +3209,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                         }
                     }
                 }
-                out.append(" capture=").append(
-                    shot == null ? "null" : Integer.toHexString(sample));
+                out.append(" capture=").append(shot == null ? "null" : Integer.toHexString(sample));
             } catch (RuntimeException | Error e) {
                 out.append(" capture=fail:").append(e.getClass().getSimpleName());
             }
@@ -3321,14 +3227,12 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     private void saveScreenCapture() {
         try {
             final java.awt.Rectangle bounds = new java.awt.Rectangle();
-            for (java.awt.GraphicsDevice device : java.awt.GraphicsEnvironment
-                .getLocalGraphicsEnvironment().getScreenDevices()) {
+            for (java.awt.GraphicsDevice device :
+                    java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices()) {
                 bounds.add(device.getDefaultConfiguration().getBounds());
             }
-            final java.awt.image.BufferedImage shot =
-                robot.createScreenCapture(bounds);
-            final Path out = context.paths().stateDir()
-                .resolve("ui-screen-capture.png");
+            final java.awt.image.BufferedImage shot = robot.createScreenCapture(bounds);
+            final Path out = context.paths().stateDir().resolve("ui-screen-capture.png");
             javax.imageio.ImageIO.write(shot, "png", out.toFile());
         } catch (RuntimeException | Error | java.io.IOException ignored) {
         }
@@ -3359,7 +3263,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             robot.delay(60);
             try {
                 final java.awt.Point actual =
-                    java.awt.MouseInfo.getPointerInfo().getLocation();
+                        java.awt.MouseInfo.getPointerInfo().getLocation();
                 final int dx = actual.x - physX;
                 final int dy = actual.y - physY;
                 if (Math.abs(dx) <= 2 && Math.abs(dy) <= 2) {
@@ -3384,9 +3288,10 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                     continue;
                 }
                 final java.awt.Point origin = window.getLocationOnScreen();
-                if (x < origin.x || y < origin.y
-                    || x >= origin.x + window.getWidth()
-                    || y >= origin.y + window.getHeight()) {
+                if (x < origin.x
+                        || y < origin.y
+                        || x >= origin.x + window.getWidth()
+                        || y >= origin.y + window.getHeight()) {
                     continue;
                 }
                 Component deepest = window;
@@ -3401,8 +3306,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                         }
                         final int cx = relX - child.getX();
                         final int cy = relY - child.getY();
-                        if (cx >= 0 && cy >= 0
-                            && cx < child.getWidth() && cy < child.getHeight()) {
+                        if (cx >= 0 && cy >= 0 && cx < child.getWidth() && cy < child.getHeight()) {
                             deepest = child;
                             current = child;
                             relX = cx;
@@ -3414,9 +3318,9 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 }
                 final java.awt.Point loc = deepest.getLocationOnScreen();
                 return deepest.getClass().getName() + " in "
-                    + window.getClass().getSimpleName() + "@"
-                    + loc.x + "," + loc.y + " "
-                    + deepest.getWidth() + "x" + deepest.getHeight();
+                        + window.getClass().getSimpleName() + "@"
+                        + loc.x + "," + loc.y + " "
+                        + deepest.getWidth() + "x" + deepest.getHeight();
             }
             return "none";
         });
@@ -3481,26 +3385,26 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             });
             final Path out = stateDir.resolve("ui-component-tree.txt");
             Files.writeString(out, dump.toString(), StandardCharsets.UTF_8);
-            report.put(key + "componentTree", out.getFileName().toString()
-                + " bytes=" + dump.length());
+            report.put(key + "componentTree", out.getFileName().toString() + " bytes=" + dump.length());
         } catch (RuntimeException | IOException | Error failure) {
-            report.put(key + "componentTree",
-                "failed:" + failure.getClass().getSimpleName());
+            report.put(key + "componentTree", "failed:" + failure.getClass().getSimpleName());
         }
     }
 
-    private void dumpComponent(
-        final Component component,
-        final StringBuilder out,
-        final int depth
-    ) {
+    private void dumpComponent(final Component component, final StringBuilder out, final int depth) {
         for (int i = 0; i < depth; i++) {
             out.append("  ");
         }
         out.append(component.getClass().getName())
-            .append(" @").append(component.getX()).append(',').append(component.getY())
-            .append(' ').append(component.getWidth()).append('x').append(component.getHeight())
-            .append(component.isShowing() ? " showing" : " hidden");
+                .append(" @")
+                .append(component.getX())
+                .append(',')
+                .append(component.getY())
+                .append(' ')
+                .append(component.getWidth())
+                .append('x')
+                .append(component.getHeight())
+                .append(component.isShowing() ? " showing" : " hidden");
         if (component instanceof java.awt.Canvas) {
             out.append(" <AWT-CANVAS>");
         }
@@ -3530,11 +3434,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * budget sane; every click is a real {@link Robot} event.
      */
     private boolean rowScanSelection(
-        final List<ProductivePoint> productive,
-        final SelectionGoal goal,
-        final Report report,
-        final String key
-    ) {
+            final List<ProductivePoint> productive, final SelectionGoal goal, final Report report, final String key) {
         int totalClicks = 0;
         for (ProductivePoint point : productive) {
             final Component surface = point.surface;
@@ -3547,9 +3447,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 totalClicks++;
                 sleep(240);
                 if (goal.reached()) {
-                    report.put(key + "Auto",
-                        "reached-row-scan clicks=" + totalClicks
-                            + " x=" + point.relX + " y=" + y);
+                    report.put(key + "Auto", "reached-row-scan clicks=" + totalClicks + " x=" + point.relX + " y=" + y);
                     return true;
                 }
             }
@@ -3559,11 +3457,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     }
 
     /** Real mouse gesture at a relative position inside a GL surface component. */
-    private void clickGlSurfaceAt(
-        final Component surface,
-        final double relX,
-        final double relY
-    ) {
+    private void clickGlSurfaceAt(final Component surface, final double relX, final double relY) {
         try {
             final java.awt.Point origin = surface.getLocationOnScreen();
             final int sx = origin.x + (int) (surface.getWidth() * relX);
@@ -3573,12 +3467,12 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             if (lastClickDiag != null) {
                 try {
                     final java.awt.Point actual =
-                        java.awt.MouseInfo.getPointerInfo().getLocation();
+                            java.awt.MouseInfo.getPointerInfo().getLocation();
                     final java.awt.Point at = surface.getLocationOnScreen();
                     lastClickDiag[0] = "want=" + sx + "," + sy
-                        + " actual=" + actual.x + "," + actual.y
-                        + " origin=" + at.x + "," + at.y
-                        + " inside=" + (surface.getMousePosition() != null);
+                            + " actual=" + actual.x + "," + actual.y
+                            + " origin=" + at.x + "," + at.y
+                            + " inside=" + (surface.getMousePosition() != null);
                 } catch (RuntimeException | Error ignored) {
                 }
             }
@@ -3604,6 +3498,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * after the window the whole gesture sequence is re-emitted for retries.
      */
     private static final int GUIDE_REEMIT_POLLS = 12;
+
     private int clickTargetSeq;
     /** Abort button in the instruction window (external XTEST delivery probe). */
     private volatile JButton instructionAbort;
@@ -3620,12 +3515,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         int candidateCursor;
     }
 
-    private void emitClickTarget(
-        final int x,
-        final int y,
-        final String mod,
-        final GuideState state
-    ) {
+    private void emitClickTarget(final int x, final int y, final String mod, final GuideState state) {
         final String body = x + "," + y + "," + mod;
         final Integer last = state.emitted.get(body);
         if (last != null && state.poll - last < GUIDE_REEMIT_POLLS) {
@@ -3633,8 +3523,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         }
         state.emitted.put(body, state.poll);
         clickTargetSeq++;
-        logger.info("WARP_MIRROR_UI_CLICK_TARGET seq=" + clickTargetSeq
-            + " x=" + x + " y=" + y + " mod=" + mod);
+        logger.info("WARP_MIRROR_UI_CLICK_TARGET seq=" + clickTargetSeq + " x=" + x + " y=" + y + " mod=" + mod);
     }
 
     /** Screen-space centre of a table row's label cell, or null when not computable. */
@@ -3649,15 +3538,12 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 if (rect != null) {
                     table.scrollRectToVisible(rect);
                 }
-                final java.awt.Rectangle shown =
-                    table.getCellRect(row, labelCol, true);
+                final java.awt.Rectangle shown = table.getCellRect(row, labelCol, true);
                 final java.awt.Point origin = table.getLocationOnScreen();
                 if (shown == null || origin == null) {
                     return null;
                 }
-                return new Point(
-                    origin.x + shown.x + shown.width / 2,
-                    origin.y + shown.y + shown.height / 2);
+                return new Point(origin.x + shown.x + shown.width / 2, origin.y + shown.y + shown.height / 2);
             });
         } catch (RuntimeException | Error failure) {
             return null;
@@ -3673,12 +3559,12 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 }
                 final java.awt.Point origin = c.getLocationOnScreen();
                 final java.awt.Rectangle visible = c instanceof javax.swing.JComponent
-                    ? ((javax.swing.JComponent) c).getVisibleRect()
-                    : new java.awt.Rectangle(0, 0, c.getWidth(), c.getHeight());
+                        ? ((javax.swing.JComponent) c).getVisibleRect()
+                        : new java.awt.Rectangle(0, 0, c.getWidth(), c.getHeight());
                 return p.x >= origin.x + visible.x
-                    && p.x < origin.x + visible.x + visible.width
-                    && p.y >= origin.y + visible.y
-                    && p.y < origin.y + visible.y + visible.height;
+                        && p.x < origin.x + visible.x + visible.width
+                        && p.y >= origin.y + visible.y
+                        && p.y < origin.y + visible.y + visible.height;
             });
         } catch (RuntimeException | Error failure) {
             return false;
@@ -3723,11 +3609,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * row is additionally logged with mod=ctrl so the driver produces a real
      * Ctrl+click multi-selection.
      */
-    private void guideRowSelection(
-        final String label,
-        final boolean extraCtrlRow,
-        final GuideState state
-    ) {
+    private void guideRowSelection(final String label, final boolean extraCtrlRow, final GuideState state) {
         try {
             final JTable table = deformerTable();
             if (table == null) {
@@ -3745,10 +3627,9 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 // Wine-reported screen coordinates being trustworthy.
                 final int targetRow = matched;
                 runOnEdt(() -> {
-                    table.scrollRectToVisible(table.getCellRect(
-                        targetRow, Math.max(0, table.getColumnCount() - 1), true));
-                    table.getSelectionModel()
-                        .setSelectionInterval(targetRow, targetRow);
+                    table.scrollRectToVisible(
+                            table.getCellRect(targetRow, Math.max(0, table.getColumnCount() - 1), true));
+                    table.getSelectionModel().setSelectionInterval(targetRow, targetRow);
                 });
             }
             final int row = matched >= 0 ? matched : state.rowCursor++ % rows;
@@ -3808,8 +3689,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 final List<Component> surfaces = invokeOnEdt(this::glSurfaceCandidates);
                 final List<Point> candidates = candidateClickPoints(bounds, surfaces);
                 if (!candidates.isEmpty()) {
-                    final Point point =
-                        candidates.get(state.candidateCursor++ % candidates.size());
+                    final Point point = candidates.get(state.candidateCursor++ % candidates.size());
                     emitClickTarget(point.x, point.y, "none", state);
                     return;
                 }
@@ -3900,11 +3780,10 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         try {
             final SelectionSummary selection = context.selectionQuery().currentSelection();
             return !selection.selectedDeformerIds().isEmpty()
-                || !selection.selectedArtMeshIds().isEmpty()
-                || !selection.selectedParameterIds().isEmpty()
-                || !selection.selectedModelObjectIds().isEmpty();
-        } catch (dev.turboism.sdk.cubism.CubismServiceException
-                | RuntimeException | Error failure) {
+                    || !selection.selectedArtMeshIds().isEmpty()
+                    || !selection.selectedParameterIds().isEmpty()
+                    || !selection.selectedModelObjectIds().isEmpty();
+        } catch (dev.turboism.sdk.cubism.CubismServiceException | RuntimeException | Error failure) {
             return false;
         }
     }
@@ -3913,22 +3792,20 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         try {
             final SelectionSummary selection = context.selectionQuery().currentSelection();
             return selection.selectedDeformerIds() + "|"
-                + selection.selectedArtMeshIds() + "|"
-                + selection.selectedModelObjectIds();
-        } catch (dev.turboism.sdk.cubism.CubismServiceException
-                | RuntimeException | Error failure) {
+                    + selection.selectedArtMeshIds() + "|"
+                    + selection.selectedModelObjectIds();
+        } catch (dev.turboism.sdk.cubism.CubismServiceException | RuntimeException | Error failure) {
             return "unavailable";
         }
     }
 
     /** Polls for the production mirror dialog's distinctive component signature. */
     private JDialog awaitMirrorDialog(
-        final long timeoutMillis,
-        final List<String> requiredSelection,
-        final String rowLabel,
-        final Report report,
-        final String prefix
-    ) {
+            final long timeoutMillis,
+            final List<String> requiredSelection,
+            final String rowLabel,
+            final Report report,
+            final String prefix) {
         final GuideState guide = new GuideState();
         guide.requiredSelection = requiredSelection;
         guide.rowLabel = rowLabel;
@@ -3955,8 +3832,8 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 continue;
             }
             if (findAll(dialog, BasicArrowButton.class).size() == 4
-                && findAll(dialog, JCheckBox.class).size() == 1
-                && findAll(dialog, JButton.class).size() >= 2) {
+                    && findAll(dialog, JCheckBox.class).size() == 1
+                    && findAll(dialog, JButton.class).size() >= 2) {
                 return dialog;
             }
         }
@@ -3970,10 +3847,8 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * global focus manager; a cached reference survives later focus changes.
      */
     private List<Window> candidateWindows() {
-        final List<Window> windows =
-            new ArrayList<>(Arrays.asList(Window.getWindows()));
-        final KeyboardFocusManager kfm =
-            KeyboardFocusManager.getCurrentKeyboardFocusManager();
+        final List<Window> windows = new ArrayList<>(Arrays.asList(Window.getWindows()));
+        final KeyboardFocusManager kfm = KeyboardFocusManager.getCurrentKeyboardFocusManager();
         addIfMissing(windows, invokeGlobal(kfm, "getGlobalActiveWindow"));
         addIfMissing(windows, invokeGlobal(kfm, "getGlobalFocusedWindow"));
         final Window cached = lastSeenDialog;
@@ -4007,14 +3882,12 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                     continue;
                 }
                 if (findAll(dialog, BasicArrowButton.class).size() == 4
-                    && findAll(dialog, JCheckBox.class).size() == 1) {
+                        && findAll(dialog, JCheckBox.class).size() == 1) {
                     continue;
                 }
-                logger.info("WARP_MIRROR_UI_DISMISS title="
-                    + dialog.getTitle() + " bounds=" + dialog.getBounds());
+                logger.info("WARP_MIRROR_UI_DISMISS title=" + dialog.getTitle() + " bounds=" + dialog.getBounds());
                 if (report != null) {
-                    report.put("ui.dismissedDialog",
-                        String.valueOf(dialog.getTitle()) + " " + dialog.getBounds());
+                    report.put("ui.dismissedDialog", String.valueOf(dialog.getTitle()) + " " + dialog.getBounds());
                 }
                 dialog.dispose();
             }
@@ -4027,13 +3900,9 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * reflective access is used because the SDK probe runs in a different
      * AppContext than the plugin dialog under test.
      */
-    private static Window invokeGlobal(
-        final KeyboardFocusManager kfm,
-        final String method
-    ) {
+    private static Window invokeGlobal(final KeyboardFocusManager kfm, final String method) {
         try {
-            final Method getter =
-                KeyboardFocusManager.class.getDeclaredMethod(method);
+            final Method getter = KeyboardFocusManager.class.getDeclaredMethod(method);
             getter.setAccessible(true);
             final Object window = getter.invoke(kfm);
             return window instanceof Window w ? w : null;
@@ -4044,12 +3913,11 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
 
     /** Polls for a plain information dialog (buttons but no direction toggles). */
     private JDialog awaitInfoDialog(
-        final long timeoutMillis,
-        final List<String> requiredSelection,
-        final String rowLabel,
-        final Report report,
-        final String prefix
-    ) {
+            final long timeoutMillis,
+            final List<String> requiredSelection,
+            final String rowLabel,
+            final Report report,
+            final String prefix) {
         final GuideState guide = new GuideState();
         guide.requiredSelection = requiredSelection;
         guide.rowLabel = rowLabel;
@@ -4061,7 +3929,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                         continue;
                     }
                     if (findAll(dialog, BasicArrowButton.class).isEmpty()
-                        && !findAll(dialog, JButton.class).isEmpty()) {
+                            && !findAll(dialog, JButton.class).isEmpty()) {
                         return dialog;
                     }
                 }
@@ -4079,16 +3947,14 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         return null;
     }
 
-    private BasicArrowButton directionButton(
-        final JDialog dialog,
-        final WarpMirrorDirection direction
-    ) {
-        final int arrow = switch (direction) {
-            case TOP_TO_BOTTOM -> BasicArrowButton.SOUTH;
-            case BOTTOM_TO_TOP -> BasicArrowButton.NORTH;
-            case LEFT_TO_RIGHT -> BasicArrowButton.EAST;
-            case RIGHT_TO_LEFT -> BasicArrowButton.WEST;
-        };
+    private BasicArrowButton directionButton(final JDialog dialog, final WarpMirrorDirection direction) {
+        final int arrow =
+                switch (direction) {
+                    case TOP_TO_BOTTOM -> BasicArrowButton.SOUTH;
+                    case BOTTOM_TO_TOP -> BasicArrowButton.NORTH;
+                    case LEFT_TO_RIGHT -> BasicArrowButton.EAST;
+                    case RIGHT_TO_LEFT -> BasicArrowButton.WEST;
+                };
         for (BasicArrowButton button : findAll(dialog, BasicArrowButton.class)) {
             if (button.getDirection() == arrow) {
                 return button;
@@ -4098,13 +3964,12 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     }
 
     private void verifyUiApply(
-        final WarpDeformer target,
-        final WarpMirrorDirection direction,
-        final WarpGrid before,
-        final String prefix,
-        final Report report,
-        final List<String> failures
-    ) {
+            final WarpDeformer target,
+            final WarpMirrorDirection direction,
+            final WarpGrid before,
+            final String prefix,
+            final Report report,
+            final List<String> failures) {
         final String changed = awaitGridChange(target, fingerprint(before), UI_APPLY_TIMEOUT_MILLIS);
         report.put(prefix + "applied", changed);
         if (!"true".equals(changed)) {
@@ -4119,24 +3984,19 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             if (check.checked() > 0 && check.mismatched() == 0) {
                 report.put(prefix + "verified", "true");
             } else {
-                failures.add("ui: " + direction.name() + " target-side points wrong: "
-                    + check.mismatched() + "/" + check.checked());
+                failures.add("ui: " + direction.name() + " target-side points wrong: " + check.mismatched() + "/"
+                        + check.checked());
             }
             history().undo(1);
             sleep(SETTLE_MILLIS);
-            report.put(prefix + "undoRestored",
-                Boolean.toString(samePoints(before, target.grid())));
+            report.put(prefix + "undoRestored", Boolean.toString(samePoints(before, target.grid())));
         } catch (RuntimeException | Error failure) {
-            failures.add("ui: post-apply verification failed for " + direction.name()
-                + ": " + failure.getClass().getSimpleName());
+            failures.add("ui: post-apply verification failed for " + direction.name() + ": "
+                    + failure.getClass().getSimpleName());
         }
     }
 
-    private boolean awaitSelectionContains(
-        final String deformerId,
-        final Report report,
-        final String key
-    ) {
+    private boolean awaitSelectionContains(final String deformerId, final Report report, final String key) {
         return awaitSelectionContains(deformerId, null, false, report, key);
     }
 
@@ -4147,12 +4007,11 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * Ctrl+click target on the next row for genuine multi-selection gestures.
      */
     private boolean awaitSelectionContains(
-        final String deformerId,
-        final String label,
-        final boolean extraCtrlRow,
-        final Report report,
-        final String key
-    ) {
+            final String deformerId,
+            final String label,
+            final boolean extraCtrlRow,
+            final Report report,
+            final String key) {
         final GuideState guide = new GuideState();
         final long deadline = System.currentTimeMillis() + UI_STEP_TIMEOUT_MILLIS;
         while (System.currentTimeMillis() < deadline && !stopped && !uiAborted) {
@@ -4171,11 +4030,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     }
 
     private boolean awaitMultiSelection(
-        final String firstId,
-        final String secondId,
-        final Report report,
-        final String key
-    ) {
+            final String firstId, final String secondId, final Report report, final String key) {
         return awaitMultiSelection(firstId, null, secondId, null, report, key);
     }
 
@@ -4185,13 +4040,12 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      * real two-gesture multi-selection.
      */
     private boolean awaitMultiSelection(
-        final String firstId,
-        final String firstLabel,
-        final String secondId,
-        final String secondLabel,
-        final Report report,
-        final String key
-    ) {
+            final String firstId,
+            final String firstLabel,
+            final String secondId,
+            final String secondLabel,
+            final Report report,
+            final String key) {
         final GuideState guide = new GuideState();
         final long deadline = System.currentTimeMillis() + UI_STEP_TIMEOUT_MILLIS;
         while (System.currentTimeMillis() < deadline && !stopped && !uiAborted) {
@@ -4231,13 +4085,14 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         try {
             final SelectionSummary selection = context.selectionQuery().currentSelection();
             if (selection.selectedDeformerIds().isEmpty()
-                && selection.selectedArtMeshIds().isEmpty()
-                && selection.selectedModelObjectIds().isEmpty()
-                && selection.selectedParameterIds().isEmpty()) {
+                    && selection.selectedArtMeshIds().isEmpty()
+                    && selection.selectedModelObjectIds().isEmpty()
+                    && selection.selectedParameterIds().isEmpty()) {
                 return true; // empty selection
             }
             final java.util.Set<String> warpIds = new java.util.HashSet<>();
-            for (WarpDeformer warp : context.cubism().model().active().warpDeformers().all()) {
+            for (WarpDeformer warp :
+                    context.cubism().model().active().warpDeformers().all()) {
                 warpIds.add(warp.id().value());
             }
             for (DeformerId id : selection.selectedDeformerIds()) {
@@ -4257,10 +4112,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     }
 
     private String awaitGridChange(
-        final WarpDeformer target,
-        final String beforeFingerprint,
-        final long timeoutMillis
-    ) {
+            final WarpDeformer target, final String beforeFingerprint, final long timeoutMillis) {
         final long deadline = System.currentTimeMillis() + timeoutMillis;
         while (System.currentTimeMillis() < deadline && !stopped) {
             try {
@@ -4329,10 +4181,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     }
 
     private <T extends Component> void collectComponents(
-        final Container container,
-        final Class<T> type,
-        final List<T> out
-    ) {
+            final Container container, final Class<T> type, final List<T> out) {
         for (Component component : container.getComponents()) {
             if (type.isInstance(component)) {
                 out.add(type.cast(component));
@@ -4351,16 +4200,15 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                     return null;
                 }
                 final java.awt.Point p = instructionAbort.getLocationOnScreen();
-                return new java.awt.Rectangle(
-                    p.x, p.y, instructionAbort.getWidth(), instructionAbort.getHeight());
+                return new java.awt.Rectangle(p.x, p.y, instructionAbort.getWidth(), instructionAbort.getHeight());
             });
             if (abortRect != null) {
-                logger.info("WARP_MIRROR_UI_ABORT x=" + abortRect.x + " y=" + abortRect.y
-                    + " w=" + abortRect.width + " h=" + abortRect.height);
+                logger.info("WARP_MIRROR_UI_ABORT x=" + abortRect.x + " y=" + abortRect.y + " w=" + abortRect.width
+                        + " h=" + abortRect.height);
             }
-            final java.awt.Point anchor = invokeOnEdt(() ->
-                instructionFrame != null && instructionFrame.isShowing()
-                    ? instructionFrame.getLocationOnScreen() : null);
+            final java.awt.Point anchor = invokeOnEdt(() -> instructionFrame != null && instructionFrame.isShowing()
+                    ? instructionFrame.getLocationOnScreen()
+                    : null);
             if (anchor != null) {
                 logger.info("WARP_MIRROR_UI_ANCHOR x=" + anchor.x + " y=" + anchor.y);
             }
@@ -4381,12 +4229,11 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                     return null;
                 }
                 final java.awt.Point p = largest.getLocationOnScreen();
-                return new java.awt.Rectangle(
-                    p.x, p.y, largest.getWidth(), largest.getHeight());
+                return new java.awt.Rectangle(p.x, p.y, largest.getWidth(), largest.getHeight());
             });
             if (mainRect != null) {
-                logger.info("WARP_MIRROR_UI_MAINWIN x=" + mainRect.x + " y=" + mainRect.y
-                    + " w=" + mainRect.width + " h=" + mainRect.height);
+                logger.info("WARP_MIRROR_UI_MAINWIN x=" + mainRect.x + " y=" + mainRect.y + " w=" + mainRect.width
+                        + " h=" + mainRect.height);
             }
         } catch (RuntimeException | Error ignored) {
         }
@@ -4406,14 +4253,15 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     private void updateInstructionStatus() {
         try {
             final SelectionSummary selection = context.selectionQuery().currentSelection();
-            final String status = "当前选择: deformers=" + selection.selectedDeformerIds().size()
-                + " artMeshes=" + selection.selectedArtMeshIds().size()
-                + " objects=" + selection.selectedModelObjectIds().size()
-                + " params=" + selection.selectedParameterIds().size();
+            final String status =
+                    "当前选择: deformers=" + selection.selectedDeformerIds().size()
+                            + " artMeshes=" + selection.selectedArtMeshIds().size()
+                            + " objects=" + selection.selectedModelObjectIds().size()
+                            + " params=" + selection.selectedParameterIds().size();
             final String sig = selection.selectedDeformerIds().size()
-                + "/" + selection.selectedArtMeshIds().size()
-                + "/" + selection.selectedModelObjectIds().size()
-                + "/" + selection.selectedParameterIds().size();
+                    + "/" + selection.selectedArtMeshIds().size()
+                    + "/" + selection.selectedModelObjectIds().size()
+                    + "/" + selection.selectedParameterIds().size();
             if (!sig.equals(lastSelectionSig)) {
                 lastSelectionSig = sig;
                 logger.info("WARP_MIRROR_UI_SELECTION " + sig);
@@ -4432,11 +4280,9 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             runOnEdt(() -> {
                 final JFrame frame = new JFrame("WarpMirror 验证指引 / Warp-mirror validation");
                 instructionText = new JLabel("<html>等待验证步骤…</html>");
-                instructionText.setBorder(
-                    javax.swing.BorderFactory.createEmptyBorder(12, 12, 4, 12));
+                instructionText.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 12, 4, 12));
                 instructionStatus = new JLabel("当前选择: -");
-                instructionStatus.setBorder(
-                    javax.swing.BorderFactory.createEmptyBorder(4, 12, 4, 12));
+                instructionStatus.setBorder(javax.swing.BorderFactory.createEmptyBorder(4, 12, 4, 12));
                 final JButton abort = new JButton("跳过剩余 UI 步骤 / Skip remaining UI steps");
                 abort.addActionListener(event -> uiAborted = true);
                 instructionAbort = abort;
@@ -4453,7 +4299,8 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                 instructionFrame = frame;
             });
         } catch (RuntimeException | Error failure) {
-            logger.warn("WARP_MIRROR_UI_INSTRUCTION_UNAVAILABLE " + failure.getClass().getSimpleName());
+            logger.warn("WARP_MIRROR_UI_INSTRUCTION_UNAVAILABLE "
+                    + failure.getClass().getSimpleName());
         }
     }
 
@@ -4485,7 +4332,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             return call.run();
         }
         final java.util.concurrent.atomic.AtomicReference<T> result =
-            new java.util.concurrent.atomic.AtomicReference<>();
+                new java.util.concurrent.atomic.AtomicReference<>();
         try {
             SwingUtilities.invokeAndWait(() -> result.set(call.run()));
         } catch (Exception | Error failure) {
@@ -4494,13 +4341,10 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         return result.get();
     }
 
-    private void formsBeforeFailed(
-        final Report report,
-        final String prefix,
-        final Throwable failure
-    ) {
-        report.put(prefix + "note", "descendant pre-read failed: "
-            + failure.getClass().getSimpleName());
+    private void formsBeforeFailed(final Report report, final String prefix, final Throwable failure) {
+        report.put(
+                prefix + "note",
+                "descendant pre-read failed: " + failure.getClass().getSimpleName());
     }
 
     // ------------------------------------------------------------------
@@ -4544,19 +4388,13 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         final Path result = directory.resolve(RESULT_FILE_NAME);
         final Path temporary = directory.resolve(RESULT_FILE_NAME + ".tmp");
         Files.writeString(
-            temporary,
-            report.render(),
-            StandardCharsets.UTF_8,
-            StandardOpenOption.CREATE,
-            StandardOpenOption.TRUNCATE_EXISTING,
-            StandardOpenOption.WRITE
-        );
-        Files.move(
-            temporary,
-            result,
-            StandardCopyOption.REPLACE_EXISTING,
-            StandardCopyOption.ATOMIC_MOVE
-        );
+                temporary,
+                report.render(),
+                StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.TRUNCATE_EXISTING,
+                StandardOpenOption.WRITE);
+        Files.move(temporary, result, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 
     /**
@@ -4572,7 +4410,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             host = documentFrame();
         } catch (Exception | Error failure) {
             logger.warn("WARP_MIRROR_HOST_CLOSE window-lookup-failed "
-                + failure.getClass().getSimpleName());
+                    + failure.getClass().getSimpleName());
             return;
         }
         if (host == null) {
@@ -4583,12 +4421,11 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         bringToFront(host);
         try {
             SwingUtilities.invokeLater(() -> host.dispatchEvent(
-                new java.awt.event.WindowEvent(host, java.awt.event.WindowEvent.WINDOW_CLOSING)
-            ));
+                    new java.awt.event.WindowEvent(host, java.awt.event.WindowEvent.WINDOW_CLOSING)));
             logger.info("WARP_MIRROR_HOST_CLOSE requested=window-closing");
         } catch (RuntimeException | Error failure) {
             logger.warn("WARP_MIRROR_HOST_CLOSE dispatch-failed "
-                + failure.getClass().getSimpleName());
+                    + failure.getClass().getSimpleName());
         }
 
         final long deadline = System.currentTimeMillis() + HOST_CLOSE_TIMEOUT_MILLIS;
@@ -4606,7 +4443,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                     logger.info("WARP_MIRROR_HOST_CLOSE_DISCARD");
                 } catch (Exception | Error failure) {
                     logger.warn("WARP_MIRROR_HOST_CLOSE discard-failed "
-                        + failure.getClass().getSimpleName());
+                            + failure.getClass().getSimpleName());
                 }
             } else if (!fallbackSent && System.currentTimeMillis() >= fallbackAt) {
                 fallbackSent = true;
@@ -4623,7 +4460,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
                     logger.info("WARP_MIRROR_HOST_CLOSE requested=alt-f4-fallback");
                 } catch (Exception | Error failure) {
                     logger.warn("WARP_MIRROR_HOST_CLOSE alt-f4-failed "
-                        + failure.getClass().getSimpleName());
+                            + failure.getClass().getSimpleName());
                 }
             }
             sleep(HOST_CLOSE_STEP_MILLIS);
@@ -4634,7 +4471,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
     /** The host's visible document frame: title carries the staged fixture file name. */
     private static Window documentFrame() throws Exception {
         final java.util.concurrent.atomic.AtomicReference<Window> found =
-            new java.util.concurrent.atomic.AtomicReference<>();
+                new java.util.concurrent.atomic.AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> {
             for (java.awt.Frame frame : java.awt.Frame.getFrames()) {
                 if (!frame.isVisible() || !frame.isDisplayable()) {
@@ -4658,21 +4495,20 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
             });
             sleep(HOST_CLOSE_FOCUS_SETTLE_MILLIS);
         } catch (Exception | Error failure) {
-            logger.warn("WARP_MIRROR_HOST_CLOSE focus-failed " + failure.getClass().getSimpleName());
+            logger.warn(
+                    "WARP_MIRROR_HOST_CLOSE focus-failed " + failure.getClass().getSimpleName());
         }
     }
 
     /** Largest displayable visible non-dialog window owned by this process, or null. */
     private static Window hostWindow() throws Exception {
         final java.util.concurrent.atomic.AtomicReference<Window> found =
-            new java.util.concurrent.atomic.AtomicReference<>();
+                new java.util.concurrent.atomic.AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> {
             Window best = null;
             long bestArea = -1L;
             for (Window window : Window.getWindows()) {
-                if (window instanceof java.awt.Dialog
-                    || !window.isDisplayable()
-                    || !window.isVisible()) {
+                if (window instanceof java.awt.Dialog || !window.isDisplayable() || !window.isVisible()) {
                     continue;
                 }
                 final Rectangle bounds = window.getBounds();
@@ -4689,8 +4525,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
 
     private static boolean closed(final Window window) {
         try {
-            final java.util.concurrent.atomic.AtomicBoolean gone =
-                new java.util.concurrent.atomic.AtomicBoolean(false);
+            final java.util.concurrent.atomic.AtomicBoolean gone = new java.util.concurrent.atomic.AtomicBoolean(false);
             SwingUtilities.invokeAndWait(() -> gone.set(!window.isDisplayable() || !window.isVisible()));
             return gone.get();
         } catch (Exception | Error failure) {
@@ -4704,37 +4539,34 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
      */
     private static javax.swing.JButton discardButton() {
         final java.util.concurrent.atomic.AtomicReference<javax.swing.JButton> found =
-            new java.util.concurrent.atomic.AtomicReference<>();
+                new java.util.concurrent.atomic.AtomicReference<>();
         try {
             SwingUtilities.invokeAndWait(() -> {
-                final Window active = java.awt.KeyboardFocusManager
-                    .getCurrentKeyboardFocusManager().getActiveWindow();
+                final Window active = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager()
+                        .getActiveWindow();
                 for (Window window : Window.getWindows()) {
                     if (!(window instanceof java.awt.Dialog dialog)
-                        || !dialog.isVisible()
-                        || (!dialog.isModal() && window != active)) {
+                            || !dialog.isVisible()
+                            || (!dialog.isModal() && window != active)) {
                         continue;
                     }
                     final javax.swing.JOptionPane pane = optionPane(window);
                     final List<javax.swing.JButton> buttons = new ArrayList<>();
                     collectButtons(window, buttons);
                     final List<javax.swing.JButton> enabled = buttons.stream()
-                        .filter(button -> button.isVisible() && button.isEnabled())
-                        .toList();
-                    final int optionType = pane == null
-                        ? javax.swing.JOptionPane.DEFAULT_OPTION
-                        : pane.getOptionType();
-                    final boolean discardable =
-                        optionType == javax.swing.JOptionPane.YES_NO_OPTION
+                            .filter(button -> button.isVisible() && button.isEnabled())
+                            .toList();
+                    final int optionType = pane == null ? javax.swing.JOptionPane.DEFAULT_OPTION : pane.getOptionType();
+                    final boolean discardable = optionType == javax.swing.JOptionPane.YES_NO_OPTION
                             || optionType == javax.swing.JOptionPane.YES_NO_CANCEL_OPTION
                             || (optionType == javax.swing.JOptionPane.DEFAULT_OPTION
-                                && (enabled.size() == 2 || enabled.size() == 3));
+                                    && (enabled.size() == 2 || enabled.size() == 3));
                     if (!discardable) {
                         return;
                     }
                     final List<javax.swing.JButton> matches = enabled.stream()
-                        .filter(BoundingBoxWarpMirrorHostValidationPlugin::isDiscardAction)
-                        .toList();
+                            .filter(BoundingBoxWarpMirrorHostValidationPlugin::isDiscardAction)
+                            .toList();
                     if (matches.size() == 1) {
                         found.set(matches.get(0));
                     }
@@ -4762,10 +4594,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         return null;
     }
 
-    private static void collectButtons(
-        final java.awt.Component component,
-        final List<javax.swing.JButton> buttons
-    ) {
+    private static void collectButtons(final java.awt.Component component, final List<javax.swing.JButton> buttons) {
         if (component instanceof javax.swing.JButton button) {
             buttons.add(button);
         }
@@ -4780,8 +4609,7 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         final javax.accessibility.AccessibleContext accessible = button.getAccessibleContext();
         final String accessibleName = accessible == null ? null : accessible.getAccessibleName();
         for (String value : java.util.Arrays.asList(
-            button.getActionCommand(), button.getName(), button.getText(), accessibleName
-        )) {
+                button.getActionCommand(), button.getName(), button.getText(), accessibleName)) {
             if (matchesDiscardValue(value)) {
                 return true;
             }
@@ -4793,24 +4621,23 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         if (value == null || value.isBlank()) {
             return false;
         }
-        final String normalized = value.toLowerCase(Locale.ROOT)
-            .replaceAll("[^\\p{L}\\p{N}]", "");
+        final String normalized = value.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
         return normalized.equals("no")
-            || normalized.contains("discard")
-            || normalized.contains("dontsave")
-            || normalized.contains("donotsave")
-            || normalized.contains("nosave")
-            || normalized.contains("notsave")
-            || normalized.contains("不保存")
-            || normalized.contains("不要保存")
-            || normalized.contains("不储存")
-            || normalized.contains("不要储存")
-            || normalized.contains("不存盘")
-            || normalized.contains("不要存盘")
-            || normalized.contains("放弃")
-            || normalized.contains("舍弃")
-            || normalized.contains("保存" + "しない")
-            || normalized.contains("セーブ" + "しない");
+                || normalized.contains("discard")
+                || normalized.contains("dontsave")
+                || normalized.contains("donotsave")
+                || normalized.contains("nosave")
+                || normalized.contains("notsave")
+                || normalized.contains("不保存")
+                || normalized.contains("不要保存")
+                || normalized.contains("不储存")
+                || normalized.contains("不要储存")
+                || normalized.contains("不存盘")
+                || normalized.contains("不要存盘")
+                || normalized.contains("放弃")
+                || normalized.contains("舍弃")
+                || normalized.contains("保存" + "しない")
+                || normalized.contains("セーブ" + "しない");
     }
 
     /** Ordered result properties, rendered deterministically for diffable evidence. */
@@ -4838,7 +4665,10 @@ public final class BoundingBoxWarpMirrorHostValidationPlugin implements CubismPl
         String render() {
             final StringBuilder text = new StringBuilder();
             for (int index = 0; index < keys.size(); index++) {
-                text.append(keys.get(index)).append('=').append(values.get(index)).append('\n');
+                text.append(keys.get(index))
+                        .append('=')
+                        .append(values.get(index))
+                        .append('\n');
             }
             return text.toString();
         }
