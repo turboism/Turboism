@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap;
 
-import dev.turboism.bootstrap.installer.VerifiedDeferredGlErrorCheckInstaller;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -746,7 +745,7 @@ final class HookInstallPipeline {
                 batchTargets.addAll(weave.prepareAndRegister());
             }
             return true;
-        } catch (VerifiedDeferredGlErrorCheckInstaller.SeamRefusalException refusal) {
+        } catch (NativeOptimizationPolicy.SeamRefusalException refusal) {
             handleSeamRefusal(pending, environment, refusal);
             return false;
         } catch (Throwable failure) {
@@ -798,7 +797,7 @@ final class HookInstallPipeline {
                 callback.run();
             }
             return true;
-        } catch (VerifiedDeferredGlErrorCheckInstaller.SeamRefusalException refusal) {
+        } catch (NativeOptimizationPolicy.SeamRefusalException refusal) {
             handleSeamRefusal(pending, environment, refusal);
             return false;
         } catch (Throwable failure) {
@@ -816,9 +815,9 @@ final class HookInstallPipeline {
     private void handleSeamRefusal(
             final BoundHook pending,
             final HookEnvironment environment,
-            final VerifiedDeferredGlErrorCheckInstaller.SeamRefusalException refusal) {
+            final NativeOptimizationPolicy.SeamRefusalException refusal) {
         final String line = pending.contributor().id() + " deferred=INACTIVE reason=" + refusal.reason()
-                + DeclarativeHooks.MESA_ONLY_RISK;
+                + NativeOptimizationPolicy.MESA_ONLY_RISK;
         if (environment.runtime().isPresent()) {
             environment.runtime().get().warn("bootstrap", line);
         } else {

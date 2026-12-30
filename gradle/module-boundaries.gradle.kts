@@ -3,6 +3,7 @@ import dev.turboism.gradle.internal.boundary.BoundaryConfigLoader
 import dev.turboism.gradle.internal.boundary.JavaSourceScan
 import dev.turboism.gradle.internal.boundary.KernelBytecodeScanner
 import dev.turboism.gradle.internal.boundary.PackageAcyclicityChecker
+import dev.turboism.gradle.internal.boundary.PackageCouplingRatchetChecker
 import dev.turboism.gradle.internal.boundary.PermissionVocabulary
 import dev.turboism.gradle.internal.boundary.PluginClassReferences
 import dev.turboism.gradle.internal.boundary.PluginPermissionAudit
@@ -431,6 +432,7 @@ private fun checkCoreModulePackageAcyclicity(root: Project, state: BoundaryState
             .sortedBy { it.path }
     val coreModulePaths = coreModules.map { it.path }.toSet()
     val baselines = ratchetsConfig.packageCycleBaselines()
+    val edgeRatchets = ratchetsConfig.packageEdgeRatchets()
     if (enforceExactEntries) {
         baselines.keys
             .filterNot { it in coreModulePaths }
@@ -438,6 +440,15 @@ private fun checkCoreModulePackageAcyclicity(root: Project, state: BoundaryState
             .forEach { staleModule ->
                 state.reject(
                     "Stale packageCycleBaselines entry in gradle/boundaries/ratchets.json: " +
+                        "$staleModule is not a governed core module"
+                )
+            }
+        edgeRatchets.keys
+            .filterNot { it in coreModulePaths }
+            .sorted()
+            .forEach { staleModule ->
+                state.reject(
+                    "Stale packageEdgeRatchets entry in gradle/boundaries/ratchets.json: " +
                         "$staleModule is not a governed core module"
                 )
             }
@@ -468,6 +479,16 @@ private fun checkCoreModulePackageAcyclicity(root: Project, state: BoundaryState
                 enforceExactEntries,
             )
             .forEach(state::reject)
+        val moduleEdgeLimits = edgeRatchets[module.path].orEmpty()
+        if (moduleEdgeLimits.isNotEmpty()) {
+            PackageCouplingRatchetChecker.checkModuleSources(
+                    module.path,
+                    moduleSources,
+                    moduleEdgeLimits,
+                    enforceExactEntries,
+                )
+                .forEach(state::reject)
+        }
     }
 }
 
@@ -1054,20 +1075,42 @@ private fun checkBootstrapSubPackageBoundaries(root: Project, state: BoundarySta
                                 null
                             }
                         "contributor" ->
-                            if (targetSubPkg == "startup" || targetSubPkg == "carrier") {
+                            if (
+                                targetSubPkg == "startup" ||
+                                    targetSubPkg == "carrier" ||
+                                    targetSubPkg == "wiring"
+                            ) {
                                 ":bootstrap contributor sub-package must not reference dev.turboism.bootstrap.$referenced"
                             } else {
                                 null
                             }
                         "installer" ->
-                            if (targetSubPkg == "contributor" || targetSubPkg == "startup") {
+                            if (
+                                targetSubPkg == "contributor" ||
+                                    targetSubPkg == "startup" ||
+                                    targetSubPkg == "wiring"
+                            ) {
                                 ":bootstrap installer sub-package must not reference dev.turboism.bootstrap.$referenced"
+                            } else {
+                                null
+                            }
+                        "wiring" ->
+                            if (
+                                targetSubPkg == "contributor" ||
+                                    targetSubPkg == "startup" ||
+                                    targetSubPkg == "carrier"
+                            ) {
+                                ":bootstrap wiring sub-package must not reference dev.turboism.bootstrap.$referenced"
                             } else {
                                 null
                             }
                         null ->
                             if (targetSubPkg == "contributor") {
                                 ":bootstrap root must discover contributors via META-INF/turboism/hooks and must not reference dev.turboism.bootstrap.$referenced"
+                            } else if (targetSubPkg == "installer") {
+                                ":bootstrap root must stay acyclic below installer and must not reference dev.turboism.bootstrap.$referenced"
+                            } else if (targetSubPkg == "wiring") {
+                                ":bootstrap root must discover declarative hook wiring via ServiceLoader and must not reference dev.turboism.bootstrap.$referenced"
                             } else {
                                 null
                             }

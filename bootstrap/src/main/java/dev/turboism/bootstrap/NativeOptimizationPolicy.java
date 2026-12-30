@@ -6,7 +6,6 @@ import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridg
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateBridge;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.adapter.cubism.performance.ClipMaskProbeMethodTransformer;
-import dev.turboism.bootstrap.installer.VerifiedUniformLocationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.config.optimization.Optimization;
 import dev.turboism.config.optimization.OptimizationCatalog;
@@ -68,13 +67,46 @@ public final class NativeOptimizationPolicy {
      * Validation switch of the mesh-setup elision. No adapter owns this name because the switch only
      * reaches the contributor's gate.
      */
-    static final String MESH_SETUP_ELISION_OVERRIDE = "turboism.validation.meshSetupElision";
+    public static final String MESH_SETUP_ELISION_OVERRIDE = "turboism.validation.meshSetupElision";
 
     /**
      * Validation switch of the line-renderer upload split. No adapter owns this name because the
      * switch only reaches the contributor's gate.
      */
-    static final String LINE_RENDERER_UPLOAD_SPLIT_OVERRIDE = "turboism.validation.lineRendererUploadSplit";
+    public static final String LINE_RENDERER_UPLOAD_SPLIT_OVERRIDE = "turboism.validation.lineRendererUploadSplit";
+
+    /** Why a requested {@code mesaGlThread} without deferred checks can still hurt Mesa-only hosts. */
+    public static final String MESA_ONLY_RISK =
+            "; requested mesaGlThread lacks deferred checks; Mesa-only performance may regress";
+
+    /**
+     * Root-package refusal exception thrown when a composed hook observes a missing or unready
+     * upstream seam.
+     */
+    public static class SeamRefusalException extends IllegalStateException {
+
+        private final String reason;
+
+        /**
+         * Creates a seam refusal exception with a diagnostic message and structured reason code.
+         *
+         * @param message exception detail message
+         * @param reason structured refusal reason code
+         */
+        protected SeamRefusalException(final String message, final String reason) {
+            super(message);
+            this.reason = reason;
+        }
+
+        /**
+         * Returns the structured refusal reason code.
+         *
+         * @return the refusal reason code
+         */
+        public String reason() {
+            return reason;
+        }
+    }
 
     /** Refusal code of a published uniform seam that lacks a slot or carries the wrong type. */
     static final String SEAM_UNAVAILABLE = "uniform-seam-unavailable";
@@ -107,9 +139,15 @@ public final class NativeOptimizationPolicy {
      *
      * @param environment the phase environment carrying the launch plan and startup policy
      * @param context the resolved launch context for host admission
+     * @param uniformHookId the policy kill-switch id of the uniform-location hook
+     * @param uniformAdmitted predicate verifying whether the uniform-location installer admits the context
      * @return {@code true} when {@code UNIFORM_LOCATION_CACHE} is admitted for this launch
      */
-    static boolean uniformSeamExpected(final HookEnvironment environment, final InstallContext context) {
+    public static boolean uniformSeamExpected(
+            final HookEnvironment environment,
+            final InstallContext context,
+            final String uniformHookId,
+            final Predicate<InstallContext> uniformAdmitted) {
         if (!environment.plan().admitted(OptimizationCatalog.UNIFORM_LOCATION_CACHE)) {
             return false;
         }
@@ -117,13 +155,10 @@ public final class NativeOptimizationPolicy {
         if (environment.safeMode()
                 || (startupPolicy != null
                         && (startupPolicy.safeMode()
-                                || startupPolicy
-                                        .disabledHookIds()
-                                        .contains(VerifiedUniformLocationInstaller.HOOK_ID)))) {
+                                || startupPolicy.disabledHookIds().contains(uniformHookId)))) {
             return false;
         }
-        return VerifiedUniformLocationInstaller.admitted(
-                context.artifact(), context.policy(), true, context.jvmFeature());
+        return uniformAdmitted.test(context);
     }
 
     /**
@@ -142,7 +177,7 @@ public final class NativeOptimizationPolicy {
      * @return whether the uniform lifecycle of this launch published any seam slot, which decides
      *     whether the deferred error check composes with it or runs standalone
      */
-    static boolean uniformSeamPublished() {
+    public static boolean uniformSeamPublished() {
         if (HostSlotRegistry.containsKey(UniformLocationHookBridge.STATS_PROPERTY)) return true;
         for (final String key : UNIFORM_SEAM.keySet()) {
             if (HostSlotRegistry.containsKey(key)) return true;
@@ -154,7 +189,7 @@ public final class NativeOptimizationPolicy {
      * @return the refusal code a published but unusable uniform seam causes, or {@code null} when
      *     every slot carries its reviewed type and the counters are deferred-ready
      */
-    static String uniformSeamFailure() {
+    public static String uniformSeamFailure() {
         for (final var slot : UNIFORM_SEAM.entrySet()) {
             final Object published = HostSlotRegistry.get(slot.getKey());
             if (!(published instanceof MethodHandle handle) || !handle.type().equals(slot.getValue())) {
@@ -285,13 +320,13 @@ public final class NativeOptimizationPolicy {
         return choice.enabled();
     }
 
-    static boolean modelUpdateSkipEnabled(final HookEnvironment environment) {
+    public static boolean modelUpdateSkipEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.MODEL_UPDATE_SKIP);
         ModelUpdateSkipBridge.setConfiguredDefault(enabled);
         return enabled;
     }
 
-    static boolean incrementalUpdateEnabled(final HookEnvironment environment) {
+    public static boolean incrementalUpdateEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.INCREMENTAL_UPDATE);
         IncrementalUpdateBridge.setConfiguredDefault(enabled);
         if (enabled) {
@@ -301,31 +336,31 @@ public final class NativeOptimizationPolicy {
         return enabled;
     }
 
-    static boolean uniformLocationCacheEnabled(final HookEnvironment environment) {
+    public static boolean uniformLocationCacheEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.UNIFORM_LOCATION_CACHE);
         UniformLocationHookBridge.setConfiguredDefault(enabled);
         return enabled;
     }
 
-    static boolean uploadElisionEnabled(final HookEnvironment environment) {
+    public static boolean uploadElisionEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.UPLOAD_ELISION);
     }
 
-    static boolean meshSetupElisionEnabled(final HookEnvironment environment) {
+    public static boolean meshSetupElisionEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.MESH_SETUP_ELISION);
     }
 
-    static boolean inputPathElisionEnabled(final HookEnvironment environment) {
+    public static boolean inputPathElisionEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.INPUT_PATH_ELISION);
     }
 
-    static boolean mesaGlThreadEnabled(final HookEnvironment environment) {
+    public static boolean mesaGlThreadEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.MESA_GL_THREAD);
         dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTransformer.setConfiguredDefault(enabled);
         return enabled;
     }
 
-    static boolean asyncReadbackEnabled(final HookEnvironment environment) {
+    public static boolean asyncReadbackEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.ASYNC_READBACK);
     }
 
@@ -430,11 +465,11 @@ public final class NativeOptimizationPolicy {
         return requested && policy != null && policy.hookEnabled(policyId);
     }
 
-    static boolean matrixScratchEnabled(final HookEnvironment environment) {
+    public static boolean matrixScratchEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.MATRIX_SCRATCH);
     }
 
-    static boolean imageArchiveReuseEnabled(final HookEnvironment environment) {
+    public static boolean imageArchiveReuseEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.IMAGE_ARCHIVE_REUSE);
         final boolean admitted = enabled
                 && environment
@@ -445,7 +480,7 @@ public final class NativeOptimizationPolicy {
         return enabled;
     }
 
-    static boolean floatArrayParseCacheEnabled(final HookEnvironment environment) {
+    public static boolean floatArrayParseCacheEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE);
         final boolean admitted = enabled
                 && environment
@@ -456,7 +491,7 @@ public final class NativeOptimizationPolicy {
         return enabled;
     }
 
-    static boolean textureUploadPreparationEnabled(final HookEnvironment environment) {
+    public static boolean textureUploadPreparationEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION);
         final boolean admitted = enabled
                 && environment
@@ -467,35 +502,35 @@ public final class NativeOptimizationPolicy {
         return enabled;
     }
 
-    static boolean warpPositionProjectionEnabled(final HookEnvironment environment) {
+    public static boolean warpPositionProjectionEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.WARP_POSITION_PROJECTION);
         dev.turboism.adapter.cubism.optimization.geometry.WarpPositionProjectionBridge.setConfiguredDefault(enabled);
         return enabled;
     }
 
-    static boolean reinitPairElisionEnabled(final HookEnvironment environment) {
+    public static boolean reinitPairElisionEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.REINIT_PAIR_ELISION);
     }
 
-    static boolean clipMaskDeduplicationEnabled(final HookEnvironment environment) {
+    public static boolean clipMaskDeduplicationEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.CLIP_MASK_DEDUPLICATION);
     }
 
-    static boolean clipMaskScissorClearEnabled(final HookEnvironment environment) {
+    public static boolean clipMaskScissorClearEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.CLIP_MASK_SCISSOR_CLEAR);
         dev.turboism.adapter.cubism.optimization.clipmask.ClipMaskScissorBridge.setConfiguredDefault(enabled);
         return enabled;
     }
 
-    static boolean extendedInterpolationIncrementalSetupEnabled(final HookEnvironment environment) {
+    public static boolean extendedInterpolationIncrementalSetupEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.EXTENDED_INTERPOLATION_INCREMENTAL_SETUP);
     }
 
-    static boolean modelInstanceCoalesceEnabled(final HookEnvironment environment) {
+    public static boolean modelInstanceCoalesceEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.MODEL_INSTANCE_COALESCE);
     }
 
-    static boolean inspectorPropertyBypassEnabled(final HookEnvironment environment) {
+    public static boolean inspectorPropertyBypassEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.INSPECTOR_PROPERTY_BYPASS);
         dev.turboism.adapter.cubism.optimization.inspector.InspectorPropertyBypassBridge.setConfiguredDefault(enabled);
         return enabled;
@@ -516,7 +551,7 @@ public final class NativeOptimizationPolicy {
         return enabled;
     }
 
-    static boolean animationBakingEnabled(final HookEnvironment environment) {
+    public static boolean animationBakingEnabled(final HookEnvironment environment) {
         return requested(environment, OptimizationCatalog.ANIMATION_BAKING);
     }
 }
