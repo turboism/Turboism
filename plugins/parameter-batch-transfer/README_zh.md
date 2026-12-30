@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-batch-transfer
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.11` |
+| 版本 | `0.68.12` |
 | 插件 ID | `dev.turboism.plugin.parameter-batch-transfer` |
 | 类别 | `modeling` |
 | 标签 | parameter, batch-edit, transfer |
@@ -109,6 +109,10 @@ interface: swing
 | 某项传输被跳过 | 检查目标有效性、选择状态，以及状态通知中被拒绝行的内容。 |
 
 ## 更新日志
+
+### 0.68.12
+
+- 在弹窗中新增“自动镜像匹配 (L/R)”按钮，并扩展类似变更匹配以支持前缀、后缀、分隔符、中文紧邻及驼峰词中的左右对称参数。
 
 ### 0.68.11
 
