@@ -1708,6 +1708,9 @@
         "5.2.00..5.3.03": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/e"
       }
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.b": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/b"
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.expr.OWExprSettingWidget": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/expr/OWExprSettingWidget",
       "overrides": {

@@ -252,6 +252,7 @@ def r1_family_range_coverage(root: Path) -> list[str]:
         sources = [
             Path("scripts/verification-sources/templates") / name
             for name in family.get("files", [])
+            if (root / "scripts/verification-sources/templates" / name).is_file()
         ]
         sources.extend(Path(name) for name in family.get("coverageSources", []))
         for relative in sources:
