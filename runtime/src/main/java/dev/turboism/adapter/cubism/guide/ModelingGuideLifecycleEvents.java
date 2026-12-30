@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.guide;
 
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
-import dev.turboism.sdk.cubism.event.ModelingGuideLifecycleEvent;
+import dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.guide.GuideId;
 import java.util.Objects;
 import java.util.Optional;

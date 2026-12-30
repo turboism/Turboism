@@ -2,9 +2,9 @@ package dev.turboism.adapter.cubism.warpalt;
 
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.LifecycleOperationVetoedException;
-import dev.turboism.sdk.cubism.event.ArtMeshMirrorLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent;
 import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
 import dev.turboism.sdk.plugin.Registration;
 import java.util.Objects;

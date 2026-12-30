@@ -180,13 +180,15 @@ class EventFamilyPermissionContractTest {
                 requiredPermissions(dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class));
         assertEquals(
                 Set.of(PermissionIds.DEFORM_BRUSH_INTERCEPT),
-                requiredPermissions(dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent.BeforeVeto.class));
+                requiredPermissions(dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent.BeforeVeto.class));
         assertEquals(
                 Set.of(PermissionIds.MODELING_GUIDE_INTERCEPT),
-                requiredPermissions(dev.turboism.sdk.cubism.event.ModelingGuideLifecycleEvent.BeforeVeto.class));
+                requiredPermissions(
+                        dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent.BeforeVeto.class));
         assertEquals(
                 Set.of(PermissionIds.ART_MESH_MIRROR_INTERCEPT),
-                requiredPermissions(dev.turboism.sdk.cubism.event.ArtMeshMirrorLifecycleEvent.BeforeVeto.class));
+                requiredPermissions(
+                        dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent.BeforeVeto.class));
         assertEquals(
                 Set.of(PermissionIds.WORKSPACE_INTERCEPT),
                 requiredPermissions(WorkspaceLifecycleEvent.BeforeVeto.class));
@@ -245,18 +247,18 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.On.class,
                 dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.After.class,
-                dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent.class,
-                dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent.Before.class,
-                dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent.On.class,
-                dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent.After.class,
-                dev.turboism.sdk.cubism.event.ModelingGuideLifecycleEvent.class,
-                dev.turboism.sdk.cubism.event.ModelingGuideLifecycleEvent.Before.class,
-                dev.turboism.sdk.cubism.event.ModelingGuideLifecycleEvent.On.class,
-                dev.turboism.sdk.cubism.event.ModelingGuideLifecycleEvent.After.class,
-                dev.turboism.sdk.cubism.event.ArtMeshMirrorLifecycleEvent.class,
-                dev.turboism.sdk.cubism.event.ArtMeshMirrorLifecycleEvent.Before.class,
-                dev.turboism.sdk.cubism.event.ArtMeshMirrorLifecycleEvent.On.class,
-                dev.turboism.sdk.cubism.event.ArtMeshMirrorLifecycleEvent.After.class)) {
+                dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent.class,
+                dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent.class,
+                dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent.class,
+                dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent.After.class)) {
             assertEquals(
                     Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(observeEvent), observeEvent.getName());
         }
@@ -314,9 +316,9 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class,
-                dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent.BeforeVeto.class,
-                dev.turboism.sdk.cubism.event.ModelingGuideLifecycleEvent.BeforeVeto.class,
-                dev.turboism.sdk.cubism.event.ArtMeshMirrorLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent.BeforeVeto.class,
                 WorkspaceLifecycleEvent.BeforeVeto.class)) {
             assertTrue(
                     RuntimeEventContractCatalog.runtimeOwnedFamilies().stream()
@@ -403,18 +405,18 @@ class EventFamilyPermissionContractTest {
                     new dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.On(
                             dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Operation.SAVE_OW_PROJECT,
                             Optional.of("model.model3.json")),
-                    new dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent.On(
-                            dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent.Operation.UPDATE_SETTINGS,
+                    new dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent.On(
+                            dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent.Operation.UPDATE_SETTINGS,
                             dev.turboism.sdk.cubism.deformbrush.DeformBrushKind.DEFORM,
                             Optional.empty()),
-                    new dev.turboism.sdk.cubism.event.ModelingGuideLifecycleEvent.On(
-                            dev.turboism.sdk.cubism.event.ModelingGuideLifecycleEvent.Operation.SET_ANGLE,
+                    new dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent.On(
+                            dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent.Operation.SET_ANGLE,
                             Optional.of(dev.turboism.sdk.cubism.guide.GuideId.of("guide-1")),
                             Optional.of(15.0f),
                             Optional.empty(),
                             Optional.empty()),
-                    new dev.turboism.sdk.cubism.event.ArtMeshMirrorLifecycleEvent.On(
-                            dev.turboism.sdk.cubism.event.ArtMeshMirrorLifecycleEvent.Operation.SET_ENABLED,
+                    new dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent.On(
+                            dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent.Operation.SET_ENABLED,
                             Optional.of(true),
                             Optional.empty()),
                     new TextureAtlasLifecycleEvent.On(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT),

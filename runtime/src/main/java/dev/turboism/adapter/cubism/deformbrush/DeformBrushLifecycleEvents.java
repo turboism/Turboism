@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.deformbrush;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushKind;
-import dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent;
+import dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;

@@ -21,7 +21,7 @@ import dev.turboism.sdk.cubism.deformbrush.DeformBrushShape;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
-import dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent;
+import dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.testkit.RuntimeTestKit;

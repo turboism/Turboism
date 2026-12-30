@@ -13,7 +13,7 @@ import dev.turboism.sdk.cubism.deformbrush.DeformBrushSettingsUpdate;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushShape;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
-import dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent;
+import dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent;
 import dev.turboism.ui.host.EdtDispatch;
 import java.util.Collections;
 import java.util.EnumMap;

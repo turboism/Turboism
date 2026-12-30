@@ -4,7 +4,7 @@ import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.LifecycleOperationVetoedException;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
-import dev.turboism.sdk.cubism.event.ModelingGuideLifecycleEvent;
+import dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.guide.GuideId;
 import dev.turboism.sdk.cubism.guide.ModelingGuide;
 import dev.turboism.sdk.cubism.guide.ModelingGuideService;

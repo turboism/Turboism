@@ -12,7 +12,7 @@ import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
-import dev.turboism.sdk.cubism.event.ModelingGuideLifecycleEvent;
+import dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.guide.GuideId;
 import dev.turboism.sdk.cubism.guide.ModelingGuide;
 import dev.turboism.sdk.permission.CubismPermissionException;

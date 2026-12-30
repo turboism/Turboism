@@ -137,9 +137,11 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.BeforeVeto.class);
-        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent.BeforeVeto.class);
-        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ModelingGuideLifecycleEvent.BeforeVeto.class);
-        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ArtMeshMirrorLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(
+                dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(
+                dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.BeforeVeto.class);
 
@@ -157,11 +159,11 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.Before.class,
                 dev.turboism.sdk.appearance.AppearanceChangedEvent.Before.class,
-                dev.turboism.sdk.cubism.event.ArtMeshMirrorLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.modeling.ArtMeshMirrorLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.Before.class,
                 BackupLifecycleEvent.Before.class,
                 CubismOperationLifecycleEvent.Before.class,
-                dev.turboism.sdk.cubism.event.DeformBrushLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.modeling.DeformBrushLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.Before.class,
                 EditSessionLifecycleEvent.Before.class,
                 EditorClipboardLifecycleEvent.Before.class,
@@ -174,7 +176,7 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent.Before.class,
                 ModelUpdateEvent.Before.class,
-                dev.turboism.sdk.cubism.event.ModelingGuideLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.modeling.ModelingGuideLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent.Before.class,
