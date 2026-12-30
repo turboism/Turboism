@@ -277,7 +277,7 @@
       "legacyFileLimits": {
         "HostVerificationEvidence.java": 1082,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
-        "cubism/command/VerifiedEditorCommandAdapter.java": 1058,
+        "cubism/command/VerifiedEditorCommandAdapter.java": 1049,
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1070,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1165,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1390,
@@ -308,7 +308,7 @@
         "cubism/editor/parameter/EditorParameterBindingBatchAccess.java": 1116,
         "cubism/editor/parameter/EditorParameterCallSites.java": 1196,
         "cubism/editor/parameter/EditorParameterInterpolationAccess.java": 1411,
-        "cubism/editor/parameter/EditorParameterStructureAccess.java": 1311,
+        "cubism/editor/parameter/EditorParameterStructureAccess.java": 1291,
         "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1105,
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1685,
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1188,

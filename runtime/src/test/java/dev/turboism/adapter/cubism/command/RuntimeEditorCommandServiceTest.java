@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
@@ -25,6 +26,7 @@ import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
 import dev.turboism.sdk.cubism.command.EditorGridSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
+import dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeModelRequest;
@@ -32,6 +34,7 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.hook.SemanticOperationHooks;
 import dev.turboism.sdk.cubism.model.Color;
@@ -1937,5 +1940,113 @@ class RuntimeEditorCommandServiceTest {
                 EditorCommandResult.Status.REJECTED, service.execute(request).status());
         assertEquals(callsBeforeVeto, adapterCalls.get());
         assertTrue(semanticPhases.isEmpty(), "ExportLifecycleEvent.BeforeVeto must suppress semantic lifecycle");
+    }
+
+    @Test
+    void openParameterGroupSettingCoordinatesBeforeVetoWithDeferredSemanticLifecycle() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final SemanticOperationLifecycleCoordinator semanticCoordinator =
+                    new SemanticOperationLifecycleCoordinator();
+            semanticCoordinator.attachEventBroker(broker);
+            final ParameterStructureLifecycleEvents paramEvents = new ParameterStructureLifecycleEvents();
+            paramEvents.attachEventBroker(broker);
+
+            final List<String> paramPhases = new CopyOnWriteArrayList<>();
+            final List<String> semanticPhases = new CopyOnWriteArrayList<>();
+            final AtomicBoolean shouldVeto = new AtomicBoolean(true);
+            final CountDownLatch[] paramAfterLatch = {new CountDownLatch(1)};
+            final CountDownLatch[] semAfterLatch = {new CountDownLatch(1)};
+
+            final RuntimeEventBroker.Owner vetoOwner = broker.admit("cmd.param-group.veto");
+            broker.subscribe(vetoOwner.key(), ParameterStructureLifecycleEvent.BeforeVeto.class, event -> {
+                paramPhases.add("BEFORE_VETO");
+                if (shouldVeto.get()) {
+                    event.cancel("blocked by policy");
+                }
+            });
+            vetoOwner.activate();
+
+            final RuntimeEventBroker.Owner obsOwner = broker.admit("cmd.param-group.obs");
+            broker.subscribe(
+                    obsOwner.key(), ParameterStructureLifecycleEvent.Before.class, e -> paramPhases.add("BEFORE"));
+            broker.subscribe(obsOwner.key(), ParameterStructureLifecycleEvent.On.class, e -> paramPhases.add("ON"));
+            broker.subscribe(obsOwner.key(), ParameterStructureLifecycleEvent.After.class, e -> {
+                paramPhases.add("AFTER:" + e.succeeded());
+                paramAfterLatch[0].countDown();
+            });
+            broker.subscribe(
+                    obsOwner.key(),
+                    CubismOperationLifecycleEvent.Before.class,
+                    e -> semanticPhases.add("SEM_BEFORE:" + e.operation().operation()));
+            broker.subscribe(
+                    obsOwner.key(),
+                    CubismOperationLifecycleEvent.On.class,
+                    e -> semanticPhases.add("SEM_ON:" + e.operation().operation()));
+            broker.subscribe(obsOwner.key(), CubismOperationLifecycleEvent.After.class, e -> {
+                semanticPhases.add("SEM_AFTER:" + e.operation().operation() + ":" + e.confirmed());
+                semAfterLatch[0].countDown();
+            });
+            obsOwner.activate();
+
+            final VerifiedExtendedEditorCommandsTest.FakeHost host = new VerifiedExtendedEditorCommandsTest.FakeHost();
+            try (VerifiedEditorCommandAdapter verifiedAdapter = host.commandAdapter()) {
+                verifiedAdapter.bindParameterStructureLifecycleEvents(paramEvents, () -> "model-cmd-1");
+                final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                        verifiedAdapter,
+                        fullFileAndModelGate(),
+                        EditorFileCommandResolver.unavailable(),
+                        () -> true,
+                        semanticCoordinator);
+
+                // 1. Vetoed rename -> REJECTED, zero CubismOperationLifecycleEvent leaked.
+                final EditorCommandResult vetoed = service.execute(
+                        new EditorParameterGroupSettingRequest("ParamGroup2", "Blocked Name", "Desc", "ParamGroupNew"));
+                assertEquals(EditorCommandResult.Status.REJECTED, vetoed.status());
+                assertEquals(List.of("BEFORE_VETO"), List.copyOf(paramPhases));
+                assertTrue(
+                        semanticPhases.isEmpty(),
+                        "Vetoed OPEN_PARAMETER_GROUP_SETTING must not leak CubismOperationLifecycleEvent");
+
+                // 2. Admitted rename -> both ParameterStructureLifecycleEvent and CubismOperationLifecycleEvent fire.
+                paramPhases.clear();
+                semanticPhases.clear();
+                shouldVeto.set(false);
+                paramAfterLatch[0] = new CountDownLatch(1);
+                semAfterLatch[0] = new CountDownLatch(1);
+                final EditorCommandResult admitted = service.execute(new EditorParameterGroupSettingRequest(
+                        "ParamGroup2", "Brows Updated", "Desc", "ParamGroupNew"));
+                assertEquals(EditorCommandResult.Status.EXECUTED, admitted.status());
+                assertTrue(paramAfterLatch[0].await(5, TimeUnit.SECONDS));
+                assertTrue(semAfterLatch[0].await(5, TimeUnit.SECONDS));
+                assertEquals(List.of("BEFORE_VETO", "BEFORE", "ON", "AFTER:true"), List.copyOf(paramPhases));
+                assertEquals(
+                        List.of(
+                                "SEM_BEFORE:MANAGE_PARAMETER_GROUPS",
+                                "SEM_ON:MANAGE_PARAMETER_GROUPS",
+                                "SEM_AFTER:MANAGE_PARAMETER_GROUPS:true"),
+                        List.copyOf(semanticPhases));
+
+                // 3. Description-only edit -> no ParameterStructureLifecycleEvent, still publishes semantic lifecycle.
+                paramPhases.clear();
+                semanticPhases.clear();
+                semAfterLatch[0] = new CountDownLatch(1);
+                final EditorCommandResult descOnly = service.execute(
+                        new EditorParameterGroupSettingRequest("ParamGroupNew", "Brows Updated", "Only desc changed"));
+                assertEquals(EditorCommandResult.Status.EXECUTED, descOnly.status());
+                assertTrue(semAfterLatch[0].await(5, TimeUnit.SECONDS));
+                assertTrue(
+                        paramPhases.isEmpty(), "Description-only edit must not fire ParameterStructureLifecycleEvent");
+                assertEquals(
+                        List.of(
+                                "SEM_BEFORE:MANAGE_PARAMETER_GROUPS",
+                                "SEM_ON:MANAGE_PARAMETER_GROUPS",
+                                "SEM_AFTER:MANAGE_PARAMETER_GROUPS:true"),
+                        List.copyOf(semanticPhases));
+            }
+        } finally {
+            scheduler.shutdown();
+        }
     }
 }

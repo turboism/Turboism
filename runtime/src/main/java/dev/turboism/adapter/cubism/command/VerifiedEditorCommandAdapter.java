@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -16,7 +18,6 @@ import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogReque
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.ui.host.EdtDispatch;
-import java.awt.Component;
 import java.awt.GraphicsEnvironment;
 import java.nio.file.Path;
 import java.util.EnumSet;
@@ -25,12 +26,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
-import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 
 /** Invokes only enabled exact-version native menu items from the verified top-menu root. */
-public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter, AutoCloseable {
+public final class VerifiedEditorCommandAdapter
+        implements EditorCommandAdapter, AutoCloseable, DeferredSemanticLifecycleScope.VetoGuarded {
     private static final String APP_INSTANCE = "cubism.ui-top-menu.app-controller.instance";
 
     private final VerifiedMemberResolver resolver;
@@ -735,6 +736,28 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter,
         state.bindMeshEditCommandLifecycle(lifecycle);
     }
 
+    /**
+     * Binds the session-owned {@link ParameterStructureLifecycleEvents} publisher for parameterized
+     * parameter-group settings commands.
+     *
+     * @param events the session parameter-structure lifecycle publisher
+     */
+    public void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
+        bindParameterStructureLifecycleEvents(events, null);
+    }
+
+    /**
+     * Binds the session-owned {@link ParameterStructureLifecycleEvents} publisher and canonical
+     * model-identity supplier for parameterized parameter-group settings commands.
+     *
+     * @param events the session parameter-structure lifecycle publisher
+     * @param modelIdentitySupplier optional supplier returning the canonical {@code EditorModelGeneration} identity
+     */
+    public void bindParameterStructureLifecycleEvents(
+            final ParameterStructureLifecycleEvents events, final Supplier<String> modelIdentitySupplier) {
+        state.bindParameterStructureLifecycleEvents(events, modelIdentitySupplier);
+    }
+
     @Override
     public EditorCommandResult execute(final EditorCommand command) {
         Objects.requireNonNull(command, "command");
@@ -963,58 +986,26 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter,
 
     private Set<EditorCommand> availableOnEdt() {
         if (resolver == null) return Set.of();
-        final JMenuBar bar = menuBar();
+        final JMenuBar bar = VerifiedParameterizedCommandExecutor.MenuSupport.menuBar(requireCallSites());
         if (bar == null) return Set.of();
         final EnumSet<EditorCommand> result = EnumSet.noneOf(EditorCommand.class);
         for (EditorCommand command : supported) {
-            final JMenuItem item = find(bar, NativeEditorCommandIds.id(command));
+            final JMenuItem item =
+                    VerifiedParameterizedCommandExecutor.MenuSupport.find(bar, NativeEditorCommandIds.id(command));
             if (item != null && item.isEnabled()) result.add(command);
         }
         return Set.copyOf(result);
     }
 
     private EditorCommandResult invoke(final EditorCommand command) {
-        final JMenuBar bar = menuBar();
+        final JMenuBar bar = VerifiedParameterizedCommandExecutor.MenuSupport.menuBar(requireCallSites());
         if (bar == null) return result(command, EditorCommandResult.Status.UNAVAILABLE);
-        final JMenuItem item = find(bar, NativeEditorCommandIds.id(command));
+        final JMenuItem item =
+                VerifiedParameterizedCommandExecutor.MenuSupport.find(bar, NativeEditorCommandIds.id(command));
         if (item == null) return result(command, EditorCommandResult.Status.UNAVAILABLE);
         if (!item.isEnabled()) return result(command, EditorCommandResult.Status.INVALID_STATE);
         item.doClick(0);
         return result(command, EditorCommandResult.Status.EXECUTED);
-    }
-
-    private JMenuBar menuBar() {
-        final VerifiedCommandCallSites sites = requireCallSites();
-        final Object app = sites.appControllerInstanceStatic3().invokeStatic();
-        final Object mainFrame = sites.appControllerMainFrame().invoke(app);
-        if (mainFrame == null) return null;
-        final Object window = sites.mainFrameWindow().invoke(mainFrame);
-        if (window == null) return null;
-        final Object value = sites.windowMenuBar().invoke(window);
-        final Object swing = value == null ? null : sites.menuBarSwing().invoke(value);
-        return swing instanceof JMenuBar bar ? bar : null;
-    }
-
-    private static JMenuItem find(final JMenuBar bar, final String nativeId) {
-        for (int index = 0; index < bar.getMenuCount(); index++) {
-            final JMenuItem found = find(bar.getMenu(index), nativeId);
-            if (found != null) return found;
-        }
-        return null;
-    }
-
-    private static JMenuItem find(final JMenuItem item, final String nativeId) {
-        if (item == null) return null;
-        if (nativeId.equals(item.getActionCommand())) return item;
-        if (item instanceof JMenu menu) {
-            for (Component child : menu.getMenuComponents()) {
-                if (child instanceof JMenuItem menuItem) {
-                    final JMenuItem found = find(menuItem, nativeId);
-                    if (found != null) return found;
-                }
-            }
-        }
-        return null;
     }
 
     private static EditorCommandResult result(final EditorCommand command, final EditorCommandResult.Status status) {

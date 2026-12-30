@@ -628,6 +628,17 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         if (semanticOperation == null || semanticLifecycle == null) {
             return action.get();
         }
+        if (request.command() == EditorParameterizedCommand.OPEN_PARAMETER_GROUP_SETTING
+                && dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(adapter)) {
+            return dev.turboism.core.event.DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    admittedOutcome -> semanticLifecycle.runWithOutcome(
+                            semanticOperation,
+                            CubismOperationOrigin.TURBOISM_API,
+                            Optional.of(request.commandId()),
+                            admittedOutcome::getAsBoolean,
+                            Boolean::booleanValue),
+                    action);
+        }
         return semanticLifecycle.runWithOutcome(
                 semanticOperation,
                 CubismOperationOrigin.TURBOISM_API,
