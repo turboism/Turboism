@@ -146,6 +146,169 @@ def _emit_admission_evidence(label: str, lines: list[str]) -> None:
     )
 
 
+def _emit_extra_alias_sets(
+    class_name: str,
+    spec: dict[str, Any],
+    version_records: list[tuple[str, str, dict[str, Any]]],
+    base_record: dict[str, Any],
+    lines: list[str],
+) -> set[str]:
+    """Emit optional ``extraAliasSets`` constants and return their declared names."""
+    declared: set[str] = set()
+    extra_sets = spec.get("extraAliasSets") or []
+    for extra in extra_sets:
+        ename = _require_str(extra, "name", "extraAliasSets")
+        evis = extra.get("visibility", "public")
+        ealiases = extra.get("aliases")
+        if ealiases is None and "diffFromVersion" in extra:
+            target_v = extra["diffFromVersion"]
+            matching = [r for v, _f, r in version_records if v == target_v]
+            if not matching:
+                raise ManifestRenderError(
+                    f"{class_name}: diffFromVersion {target_v!r} not in family records"
+                )
+            diff_aliases = sorted(matching[0]["aliases"] - base_record["aliases"])
+            prefixes = extra.get("prefixes")
+            if prefixes is not None:
+                if (
+                    not isinstance(prefixes, list)
+                    or not prefixes
+                    or not all(isinstance(p, str) and p for p in prefixes)
+                ):
+                    raise ManifestRenderError(
+                        f"{class_name}: extraAliasSet {ename!r} prefixes must be a non-empty list of strings"
+                    )
+                diff_aliases = [a for a in diff_aliases if any(a.startswith(p) for p in prefixes)]
+            ealiases = diff_aliases
+        if not isinstance(ealiases, list) or not ealiases:
+            raise ManifestRenderError(f"{class_name}: extraAliasSet {ename!r} is empty")
+        if evis == "public":
+            lines.append(f"    /** {extra.get('javadoc', ename)} */")
+            lines.append(f"    public static final Set<String> {ename} = {_set_of_expr(ealiases)};")
+        else:
+            lines.append(f"    static final Set<String> {ename} = {_set_of_expr(ealiases)};")
+        lines.append("")
+        declared.add(ename)
+    return declared
+
+
+def _emit_version_plus_aliases(
+    class_name: str,
+    spec: dict[str, Any],
+    version_records: list[tuple[str, str, dict[str, Any]]],
+    declared_extra_sets: set[str],
+    lines: list[str],
+) -> tuple[str, str] | None:
+    """Emit optional ``versionPlusAliases`` helper method and return ``(since_version, method_name)``."""
+    vpa = spec.get("versionPlusAliases")
+    if vpa is None:
+        return None
+    if not isinstance(vpa, dict):
+        raise ManifestRenderError(f"{class_name}: versionPlusAliases must be an object")
+    since_version = _require_str(vpa, "sinceVersion", f"{class_name}.versionPlusAliases")
+    if not any(v == since_version for v, _f, _r in version_records):
+        raise ManifestRenderError(
+            f"{class_name}: versionPlusAliases.sinceVersion {since_version!r} not in family records"
+        )
+    method_name = _require_str(vpa, "methodName", f"{class_name}.versionPlusAliases")
+    alias_sets = vpa.get("aliasSets")
+    if (
+        not isinstance(alias_sets, list)
+        or not alias_sets
+        or not all(isinstance(s, str) and s for s in alias_sets)
+    ):
+        raise ManifestRenderError(
+            f"{class_name}: versionPlusAliases.aliasSets must be a non-empty list of strings"
+        )
+    for set_name in alias_sets:
+        if set_name not in declared_extra_sets:
+            raise ManifestRenderError(
+                f"{class_name}: versionPlusAliases references undeclared extraAliasSet {set_name!r}"
+            )
+    doc = vpa.get(
+        "javadoc", f"Returns the full set of required aliases for Cubism {since_version} and later."
+    )
+    ret_doc = vpa.get("returnDoc", f"immutable set of verified aliases for Cubism {since_version}+")
+    lines.extend(
+        [
+            "    /**",
+            f"     * {doc}",
+            "     *",
+            f"     * @return {ret_doc}",
+            "     */",
+            f"    public static Set<String> {method_name}() {{",
+            "        final java.util.HashSet<String> aliases = new java.util.HashSet<>(REQUIRED_ALIASES);",
+            *(f"        aliases.addAll({set_name});" for set_name in alias_sets),
+            "        return Set.copyOf(aliases);",
+            "    }",
+            "",
+        ]
+    )
+    return since_version, method_name
+
+
+def _emit_record_for_artifact(
+    spec: dict[str, Any],
+    label: str,
+    version_plus: tuple[str, str] | None,
+    lines: list[str],
+) -> None:
+    """Emit ``forArtifact(...)`` for a record-style manifest."""
+    if spec.get("cubism52PlusAliasSet"):
+        cond_alias = spec.get("conditionalAlias")
+        lines.extend(
+            [
+                "    static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {",
+                f"        final ReviewedSliceRecord record = ReviewedSliceRecord.requireReviewed(RECORDS, artifact, {_java_str(label)});",
+                "        final java.util.HashSet<String> aliases = new java.util.HashSet<>(",
+                '                record.cubismVersion().compareTo("5.2.00") >= 0'
+                " ? cubism52PlusAliases() : REQUIRED_ALIASES);",
+            ]
+        )
+        if cond_alias:
+            since_tag = version_tag(cond_alias["sinceVersion"])
+            lines.extend(
+                [
+                    f"        if (record.cubismVersion().compareTo(CUBISM_VERSION_{since_tag}) >= 0) {{",
+                    f"            aliases.add({_java_str(cond_alias['alias'])});",
+                    "        }",
+                ]
+            )
+        lines.extend(
+            [
+                "        return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, Set.copyOf(aliases));",
+                "    }",
+                "",
+            ]
+        )
+        return
+    if version_plus is not None:
+        since_version, method_name = version_plus
+        since_tag = version_tag(since_version)
+        lines.extend(
+            [
+                "    static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {",
+                f"        final ReviewedSliceRecord record = ReviewedSliceRecord.requireReviewed(RECORDS, artifact, {_java_str(label)});",
+                "        final Set<String> aliases =",
+                f"                record.cubismVersion().compareTo(CUBISM_VERSION_{since_tag}) >= 0"
+                f" ? {method_name}() : REQUIRED_ALIASES;",
+                "        return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, aliases);",
+                "    }",
+                "",
+            ]
+        )
+        return
+    lines.extend(
+        [
+            "    static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {",
+            f"        return ReviewedSliceRecord.requireReviewed(RECORDS, artifact, {_java_str(label)})",
+            "                .toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, REQUIRED_ALIASES);",
+            "    }",
+            "",
+        ]
+    )
+
+
 def _render_record_manifest(
     family: dict[str, Any],
     spec: dict[str, Any],
@@ -258,28 +421,9 @@ def _render_record_manifest(
         )
         lines.append("")
 
-    # Optional extra alias set (e.g. ProjectWorkspace ANIMATION_RESOURCE_ALIASES)
-    extra_sets = spec.get("extraAliasSets") or []
-    for extra in extra_sets:
-        ename = _require_str(extra, "name", "extraAliasSets")
-        evis = extra.get("visibility", "public")
-        ealiases = extra.get("aliases")
-        if ealiases is None and "diffFromVersion" in extra:
-            target_v = extra["diffFromVersion"]
-            matching = [r for v, _f, r in version_records if v == target_v]
-            if not matching:
-                raise ManifestRenderError(
-                    f"{class_name}: diffFromVersion {target_v!r} not in family records"
-                )
-            ealiases = sorted(matching[0]["aliases"] - first_rec["aliases"])
-        if not isinstance(ealiases, list) or not ealiases:
-            raise ManifestRenderError(f"{class_name}: extraAliasSet {ename!r} is empty")
-        if evis == "public":
-            lines.append(f"    /** {extra.get('javadoc', ename)} */")
-            lines.append(f"    public static final Set<String> {ename} = {_set_of_expr(ealiases)};")
-        else:
-            lines.append(f"    static final Set<String> {ename} = {_set_of_expr(ealiases)};")
-        lines.append("")
+    declared_extra_sets = _emit_extra_alias_sets(
+        class_name, spec, version_records, first_rec, lines
+    )
 
     # Optional TopMenu cubism52PlusAliases()
     if spec.get("cubism52PlusAliasSet"):
@@ -299,6 +443,10 @@ def _render_record_manifest(
                 "",
             ]
         )
+
+    version_plus = _emit_version_plus_aliases(
+        class_name, spec, version_records, declared_extra_sets, lines
+    )
 
     # Optional ProjectWorkspace authorizes()
     if spec.get("authorizesMethod"):
@@ -323,44 +471,7 @@ def _render_record_manifest(
             ]
         )
 
-    # forArtifact
-    if spec.get("cubism52PlusAliasSet"):
-        cond_alias = spec.get("conditionalAlias")
-        lines.extend(
-            [
-                "    static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {",
-                f"        final ReviewedSliceRecord record = ReviewedSliceRecord.requireReviewed(RECORDS, artifact, {_java_str(label)});",
-                "        final java.util.HashSet<String> aliases = new java.util.HashSet<>(",
-                '                record.cubismVersion().compareTo("5.2.00") >= 0'
-                " ? cubism52PlusAliases() : REQUIRED_ALIASES);",
-            ]
-        )
-        if cond_alias:
-            since_tag = version_tag(cond_alias["sinceVersion"])
-            lines.extend(
-                [
-                    f"        if (record.cubismVersion().compareTo(CUBISM_VERSION_{since_tag}) >= 0) {{",
-                    f"            aliases.add({_java_str(cond_alias['alias'])});",
-                    "        }",
-                ]
-            )
-        lines.extend(
-            [
-                "        return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, Set.copyOf(aliases));",
-                "    }",
-                "",
-            ]
-        )
-    else:
-        lines.extend(
-            [
-                "    static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {",
-                f"        return ReviewedSliceRecord.requireReviewed(RECORDS, artifact, {_java_str(label)})",
-                "                .toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, REQUIRED_ALIASES);",
-                "    }",
-                "",
-            ]
-        )
+    _emit_record_for_artifact(spec, label, version_plus, lines)
 
     if spec.get("versionForArtifactMethod"):
         lines.extend(

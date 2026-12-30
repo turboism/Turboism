@@ -54,10 +54,7 @@ final class AcpSessionUpdateDispatcher {
             dispatchImage(sessionId, content, null, true);
         } else if ("agent_message_chunk".equals(kind)) {
             final Map<String, Object> content = objectOrEmpty(update.get("content"));
-            final String text = string(content.get("text"));
-            if (text != null) {
-                listener.agentText(client, sessionId, redactedUi(text, MAX_UI_CONTENT_CHARS));
-            }
+            AcpConfigCatalog.dispatchAgentChunk(client, listener, sessionId, content);
             dispatchImage(sessionId, content);
         } else if ("agent_thought_chunk".equals(kind)) {
             final Map<String, Object> content = objectOrEmpty(update.get("content"));
@@ -96,7 +93,7 @@ final class AcpSessionUpdateDispatcher {
             dispatchToolInput(sessionId, update);
             dispatchToolImages(sessionId, toolCallKey(update.get("toolCallId")), contents);
         } else if ("config_option_update".equals(kind)) {
-            listener.configOptions(client, sessionId, configOptions(update.get("configOptions")));
+            listener.configOptions(client, sessionId, AcpConfigCatalog.parseConfigOptions(update.get("configOptions")));
         } else if ("available_commands_update".equals(kind)) {
             final var commands = AcpSlashCommandSupport.parseRawDescriptors(
                     update.get("availableCommands"), text -> redactedUi(text, MAX_UI_METADATA_CHARS));

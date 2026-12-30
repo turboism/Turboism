@@ -2,17 +2,21 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.OBJECT_CONTEXT;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.formatValue;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.fullDetail;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.invoke;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.partialDetail;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.List;
 import java.util.Optional;
@@ -248,7 +252,7 @@ final class SwingDesignLayerUndoDecoder {
         }
         final HistoryTarget target = new HistoryTarget("DESIGN_LAYER", Optional.empty(), Optional.empty());
         final Optional<String> before =
-                readField(resolver, beforeAlias, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+                readField(resolver, beforeAlias, edit).flatMap(value -> formatValue(resolver, value));
         final Optional<Object> afterField = readField(resolver, afterAlias, edit);
         final Optional<Object> resolvedAfter;
         if (afterField.isPresent()) {
@@ -266,15 +270,29 @@ final class SwingDesignLayerUndoDecoder {
         } else {
             resolvedAfter = Optional.empty();
         }
-        final Optional<String> after = resolvedAfter.flatMap(SwingUndoDecoderSupport::formatScalar);
+        final Optional<String> after = resolvedAfter.flatMap(value -> formatValue(resolver, value));
         if (before.isPresent() && after.isPresent()) {
             return Optional.of(SwingUndoDecoderRegistry.Tier2Decode.of(fullDetail(
                     label,
                     target,
                     List.of(HistoryChange.set(0, "layerState", before.orElseThrow(), after.orElseThrow())))));
         }
-        final boolean lazyPending = afterField.isEmpty() && after.isEmpty();
+        final boolean lazyPending = before.isPresent() ^ after.isPresent();
         return Optional.of(new SwingUndoDecoderRegistry.Tier2Decode(
-                partialDetail(label, target, "layerState", "history.swing.design-layer.state-partial"), lazyPending));
+                new HistoryEntryDetail(
+                        summary(label),
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(target),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("layerState"),
+                                before,
+                                after,
+                                OBJECT_CONTEXT)),
+                        Optional.empty(),
+                        Optional.of("history.swing.design-layer.state-partial")),
+                lazyPending));
     }
 }

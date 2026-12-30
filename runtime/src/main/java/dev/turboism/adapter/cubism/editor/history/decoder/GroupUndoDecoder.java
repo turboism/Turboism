@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.SimpleUndoWriterTargetResolver;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -373,9 +374,19 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                     if (target == null) {
                         complete = false;
                     } else {
-                        final Writer writer = new Writer(entry, target);
-                        writers.add(writer);
-                        lastWriters.put(target, entry);
+                        final SimpleUndoWriterTargetResolver.TargetResolution resolution =
+                                SimpleUndoWriterTargetResolver.resolveWriterTargets(
+                                        resolver,
+                                        NativeHistoryDecodeContext.writerTargetLookup(resolver, handles),
+                                        target);
+                        if (!resolution.resolved() || resolution.targets().isEmpty()) {
+                            complete = false;
+                            return false;
+                        }
+                        for (final Object resolvedTarget : resolution.targets()) {
+                            writers.add(new Writer(entry, resolvedTarget));
+                            lastWriters.put(resolvedTarget, entry);
+                        }
                     }
                     return false;
                 }

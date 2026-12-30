@@ -514,6 +514,7 @@ val draftConsumers =
         "syncDraftPackMetadata",
         "checkDraftPackMetadata",
         "checkVerificationSources",
+        "checkHostToolingSelfTest",
     )
 
 val recordsConsumers =

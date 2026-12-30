@@ -293,7 +293,8 @@ final class McpToolsCodec {
                 entry("id", value.id()),
                 entry("displayName", value.displayName()),
                 entry("inverted", value.inverted()),
-                entry("orderedMaskGuids", value.orderedMaskGuids()));
+                entry("orderedMaskGuids", value.orderedMaskGuids()),
+                entry("targetKind", value.targetKind().name()));
     }
 
     static Map<String, Object> project(final ProjectSnapshot value) {
@@ -436,7 +437,8 @@ final class McpToolsCodec {
         return linked(
                 entry("targetMeshId", value.targetMeshId()),
                 entry("orderedMaskSourceIds", value.orderedMaskSourceIds()),
-                entry("inverted", value.inverted()));
+                entry("inverted", value.inverted()),
+                entry("targetKind", value.targetKind().name()));
     }
 
     static Map<String, Object> textureAtlas(final TextureAtlasSnapshot value) {

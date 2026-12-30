@@ -154,6 +154,84 @@ class ManifestRendererTest(unittest.TestCase):
         self.assertLess(rendered.index("RECORD_5_0_00"), rendered.index("RECORD_5_3_05"))
         self.assertIn("public static Set<String> reviewedCubismVersions()", rendered)
 
+    def test_record_manifest_renders_version_plus_aliases_and_prefix_diffs(self) -> None:
+        fn0, rec0 = _fake_record(
+            "5.0.00",
+            "clipmask",
+            caps=("cubism.clipmask.read",),
+            aliases=("cubism.clipmask.base.a",),
+        )
+        fn1, rec1 = _fake_record(
+            "5.3.00",
+            "clipmask",
+            caps=("cubism.clipmask.read",),
+            aliases=(
+                "cubism.clipmask.base.a",
+                "cubism.clipmask.part-source.guid",
+                "cubism.clipmask.alias-source.guid",
+            ),
+        )
+        family = {
+            "path": "clipmask.json",
+            "records": [fn0, fn1],
+            "manifest": {
+                "style": "record",
+                "className": "ClipMaskVerificationManifest",
+                "recordSlug": "clipmask",
+                "label": "clip-mask",
+                "reviewedVersionsSince": "5.0.00",
+                "extraAliasSets": [
+                    {
+                        "name": "OFFSCREEN_PART_ALIASES",
+                        "visibility": "public",
+                        "diffFromVersion": "5.3.00",
+                        "prefixes": ["cubism.clipmask.part-source."],
+                    },
+                    {
+                        "name": "OFFSCREEN_ALIAS_ALIASES",
+                        "visibility": "public",
+                        "diffFromVersion": "5.3.00",
+                        "prefixes": ["cubism.clipmask.alias-source."],
+                    },
+                ],
+                "versionPlusAliases": {
+                    "sinceVersion": "5.3.00",
+                    "methodName": "cubism53PlusAliases",
+                    "aliasSets": ["OFFSCREEN_PART_ALIASES", "OFFSCREEN_ALIAS_ALIASES"],
+                },
+            },
+        }
+        rendered = render_manifest(family, {fn0: rec0, fn1: rec1})
+        self.assertIn("public static final Set<String> OFFSCREEN_PART_ALIASES =", rendered)
+        self.assertIn("public static final Set<String> OFFSCREEN_ALIAS_ALIASES =", rendered)
+        self.assertIn("public static Set<String> cubism53PlusAliases()", rendered)
+        self.assertIn("aliases.addAll(OFFSCREEN_PART_ALIASES);", rendered)
+        self.assertIn("aliases.addAll(OFFSCREEN_ALIAS_ALIASES);", rendered)
+        self.assertIn(
+            "record.cubismVersion().compareTo(CUBISM_VERSION_5_3_00) >= 0 ? cubism53PlusAliases() : REQUIRED_ALIASES;",
+            rendered,
+        )
+
+    def test_record_manifest_fails_closed_on_undeclared_version_plus_alias_set(self) -> None:
+        fn0, rec0 = _fake_record("5.3.00", "clipmask", caps=("cubism.clipmask.read",))
+        family = {
+            "path": "clipmask.json",
+            "records": [fn0],
+            "manifest": {
+                "style": "record",
+                "className": "ClipMaskVerificationManifest",
+                "recordSlug": "clipmask",
+                "label": "clip-mask",
+                "versionPlusAliases": {
+                    "sinceVersion": "5.3.00",
+                    "methodName": "cubism53PlusAliases",
+                    "aliasSets": ["MISSING_SET"],
+                },
+            },
+        }
+        with self.assertRaises(ManifestRenderError):
+            render_manifest(family, {fn0: rec0})
+
     def test_live_tree_renders_all_13_template_free_targets(self) -> None:
         rendered = gen.render_all(ROOT)
         self.assertEqual(len(rendered), 176)
