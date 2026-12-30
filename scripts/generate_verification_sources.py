@@ -692,6 +692,9 @@ def render_all(root: Path) -> dict[str, str]:
                     f"{relpath}: template-free slice catalog must not also have an authoring template"
                 )
                 continue
+            if not isinstance(slice_catalog_rel, str):
+                violations.append(f"{family['path']}: sliceCatalog must be a string path")
+                continue
             catalog_path = root / slice_catalog_rel
             if not catalog_path.is_file():
                 violations.append(f"{family['path']}: missing slice catalog {slice_catalog_rel}")

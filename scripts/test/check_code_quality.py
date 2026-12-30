@@ -183,7 +183,7 @@ PYTHON_DOCSTRING_BACKLOG_BY_DIR: dict[str, int] = {
     "<root>": 183,
     "artwork": 3,
     "compat_matrix": 15,
-    "dev": 116,
+    "dev": 110,
     "monitor": 13,
     "packaging": 50,
     "plugins": 22,

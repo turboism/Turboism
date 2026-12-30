@@ -1,42 +1,15 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "ui-top-menu",
-  "records": [
-    "cubism-5.0.00-ui-top-menu.json",
-    "cubism-5.0.01-ui-top-menu.json",
-    "cubism-5.0.02-ui-top-menu.json",
-    "cubism-5.0.03-ui-top-menu.json",
-    "cubism-5.0.04-ui-top-menu.json",
-    "cubism-5.0.05-ui-top-menu.json",
-    "cubism-5.0.06-ui-top-menu.json",
-    "cubism-5.1.00-ui-top-menu.json",
-    "cubism-5.1.01-ui-top-menu.json",
-    "cubism-5.1.02-ui-top-menu.json",
-    "cubism-5.1.03-ui-top-menu.json",
-    "cubism-5.2.00-ui-top-menu.json",
-    "cubism-5.2.01-ui-top-menu.json",
-    "cubism-5.2.02-ui-top-menu.json",
-    "cubism-5.2.03-ui-top-menu.json",
-    "cubism-5.3.00-ui-top-menu.json",
-    "cubism-5.3.01-ui-top-menu.json",
-    "cubism-5.3.02-ui-top-menu.json",
-    "cubism-5.3.03-ui-top-menu.json",
-    "cubism-5.3.04-ui-top-menu.json",
-    "cubism-5.3.05-ui-top-menu.json"
-  ],
-  "files": [
-    "dev/turboism/mapping/verification/TopMenuVerificationManifest.java"
-  ],
+  "records": [ "cubism-5.0.00-ui-top-menu.json", "cubism-5.0.01-ui-top-menu.json", "cubism-5.0.02-ui-top-menu.json", "cubism-5.0.03-ui-top-menu.json", "cubism-5.0.04-ui-top-menu.json", "cubism-5.0.05-ui-top-menu.json", "cubism-5.0.06-ui-top-menu.json", "cubism-5.1.00-ui-top-menu.json", "cubism-5.1.01-ui-top-menu.json", "cubism-5.1.02-ui-top-menu.json", "cubism-5.1.03-ui-top-menu.json", "cubism-5.2.00-ui-top-menu.json", "cubism-5.2.01-ui-top-menu.json", "cubism-5.2.02-ui-top-menu.json", "cubism-5.2.03-ui-top-menu.json", "cubism-5.3.00-ui-top-menu.json", "cubism-5.3.01-ui-top-menu.json", "cubism-5.3.02-ui-top-menu.json", "cubism-5.3.03-ui-top-menu.json", "cubism-5.3.04-ui-top-menu.json", "cubism-5.3.05-ui-top-menu.json" ],
+  "files": [ "dev/turboism/mapping/verification/TopMenuVerificationManifest.java" ],
   "coverage": true,
-  "packs": [],
-  "extraLiterals": [],
-  "coverageSources": [],
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
   "aliases": {
     "className": "UiTopMenuAliases",
-    "prefix": [
-      "cubism.editor-command.",
-      "cubism.ui-top-menu."
-    ]
+    "prefix": [ "cubism.editor-command.", "cubism.ui-top-menu." ]
   },
   "vocabulary": {
     "admissionEqualsUse": false
@@ -48,13 +21,11 @@
     "label": "top-menu",
     "javadoc": "Runtime trust root for the Cubism top-menu UI binding.",
     "capabilityId": "cubism.editor-ui.top-menu",
-    "extraAliasSets": [
-      {
-        "name": "PARAM_CONTROLLER_DISPLAY_SETTINGS_ALIASES",
-        "visibility": "package",
-        "diffFromVersion": "5.2.00"
-      }
-    ],
+    "extraAliasSets": [ {
+      "name": "PARAM_CONTROLLER_DISPLAY_SETTINGS_ALIASES",
+      "visibility": "package",
+      "diffFromVersion": "5.2.00"
+    } ],
     "cubism52PlusAliasSet": "PARAM_CONTROLLER_DISPLAY_SETTINGS_ALIASES",
     "conditionalAlias": {
       "sinceVersion": "5.3.03",
