@@ -2216,6 +2216,42 @@ def case_adapter_reflection_guardrail_rejects_all_five_primitives(root: Path) ->
         (root / rel_path).unlink()
 
 
+def case_adapter_reflection_guardrail_rejects_plural_reflection_queries(root: Path) -> None:
+    samples = [
+        (
+            "PluralMethods.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class PluralMethods {\n"
+            "    Object f(Class<?> c) { return c.getMethods(); }\n"
+            "}\n",
+            "direct reflection call '.getMethods(...)'",
+        ),
+        (
+            "PluralFields.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class PluralFields {\n"
+            "    Object f(Class<?> c) { return c.getFields(); }\n"
+            "}\n",
+            "direct reflection call '.getFields(...)'",
+        ),
+        (
+            "PluralConstructors.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class PluralConstructors {\n"
+            "    Object f(Class<?> c) { return c.getConstructors(); }\n"
+            "}\n",
+            "direct reflection call '.getConstructors(...)'",
+        ),
+    ]
+    for filename, content, expected_snippet in samples:
+        rel_path = f"runtime/src/main/java/dev/turboism/adapter/cubism/sample/{filename}"
+        write(root, rel_path, content)
+        res = run(root, "adapter-reflection-guardrail")
+        assert res.returncode == 1, f"{filename} must be rejected, got:\n{res.stdout}"
+        assert expected_snippet in res.stdout, f"expected '{expected_snippet}' in:\n{res.stdout}"
+        (root / rel_path).unlink()
+
+
 def case_adapter_reflection_guardrail_allows_shared_infra_comments_and_non_reflection_maps(
     root: Path,
 ) -> None:
@@ -3308,6 +3344,97 @@ def case_shared_utils_rejects_python_duplicate_helpers(root: Path) -> None:
     assert res.returncode == 0, f"expected pass for test files:\n{res.stdout}\n{res.stderr}"
 
 
+def case_validation_guardrail_ratchet_enforces_host_mapping_reflection_and_timers(
+    root: Path,
+) -> None:
+    rel_path = "validation/sample-probe/src/dev/turboism/validation/sample/SampleProbe.java"
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.validation.sample;\n"
+        "public final class SampleProbe {\n"
+        '    static final String OWNER = "com.live2d.cubism.doc.webSocket.y";\n'
+        "    void probe() throws Exception {\n"
+        '        Class.forName(OWNER).getDeclaredField("a");\n'
+        "        Thread.sleep(50L);\n"
+        "    }\n"
+        "}\n",
+    )
+
+    # Without a validation allowlist entry, all three guardrails must fail closed.
+    for rule in ("host-mapping-externalization", "adapter-reflection-guardrail", "no-timers"):
+        res = run(root, rule)
+        assert res.returncode == 1, (
+            f"{rule} must reject unallowlisted validation/ hit:\n{res.stdout}"
+        )
+        assert rel_path in res.stdout, f"{rule} output must mention {rel_path}:\n{res.stdout}"
+
+    # With exact maxOccurrences in validation-guardrail-allowlist.json, all three pass.
+    # Both the obfuscated class literal and getDeclaredField("a") count as hostMapping hits.
+    allowlist_path = "scripts/test/validation-guardrail-allowlist.json"
+    write(
+        root,
+        allowlist_path,
+        '{"schemaVersion": 1, '
+        '"hostMapping": {"' + rel_path + '": {"maxOccurrences": 2, "rationale": "seeded"}}, '
+        '"reflection": {"' + rel_path + '": {"maxOccurrences": 2, "rationale": "seeded"}}, '
+        '"timers": {"' + rel_path + '": {"maxOccurrences": 1, "rationale": "seeded"}}, '
+        '"obfuscatedClasses": {}}\n',
+    )
+    for rule in ("host-mapping-externalization", "adapter-reflection-guardrail", "no-timers"):
+        res = run(root, rule)
+        assert res.returncode == 0, f"{rule} must pass with exact validation ratchet:\n{res.stdout}"
+
+    # Exceeding the ceiling must fail.
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.validation.sample;\n"
+        "public final class SampleProbe {\n"
+        '    static final String OWNER_A = "com.live2d.cubism.doc.webSocket.y";\n'
+        '    static final String OWNER_B = "com.live2d.cubism.doc.webSocket.z";\n'
+        "    void probe() throws Exception {\n"
+        '        Class.forName(OWNER_A).getDeclaredField("a");\n'
+        "        Thread.sleep(50L);\n"
+        "    }\n"
+        "}\n",
+    )
+    exceeded = run(root, "host-mapping-externalization")
+    assert exceeded.returncode == 1, f"exceeding validation ceiling must fail:\n{exceeded.stdout}"
+
+    # Underutilized ceiling (stale maxOccurrences) must fail so the ratchet tightens.
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.validation.sample;\n"
+        "public final class SampleProbe {\n"
+        '    static final String OWNER = "com.live2d.cubism.doc.webSocket.y";\n'
+        "    void probe() throws Exception {\n"
+        "        Class.forName(OWNER);\n"
+        "        Thread.sleep(50L);\n"
+        "    }\n"
+        "}\n",
+    )
+    stale_ceiling = run(root, "adapter-reflection-guardrail")
+    assert stale_ceiling.returncode == 1, (
+        f"underutilized validation ceiling must fail:\n{stale_ceiling.stdout}"
+    )
+
+    # Zero hits on an allowlisted file (stale entry) must fail.
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.validation.sample;\n"
+        "public final class SampleProbe {\n"
+        "    void probe() {}\n"
+        "}\n",
+    )
+    stale_entry = run(root, "no-timers")
+    assert stale_entry.returncode == 1, (
+        f"stale zero-hit validation allowlist entry must fail:\n{stale_entry.stdout}"
+    )
+
+
 CASES = (
     case_clean_baseline,
     case_undocumented_type,
@@ -3375,6 +3502,7 @@ CASES = (
     case_host_mapping_rejects_core_reflect_apis_and_externalized_version_branches,
     case_host_mapping_rejects_long_host_members_and_kotlin_synthetics,
     case_adapter_reflection_guardrail_rejects_all_five_primitives,
+    case_adapter_reflection_guardrail_rejects_plural_reflection_queries,
     case_adapter_reflection_guardrail_allows_shared_infra_comments_and_non_reflection_maps,
     case_adapter_reflection_guardrail_allowlist_ceilings_and_stale_rejection,
     case_adapter_reflection_guardrail_scans_all_production_and_plugin_roots_except_core_reflect,
@@ -3387,6 +3515,7 @@ CASES = (
     case_python_docstrings_covers_all_scripts_module_docstrings_and_ratchet,
     case_python_docstrings_covers_packaging_plugins_testing,
     case_shared_utils_rejects_python_duplicate_helpers,
+    case_validation_guardrail_ratchet_enforces_host_mapping_reflection_and_timers,
 )
 
 

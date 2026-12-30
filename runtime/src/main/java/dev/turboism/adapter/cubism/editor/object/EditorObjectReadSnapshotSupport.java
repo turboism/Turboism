@@ -202,6 +202,16 @@ abstract class EditorObjectReadSnapshotSupport {
     }
 
     /**
+     * Reads the GUID text of a native model source object through the prebound handle table.
+     *
+     * @param source the native source object
+     * @return the GUID text
+     */
+    public String sourceGuid(final Object source) {
+        return guidValue(handles().artMeshSourceGuid().invoke(source));
+    }
+
+    /**
      * Ids.
      *
      * @param ids the ids

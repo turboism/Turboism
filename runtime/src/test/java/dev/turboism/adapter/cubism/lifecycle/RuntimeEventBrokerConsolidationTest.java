@@ -624,7 +624,7 @@ final class RuntimeEventBrokerConsolidationTest {
             before = subscriberFailedCount(diagnostics);
             try (McpConnectionRegistry mcpRegistry = new McpConnectionRegistry()) {
                 mcpRegistry.attachEventBroker(broker);
-                final AtomicInteger mcpHealthy = new AtomicInteger();
+                final CountDownLatch mcpHealthy = new CountDownLatch(1);
                 mcpRegistry.subscribe(snapshot -> {
                     if (snapshot.isPresent()) {
                         throw new RuntimeException("mcp boom");
@@ -632,12 +632,12 @@ final class RuntimeEventBrokerConsolidationTest {
                 });
                 mcpRegistry.subscribe(snapshot -> {
                     if (snapshot.isPresent()) {
-                        mcpHealthy.incrementAndGet();
+                        mcpHealthy.countDown();
                     }
                 });
                 final Registration published = mcpRegistry.publish(
                         "plugin.mcp", new McpHttpConnection(URI.create("http://127.0.0.1:43199/mcp"), "2025-11-25"));
-                assertEquals(1, mcpHealthy.get(), "McpConnectionRegistry must isolate failure");
+                assertTrue(mcpHealthy.await(2, TimeUnit.SECONDS), "McpConnectionRegistry must isolate failure");
                 awaitSubscriberFailed(diagnostics, before);
                 published.close();
             }

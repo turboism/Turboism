@@ -19,7 +19,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -233,6 +235,72 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
             if (operations.isEmpty()) {
                 active.remove();
             }
+        }
+    }
+
+    /**
+     * Prepares a deferred semantic operation lifecycle handle without publishing {@code Before}.
+     *
+     * <p>Callers activate the handle via {@link #activateBefore(DeferredInvocation)} once downstream
+     * synchronous {@code BeforeVeto} checks admit the operation, and settle it via
+     * {@link #complete(DeferredInvocation, boolean)}. If {@link #activateBefore(DeferredInvocation)}
+     * is never called, {@link #complete(DeferredInvocation, boolean)} is a strict no-op and zero
+     * {@code Before}, {@code On}, or {@code After} phases are emitted.</p>
+     *
+     * @param operation semantic operation being deferred
+     * @param origin origin of the operation
+     * @param subjectId optional stable subject identifier for the operation
+     * @return deferred lifecycle handle tracking activation and settlement state
+     */
+    public DeferredInvocation beginDeferred(
+            final CubismOperation operation, final CubismOperationOrigin origin, final Optional<String> subjectId) {
+        return new DeferredInvocation(
+                Objects.requireNonNull(operation, "operation"),
+                Objects.requireNonNull(origin, "origin"),
+                Objects.requireNonNull(subjectId, "subjectId"));
+    }
+
+    /**
+     * Idempotently publishes {@link CubismOperationLifecycleEvent.Before} for a deferred
+     * {@link DeferredInvocation} returned by {@link #beginDeferred}.
+     *
+     * <p>Calling this method on a {@code null}, already-activated, or already-settled handle is a
+     * strict no-op.</p>
+     *
+     * @param invocation deferred handle to activate
+     * @return {@code true} if this call transitioned the handle to the activated state
+     */
+    public boolean activateBefore(final DeferredInvocation invocation) {
+        if (invocation == null || invocation.isSettled() || !invocation.tryMarkBeforePublished()) {
+            return false;
+        }
+        final CubismOperationEvent event = new CubismOperationEvent(
+                sequence.incrementAndGet(),
+                invocation.operation(),
+                invocation.origin(),
+                invocation.subjectId(),
+                Optional.empty());
+        invocation.setEvent(event);
+        publishBeforeSafely(event);
+        return true;
+    }
+
+    /**
+     * Settles an activated {@link DeferredInvocation}, publishing {@code On} (when {@code confirmed}
+     * is {@code true}) followed by {@code After}.
+     *
+     * <p>A {@code null}, never-activated, or already-settled handle is a strict no-op.</p>
+     *
+     * @param invocation deferred handle returned by {@link #beginDeferred}
+     * @param confirmed whether the operation was confirmed
+     */
+    public void complete(final DeferredInvocation invocation, final boolean confirmed) {
+        if (invocation == null || !invocation.isBeforePublished() || !invocation.tryMarkSettled()) {
+            return;
+        }
+        final CubismOperationEvent event = invocation.event();
+        if (event != null) {
+            publishAfterSafely(event, confirmed);
         }
     }
 
@@ -570,6 +638,80 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
     @Override
     public void close() {
         registrations.close();
+    }
+
+    /** Correlation handle for one deferred semantic operation lifecycle invocation. */
+    public static final class DeferredInvocation {
+        private final CubismOperation operation;
+        private final CubismOperationOrigin origin;
+        private final Optional<String> subjectId;
+        private final AtomicBoolean beforePublished = new AtomicBoolean();
+        private final AtomicBoolean settled = new AtomicBoolean();
+        private final AtomicReference<CubismOperationEvent> event = new AtomicReference<>();
+
+        private DeferredInvocation(
+                final CubismOperation operation, final CubismOperationOrigin origin, final Optional<String> subjectId) {
+            this.operation = operation;
+            this.origin = origin;
+            this.subjectId = subjectId;
+        }
+
+        /**
+         * Returns the semantic operation associated with this handle.
+         *
+         * @return semantic operation
+         */
+        public CubismOperation operation() {
+            return operation;
+        }
+
+        /**
+         * Returns the origin associated with this handle.
+         *
+         * @return operation origin
+         */
+        public CubismOperationOrigin origin() {
+            return origin;
+        }
+
+        /**
+         * Returns the optional subject identifier associated with this handle.
+         *
+         * @return optional subject identifier
+         */
+        public Optional<String> subjectId() {
+            return subjectId;
+        }
+
+        /**
+         * Returns whether {@link CubismOperationLifecycleEvent.Before} has been activated for this
+         * handle.
+         *
+         * @return {@code true} when {@code Before} was published via {@link #activateBefore}
+         */
+        public boolean isBeforePublished() {
+            return beforePublished.get();
+        }
+
+        private boolean isSettled() {
+            return settled.get();
+        }
+
+        private boolean tryMarkBeforePublished() {
+            return beforePublished.compareAndSet(false, true);
+        }
+
+        private boolean tryMarkSettled() {
+            return settled.compareAndSet(false, true);
+        }
+
+        private void setEvent(final CubismOperationEvent publishedEvent) {
+            event.set(publishedEvent);
+        }
+
+        private CubismOperationEvent event() {
+            return event.get();
+        }
     }
 
     /**

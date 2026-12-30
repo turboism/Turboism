@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.ui.host.EdtDispatch;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -14,6 +15,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -255,5 +257,93 @@ final class DeferredSemanticLifecycleScopeTest {
         assertTrue(DeferredSemanticLifecycleScope.isVetoGuarded(wrappingGuarded));
         assertFalse(DeferredSemanticLifecycleScope.isVetoGuarded(wrappingPlain));
         assertFalse(DeferredSemanticLifecycleScope.isVetoGuarded(doubleWrappedPlain));
+    }
+
+    @Test
+    void stagedActivationAndVetoPropagateAcrossEdtDispatchWithZeroThreadLocalLeak() {
+        assertFalse(SwingUtilities.isEventDispatchThread(), "Test must start on a non-EDT caller thread");
+
+        final AtomicInteger activatorCalls = new AtomicInteger();
+        final AtomicInteger runnerCalls = new AtomicInteger();
+        final String opKey = "op.save";
+
+        // 1. Veto recorded on EDT is visible on the calling thread and never activates Before.
+        final AtomicBoolean callerObservedVeto = new AtomicBoolean(false);
+        final AtomicBoolean callerObservedActiveOnVeto = new AtomicBoolean(true);
+        DeferredSemanticLifecycleScope.withDeferredSemantic(
+                outcome -> {
+                    runnerCalls.incrementAndGet();
+                    outcome.getAsBoolean();
+                },
+                activatorCalls::incrementAndGet,
+                opKey,
+                () -> {
+                    final boolean edtSawVeto = EdtDispatch.call("test.edt.veto", () -> {
+                        assertTrue(SwingUtilities.isEventDispatchThread());
+                        assertFalse(DeferredSemanticLifecycleScope.wasVetoed());
+                        DeferredSemanticLifecycleScope.recordVeto();
+                        return DeferredSemanticLifecycleScope.wasVetoed();
+                    });
+                    assertTrue(edtSawVeto);
+                    callerObservedVeto.set(DeferredSemanticLifecycleScope.wasVetoed());
+                    callerObservedActiveOnVeto.set(DeferredSemanticLifecycleScope.isActivatedOperation(opKey));
+                    return null;
+                });
+        assertTrue(callerObservedVeto.get(), "Caller thread must observe veto recorded on EDT");
+        assertFalse(callerObservedActiveOnVeto.get(), "Vetoed scope must not report activated");
+        assertEquals(0, activatorCalls.get());
+        assertEquals(0, runnerCalls.get());
+
+        // Zero ThreadLocal residual on caller thread and EDT.
+        assertFalse(DeferredSemanticLifecycleScope.wasVetoed());
+        assertFalse(DeferredSemanticLifecycleScope.isActivatedOperation(opKey));
+        assertFalse(DeferredSemanticLifecycleScope.activateBeforeIfPresent());
+        EdtDispatch.call("test.edt.clean.after.veto", () -> {
+            assertFalse(DeferredSemanticLifecycleScope.wasVetoed());
+            assertFalse(DeferredSemanticLifecycleScope.isActivatedOperation(opKey));
+            assertFalse(DeferredSemanticLifecycleScope.activateBeforeIfPresent());
+            return null;
+        });
+
+        // 2. Staged activation on EDT is idempotent, blocks enterIfPresent, and is visible on caller thread.
+        final AtomicBoolean callerObservedActive = new AtomicBoolean(false);
+        DeferredSemanticLifecycleScope.withDeferredSemantic(
+                outcome -> {
+                    runnerCalls.incrementAndGet();
+                    outcome.getAsBoolean();
+                },
+                activatorCalls::incrementAndGet,
+                opKey,
+                () -> {
+                    final boolean firstActivated = EdtDispatch.call("test.edt.activate", () -> {
+                        assertTrue(SwingUtilities.isEventDispatchThread());
+                        final boolean first = DeferredSemanticLifecycleScope.activateBeforeIfPresent();
+                        final boolean second = DeferredSemanticLifecycleScope.activateBeforeIfPresent();
+                        assertFalse(second, "Repeated activateBeforeIfPresent must be idempotent");
+                        assertTrue(DeferredSemanticLifecycleScope.isActivatedOperation(opKey));
+                        assertFalse(DeferredSemanticLifecycleScope.isActivatedOperation("op.other"));
+                        final String passthrough =
+                                DeferredSemanticLifecycleScope.enterIfPresent(() -> "direct", ignored -> true);
+                        assertEquals("direct", passthrough);
+                        return first;
+                    });
+                    assertTrue(firstActivated);
+                    callerObservedActive.set(DeferredSemanticLifecycleScope.isActivatedOperation(opKey));
+                    assertFalse(DeferredSemanticLifecycleScope.wasVetoed());
+                    return null;
+                });
+        assertTrue(callerObservedActive.get(), "Caller thread must observe staged activation performed on EDT");
+        assertEquals(1, activatorCalls.get());
+        assertEquals(0, runnerCalls.get(), "Staged activation must prevent double-claiming via enterIfPresent");
+
+        // Zero ThreadLocal residual on caller thread and EDT after normal exit.
+        assertFalse(DeferredSemanticLifecycleScope.wasVetoed());
+        assertFalse(DeferredSemanticLifecycleScope.isActivatedOperation(opKey));
+        EdtDispatch.call("test.edt.clean.after.activate", () -> {
+            assertFalse(DeferredSemanticLifecycleScope.wasVetoed());
+            assertFalse(DeferredSemanticLifecycleScope.isActivatedOperation(opKey));
+            assertFalse(DeferredSemanticLifecycleScope.activateBeforeIfPresent());
+            return null;
+        });
     }
 }

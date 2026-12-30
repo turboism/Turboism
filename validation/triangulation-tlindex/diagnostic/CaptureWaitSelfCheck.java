@@ -3,6 +3,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** Own Invocation lifecycle only: no native classes are loaded or commands executed. */
 public final class CaptureWaitSelfCheck {
     private static int checks;
+
     private CaptureWaitSelfCheck() {}
 
     public static void main(String[] args) {

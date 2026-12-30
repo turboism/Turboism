@@ -44,6 +44,12 @@ final class PermissionCheckedArtPath implements ArtPath {
     }
 
     @Override
+    public String guid() {
+        facade.requireModelRead("artPath.guid");
+        return delegate.guid();
+    }
+
+    @Override
     public String name() {
         facade.requireModelRead("artPath.name");
         return delegate.name();

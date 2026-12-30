@@ -1,11 +1,5 @@
 package dev.turboism.validation.externalpsd;
 
-import javax.swing.JTree;
-import javax.swing.JTable;
-import javax.swing.JViewport;
-import javax.swing.SwingUtilities;
-import javax.swing.table.DefaultTableModel;
-import javax.swing.tree.TreePath;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.io.IOException;
@@ -26,6 +20,12 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import javax.swing.JTable;
+import javax.swing.JTree;
+import javax.swing.JViewport;
+import javax.swing.SwingUtilities;
+import javax.swing.table.DefaultTableModel;
+import javax.swing.tree.TreePath;
 
 /**
  * Validation-only resolver for an ArtMesh row in the reviewed Cubism 5.3.02 tree tables.
@@ -37,38 +37,33 @@ import java.util.Optional;
  */
 public final class ExactHostRowTarget {
     /** SHA-256 of the reviewed 5.3.02 Live2D_Cubism.jar. */
-    public static final String HOST_JAR_SHA256 =
-        "988ef6a8b5fede84bd43c6dc3a9a045d9a6a974986c3f49fb6f567ccf8c84f21";
+    public static final String HOST_JAR_SHA256 = "988ef6a8b5fede84bd43c6dc3a9a045d9a6a974986c3f49fb6f567ccf8c84f21";
 
     /** The reviewed tree/name column in the table model. */
     public static final int NAME_MODEL_COLUMN = 2;
 
     public static final String ART_MESH_SOURCE_CLASS_NAME =
-        "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource";
+            "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource";
 
     private static final String TABLE_MODEL_CLASS_NAME = "com.live2d.ui.treeTable.j";
     private static final String TREE_MODEL_BASE_CLASS_NAME = "com.live2d.ui.treeTable.a";
     private static final String NODE_CLASS_NAME = "com.live2d.ui.treeTable.c";
-    private static final String SOURCE_OWNER_CLASS_NAME =
-        "com.live2d.cubism.doc.model.ACParameterControllableSource";
-    private static final String SOURCE_ID_CLASS_NAME =
-        "com.live2d.cubism.doc.model.id.CParameterControllableId";
+    private static final String SOURCE_OWNER_CLASS_NAME = "com.live2d.cubism.doc.model.ACParameterControllableSource";
+    private static final String SOURCE_ID_CLASS_NAME = "com.live2d.cubism.doc.model.id.CParameterControllableId";
     private static final String ID_CLASS_NAME = "com.live2d.core.id.Id";
 
-    private static final String PARTS_MODEL_CLASS_NAME =
-        "com.live2d.cubism.view.palette.parts.CPartsTreeTable.a";
-    private static final String PARTS_NODE_CLASS_NAME =
-        "com.live2d.cubism.view.palette.parts.CPartsTreeTable.b";
+    private static final String PARTS_MODEL_CLASS_NAME = "com.live2d.cubism.view.palette.parts.CPartsTreeTable.a";
+    private static final String PARTS_NODE_CLASS_NAME = "com.live2d.cubism.view.palette.parts.CPartsTreeTable.b";
     private static final String DEFORMER_MODEL_CLASS_NAME = "com.live2d.ui.treeTable.b";
     private static final String DEFORMER_NODE_CLASS_NAME =
-        "com.live2d.cubism.view.palette.deformer.CDeformerTreeTable.a";
+            "com.live2d.cubism.view.palette.deformer.CDeformerTreeTable.a";
 
     private static final String NOT_INITIALIZED_ID = "Not Initialized";
     private static final String NOT_INITIALIZED_TYPED_ID = "__NotInitialized__";
     private static final String ROOT_PART_ID = "__RootPart__";
     private static final String ROOT_DEFORMER_ID = "__RootDeformer__";
 
-    private ExactHostRowTarget() { }
+    private ExactHostRowTarget() {}
 
     /**
      * Cheap discovery gate used on the EDT before the off-EDT artifact preflight. This checks
@@ -101,25 +96,30 @@ public final class ExactHostRowTarget {
         private final Class<?> artMeshClass;
         private final AccessorShape accessors;
 
-        private HostAccessContext(final ClassLoader loader, final ArtifactIdentity artifact,
-            final Class<?> tableModelClass, final Class<?> treeModelBaseClass,
-            final Class<?> partsModelClass, final Class<?> partsNodeClass,
-            final Class<?> deformerModelClass, final Class<?> deformerNodeClass,
-            final Class<?> nodeClass, final Class<?> sourceOwner, final Class<?> sourceIdClass,
-            final Class<?> idClass, final Class<?> artMeshClass,
-            final AccessorShape accessors) {
+        private HostAccessContext(
+                final ClassLoader loader,
+                final ArtifactIdentity artifact,
+                final Class<?> tableModelClass,
+                final Class<?> treeModelBaseClass,
+                final Class<?> partsModelClass,
+                final Class<?> partsNodeClass,
+                final Class<?> deformerModelClass,
+                final Class<?> deformerNodeClass,
+                final Class<?> nodeClass,
+                final Class<?> sourceOwner,
+                final Class<?> sourceIdClass,
+                final Class<?> idClass,
+                final Class<?> artMeshClass,
+                final AccessorShape accessors) {
             this.loader = Objects.requireNonNull(loader, "loader");
             this.artifact = Objects.requireNonNull(artifact, "artifact").path();
             this.artifactSha256 = artifact.sha256();
             this.tableModelClass = Objects.requireNonNull(tableModelClass, "tableModelClass");
-            this.treeModelBaseClass = Objects.requireNonNull(treeModelBaseClass,
-                "treeModelBaseClass");
+            this.treeModelBaseClass = Objects.requireNonNull(treeModelBaseClass, "treeModelBaseClass");
             this.partsModelClass = Objects.requireNonNull(partsModelClass, "partsModelClass");
             this.partsNodeClass = Objects.requireNonNull(partsNodeClass, "partsNodeClass");
-            this.deformerModelClass = Objects.requireNonNull(deformerModelClass,
-                "deformerModelClass");
-            this.deformerNodeClass = Objects.requireNonNull(deformerNodeClass,
-                "deformerNodeClass");
+            this.deformerModelClass = Objects.requireNonNull(deformerModelClass, "deformerModelClass");
+            this.deformerNodeClass = Objects.requireNonNull(deformerNodeClass, "deformerNodeClass");
             this.nodeClass = Objects.requireNonNull(nodeClass, "nodeClass");
             this.sourceOwner = Objects.requireNonNull(sourceOwner, "sourceOwner");
             this.sourceIdClass = Objects.requireNonNull(sourceIdClass, "sourceIdClass");
@@ -128,8 +128,13 @@ public final class ExactHostRowTarget {
             this.accessors = Objects.requireNonNull(accessors, "accessors");
         }
 
-        Path artifact() { return artifact; }
-        String artifactSha256() { return artifactSha256; }
+        Path artifact() {
+            return artifact;
+        }
+
+        String artifactSha256() {
+            return artifactSha256;
+        }
     }
 
     /** Result of the non-EDT host identity and accessor-shape preflight. */
@@ -147,13 +152,21 @@ public final class ExactHostRowTarget {
         }
 
         private static HostAccessPreparation unavailable(final String reason) {
-            return new HostAccessPreparation(null, reason == null || reason.isBlank()
-                ? "host access unavailable" : reason);
+            return new HostAccessPreparation(
+                    null, reason == null || reason.isBlank() ? "host access unavailable" : reason);
         }
 
-        boolean available() { return context != null; }
-        HostAccessContext context() { return context; }
-        String reason() { return reason; }
+        boolean available() {
+            return context != null;
+        }
+
+        HostAccessContext context() {
+            return context;
+        }
+
+        String reason() {
+            return reason;
+        }
     }
 
     /** The two exact host row families in which an ArtMesh source is supported. */
@@ -172,11 +185,11 @@ public final class ExactHostRowTarget {
     }
 
     /** Visibility/lock observation captured independently from the stable identity. */
-    public record VisibilityLockState(boolean visible, boolean locked) { }
+    public record VisibilityLockState(boolean visible, boolean locked) {}
 
     /** Safe table-local coordinates for the reviewed model/name column. */
-    public record NameCell(int viewRow, int modelRow, int viewColumn, int modelColumn,
-        Rectangle bounds, Point clickPoint) {
+    public record NameCell(
+            int viewRow, int modelRow, int viewColumn, int modelColumn, Rectangle bounds, Point clickPoint) {
         public NameCell {
             if (viewRow < 0 || modelRow < 0 || viewColumn < 0 || modelColumn < 0) {
                 throw new IllegalArgumentException("cell coordinates must not be negative");
@@ -188,13 +201,26 @@ public final class ExactHostRowTarget {
             }
         }
 
-        @Override public Rectangle bounds() { return new Rectangle(this.bounds); }
-        @Override public Point clickPoint() { return new Point(this.clickPoint); }
+        @Override
+        public Rectangle bounds() {
+            return new Rectangle(this.bounds);
+        }
+
+        @Override
+        public Point clickPoint() {
+            return new Point(this.clickPoint);
+        }
     }
 
     /** A resolved target plus its current, non-stable click coordinates and state observation. */
-    public record Target(RowFamily rowFamily, String sourceClass, String domainId,
-        int viewRow, int modelRow, NameCell nameCell, VisibilityLockState state) {
+    public record Target(
+            RowFamily rowFamily,
+            String sourceClass,
+            String domainId,
+            int viewRow,
+            int modelRow,
+            NameCell nameCell,
+            VisibilityLockState state) {
         public Target {
             Objects.requireNonNull(rowFamily, "rowFamily");
             requireText(sourceClass, "sourceClass");
@@ -206,11 +232,25 @@ public final class ExactHostRowTarget {
             Objects.requireNonNull(state, "state");
         }
 
-        public Identity identity() { return new Identity(rowFamily, sourceClass, domainId); }
-        public Rectangle nameCellBounds() { return nameCell.bounds(); }
-        public Point nameClickPoint() { return nameCell.clickPoint(); }
-        public boolean visible() { return state.visible(); }
-        public boolean locked() { return state.locked(); }
+        public Identity identity() {
+            return new Identity(rowFamily, sourceClass, domainId);
+        }
+
+        public Rectangle nameCellBounds() {
+            return nameCell.bounds();
+        }
+
+        public Point nameClickPoint() {
+            return nameCell.clickPoint();
+        }
+
+        public boolean visible() {
+            return state.visible();
+        }
+
+        public boolean locked() {
+            return state.locked();
+        }
     }
 
     /** Fail-closed result used for every unavailable, stale, unsupported, or untrusted target. */
@@ -220,11 +260,12 @@ public final class ExactHostRowTarget {
             if (target == null && reason.isBlank()) reason = "target unavailable";
         }
 
-        public boolean available() { return target != null; }
+        public boolean available() {
+            return target != null;
+        }
 
         static Resolution unavailable(final String reason) {
-            return new Resolution(null, reason == null || reason.isBlank()
-                ? "target unavailable" : reason);
+            return new Resolution(null, reason == null || reason.isBlank() ? "target unavailable" : reason);
         }
     }
 
@@ -233,13 +274,21 @@ public final class ExactHostRowTarget {
             return new CellResolution(null, reason == null ? "name cell unavailable" : reason);
         }
 
-        boolean available() { return cell != null; }
+        boolean available() {
+            return cell != null;
+        }
     }
 
-    private record AccessorShape(Field treeModelField, Field treeField, Method nodeSource,
-        Method sourceId, Method idValue, Method visible, Method locked) { }
+    private record AccessorShape(
+            Field treeModelField,
+            Field treeField,
+            Method nodeSource,
+            Method sourceId,
+            Method idValue,
+            Method visible,
+            Method locked) {}
 
-    private record ArtifactIdentity(Path path, String sha256) { }
+    private record ArtifactIdentity(Path path, String sha256) {}
 
     /**
      * Performs the expensive code-source/hash and exact-shape checks once, off the EDT. The
@@ -254,8 +303,7 @@ public final class ExactHostRowTarget {
             return HostAccessPreparation.unavailable("host model class is unavailable");
         }
         if (!TABLE_MODEL_CLASS_NAME.equals(hostModelClass.getName())) {
-            return HostAccessPreparation.unavailable("host model class is not exact "
-                + TABLE_MODEL_CLASS_NAME);
+            return HostAccessPreparation.unavailable("host model class is not exact " + TABLE_MODEL_CLASS_NAME);
         }
         try {
             final ClassLoader loader = hostModelClass.getClassLoader();
@@ -264,11 +312,10 @@ public final class ExactHostRowTarget {
             }
             final Class<?> tableModelClass = loadExact(loader, TABLE_MODEL_CLASS_NAME);
             if (tableModelClass != hostModelClass) {
-                return HostAccessPreparation.unavailable(
-                    "host model class identity is not exact");
+                return HostAccessPreparation.unavailable("host model class identity is not exact");
             }
             if (!Modifier.isPublic(tableModelClass.getModifiers())
-                || !Modifier.isFinal(tableModelClass.getModifiers())) {
+                    || !Modifier.isFinal(tableModelClass.getModifiers())) {
                 return HostAccessPreparation.unavailable("host model modifiers are not exact");
             }
 
@@ -286,20 +333,40 @@ public final class ExactHostRowTarget {
             final Class<?> deformerModel = loadExact(loader, DEFORMER_MODEL_CLASS_NAME);
             final Class<?> deformerNode = loadExact(loader, DEFORMER_NODE_CLASS_NAME);
 
-            for (final Class<?> hostClass : new Class<?>[] {tableModelClass, treeModelBase,
-                nodeBase, sourceOwner, sourceId, idClass, artMeshClass, partsModel, partsNode,
-                deformerModel, deformerNode}) {
+            for (final Class<?> hostClass : new Class<?>[] {
+                tableModelClass,
+                treeModelBase,
+                nodeBase,
+                sourceOwner,
+                sourceId,
+                idClass,
+                artMeshClass,
+                partsModel,
+                partsNode,
+                deformerModel,
+                deformerNode
+            }) {
                 verifyClassArtifact(hostClass, loader, artifact.path());
             }
-            final AccessorShape accessors = accessorShape(tableModelClass, treeModelBase,
-                nodeBase, sourceOwner, sourceId, idClass);
-            return HostAccessPreparation.available(new HostAccessContext(loader, artifact,
-                tableModelClass, treeModelBase, partsModel, partsNode, deformerModel,
-                deformerNode, nodeBase, sourceOwner, sourceId, idClass, artMeshClass, accessors));
-        } catch (ReflectiveOperationException | IOException | RuntimeException
-            | LinkageError failure) {
-            return HostAccessPreparation.unavailable(
-                reflectionFailure("host preflight", failure));
+            final AccessorShape accessors =
+                    accessorShape(tableModelClass, treeModelBase, nodeBase, sourceOwner, sourceId, idClass);
+            return HostAccessPreparation.available(new HostAccessContext(
+                    loader,
+                    artifact,
+                    tableModelClass,
+                    treeModelBase,
+                    partsModel,
+                    partsNode,
+                    deformerModel,
+                    deformerNode,
+                    nodeBase,
+                    sourceOwner,
+                    sourceId,
+                    idClass,
+                    artMeshClass,
+                    accessors));
+        } catch (ReflectiveOperationException | IOException | RuntimeException | LinkageError failure) {
+            return HostAccessPreparation.unavailable(reflectionFailure("host preflight", failure));
         }
     }
 
@@ -318,21 +385,18 @@ public final class ExactHostRowTarget {
      * All Swing and live-host object reads in this method are on the EDT; artifact verification is
      * intentionally absent here.
      */
-    static Resolution resolve(final JTable table, final int viewRow,
-        final HostAccessContext context) {
+    static Resolution resolve(final JTable table, final int viewRow, final HostAccessContext context) {
         if (!SwingUtilities.isEventDispatchThread()) return Resolution.unavailable("not on EDT");
         if (context == null) return Resolution.unavailable("verified host access context is required");
         if (table == null) return Resolution.unavailable("table is unavailable");
         try {
             final Object model = table.getModel();
             if (model == null) return Resolution.unavailable("table model is unavailable");
-            if (model.getClass() != context.tableModelClass
-                || model.getClass().getClassLoader() != context.loader) {
+            if (model.getClass() != context.tableModelClass || model.getClass().getClassLoader() != context.loader) {
                 return Resolution.unavailable("table model class identity is not the verified host");
             }
 
-            if (!isLive(table)) return Resolution.unavailable(
-                "table is not showing, displayable, and attached");
+            if (!isLive(table)) return Resolution.unavailable("table is not showing, displayable, and attached");
 
             final Object treeModel = context.accessors.treeModelField().get(model);
             if (treeModel == null || !context.treeModelBaseClass.isInstance(treeModel)) {
@@ -363,11 +427,10 @@ public final class ExactHostRowTarget {
             if (source == null) return Resolution.unavailable("row source is unavailable");
             if (!exactSourceClass(source.getClass(), context.artMeshClass)) {
                 return Resolution.unavailable("row source is not the exact supported ArtMesh class: "
-                    + source.getClass().getName());
+                        + source.getClass().getName());
             }
             if (!context.sourceOwner.isInstance(source)) {
-                return Resolution.unavailable(
-                    "ArtMesh source is not a parameter-controllable source");
+                return Resolution.unavailable("ArtMesh source is not a parameter-controllable source");
             }
 
             final Object id = context.accessors.sourceId().invoke(source);
@@ -380,16 +443,22 @@ public final class ExactHostRowTarget {
             }
             final Object visibleValue = context.accessors.visible().invoke(source);
             final Object lockedValue = context.accessors.locked().invoke(source);
-            if (!(visibleValue instanceof Boolean visible)
-                || !(lockedValue instanceof Boolean locked)) {
+            if (!(visibleValue instanceof Boolean visible) || !(lockedValue instanceof Boolean locked)) {
                 return Resolution.unavailable("ArtMesh visibility/lock state is unavailable");
             }
 
             final CellResolution cell = nameCell(table, viewRow, modelRow);
             if (!cell.available()) return Resolution.unavailable(cell.reason());
-            return new Resolution(new Target(family, context.artMeshClass.getName(), domainId,
-                viewRow, modelRow, cell.cell(),
-                new VisibilityLockState(visible, locked)), "");
+            return new Resolution(
+                    new Target(
+                            family,
+                            context.artMeshClass.getName(),
+                            domainId,
+                            viewRow,
+                            modelRow,
+                            cell.cell(),
+                            new VisibilityLockState(visible, locked)),
+                    "");
         } catch (InvocationTargetException failure) {
             return Resolution.unavailable(reflectionFailure("host accessor", failure.getCause()));
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
@@ -404,19 +473,22 @@ public final class ExactHostRowTarget {
      * This mutates view state only; it never writes the document model. Runs on the EDT and
      * returns whether the row was found and revealed.
      */
-    static boolean revealRow(final JTable table, final HostAccessContext context,
-        final String expectedDomainId) {
+    static boolean revealRow(final JTable table, final HostAccessContext context, final String expectedDomainId) {
         if (!SwingUtilities.isEventDispatchThread()) {
             throw new IllegalStateException("row reveal must run on the EDT");
         }
-        if (context == null || table == null || expectedDomainId == null
-            || expectedDomainId.isBlank() || !isLive(table)) {
+        if (context == null
+                || table == null
+                || expectedDomainId == null
+                || expectedDomainId.isBlank()
+                || !isLive(table)) {
             return false;
         }
         try {
             final Object model = table.getModel();
-            if (model == null || model.getClass() != context.tableModelClass
-                || model.getClass().getClassLoader() != context.loader) {
+            if (model == null
+                    || model.getClass() != context.tableModelClass
+                    || model.getClass().getClassLoader() != context.loader) {
                 return false;
             }
             final Object backingModel = context.accessors.treeModelField().get(model);
@@ -443,20 +515,17 @@ public final class ExactHostRowTarget {
                 } catch (InvocationTargetException ignored) {
                     // A node without a readable source cannot be the exact target row.
                 }
-                if (source != null
-                    && exactSourceClass(source.getClass(), context.artMeshClass)) {
+                if (source != null && exactSourceClass(source.getClass(), context.artMeshClass)) {
                     final Object id = context.accessors.sourceId().invoke(source);
-                    final Object idValue = id == null ? null
-                        : context.accessors.idValue().invoke(id);
+                    final Object idValue =
+                            id == null ? null : context.accessors.idValue().invoke(id);
                     if (expectedDomainId.equals(idValue)) {
                         final TreePath path = new TreePath(nodePath.toArray());
                         tree.scrollPathToVisible(path);
                         final int row = tree.getRowForPath(path);
-                        final int viewColumn = table.convertColumnIndexToView(
-                            NAME_MODEL_COLUMN);
+                        final int viewColumn = table.convertColumnIndexToView(NAME_MODEL_COLUMN);
                         if (row >= 0 && viewColumn >= 0) {
-                            table.scrollRectToVisible(
-                                table.getCellRect(row, viewColumn, true));
+                            table.scrollRectToVisible(table.getCellRect(row, viewColumn, true));
                         }
                         return true;
                     }
@@ -477,8 +546,7 @@ public final class ExactHostRowTarget {
         }
     }
 
-    private static CellResolution nameCell(final JTable table, final int viewRow,
-        final int modelRow) {
+    private static CellResolution nameCell(final JTable table, final int viewRow, final int modelRow) {
         try {
             if (viewRow < 0 || viewRow >= table.getRowCount()) {
                 return CellResolution.unavailable("view row is outside the current table");
@@ -503,13 +571,10 @@ public final class ExactHostRowTarget {
                 return CellResolution.unavailable("reviewed name cell is not visible");
             }
             final Point click = new Point(safe.x + safe.width / 2, safe.y + safe.height / 2);
-            if (table.rowAtPoint(click) != viewRow
-                || table.columnAtPoint(click) != viewColumn) {
-                return CellResolution.unavailable(
-                    "name cell coordinate does not resolve to the captured row/column");
+            if (table.rowAtPoint(click) != viewRow || table.columnAtPoint(click) != viewColumn) {
+                return CellResolution.unavailable("name cell coordinate does not resolve to the captured row/column");
             }
-            return new CellResolution(new NameCell(viewRow, modelRow, viewColumn,
-                NAME_MODEL_COLUMN, safe, click), "");
+            return new CellResolution(new NameCell(viewRow, modelRow, viewColumn, NAME_MODEL_COLUMN, safe, click), "");
         } catch (RuntimeException failure) {
             return CellResolution.unavailable(reflectionFailure("name cell", failure));
         }
@@ -519,13 +584,13 @@ public final class ExactHostRowTarget {
         return table.isShowing() && table.isDisplayable() && table.getParent() != null;
     }
 
-    private static RowFamily rowFamily(final Class<?> treeModelClass,
-        final Class<?> nodeClass, final HostAccessContext context) {
+    private static RowFamily rowFamily(
+            final Class<?> treeModelClass, final Class<?> nodeClass, final HostAccessContext context) {
         if (treeModelClass == context.partsModelClass && nodeClass == context.partsNodeClass) {
             return RowFamily.PARTS;
         }
-        if (treeModelClass == context.deformerModelClass
-            && nodeClass == context.deformerNodeClass) return RowFamily.DEFORMER;
+        if (treeModelClass == context.deformerModelClass && nodeClass == context.deformerNodeClass)
+            return RowFamily.DEFORMER;
         throw new IllegalArgumentException("unsupported exact tree-table row family");
     }
 
@@ -533,22 +598,29 @@ public final class ExactHostRowTarget {
         return actual != null && actual == artMeshClass;
     }
 
-    private static AccessorShape accessorShape(final Class<?> modelClass,
-        final Class<?> treeModelBase, final Class<?> nodeClass, final Class<?> sourceOwner,
-        final Class<?> sourceId, final Class<?> idClass) throws ReflectiveOperationException {
+    private static AccessorShape accessorShape(
+            final Class<?> modelClass,
+            final Class<?> treeModelBase,
+            final Class<?> nodeClass,
+            final Class<?> sourceOwner,
+            final Class<?> sourceId,
+            final Class<?> idClass)
+            throws ReflectiveOperationException {
         if (modelClass.getSuperclass() != DefaultTableModel.class) {
             throw new IllegalArgumentException("treeTable.j does not extend DefaultTableModel");
         }
         final Field treeModelField = modelClass.getDeclaredField("a");
         if (treeModelField.getType() != treeModelBase
-            || !Modifier.isPrivate(treeModelField.getModifiers())
-            || Modifier.isStatic(treeModelField.getModifiers())
-            || !treeModelField.trySetAccessible()) {
+                || !Modifier.isPrivate(treeModelField.getModifiers())
+                || Modifier.isStatic(treeModelField.getModifiers())
+                || !treeModelField.trySetAccessible()) {
             throw new IllegalArgumentException("treeTable.j.a field shape is not exact");
         }
         final Field treeField = modelClass.getDeclaredField("b");
-        if (treeField.getType() != JTree.class || !Modifier.isPrivate(treeField.getModifiers())
-            || Modifier.isStatic(treeField.getModifiers()) || !treeField.trySetAccessible()) {
+        if (treeField.getType() != JTree.class
+                || !Modifier.isPrivate(treeField.getModifiers())
+                || Modifier.isStatic(treeField.getModifiers())
+                || !treeField.trySetAccessible()) {
             throw new IllegalArgumentException("treeTable.j.b field shape is not exact");
         }
         final Method nodeSource = exactMethod(nodeClass, "i", Object.class, false, true);
@@ -556,26 +628,30 @@ public final class ExactHostRowTarget {
         final Method idValue = exactMethod(idClass, "getIdString", String.class, false, true);
         final Method visible = exactMethod(sourceOwner, "isVisible", boolean.class, false, true);
         final Method locked = exactMethod(sourceOwner, "isLocked", boolean.class, false, true);
-        return new AccessorShape(treeModelField, treeField, nodeSource, sourceGetId, idValue,
-            visible, locked);
+        return new AccessorShape(treeModelField, treeField, nodeSource, sourceGetId, idValue, visible, locked);
     }
 
-    private static Method exactMethod(final Class<?> owner, final String name,
-        final Class<?> returnType, final boolean abstractRequired, final boolean finalRequired,
-        final Class<?>... parameters) throws ReflectiveOperationException {
+    private static Method exactMethod(
+            final Class<?> owner,
+            final String name,
+            final Class<?> returnType,
+            final boolean abstractRequired,
+            final boolean finalRequired,
+            final Class<?>... parameters)
+            throws ReflectiveOperationException {
         final Method method = owner.getDeclaredMethod(name, parameters);
         final int modifiers = method.getModifiers();
-        if (method.getReturnType() != returnType || !Modifier.isPublic(modifiers)
-            || Modifier.isStatic(modifiers) || (abstractRequired != Modifier.isAbstract(modifiers))
-            || (finalRequired != Modifier.isFinal(modifiers))) {
-            throw new IllegalArgumentException("method shape is not exact: "
-                + owner.getName() + '.' + name);
+        if (method.getReturnType() != returnType
+                || !Modifier.isPublic(modifiers)
+                || Modifier.isStatic(modifiers)
+                || (abstractRequired != Modifier.isAbstract(modifiers))
+                || (finalRequired != Modifier.isFinal(modifiers))) {
+            throw new IllegalArgumentException("method shape is not exact: " + owner.getName() + '.' + name);
         }
         return method;
     }
 
-    private static Class<?> loadExact(final ClassLoader loader, final String name)
-        throws ClassNotFoundException {
+    private static Class<?> loadExact(final ClassLoader loader, final String name) throws ClassNotFoundException {
         if (loader == null) throw new ClassNotFoundException(name + " has no classloader");
         final Class<?> loaded = Class.forName(name, false, loader);
         if (!name.equals(loaded.getName())) {
@@ -584,8 +660,7 @@ public final class ExactHostRowTarget {
         return loaded;
     }
 
-    private static ArtifactIdentity verifyHostArtifact(final Class<?> hostModelClass)
-        throws IOException {
+    private static ArtifactIdentity verifyHostArtifact(final Class<?> hostModelClass) throws IOException {
         final Path artifact = codeSourcePath(hostModelClass);
         if (!Files.isRegularFile(artifact)) {
             throw new IOException("host code source is not a regular JAR file");
@@ -597,30 +672,28 @@ public final class ExactHostRowTarget {
         return new ArtifactIdentity(artifact, actual);
     }
 
-    private static void verifyClassArtifact(final Class<?> hostClass, final ClassLoader loader,
-        final Path artifact) throws IOException {
+    private static void verifyClassArtifact(final Class<?> hostClass, final ClassLoader loader, final Path artifact)
+            throws IOException {
         if (hostClass.getClassLoader() != loader) {
-            throw new IOException("host class loader is not the verified loader: "
-                + hostClass.getName());
+            throw new IOException("host class loader is not the verified loader: " + hostClass.getName());
         }
         final Path classArtifact = codeSourcePath(hostClass);
         if (!artifact.equals(classArtifact)) {
-            throw new IOException("host class code source differs from verified artifact: "
-                + hostClass.getName());
+            throw new IOException("host class code source differs from verified artifact: " + hostClass.getName());
         }
     }
 
     private static Path codeSourcePath(final Class<?> hostClass) throws IOException {
         final CodeSource codeSource = hostClass.getProtectionDomain() == null
-            ? null : hostClass.getProtectionDomain().getCodeSource();
+                ? null
+                : hostClass.getProtectionDomain().getCodeSource();
         if (codeSource == null || codeSource.getLocation() == null) {
             throw new IOException("host class has no code source: " + hostClass.getName());
         }
         try {
             return Path.of(codeSource.getLocation().toURI()).toRealPath();
         } catch (URISyntaxException | IllegalArgumentException failure) {
-            throw new IOException("host code source is not a file URI: " + hostClass.getName(),
-                failure);
+            throw new IOException("host code source is not a file URI: " + hostClass.getName(), failure);
         }
     }
 
@@ -642,11 +715,12 @@ public final class ExactHostRowTarget {
     }
 
     private static boolean usableDomainId(final String value) {
-        return value != null && !value.isBlank()
-            && !NOT_INITIALIZED_ID.equals(value)
-            && !NOT_INITIALIZED_TYPED_ID.equals(value)
-            && !ROOT_PART_ID.equals(value)
-            && !ROOT_DEFORMER_ID.equals(value);
+        return value != null
+                && !value.isBlank()
+                && !NOT_INITIALIZED_ID.equals(value)
+                && !NOT_INITIALIZED_TYPED_ID.equals(value)
+                && !ROOT_PART_ID.equals(value)
+                && !ROOT_DEFORMER_ID.equals(value);
     }
 
     private static void requireText(final String value, final String field) {
@@ -659,14 +733,18 @@ public final class ExactHostRowTarget {
         if (failure == null) return stage + " failed";
         final String message = failure.getMessage();
         return stage + " failed: " + failure.getClass().getName()
-            + (message == null || message.isBlank() ? "" : " (" + message + ')');
+                + (message == null || message.isBlank() ? "" : " (" + message + ')');
     }
 
     /* Test-only seams. They validate no host identity and cannot resolve a target. */
 
-    static String accessorShapeFailureForTest(final Class<?> modelClass,
-        final Class<?> treeModelBase, final Class<?> nodeClass, final Class<?> sourceOwner,
-        final Class<?> sourceId, final Class<?> idClass) {
+    static String accessorShapeFailureForTest(
+            final Class<?> modelClass,
+            final Class<?> treeModelBase,
+            final Class<?> nodeClass,
+            final Class<?> sourceOwner,
+            final Class<?> sourceId,
+            final Class<?> idClass) {
         try {
             accessorShape(modelClass, treeModelBase, nodeClass, sourceOwner, sourceId, idClass);
             return "";

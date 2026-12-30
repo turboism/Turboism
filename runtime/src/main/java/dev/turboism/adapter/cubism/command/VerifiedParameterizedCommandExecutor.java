@@ -576,7 +576,7 @@ interface VerifiedParameterizedCommandExecutor {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.id());
             }
             item.doClick(0);
-            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.id());
+            return new EditorCommandResult(RuntimeEditorCommandService.executedOrRejected(), command.id());
         }
 
         static JMenuBar menuBar(final VerifiedCommandCallSites sites) {

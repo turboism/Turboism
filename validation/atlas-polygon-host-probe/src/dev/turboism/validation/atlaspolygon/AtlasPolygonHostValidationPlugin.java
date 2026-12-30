@@ -1,27 +1,14 @@
 package dev.turboism.validation.atlaspolygon;
 
 import dev.turboism.sdk.cubism.model.CubismModel;
-import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlan;
-import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutSnapshot;
-import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPlacement;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import dev.turboism.validation.shared.verdict.ProbeAssertions;
 import dev.turboism.validation.shared.verdict.ProbeTerminal;
-
-import javax.swing.AbstractButton;
-import javax.swing.JComboBox;
-import javax.swing.JDialog;
-import javax.swing.JFrame;
-import javax.swing.JMenu;
-import javax.swing.JMenuBar;
-import javax.swing.JMenuItem;
-import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Frame;
-import java.awt.KeyboardFocusManager;
 import java.awt.Robot;
 import java.awt.Window;
 import java.awt.event.InputEvent;
@@ -31,12 +18,10 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -44,6 +29,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import javax.swing.AbstractButton;
+import javax.swing.JComboBox;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
+import javax.swing.SwingUtilities;
 
 /**
  * Task-local exerciser for the dalsoo polygon texture-atlas auto-layout
@@ -78,24 +71,18 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
     private static final long SAVE_TIMEOUT_MILLIS = 180_000L;
     private static final long LOG_MARKER_TIMEOUT_MILLIS = 60_000L;
 
-    private static final String CALLBACK_KEY =
-        "dev.turboism.texture-atlas.auto-layout.runtime-ingress";
-    private static final String OBSERVER_KEY =
-        "dev.turboism.texture-atlas.dialog.validation-observer";
-    private static final String ALGORITHM_KEY =
-        "dev.turboism.texture-atlas.dialog.algorithm";
+    private static final String CALLBACK_KEY = "dev.turboism.texture-atlas.auto-layout.runtime-ingress";
+    private static final String OBSERVER_KEY = "dev.turboism.texture-atlas.dialog.validation-observer";
+    private static final String ALGORITHM_KEY = "dev.turboism.texture-atlas.dialog.algorithm";
     private static final String ALGORITHM_DALSOO = "dalsoo";
     private static final String TARGET_PHASE = "target";
-    private static final List<String> MODEL_IMAGE_LABELS = List.of(
-        "Model Image", "模型图像", "モデル用画像", "모델용 이미지");
+    private static final List<String> MODEL_IMAGE_LABELS = List.of("Model Image", "模型图像", "モデル用画像", "모델용 이미지");
     private static final List<String> MESH_LABELS = List.of("Mesh", "网格", "メッシュ", "메쉬");
     private static final String OUTLINE_COUNT_TOKEN = "outlineDrawDataShapes=";
     private static final String PLAN_MARKER = "dalsoo plan:";
     private static final String NO_CONTOURS = "0";
 
-    private static final String[] ATLAS_MENU = {
-        "编辑纹理集", "テクスチャアトラス編集", "Texture Atlas", "Edit Texture Atlas"
-    };
+    private static final String[] ATLAS_MENU = {"编辑纹理集", "テクスチャアトラス編集", "Texture Atlas", "Edit Texture Atlas"};
     private static final String[] AUTO_LAYOUT_MENU = {
         "自动排版", "自動レイアウト", "Auto Layout", "Automatic Layout", "Layout Automatically"
     };
@@ -110,15 +97,14 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
 
     /** One parsed auto-layout invocation from the production runtime log. */
     private record Invocation(
-        String label,
-        String preState,
-        String postState,
-        String snapshotLine,
-        String planLine,
-        String status,
-        boolean handled,
-        boolean failed) {
-    }
+            String label,
+            String preState,
+            String postState,
+            String snapshotLine,
+            String planLine,
+            String status,
+            boolean handled,
+            boolean failed) {}
 
     @Override
     public void init(final PluginContext context) {
@@ -148,10 +134,10 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
 
     private void awaitTrigger() {
         dev.turboism.validation.SessionGate.trigger(stateDir)
-            .timeoutMarker(FLAG_TIMEOUT_MARKER)
-            .warn(logger::warn)
-            .onTrigger(this::run)
-            .await();
+                .timeoutMarker(FLAG_TIMEOUT_MARKER)
+                .warn(logger::warn)
+                .onTrigger(this::run)
+                .await();
     }
 
     private void run() {
@@ -166,8 +152,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
                 runPhaseA();
             }
         } catch (Throwable failure) {
-            recordAssertion("probe.unexpectedFailure", "no exception",
-                singleLine(failure), ProbeTerminal.FAIL);
+            recordAssertion("probe.unexpectedFailure", "no exception", singleLine(failure), ProbeTerminal.FAIL);
             logger.error("ATLAS_POLYGON_PROBE_FAILED " + singleLine(failure), failure);
         }
         writeResult(phase, startedNanos);
@@ -185,15 +170,22 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         ensureAtlasEditor();
         final Invocation modelImage = runAutoLayoutInvocation(MODEL_IMAGE_LABELS, true);
         final String imageContours = extractToken(modelImage.snapshotLine, OUTLINE_COUNT_TOKEN);
-        recordAssertion("outline.modelImage", "Dalsoo plans from full image bounds",
-            OUTLINE_COUNT_TOKEN + imageContours,
-            modelImage.planLine != null && NO_CONTOURS.equals(imageContours) ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "outline.modelImage",
+                "Dalsoo plans from full image bounds",
+                OUTLINE_COUNT_TOKEN + imageContours,
+                modelImage.planLine != null && NO_CONTOURS.equals(imageContours)
+                        ? ProbeTerminal.PASS
+                        : ProbeTerminal.FAIL);
         final Invocation mesh = runAutoLayoutInvocation(MESH_LABELS, true);
         final String meshContours = extractToken(mesh.snapshotLine, OUTLINE_COUNT_TOKEN);
-        recordAssertion("outline.mesh", "Dalsoo plans from mesh contours",
-            OUTLINE_COUNT_TOKEN + meshContours,
-            mesh.planLine != null && meshContours != null && !NO_CONTOURS.equals(meshContours)
-                ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "outline.mesh",
+                "Dalsoo plans from mesh contours",
+                OUTLINE_COUNT_TOKEN + meshContours,
+                mesh.planLine != null && meshContours != null && !NO_CONTOURS.equals(meshContours)
+                        ? ProbeTerminal.PASS
+                        : ProbeTerminal.FAIL);
     }
 
     // ------------------------------------------------------------------
@@ -205,19 +197,22 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         awaitHostBootstrap();
 
         final Object callback = System.getProperties().get(CALLBACK_KEY);
-        recordAssertion("callback.installed",
-            "Predicate registered at " + CALLBACK_KEY,
-            callback == null ? "absent" : callback.getClass().getName(),
-            callback instanceof Predicate<?> ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "callback.installed",
+                "Predicate registered at " + CALLBACK_KEY,
+                callback == null ? "absent" : callback.getClass().getName(),
+                callback instanceof Predicate<?> ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         installDialogObserver();
         System.getProperties().put(ALGORITHM_KEY, ALGORITHM_DALSOO);
 
         final Path fixture = phaseAFixture();
         final String fixtureShaBefore = fixture == null ? "" : sha256(fixture);
-        recordAssertion("fixture.readable", "fixture file readable for hashing",
-            fixture == null ? "no fixture sysprop" : fixture + " sha256=" + fixtureShaBefore,
-            fixture != null && !fixtureShaBefore.isEmpty() ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "fixture.readable",
+                "fixture file readable for hashing",
+                fixture == null ? "no fixture sysprop" : fixture + " sha256=" + fixtureShaBefore,
+                fixture != null && !fixtureShaBefore.isEmpty() ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         ensureAtlasEditor();
         recordSdkReadback();
@@ -233,10 +228,11 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         ensureAtlasEditor();
         final Invocation inv2 = runAutoLayoutInvocation();
         assertInvocation(inv2, "inv2");
-        recordAssertion("undo.restoresPreState",
-            "state digest after undo equals pre-layout digest",
-            "pre(inv1)=" + inv1.preState + " pre(inv2)=" + inv2.preState,
-            inv1.preState != null && inv1.preState.equals(inv2.preState) ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "undo.restoresPreState",
+                "state digest after undo equals pre-layout digest",
+                "pre(inv1)=" + inv1.preState + " pre(inv2)=" + inv2.preState,
+                inv1.preState != null && inv1.preState.equals(inv2.preState) ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         commitAtlasEditor();
 
         // Undo the second commit, then redo: the next invocation must read the
@@ -246,31 +242,38 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         ensureAtlasEditor();
         final Invocation inv3 = runAutoLayoutInvocation();
         assertInvocation(inv3, "inv3");
-        recordAssertion("redo.restoresPostState",
-            "state digest after redo equals post-inv2 digest",
-            "post(inv2)=" + inv2.postState + " pre(inv3)=" + inv3.preState,
-            inv2.postState != null && inv2.postState.equals(inv3.preState) ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "redo.restoresPostState",
+                "state digest after redo equals post-inv2 digest",
+                "post(inv2)=" + inv2.postState + " pre(inv3)=" + inv3.preState,
+                inv2.postState != null && inv2.postState.equals(inv3.preState)
+                        ? ProbeTerminal.PASS
+                        : ProbeTerminal.FAIL);
         commitAtlasEditor();
 
         // Save: the host writes the task fixture in place (real save path);
         // the saved bytes are preserved as a sibling evidence file and the
         // fixture is restored so the runner's fixture-integrity check holds.
         final Path savedCopy = saveAndPreserveCopy(fixture, fixtureShaBefore);
-        recordAssertion("persist.savedCopy",
-            "host save persisted committed state; saved bytes preserved as sibling copy",
-            String.valueOf(savedCopy), savedCopy != null ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
-        recordAssertion("persist.fixtureUnchanged",
-            "task fixture copy restored unchanged after evidence capture",
-            "before=" + fixtureShaBefore + " after=" + sha256(fixture),
-            fixture != null && sha256(fixture).equals(fixtureShaBefore) ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "persist.savedCopy",
+                "host save persisted committed state; saved bytes preserved as sibling copy",
+                String.valueOf(savedCopy),
+                savedCopy != null ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "persist.fixtureUnchanged",
+                "task fixture copy restored unchanged after evidence capture",
+                "before=" + fixtureShaBefore + " after=" + sha256(fixture),
+                fixture != null && sha256(fixture).equals(fixtureShaBefore) ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         // The persisted committed state is inv3's post digest; phase B re-reads it.
-        recordAssertion("persist.expectedPostState", "post-layout state digest for phase B",
-            String.valueOf(inv3.postState), inv3.postState != null ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
-        System.setProperty("turboism.validation.atlasPolygon.postStateDigest",
-            String.valueOf(inv3.postState));
+        recordAssertion(
+                "persist.expectedPostState",
+                "post-layout state digest for phase B",
+                String.valueOf(inv3.postState),
+                inv3.postState != null ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        System.setProperty("turboism.validation.atlasPolygon.postStateDigest", String.valueOf(inv3.postState));
         if (savedCopy != null) {
-            System.setProperty("turboism.validation.atlasPolygon.savedCopy",
-                savedCopy.toString());
+            System.setProperty("turboism.validation.atlasPolygon.savedCopy", savedCopy.toString());
         }
     }
 
@@ -281,16 +284,19 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
     private void runPhaseB() throws Exception {
         awaitActiveModel();
         awaitHostBootstrap();
-        final String expected = System.getProperty(
-            "turboism.validation.atlasPolygon.expectedPlanSha", "");
-        recordAssertion("persist.expectedShaProvided", "phase-A state digest provided",
-            expected.isBlank() ? "missing" : expected, expected.isBlank() ? ProbeTerminal.FAIL : ProbeTerminal.PASS);
+        final String expected = System.getProperty("turboism.validation.atlasPolygon.expectedPlanSha", "");
+        recordAssertion(
+                "persist.expectedShaProvided",
+                "phase-A state digest provided",
+                expected.isBlank() ? "missing" : expected,
+                expected.isBlank() ? ProbeTerminal.FAIL : ProbeTerminal.PASS);
         ensureAtlasEditor();
         final Invocation inv = runAutoLayoutInvocation();
-        recordAssertion("persist.stateMatchesPost",
-            "reopened snapshot digest equals phase-A post-layout digest",
-            "expected=" + expected + " actual=" + inv.preState,
-            inv.preState != null && inv.preState.equals(expected) ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "persist.stateMatchesPost",
+                "reopened snapshot digest equals phase-A post-layout digest",
+                "expected=" + expected + " actual=" + inv.preState,
+                inv.preState != null && inv.preState.equals(expected) ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         // Leave the editor committed so cleanup exercises a normal close.
         commitAtlasEditor();
     }
@@ -304,9 +310,9 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         Exception lastFailure = null;
         while (System.currentTimeMillis() < deadline) {
             try {
-                final CubismModel model = onHostThread(() -> context.cubism().model().active());
-                if (model != null
-                    && onHostThread(() -> !model.drawables().all().isEmpty())) {
+                final CubismModel model =
+                        onHostThread(() -> context.cubism().model().active());
+                if (model != null && onHostThread(() -> !model.drawables().all().isEmpty())) {
                     logger.info("ATLAS_POLYGON_MODEL_READY");
                     return model;
                 }
@@ -315,8 +321,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             }
             Thread.sleep(1_000L);
         }
-        throw new IllegalStateException("No active model within " + MODEL_AWAIT_MAX_MILLIS
-            + " ms", lastFailure);
+        throw new IllegalStateException("No active model within " + MODEL_AWAIT_MAX_MILLIS + " ms", lastFailure);
     }
 
     /**
@@ -328,8 +333,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
     private void awaitHostBootstrap() throws Exception {
         final long deadline = System.currentTimeMillis() + MODEL_AWAIT_MAX_MILLIS;
         while (System.currentTimeMillis() < deadline) {
-            if (readRuntimeLogs().contains(
-                "TURBOISM_TEXTURE_ATLAS_AUTO_LAYOUT_HOOK installation=COMPLETE")) {
+            if (readRuntimeLogs().contains("TURBOISM_TEXTURE_ATLAS_AUTO_LAYOUT_HOOK installation=COMPLETE")) {
                 logger.info("ATLAS_POLYGON_HOOK_READY");
                 return;
             }
@@ -344,8 +348,8 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         final Consumer<Object> observer = observation -> {
             dialogObservation.set(observation);
             try {
-                final Object algorithms = observation.getClass()
-                    .getMethod("algorithms").invoke(observation);
+                final Object algorithms =
+                        observation.getClass().getMethod("algorithms").invoke(observation);
                 logger.info("ATLAS_POLYGON_DIALOG_OBSERVED algorithms=" + algorithms);
             } catch (ReflectiveOperationException failure) {
                 logger.warn("ATLAS_POLYGON_DIALOG_OBSERVER_READ_FAILED " + failure);
@@ -360,8 +364,8 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         boolean saw = false;
         if (observation != null) {
             try {
-                final Object algorithms = observation.getClass()
-                    .getMethod("algorithms").invoke(observation);
+                final Object algorithms =
+                        observation.getClass().getMethod("algorithms").invoke(observation);
                 if (algorithms instanceof List<?> list) {
                     final List<String> ids = new ArrayList<>();
                     for (final Object algorithm : list) {
@@ -375,9 +379,11 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
                 detail = "observer read failed: " + failure;
             }
         }
-        recordAssertion("dialog.algorithmRegistered." + invocationCount,
-            "dalsoo algorithm registered in the dialog selector",
-            detail, saw ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "dialog.algorithmRegistered." + invocationCount,
+                "dalsoo algorithm registered in the dialog selector",
+                detail,
+                saw ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
     }
 
     /**
@@ -395,8 +401,8 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         while (System.currentTimeMillis() < deadline) {
             final Window editor = onHostThread(this::findAtlasEditorWindow);
             if (editor != null) {
-                logger.info("ATLAS_POLYGON_EDITOR_OPEN window="
-                    + editor.getClass().getSimpleName());
+                logger.info(
+                        "ATLAS_POLYGON_EDITOR_OPEN window=" + editor.getClass().getSimpleName());
                 return;
             }
             final JDialog creation = onHostThread(this::findNewAtlasDialog);
@@ -410,7 +416,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             if (System.currentTimeMillis() - lastDump > 15_000L) {
                 lastDump = System.currentTimeMillis();
                 logger.info("ATLAS_POLYGON_WAIT label=editor windows="
-                    + onHostThread(AtlasPolygonHostValidationPlugin::describeWindows));
+                        + onHostThread(AtlasPolygonHostValidationPlugin::describeWindows));
             }
             Thread.sleep(1_500L);
         }
@@ -427,8 +433,8 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         return runAutoLayoutInvocation(MESH_LABELS, false);
     }
 
-    private Invocation runAutoLayoutInvocation(final List<String> targetLabels,
-        final boolean recordPlan) throws Exception {
+    private Invocation runAutoLayoutInvocation(final List<String> targetLabels, final boolean recordPlan)
+            throws Exception {
         invocationCount++;
         final String label = "inv" + invocationCount;
         final String logBefore = readRuntimeLogs();
@@ -452,18 +458,22 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             }
             return false;
         });
-        recordAssertion("layout.trigger." + label,
-            "auto-layout trigger found and clicked in atlas editor",
-            "triggered=" + triggered, triggered ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "layout.trigger." + label,
+                "auto-layout trigger found and clicked in atlas editor",
+                "triggered=" + triggered,
+                triggered ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         if (!triggered) {
             throw new IllegalStateException("No auto-layout trigger in atlas editor.");
         }
 
         final JDialog settings = awaitLayoutDialog();
         if (settings != null) {
-            recordAssertion("dialog.autoLayoutOpened." + label,
-                "native auto-layout settings dialog opened",
-                settings.getTitle(), ProbeTerminal.PASS);
+            recordAssertion(
+                    "dialog.autoLayoutOpened." + label,
+                    "native auto-layout settings dialog opened",
+                    settings.getTitle(),
+                    ProbeTerminal.PASS);
             if (dialogObservation.get() != null) {
                 assertObserverSawDalsoo();
             }
@@ -523,50 +533,67 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
                     status = extractToken(line, "status=");
                 }
             } else if (line.contains("automatic-layout failureCode=")) {
-                return new Invocation("inv" + invocationCount, preState, postState,
-                    snapshotLine, planLine, extractToken(line, "failureCode="), false, true);
+                return new Invocation(
+                        "inv" + invocationCount,
+                        preState,
+                        postState,
+                        snapshotLine,
+                        planLine,
+                        extractToken(line, "failureCode="),
+                        false,
+                        true);
             }
         }
         if (status == null && !rest.contains("dalsoo applied:")) {
             // No terminal marker yet: the apply is still in flight.
             return null;
         }
-        return new Invocation("inv" + invocationCount, preState, postState,
-            snapshotLine, planLine, status, "APPLIED".equals(status), false);
+        return new Invocation(
+                "inv" + invocationCount,
+                preState,
+                postState,
+                snapshotLine,
+                planLine,
+                status,
+                "APPLIED".equals(status),
+                false);
     }
 
     private void assertInvocation(final Invocation inv, final String label) {
-        recordAssertion("handled.byPlugin." + label,
-            "dalsoo callback applied a valid plan (not host fallback)",
-            "handled=" + inv.handled + " failed=" + inv.failed
-                + " status=" + inv.status + " plan=" + abbrev(inv.planLine),
-            inv.handled && !inv.failed ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "handled.byPlugin." + label,
+                "dalsoo callback applied a valid plan (not host fallback)",
+                "handled=" + inv.handled + " failed=" + inv.failed + " status=" + inv.status + " plan="
+                        + abbrev(inv.planLine),
+                inv.handled && !inv.failed ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         final String shapes = extractToken(inv.snapshotLine, OUTLINE_COUNT_TOKEN);
         final boolean contours = shapes != null && !NO_CONTOURS.equals(shapes);
-        recordAssertion("outline.drawDataShapes." + label,
-            "real draw-data-shape contours extracted for at least one item",
-            "outlineDrawDataShapes=" + shapes + " snapshot=" + abbrev(inv.snapshotLine),
-            contours ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
-        recordAssertion("layout.writeBack." + label,
-            "post-apply live state digest logged by the production service",
-            "pre=" + inv.preState + " post=" + inv.postState,
-            inv.postState != null && !"unreadable".equals(inv.postState) ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "outline.drawDataShapes." + label,
+                "real draw-data-shape contours extracted for at least one item",
+                "outlineDrawDataShapes=" + shapes + " snapshot=" + abbrev(inv.snapshotLine),
+                contours ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "layout.writeBack." + label,
+                "post-apply live state digest logged by the production service",
+                "pre=" + inv.preState + " post=" + inv.postState,
+                inv.postState != null && !"unreadable".equals(inv.postState) ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
     }
 
     private void recordSdkReadback() throws Exception {
         final boolean present = onHostThread(
-            () -> context.cubism().textureAtlasLayouts().current().isPresent());
-        recordAssertion("editor.sdkReadback",
-            "provider exposes current authoring state (informational)",
-            "current()=" + (present ? "present" : "empty"),
-            present ? ProbeTerminal.PASS : ProbeTerminal.INFO);
+                () -> context.cubism().textureAtlasLayouts().current().isPresent());
+        recordAssertion(
+                "editor.sdkReadback",
+                "provider exposes current authoring state (informational)",
+                "current()=" + (present ? "present" : "empty"),
+                present ? ProbeTerminal.PASS : ProbeTerminal.INFO);
     }
 
     /** The atlas-creation dialog: a showing modal JDialog that is not the auto-layout dialog. */
     private JDialog findNewAtlasDialog() {
         for (final Window window : Window.getWindows()) {
-            if (!(window instanceof JDialog dialog)
-                || !dialog.isVisible() || !dialog.isModal()) {
+            if (!(window instanceof JDialog dialog) || !dialog.isVisible() || !dialog.isModal()) {
                 continue;
             }
             if (findComboWithDalsoo(dialog) != null) {
@@ -575,10 +602,11 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             final String title = dialog.getTitle();
             // Match only the creation dialog ("新纹理集设置" / "New ..."), never the
             // editor window itself ("编辑纹理集"), which also contains "纹理集".
-            if (title != null && (title.contains("新纹理集")
-                || title.contains("新規")
-                || title.toLowerCase(Locale.ROOT).contains("new ")
-                || title.toLowerCase(Locale.ROOT).startsWith("new"))) {
+            if (title != null
+                    && (title.contains("新纹理集")
+                            || title.contains("新規")
+                            || title.toLowerCase(Locale.ROOT).contains("new ")
+                            || title.toLowerCase(Locale.ROOT).startsWith("new"))) {
                 return dialog;
             }
         }
@@ -596,8 +624,9 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
                 if (bar == null) {
                     continue;
                 }
-                final String title = window instanceof Frame frame ? frame.getTitle()
-                    : window instanceof java.awt.Dialog dialog ? dialog.getTitle() : "?";
+                final String title = window instanceof Frame frame
+                        ? frame.getTitle()
+                        : window instanceof java.awt.Dialog dialog ? dialog.getTitle() : "?";
                 out.append('[').append(title).append(':');
                 for (int i = 0; i < bar.getMenuCount(); i++) {
                     final JMenu menu = bar.getMenu(i);
@@ -624,8 +653,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         while (System.currentTimeMillis() < deadline) {
             final JDialog dialog = onHostThread(() -> {
                 for (final Window window : Window.getWindows()) {
-                    if (!(window instanceof JDialog candidate)
-                        || !candidate.isVisible() || !candidate.isShowing()) {
+                    if (!(window instanceof JDialog candidate) || !candidate.isVisible() || !candidate.isShowing()) {
                         continue;
                     }
                     if (findComboWithDalsoo(candidate) != null) {
@@ -684,10 +712,11 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
 
     private void commitAtlasEditor() throws Exception {
         final Window editor = onHostThread(this::findAtlasEditorWindow);
-        recordAssertion("editor.windowFound." + invocationCount,
-            "atlas editor window located for commit",
-            editor == null ? "none" : editor.getClass().getName(),
-            editor != null ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "editor.windowFound." + invocationCount,
+                "atlas editor window located for commit",
+                editor == null ? "none" : editor.getClass().getName(),
+                editor != null ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         if (editor == null) {
             return;
         }
@@ -696,9 +725,11 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             SwingUtilities.invokeLater(() -> clickButtonNow(editor, OK_BUTTON));
             return findButton(editor, OK_BUTTON) != null;
         });
-        recordAssertion("editor.commitClicked." + invocationCount,
-            "editor OK/commit button clicked",
-            "clicked=" + clicked, clicked ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "editor.commitClicked." + invocationCount,
+                "editor OK/commit button clicked",
+                "clicked=" + clicked,
+                clicked ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         // Wait for the editor window to close.
         final long deadline = System.currentTimeMillis() + DIALOG_TIMEOUT_MILLIS;
         while (System.currentTimeMillis() < deadline) {
@@ -716,8 +747,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
      * preserves the saved bytes as a sibling evidence file for phase B, then
      * restores the fixture copy so the runner's fixture-integrity check holds.
      */
-    private Path saveAndPreserveCopy(final Path fixture, final String beforeSha)
-        throws Exception {
+    private Path saveAndPreserveCopy(final Path fixture, final String beforeSha) throws Exception {
         if (fixture == null) {
             return null;
         }
@@ -738,10 +768,8 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             return null;
         }
         final Path evidence = fixture.resolveSibling("atlas-polygon-saved.cmo3");
-        Files.copy(fixture, evidence,
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        logger.info("ATLAS_POLYGON_SAVED_COPY path=" + evidence
-            + " sha256=" + sha256(evidence));
+        Files.copy(fixture, evidence, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        logger.info("ATLAS_POLYGON_SAVED_COPY path=" + evidence + " sha256=" + sha256(evidence));
         // Restore the fixture bytes: the host save is already proven and
         // preserved; the runner requires the staged copy to end unchanged.
         Files.write(fixture, before);
@@ -780,8 +808,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             if (bar != null && findMenuItem(bar, AUTO_LAYOUT_MENU) != null) {
                 return window;
             }
-            if (findButtonContains(window, AUTO_LAYOUT_MENU) != null
-                && !isCreationTitle(titleOf(window))) {
+            if (findButtonContains(window, AUTO_LAYOUT_MENU) != null && !isCreationTitle(titleOf(window))) {
                 return window;
             }
             if (isAtlasEditorTitle(window)) {
@@ -806,8 +833,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             return false;
         }
         final String lower = title.toLowerCase(Locale.ROOT);
-        return title.contains("新纹理集") || title.contains("新規")
-            || lower.startsWith("new") || lower.contains("new ");
+        return title.contains("新纹理集") || title.contains("新規") || lower.startsWith("new") || lower.contains("new ");
     }
 
     private static boolean isAtlasEditorTitle(final Window window) {
@@ -815,8 +841,9 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         if (title == null || isCreationTitle(title)) {
             return false;
         }
-        return title.contains("编辑纹理集") || title.contains("テクスチャアトラス")
-            || title.toLowerCase(Locale.ROOT).contains("texture atlas");
+        return title.contains("编辑纹理集")
+                || title.contains("テクスチャアトラス")
+                || title.toLowerCase(Locale.ROOT).contains("texture atlas");
     }
 
     private void clickMenuItem(final String[] candidates) throws Exception {
@@ -841,8 +868,8 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             return false;
         });
         if (!found) {
-            logger.warn("ATLAS_POLYGON_MENU_NOT_FOUND candidates="
-                + String.join("|", candidates) + " windows=" + describeWindows());
+            logger.warn("ATLAS_POLYGON_MENU_NOT_FOUND candidates=" + String.join("|", candidates) + " windows="
+                    + describeWindows());
         }
     }
 
@@ -925,10 +952,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         return null;
     }
 
-    private static AbstractButton findButtonContains(
-        final Container root,
-        final String[] candidates
-    ) {
+    private static AbstractButton findButtonContains(final Container root, final String[] candidates) {
         for (final Component component : root.getComponents()) {
             if (component instanceof AbstractButton button) {
                 final String text = button.getText();
@@ -1018,11 +1042,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         return enabled.get();
     }
 
-    private static void findMenuShortcut(
-        final JMenu menu,
-        final int key,
-        final AtomicReference<JMenuItem> match
-    ) {
+    private static void findMenuShortcut(final JMenu menu, final int key, final AtomicReference<JMenuItem> match) {
         for (int index = 0; index < menu.getItemCount() && match.get() == null; index++) {
             final JMenuItem item = menu.getItem(index);
             if (item == null) {
@@ -1031,9 +1051,8 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             if (item instanceof JMenu submenu) {
                 findMenuShortcut(submenu, key, match);
             } else if (item.getAccelerator() != null
-                && item.getAccelerator().getKeyCode() == key
-                && (item.getAccelerator().getModifiers()
-                    & InputEvent.CTRL_DOWN_MASK) != 0) {
+                    && item.getAccelerator().getKeyCode() == key
+                    && (item.getAccelerator().getModifiers() & InputEvent.CTRL_DOWN_MASK) != 0) {
                 match.set(item);
             }
         }
@@ -1045,10 +1064,14 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             if (!window.isVisible()) {
                 continue;
             }
-            final String title = window instanceof Frame frame ? frame.getTitle()
-                : window instanceof java.awt.Dialog dialog ? dialog.getTitle() : null;
-            out.append('[').append(window.getClass().getSimpleName())
-                .append("|").append(title).append(']');
+            final String title = window instanceof Frame frame
+                    ? frame.getTitle()
+                    : window instanceof java.awt.Dialog dialog ? dialog.getTitle() : null;
+            out.append('[')
+                    .append(window.getClass().getSimpleName())
+                    .append("|")
+                    .append(title)
+                    .append(']');
         }
         return out.toString();
     }
@@ -1066,7 +1089,8 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             }
             try (var stream = Files.walk(dir)) {
                 for (final Path file : stream.filter(Files::isRegularFile)
-                        .filter(f -> f.toString().endsWith(".log")).toList()) {
+                        .filter(f -> f.toString().endsWith(".log"))
+                        .toList()) {
                     try {
                         out.append(Files.readString(file));
                     } catch (Exception ignored) {
@@ -1130,8 +1154,8 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             }
         });
         if (!completed.await(EDT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
-            throw new IllegalStateException("Cubism EDT did not accept the probe within "
-                + EDT_TIMEOUT_MILLIS + " ms.");
+            throw new IllegalStateException(
+                    "Cubism EDT did not accept the probe within " + EDT_TIMEOUT_MILLIS + " ms.");
         }
         if (failure.get() != null) {
             throw failure.get();
@@ -1140,14 +1164,9 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
     }
 
     private void recordAssertion(
-        final String name,
-        final String expected,
-        final String actual,
-        final ProbeTerminal status
-    ) {
+            final String name, final String expected, final String actual, final ProbeTerminal status) {
         assertions.record(name, expected, actual, status);
-        logger.info("ATLAS_POLYGON_ASSERT " + name + " status=" + status
-            + " actual=" + oneLine(actual));
+        logger.info("ATLAS_POLYGON_ASSERT " + name + " status=" + status + " actual=" + oneLine(actual));
     }
 
     private void writeResult(final String phase, final long startedNanos) {
@@ -1155,21 +1174,22 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         final StringBuilder report = new StringBuilder();
         report.append("phase=").append(phase).append('\n');
         report.append("hostVersion=")
-            .append(System.getProperty("turboism.validation.hostVersion", "unknown")).append('\n');
+                .append(System.getProperty("turboism.validation.hostVersion", "unknown"))
+                .append('\n');
         report.append("durationMillis=")
-            .append((System.nanoTime() - startedNanos) / 1_000_000L).append('\n');
+                .append((System.nanoTime() - startedNanos) / 1_000_000L)
+                .append('\n');
         assertions.appendPublication(report, ProbeAssertions.Records.NAMED, "status");
         try {
-            final Path result = Path.of(System.getProperty("turboism.home"),
-                "state", "atlas-polygon-validation-result.properties");
+            final Path result =
+                    Path.of(System.getProperty("turboism.home"), "state", "atlas-polygon-validation-result.properties");
             Files.createDirectories(result.getParent());
-            Files.writeString(result, report.toString(),
-                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            Files.writeString(
+                    result, report.toString(), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
         } catch (Exception failure) {
             logger.error("ATLAS_POLYGON_RESULT_WRITE_FAILED " + failure, failure);
         }
-        logger.info("ATLAS_POLYGON_PROBE_RESULT status=" + terminal
-            + " phase=" + phase + " " + assertions.counts());
+        logger.info("ATLAS_POLYGON_PROBE_RESULT status=" + terminal + " phase=" + phase + " " + assertions.counts());
     }
 
     private static String sha(final String canonical) {
@@ -1177,9 +1197,9 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             return "null";
         }
         try {
-            return HexFormat.of().formatHex(
-                MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(
-                    java.nio.charset.StandardCharsets.UTF_8)));
+            return HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256")
+                            .digest(canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         } catch (Exception failure) {
             return "sha-error";
         }
@@ -1187,8 +1207,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
 
     private static String sha256(final Path file) {
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(Files.readAllBytes(file)));
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
         } catch (Exception failure) {
             return "";
         }
@@ -1198,9 +1217,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
         if (canonical == null) {
             return "null";
         }
-        final String header = canonical.contains("\n")
-            ? canonical.substring(0, canonical.indexOf('\n'))
-            : canonical;
+        final String header = canonical.contains("\n") ? canonical.substring(0, canonical.indexOf('\n')) : canonical;
         final long placements = canonical.lines().count() - 1;
         return header + " placements=" + placements;
     }
@@ -1217,6 +1234,6 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
             return "null";
         }
         return failure.getClass().getName() + ": "
-            + String.valueOf(failure.getMessage()).replace('\n', ' ');
+                + String.valueOf(failure.getMessage()).replace('\n', ' ');
     }
 }

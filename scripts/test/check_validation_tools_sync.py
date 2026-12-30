@@ -53,6 +53,9 @@ CANONICAL = {
     "ProbeAssertions.java": (
         "validation/shared/src/dev/turboism/validation/shared/verdict/ProbeAssertions.java",
     ),
+    "ProbeHostMappingResolver.java": (
+        "validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java",
+    ),
 }
 
 # Host probes that publish a terminal verdict. They must call the shared recorder and
@@ -202,9 +205,27 @@ LOCAL_PUBLICATION_RE = re.compile(
 PUBLICATION_CALL = "appendPublication("
 
 
+# Shared probe host mapping table and resolver: single source of truth for versioned
+# obfuscated Cubism host class/member resolution across validation probes.
+PROBE_HOST_MAPPING_SOURCE = (
+    "validation/shared/src/dev/turboism/validation/shared/mapping/ProbeHostMappingResolver.java"
+)
+PROBE_HOST_MAPPING_JSON = "validation/shared/probe-host-mappings.json"
+PROBE_HOST_MAPPING_IMPORT = "dev.turboism.validation.shared.mapping.ProbeHostMappingResolver"
+
+PROBE_HOST_MAPPING_CONSUMERS = {
+    "validation/protocol-edit-compat-host-probe/src/dev/turboism/validation/editprotocol/EditProtocolHostValidationPlugin.java": (
+        "validation/protocol-edit-compat-host-probe/build.sh",
+    ),
+    "validation/model-update-skip-host-probe/src/dev/turboism/validation/modelupdate/PaletteReorderWorkload.java": (
+        "validation/model-update-skip-host-probe/build.sh",
+    ),
+}
+
+
 # A copy renamed to a different basename would still declare the same class.
 CLASS_RE = re.compile(
-    r"\b(?:final\s+)?class\s+(RelocateJar|FixtureLoader|CodeSourceUrl|ProbeTerminal|ProbeAssertions)\b"
+    r"\b(?:final\s+)?class\s+(RelocateJar|FixtureLoader|CodeSourceUrl|ProbeTerminal|ProbeAssertions|ProbeHostMappingResolver)\b"
 )
 
 
@@ -279,6 +300,63 @@ def findings(root: Path):
                     )
 
     violations += trigger_gate_findings(root)
+    violations += probe_host_mapping_findings(root)
+    return violations
+
+
+def probe_host_mapping_findings(root: Path) -> list[str]:
+    """Enforce single-source ProbeHostMappingResolver and build.sh compilation manifests."""
+    violations: list[str] = []
+    if not (root / PROBE_HOST_MAPPING_JSON).is_file():
+        violations.append(f"{PROBE_HOST_MAPPING_JSON}: shared probe host mapping table is missing")
+    if not (root / PROBE_HOST_MAPPING_SOURCE).is_file():
+        violations.append(
+            f"{PROBE_HOST_MAPPING_SOURCE}: shared probe host mapping resolver is missing"
+        )
+
+    for relative, build_scripts in sorted(PROBE_HOST_MAPPING_CONSUMERS.items()):
+        source = root / relative
+        if not source.is_file():
+            violations.append(f"{relative}: probe host-mapping consumer source is missing")
+            continue
+        text = source.read_text(encoding="utf-8")
+        if PROBE_HOST_MAPPING_IMPORT not in text:
+            violations.append(
+                f"{relative}: must resolve host mappings through {PROBE_HOST_MAPPING_IMPORT}"
+            )
+        for build in build_scripts:
+            build_path = root / build
+            build_text = build_path.read_text(encoding="utf-8") if build_path.is_file() else ""
+            if PROBE_HOST_MAPPING_SOURCE not in build_text:
+                violations.append(
+                    f"{build}: does not compile the shared host mapping resolver {PROBE_HOST_MAPPING_SOURCE}"
+                )
+
+    base = root / ROOT
+    for path in sorted(base.rglob("*.java")):
+        relative = path.relative_to(root).as_posix()
+        if relative == PROBE_HOST_MAPPING_SOURCE or relative.startswith("validation/shared/"):
+            continue
+        text = path.read_text(encoding="utf-8")
+        if PROBE_HOST_MAPPING_IMPORT not in text:
+            continue
+        parts = Path(relative).parts
+        if len(parts) < 2:
+            continue
+        probe_dir = parts[1]
+        build_rel = f"validation/{probe_dir}/build.sh"
+        build_path = root / build_rel
+        if not build_path.is_file():
+            violations.append(
+                f"{relative}: imports {PROBE_HOST_MAPPING_IMPORT} but {build_rel} is missing"
+            )
+            continue
+        build_text = build_path.read_text(encoding="utf-8")
+        if PROBE_HOST_MAPPING_SOURCE not in build_text:
+            violations.append(
+                f"{build_rel}: probe references ProbeHostMappingResolver in {relative} "
+                f"but does not compile {PROBE_HOST_MAPPING_SOURCE}"
+            )
     return violations
 
 

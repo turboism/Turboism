@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegist
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
@@ -121,11 +122,11 @@ final class EditorHistorySnapshotSupport {
             }
             if (edit instanceof UndoableEdit undoable) {
                 try {
-                    if (undoable.canRedo()) {
+                    if (isPendingBeforeOnly(cached) ? undoable.canUndo() : undoable.canRedo()) {
                         return false;
                     }
                 } catch (RuntimeException unavailable) {
-                    // Fail closed: keep cached state when host canRedo() throws.
+                    // Fail closed: keep cached state when host canUndo()/canRedo() throws.
                 }
             }
         }
@@ -186,6 +187,17 @@ final class EditorHistorySnapshotSupport {
         } catch (RuntimeException unavailable) {
             return true;
         }
+    }
+
+    private static boolean isPendingBeforeOnly(final SwingUndoDecoderRegistry.SwingDecodeResult cached) {
+        final List<HistoryChange> changes = cached.detail().changes();
+        if (changes.size() != 1) {
+            return false;
+        }
+        final HistoryChange change = changes.get(0);
+        return change.operation() == HistoryChange.Operation.SET
+                && change.before().isEmpty()
+                && change.after().isPresent();
     }
 
     static boolean readSwingGroupActive(final Object swingUndoManager, final VerifiedMemberResolver swingResolver) {

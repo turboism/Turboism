@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.object;
 
+import dev.turboism.core.reflect.HostHandles;
 import java.util.Collection;
 import java.util.List;
 
@@ -14,13 +15,8 @@ public final class EditorHostCollections {
      * @param value value
      * @param unavailableMessage unavailable message
      */
-    // VerifiedMemberResolver returns native Cubism collections as erased Object values.
-    @SuppressWarnings("unchecked")
     public static Collection<Object> asMutableCollection(final Object value, final String unavailableMessage) {
-        if (!(value instanceof Collection<?> collection)) {
-            throw new IllegalStateException(unavailableMessage);
-        }
-        return (Collection<Object>) collection;
+        return HostHandles.asMutableCollection(value, unavailableMessage);
     }
 
     /**

@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.customtree.TreeNodeSelectors;
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectBridge;
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectHostProfile;
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectTransformer;
@@ -321,7 +322,7 @@ final class PartsTreeCustomObjectCoordinatorTest {
                         panel.getOrDefault(profile.buildTreeMethod(), Set.of()).stream()
                                 .anyMatch(descriptor -> descriptor.startsWith(profile.buildTreeDescPrefix())),
                         version + " build-tree method");
-                final PartsTreeCustomObjectHostProfile.NodeSelectors selectors = profile.nodeSelectors();
+                final TreeNodeSelectors selectors = profile.nodeSelectors();
                 final Map<String, Set<String>> node = methods(jar, profile.treeNodeBaseClass());
                 assertTrue(
                         node.getOrDefault(selectors.getChildrenMethod(), Set.of())

@@ -1,11 +1,13 @@
 package dev.turboism.validation.clipmaskviewer;
 
+import static dev.turboism.validation.shared.verdict.ProbeAssertions.singleLine;
+
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Drawable;
-import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService.ClipMaskRecord;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService;
+import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService.ClipMaskRecord;
 import dev.turboism.sdk.menu.MenuRegistry;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
@@ -18,10 +20,6 @@ import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.validation.shared.verdict.ProbeAssertions;
 import dev.turboism.validation.shared.verdict.ProbeTerminal;
-
-import static dev.turboism.validation.shared.verdict.ProbeAssertions.singleLine;
-
-import javax.swing.SwingUtilities;
 import java.awt.Dialog;
 import java.awt.Window;
 import java.io.File;
@@ -38,6 +36,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.SwingUtilities;
 
 /**
  * Task-local exerciser for the clip-mask viewer's exact-host read path.
@@ -55,8 +54,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin {
 
     private static final String FLAG_TIMEOUT_MARKER = "CLIPMASK_VIEWER_PROBE_FLAG_TIMEOUT";
-    private static final String SESSION_ENDED_MARKER =
-        "CLIPMASK_VIEWER_PROBE_SESSION_ENDED_WITHOUT_TURN";
+    private static final String SESSION_ENDED_MARKER = "CLIPMASK_VIEWER_PROBE_SESSION_ENDED_WITHOUT_TURN";
     // Post-flag model-await budget. On the exact host the fixture document
     // takes ~2.5 min to become a modeling document, so 240 s matches the
     // peer probe's startup precedent.
@@ -139,14 +137,14 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
         // A session grants the turn later, so the wait ends only on the trigger file or the
         // session finished flag; only standalone keeps the 240 s deadline and its halt.
         dev.turboism.validation.SessionGate.trigger(stateDir)
-            .timeoutMarker(FLAG_TIMEOUT_MARKER)
-            .sessionEndedMarker(SESSION_ENDED_MARKER)
-            .sessionAware()
-            .log(logger::info)
-            .warn(logger::warn)
-            .beforePoll(this::answerNewerModelWarning)
-            .onTrigger(this::runMatrix)
-            .await();
+                .timeoutMarker(FLAG_TIMEOUT_MARKER)
+                .sessionEndedMarker(SESSION_ENDED_MARKER)
+                .sessionAware()
+                .log(logger::info)
+                .warn(logger::warn)
+                .beforePoll(this::answerNewerModelWarning)
+                .onTrigger(this::runMatrix)
+                .await();
     }
 
     // ------------------------------------------------------------------
@@ -167,24 +165,23 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
             runLifecycle();
             runNotifyStatus();
         } catch (Exception failure) {
-            recordAssertion("matrix.unexpectedFailure", "no exception",
-                singleLine(failure), ProbeTerminal.FAIL);
+            recordAssertion("matrix.unexpectedFailure", "no exception", singleLine(failure), ProbeTerminal.FAIL);
             logger.error("CLIPMASK_VIEWER_MATRIX_FAILED " + singleLine(failure), failure);
         }
 
         final String terminal = assertions.terminal().name();
         writeResultFile(startedNanos);
         logger.info("CLIPMASK_VIEWER_MATRIX_RESULT status=" + terminal
-            + " modelId=" + modelId
-            + " meshCount=" + meshCount
-            + " recordCount=" + recordCount
-            + " maskRelationships=" + maskRelationships
-            + " drawableMaskCount=" + drawableMaskCount
-            + " referencedMasks=" + referencedMaskCount
-            + " pureMasks=" + pureMaskCount
-            + " reopenAttempts=" + reopenAttempts
-            + " " + assertions.counts()
-            + " durationMillis=" + ((System.nanoTime() - startedNanos) / 1_000_000L));
+                + " modelId=" + modelId
+                + " meshCount=" + meshCount
+                + " recordCount=" + recordCount
+                + " maskRelationships=" + maskRelationships
+                + " drawableMaskCount=" + drawableMaskCount
+                + " referencedMasks=" + referencedMaskCount
+                + " pureMasks=" + pureMaskCount
+                + " reopenAttempts=" + reopenAttempts
+                + " " + assertions.counts()
+                + " durationMillis=" + ((System.nanoTime() - startedNanos) / 1_000_000L));
         try {
             Thread.sleep(3_000L);
         } catch (InterruptedException interrupted) {
@@ -203,8 +200,10 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
         Exception lastFailure = null;
         while (System.currentTimeMillis() < deadline) {
             try {
-                final CubismModel model = onHostThread(() -> context.cubism().model().active());
-                final boolean hasDrawables = onHostThread(() -> !model.drawables().all().isEmpty());
+                final CubismModel model =
+                        onHostThread(() -> context.cubism().model().active());
+                final boolean hasDrawables =
+                        onHostThread(() -> !model.drawables().all().isEmpty());
                 if (model != null && hasDrawables) {
                     return model;
                 }
@@ -216,18 +215,17 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
             maybeReopenFixture(elapsed);
             if (elapsed >= MODEL_WAIT_WARN_MILLIS && !warnedAt60s) {
                 warnedAt60s = true;
-                logger.warn("CLIPMASK_VIEWER_MODEL_WAIT elapsedMs=" + elapsed
-                    + " lastFailure=" + singleLine(lastFailure));
+                logger.warn(
+                        "CLIPMASK_VIEWER_MODEL_WAIT elapsedMs=" + elapsed + " lastFailure=" + singleLine(lastFailure));
             } else if (elapsed >= MODEL_WAIT_WARN_2_MILLIS && !warnedAt150s) {
                 warnedAt150s = true;
-                logger.warn("CLIPMASK_VIEWER_MODEL_WAIT elapsedMs=" + elapsed
-                    + " lastFailure=" + singleLine(lastFailure));
+                logger.warn(
+                        "CLIPMASK_VIEWER_MODEL_WAIT elapsedMs=" + elapsed + " lastFailure=" + singleLine(lastFailure));
             }
             Thread.sleep(1_000L);
         }
         throw new IllegalStateException(
-            "No active model with drawables was observed within " + MODEL_AWAIT_MAX_MILLIS + " ms",
-            lastFailure);
+                "No active model with drawables was observed within " + MODEL_AWAIT_MAX_MILLIS + " ms", lastFailure);
     }
 
     // ------------------------------------------------------------------
@@ -245,8 +243,7 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
      */
     private void answerNewerModelWarning() {
         try {
-            final String action =
-                    onHostThread(dev.turboism.validation.NativeFreeStartup::select);
+            final String action = onHostThread(dev.turboism.validation.NativeFreeStartup::select);
             if (action != null) {
                 logger.info("CLIPMASK_VIEWER_" + action);
             }
@@ -266,7 +263,8 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
      */
     private void maybeReopenFixture(final long elapsed) {
         final long now = System.currentTimeMillis();
-        if (reopenAttempts >= REOPEN_MAX_ATTEMPTS || elapsed < REOPEN_AFTER_MILLIS
+        if (reopenAttempts >= REOPEN_MAX_ATTEMPTS
+                || elapsed < REOPEN_AFTER_MILLIS
                 || now - lastReopenAt < REOPEN_MIN_INTERVAL_MILLIS) {
             return;
         }
@@ -279,8 +277,7 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
             return;
         }
         try {
-            if (Boolean.TRUE.equals(
-                    onHostThread(ClipMaskViewerHostValidationPlugin::modalDialogShowing))) {
+            if (Boolean.TRUE.equals(onHostThread(ClipMaskViewerHostValidationPlugin::modalDialogShowing))) {
                 return;
             }
             reopenAttempts++;
@@ -298,15 +295,13 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
                 if (app == null) {
                     return null;
                 }
-                final Method open =
-                    appClass.getDeclaredMethod("command_open", File.class, boolean.class);
+                final Method open = appClass.getDeclaredMethod("command_open", File.class, boolean.class);
                 open.invoke(app, new File(fixturePath), true);
                 return null;
             });
             logger.info("CLIPMASK_VIEWER_REOPEN attempt=" + reopenAttempts);
         } catch (Exception failure) {
-            logger.warn("CLIPMASK_VIEWER_REOPEN_FAILED attempt=" + reopenAttempts
-                + " failure=" + singleLine(failure));
+            logger.warn("CLIPMASK_VIEWER_REOPEN_FAILED attempt=" + reopenAttempts + " failure=" + singleLine(failure));
         }
     }
 
@@ -352,54 +347,62 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
                     // clip-mask slice can be traced to specific objects instead of a count.
                     if (sampled < 8) {
                         final int index = sampled;
-                        sampleValue("maskedDrawable." + index + ".id",
-                            () -> String.valueOf(drawable.id()));
-                        sampleValue("maskedDrawable." + index + ".name",
-                            () -> String.valueOf(drawable.name()));
-                        sampleValue("maskedDrawable." + index + ".maskCount",
-                            () -> String.valueOf(masks.size()));
-                        sampleValue("maskedDrawable." + index + ".masks",
-                            () -> String.valueOf(masks));
+                        sampleValue("maskedDrawable." + index + ".id", () -> String.valueOf(drawable.id()));
+                        sampleValue("maskedDrawable." + index + ".name", () -> String.valueOf(drawable.name()));
+                        sampleValue("maskedDrawable." + index + ".maskCount", () -> String.valueOf(masks.size()));
+                        sampleValue("maskedDrawable." + index + ".masks", () -> String.valueOf(masks));
                         sampled++;
                     }
                 }
                 return null;
             });
-            logger.info("CLIPMASK_VIEWER_MASK_CROSS_CHECK drawableCount=" + drawableCount
-                + " drawableMaskCount=" + drawableMaskCount);
+            logger.info("CLIPMASK_VIEWER_MASK_CROSS_CHECK drawableCount=" + drawableCount + " drawableMaskCount="
+                    + drawableMaskCount);
         } catch (Exception failure) {
-            recordAssertion("crossCheck.maskIdsRead",
-                "drawable.maskIds() readable on host thread",
-                singleLine(failure), ProbeTerminal.FAIL);
+            recordAssertion(
+                    "crossCheck.maskIdsRead",
+                    "drawable.maskIds() readable on host thread",
+                    singleLine(failure),
+                    ProbeTerminal.FAIL);
             logger.error("CLIPMASK_VIEWER_MASK_IDS_READ_FAILED " + singleLine(failure), failure);
             throw failure;
         }
     }
 
     private void recordCrossCheckAssertions() {
-        recordAssertion("crossCheck.drawableMasks",
-            "maskIds-based drawable mask usage",
-            "drawableMaskCount=" + drawableMaskCount, ProbeTerminal.PASS);
+        recordAssertion(
+                "crossCheck.drawableMasks",
+                "maskIds-based drawable mask usage",
+                "drawableMaskCount=" + drawableMaskCount,
+                ProbeTerminal.PASS);
         if (drawableMaskCount > 0 && recordCount > 0) {
-            recordAssertion("crossCheck.readAgreement",
-                "clipMasks records agree with drawable maskIds",
-                "drawableMaskCount=" + drawableMaskCount + " recordCount=" + recordCount, ProbeTerminal.PASS);
+            recordAssertion(
+                    "crossCheck.readAgreement",
+                    "clipMasks records agree with drawable maskIds",
+                    "drawableMaskCount=" + drawableMaskCount + " recordCount=" + recordCount,
+                    ProbeTerminal.PASS);
         } else if (drawableMaskCount > 0) {
             // Model has masks via maskIds() but the clip-mask slice read is empty:
             // the clip-mask slice is broken on this host.
-            recordAssertion("crossCheck.readAgreement",
-                "clipMasks records agree with drawable maskIds",
-                "drawableMaskCount=" + drawableMaskCount + " recordCount=" + recordCount, ProbeTerminal.FAIL);
+            recordAssertion(
+                    "crossCheck.readAgreement",
+                    "clipMasks records agree with drawable maskIds",
+                    "drawableMaskCount=" + drawableMaskCount + " recordCount=" + recordCount,
+                    ProbeTerminal.FAIL);
         } else if (recordCount == 0) {
-            recordAssertion("crossCheck.readAgreement",
-                "clipMasks records agree with drawable maskIds",
-                "both zero", ProbeTerminal.PASS);
+            recordAssertion(
+                    "crossCheck.readAgreement",
+                    "clipMasks records agree with drawable maskIds",
+                    "both zero",
+                    ProbeTerminal.PASS);
         } else {
             // clipMasks() has records but no drawable reports maskIds: keep the
             // evidence, do not fail (not expected to happen on a real host).
-            recordAssertion("crossCheck.readAgreement",
-                "clipMasks records agree with drawable maskIds",
-                "drawableMaskCount=" + drawableMaskCount + " recordCount=" + recordCount, ProbeTerminal.PASS);
+            recordAssertion(
+                    "crossCheck.readAgreement",
+                    "clipMasks records agree with drawable maskIds",
+                    "drawableMaskCount=" + drawableMaskCount + " recordCount=" + recordCount,
+                    ProbeTerminal.PASS);
             logger.info("CLIPMASK_VIEWER_READ_AGREEMENT_NOTE clipMasks records present but no drawable maskIds");
         }
     }
@@ -409,19 +412,25 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
     // ------------------------------------------------------------------
 
     private void runDataMatrix() throws Exception {
-        final List<ClipMaskRecord> first = onHostThread(
-            () -> context.services().find(CubismClipMaskService.class).orElse(CubismClipMaskService.unavailable()).collectClipMaskRecords());
-        final List<ClipMaskRecord> second = onHostThread(
-            () -> context.services().find(CubismClipMaskService.class).orElse(CubismClipMaskService.unavailable()).collectClipMaskRecords());
+        final List<ClipMaskRecord> first = onHostThread(() -> context.services()
+                .find(CubismClipMaskService.class)
+                .orElse(CubismClipMaskService.unavailable())
+                .collectClipMaskRecords());
+        final List<ClipMaskRecord> second = onHostThread(() -> context.services()
+                .find(CubismClipMaskService.class)
+                .orElse(CubismClipMaskService.unavailable())
+                .collectClipMaskRecords());
         recordCount = first.size();
         lastRecords = first;
 
         final boolean idempotent = first.equals(second);
-        recordAssertion("matrix.read.idempotent", "two collects identical",
-            idempotent ? "identical records=" + first.size()
-                : "differ first=" + first.size() + " second=" + second.size(),
-            idempotent ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
-
+        recordAssertion(
+                "matrix.read.idempotent",
+                "two collects identical",
+                idempotent
+                        ? "identical records=" + first.size()
+                        : "differ first=" + first.size() + " second=" + second.size(),
+                idempotent ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         // Dedup: record count must equal the distinct-guid count.
         final Set<String> recordGuids = new HashSet<>();
@@ -429,11 +438,13 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
             recordGuids.add(record.guid());
         }
         final boolean dedup = recordGuids.size() == first.size();
-        recordAssertion("matrix.dedupByGuid",
-            "records == distinct guids",
-            dedup ? "records=" + first.size() + " distinctGuids=" + recordGuids.size()
-                : "records=" + first.size() + " distinctGuids=" + recordGuids.size(),
-            dedup ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "matrix.dedupByGuid",
+                "records == distinct guids",
+                dedup
+                        ? "records=" + first.size() + " distinctGuids=" + recordGuids.size()
+                        : "records=" + first.size() + " distinctGuids=" + recordGuids.size(),
+                dedup ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         // maskRelationships over ALL records (not just the sample). Evidence only:
         // ArtMesh guid (clip-mask slices) and ArtMesh id (meshes()/drawables) are
@@ -443,8 +454,11 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
             relationships += record.orderedMaskGuids().size();
         }
         maskRelationships = relationships;
-        recordAssertion("record.maskGuidsObserved", "evidence: summed orderedMaskGuids",
-            "maskGuidsObserved=" + maskRelationships, ProbeTerminal.PASS);
+        recordAssertion(
+                "record.maskGuidsObserved",
+                "evidence: summed orderedMaskGuids",
+                "maskGuidsObserved=" + maskRelationships,
+                ProbeTerminal.PASS);
 
         // Per-record checks on a bounded sample: non-blank fields + name resolution.
         final int sample = Math.min(RECORD_SAMPLE_MAX, first.size());
@@ -474,26 +488,31 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
             // short-guid fallback. A resolved name must be non-blank and must
             // not equal the fallback shape (short guid); either is a FAIL.
             final boolean resolved = record.displayName() != null
-                && !record.displayName().isBlank()
-                && (record.guid() == null || record.guid().isBlank()
-                    || !record.displayName().equals(shortGuid(record.guid())));
-            recordAssertion("record." + index + ".displayNameResolved",
-                "resolved display name (not short-GUID fallback)",
-                record.displayName(),
-                resolved ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+                    && !record.displayName().isBlank()
+                    && (record.guid() == null
+                            || record.guid().isBlank()
+                            || !record.displayName().equals(shortGuid(record.guid())));
+            recordAssertion(
+                    "record." + index + ".displayNameResolved",
+                    "resolved display name (not short-GUID fallback)",
+                    record.displayName(),
+                    resolved ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         }
-        recordAssertion("record.guidNonBlank",
-            "sampled record guids non-blank",
-            guidsOk ? "ok sample=" + sample : recordDetail,
-            guidsOk ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
-        recordAssertion("record.displayNameNonBlank",
-            "sampled record display names non-blank",
-            displayNamesOk ? "ok sample=" + sample : recordDetail,
-            displayNamesOk ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
-        recordAssertion("record.maskGuidsNonBlank",
-            "sampled record ordered mask guids non-blank",
-            maskGuidsOk ? "ok sample=" + sample : recordDetail,
-            maskGuidsOk ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "record.guidNonBlank",
+                "sampled record guids non-blank",
+                guidsOk ? "ok sample=" + sample : recordDetail,
+                guidsOk ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "record.displayNameNonBlank",
+                "sampled record display names non-blank",
+                displayNamesOk ? "ok sample=" + sample : recordDetail,
+                displayNamesOk ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        recordAssertion(
+                "record.maskGuidsNonBlank",
+                "sampled record ordered mask guids non-blank",
+                maskGuidsOk ? "ok sample=" + sample : recordDetail,
+                maskGuidsOk ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         // Fixture-content adaptation: zero clip-mask relationships over a loaded
         // model means the fixture itself has none (mirror BLOCKED precedent).
@@ -505,10 +524,11 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
         } else {
             fixtureStatus = ProbeTerminal.FAIL;
         }
-        recordAssertion("fixture.clipMasks",
-            "clip-mask relationships present in fixture",
-            "records=" + recordCount + " meshes=" + meshCount,
-            fixtureStatus);
+        recordAssertion(
+                "fixture.clipMasks",
+                "clip-mask relationships present in fixture",
+                "records=" + recordCount + " meshes=" + meshCount,
+                fixtureStatus);
     }
 
     // ------------------------------------------------------------------
@@ -526,8 +546,9 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
                 final Drawable drawable = all.get(index);
                 sampleValue("drawable." + index + ".guid", drawable::guid);
                 sampleValue("drawable." + index + ".name", drawable::name);
-                sampleValue("drawable." + index + ".id",
-                    () -> drawable.id() == null ? "null" : drawable.id().value());
+                sampleValue(
+                        "drawable." + index + ".id",
+                        () -> drawable.id() == null ? "null" : drawable.id().value());
             }
             final int recordSample = Math.min(8, lastRecords.size());
             sampled[1] = recordSample;
@@ -536,8 +557,9 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
                 sampleValue("record." + index + ".guid", record::guid);
                 sampleValue("record." + index + ".id", record::id);
                 sampleValue("record." + index + ".displayName", record::displayName);
-                sampleValue("record." + index + ".maskCount",
-                    () -> String.valueOf(record.orderedMaskGuids().size()));
+                sampleValue(
+                        "record." + index + ".maskCount",
+                        () -> String.valueOf(record.orderedMaskGuids().size()));
             }
             return null;
         });
@@ -557,17 +579,23 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
             }
         }
 
-        recordAssertion("diagnostic.drawableSamples",
-            "evidence: id()/name()/guid() of first drawables",
-            "drawableCount=" + drawableCount + " sampled=" + sampled[0], ProbeTerminal.PASS);
-        recordAssertion("diagnostic.recordSamples",
-            "evidence: guid/id/displayName/maskCount of first records",
-            "recordCount=" + recordCount + " sampled=" + sampled[1], ProbeTerminal.PASS);
-        recordAssertion("diagnostic.referencedMasks",
-            "evidence: referenced vs pure mask counts",
-            "referencedMasks=" + referencedMaskCount + " pureMasks=" + pureMaskCount, ProbeTerminal.PASS);
-        logger.info("CLIPMASK_VIEWER_ID_SAMPLES referencedMasks=" + referencedMaskCount
-            + " pureMasks=" + pureMaskCount);
+        recordAssertion(
+                "diagnostic.drawableSamples",
+                "evidence: id()/name()/guid() of first drawables",
+                "drawableCount=" + drawableCount + " sampled=" + sampled[0],
+                ProbeTerminal.PASS);
+        recordAssertion(
+                "diagnostic.recordSamples",
+                "evidence: guid/id/displayName/maskCount of first records",
+                "recordCount=" + recordCount + " sampled=" + sampled[1],
+                ProbeTerminal.PASS);
+        recordAssertion(
+                "diagnostic.referencedMasks",
+                "evidence: referenced vs pure mask counts",
+                "referencedMasks=" + referencedMaskCount + " pureMasks=" + pureMaskCount,
+                ProbeTerminal.PASS);
+        logger.info(
+                "CLIPMASK_VIEWER_ID_SAMPLES referencedMasks=" + referencedMaskCount + " pureMasks=" + pureMaskCount);
     }
 
     private void sampleValue(final String name, final java.util.function.Supplier<String> getter) {
@@ -583,16 +611,18 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
     // ------------------------------------------------------------------
 
     private void runSelectionRead() throws Exception {
-        final SelectionSnapshot selection = onHostThread(() -> context.cubismRead().selection());
-        final boolean ok = selection != null
-            && selection.selectedObjectIds() != null
-            && selection.activeArtMeshId() != null;
-        recordAssertion("selection.read",
-            "selection() without exception; selectedObjectIds/activeArtMeshId non-null",
-            ok ? "selectedObjectIds=" + selection.selectedObjectIds().size()
-                + " activeArtMeshId=" + selection.activeArtMeshId().orElse("")
-                : singleLine(selection),
-            ok ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        final SelectionSnapshot selection =
+                onHostThread(() -> context.cubismRead().selection());
+        final boolean ok =
+                selection != null && selection.selectedObjectIds() != null && selection.activeArtMeshId() != null;
+        recordAssertion(
+                "selection.read",
+                "selection() without exception; selectedObjectIds/activeArtMeshId non-null",
+                ok
+                        ? "selectedObjectIds=" + selection.selectedObjectIds().size() + " activeArtMeshId="
+                                + selection.activeArtMeshId().orElse("")
+                        : singleLine(selection),
+                ok ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         // Best-effort selection-query bridge: any outcome is PASS (same pattern as
         // notifyStatus). selectionQuery() is a PluginContext default method that may
@@ -616,68 +646,81 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
     private void runLifecycle() {
         try {
             registerAll();
-            recordAssertion("lifecycle.register",
-                "action+menu+section registered without exception", "registered", ProbeTerminal.PASS);
+            recordAssertion(
+                    "lifecycle.register",
+                    "action+menu+section registered without exception",
+                    "registered",
+                    ProbeTerminal.PASS);
             closeAll();
-            recordAssertion("lifecycle.close",
-                "action+menu+section closed without exception", "closed", ProbeTerminal.PASS);
+            recordAssertion(
+                    "lifecycle.close", "action+menu+section closed without exception", "closed", ProbeTerminal.PASS);
             registerAll();
-            recordAssertion("lifecycle.reregister",
-                "action+menu+section registered again without exception", "registered", ProbeTerminal.PASS);
+            recordAssertion(
+                    "lifecycle.reregister",
+                    "action+menu+section registered again without exception",
+                    "registered",
+                    ProbeTerminal.PASS);
             closeAll();
-            recordAssertion("lifecycle.reclose",
-                "action+menu+section closed again without exception", "closed", ProbeTerminal.PASS);
+            recordAssertion(
+                    "lifecycle.reclose",
+                    "action+menu+section closed again without exception",
+                    "closed",
+                    ProbeTerminal.PASS);
         } catch (Exception failure) {
-            recordAssertion("lifecycle.registerClose",
-                "register/close without exception", singleLine(failure), ProbeTerminal.FAIL);
+            recordAssertion(
+                    "lifecycle.registerClose",
+                    "register/close without exception",
+                    singleLine(failure),
+                    ProbeTerminal.FAIL);
             logger.error("CLIPMASK_VIEWER_LIFECYCLE status=FAIL " + singleLine(failure), failure);
         }
     }
 
     private void registerAll() {
-        final Registration actionRegistration = context.actions().register(ACTION_ID,
-            new ActionRegistry.Action() {
-                @Override
-                public String id() {
-                    return ACTION_ID;
-                }
+        final Registration actionRegistration = context.actions().register(ACTION_ID, new ActionRegistry.Action() {
+            @Override
+            public String id() {
+                return ACTION_ID;
+            }
 
-                @Override
-                public String label() {
-                    return "Clip Mask Viewer validation probe";
-                }
+            @Override
+            public String label() {
+                return "Clip Mask Viewer validation probe";
+            }
 
-                @Override
-                public java.util.function.Consumer<ActionRegistry.ActionContext> handler() {
-                    return ignored -> { /* validation action is intentionally a no-op */ };
-                }
-            });
-        final Registration menuRegistration = context.menus().contribute(
-            new MenuRegistry.MenuContribution() {
-                @Override
-                public String menuPath() {
-                    return MENU_PATH;
-                }
+            @Override
+            public java.util.function.Consumer<ActionRegistry.ActionContext> handler() {
+                return ignored -> {
+                    /* validation action is intentionally a no-op */
+                };
+            }
+        });
+        final Registration menuRegistration = context.menus().contribute(new MenuRegistry.MenuContribution() {
+            @Override
+            public String menuPath() {
+                return MENU_PATH;
+            }
 
-                @Override
-                public String actionId() {
-                    return ACTION_ID;
-                }
+            @Override
+            public String actionId() {
+                return ACTION_ID;
+            }
 
-                @Override
-                public int order() {
-                    return SECTION_ORDER;
-                }
-            });
-        final Registration sectionRegistration = context.services().find(UiHostCapabilityService.class).orElse(UiHostCapabilityService.unavailable()).contributeCollapsibleSection(
-            new CollapsibleSectionContribution(
-                EmbeddedPanelId.of(PANEL_ID),
-                SECTION_ID,
-                "Clip Mask Viewer validation probe",
-                SECTION_ORDER,
-                false,
-                PanelView.column(PanelView.button(BUTTON_ID, "Clip Mask Viewer validation", ACTION_ID))
-            ));
+            @Override
+            public int order() {
+                return SECTION_ORDER;
+            }
+        });
+        final Registration sectionRegistration = context.services()
+                .find(UiHostCapabilityService.class)
+                .orElse(UiHostCapabilityService.unavailable())
+                .contributeCollapsibleSection(new CollapsibleSectionContribution(
+                        EmbeddedPanelId.of(PANEL_ID),
+                        SECTION_ID,
+                        "Clip Mask Viewer validation probe",
+                        SECTION_ORDER,
+                        false,
+                        PanelView.column(PanelView.button(BUTTON_ID, "Clip Mask Viewer validation", ACTION_ID))));
         openRegistrations.add(actionRegistration);
         openRegistrations.add(menuRegistration);
         openRegistrations.add(sectionRegistration);
@@ -692,8 +735,11 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
 
     private void runNotifyStatus() {
         try {
-            context.services().find(UiHostCapabilityService.class).orElse(UiHostCapabilityService.unavailable()).notifyStatus(new StatusNotification(
-                STATUS_ID, "INFO", "Clip mask viewer host validation probe completed."));
+            context.services()
+                    .find(UiHostCapabilityService.class)
+                    .orElse(UiHostCapabilityService.unavailable())
+                    .notifyStatus(new StatusNotification(
+                            STATUS_ID, "INFO", "Clip mask viewer host validation probe completed."));
             recordAssertion("status.notify", "best-effort delivery", "delivered", ProbeTerminal.PASS);
         } catch (UnsupportedOperationException unsupported) {
             logger.warn("CLIPMASK_VIEWER_STATUS_NOTIFY unsupported=" + unsupported.getMessage());
@@ -737,7 +783,8 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
         return guid.length() <= 8 ? guid : guid.substring(0, 8);
     }
 
-    private void recordAssertion(final String name, final Object expected, final Object actual, final ProbeTerminal status) {
+    private void recordAssertion(
+            final String name, final Object expected, final Object actual, final ProbeTerminal status) {
         assertions.record(name, expected, actual, status);
     }
 
@@ -745,33 +792,58 @@ public final class ClipMaskViewerHostValidationPlugin implements TurboismPlugin 
         final Path result = stateDir.getParent().resolve("clipmask-viewer-validation-result.properties");
         try {
             final StringBuilder report = new StringBuilder()
-                .append("schemaVersion=1\n")
-                .append("runId=").append(System.getProperty("turboism.validation.runId", "unknown")).append('\n')
-                .append("pluginId=dev.turboism.validation.clipmask-viewer\n")
-                .append("hostVersion=").append(System.getProperty("turboism.validation.hostVersion", "unknown")).append('\n')
-                .append("fixtureName=").append(System.getProperty("turboism.validation.fixtureName", "unknown")).append('\n')
-                .append("modelId=").append(modelId).append('\n')
-                .append("meshCount=").append(meshCount).append('\n')
-                .append("drawableCount=").append(drawableCount).append('\n')
-                .append("drawableMaskCount=").append(drawableMaskCount).append('\n')
-                .append("recordCount=").append(recordCount).append('\n')
-                .append("maskRelationships=").append(maskRelationships).append('\n')
-                .append("referencedMaskCount=").append(referencedMaskCount).append('\n')
-                .append("pureMaskCount=").append(pureMaskCount).append('\n')
-                .append("reopenAttempts=").append(reopenAttempts).append('\n');
+                    .append("schemaVersion=1\n")
+                    .append("runId=")
+                    .append(System.getProperty("turboism.validation.runId", "unknown"))
+                    .append('\n')
+                    .append("pluginId=dev.turboism.validation.clipmask-viewer\n")
+                    .append("hostVersion=")
+                    .append(System.getProperty("turboism.validation.hostVersion", "unknown"))
+                    .append('\n')
+                    .append("fixtureName=")
+                    .append(System.getProperty("turboism.validation.fixtureName", "unknown"))
+                    .append('\n')
+                    .append("modelId=")
+                    .append(modelId)
+                    .append('\n')
+                    .append("meshCount=")
+                    .append(meshCount)
+                    .append('\n')
+                    .append("drawableCount=")
+                    .append(drawableCount)
+                    .append('\n')
+                    .append("drawableMaskCount=")
+                    .append(drawableMaskCount)
+                    .append('\n')
+                    .append("recordCount=")
+                    .append(recordCount)
+                    .append('\n')
+                    .append("maskRelationships=")
+                    .append(maskRelationships)
+                    .append('\n')
+                    .append("referencedMaskCount=")
+                    .append(referencedMaskCount)
+                    .append('\n')
+                    .append("pureMaskCount=")
+                    .append(pureMaskCount)
+                    .append('\n')
+                    .append("reopenAttempts=")
+                    .append(reopenAttempts)
+                    .append('\n');
             for (String sampleLine : sampleLines) {
                 report.append(sampleLine).append('\n');
             }
-            report.append("durationMillis=").append((System.nanoTime() - startedNanos) / 1_000_000L).append('\n');
+            report.append("durationMillis=")
+                    .append((System.nanoTime() - startedNanos) / 1_000_000L)
+                    .append('\n');
             assertions.appendPublication(report, ProbeAssertions.Records.NAMED, "status");
             Files.createDirectories(result.getParent());
-            Files.writeString(result, report.toString(),
-                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            logger.info("CLIPMASK_VIEWER_RESULT_WRITTEN result=" + result
-                + " status=" + assertions.terminal().name() + " " + assertions.counts());
+            Files.writeString(
+                    result, report.toString(), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            logger.info("CLIPMASK_VIEWER_RESULT_WRITTEN result=" + result + " status="
+                    + assertions.terminal().name() + " " + assertions.counts());
         } catch (Exception failure) {
-            logger.error("CLIPMASK_VIEWER_RESULT_WRITE_FAILED result=" + result
-                + " " + singleLine(failure), failure);
+            logger.error("CLIPMASK_VIEWER_RESULT_WRITE_FAILED result=" + result + " " + singleLine(failure), failure);
         }
     }
 }

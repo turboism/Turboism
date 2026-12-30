@@ -1332,9 +1332,7 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
             }
             final boolean saved = (Boolean) callSites(resolver).fileSaveScene().invoke(content, target, false);
-            return saved
-                    ? new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId())
-                    : new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
+            return RuntimeEditorCommandService.saveAsResult(command.commandId(), saved);
         }
         final Object document = currentSupport.modelingDocument(viewContext);
         if (document == null) {
@@ -1356,9 +1354,7 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         } else {
             saved = (Boolean) callSites(resolver).fileSaveModel().invoke(document, target, false);
         }
-        return saved
-                ? new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId())
-                : new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
+        return RuntimeEditorCommandService.saveAsResult(command.commandId(), saved);
     }
 
     /** Internal marker for a sanitized INVALID_STATE outcome. */
