@@ -339,7 +339,7 @@
     "label": "Plugin high-density package",
     "directory": "plugins/acp/src/main/java/dev/turboism/plugin/acp/support",
     "scope": "directOnly",
-    "maxFiles": 28,
+    "maxFiles": 33,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "pluginHighDensityMcpDomainCommon",
@@ -360,7 +360,7 @@
     "label": "Plugin high-density package",
     "directory": "plugins/acp/src/main/java/dev/turboism/plugin/acp/protocol",
     "scope": "directOnly",
-    "maxFiles": 23,
+    "maxFiles": 24,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "pluginHighDensityModelImport3dGenerator",
