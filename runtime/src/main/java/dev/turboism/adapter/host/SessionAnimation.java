@@ -1,19 +1,49 @@
 package dev.turboism.adapter.host;
 
+import dev.turboism.adapter.host.animation.SessionAnimationLease;
+import dev.turboism.adapter.host.animation.SessionAnimationTrack;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
+import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetResult;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
+import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
+import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import dev.turboism.sdk.cubism.model.AnimationDocument;
+import dev.turboism.sdk.cubism.model.AnimationFrameIndexType;
+import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
+import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
+import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
+import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
+import dev.turboism.sdk.cubism.model.AnimationResourceTree;
+import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimePlan;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeRequest;
+import dev.turboism.sdk.cubism.model.AnimationSelectionRetimeResult;
+import dev.turboism.sdk.cubism.model.AnimationTargetVersion;
+import dev.turboism.sdk.cubism.model.AnimationTemplate;
+import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
+import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
+import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ParameterControllers;
+import dev.turboism.sdk.ui.UserFileHandle;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Supplier;
 
 final class SessionAnimationDocument
-        implements dev.turboism.sdk.cubism.model.AnimationDocument,
-                dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
+        implements AnimationDocument, DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
     private final DynamicCubismModelAccess host;
     private final long generation;
-    private final dev.turboism.sdk.cubism.model.AnimationDocument delegate;
+    private final AnimationDocument delegate;
 
     SessionAnimationDocument(
-            final DynamicCubismModelAccess host,
-            final long generation,
-            final dev.turboism.sdk.cubism.model.AnimationDocument delegate) {
+            final DynamicCubismModelAccess host, final long generation, final AnimationDocument delegate) {
         this.host = Objects.requireNonNull(host, "host");
         this.generation = generation;
         this.delegate = Objects.requireNonNull(delegate, "delegate");
@@ -21,7 +51,7 @@ final class SessionAnimationDocument
 
     @Override
     public boolean isVetoGuarded() {
-        return dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
+        return DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override
@@ -35,7 +65,7 @@ final class SessionAnimationDocument
     }
 
     @Override
-    public java.util.Optional<String> currentSceneName() {
+    public Optional<String> currentSceneName() {
         return host.guarded(generation, delegate::currentSceneName);
     }
 
@@ -45,25 +75,96 @@ final class SessionAnimationDocument
     }
 
     @Override
-    public List<dev.turboism.sdk.cubism.model.AnimationScene> scenes() {
+    public List<AnimationScene> scenes() {
         return host.guarded(generation, delegate::scenes).stream()
-                .map(scene -> (dev.turboism.sdk.cubism.model.AnimationScene)
-                        new SessionAnimationScene(host, generation, scene))
+                .map(scene -> (AnimationScene) new SessionAnimationScene(host, generation, scene))
                 .toList();
+    }
+
+    @Override
+    public AnimationTargetVersion targetVersion() {
+        return host.guarded(generation, delegate::targetVersion);
+    }
+
+    @Override
+    public void setTargetVersion(final AnimationTargetVersion targetVersion) {
+        host.guardedVoid(generation, () -> delegate.setTargetVersion(targetVersion));
+    }
+
+    @Override
+    public boolean smoothCurveLegacyMode() {
+        return host.guarded(generation, delegate::smoothCurveLegacyMode);
+    }
+
+    @Override
+    public void setSmoothCurveLegacyMode(final boolean smoothCurveLegacyMode) {
+        host.guardedVoid(generation, () -> delegate.setSmoothCurveLegacyMode(smoothCurveLegacyMode));
+    }
+
+    @Override
+    public AnimationScene createScene(final String name) {
+        return new SessionAnimationScene(host, generation, host.guarded(generation, () -> delegate.createScene(name)));
+    }
+
+    @Override
+    public AnimationScene duplicateScene(final String sceneGuid, final String newName) {
+        return new SessionAnimationScene(
+                host, generation, host.guarded(generation, () -> delegate.duplicateScene(sceneGuid, newName)));
+    }
+
+    @Override
+    public void reorderScene(final String sceneGuid, final int targetIndex) {
+        host.guardedVoid(generation, () -> delegate.reorderScene(sceneGuid, targetIndex));
+    }
+
+    @Override
+    public void deleteScene(final String sceneGuid) {
+        host.guardedVoid(generation, () -> delegate.deleteScene(sceneGuid));
+    }
+
+    @Override
+    public AnimationResourceTree resources() {
+        return host.guarded(generation, delegate::resources);
+    }
+
+    @Override
+    public AnimationResourceEntry renameResource(final String resourceGuid, final String newName) {
+        return host.guarded(generation, () -> delegate.renameResource(resourceGuid, newName));
+    }
+
+    @Override
+    public AnimationResourceEntry relinkResource(final String resourceGuid, final UserFileHandle file) {
+        return host.guarded(generation, () -> delegate.relinkResource(resourceGuid, file));
+    }
+
+    @Override
+    public AnimationResourceGroup createResourceGroup(
+            final String parentGroupGuid, final String name, final int index) {
+        return host.guarded(generation, () -> delegate.createResourceGroup(parentGroupGuid, name, index));
+    }
+
+    @Override
+    public AnimationResourceGroup renameResourceGroup(final String groupGuid, final String newName) {
+        return host.guarded(generation, () -> delegate.renameResourceGroup(groupGuid, newName));
+    }
+
+    @Override
+    public void moveResourceEntry(final String entryGuid, final String targetGroupGuid, final int index) {
+        host.guardedVoid(generation, () -> delegate.moveResourceEntry(entryGuid, targetGroupGuid, index));
+    }
+
+    @Override
+    public void removeResourceGroup(final String groupGuid) {
+        host.guardedVoid(generation, () -> delegate.removeResourceGroup(groupGuid));
     }
 }
 
-final class SessionAnimationScene
-        implements dev.turboism.sdk.cubism.model.AnimationScene,
-                dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
+final class SessionAnimationScene implements AnimationScene, DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
     private final DynamicCubismModelAccess host;
     private final long generation;
-    private final dev.turboism.sdk.cubism.model.AnimationScene delegate;
+    private final AnimationScene delegate;
 
-    SessionAnimationScene(
-            final DynamicCubismModelAccess host,
-            final long generation,
-            final dev.turboism.sdk.cubism.model.AnimationScene delegate) {
+    SessionAnimationScene(final DynamicCubismModelAccess host, final long generation, final AnimationScene delegate) {
         this.host = Objects.requireNonNull(host, "host");
         this.generation = generation;
         this.delegate = Objects.requireNonNull(delegate, "delegate");
@@ -71,7 +172,7 @@ final class SessionAnimationScene
 
     @Override
     public boolean isVetoGuarded() {
-        return dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
+        return DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override
@@ -85,12 +186,12 @@ final class SessionAnimationScene
     }
 
     @Override
-    public java.util.Optional<String> tag() {
+    public Optional<String> tag() {
         return host.guarded(generation, delegate::tag);
     }
 
     @Override
-    public java.util.Map<Integer, String> markers() {
+    public Map<Integer, String> markers() {
         return host.guarded(generation, delegate::markers);
     }
 
@@ -135,10 +236,10 @@ final class SessionAnimationScene
     }
 
     @Override
-    public List<dev.turboism.sdk.cubism.model.AnimationTrack> tracks() {
+    public List<AnimationTrack> tracks() {
+        final SessionAnimationLease lease = lease();
         return host.guarded(generation, delegate::tracks).stream()
-                .map(track -> (dev.turboism.sdk.cubism.model.AnimationTrack)
-                        new SessionAnimationTrack(host, generation, track))
+                .map(track -> (AnimationTrack) new SessionAnimationTrack(lease, track))
                 .toList();
     }
 
@@ -163,13 +264,153 @@ final class SessionAnimationScene
     }
 
     @Override
-    public dev.turboism.sdk.cubism.model.AnimationCurveType defaultCurveType() {
+    public AnimationCurveType defaultCurveType() {
         return host.guarded(generation, delegate::defaultCurveType);
     }
 
     @Override
-    public void setDefaultCurveType(final dev.turboism.sdk.cubism.model.AnimationCurveType curveType) {
+    public void setDefaultCurveType(final AnimationCurveType curveType) {
         host.guardedVoid(generation, () -> delegate.setDefaultCurveType(curveType));
+    }
+
+    @Override
+    public AnimationCurveType defaultPartCurveType() {
+        return host.guarded(generation, delegate::defaultPartCurveType);
+    }
+
+    @Override
+    public void setDefaultPartCurveType(final AnimationCurveType curveType) {
+        host.guardedVoid(generation, () -> delegate.setDefaultPartCurveType(curveType));
+    }
+
+    @Override
+    public boolean lockMarker() {
+        return host.guarded(generation, delegate::lockMarker);
+    }
+
+    @Override
+    public void setLockMarker(final boolean lockMarker) {
+        host.guardedVoid(generation, () -> delegate.setLockMarker(lockMarker));
+    }
+
+    @Override
+    public boolean freezeMode() {
+        return host.guarded(generation, delegate::freezeMode);
+    }
+
+    @Override
+    public void setFreezeMode(final boolean freezeMode) {
+        host.guardedVoid(generation, () -> delegate.setFreezeMode(freezeMode));
+    }
+
+    @Override
+    public int freezePos() {
+        return host.guarded(generation, delegate::freezePos);
+    }
+
+    @Override
+    public void setFreezePos(final int freezePos) {
+        host.guardedVoid(generation, () -> delegate.setFreezePos(freezePos));
+    }
+
+    @Override
+    public boolean fixAspect() {
+        return host.guarded(generation, delegate::fixAspect);
+    }
+
+    @Override
+    public void setFixAspect(final boolean fixAspect) {
+        host.guardedVoid(generation, () -> delegate.setFixAspect(fixAspect));
+    }
+
+    @Override
+    public boolean exportMotionFile() {
+        return host.guarded(generation, delegate::exportMotionFile);
+    }
+
+    @Override
+    public void setExportMotionFile(final boolean exportMotionFile) {
+        host.guardedVoid(generation, () -> delegate.setExportMotionFile(exportMotionFile));
+    }
+
+    @Override
+    public boolean loopMotionEditAssist() {
+        return host.guarded(generation, delegate::loopMotionEditAssist);
+    }
+
+    @Override
+    public void setLoopMotionEditAssist(final boolean loopMotionEditAssist) {
+        host.guardedVoid(generation, () -> delegate.setLoopMotionEditAssist(loopMotionEditAssist));
+    }
+
+    @Override
+    public int fadeInMillis() {
+        return host.guarded(generation, delegate::fadeInMillis);
+    }
+
+    @Override
+    public void setFadeInMillis(final int fadeInMillis) {
+        host.guardedVoid(generation, () -> delegate.setFadeInMillis(fadeInMillis));
+    }
+
+    @Override
+    public int fadeOutMillis() {
+        return host.guarded(generation, delegate::fadeOutMillis);
+    }
+
+    @Override
+    public void setFadeOutMillis(final int fadeOutMillis) {
+        host.guardedVoid(generation, () -> delegate.setFadeOutMillis(fadeOutMillis));
+    }
+
+    @Override
+    public boolean bezierRestricted() {
+        return host.guarded(generation, delegate::bezierRestricted);
+    }
+
+    @Override
+    public void setBezierRestricted(final boolean bezierRestricted) {
+        host.guardedVoid(generation, () -> delegate.setBezierRestricted(bezierRestricted));
+    }
+
+    @Override
+    public Color background() {
+        return host.guarded(generation, delegate::background);
+    }
+
+    @Override
+    public void setBackground(final Color background) {
+        host.guardedVoid(generation, () -> delegate.setBackground(background));
+    }
+
+    @Override
+    public AnimationFrameIndexType frameIndexType() {
+        return host.guarded(generation, delegate::frameIndexType);
+    }
+
+    @Override
+    public void setFrameIndexType(final AnimationFrameIndexType frameIndexType) {
+        host.guardedVoid(generation, () -> delegate.setFrameIndexType(frameIndexType));
+    }
+
+    @Override
+    public AnimationTargetVersion targetVersion() {
+        return host.guarded(generation, delegate::targetVersion);
+    }
+
+    @Override
+    public void setTargetVersion(final AnimationTargetVersion targetVersion) {
+        host.guardedVoid(generation, () -> delegate.setTargetVersion(targetVersion));
+    }
+
+    @Override
+    public boolean durationLock() {
+        return host.guarded(generation, delegate::durationLock);
+    }
+
+    @Override
+    public void setDurationLock(final boolean durationLock) {
+        host.guardedVoid(generation, () -> delegate.setDurationLock(durationLock));
     }
 
     @Override
@@ -178,303 +419,197 @@ final class SessionAnimationScene
     }
 
     @Override
-    public List<dev.turboism.sdk.cubism.model.AnimationTrack> parameterControllerTracks() {
+    public void setStartFrame(final int startFrame) {
+        host.guardedVoid(generation, () -> delegate.setStartFrame(startFrame));
+    }
+
+    @Override
+    public void setDurationFrames(final int durationFrames) {
+        host.guardedVoid(generation, () -> delegate.setDurationFrames(durationFrames));
+    }
+
+    @Override
+    public void setFramesPerSecond(final double framesPerSecond) {
+        host.guardedVoid(generation, () -> delegate.setFramesPerSecond(framesPerSecond));
+    }
+
+    @Override
+    public void setWidth(final int width) {
+        host.guardedVoid(generation, () -> delegate.setWidth(width));
+    }
+
+    @Override
+    public void setHeight(final int height) {
+        host.guardedVoid(generation, () -> delegate.setHeight(height));
+    }
+
+    @Override
+    public void setLoopMotion(final boolean loopMotion) {
+        host.guardedVoid(generation, () -> delegate.setLoopMotion(loopMotion));
+    }
+
+    @Override
+    public void setWorkspaceRange(final int startFrame, final int endFrame) {
+        host.guardedVoid(generation, () -> delegate.setWorkspaceRange(startFrame, endFrame));
+    }
+
+    @Override
+    public void setTag(final String tag) {
+        host.guardedVoid(generation, () -> delegate.setTag(tag));
+    }
+
+    @Override
+    public void setMarker(final int frame, final String label) {
+        host.guardedVoid(generation, () -> delegate.setMarker(frame, label));
+    }
+
+    @Override
+    public void removeMarker(final int frame) {
+        host.guardedVoid(generation, () -> delegate.removeMarker(frame));
+    }
+
+    @Override
+    public AnimationTrack addGroupTrack(final String name) {
+        return new SessionAnimationTrack(lease(), host.guarded(generation, () -> delegate.addGroupTrack(name)));
+    }
+
+    @Override
+    public AnimationTrack addTrack(final AnimationTrackKind kind, final String name) {
+        return new SessionAnimationTrack(lease(), host.guarded(generation, () -> delegate.addTrack(kind, name)));
+    }
+
+    @Override
+    public AnimationTrack addTrack(
+            final AnimationTrackKind kind, final String name, final AnimationTrackAssetBinding assetBinding) {
+        return new SessionAnimationTrack(
+                lease(), host.guarded(generation, () -> delegate.addTrack(kind, name, assetBinding)));
+    }
+
+    @Override
+    public void removeTrack(final String trackGuid) {
+        host.guardedVoid(generation, () -> delegate.removeTrack(trackGuid));
+    }
+
+    @Override
+    public void reorderTrack(final String trackGuid, final int targetIndex) {
+        host.guardedVoid(generation, () -> delegate.reorderTrack(trackGuid, targetIndex));
+    }
+
+    @Override
+    public AnimationTemplate captureTemplate(final String trackGuid, final int startFrame, final int endFrame) {
+        return host.guarded(generation, () -> delegate.captureTemplate(trackGuid, startFrame, endFrame));
+    }
+
+    @Override
+    public AnimationTemplateApplyResult applyTemplate(
+            final AnimationTemplate template,
+            final String targetTrackGuid,
+            final int targetStartFrame,
+            final boolean replaceExisting) {
+        return host.guarded(
+                generation, () -> delegate.applyTemplate(template, targetTrackGuid, targetStartFrame, replaceExisting));
+    }
+
+    @Override
+    public AnimationKeyframeBatchResult applyKeyframeBatch(final List<AnimationKeyframeBatchOperation> operations) {
+        return host.guarded(generation, () -> delegate.applyKeyframeBatch(operations));
+    }
+
+    @Override
+    public AnimationSelectionRetimePlan planSelectionRetime(final AnimationSelectionRetimeRequest request) {
+        return host.guarded(generation, () -> delegate.planSelectionRetime(request));
+    }
+
+    @Override
+    public AnimationSelectionRetimeResult retimeSelection(final AnimationSelectionRetimeRequest request) {
+        return host.guarded(generation, () -> delegate.retimeSelection(request));
+    }
+
+    @Override
+    public AnimationBezierKeyPastePlan planBezierKeyPaste(final AnimationBezierKeyPasteRequest request) {
+        return host.guarded(generation, () -> delegate.planBezierKeyPaste(request));
+    }
+
+    @Override
+    public AnimationBezierKeyPasteResult pasteKeysWithCurves(final AnimationBezierKeyPasteRequest request) {
+        return host.guarded(generation, () -> delegate.pasteKeysWithCurves(request));
+    }
+
+    @Override
+    public AnimationCyclicPhaseOffsetPlan planCyclicPhaseOffset(final AnimationCyclicPhaseOffsetRequest request) {
+        return host.guarded(generation, () -> delegate.planCyclicPhaseOffset(request));
+    }
+
+    @Override
+    public AnimationCyclicPhaseOffsetResult applyCyclicPhaseOffset(final AnimationCyclicPhaseOffsetRequest request) {
+        return host.guarded(generation, () -> delegate.applyCyclicPhaseOffset(request));
+    }
+
+    @Override
+    public List<AnimationTrack> parameterControllerTracks() {
+        final SessionAnimationLease lease = lease();
         return host.guarded(generation, delegate::parameterControllerTracks).stream()
-                .map(track -> (dev.turboism.sdk.cubism.model.AnimationTrack)
-                        new SessionAnimationTrack(host, generation, track))
+                .map(track -> (AnimationTrack) new SessionAnimationTrack(lease, track))
                 .toList();
     }
 
     @Override
-    public List<dev.turboism.sdk.cubism.model.ParameterControllers.CalculationOrderEntry>
-            parameterControllerCalculationOrder() {
+    public List<ParameterControllers.CalculationOrderEntry> parameterControllerCalculationOrder() {
         return host.guarded(generation, delegate::parameterControllerCalculationOrder);
     }
 
     @Override
-    public void setParameterControllerCalculationOrder(
-            final List<dev.turboism.sdk.cubism.model.ParameterControllers.CalculationOrderUpdate> order) {
+    public void setParameterControllerCalculationOrder(final List<ParameterControllers.CalculationOrderUpdate> order) {
         host.guardedVoid(generation, () -> delegate.setParameterControllerCalculationOrder(order));
     }
 
     @Override
-    public dev.turboism.sdk.cubism.model.ParameterControllers.PreviewBakeResult previewBakeParameterControllers() {
+    public ParameterControllers.PreviewBakeResult previewBakeParameterControllers() {
         return host.guarded(generation, delegate::previewBakeParameterControllers);
     }
-}
 
-final class SessionAnimationTrack implements dev.turboism.sdk.cubism.model.AnimationTrack {
-    private final DynamicCubismModelAccess host;
-    private final long generation;
-    private final dev.turboism.sdk.cubism.model.AnimationTrack delegate;
-
-    SessionAnimationTrack(
-            final DynamicCubismModelAccess host,
-            final long generation,
-            final dev.turboism.sdk.cubism.model.AnimationTrack delegate) {
-        this.host = Objects.requireNonNull(host, "host");
-        this.generation = generation;
-        this.delegate = Objects.requireNonNull(delegate, "delegate");
+    private SessionAnimationLease lease() {
+        return new HostAnimationLease(host, generation);
     }
 
-    @Override
-    public String guid() {
-        return host.guarded(generation, delegate::guid);
+    static SessionAnimationLease leaseFor(final DynamicCubismModelAccess host, final long generation) {
+        return new HostAnimationLease(host, generation);
     }
 
-    @Override
-    public String name() {
-        return host.guarded(generation, delegate::name);
-    }
+    private static final class HostAnimationLease implements SessionAnimationLease {
+        private final DynamicCubismModelAccess host;
+        private final long generation;
 
-    @Override
-    public dev.turboism.sdk.cubism.model.AnimationTrackKind kind() {
-        return host.guarded(generation, delegate::kind);
-    }
-
-    @Override
-    public int startFrame() {
-        return host.guarded(generation, delegate::startFrame);
-    }
-
-    @Override
-    public int durationFrames() {
-        return host.guarded(generation, delegate::durationFrames);
-    }
-
-    @Override
-    public List<Integer> keyframeFrames() {
-        return host.guarded(generation, delegate::keyframeFrames);
-    }
-
-    @Override
-    public boolean visible() {
-        return host.guarded(generation, delegate::visible);
-    }
-
-    @Override
-    public boolean editable() {
-        return host.guarded(generation, delegate::editable);
-    }
-
-    @Override
-    public boolean muted() {
-        return host.guarded(generation, delegate::muted);
-    }
-
-    @Override
-    public boolean repeat() {
-        return host.guarded(generation, delegate::repeat);
-    }
-
-    @Override
-    public List<dev.turboism.sdk.cubism.model.AnimationTrack> children() {
-        return host.guarded(generation, delegate::children).stream()
-                .map(child -> (dev.turboism.sdk.cubism.model.AnimationTrack)
-                        new SessionAnimationTrack(host, generation, child))
-                .toList();
-    }
-
-    @Override
-    public List<dev.turboism.sdk.cubism.model.AnimationAttribute> attributes() {
-        return host.guarded(generation, delegate::attributes).stream()
-                .map(attribute -> (dev.turboism.sdk.cubism.model.AnimationAttribute)
-                        new SessionAnimationAttribute(host, generation, attribute))
-                .toList();
-    }
-
-    @Override
-    public java.util.Optional<String> linkedModelGuid() {
-        return host.guarded(generation, delegate::linkedModelGuid);
-    }
-
-    @Override
-    public java.util.Optional<String> linkedSceneGuid() {
-        return host.guarded(generation, delegate::linkedSceneGuid);
-    }
-
-    @Override
-    public int setParameterKeyframes(
-            final java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, java.util.Map<Integer, Double>>
-                    parameterKeyframes,
-            final java.util.OptionalInt durationFrames) {
-        return host.guarded(generation, () -> delegate.setParameterKeyframes(parameterKeyframes, durationFrames));
-    }
-
-    @Override
-    public java.util.Optional<dev.turboism.sdk.cubism.model.ParameterControllers> parameterControllers() {
-        return host.guarded(generation, delegate::parameterControllers)
-                .map(controllers -> new SessionParameterControllers(host, generation, controllers));
-    }
-
-    @Override
-    public java.util.Optional<dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect> paramCtrlGroupsEffect() {
-        return host.guarded(generation, delegate::paramCtrlGroupsEffect).map(effect -> {
-            final List<dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group> wrappedGroups =
-                    effect.groups().stream()
-                            .map(group -> new dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group(
-                                    group.headControllerGuid(),
-                                    group.controllerGuids(),
-                                    group.expanded(),
-                                    group.blendAttribute()
-                                            .map(attr -> new SessionAnimationAttribute(host, generation, attr))))
-                            .toList();
-            final List<dev.turboism.sdk.cubism.model.AnimationAttribute> wrappedAttrs =
-                    effect.markerAttributes().stream()
-                            .map(attr -> (dev.turboism.sdk.cubism.model.AnimationAttribute)
-                                    new SessionAnimationAttribute(host, generation, attr))
-                            .toList();
-            return new dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect(
-                    effect.active(), effect.name(), wrappedGroups, wrappedAttrs);
-        });
-    }
-}
-
-final class SessionAnimationAttribute implements dev.turboism.sdk.cubism.model.AnimationAttribute {
-    final DynamicCubismModelAccess host;
-    final long generation;
-    final dev.turboism.sdk.cubism.model.AnimationAttribute delegate;
-
-    SessionAnimationAttribute(
-            final DynamicCubismModelAccess host,
-            final long generation,
-            final dev.turboism.sdk.cubism.model.AnimationAttribute delegate) {
-        this.host = Objects.requireNonNull(host, "host");
-        this.generation = generation;
-        this.delegate = Objects.requireNonNull(delegate, "delegate");
-    }
-
-    private DynamicCubismModelAccess ownerAccess() {
-        return host;
-    }
-
-    @Override
-    public String id() {
-        return host.guarded(generation, delegate::id);
-    }
-
-    @Override
-    public String name() {
-        return host.guarded(generation, delegate::name);
-    }
-
-    @Override
-    public String guid() {
-        return host.guarded(generation, delegate::guid);
-    }
-
-    @Override
-    public String effectId() {
-        return host.guarded(generation, delegate::effectId);
-    }
-
-    @Override
-    public java.util.Optional<dev.turboism.sdk.cubism.id.ParameterId> parameterId() {
-        return host.guarded(generation, delegate::parameterId);
-    }
-
-    @Override
-    public dev.turboism.sdk.cubism.model.AnimationAttributeKind kind() {
-        return host.guarded(generation, delegate::kind);
-    }
-
-    @Override
-    public boolean active() {
-        return host.guarded(generation, delegate::active);
-    }
-
-    @Override
-    public boolean editable() {
-        return host.guarded(generation, delegate::editable);
-    }
-
-    @Override
-    public List<dev.turboism.sdk.cubism.model.AnimationKeyframe> keyframes() {
-        return host.guarded(generation, delegate::keyframes);
-    }
-
-    @Override
-    public void setKeyframe(final int frame, final double value) {
-        host.guardedVoid(generation, () -> delegate.setKeyframe(frame, value));
-    }
-
-    @Override
-    public int setKeyframes(final java.util.Map<Integer, Double> keyframesByFrame) {
-        return host.guarded(generation, () -> delegate.setKeyframes(keyframesByFrame));
-    }
-
-    @Override
-    public void setKeyframe(
-            final int frame, final double value, final dev.turboism.sdk.cubism.model.AnimationCurveType curveType) {
-        host.guardedVoid(generation, () -> delegate.setKeyframe(frame, value, curveType));
-    }
-
-    @Override
-    public void setKeyframe(final int frame, final float x, final float y) {
-        host.guardedVoid(generation, () -> delegate.setKeyframe(frame, x, y));
-    }
-
-    @Override
-    public void removeKeyframe(final int frame) {
-        host.guardedVoid(generation, () -> delegate.removeKeyframe(frame));
-    }
-
-    @Override
-    public int offsetKeyframes(final int frameDelta) {
-        return host.guarded(generation, () -> delegate.offsetKeyframes(frameDelta));
-    }
-
-    @Override
-    public int scaleKeyframeTimes(final double factor, final int originFrame) {
-        return host.guarded(generation, () -> delegate.scaleKeyframeTimes(factor, originFrame));
-    }
-
-    @Override
-    public int quantizeKeyframes(final int stepFrames) {
-        return host.guarded(generation, () -> delegate.quantizeKeyframes(stepFrames));
-    }
-
-    @Override
-    public int copyKeyframesFrom(final dev.turboism.sdk.cubism.model.AnimationAttribute source, final boolean replace) {
-        Objects.requireNonNull(source, "source");
-        final dev.turboism.sdk.cubism.model.AnimationAttribute unwrapped = unwrap(host, generation, source);
-        return host.guarded(generation, () -> delegate.copyKeyframesFrom(unwrapped, replace));
-    }
-
-    @Override
-    public int applyCurveType(final dev.turboism.sdk.cubism.model.AnimationCurveType curveType) {
-        return host.guarded(generation, () -> delegate.applyCurveType(curveType));
-    }
-
-    @Override
-    public int applyCurveType(
-            final dev.turboism.sdk.cubism.model.AnimationCurveType curveType, final int fromFrame, final int toFrame) {
-        return host.guarded(generation, () -> delegate.applyCurveType(curveType, fromFrame, toFrame));
-    }
-
-    @Override
-    public void recordKeyframe(final int frame, final dev.turboism.sdk.cubism.model.AnimationCurveType curveType) {
-        host.guardedVoid(generation, () -> delegate.recordKeyframe(frame, curveType));
-    }
-
-    @Override
-    public int bakeEvaluated(
-            final int fromFrame,
-            final int toFrame,
-            final int stepFrames,
-            final dev.turboism.sdk.cubism.model.AnimationCurveType curveType) {
-        return host.guarded(generation, () -> delegate.bakeEvaluated(fromFrame, toFrame, stepFrames, curveType));
-    }
-
-    static dev.turboism.sdk.cubism.model.AnimationAttribute unwrap(
-            final DynamicCubismModelAccess host,
-            final long expectedGeneration,
-            final dev.turboism.sdk.cubism.model.AnimationAttribute value) {
-        if (value instanceof SessionAnimationAttribute session
-                && session.ownerAccess() == host
-                && session.generation == expectedGeneration) {
-            return session.delegate;
+        private HostAnimationLease(final DynamicCubismModelAccess host, final long generation) {
+            this.host = Objects.requireNonNull(host, "host");
+            this.generation = generation;
         }
-        throw DynamicCubismModelAccess.staleFailure();
+
+        @Override
+        public <T> T guarded(final Supplier<T> action) {
+            return host.guarded(generation, action);
+        }
+
+        @Override
+        public void guardedVoid(final Runnable action) {
+            host.guardedVoid(generation, action);
+        }
+
+        @Override
+        public boolean matches(final SessionAnimationLease other) {
+            return other instanceof HostAnimationLease that
+                    && this.host == that.host
+                    && this.generation == that.generation;
+        }
+
+        @Override
+        public IllegalStateException staleFailure() {
+            return DynamicCubismModelAccess.staleFailure();
+        }
+
+        @Override
+        public ParameterControllers wrapParameterControllers(final ParameterControllers controllers) {
+            return new SessionParameterControllers(host, generation, controllers);
+        }
     }
 }

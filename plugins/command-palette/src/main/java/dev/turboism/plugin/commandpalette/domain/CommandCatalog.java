@@ -17,6 +17,10 @@ import dev.turboism.sdk.cubism.service.query.ModelHierarchy;
 import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.ui.workspace.WorkspaceId;
+import dev.turboism.sdk.ui.workspace.WorkspaceInfo;
+import dev.turboism.sdk.ui.workspace.WorkspaceService;
+import dev.turboism.sdk.ui.workspace.WorkspaceStatus;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -25,6 +29,8 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 /**
  * Builds the palette's row set: every {@link EditorCommand} the host currently admits
@@ -59,6 +65,9 @@ public final class CommandCatalog {
     /** Extension identifying Cubism animation project files. */
     private static final String ANIMATION_PROJECT_EXTENSION = ".can3";
 
+    private static final Comparator<CommandMatcher.Entry> NAME_ORDER =
+            Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER);
+
     private CommandCatalog() {}
 
     /**
@@ -69,11 +78,38 @@ public final class CommandCatalog {
      * @return immutable sorted list of palette entries
      */
     public static List<CommandMatcher.Entry> entries(final PluginContext context) {
+        return baseEntries(context);
+    }
+
+    /**
+     * Returns sorted base palette entries (host commands, plugin actions, and recent projects)
+     * without querying model entities.
+     *
+     * @param context plugin context used to query host services
+     * @return immutable sorted list of base palette entries
+     */
+    public static List<CommandMatcher.Entry> baseEntries(final PluginContext context) {
+        return baseEntries(context, List.of());
+    }
+
+    /**
+     * Returns sorted base palette entries (host commands, plugin actions, recent projects, and
+     * asynchronously loaded workspace entries) without querying model entities.
+     *
+     * @param context plugin context used to query host services
+     * @param workspaceEntries asynchronously loaded workspace entries, may be {@code null} or empty
+     * @return immutable sorted list of base palette entries
+     */
+    public static List<CommandMatcher.Entry> baseEntries(
+            final PluginContext context, final List<CommandMatcher.Entry> workspaceEntries) {
         final ActionCatalogService.ShortcutSnapshot shortcuts = shortcuts(context);
         final List<CommandMatcher.Entry> entries = new ArrayList<>(commands(context, shortcuts));
         entries.addAll(actions(context, shortcuts));
         entries.addAll(projects(context));
-        entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
+        if (workspaceEntries != null && !workspaceEntries.isEmpty()) {
+            entries.addAll(workspaceEntries);
+        }
+        entries.sort(NAME_ORDER);
         return List.copyOf(entries);
     }
 
@@ -86,13 +122,172 @@ public final class CommandCatalog {
      * @return immutable sorted list of palette entries
      */
     public static List<CommandMatcher.Entry> entries(final PluginContext context, final ModelEntityIndex entityIndex) {
+        return entries(context, entityIndex, List.of());
+    }
+
+    /**
+     * Returns all palette entries — host commands, plugin actions, recent projects, cached
+     * model entities from {@code entityIndex}, and asynchronously loaded workspace entries —
+     * ordered by display name.
+     *
+     * @param context plugin context used to query host services
+     * @param entityIndex cached model entity index
+     * @param workspaceEntries asynchronously loaded workspace entries, may be {@code null} or empty
+     * @return immutable sorted list of palette entries
+     */
+    public static List<CommandMatcher.Entry> entries(
+            final PluginContext context,
+            final ModelEntityIndex entityIndex,
+            final List<CommandMatcher.Entry> workspaceEntries) {
         Objects.requireNonNull(entityIndex, "entityIndex");
-        final ActionCatalogService.ShortcutSnapshot shortcuts = shortcuts(context);
-        final List<CommandMatcher.Entry> entries = new ArrayList<>(commands(context, shortcuts));
-        entries.addAll(actions(context, shortcuts));
-        entries.addAll(projects(context));
-        entries.addAll(entityIndex.entries(context));
-        entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
+        return entries(context, entityIndex.snapshot(context), workspaceEntries);
+    }
+
+    /**
+     * Returns all palette entries — host commands, plugin actions, recent projects, and model
+     * entities from {@code modelSnapshot} — ordered by display name using linear merge.
+     *
+     * @param context plugin context used to query host services
+     * @param modelSnapshot pre-sorted model entity snapshot
+     * @return immutable sorted list of palette entries
+     */
+    public static List<CommandMatcher.Entry> entries(
+            final PluginContext context, final ModelEntitySnapshot modelSnapshot) {
+        return entries(context, modelSnapshot, List.of());
+    }
+
+    /**
+     * Returns all palette entries — host commands, plugin actions, recent projects, model
+     * entities from {@code modelSnapshot}, and asynchronously loaded workspace entries — ordered
+     * by display name using linear merge.
+     *
+     * @param context plugin context used to query host services
+     * @param modelSnapshot pre-sorted model entity snapshot
+     * @param workspaceEntries asynchronously loaded workspace entries, may be {@code null} or empty
+     * @return immutable sorted list of palette entries
+     */
+    public static List<CommandMatcher.Entry> entries(
+            final PluginContext context,
+            final ModelEntitySnapshot modelSnapshot,
+            final List<CommandMatcher.Entry> workspaceEntries) {
+        Objects.requireNonNull(modelSnapshot, "modelSnapshot");
+        return mergeEntries(baseEntries(context, workspaceEntries), modelSnapshot.entries());
+    }
+
+    /**
+     * Merges two entry lists already sorted by {@link String#CASE_INSENSITIVE_ORDER} on display
+     * name in {@code O(M + N)} time, preserving base-before-entity tie order and returning
+     * {@code baseEntries} directly when {@code modelEntries} is empty.
+     *
+     * @param baseEntries sorted base palette entries
+     * @param modelEntries sorted model entity entries
+     * @return immutable merged list ordered by display name
+     */
+    public static List<CommandMatcher.Entry> mergeEntries(
+            final List<CommandMatcher.Entry> baseEntries, final List<CommandMatcher.Entry> modelEntries) {
+        Objects.requireNonNull(baseEntries, "baseEntries");
+        Objects.requireNonNull(modelEntries, "modelEntries");
+        if (modelEntries.isEmpty()) {
+            return List.copyOf(baseEntries);
+        }
+        if (baseEntries.isEmpty()) {
+            return List.copyOf(modelEntries);
+        }
+        final int baseSize = baseEntries.size();
+        final int modelSize = modelEntries.size();
+        final List<CommandMatcher.Entry> merged = new ArrayList<>(baseSize + modelSize);
+        int baseIndex = 0;
+        int modelIndex = 0;
+        while (baseIndex < baseSize && modelIndex < modelSize) {
+            final CommandMatcher.Entry base = baseEntries.get(baseIndex);
+            final CommandMatcher.Entry model = modelEntries.get(modelIndex);
+            if (NAME_ORDER.compare(base, model) <= 0) {
+                merged.add(base);
+                baseIndex++;
+            } else {
+                merged.add(model);
+                modelIndex++;
+            }
+        }
+        while (baseIndex < baseSize) {
+            merged.add(baseEntries.get(baseIndex++));
+        }
+        while (modelIndex < modelSize) {
+            merged.add(modelEntries.get(modelIndex++));
+        }
+        return List.copyOf(merged);
+    }
+
+    /**
+     * Queries {@link WorkspaceService#current()} asynchronously and maps the returned snapshot
+     * into workspace switch, save-default, and reset-default palette entries. Fails closed:
+     * absent services, {@link WorkspaceService#isAvailable()} returning {@code false}, denied
+     * permissions, or async failures yield an empty list without blocking or throwing.
+     *
+     * @param context plugin context used to query host services
+     * @return completion stage yielding immutable workspace entries
+     */
+    public static CompletionStage<List<CommandMatcher.Entry>> workspacesAsync(final PluginContext context) {
+        Objects.requireNonNull(context, "context");
+        final WorkspaceService service = workspaceService(context);
+        if (service == null) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        final CompletionStage<WorkspaceStatus> stage;
+        try {
+            stage = service.current();
+        } catch (RuntimeException failure) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        if (stage == null) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        final PluginLocalization localization = context.localization();
+        return stage.handle((status, failure) -> {
+            if (failure != null) {
+                return List.of();
+            }
+            return workspaceEntries(status, localization);
+        });
+    }
+
+    /**
+     * Maps one {@link WorkspaceStatus} snapshot into palette entries (all host-offered workspaces
+     * with an active badge on the currently applied workspace, plus save-default and reset-default
+     * actions). Returns an empty list when {@code status} is {@code null} or unavailable.
+     *
+     * @param status workspace status snapshot, may be {@code null}
+     * @param localization plugin localization bundle
+     * @return immutable list of workspace palette entries
+     */
+    public static List<CommandMatcher.Entry> workspaceEntries(
+            final WorkspaceStatus status, final PluginLocalization localization) {
+        if (status == null || status.availability() != WorkspaceStatus.Availability.AVAILABLE) {
+            return List.of();
+        }
+        final String workspaceBadge = localization.text("palette.badge.workspace", "Workspace");
+        final String activeBadge = localization.text("palette.badge.workspace.active", "Active");
+        final Optional<WorkspaceId> activeId = status.current().map(WorkspaceInfo::id);
+        final List<CommandMatcher.Entry> entries =
+                new ArrayList<>(status.available().size() + 2);
+        final Set<String> seenIds = new HashSet<>();
+        for (final WorkspaceInfo info : status.available()) {
+            if (info == null) {
+                continue;
+            }
+            final boolean active = activeId.isPresent() && activeId.get().equals(info.id());
+            final CommandMatcher.Entry entry = CommandMatcher.Entry.workspaceSwitch(
+                    info.id(), info.displayName(), active ? activeBadge : workspaceBadge, active);
+            if (seenIds.add(entry.id())) {
+                entries.add(entry);
+            }
+        }
+        entries.add(CommandMatcher.Entry.workspaceUpdateDefault(
+                localization.text("palette.workspace.update-default", "Save Default Workspace Layout"),
+                workspaceBadge));
+        entries.add(CommandMatcher.Entry.workspaceResetDefault(
+                localization.text("palette.workspace.reset-default", "Reset Default Workspace Layout"),
+                workspaceBadge));
         return List.copyOf(entries);
     }
 
@@ -216,7 +411,7 @@ public final class CommandCatalog {
                 if (hierarchy != null) {
                     if (hierarchy.isPresent()) {
                         collectFromHierarchy(hierarchy.get(), localization, seenIds, entries);
-                        entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
+                        entries.sort(NAME_ORDER);
                         return new ModelEntitySnapshot(entries, ModelEntityStatus.AVAILABLE);
                     }
                     return ModelEntitySnapshot.NO_MODEL;
@@ -265,7 +460,7 @@ public final class CommandCatalog {
             }
         }
 
-        entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
+        entries.sort(NAME_ORDER);
         final ModelEntityStatus status = objectQuerySucceeded || !entries.isEmpty()
                 ? ModelEntityStatus.AVAILABLE
                 : ModelEntityStatus.NO_ACTIVE_MODEL;
@@ -569,6 +764,13 @@ public final class CommandCatalog {
         return context.services()
                 .find(ModelHierarchyQueryService.class)
                 .filter(ModelHierarchyQueryService::isAvailable)
+                .orElse(null);
+    }
+
+    private static WorkspaceService workspaceService(final PluginContext context) {
+        return context.services()
+                .find(WorkspaceService.class)
+                .filter(WorkspaceService::isAvailable)
                 .orElse(null);
     }
 }

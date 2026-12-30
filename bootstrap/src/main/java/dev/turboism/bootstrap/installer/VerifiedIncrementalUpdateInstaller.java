@@ -21,6 +21,7 @@ import dev.turboism.bootstrap.WeavePlan;
 import dev.turboism.bootstrap.WeaveSource;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
+import dev.turboism.bootstrap.installer.modelupdate.ModelUpdateDependencyVerifier;
 import dev.turboism.config.NativeOptimizationDiagnostics;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.config.optimization.OptimizationCatalog;
@@ -28,11 +29,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Exact incremental-update admission, dependency-body verification and restoration.
@@ -65,6 +64,12 @@ public final class VerifiedIncrementalUpdateInstaller implements VerifiedHookIns
 
     /** Frame-update core entry method name on the updater singleton. */
     private static final String CORE_ENTRY_METHOD = hostSymbol("coreEntryMethod");
+
+    private static final ModelUpdateDependencyVerifier DEPENDENCY_VERIFIER = new ModelUpdateDependencyVerifier(
+            "incremental-update class unmodifiable",
+            "incremental-update inspection absent",
+            "incremental-update dependency body changed: ",
+            "abstract incremental-update dependency absent or concrete: ");
 
     private static final List<ReviewedHostContract.Candidate<IncrementalUpdateTarget>> CANDIDATES =
             ReviewedHostContract.candidatesWithMethods(
@@ -131,14 +136,12 @@ public final class VerifiedIncrementalUpdateInstaller implements VerifiedHookIns
             return List.of();
         }
         final IncrementalUpdateTarget target = resolved.get().contract();
-        final Set<Class<?>> targets = new LinkedHashSet<>();
-        for (final IncrementalUpdateTarget.Dep dep : target.dependencies()) {
-            VerifiedHookInstallerSupport.addPrecaptureClass(
-                    targets,
-                    context.instrumentation(),
-                    VerifiedHookInstallerSupport.loadClassForPrecapture(context.hostLoader(), dep.owner()));
-        }
-        return targets;
+        return ModelUpdateDependencyVerifier.collectPrecaptureTargets(
+                target.dependencies(),
+                IncrementalUpdateTarget.Dep::owner,
+                owner -> VerifiedHookInstallerSupport.loadClassForPrecapture(context.hostLoader(), owner),
+                (targets, type) ->
+                        VerifiedHookInstallerSupport.addPrecaptureClass(targets, context.instrumentation(), type));
     }
 
     static final WeavePlan<ReviewedHostContract.Bound<IncrementalUpdateTarget>> PLAN = WeavePlan.parallelPrepare(
@@ -185,7 +188,6 @@ public final class VerifiedIncrementalUpdateInstaller implements VerifiedHookIns
             source.load(IncrementalUpdateTarget.MESH_FORM),
             source.load(IncrementalUpdateTarget.REINIT_SOURCE),
         };
-        final Map<Class<?>, byte[]> observed = new HashMap<>();
         final Map<Class<?>, byte[]> referenceBytesByType = new HashMap<>();
         final List<byte[]> references = new ArrayList<>(entries.length);
         for (final Class<?> entry : entries) {
@@ -195,31 +197,19 @@ public final class VerifiedIncrementalUpdateInstaller implements VerifiedHookIns
         }
         final IncrementalUpdateTransformer transformer =
                 new IncrementalUpdateTransformer(source.loader(), source.artifact(), references, target);
-        final List<Class<?>> dependencyOwners =
-                new ArrayList<>(target.dependencies().size());
-        for (final IncrementalUpdateTarget.Dep dep : target.dependencies()) {
-            dependencyOwners.add(source.load(dep.owner()));
-        }
-        observed.putAll(VerifiedHookInstallerSupport.captureLoadedBytes(
-                source.instrumentation(),
-                dependencyOwners,
-                "incremental-update class unmodifiable",
-                "incremental-update inspection absent",
-                null));
-        final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType = new HashMap<>();
-        final Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType = new HashMap<>();
-        for (final IncrementalUpdateTarget.Dep dep : target.dependencies()) {
-            final Class<?> owner = source.load(dep.owner());
-            verifyMethod(
-                    source,
-                    owner,
-                    dep.name(),
-                    dep.descriptor(),
-                    observed,
-                    referenceBytesByType,
-                    referenceShapesByType,
-                    observedShapesByType);
-        }
+        DEPENDENCY_VERIFIER.captureAndVerifyDependencies(
+                ModelUpdateDependencyVerifier.VerificationSource.of(
+                        source::load,
+                        source::referenceBytes,
+                        (types, unmodifiable, absent) -> VerifiedHookInstallerSupport.captureLoadedBytes(
+                                source.instrumentation(), types, unmodifiable, absent, null),
+                        (type, unmodifiable, absent) -> VerifiedHookInstallerSupport.captureLoadedBytes(
+                                source.instrumentation(), type, unmodifiable, absent)),
+                target.dependencies(),
+                IncrementalUpdateTarget.Dep::owner,
+                IncrementalUpdateTarget.Dep::name,
+                IncrementalUpdateTarget.Dep::descriptor,
+                referenceBytesByType);
         contract.requireUnchanged(source.artifact());
         final List<String> owners = transformer.classNames();
         final List<WeaveTarget> targets = new ArrayList<>(entries.length);
@@ -228,66 +218,6 @@ public final class VerifiedIncrementalUpdateInstaller implements VerifiedHookIns
                     entries[i], transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
         }
         return targets;
-    }
-
-    private static void verifyMethod(
-            final WeaveSource source,
-            final Class<?> type,
-            final String name,
-            final String descriptor,
-            final Map<Class<?>, byte[]> observed,
-            final Map<Class<?>, byte[]> referenceBytesByType,
-            final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType,
-            final Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType)
-            throws Exception {
-        byte[] actual = observed.get(type);
-        if (actual == null) {
-            actual = VerifiedHookInstallerSupport.captureLoadedBytes(
-                    source.instrumentation(),
-                    type,
-                    "incremental-update class unmodifiable",
-                    "incremental-update inspection absent");
-            observed.put(type, actual);
-        }
-        final String owner = WeaveTarget.internalName(type);
-        ReviewedMethodShape.ClassShapes referenceShapes = referenceShapesByType.get(type);
-        if (referenceShapes == null) {
-            byte[] referenceBytes = referenceBytesByType.get(type);
-            if (referenceBytes == null) {
-                referenceBytes = source.referenceBytes(type);
-                referenceBytesByType.put(type, referenceBytes);
-            }
-            referenceShapes = ReviewedMethodShape.inspectClass(referenceBytes, owner);
-            referenceShapesByType.put(type, referenceShapes);
-        }
-        final var expected = referenceShapes.read(name, descriptor);
-        if (expected == null) {
-            verifyAbstract(type, name, descriptor);
-            return;
-        }
-        ReviewedMethodShape.ClassShapes observedShapes = observedShapesByType.get(type);
-        if (observedShapes == null) {
-            observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
-            observedShapesByType.put(type, observedShapes);
-        }
-        if (!expected.equals(observedShapes.read(name, descriptor))) {
-            throw new IllegalStateException("incremental-update dependency body changed: " + owner + "." + name);
-        }
-    }
-
-    private static void verifyAbstract(final Class<?> type, final String name, final String descriptor)
-            throws NoSuchMethodException {
-        for (final java.lang.reflect.Method method : type.getMethods()) {
-            if (!method.getName().equals(name)) continue;
-            final String actual = java.lang.invoke.MethodType.methodType(
-                            method.getReturnType(), method.getParameterTypes())
-                    .descriptorString();
-            if (actual.equals(descriptor) && java.lang.reflect.Modifier.isAbstract(method.getModifiers())) {
-                return;
-            }
-        }
-        throw new NoSuchMethodException("abstract incremental-update dependency absent or concrete: " + type.getName()
-                + "." + name + descriptor);
     }
 
     /** All five entry classes must have been rewritten, not merely the reviewed methods matched. */

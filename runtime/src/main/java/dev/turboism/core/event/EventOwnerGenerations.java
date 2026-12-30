@@ -1,18 +1,9 @@
 package dev.turboism.core.event;
 
 import dev.turboism.core.runtime.RuntimeScheduler;
-import dev.turboism.core.runtime.contract.PluginTask;
-import dev.turboism.core.runtime.contract.RuntimeCancellationToken;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginExecutorSet;
-import dev.turboism.sdk.event.EventBus;
 import java.time.Duration;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -44,7 +35,7 @@ final class EventOwnerGenerations {
     private final int mailboxCapacity;
     private final EventDeliveryDiagnostics diagnostics;
     private final ConcurrentMap<String, AtomicLong> generations = new ConcurrentHashMap<>();
-    private final ConcurrentMap<PluginEventOwnerKey, OwnerMailbox> owners = new ConcurrentHashMap<>();
+    private final ConcurrentMap<PluginEventOwnerKey, EventOwnerMailbox> owners = new ConcurrentHashMap<>();
     private final ConcurrentMap<PluginEventOwnerKey, PluginExecutorSet> executorClaims = new ConcurrentHashMap<>();
     private final Object deliveryStateMonitor = new Object();
     private final ThreadLocal<Boolean> cooperativeEdtDraining = new ThreadLocal<>();
@@ -71,8 +62,8 @@ final class EventOwnerGenerations {
     }
 
     /** Registers an admitted generation; a duplicate key is a programming error, not a retry. */
-    OwnerMailbox register(final PluginEventOwnerKey key) {
-        final OwnerMailbox mailbox = new OwnerMailbox(
+    EventOwnerMailbox register(final PluginEventOwnerKey key) {
+        final EventOwnerMailbox mailbox = new EventOwnerMailbox(
                 key,
                 mailboxCapacity,
                 RuntimeEventBroker.OwnerLifecycle.ADMITTED,
@@ -85,10 +76,10 @@ final class EventOwnerGenerations {
     }
 
     /** Registers the generation-zero owner as already active, which is how integrations join. */
-    OwnerMailbox registerActive(final PluginEventOwnerKey key) {
+    EventOwnerMailbox registerActive(final PluginEventOwnerKey key) {
         return owners.computeIfAbsent(
                 key,
-                ignored -> new OwnerMailbox(
+                ignored -> new EventOwnerMailbox(
                         key,
                         mailboxCapacity,
                         RuntimeEventBroker.OwnerLifecycle.ACTIVE,
@@ -97,18 +88,18 @@ final class EventOwnerGenerations {
     }
 
     /** Removes one generation registration; a stale mailbox never displaces its successor. */
-    void unregister(final PluginEventOwnerKey key, final OwnerMailbox mailbox) {
+    void unregister(final PluginEventOwnerKey key, final EventOwnerMailbox mailbox) {
         owners.remove(key, mailbox);
     }
 
     /** Returns the registered generation, or {@code null} when it was never admitted or is closed. */
-    OwnerMailbox find(final PluginEventOwnerKey owner) {
+    EventOwnerMailbox find(final PluginEventOwnerKey owner) {
         return owners.get(Objects.requireNonNull(owner, "owner"));
     }
 
-    OwnerMailbox require(final PluginEventOwnerKey owner) {
+    EventOwnerMailbox require(final PluginEventOwnerKey owner) {
         final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
-        final OwnerMailbox mailbox = owners.get(key);
+        final EventOwnerMailbox mailbox = owners.get(key);
         if (mailbox == null) {
             throw new IllegalStateException("Unknown plugin event owner: " + key);
         }
@@ -120,7 +111,7 @@ final class EventOwnerGenerations {
      * before they are active so enabling can register subscribers without a second window.
      */
     PluginEventOwnerKey requireSubscribable(final PluginEventOwnerKey owner) {
-        final OwnerMailbox mailbox = require(owner);
+        final EventOwnerMailbox mailbox = require(owner);
         synchronized (mailbox.monitor()) {
             requireSubscribable(mailbox);
         }
@@ -128,7 +119,7 @@ final class EventOwnerGenerations {
     }
 
     /** Requires that {@code mailbox} is in a subscribable lifecycle state; caller must hold {@code mailbox.monitor()}. */
-    void requireSubscribable(final OwnerMailbox mailbox) {
+    void requireSubscribable(final EventOwnerMailbox mailbox) {
         final RuntimeEventBroker.OwnerLifecycle current = mailbox.lifecycle();
         if (current != RuntimeEventBroker.OwnerLifecycle.ADMITTED
                 && current != RuntimeEventBroker.OwnerLifecycle.INITIALIZING
@@ -140,8 +131,8 @@ final class EventOwnerGenerations {
     }
 
     /** Requires a generation that may still publish or observe events for the named operation. */
-    OwnerMailbox requireActive(final PluginEventOwnerKey owner, final String operation) {
-        final OwnerMailbox mailbox = require(owner);
+    EventOwnerMailbox requireActive(final PluginEventOwnerKey owner, final String operation) {
+        final EventOwnerMailbox mailbox = require(owner);
         synchronized (mailbox.monitor()) {
             final RuntimeEventBroker.OwnerLifecycle current = mailbox.lifecycle();
             if (current != RuntimeEventBroker.OwnerLifecycle.ACTIVE
@@ -155,7 +146,7 @@ final class EventOwnerGenerations {
     }
 
     void beginInitializing(final PluginEventOwnerKey owner) {
-        final OwnerMailbox mailbox = require(owner);
+        final EventOwnerMailbox mailbox = require(owner);
         synchronized (mailbox.monitor()) {
             if (mailbox.lifecycle() != RuntimeEventBroker.OwnerLifecycle.ADMITTED) {
                 throw new IllegalStateException(
@@ -166,7 +157,7 @@ final class EventOwnerGenerations {
     }
 
     void beginEnabling(final PluginEventOwnerKey owner) {
-        final OwnerMailbox mailbox = require(owner);
+        final EventOwnerMailbox mailbox = require(owner);
         synchronized (mailbox.monitor()) {
             if (mailbox.lifecycle() != RuntimeEventBroker.OwnerLifecycle.INITIALIZING) {
                 throw new IllegalStateException(
@@ -181,7 +172,7 @@ final class EventOwnerGenerations {
      * the lifecycle flips, so route activation and the state change stay one atomic step.
      */
     void activate(final PluginEventOwnerKey owner, final Runnable activationHook) {
-        final OwnerMailbox mailbox = require(owner);
+        final EventOwnerMailbox mailbox = require(owner);
         synchronized (mailbox.monitor()) {
             final RuntimeEventBroker.OwnerLifecycle current = mailbox.lifecycle();
             if (current != RuntimeEventBroker.OwnerLifecycle.ADMITTED
@@ -200,7 +191,7 @@ final class EventOwnerGenerations {
      *     generation's routes exactly once; {@code false} for an unknown or already closing owner
      */
     boolean beginClosing(final PluginEventOwnerKey owner) {
-        final OwnerMailbox mailbox = owners.get(Objects.requireNonNull(owner, "owner"));
+        final EventOwnerMailbox mailbox = owners.get(Objects.requireNonNull(owner, "owner"));
         if (mailbox == null) {
             return false;
         }
@@ -228,9 +219,9 @@ final class EventOwnerGenerations {
     void whenQuiesced(final PluginEventOwnerKey owner, final Runnable callback) {
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(callback, "callback");
-        final OwnerMailbox mailbox = owners.get(owner);
+        final EventOwnerMailbox mailbox = owners.get(owner);
         if (mailbox == null) {
-            OwnerMailbox.runQuiesceListeners(owner, diagnostics, List.of(callback));
+            EventOwnerMailbox.runQuiesceListeners(owner, diagnostics, List.of(callback));
             return;
         }
         final boolean fireNow;
@@ -252,7 +243,7 @@ final class EventOwnerGenerations {
      * handed off to the Swing EDT, updating the owner mailbox's pending EDT queue and waking any
      * thread waiting for quiescence or cooperative EDT drain progress.
      */
-    PendingEdtDelivery registerEdtDelivery(final OwnerMailbox mailbox, final Runnable deliveryAction) {
+    PendingEdtDelivery registerEdtDelivery(final EventOwnerMailbox mailbox, final Runnable deliveryAction) {
         final PendingEdtDelivery pending = new PendingEdtDelivery(
                 Objects.requireNonNull(mailbox, "mailbox"), Objects.requireNonNull(deliveryAction, "deliveryAction"));
         mailbox.scheduleEdtDelivery(pending);
@@ -272,7 +263,7 @@ final class EventOwnerGenerations {
         if (timeout.isNegative()) {
             throw new IllegalArgumentException("timeout must not be negative");
         }
-        final OwnerMailbox mailbox = owners.get(Objects.requireNonNull(owner, "owner"));
+        final EventOwnerMailbox mailbox = owners.get(Objects.requireNonNull(owner, "owner"));
         if (mailbox == null) {
             return true;
         }
@@ -310,7 +301,7 @@ final class EventOwnerGenerations {
         return true;
     }
 
-    private static List<Runnable> completeQuiescenceLocked(final OwnerMailbox mailbox) {
+    private static List<Runnable> completeQuiescenceLocked(final EventOwnerMailbox mailbox) {
         if (mailbox.lifecycle() == RuntimeEventBroker.OwnerLifecycle.CLOSING) {
             mailbox.lifecycle(RuntimeEventBroker.OwnerLifecycle.QUIESCED);
         }
@@ -384,7 +375,7 @@ final class EventOwnerGenerations {
             boolean progress;
             do {
                 progress = false;
-                for (final OwnerMailbox mailbox : owners.values()) {
+                for (final EventOwnerMailbox mailbox : owners.values()) {
                     if (deadline - System.nanoTime() <= 0L) {
                         return;
                     }
@@ -400,7 +391,7 @@ final class EventOwnerGenerations {
         }
     }
 
-    private void drainPendingEdtDeliveries(final OwnerMailbox mailbox, final long deadline) {
+    private void drainPendingEdtDeliveries(final EventOwnerMailbox mailbox, final long deadline) {
         if (deadline - System.nanoTime() <= 0L) {
             return;
         }
@@ -419,7 +410,7 @@ final class EventOwnerGenerations {
     }
 
     private boolean allMailboxesQuiescent() {
-        for (final OwnerMailbox mailbox : owners.values()) {
+        for (final EventOwnerMailbox mailbox : owners.values()) {
             if (!isMailboxQuiescent(mailbox)) {
                 return false;
             }
@@ -427,7 +418,7 @@ final class EventOwnerGenerations {
         return true;
     }
 
-    private static boolean isMailboxQuiescent(final OwnerMailbox mailbox) {
+    private static boolean isMailboxQuiescent(final EventOwnerMailbox mailbox) {
         synchronized (mailbox.monitor()) {
             return mailbox.quiescent();
         }
@@ -453,7 +444,7 @@ final class EventOwnerGenerations {
      *     its routes, permissions, and failure advice
      */
     boolean close(final PluginEventOwnerKey owner) {
-        final OwnerMailbox mailbox = owners.get(Objects.requireNonNull(owner, "owner"));
+        final EventOwnerMailbox mailbox = owners.get(Objects.requireNonNull(owner, "owner"));
         if (mailbox == null) {
             return false;
         }
@@ -474,7 +465,7 @@ final class EventOwnerGenerations {
     }
 
     RuntimeEventBroker.OwnerLifecycle lifecycle(final PluginEventOwnerKey owner) {
-        final OwnerMailbox mailbox = owners.get(Objects.requireNonNull(owner, "owner"));
+        final EventOwnerMailbox mailbox = owners.get(Objects.requireNonNull(owner, "owner"));
         if (mailbox == null) {
             return RuntimeEventBroker.OwnerLifecycle.CLOSED;
         }
@@ -484,7 +475,7 @@ final class EventOwnerGenerations {
     }
 
     long droppedDeliveries(final PluginEventOwnerKey owner) {
-        final OwnerMailbox mailbox = owners.get(Objects.requireNonNull(owner, "owner"));
+        final EventOwnerMailbox mailbox = owners.get(Objects.requireNonNull(owner, "owner"));
         if (mailbox == null) {
             return 0L;
         }
@@ -547,16 +538,16 @@ final class EventOwnerGenerations {
      */
     static final class PendingEdtDelivery {
 
-        private final OwnerMailbox owner;
+        private final EventOwnerMailbox owner;
         private final Runnable deliveryAction;
         private final AtomicBoolean claimed = new AtomicBoolean(false);
 
-        private PendingEdtDelivery(final OwnerMailbox owner, final Runnable deliveryAction) {
+        private PendingEdtDelivery(final EventOwnerMailbox owner, final Runnable deliveryAction) {
             this.owner = owner;
             this.deliveryAction = deliveryAction;
         }
 
-        private boolean markClaimed() {
+        boolean markClaimed() {
             return claimed.compareAndSet(false, true);
         }
 
@@ -584,409 +575,6 @@ final class EventOwnerGenerations {
         /** Runs the delivery after the caller has already claimed this handle. */
         void runClaimed() {
             deliveryAction.run();
-        }
-    }
-
-    /**
-     * One generation's bounded mailbox and lifecycle state. All fields are guarded by
-     * {@link #monitor}; the accessors that skip the lock are only called while the caller already
-     * holds it.
-     */
-    static final class OwnerMailbox {
-
-        private static final String EVENT_TASK_TYPE = "event.subscribe";
-        private static final String DEFAULT_CAPABILITY = "none";
-        private static final int DEFAULT_CRITICAL_CAPACITY = 64;
-
-        private final PluginEventOwnerKey key;
-        private final PluginTask drainTask;
-        private final int mailboxCapacity;
-        private final int criticalCapacity;
-        private final EventDeliveryDiagnostics diagnostics;
-        private final Runnable stateChangeNotifier;
-        private final Object monitor = new Object();
-        private final ArrayDeque<EventDelivery> criticalMailbox = new ArrayDeque<>();
-        private final LinkedHashMap<CoalesceKey, EventDelivery> coalescedMailbox = new LinkedHashMap<>();
-        private final ArrayDeque<EventDelivery> normalMailbox = new ArrayDeque<>();
-        private final ArrayDeque<PendingEdtDelivery> pendingEdtDeliveries = new ArrayDeque<>();
-        private final List<Runnable> quiesceListeners = new ArrayList<>();
-        private volatile RuntimeEventBroker.OwnerLifecycle lifecycle;
-        private RuntimeCancellationToken drainToken = new RuntimeCancellationToken();
-        private boolean drainScheduled;
-        private int runningDeliveries;
-        private long droppedDeliveries;
-
-        private OwnerMailbox(
-                final PluginEventOwnerKey key,
-                final int mailboxCapacity,
-                final RuntimeEventBroker.OwnerLifecycle lifecycle,
-                final EventDeliveryDiagnostics diagnostics,
-                final Runnable stateChangeNotifier) {
-            this.key = key;
-            this.drainTask = new PluginTask(
-                    EVENT_TASK_TYPE,
-                    key.pluginId(),
-                    key.pluginId() + " event generation " + key.generation(),
-                    DEFAULT_CAPABILITY);
-            this.mailboxCapacity = mailboxCapacity;
-            this.criticalCapacity = Math.max(DEFAULT_CRITICAL_CAPACITY, mailboxCapacity);
-            this.diagnostics = diagnostics;
-            this.stateChangeNotifier = stateChangeNotifier;
-            this.lifecycle = lifecycle;
-        }
-
-        private record CoalesceKey(
-                EventSubscription<? extends EventBus.TurboismEvent> subscription,
-                Class<?> concreteEventType,
-                RetainedEventKey retentionKey) {}
-
-        PluginEventOwnerKey key() {
-            return key;
-        }
-
-        PluginTask drainTask() {
-            return drainTask;
-        }
-
-        Object monitor() {
-            return monitor;
-        }
-
-        RuntimeEventBroker.OwnerLifecycle lifecycleSnapshot() {
-            return lifecycle;
-        }
-
-        RuntimeEventBroker.OwnerLifecycle lifecycle() {
-            return lifecycle;
-        }
-
-        void lifecycle(final RuntimeEventBroker.OwnerLifecycle value) {
-            lifecycle = value;
-        }
-
-        boolean isDeliverableLifecycle() {
-            final RuntimeEventBroker.OwnerLifecycle current = lifecycle;
-            return current == RuntimeEventBroker.OwnerLifecycle.ACTIVE
-                    || current == RuntimeEventBroker.OwnerLifecycle.ENABLING
-                    || current == RuntimeEventBroker.OwnerLifecycle.INITIALIZING;
-        }
-
-        /**
-         * Admits one delivery into its classified lane under the backpressure contract:
-         * critical lifecycle events use an independently reserved lane and dequeue first,
-         * coalesced state snapshots overwrite pending copies in O(1) by
-         * {@code (subscription, concreteEventType, retentionKey)}, and normal events use the
-         * bounded FIFO lane.
-         */
-        EnqueueResult enqueue(
-                final EventDelivery delivery,
-                final RuntimeEventContractCatalog.DeliveryLane lane,
-                final RetainedEventKey retentionKey,
-                final long sequence) {
-            return enqueue(delivery, lane, retentionKey, sequence, null);
-        }
-
-        EnqueueResult enqueue(
-                final EventDelivery delivery,
-                final RuntimeEventContractCatalog.DeliveryLane lane,
-                final RetainedEventKey retentionKey,
-                final long sequence,
-                final BooleanSupplier stillRetained) {
-            synchronized (monitor) {
-                if (!isDeliverableLifecycle()) {
-                    return EnqueueResult.REJECTED_LIFECYCLE;
-                }
-                if (stillRetained != null && !stillRetained.getAsBoolean()) {
-                    return EnqueueResult.SUPERSEDED;
-                }
-                switch (lane) {
-                    case CRITICAL -> {
-                        if (criticalMailbox.size() >= criticalCapacity) {
-                            droppedDeliveries++;
-                            return EnqueueResult.SATURATED;
-                        }
-                        if (isSupersededRetained(delivery, retentionKey, sequence)) {
-                            return EnqueueResult.SUPERSEDED;
-                        }
-                        criticalMailbox.addLast(delivery);
-                    }
-                    case COALESCED -> {
-                        if (isSupersededRetained(delivery, retentionKey, sequence)) {
-                            return EnqueueResult.SUPERSEDED;
-                        }
-                        coalescedMailbox.put(
-                                new CoalesceKey(
-                                        delivery.subscription(),
-                                        delivery.event().getClass(),
-                                        retentionKey),
-                                delivery);
-                    }
-                    case NORMAL -> {
-                        if (normalMailbox.size() >= mailboxCapacity) {
-                            droppedDeliveries++;
-                            return EnqueueResult.SATURATED;
-                        }
-                        if (isSupersededRetained(delivery, retentionKey, sequence)) {
-                            return EnqueueResult.SUPERSEDED;
-                        }
-                        normalMailbox.addLast(delivery);
-                    }
-                }
-                if (drainScheduled) {
-                    return EnqueueResult.QUEUED;
-                }
-                drainScheduled = true;
-                drainToken = new RuntimeCancellationToken();
-                return EnqueueResult.SCHEDULE;
-            }
-        }
-
-        /**
-         * Clears the claimed retained sequence and drops any queued retained deliveries whose
-         * sequence is at most {@code maxEvictedSequence} for {@code (subscription, retentionKey)}
-         * under the owner mailbox monitor.
-         */
-        void evictRetained(
-                final EventSubscription<? extends EventBus.TurboismEvent> subscription,
-                final RetainedEventKey retentionKey,
-                final long maxEvictedSequence) {
-            synchronized (monitor) {
-                subscription.evictRetainedSequence(retentionKey, maxEvictedSequence);
-                criticalMailbox.removeIf(
-                        delivery -> delivery.isRetainedReplayFor(subscription, retentionKey, maxEvictedSequence));
-                normalMailbox.removeIf(
-                        delivery -> delivery.isRetainedReplayFor(subscription, retentionKey, maxEvictedSequence));
-                coalescedMailbox
-                        .values()
-                        .removeIf(delivery -> delivery.isRetainedFor(subscription, retentionKey, maxEvictedSequence));
-            }
-        }
-
-        private static boolean isSupersededRetained(
-                final EventDelivery delivery, final RetainedEventKey retentionKey, final long sequence) {
-            return sequence != EventDeliveryPipeline.UNRETAINED_SEQUENCE
-                    && !delivery.subscription().claimRetainedSequence(retentionKey, sequence);
-        }
-
-        /**
-         * Reserves one synchronous delivery slot so quiescence cannot be reported while a
-         * transform callback is still running.
-         *
-         * @return {@code false} when the route does not accept this lifecycle state
-         */
-        boolean beginSynchronousDeliverySnapshot(
-                final EventSubscription<? extends EventBus.TurboismEvent> subscription) {
-            return beginSynchronousDeliverySnapshot(
-                    subscription, null, EventDeliveryPipeline.UNRETAINED_SEQUENCE, null);
-        }
-
-        /**
-         * Reserves one synchronous delivery slot and, when {@code sequence} is retained, atomically
-         * claims {@code (retentionKey, sequence)} under the owner mailbox monitor so a later
-         * activation replay does not duplicate the delivery.
-         *
-         * @return {@code false} when the route does not accept this lifecycle state or the
-         *     retained sequence was already claimed or evicted
-         */
-        boolean beginSynchronousDeliverySnapshot(
-                final EventSubscription<? extends EventBus.TurboismEvent> subscription,
-                final RetainedEventKey retentionKey,
-                final long sequence,
-                final BooleanSupplier stillRetained) {
-            synchronized (monitor) {
-                if (!subscription.accepts(lifecycle)) {
-                    return false;
-                }
-                if (stillRetained != null && !stillRetained.getAsBoolean()) {
-                    return false;
-                }
-                if (sequence != EventDeliveryPipeline.UNRETAINED_SEQUENCE
-                        && !subscription.claimRetainedSequence(retentionKey, sequence)) {
-                    return false;
-                }
-                runningDeliveries++;
-                return true;
-            }
-        }
-
-        RuntimeCancellationToken drainToken() {
-            synchronized (monitor) {
-                return drainToken;
-            }
-        }
-
-        /** Takes the next queued delivery in lane priority order, dropping the backlog once closing. */
-        EventDelivery nextDelivery() {
-            synchronized (monitor) {
-                if (!isDeliverableLifecycle()) {
-                    dropPending();
-                    return null;
-                }
-                final EventDelivery delivery = pollNextLaneDelivery();
-                if (delivery != null) {
-                    runningDeliveries++;
-                }
-                return delivery;
-            }
-        }
-
-        private EventDelivery pollNextLaneDelivery() {
-            final EventDelivery critical = criticalMailbox.pollFirst();
-            if (critical != null) {
-                return critical;
-            }
-            final EventDelivery normal = normalMailbox.pollFirst();
-            if (normal != null) {
-                return normal;
-            }
-            final Iterator<Map.Entry<CoalesceKey, EventDelivery>> iterator =
-                    coalescedMailbox.entrySet().iterator();
-            if (iterator.hasNext()) {
-                final EventDelivery coalesced = iterator.next().getValue();
-                iterator.remove();
-                return coalesced;
-            }
-            return null;
-        }
-
-        private boolean hasPending() {
-            return !criticalMailbox.isEmpty() || !normalMailbox.isEmpty() || !coalescedMailbox.isEmpty();
-        }
-
-        private void dropPending() {
-            droppedDeliveries += criticalMailbox.size() + normalMailbox.size() + coalescedMailbox.size();
-            criticalMailbox.clear();
-            normalMailbox.clear();
-            coalescedMailbox.clear();
-        }
-
-        void scheduleEdtDelivery(final PendingEdtDelivery pending) {
-            synchronized (monitor) {
-                pendingEdtDeliveries.addLast(pending);
-                monitor.notifyAll();
-            }
-            stateChangeNotifier.run();
-        }
-
-        void removePendingEdtDelivery(final PendingEdtDelivery pending) {
-            synchronized (monitor) {
-                pendingEdtDeliveries.remove(pending);
-                monitor.notifyAll();
-            }
-            stateChangeNotifier.run();
-        }
-
-        PendingEdtDelivery pollPendingEdtDelivery() {
-            synchronized (monitor) {
-                while (!pendingEdtDeliveries.isEmpty()) {
-                    final PendingEdtDelivery next = pendingEdtDeliveries.pollFirst();
-                    if (next.markClaimed()) {
-                        return next;
-                    }
-                }
-                return null;
-            }
-        }
-
-        void deliveryFinished() {
-            final List<Runnable> listeners;
-            synchronized (monitor) {
-                runningDeliveries--;
-                monitor.notifyAll();
-                listeners = takeQuiesceListenersIfReady();
-            }
-            stateChangeNotifier.run();
-            runQuiesceListeners(listeners);
-        }
-
-        /**
-         * Ends one drain pass and reschedules when the mailbox refilled while draining, so a
-         * delivery enqueued during the last callback is never stranded.
-         */
-        boolean drainFinished() {
-            final List<Runnable> listeners;
-            synchronized (monitor) {
-                drainScheduled = false;
-                if (isDeliverableLifecycle() && hasPending()) {
-                    drainScheduled = true;
-                    drainToken = new RuntimeCancellationToken();
-                    return true;
-                }
-                monitor.notifyAll();
-                listeners = takeQuiesceListenersIfReady();
-            }
-            stateChangeNotifier.run();
-            runQuiesceListeners(listeners);
-            return false;
-        }
-
-        /** Drops the backlog after the scheduler refused the drain task. */
-        void rejectDrain() {
-            final List<Runnable> listeners;
-            synchronized (monitor) {
-                dropPending();
-                drainScheduled = false;
-                monitor.notifyAll();
-                listeners = takeQuiesceListenersIfReady();
-            }
-            stateChangeNotifier.run();
-            runQuiesceListeners(listeners);
-        }
-
-        void cancelPending() {
-            dropPending();
-            drainToken.cancel();
-            monitor.notifyAll();
-        }
-
-        boolean quiescent() {
-            return !drainScheduled && runningDeliveries == 0 && pendingEdtDeliveries.isEmpty();
-        }
-
-        boolean isQuiescedOrClosed() {
-            return lifecycle == RuntimeEventBroker.OwnerLifecycle.QUIESCED
-                    || lifecycle == RuntimeEventBroker.OwnerLifecycle.CLOSED
-                    || (lifecycle == RuntimeEventBroker.OwnerLifecycle.CLOSING && quiescent());
-        }
-
-        void addQuiesceListener(final Runnable callback) {
-            quiesceListeners.add(callback);
-        }
-
-        List<Runnable> takeQuiesceListenersIfReady() {
-            if (quiesceListeners.isEmpty() || !isQuiescedOrClosed()) {
-                return List.of();
-            }
-            final List<Runnable> snapshot = new ArrayList<>(quiesceListeners);
-            quiesceListeners.clear();
-            return snapshot;
-        }
-
-        void runQuiesceListeners(final List<Runnable> listeners) {
-            runQuiesceListeners(key, diagnostics, listeners);
-        }
-
-        static void runQuiesceListeners(
-                final PluginEventOwnerKey owner,
-                final EventDeliveryDiagnostics diagnostics,
-                final List<Runnable> listeners) {
-            for (Runnable listener : listeners) {
-                try {
-                    listener.run();
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    if (diagnostics != null) {
-                        diagnostics.report(
-                                owner,
-                                QUIESCE_LISTENER_EVENT_TYPE,
-                                RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
-                    }
-                }
-            }
-        }
-
-        long droppedDeliveries() {
-            return droppedDeliveries;
         }
     }
 }

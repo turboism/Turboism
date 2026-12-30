@@ -19,7 +19,6 @@ import dev.turboism.sdk.cubism.command.EditorEditReverseAllKeysRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPngRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPsdRequest;
 import dev.turboism.sdk.cubism.command.EditorExternalAppSettingsRequest;
-import dev.turboism.sdk.cubism.command.EditorFadeSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorGenerateMeshInMeshEditorModeRequest;
 import dev.turboism.sdk.cubism.command.EditorGenerateMeshInModelingModeRequest;
 import dev.turboism.sdk.cubism.command.EditorGridSettingsRequest;
@@ -37,7 +36,6 @@ import dev.turboism.sdk.cubism.command.EditorParameterSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorPasteBlendSettingRequest;
-import dev.turboism.sdk.cubism.command.EditorReflectFadeRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeArtMeshWithScaleRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeModelRequest;
 import dev.turboism.sdk.cubism.command.EditorShowViewerRequest;
@@ -589,34 +587,8 @@ final class McpParameterizedCommandRegistry {
                     List.of("stepMode", "stepValue"),
                     McpMeshDrawOrderCommandSupport.changeAllMeshDrawOrderSchema(),
                     McpMeshDrawOrderCommandSupport::parseChangeAllMeshDrawOrder),
-            new Contract(
-                    "fade_setting",
-                    EditorParameterizedCommand.FADE_SETTING,
-                    EditorFadeSettingRequest.class,
-                    List.of("fadeInMillis", "fadeOutMillis"),
-                    objectSchema(
-                            immutableMap(
-                                    entry("kind", constantSchema("fade_setting")),
-                                    entry("fadeInMillis", integerSchema("Fade-in duration in ms.", 0, 600_000)),
-                                    entry("fadeOutMillis", integerSchema("Fade-out duration in ms.", 0, 600_000))),
-                            List.of("kind", "fadeInMillis", "fadeOutMillis")),
-                    arguments -> new EditorFadeSettingRequest(
-                            McpHistoryCommandDomain.requiredInteger(arguments, "fadeInMillis"),
-                            McpHistoryCommandDomain.requiredInteger(arguments, "fadeOutMillis"))),
-            new Contract(
-                    "reflect_fade",
-                    EditorParameterizedCommand.REFLECT_FADE,
-                    EditorReflectFadeRequest.class,
-                    List.of("applyFadeIn", "applyFadeOut"),
-                    objectSchema(
-                            immutableMap(
-                                    entry("kind", constantSchema("reflect_fade")),
-                                    entry("applyFadeIn", booleanSchema()),
-                                    entry("applyFadeOut", booleanSchema())),
-                            List.of("kind", "applyFadeIn", "applyFadeOut")),
-                    arguments -> new EditorReflectFadeRequest(
-                            McpHistoryCommandDomain.requiredBoolean(arguments, "applyFadeIn"),
-                            McpHistoryCommandDomain.requiredBoolean(arguments, "applyFadeOut"))),
+            McpFadeCommandContracts.fadeSettingContract(),
+            McpFadeCommandContracts.reflectFadeContract(),
             new Contract(
                     "lipsync",
                     EditorParameterizedCommand.LIPSYNC,
@@ -1184,7 +1156,7 @@ final class McpParameterizedCommandRegistry {
         return List.copyOf(result);
     }
 
-    private static Map<String, Object> stringArraySchema(final String description) {
+    static Map<String, Object> stringArraySchema(final String description) {
         return immutableMap(
                 entry("type", "array"),
                 entry("description", description),

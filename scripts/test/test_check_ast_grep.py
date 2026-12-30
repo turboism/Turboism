@@ -691,6 +691,37 @@ class RuntimeStringAliasDispatchRatchetTest(unittest.TestCase):
         self._write_manifest({"dev.turboism.demo": 3})
         self.assertEqual(self.mod.check_string_alias_dispatch_ratchet(self.tempdir), [])
 
+    def test_by_alias_dispatches_are_counted_across_all_six_methods_and_receivers(self):
+        self._write(
+            "runtime/src/main/java/dev/turboism/demo/ByAliasUser.java",
+            "package dev.turboism.demo;\n"
+            "class ByAliasUser {\n"
+            "    void run(VerifiedMemberResolver resolver) {\n"
+            '        handles.methodByAlias("cubism.m1").invoke(this);\n'
+            '        bundle.fieldByAlias("cubism.f1").read(this);\n'
+            '        sites.staticMethodByAlias("cubism.sm1").invokeStatic();\n'
+            '        callSites(resolver).staticFieldByAlias("cubism.sf1").readStatic();\n'
+            '        core.handles().animation().constructorByAlias("cubism.c1").construct();\n'
+            '        resolver.classByAlias("cubism.cl1").isInstance(this);\n'
+            '        // handles.methodByAlias("ignored.comment")\n'
+            '        String lit = "handles.fieldByAlias(\\"ignored.literal\\")";\n'
+            "    }\n"
+            "}\n",
+        )
+        self._write(
+            "runtime/src/main/java/dev/turboism/demo/EditorDynamicCallSiteTable.java",
+            "package dev.turboism.demo;\n"
+            "class EditorDynamicCallSiteTable {\n"
+            "    Object methodByAlias(String alias) { return dynamic.methodByAlias(alias); }\n"
+            "}\n",
+        )
+        self._write_manifest({"dev.turboism.demo": 5})
+        errors = self.mod.check_string_alias_dispatch_ratchet(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("observed=6, allowed=5", errors[0])
+        self._write_manifest({"dev.turboism.demo": 6})
+        self.assertEqual(self.mod.check_string_alias_dispatch_ratchet(self.tempdir), [])
+
 
 class NoPerCallBundleConstructionGateTest(unittest.TestCase):
     def setUp(self):
@@ -786,11 +817,52 @@ class HandwrittenCallSitesRatchetTest(unittest.TestCase):
             + "\n",
         )
 
-    def test_exact_and_shrunk_line_count_passes(self):
+    def test_exact_line_count_passes(self):
         rel = "runtime/src/main/java/dev/turboism/demo/LegacyCallSites.java"
         self._write(rel, "package dev.turboism.demo;\nclass LegacyCallSites {}\n")
-        self._write_manifest(1, 5, {rel: 3})
+        self._write_manifest(1, 2, {rel: 2})
         self.assertEqual(self.mod.check_handwritten_callsites_ratchet(self.tempdir), [])
+
+    def test_shrunk_single_file_line_count_fails(self):
+        rel = "runtime/src/main/java/dev/turboism/demo/LegacyCallSites.java"
+        self._write(rel, "package dev.turboism.demo;\nclass LegacyCallSites {}\n")
+        self._write_manifest(1, 2, {rel: 3})
+        errors = self.mod.check_handwritten_callsites_ratchet(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("line count dropped below ratchet", errors[0])
+        self.assertIn("observed=2, allowed=3", errors[0])
+
+    def test_shrunk_total_line_count_fails(self):
+        rel = "runtime/src/main/java/dev/turboism/demo/LegacyCallSites.java"
+        self._write(rel, "package dev.turboism.demo;\nclass LegacyCallSites {}\n")
+        self._write_manifest(1, 5, {rel: 2})
+        errors = self.mod.check_handwritten_callsites_ratchet(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("total lines dropped below ratchet", errors[0])
+        self.assertIn("observed=2, maxTotalLines=5", errors[0])
+
+    def test_callsite_table_file_is_enforced_by_ratchet(self):
+        rel = "runtime/src/main/java/dev/turboism/demo/EditorDynamicCallSiteTable.java"
+        self._write(rel, "package dev.turboism.demo;\nclass EditorDynamicCallSiteTable {}\n")
+        self._write_manifest(0, 0, {})
+        unregistered_errors = self.mod.check_handwritten_callsites_ratchet(self.tempdir)
+        self.assertTrue(
+            any(
+                "new handwritten *CallSites.java file is forbidden" in e and rel in e
+                for e in unregistered_errors
+            ),
+            unregistered_errors,
+        )
+
+        self._write_manifest(1, 2, {rel: 2})
+        self.assertEqual(self.mod.check_handwritten_callsites_ratchet(self.tempdir), [])
+
+        self._write(rel, "package dev.turboism.demo;\nclass EditorDynamicCallSiteTable {\n}\n")
+        growth_errors = self.mod.check_handwritten_callsites_ratchet(self.tempdir)
+        self.assertTrue(
+            any("observed=3, allowed=2" in e and rel in e for e in growth_errors),
+            growth_errors,
+        )
 
     def test_new_unregistered_callsites_file_fails(self):
         rel = "runtime/src/main/java/dev/turboism/demo/BrandNewCallSites.java"
@@ -804,7 +876,7 @@ class HandwrittenCallSitesRatchetTest(unittest.TestCase):
     def test_line_count_growth_fails(self):
         rel = "runtime/src/main/java/dev/turboism/demo/GrowingCallSites.java"
         self._write(rel, "line1\nline2\nline3\nline4\n")
-        self._write_manifest(1, 10, {rel: 3})
+        self._write_manifest(1, 4, {rel: 3})
         errors = self.mod.check_handwritten_callsites_ratchet(self.tempdir)
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("observed=4, allowed=3", errors[0])

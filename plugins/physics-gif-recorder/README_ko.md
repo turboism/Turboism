@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-gif-recorder
-version: 0.1.2
+version: 0.1.3
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.1.2` |
+| 버전 | `0.1.3` |
 | 플러그인 ID | `dev.turboism.plugin.physics-gif-recorder` |
 | 카테고리 | `modeling` |
 | 태그 | physics, simulation, recording |
@@ -111,6 +111,10 @@ interface: swing
 | 디스크 또는 권한 오류로 내보내기 실패 | 쓰기 가능한 출력 디렉터리를 선택하세요. 폐기하거나 미리보기를 닫기 전까지 캡처된 프레임이 유지됩니다. |
 
 ## 변경 이력
+
+### 0.1.3
+
+- `ApngEncoder`에서 프레임별 작업 버퍼를 재사용하고, 인덱스 컬러 및 패킹된 int 프레임용 직접 래스터 읽기 고속 경로와 압축 프레임 버퍼 복사 없이 `fdAT` 청크를 기록하는 최적화를 추가했습니다.
 
 ### 0.1.2
 

@@ -109,4 +109,29 @@ public record IkConstraintDefinition(
                 uniform,
                 enabled);
     }
+
+    /**
+     * Returns a copy with updated enabled state.
+     *
+     * @param newEnabled new enabled flag
+     * @return updated IK constraint
+     */
+    public IkConstraintDefinition withEnabled(final boolean newEnabled) {
+        return new IkConstraintDefinition(
+                id,
+                name,
+                order,
+                parentBoneId,
+                childBoneId,
+                targetBoneId,
+                targetX,
+                targetY,
+                bendDirection,
+                mix,
+                softness,
+                compress,
+                stretch,
+                uniform,
+                newEnabled);
+    }
 }
