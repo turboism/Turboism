@@ -322,24 +322,23 @@ public final class McpTransactionDomain {
                 new AtomicReference<>();
 
         final AuthoringTransactionResult<List<Map<String, Object>>> result = transactions.execute(options, () -> {
+            final McpPreCommitGeometryGate.Scope preScope = McpTransactionGeometryGateSupport.fromStepPlans(plans);
             final Optional<McpSoftwarePoseEvaluator.ModelPoseSnapshot> baseline =
-                    McpPreCommitGeometryGate.captureBaseline(cubism);
+                    McpTransactionGeometryGateSupport.captureBaseline(cubism, preScope);
             final List<McpGeometryScopeResolver.StepInvocation> recordedInvocations =
                     baseline.isPresent() ? new ArrayList<>(plans.size()) : null;
             final List<Map<String, Object>> stepResults =
                     runSteps(tools, plans, executed, recordedInvocations, baseline.isPresent());
             if (baseline.isPresent()) {
-                final McpPreCommitGeometryGate.Scope scope =
-                        McpGeometryScopeResolver.fromStepInvocations(recordedInvocations);
-                final McpPreCommitGeometryGate.SafetyReport report =
-                        geometryGate.evaluate(baseline.get(), cubism, scope, policy);
-                safetyReportRef.set(report);
-                try {
-                    McpPreCommitGeometryGate.enforceIfNeeded(report, policy);
-                } catch (McpPreCommitGeometryGate.GeometrySafetyRejectedException rejected) {
-                    geometryRejectedRef.set(rejected);
-                    throw rejected;
-                }
+                McpTransactionGeometryGateSupport.evaluateAndEnforce(
+                        geometryGate,
+                        cubism,
+                        baseline.get(),
+                        preScope,
+                        recordedInvocations,
+                        policy,
+                        safetyReportRef,
+                        geometryRejectedRef);
             }
             return stepResults;
         });

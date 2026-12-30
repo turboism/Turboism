@@ -87,7 +87,7 @@ public final class AcpClient implements AutoCloseable {
 
     private final AcpTransport transport;
     private static final int COMMAND_SESSION_LIMIT = 32;
-    private final java.util.Map<String, List<String>> commandCatalogs = new java.util.LinkedHashMap<>();
+    private final Map<String, List<AcpSlashCommandSupport.CommandDescriptor>> commandCatalogs = new LinkedHashMap<>();
     private final AcpListener listener;
     private final BufferedWriter writer;
     private final Object writeLock = new Object();
@@ -737,15 +737,15 @@ public final class AcpClient implements AutoCloseable {
         } else if ("config_option_update".equals(kind)) {
             listener.configOptions(this, sessionId, configOptions(update.get("configOptions")));
         } else if ("available_commands_update".equals(kind)) {
-            final List<String> commands =
-                    AcpSlashCommandSupport.normalize(commandNames(update.get("availableCommands")));
+            final var commands = AcpSlashCommandSupport.parseRawDescriptors(
+                    update.get("availableCommands"), text -> redactedUi(text, MAX_UI_METADATA_CHARS));
             synchronized (commandCatalogs) {
                 commandCatalogs.put(sessionId, commands);
                 if (commandCatalogs.size() > COMMAND_SESSION_LIMIT) {
                     commandCatalogs.remove(commandCatalogs.keySet().iterator().next());
                 }
             }
-            listener.availableCommands(this, sessionId, commands);
+            listener.availableCommandDescriptors(this, sessionId, commands);
         } else if ("plan".equals(kind)) {
             listener.plan(this, sessionId, AcpPlanTracker.parseRawEntries(update.get("entries")));
         } else if ("usage_update".equals(kind)) {
@@ -1176,6 +1176,16 @@ public final class AcpClient implements AutoCloseable {
      * @return the result
      */
     public List<String> commands(final String sessionId) {
+        return AcpSlashCommandSupport.names(commandDescriptors(sessionId));
+    }
+
+    /**
+     * Returns the structured slash command descriptors advertised for a session.
+     *
+     * @param sessionId the session id
+     * @return normalized command descriptors
+     */
+    public List<AcpSlashCommandSupport.CommandDescriptor> commandDescriptors(final String sessionId) {
         synchronized (commandCatalogs) {
             return commandCatalogs.getOrDefault(sessionId, List.of());
         }
@@ -1188,16 +1198,6 @@ public final class AcpClient implements AutoCloseable {
      */
     public boolean nativeCodex() {
         return transport instanceof NativeAgentTransport nativeAgent && nativeAgent.isCodex();
-    }
-
-    private static List<String> commandNames(final Object value) {
-        final ArrayList<String> names = new ArrayList<>();
-        for (Object entry : list(value)) {
-            final Map<String, Object> command = object(entry);
-            final String name = string(command.get("name"));
-            if (name != null) names.add(name);
-        }
-        return List.copyOf(names);
     }
 
     private Object await(final CompletableFuture<Object> future, final Duration timeout) throws AcpException {
