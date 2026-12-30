@@ -3,10 +3,13 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.OBJECT_CONTEXT;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.fullDetail;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.invoke;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.partialDetail;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
+import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
@@ -76,6 +79,9 @@ final class SwingDesignLayerUndoDecoder {
     private static final Set<String> LAYER_STATE_ALIASES =
             Set.of(LAYER_STATE_CLASS, LAYER_STATE_TARGET, LAYER_STATE_BEFORE, LAYER_STATE_AFTER);
 
+    private static final Set<String> LAYER_STATE_LIVE_ALIASES =
+            Set.of(EditorSwingHistorySliceLoader.DESIGN_LAYER_LAYER_REF_METHOD_ALIAS);
+
     static Set<String> declaredTargetTypes() {
         return Set.of("DESIGN_LAYER");
     }
@@ -103,34 +109,78 @@ final class SwingDesignLayerUndoDecoder {
                 LAYER_MEMBER_ALIASES,
                 (resolver, edit, label) -> decodeMembership(
                         resolver, edit, label, LAYER_MEMBER_ALIASES, LAYER_MEMBER_INDEX, LAYER_MEMBER_ADDED));
-        registrar.register(
+        registrar.registerContextual(
                 REF_STATE_CLASS,
                 REF_STATE_ALIASES,
-                (resolver, edit, label) ->
-                        decodeStateChange(resolver, edit, label, REF_STATE_ALIASES, REF_STATE_BEFORE, REF_STATE_AFTER));
-        registrar.register(
+                (resolver, edit, label, context) -> decodeStateChange(
+                        resolver,
+                        edit,
+                        label,
+                        context,
+                        REF_STATE_ALIASES,
+                        REF_STATE_TARGET,
+                        REF_STATE_BEFORE,
+                        REF_STATE_AFTER,
+                        false));
+        registrar.registerContextual(
                 LAYER_STATE_CLASS,
                 LAYER_STATE_ALIASES,
-                (resolver, edit, label) -> decodeStateChange(
-                        resolver, edit, label, LAYER_STATE_ALIASES, LAYER_STATE_BEFORE, LAYER_STATE_AFTER));
+                (resolver, edit, label, context) -> decodeStateChange(
+                        resolver,
+                        edit,
+                        label,
+                        context,
+                        LAYER_STATE_ALIASES,
+                        LAYER_STATE_TARGET,
+                        LAYER_STATE_BEFORE,
+                        LAYER_STATE_AFTER,
+                        true));
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
+        return decode(resolver, edit, label, SwingUndoDecodeContext.SNAPSHOT_PROJECTION)
+                .map(SwingUndoDecoderRegistry.Tier2Decode::detail);
+    }
+
+    Optional<SwingUndoDecoderRegistry.Tier2Decode> decode(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
         if (isExactInstance(resolver, REORDER_CLASS, edit)) {
-            return decodeReorder(resolver, edit, label);
+            return decodeReorder(resolver, edit, label).map(SwingUndoDecoderRegistry.Tier2Decode::of);
         }
         if (isExactInstance(resolver, REF_MEMBER_CLASS, edit)) {
-            return decodeMembership(resolver, edit, label, REF_MEMBER_ALIASES, REF_MEMBER_INDEX, REF_MEMBER_ADDED);
+            return decodeMembership(resolver, edit, label, REF_MEMBER_ALIASES, REF_MEMBER_INDEX, REF_MEMBER_ADDED)
+                    .map(SwingUndoDecoderRegistry.Tier2Decode::of);
         }
         if (isExactInstance(resolver, LAYER_MEMBER_CLASS, edit)) {
-            return decodeMembership(
-                    resolver, edit, label, LAYER_MEMBER_ALIASES, LAYER_MEMBER_INDEX, LAYER_MEMBER_ADDED);
+            return decodeMembership(resolver, edit, label, LAYER_MEMBER_ALIASES, LAYER_MEMBER_INDEX, LAYER_MEMBER_ADDED)
+                    .map(SwingUndoDecoderRegistry.Tier2Decode::of);
         }
         if (isExactInstance(resolver, REF_STATE_CLASS, edit)) {
-            return decodeStateChange(resolver, edit, label, REF_STATE_ALIASES, REF_STATE_BEFORE, REF_STATE_AFTER);
+            return decodeStateChange(
+                    resolver,
+                    edit,
+                    label,
+                    context,
+                    REF_STATE_ALIASES,
+                    REF_STATE_TARGET,
+                    REF_STATE_BEFORE,
+                    REF_STATE_AFTER,
+                    false);
         }
         if (isExactInstance(resolver, LAYER_STATE_CLASS, edit)) {
-            return decodeStateChange(resolver, edit, label, LAYER_STATE_ALIASES, LAYER_STATE_BEFORE, LAYER_STATE_AFTER);
+            return decodeStateChange(
+                    resolver,
+                    edit,
+                    label,
+                    context,
+                    LAYER_STATE_ALIASES,
+                    LAYER_STATE_TARGET,
+                    LAYER_STATE_BEFORE,
+                    LAYER_STATE_AFTER,
+                    true);
         }
         return Optional.empty();
     }
@@ -183,27 +233,48 @@ final class SwingDesignLayerUndoDecoder {
         return Optional.of(partialDetail(label, target, "layerState", "history.swing.design-layer.membership-partial"));
     }
 
-    private Optional<HistoryEntryDetail> decodeStateChange(
+    private Optional<SwingUndoDecoderRegistry.Tier2Decode> decodeStateChange(
             final VerifiedMemberResolver resolver,
             final Object edit,
             final String label,
+            final SwingUndoDecodeContext context,
             final Set<String> requiredAliases,
+            final String targetAlias,
             final String beforeAlias,
-            final String afterAlias) {
+            final String afterAlias,
+            final boolean resolveViaLayerRef) {
         if (!authorized(resolver, requiredAliases)) {
             return Optional.empty();
         }
         final HistoryTarget target = new HistoryTarget("DESIGN_LAYER", Optional.empty(), Optional.empty());
         final Optional<String> before =
                 readField(resolver, beforeAlias, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
-        final Optional<String> after =
-                readField(resolver, afterAlias, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+        final Optional<Object> afterField = readField(resolver, afterAlias, edit);
+        final Optional<Object> resolvedAfter;
+        if (afterField.isPresent()) {
+            resolvedAfter = afterField;
+        } else if (context == SwingUndoDecodeContext.ADD_EDIT_TIP) {
+            final Optional<Object> targetObj = readField(resolver, targetAlias, edit);
+            if (resolveViaLayerRef) {
+                resolvedAfter = authorized(resolver, LAYER_STATE_LIVE_ALIASES)
+                        ? targetObj.flatMap(layer -> invoke(
+                                resolver, EditorSwingHistorySliceLoader.DESIGN_LAYER_LAYER_REF_METHOD_ALIAS, layer))
+                        : Optional.empty();
+            } else {
+                resolvedAfter = targetObj;
+            }
+        } else {
+            resolvedAfter = Optional.empty();
+        }
+        final Optional<String> after = resolvedAfter.flatMap(SwingUndoDecoderSupport::formatScalar);
         if (before.isPresent() && after.isPresent()) {
-            return Optional.of(fullDetail(
+            return Optional.of(SwingUndoDecoderRegistry.Tier2Decode.of(fullDetail(
                     label,
                     target,
-                    List.of(HistoryChange.set(0, "layerState", before.orElseThrow(), after.orElseThrow()))));
+                    List.of(HistoryChange.set(0, "layerState", before.orElseThrow(), after.orElseThrow())))));
         }
-        return Optional.of(partialDetail(label, target, "layerState", "history.swing.design-layer.state-partial"));
+        final boolean lazyPending = afterField.isEmpty() && after.isEmpty();
+        return Optional.of(new SwingUndoDecoderRegistry.Tier2Decode(
+                partialDetail(label, target, "layerState", "history.swing.design-layer.state-partial"), lazyPending));
     }
 }
