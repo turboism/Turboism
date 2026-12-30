@@ -342,7 +342,10 @@ class McpDocumentFileDomainTest {
                 EditorFileCommand.OPEN.supportedVersions().stream().sorted().toList(),
                 support.supportedVersions(),
                 "the plugin must publish the SDK declaration instead of restating versions");
-        assertEquals(21, support.supportedVersions().size(), "every reviewed release admits the typed open");
+        assertEquals(
+                dev.turboism.plugin.mcp.support.ReviewedVersions.since("5.0.00").size(),
+                support.supportedVersions().size(),
+                "every reviewed release admits the typed open");
         assertEquals(support.supportedVersions(), support.operations().get(0).supportedVersions());
     }
 

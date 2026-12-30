@@ -181,6 +181,18 @@ final class AcpPluginSettingsTest {
     }
 
     @Test
+    void mcpToolShapeDefaultsToGroupedAndPersistsValidValues() {
+        final MemoryConfig config = new MemoryConfig();
+        try (AcpPluginSettings settings = new AcpPluginSettings(config, logger())) {
+            assertEquals(AcpPluginSettings.DEFAULT_MCP_TOOL_SHAPE, settings.mcpToolShape());
+            assertTrue(settings.writeMcpToolShape("minimal"));
+            assertEquals("minimal", settings.mcpToolShape());
+            assertTrue(settings.writeMcpToolShape("unknown-shape"));
+            assertEquals(AcpPluginSettings.DEFAULT_MCP_TOOL_SHAPE, settings.mcpToolShape());
+        }
+    }
+
+    @Test
     void changingAgentsDropsTheDurableSession() {
         final MemoryConfig config = new MemoryConfig();
         try (AcpPluginSettings settings = new AcpPluginSettings(config, logger())) {

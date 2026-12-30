@@ -1,4 +1,5 @@
 action.label
+dialog.autoMatchMirror
 dialog.autoReplaceSimilar
 dialog.boundObjectsTooltip
 dialog.cancel

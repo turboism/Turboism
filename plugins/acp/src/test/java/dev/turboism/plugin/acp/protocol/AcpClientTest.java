@@ -231,6 +231,7 @@ final class AcpClientTest {
                                 new AcpProjectAccess(Path.of(params.get("cwd").toString()))
                                         .file()
                                         .toString());
+                        expected.add("--tool-shape=grouped");
                         assertEquals(expected, server.get("args"));
                         assertEquals(List.of(), server.get("env"));
                         output.response(id, Map.of("sessionId", "sess-stdio"));
@@ -308,7 +309,8 @@ final class AcpClientTest {
                         @SuppressWarnings("unchecked")
                         final List<String> args = (List<String>) server.get("args");
                         args.forEach(arg -> assertFalse(arg.contains(token)));
-                        assertEquals("--portable-tool-names", args.get(args.size() - 1));
+                        assertTrue(args.contains("--portable-tool-names"));
+                        assertTrue(args.contains("--tool-shape=grouped"));
                         output.response(id, Map.of("sessionId", "sess-1"));
                     }
                 });

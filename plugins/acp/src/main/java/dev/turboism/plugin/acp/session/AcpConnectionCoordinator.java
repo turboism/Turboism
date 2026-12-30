@@ -249,6 +249,7 @@ final class AcpConnectionCoordinator {
             }
             controller.context.logger().info("ACP connection: starting agent process");
             final AcpClient connected = startClient(spec);
+            connected.setMcpToolShape(controller.settings.mcpToolShape());
             controller.context.logger().info("ACP connection: ACP initialized");
             if (controller.closed.get()) {
                 connected.close();
@@ -609,6 +610,7 @@ final class AcpConnectionCoordinator {
         synchronized (controller.stateLock) {
             current = controller.session;
             controller.session = null;
+            controller.ephemeralSessionId = null;
             controller.activeConfigUpdate = null;
         }
         controller.mcpConnection = null;

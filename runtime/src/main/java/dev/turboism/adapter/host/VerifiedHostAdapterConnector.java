@@ -63,9 +63,7 @@ import dev.turboism.ui.panel.EmbeddedPanelContributionProvider;
 import dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator;
 import dev.turboism.ui.resource.RuntimeUiResourceService;
 import dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry;
-import dev.turboism.ui.toolbar.HorizontalToolbarContributionProvider;
 import dev.turboism.ui.toolbar.MainToolbarContributionProvider;
-import dev.turboism.ui.toolbar.VerifiedHorizontalToolbarHostOperations;
 import dev.turboism.ui.toolbar.VerifiedMainToolbarHostOperations;
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations;
 import dev.turboism.ui.toolbar.VerticalToolbarContributionProvider;
@@ -1178,13 +1176,14 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                                 : installedResourceOwner::resolve,
                                         projectFileLifecycle),
                                 editorUiActionRouter));
-                        providers.add(new HorizontalToolbarContributionProvider(
+                        providers.add(dev.turboism.ui.HorizontalToolbarProviderSupport.createVerifiedProvider(
                                 EditorUiProviderAdmission.admitted(
                                         EditorUiFamily.HORIZONTAL_TOOLBAR,
                                         hostGeneration,
                                         verificationEvidence(toolbar.admission())),
-                                new VerifiedHorizontalToolbarHostOperations(
-                                        toolbar.resolver(), editorUiPluginResources),
+                                toolbar.resolver(),
+                                editorUiPluginResources,
+                                installedResourceOwner == null ? null : installedResourceOwner::resolve,
                                 editorUiActionRouter));
                     }
                     if (toolbar != null) {

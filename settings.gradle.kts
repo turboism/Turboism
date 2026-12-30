@@ -50,6 +50,7 @@ include(
     "plugins:warp-row-column-deform",
     "plugins:artmesh-mirror",
     "plugins:boundingbox-warp-mirror",
+    "plugins:canvas-breadcrumb-bar",
     "plugins:frame-animation-import",
     "plugins:main-view-ime-lock",
     "plugins:mirror-relation",

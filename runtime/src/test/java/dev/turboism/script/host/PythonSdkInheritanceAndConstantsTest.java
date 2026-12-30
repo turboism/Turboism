@@ -144,16 +144,18 @@ final class PythonSdkInheritanceAndConstantsTest {
 
                 ctx = active_context()
 
-                # 1. All 86 PermissionIds constants (85 compile-time strings + runtime KNOWN_IDS)
+                # 1. PermissionIds string constants stay 1:1 with runtime KNOWN_IDS
                 perm_consts = {
                     k: v for k, v in PermissionIds.__dict__.items()
                     if k.isupper() and k != "KNOWN_IDS"
                 }
-                assert len(perm_consts) == 85, f"expected 85 string constants, got {len(perm_consts)}"
+                assert len(perm_consts) > 0, "PermissionIds must expose string constants"
                 known_ids = PermissionIds.KNOWN_IDS
                 assert isinstance(known_ids, list), f"expected list for KNOWN_IDS, got {type(known_ids)}"
-                assert set(known_ids) == set(perm_consts.values()), "KNOWN_IDS must match all 85 constants"
+                assert len(known_ids) == len(perm_consts), "KNOWN_IDS must have one entry per permission constant"
+                assert set(known_ids) == set(perm_consts.values()), "KNOWN_IDS must match all permission constants"
                 assert PermissionIds.TURBOISM_CUBISM_MODEL_READ == "turboism.cubism.model.read"
+                print("PYTHON_PERMISSION_IDS=" + ",".join(sorted(known_ids)))
 
                 # 2. All 4 runtime-initialized static final constants
                 locales = RuntimeSettings.LOCALE_OPTIONS
@@ -266,7 +268,20 @@ final class PythonSdkInheritanceAndConstantsTest {
                     BackupSyncTarget.Noop.INSTANCE,
                     registeredSyncTarget.get(),
                     "BackupSyncTarget.Noop.INSTANCE must round-trip through gateway as BackupSyncTarget");
-            assertEquals(85, PermissionIds.KNOWN_IDS.size());
+            final String pythonPermissionIdsLine = result.output()
+                    .lines()
+                    .filter(line -> line.startsWith("PYTHON_PERMISSION_IDS="))
+                    .findFirst()
+                    .orElseThrow(
+                            () -> new AssertionError("Missing PYTHON_PERMISSION_IDS marker in: " + result.output()));
+            final java.util.Set<String> pythonKnownIds = java.util.Set.of(pythonPermissionIdsLine
+                    .substring("PYTHON_PERMISSION_IDS=".length())
+                    .split(","));
+            assertTrue(!PermissionIds.KNOWN_IDS.isEmpty(), "Java PermissionIds.KNOWN_IDS must not be empty");
+            assertEquals(
+                    PermissionIds.KNOWN_IDS,
+                    pythonKnownIds,
+                    "Python SDK PermissionIds.KNOWN_IDS must match Java PermissionIds.KNOWN_IDS");
             assertEquals(List.of("system", "en", "ja", "ko", "zh-Hans", "zh-Hant"), RuntimeSettings.LOCALE_OPTIONS);
             assertEquals(0, TemporaryDeformRenderScene.EMPTY.lineLayers().size());
             assertEquals(1.0, ConditionalCanvasHint.DEFAULT_CADENCE.toMillis() / 1000.0, 1e-6);

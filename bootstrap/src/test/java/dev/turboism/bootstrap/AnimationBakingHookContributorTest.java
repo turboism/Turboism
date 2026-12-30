@@ -231,6 +231,9 @@ final class AnimationBakingHookContributorTest {
                             + baking.transformedSites());
             verifiedReleases++;
         }
-        assertEquals(21, verifiedReleases, "Expected all 21 reviewed Cubism releases to be verified");
+        assertEquals(
+                ReviewedHostArtifacts.reviewedCubismVersions().size(),
+                verifiedReleases,
+                "Expected all reviewed Cubism releases to be verified");
     }
 }

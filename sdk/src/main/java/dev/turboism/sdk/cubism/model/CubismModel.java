@@ -6,6 +6,7 @@ import dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot;
 import dev.turboism.sdk.cubism.core.MocInfo;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelId;
+import dev.turboism.sdk.cubism.model.rename.ObjectRename;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
@@ -25,7 +26,6 @@ public interface CubismModel {
 
     /**
      * Returns this model's stable identity when the model-read contract is admitted.
-     *
      * @return the ID
      */
     @CubismEditor(from = "5.0.00")
@@ -33,7 +33,6 @@ public interface CubismModel {
 
     /**
      * Returns the model's display name.
-     *
      * @throws UnsupportedOperationException when the backend does not expose it
      * @return the name
      */
@@ -43,7 +42,6 @@ public interface CubismModel {
 
     /**
      * Renames the model through the Editor authoring path.
-     *
      * @throws UnsupportedOperationException when the backend does not support name editing
      * @param name the name
      */
@@ -53,7 +51,6 @@ public interface CubismModel {
 
     /**
      * Returns the model's MOC metadata.
-     *
      * @throws UnsupportedOperationException when the backend does not expose MOC inspection
      * @return the MOC info
      */
@@ -703,18 +700,15 @@ public interface CubismModel {
 
     /**
      * Returns the model's unified deformer collection.
-     *
      * @return the deformers
      */
     Deformers deformers();
 
     /**
      * Applies one conditional deformer rename batch as one Editor edit.
-     *
      * <p>The batch is all-or-nothing: when any deformer no longer carries its expected name, no
      * deformer is renamed. Every rename shares one Editor Undo step and one palette refresh, so a
      * batch of hundreds does not pay a full refresh per deformer.</p>
-     *
      * @param renames the renames to apply; each deformer may appear once
      * @throws IllegalArgumentException when a deformer appears more than once
      * @throws IllegalStateException when a deformer's expected name no longer matches
@@ -725,8 +719,20 @@ public interface CubismModel {
     }
 
     /**
+     * Applies one conditional multi-object rename batch across Parts, Deformers, ArtMeshes, and
+     * Parameters as one all-or-nothing Editor edit with coalesced palette refreshes.
+     * @param renames the renames to apply; each {@code (kind, objectId)} pair may appear once
+     * @throws IllegalArgumentException when an object appears more than once
+     * @throws IllegalStateException when a target object's expected name no longer matches
+     * @throws UnsupportedOperationException when the backend does not support multi-object batch renaming
+     */
+    @CubismEditor(from = "5.0.00")
+    default void renameObjects(final List<ObjectRename> renames) {
+        throw new UnsupportedOperationException("Cubism batch object renaming is unavailable.");
+    }
+
+    /**
      * Returns the model's Warp Deformer collection.
-     *
      * @throws UnsupportedOperationException when the backend does not expose Warp Deformers
      * @return the warp deformers
      */
@@ -736,7 +742,6 @@ public interface CubismModel {
 
     /**
      * Returns the model's Rotation Deformer collection.
-     *
      * @throws UnsupportedOperationException when the backend does not expose Rotation Deformers
      * @return the rotation deformers
      */
@@ -746,7 +751,6 @@ public interface CubismModel {
 
     /**
      * Returns the model's glue collection.
-     *
      * @return the glues
      */
     @CubismEditor(from = "5.0.00")
@@ -754,7 +758,6 @@ public interface CubismModel {
 
     /**
      * Returns the model's Cubism 5 ArtPath collection.
-     *
      * @return ArtPath collection for this model
      * @throws UnsupportedOperationException when the backend does not expose ArtPaths
      */
@@ -765,7 +768,6 @@ public interface CubismModel {
 
     /**
      * Returns the model's Cubism 5.3+ Model Alias collection.
-     *
      * @return Alias collection for this model
      * @throws UnsupportedOperationException when the backend does not expose Model Aliases
      */

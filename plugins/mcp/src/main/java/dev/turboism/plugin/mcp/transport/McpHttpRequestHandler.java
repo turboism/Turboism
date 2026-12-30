@@ -249,10 +249,18 @@ final class McpHttpRequestHandler {
             throws IOException {
         final McpSessionToolPolicy toolPolicy;
         try {
-            toolPolicy = McpSessionToolPolicy.parse(
-                    exchange.getRequestHeaders().getFirst(McpProtocolConstants.TOOL_SHAPE_HEADER),
-                    exchange.getRequestHeaders().getFirst(McpProtocolConstants.TOOL_SCOPE_HEADER),
-                    exchange.getRequestHeaders().getFirst(McpProtocolConstants.STRICT_SCOPE_HEADER));
+            final McpSessionToolPolicy fallback = server.defaultToolPolicy();
+            final String rawShape = exchange.getRequestHeaders().getFirst(McpProtocolConstants.TOOL_SHAPE_HEADER);
+            final String rawScope = exchange.getRequestHeaders().getFirst(McpProtocolConstants.TOOL_SCOPE_HEADER);
+            final String rawStrict = exchange.getRequestHeaders().getFirst(McpProtocolConstants.STRICT_SCOPE_HEADER);
+            final McpToolShape shape =
+                    rawShape == null || rawShape.isBlank() ? fallback.shape() : McpToolShape.parse(rawShape);
+            final McpCapabilityScope scope =
+                    rawScope == null || rawScope.isBlank() ? fallback.scope() : McpCapabilityScope.parse(rawScope);
+            final boolean strict = rawStrict == null || rawStrict.isBlank()
+                    ? fallback.strictScope()
+                    : McpSessionToolPolicy.parseStrictScope(rawStrict);
+            toolPolicy = new McpSessionToolPolicy(shape, scope, strict);
         } catch (IllegalArgumentException invalidHeader) {
             sendJson(exchange, 400, McpProtocol.invalidHeaderParams(requestId(request), invalidHeader.getMessage()));
             return;

@@ -45,6 +45,7 @@ class EditorWritePostconditionAllowlistTest {
             "EditorModelProfileAccess#cubism.model.set-name",
             "EditorMorphTargetAccess#cubism.morph-target.set-parameter",
             "EditorNativeControlAppearanceAccess#cubism.model.set-native-label-color",
+            "EditorObjectBatchRenameAccess#cubism.hierarchy.write",
             "EditorObjectHierarchyEditAccess#cubism.hierarchy.write",
             "EditorObjectInspectorAccess#cubism.deformer.change-target",
             "EditorObjectInspectorAccess#cubism.object.inspector-write",

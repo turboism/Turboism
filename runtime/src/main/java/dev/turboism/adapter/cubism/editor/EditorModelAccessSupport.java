@@ -625,6 +625,12 @@ abstract class EditorModelAccessSupport {
         }
 
         @Override
+        public void renameObjects(final List<dev.turboism.sdk.cubism.model.rename.ObjectRename> renames) {
+            current();
+            objectReadAccess.renameObjects(identity, source, model, renames);
+        }
+
+        @Override
         public dev.turboism.sdk.cubism.model.ModelNamingIndex namingIndex() {
             current();
             return objectReadAccess.namingIndex(identity, source, model);

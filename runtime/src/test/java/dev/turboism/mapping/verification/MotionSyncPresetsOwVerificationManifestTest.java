@@ -24,7 +24,10 @@ class MotionSyncPresetsOwVerificationManifestTest {
                     .sorted()
                     .toList();
         }
-        assertEquals(21, records.size(), "Expected 21 generated motionsync-presets-ow verification records");
+        assertEquals(
+                ReviewedHostArtifacts.reviewedCubismVersions().size(),
+                records.size(),
+                "Expected generated motionsync-presets-ow verification records for every reviewed release");
 
         final Path cubismRef = resolveCubismRefDir();
         final StaticSelectorVerifier verifier = new StaticSelectorVerifier();
@@ -70,7 +73,10 @@ class MotionSyncPresetsOwVerificationManifestTest {
         }
 
         if (cubismRef != null) {
-            assertEquals(21, jarsVerified, "Expected all 21 Cubism JARs to be verified");
+            assertEquals(
+                    ReviewedHostArtifacts.reviewedCubismVersions().size(),
+                    jarsVerified,
+                    "Expected all reviewed Cubism JARs to be verified");
         }
     }
 

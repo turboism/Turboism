@@ -61,6 +61,7 @@ class CompleteCubismModelReadApiContractTest {
                 "profile",
                 "psdDocuments",
                 "renameDeformers",
+                "renameObjects",
                 "renderPixels",
                 "replaceArtMeshClipMasks",
                 "replaceEffectParameterGroups",

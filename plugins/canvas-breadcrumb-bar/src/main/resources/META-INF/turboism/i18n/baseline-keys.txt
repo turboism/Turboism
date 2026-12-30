@@ -1,0 +1,7 @@
+breadcrumb.action.focus
+breadcrumb.action.select
+breadcrumb.children.tooltip
+breadcrumb.collapsed.tooltip
+breadcrumb.node.tooltip
+plugin.description
+plugin.name

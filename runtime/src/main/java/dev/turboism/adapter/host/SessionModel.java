@@ -585,6 +585,11 @@ final class SessionModel
     }
 
     @Override
+    public void renameObjects(final List<dev.turboism.sdk.cubism.model.rename.ObjectRename> renames) {
+        host.guardedVoid(generation, () -> delegate.renameObjects(renames));
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.ModelNamingIndex namingIndex() {
         return host.current(generation, CubismModel::namingIndex, delegate);
     }
