@@ -360,9 +360,7 @@ public final class AtlasCacheReuseDelegate {
             final long epoch = DOCUMENT_EPOCH.get();
             final MetadataSnapshot metadata = captureMetadata(host, atlas, privatePath);
             if (metadata == null) {
-                nextGeneration(atlas);
-                RECORDS.remove(atlas);
-                return report(atlas, "miss:unreadable-signature");
+                return missSinglePage(hostClass, atlas, privatePath, null, true, "miss:unreadable-signature");
             }
             final Object cache = host.cachedAtlasImage.invokeExact(atlas);
             final Record stored = resolveStoredRecord(atlas, cache, metadata);
@@ -372,16 +370,8 @@ public final class AtlasCacheReuseDelegate {
                 // it — the rebuild would reproduce those exact pixels.
                 if (hasOutputs()) {
                     final SharedSignatureResult sigResult = buildSignatureWithSharedCache(metadata, epoch);
-                    if (sigResult.status == SharedSignatureStatus.UNREADABLE) {
-                        nextGeneration(atlas);
-                        RECORDS.remove(atlas);
-                        return report(atlas, "miss:unreadable-signature");
-                    }
-                    if (sigResult.status == SharedSignatureStatus.EDT_BUDGET_EXCEEDED) {
-                        nextGeneration(atlas);
-                        RECORDS.remove(atlas);
-                        PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
-                        return report(atlas, "miss:edt-pixel-budget");
+                    if (sigResult.status != SharedSignatureStatus.READY) {
+                        return missSharedSignature(hostClass, atlas, privatePath, metadata, true, sigResult.status);
                     }
                     final AtlasSignature current = sigResult.signature;
                     final OutputSnapshot output = output(current);
@@ -391,60 +381,39 @@ public final class AtlasCacheReuseDelegate {
                         return report(atlas, "reuse:supplied");
                     }
                 }
-                nextGeneration(atlas);
-                RECORDS.remove(atlas);
-                PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
-                return report(atlas, stored == null ? "miss:no-cache" : "miss:cache-cleared");
+                final String reason = stored == null ? "miss:no-cache" : "miss:cache-cleared";
+                return missSinglePage(hostClass, atlas, privatePath, metadata, true, reason);
             }
             if (stored != null) {
                 if (stored.cache != cache) {
-                    nextGeneration(atlas);
-                    RECORDS.remove(atlas);
-                    PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
-                    return report(atlas, "miss:cache-replaced");
+                    return missSinglePage(hostClass, atlas, privatePath, metadata, true, "miss:cache-replaced");
                 }
                 if (!metadataMatches(metadata, stored.signature)) {
-                    nextGeneration(atlas);
-                    RECORDS.remove(atlas);
-                    PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
-                    return report(atlas, "miss:signature-changed");
+                    return missSinglePage(hostClass, atlas, privatePath, metadata, true, "miss:signature-changed");
                 }
-                final AtlasSignature current = buildSignatureFromMetadata(metadata, newBatchDigestCache());
-                if (current == null) {
-                    nextGeneration(atlas);
-                    RECORDS.remove(atlas);
-                    return report(atlas, "miss:unreadable-signature");
+                final SharedSignatureResult sigResult = buildSignatureWithSharedCache(metadata, epoch);
+                if (sigResult.status != SharedSignatureStatus.READY) {
+                    return missSharedSignature(hostClass, atlas, privatePath, metadata, true, sigResult.status);
                 }
-                publishSourceDigests(epoch, metadata, current);
+                final AtlasSignature current = sigResult.signature;
                 if (current.equals(stored.signature)) {
                     host.setDirty.invokeExact(atlas, false);
                     return report(atlas, "reuse");
                 }
-                nextGeneration(atlas);
-                RECORDS.remove(atlas);
-                PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
-                return report(atlas, "miss:signature-changed");
+                return missSinglePage(hostClass, atlas, privatePath, metadata, true, "miss:signature-changed");
             }
             // Unknown instance with an installed cache — a deep copy carrying the
             // source's pixels. Look up OUTPUTS first (matching prepareReuseOffEdt) so
             // an unrecorded build never pays for scanning the installed atlas page.
             if (hasOutputs()) {
                 final SharedSignatureResult sigResult = buildSignatureWithSharedCache(metadata, epoch);
-                if (sigResult.status == SharedSignatureStatus.UNREADABLE) {
-                    nextGeneration(atlas);
-                    return report(atlas, "miss:unreadable-signature");
-                }
-                if (sigResult.status == SharedSignatureStatus.EDT_BUDGET_EXCEEDED) {
-                    nextGeneration(atlas);
-                    PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
-                    return report(atlas, "miss:edt-pixel-budget");
+                if (sigResult.status != SharedSignatureStatus.READY) {
+                    return missSharedSignature(hostClass, atlas, privatePath, metadata, false, sigResult.status);
                 }
                 final AtlasSignature current = sigResult.signature;
                 final OutputSnapshot output = output(current);
                 if (output == null) {
-                    nextGeneration(atlas);
-                    PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
-                    return report(atlas, "miss:first-build");
+                    return missSinglePage(hostClass, atlas, privatePath, metadata, false, "miss:first-build");
                 }
                 if (output.digest != null) {
                     final BufferedImage installed = bufferedImage(host, cache);
@@ -453,9 +422,7 @@ public final class AtlasCacheReuseDelegate {
                     if (installed != null
                             && installedPixels > 0L
                             && sigResult.uncachedPixels + installedPixels > maxEdtScanPixels) {
-                        nextGeneration(atlas);
-                        PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
-                        return report(atlas, "miss:edt-pixel-budget");
+                        return missSinglePage(hostClass, atlas, privatePath, metadata, false, "miss:edt-pixel-budget");
                     }
                     final String installedDigest = installed == null ? null : pixelDigest(installed);
                     if (output.digest.equals(installedDigest)) {
@@ -470,18 +437,44 @@ public final class AtlasCacheReuseDelegate {
                     RECORDS.put(atlas, new Record(host.cachedAtlasImage.invokeExact(atlas), current));
                     return report(atlas, "reuse:supplied");
                 }
-                nextGeneration(atlas);
-                PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
-                return report(atlas, "miss:cache-content-differs");
+                return missSinglePage(hostClass, atlas, privatePath, metadata, false, "miss:cache-content-differs");
             }
-            nextGeneration(atlas);
-            PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
-            return report(atlas, "miss:first-build");
+            return missSinglePage(hostClass, atlas, privatePath, metadata, false, "miss:first-build");
         } catch (Throwable unreadable) {
             FatalErrors.rethrowIfFatal(unreadable);
             PENDING_SINGLE_PAGE.remove();
             return report(atlas, "miss:exception");
         }
+    }
+
+    private static boolean missSharedSignature(
+            final Class<?> hostClass,
+            final Object atlas,
+            final boolean privatePath,
+            final MetadataSnapshot metadata,
+            final boolean removeRecord,
+            final SharedSignatureStatus status) {
+        final boolean unreadable = status == SharedSignatureStatus.UNREADABLE;
+        final MetadataSnapshot pending = unreadable ? null : metadata;
+        final String reason = unreadable ? "miss:unreadable-signature" : "miss:edt-pixel-budget";
+        return missSinglePage(hostClass, atlas, privatePath, pending, removeRecord, reason);
+    }
+
+    private static boolean missSinglePage(
+            final Class<?> hostClass,
+            final Object atlas,
+            final boolean privatePath,
+            final MetadataSnapshot metadata,
+            final boolean removeRecord,
+            final String reason) {
+        nextGeneration(atlas);
+        if (removeRecord) {
+            RECORDS.remove(atlas);
+        }
+        if (metadata != null) {
+            PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
+        }
+        return report(atlas, reason);
     }
 
     /**
@@ -987,7 +980,7 @@ public final class AtlasCacheReuseDelegate {
     }
 
     /**
-     * Synchronous EDT pixel-scan protection threshold for unknown-instance single-page reuse:
+     * Synchronous EDT pixel-scan protection threshold for single-page reuse:
      * an explicit {@code turboism.atlasCacheReuse.maxEdtScanPixels} wins; otherwise 1M pixels.
      */
     static long edtScanPixelBudget() {
@@ -1202,7 +1195,7 @@ public final class AtlasCacheReuseDelegate {
     }
 
     /**
-     * Builds an input signature on single-page unknown-instance paths by reusing the document-scoped
+     * Builds an input signature on single-page reuse paths by reusing the document-scoped
      * source image digest cache and bounding synchronous uncached pixel scans on the calling thread.
      */
     private static SharedSignatureResult buildSignatureWithSharedCache(
