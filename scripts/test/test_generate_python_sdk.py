@@ -4427,7 +4427,14 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "missing quotas keys"):
                     cli._load_python_ast_rules(incomplete_rules)
 
-                for required_rule_key in ("namespaceReflectionBuiltins", "allowedPep263Encodings"):
+                for required_rule_key in (
+                    "namespaceReflectionBuiltins",
+                    "allowedPep263Encodings",
+                    "partialSensitiveModules",
+                    "asyncioNetworkAttrs",
+                    "sysDynamicAttrs",
+                    "operatorDynamicAttrs",
+                ):
                     missing_key_doc = json.loads(ast_rules_path.read_text(encoding="utf-8"))
                     del missing_key_doc["rules"][required_rule_key]
                     missing_key_path = Path(bad_rules_tmp) / f"missing-{required_rule_key}.json"
@@ -5069,7 +5076,7 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     f"Expected dynamic_loading_or_reflection finding ({expected_symbol}) for bypass: {bypass!r}, got {b_findings}",
                 )
 
-            # Benign Python idioms (dir, type, object, local dict named vars) must not false-positive.
+            # Benign Python idioms (dir, type, object) must not false-positive.
             benign_source = (
                 "class Widget(object):\n"
                 "    def __init__(self, value):\n"
@@ -5077,8 +5084,8 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 "def inspect_widget(x):\n"
                 "    if type(x) is int:\n"
                 "        return x + 1\n"
-                '    vars = {"key": "value"}\n'
-                '    return len(dir(x)) + len(vars["key"])\n'
+                '    values = {"key": "value"}\n'
+                '    return len(dir(x)) + len(values["key"])\n'
             )
             benign_findings, benign_depth, benign_syntax, benign_timeout = (
                 cli._scan_python_source_ast(benign_source, "main.py", frozenset())
@@ -5089,7 +5096,204 @@ class PluginCliAndWheelTests(unittest.TestCase):
             self.assertEqual(
                 benign_findings,
                 [],
-                f"Expected zero findings for benign dir/type/object/vars usage, got {benign_findings}",
+                f"Expected zero findings for benign dir/type/object usage, got {benign_findings}",
+            )
+
+            # 2b. Unified rule-driven unknown-receiver fallback (all 9 bypasses + attribute/mode variants)
+            #     and bare vars dynamic identifier detection.
+            indirect_bypass_cases = (
+                (
+                    'import asyncio\nfor m in [asyncio]:\n    m.create_subprocess_shell("id")\n',
+                    "process_execution",
+                    "*.create_subprocess_shell",
+                    {"turboism.process.run"},
+                ),
+                (
+                    'import asyncio\nfor m in [asyncio]:\n    m.create_subprocess_exec("id")\n',
+                    "process_execution",
+                    "*.create_subprocess_exec",
+                    {"turboism.process.run"},
+                ),
+                (
+                    'import asyncio\nfor m in [asyncio]:\n    m.open_connection("example.com", 443)\n',
+                    "network_io",
+                    "*.open_connection",
+                    {"turboism.network.fetch"},
+                ),
+                (
+                    'import asyncio\nfor m in [asyncio]:\n    m.start_server(None, "127.0.0.1", 8080)\n',
+                    "network_io",
+                    "*.start_server",
+                    {"turboism.network.fetch"},
+                ),
+                (
+                    'import asyncio\nfor m in [asyncio]:\n    m.create_connection(None, "example.com", 80)\n',
+                    "network_io",
+                    "*.create_connection",
+                    {"turboism.network.fetch"},
+                ),
+                (
+                    'import sys\nfor m in [sys]:\n    m.modules["os"].system("id")\n',
+                    "dynamic_loading_or_reflection",
+                    "*.modules",
+                    {"turboism.host.unsafe"},
+                ),
+                (
+                    "import sys\nfor m in [sys]:\n    x = m.modules\n",
+                    "dynamic_loading_or_reflection",
+                    "*.modules",
+                    {"turboism.host.unsafe"},
+                ),
+                (
+                    'import sys\nfor m in [sys]:\n    x = m.modules["os"]\n',
+                    "dynamic_loading_or_reflection",
+                    "*.modules",
+                    {"turboism.host.unsafe"},
+                ),
+                (
+                    'import io\nfor m in [io]:\n    m.open("x", "w")\n',
+                    "filesystem_io",
+                    "*.open",
+                    {"turboism.file.write"},
+                ),
+                (
+                    'import _io\nfor m in [_io]:\n    m.open("x", "r")\n',
+                    "filesystem_io",
+                    "*.open",
+                    {"turboism.file.read"},
+                ),
+                (
+                    "import io\nfor m in [io]:\n    fn = m.open\n",
+                    "filesystem_io",
+                    "*.open",
+                    {"turboism.file.read", "turboism.file.write"},
+                ),
+                (
+                    'import shutil\nfor m in [shutil]:\n    m.rmtree("/tmp/x")\n',
+                    "filesystem_io",
+                    "*.rmtree",
+                    {"turboism.file.write"},
+                ),
+                (
+                    'import shutil\nfor m in [shutil]:\n    fn = m.rmtree\n    fn("/tmp/x")\n',
+                    "filesystem_io",
+                    "*.rmtree",
+                    {"turboism.file.write"},
+                ),
+                (
+                    "import tempfile\nfor m in [tempfile]:\n    m.NamedTemporaryFile()\n",
+                    "filesystem_io",
+                    "*.NamedTemporaryFile",
+                    {"turboism.file.write"},
+                ),
+                (
+                    'import operator\nfor m in [operator]:\n    m.attrgetter("system")\n',
+                    "dynamic_loading_or_reflection",
+                    "*.attrgetter",
+                    {"turboism.host.unsafe"},
+                ),
+                (
+                    'from pathlib import Path\nfor p in [Path("a")]:\n    p.open("w")\n',
+                    "filesystem_io",
+                    "*.open",
+                    {"turboism.file.write"},
+                ),
+                (
+                    'from pathlib import Path\nfor p in [Path("a")]:\n    p.open("r")\n',
+                    "filesystem_io",
+                    "*.open",
+                    {"turboism.file.read"},
+                ),
+                (
+                    'from pathlib import Path\nfor p in [Path("a")]:\n    fn = p.open\n',
+                    "filesystem_io",
+                    "*.open",
+                    {"turboism.file.read", "turboism.file.write"},
+                ),
+                (
+                    'from pathlib import Path\nfor p in [Path(".")]:\n    p.iterdir()\n',
+                    "filesystem_io",
+                    "*.iterdir",
+                    {"turboism.file.read"},
+                ),
+                (
+                    'from pathlib import Path\nfor p in [Path(".")]:\n    p.glob("*")\n',
+                    "filesystem_io",
+                    "*.glob",
+                    {"turboism.file.read"},
+                ),
+                (
+                    'from pathlib import Path\nfor p in [Path(".")]:\n    p.rglob("*")\n',
+                    "filesystem_io",
+                    "*.rglob",
+                    {"turboism.file.read"},
+                ),
+                (
+                    "[vars][0]()\n",
+                    "dynamic_loading_or_reflection",
+                    "token vars",
+                    {"turboism.host.unsafe"},
+                ),
+                (
+                    "(vars,)[0]()\n",
+                    "dynamic_loading_or_reflection",
+                    "token vars",
+                    {"turboism.host.unsafe"},
+                ),
+                (
+                    'd = {"f": vars}\n',
+                    "dynamic_loading_or_reflection",
+                    "token vars",
+                    {"turboism.host.unsafe"},
+                ),
+            )
+            for bypass_src, expected_cat, expected_sym, expected_perms in indirect_bypass_cases:
+                ind_findings, ind_depth, ind_syntax, ind_timeout = cli._scan_python_source_ast(
+                    bypass_src, "main.py", frozenset()
+                )
+                self.assertIsNone(ind_depth)
+                self.assertIsNone(ind_syntax)
+                self.assertIsNone(ind_timeout)
+                matched = [
+                    f
+                    for f in ind_findings
+                    if f["category"] == expected_cat and f["symbol"] == expected_sym
+                ]
+                self.assertTrue(
+                    matched,
+                    f"Expected ({expected_cat}, {expected_sym}) for {bypass_src!r}, got {ind_findings}",
+                )
+                self.assertEqual(
+                    set(matched[0]["requiredPermissions"]),
+                    expected_perms,
+                    f"Unexpected permissions for {bypass_src!r}: {matched[0]}",
+                )
+                self.assertFalse(matched[0]["declaredPermissionMatched"])
+
+                declared_findings, _, _, _ = cli._scan_python_source_ast(
+                    bypass_src, "main.py", frozenset(expected_perms)
+                )
+                self.assertTrue(
+                    all(f["declaredPermissionMatched"] for f in declared_findings),
+                    f"Expected {expected_perms} to satisfy {bypass_src!r}, got {declared_findings}",
+                )
+
+            # Without importing io/pathlib/sys/shutil/os, common attribute/method names must not false-positive.
+            benign_methods_source = (
+                "def on_enable(obj):\n"
+                "    a = obj.open()\n"
+                "    b = obj.copy()\n"
+                "    c = obj.modules\n"
+                '    d = "hello".replace("h", "j")\n'
+                "    return (a, b, c, d)\n"
+            )
+            benign_method_findings, _, _, _ = cli._scan_python_source_ast(
+                benign_methods_source, "main.py", frozenset()
+            )
+            self.assertEqual(
+                benign_method_findings,
+                [],
+                f"Expected zero findings without sensitive module imports, got {benign_method_findings}",
             )
 
             # Non-UTF-8 PEP 263 encoding declarations must fail closed even if host.unsafe is declared.

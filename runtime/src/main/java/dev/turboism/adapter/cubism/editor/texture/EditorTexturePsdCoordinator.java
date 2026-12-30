@@ -27,11 +27,6 @@ import java.util.function.LongSupplier;
  */
 final class EditorTexturePsdCoordinator {
 
-    private static final String APP_INSTANCE = "cubism.editor-model.app-controller.instance";
-    private static final String CURRENT_DOCUMENT = "cubism.editor-model.app-controller.current-document";
-    private static final String LAYERED_IMAGE_GUID = "cubism.editor-model.layered-image.guid";
-    private static final String GUID_VALUE = "cubism.editor-model.guid.value";
-
     private static final int MAX_EXPORT_DIAGNOSTIC_SESSIONS = 8;
     private final Object exportDiagnosticGateLock = new Object();
     private final LinkedHashMap<ExportSessionKey, ExportDiagnosticGate> exportDiagnosticGates =

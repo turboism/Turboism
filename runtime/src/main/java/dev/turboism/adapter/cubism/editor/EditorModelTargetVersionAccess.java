@@ -22,27 +22,6 @@ final class EditorModelTargetVersionAccess implements AutoCloseable {
     private static final String WRITE_CAPABILITY_LABEL = "Model target-version switching";
     private static final int IMMEDIATE_INSPECTOR_REFRESH_DELAY_MS = 0;
 
-    private static final String ALIAS_APP_INSTANCE = "cubism.editor-model.app-controller.instance";
-    private static final String ALIAS_APP_CURRENT_DOCUMENT = "cubism.editor-model.app-controller.current-document";
-    private static final String ALIAS_APP_CURRENT_VIEW = "cubism.editor-model.app-controller.current-view";
-    private static final String ALIAS_APP_COMPLETE_PACK = "cubism.editor-model.app-controller.complete-pack";
-    private static final String ALIAS_APP_MAIN_FRAME = "cubism.editor-model.app-controller.main-frame";
-    private static final String ALIAS_APP_ART_PATH_ENABLE_CHECK =
-            "cubism.editor-model.app-controller.art-path-enable-check";
-    private static final String ALIAS_COMPLETE_PACK_UPDATE_INSPECTOR =
-            "cubism.editor-model.complete-pack.update-inspector";
-    private static final String ALIAS_MAIN_FRAME_VIEW_CONTEXT_CHANGED =
-            "cubism.editor-model.main-frame.view-context-changed";
-    private static final String ALIAS_MODELING_DOCUMENT_CLASS = "cubism.editor-model.modeling-document.class";
-    private static final String ALIAS_MODELING_DOCUMENT_MARK_DIRTY = "cubism.editor-model.modeling-document.mark-dirty";
-    private static final String ALIAS_MODEL_SOURCE_TARGET_VERSION = "cubism.editor-model.model-source.target-version";
-    private static final String ALIAS_MODEL_SOURCE_SET_TARGET_VERSION =
-            "cubism.editor-model.model-source.set-target-version";
-    private static final String ALIAS_MODEL_SOURCE_UPDATE_INSTANCES =
-            "cubism.editor-model.model-source.update-instances";
-    private static final String ALIAS_TARGET_VERSION_NUMBER = "cubism.editor-model.target-version.number";
-    private static final String ALIAS_TARGET_VERSION_VALUES = "cubism.editor-model.target-version.values";
-
     private final VerifiedMemberResolver resolver;
     private final EditorCoreCallSites callSites;
     private final boolean ownsCallSites;
