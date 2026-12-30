@@ -222,6 +222,7 @@ public final class McpPluginSettings {
                         NUMERIC_FIELD_COLUMNS,
                         McpServerDefaults.MIN_REQUESTS_PER_MINUTE,
                         McpServerDefaults.MAX_REQUESTS_PER_MINUTE,
+                        McpServerDefaults.DEFAULT_REQUESTS_PER_MINUTE,
                         invalidTitle,
                         localization.text(I18N_INVALID_REQUESTS_PER_MINUTE, "Enter an integer between 10 and 12000."),
                         this::requestsPerMinute,
@@ -233,6 +234,7 @@ public final class McpPluginSettings {
                         NUMERIC_FIELD_COLUMNS,
                         McpServerDefaults.MIN_SESSION_IDLE_TIMEOUT_MINUTES,
                         McpServerDefaults.MAX_SESSION_IDLE_TIMEOUT_MINUTES,
+                        McpServerDefaults.DEFAULT_SESSION_IDLE_TIMEOUT_MINUTES,
                         invalidTitle,
                         localization.text(I18N_INVALID_SESSION_IDLE_TIMEOUT, "Enter an integer between 1 and 240."),
                         this::sessionIdleTimeoutMinutes,
@@ -243,7 +245,10 @@ public final class McpPluginSettings {
                         localization.text(
                                 I18N_REQUIRE_AUTH_FOR_READ,
                                 "Require Bearer token for read calls, resource reads, and discovery"),
-                        SettingsBinding.of(this::requireAuthForRead, this::saveRequireAuthForRead)),
+                        SettingsBinding.of(
+                                this::requireAuthForRead,
+                                this::saveRequireAuthForRead,
+                                McpServerDefaults.DEFAULT_REQUIRE_AUTH_FOR_READ)),
                 support.boundedIntText(
                         ORDER_PORT,
                         CONTROL_PORT_ID,
@@ -251,6 +256,7 @@ public final class McpPluginSettings {
                         NUMERIC_FIELD_COLUMNS,
                         McpServerDefaults.MIN_PORT,
                         McpServerDefaults.MAX_PORT,
+                        McpServerDefaults.DEFAULT_PORT,
                         invalidTitle,
                         localization.text(I18N_INVALID_PORT, "Enter an integer between 0 and 65535."),
                         this::port,
@@ -261,25 +267,37 @@ public final class McpPluginSettings {
                         localization.text(
                                 I18N_AUTO_PORT_FALLBACK,
                                 "Automatically fall back to the next available port when occupied (restart required)"),
-                        SettingsBinding.of(this::autoPortFallback, this::saveAutoPortFallback)),
+                        SettingsBinding.of(
+                                this::autoPortFallback,
+                                this::saveAutoPortFallback,
+                                McpServerDefaults.DEFAULT_AUTO_PORT_FALLBACK)),
                 support.choice(
                         ORDER_DEFAULT_TOOL_SHAPE,
                         CONTROL_DEFAULT_TOOL_SHAPE_ID,
                         localization.text(I18N_DEFAULT_TOOL_SHAPE, "Default client tool shape"),
                         toolShapeOptions,
-                        SettingsBinding.of(this::defaultToolShape, this::saveDefaultToolShape)),
+                        SettingsBinding.of(
+                                this::defaultToolShape,
+                                this::saveDefaultToolShape,
+                                McpServerDefaults.DEFAULT_TOOL_SHAPE)),
                 support.choice(
                         ORDER_DEFAULT_TOOL_SCOPE,
                         CONTROL_DEFAULT_TOOL_SCOPE_ID,
                         localization.text(I18N_DEFAULT_TOOL_SCOPE, "Default client capability scope"),
                         toolScopeOptions,
-                        SettingsBinding.of(this::defaultToolScope, this::saveDefaultToolScope)),
+                        SettingsBinding.of(
+                                this::defaultToolScope,
+                                this::saveDefaultToolScope,
+                                McpServerDefaults.DEFAULT_TOOL_SCOPE)),
                 support.toggle(
                         ORDER_DEFAULT_STRICT_SCOPE,
                         CONTROL_DEFAULT_STRICT_SCOPE_ID,
                         localization.text(
                                 I18N_DEFAULT_STRICT_SCOPE, "Reject out-of-scope tool calls by default (strict scope)"),
-                        SettingsBinding.of(this::defaultStrictScope, this::saveDefaultStrictScope)));
+                        SettingsBinding.of(
+                                this::defaultStrictScope,
+                                this::saveDefaultStrictScope,
+                                McpServerDefaults.DEFAULT_STRICT_SCOPE)));
     }
 
     private void openConfigScopes() {

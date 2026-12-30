@@ -704,8 +704,8 @@ final class HistoryDecoderCallSites implements AutoCloseable {
         return methodByAlias("cubism.editor-history.semantic.param-ctrl-element.is-add");
     }
 
-    VerifiedMethodCallSite propertyName() {
-        return methodByAlias("cubism.editor-history.semantic.property.name");
+    VerifiedMethodCallSite propertyCanRedo() {
+        return methodByAlias("cubism.editor-history.semantic.property.can-redo");
     }
 
     VerifiedMethodCallSite propertyObject() {
@@ -718,6 +718,10 @@ final class HistoryDecoderCallSites implements AutoCloseable {
 
     VerifiedMethodCallSite propertyPrevious() {
         return methodByAlias("cubism.editor-history.semantic.property.previous");
+    }
+
+    VerifiedMethodCallSite propertyProperty() {
+        return methodByAlias("cubism.editor-history.semantic.property.property");
     }
 
     VerifiedMethodCallSite simpleRedo() {
@@ -1062,16 +1066,12 @@ final class HistoryDecoderCallSites implements AutoCloseable {
                     null);
         }
         final VerifiedMemberResolver resolver = resolverRef.get();
-        if (resolver == null) {
-            throw missing(alias);
-        }
+        if (resolver == null) throw missing(alias);
         return resolver;
     }
 
     private static <T> T require(final T handle, final String alias) {
-        if (handle == null) {
-            throw missing(alias);
-        }
+        if (handle == null) throw missing(alias);
         return handle;
     }
 

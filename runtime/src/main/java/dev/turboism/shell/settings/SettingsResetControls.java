@@ -397,6 +397,27 @@ public final class SettingsResetControls {
     }
 
     /**
+     * Returns whether the currently selected tab in {@code tabs} has at least one control declaring a default value.
+     *
+     * @param tabs settings tabbed pane
+     * @param resetsByTabIndex reset handles grouped by tab index
+     * @return {@code true} if the active tab declares at least one resettable default
+     */
+    public static boolean hasDefaultInActiveTab(
+            final JTabbedPane tabs, final List<List<ResetHandle>> resetsByTabIndex) {
+        final int selected = tabs.getSelectedIndex();
+        if (selected < 0 || selected >= resetsByTabIndex.size()) {
+            return false;
+        }
+        for (ResetHandle handle : resetsByTabIndex.get(selected)) {
+            if (handle.hasDefault()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Resets all non-default controls on the currently selected tab in {@code tabs} without persisting to disk.
      *
      * @param tabs settings tabbed pane

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.external-psd-edit
-version: 0.68.8
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Right-click ArtMeshes to edit their complete raw PSD in the configured or system
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.8` |
+| Version | `0.68.10` |
 | Plugin ID | `dev.turboism.plugin.external-psd-edit` |
 | Category | `modeling` |
 | Tags | psd, texture, external-edit |
@@ -137,6 +137,14 @@ Plugin lifecycle and failure records can appear in Turboism's session log with t
 | Nothing opened after confirming | Export can fail closed when permissions are revoked or the native export reports the raw image unavailable. |
 
 ## Changelog
+
+### 0.68.10
+
+- Declare the default value (empty string) for the external application path setting so inline and page-level reset controls restore it.
+
+### 0.68.9
+
+- Rebuilt against updated shared PSD UV alpha coverage utilities.
 
 ### 0.68.8
 

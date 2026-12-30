@@ -1298,6 +1298,11 @@
     "operations": [ "SET" ],
     "i18nKey": "history.property.frame-range"
   }, {
+    "name": "sceneFade",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scene-fade"
+  }, {
     "name": "tableCell",
     "category": "SWING_TIER2",
     "operations": [ "SET" ],
@@ -2681,6 +2686,10 @@
     "name": "MOVIE_TRACK_BOUNDS",
     "arity": 3,
     "i18nKey": "history.value.movie-track.bounds"
+  }, {
+    "name": "MOVIE_SCENE_FADE",
+    "arity": 2,
+    "i18nKey": "history.value.movie-scene.fade"
   }, {
     "name": "PHYSICS_PRESET_SUMMARY",
     "arity": 3,

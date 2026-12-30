@@ -4,12 +4,23 @@
   "uncoveredHookContributors": [
     "BoundingBoxOverlayHookContributor",
     "DeformerColorHookContributor",
+    "DeformerTreeCustomObjectHookContributor",
     "DockTabPopupHookContributor",
+    "EditApiDispatchHookContributor",
     "FileChooserHistoryHookContributor",
     "FloatingFrameDisposeHookContributor",
     "FloatingTabCloseHookContributor",
+    "MeshMirrorHookContributor",
+    "MeshToolSessionHookContributor",
+    "MirrorSyncHookContributor",
+    "ModelingGuideHookContributor",
+    "ModelingToolHookContributor",
     "NativeEditBeginHookContributor",
     "OwPreviewCallbackHookContributor",
-    "PhysicsEditorHookContributor"
+    "PartsTreeCustomObjectHookContributor",
+    "PhysicsEditorHookContributor",
+    "ShaderUniformHookContributor",
+    "TextureAtlasAutoLayoutHookContributor",
+    "TextureAtlasDataModelHookContributor"
   ]
 }

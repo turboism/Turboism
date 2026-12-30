@@ -7,10 +7,6 @@
     "file": "runtime/src/main/java/dev/turboism/kernel/KernelReportSnapshotFactory.java",
     "reason": "Permission-gated clipmask write capability id reported by the kernel snapshot, not a VerifiedMemberResolver selector alias; the reviewed records declare the read side only."
   }, {
-    "literal": "cubism.editor-command.open",
-    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/command/RuntimeEditorCommandService.java",
-    "reason": "Operation id passed to the permission gate, not a VerifiedMemberResolver selector alias."
-  }, {
     "literal": "cubism.project.work-time.read",
     "file": "runtime/src/main/java/dev/turboism/worktime/PermissionCheckedProjectWorkTimeService.java",
     "reason": "Permission check operation id for plugin-scoped ProjectWorkTimeService snapshots, not a VerifiedMemberResolver host-selector alias. The runtime-owned tracker reads existing host/project snapshots and does not introduce an unreviewed Cubism reflective selector."
