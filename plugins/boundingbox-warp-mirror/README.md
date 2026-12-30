@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.boundingbox-warp-mirror
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -23,7 +23,7 @@ mirror), which is untouched by this plugin.
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.7` |
+| Version | `0.68.8` |
 | Plugin ID | `dev.turboism.plugin.boundingbox-warp-mirror` |
 | Category | `modeling` |
 | Tags | deformer, warp, editing, symmetry, boundingbox |
@@ -105,6 +105,10 @@ preserve-descendants checkbox preference in plugin config, and sends nothing any
 
 ## Changelog
 
+
+### 0.68.8
+
+- Migrate settings persistence to the shared `:plugins:shared:settings-binding` module.
 ### 0.68.7
 
 - Name the Plugin Market delivery in the install-and-enable section alongside the bundled installer.

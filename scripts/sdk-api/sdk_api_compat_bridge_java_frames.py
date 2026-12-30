@@ -530,276 +530,208 @@ def _extract_java_sent_frames(
     return {"sent": sent_frames, "unclassified_sends": unclassified_sends}
 
 
-def _extract_java_type_branches(
-    method_body: str,
-) -> tuple[dict[str, set[str]], list[str]]:
-    """Extract frame types and per-branch ``frame.get(...)`` reads from a Java method body.
-
-    Recognizes ``"X".equals(type)``, ``type.equals("X")``, ``Objects.equals("X", type)``,
-    ``Objects.equals(type, "X")``, and ``switch (type)`` (both colon and arrow cases).
-    Fails closed by returning diagnostics for any unclassified ``type`` comparison or case label.
-    """
-    received: dict[str, set[str]] = {}
-    unclassified: list[str] = []
-    tokens = _tokenize_java(method_body)
-    n = len(tokens)
-    classified_type_indices: set[int] = set()
-
-    def _record_type(ftype: str, keys: set[str] | None = None) -> None:
-        if ftype in _HANDSHAKE_FRAME_TYPES:
-            return
-        bucket = received.setdefault(ftype, {"t"})
-        if keys:
-            bucket.update(keys)
-
-    def _extract_equals_in_range(start_idx: int, end_idx: int) -> list[str]:
-        matched: list[str] = []
-        j = start_idx
-        while j < end_idx:
-            # "X".equals(type)
-            if (
-                j + 5 < end_idx
-                and tokens[j].kind == "STRING"
-                and tokens[j + 1].kind == "PUNCT"
-                and tokens[j + 1].value == "."
-                and tokens[j + 2].kind == "IDENT"
-                and tokens[j + 2].value == "equals"
-                and tokens[j + 3].kind == "PUNCT"
-                and tokens[j + 3].value == "("
-                and tokens[j + 4].kind == "IDENT"
-                and tokens[j + 4].value == "type"
-                and tokens[j + 5].kind == "PUNCT"
-                and tokens[j + 5].value == ")"
-            ):
+def _extract_java_equals_in_range(
+    tokens: list[_JavaToken],
+    start_idx: int,
+    end_idx: int,
+    classified_type_indices: set[int],
+) -> list[str]:
+    matched: list[str] = []
+    j = start_idx
+    while j < end_idx:
+        if (
+            j + 5 < end_idx
+            and tokens[j].kind == "STRING"
+            and tokens[j + 1].kind == "PUNCT"
+            and tokens[j + 1].value == "."
+            and tokens[j + 2].kind == "IDENT"
+            and tokens[j + 2].value == "equals"
+            and tokens[j + 3].kind == "PUNCT"
+            and tokens[j + 3].value == "("
+            and tokens[j + 4].kind == "IDENT"
+            and tokens[j + 4].value == "type"
+            and tokens[j + 5].kind == "PUNCT"
+            and tokens[j + 5].value == ")"
+        ):
+            classified_type_indices.add(j + 4)
+            matched.append(tokens[j].value)
+            j += 6
+            continue
+        if (
+            j + 5 < end_idx
+            and tokens[j].kind == "IDENT"
+            and tokens[j].value == "type"
+            and tokens[j + 1].kind == "PUNCT"
+            and tokens[j + 1].value == "."
+            and tokens[j + 2].kind == "IDENT"
+            and tokens[j + 2].value == "equals"
+            and tokens[j + 3].kind == "PUNCT"
+            and tokens[j + 3].value == "("
+            and tokens[j + 4].kind == "STRING"
+            and tokens[j + 5].kind == "PUNCT"
+            and tokens[j + 5].value == ")"
+        ):
+            classified_type_indices.add(j)
+            matched.append(tokens[j + 4].value)
+            j += 6
+            continue
+        if (
+            j + 7 < end_idx
+            and tokens[j].kind == "IDENT"
+            and tokens[j].value == "Objects"
+            and tokens[j + 1].kind == "PUNCT"
+            and tokens[j + 1].value == "."
+            and tokens[j + 2].kind == "IDENT"
+            and tokens[j + 2].value == "equals"
+            and tokens[j + 3].kind == "PUNCT"
+            and tokens[j + 3].value == "("
+            and tokens[j + 5].kind == "PUNCT"
+            and tokens[j + 5].value == ","
+            and tokens[j + 7].kind == "PUNCT"
+            and tokens[j + 7].value == ")"
+        ):
+            a, b = tokens[j + 4], tokens[j + 6]
+            if a.kind == "STRING" and b.kind == "IDENT" and b.value == "type":
+                classified_type_indices.add(j + 6)
+                matched.append(a.value)
+                j += 8
+                continue
+            if a.kind == "IDENT" and a.value == "type" and b.kind == "STRING":
                 classified_type_indices.add(j + 4)
-                matched.append(tokens[j].value)
-                j += 6
+                matched.append(b.value)
+                j += 8
                 continue
-            # type.equals("X")
-            if (
-                j + 5 < end_idx
-                and tokens[j].kind == "IDENT"
-                and tokens[j].value == "type"
-                and tokens[j + 1].kind == "PUNCT"
-                and tokens[j + 1].value == "."
-                and tokens[j + 2].kind == "IDENT"
-                and tokens[j + 2].value == "equals"
-                and tokens[j + 3].kind == "PUNCT"
-                and tokens[j + 3].value == "("
-                and tokens[j + 4].kind == "STRING"
-                and tokens[j + 5].kind == "PUNCT"
-                and tokens[j + 5].value == ")"
-            ):
-                classified_type_indices.add(j)
-                matched.append(tokens[j + 4].value)
-                j += 6
-                continue
-            # Objects.equals("X", type) or Objects.equals(type, "X")
-            if (
-                j + 7 < end_idx
-                and tokens[j].kind == "IDENT"
-                and tokens[j].value == "Objects"
-                and tokens[j + 1].kind == "PUNCT"
-                and tokens[j + 1].value == "."
-                and tokens[j + 2].kind == "IDENT"
-                and tokens[j + 2].value == "equals"
-                and tokens[j + 3].kind == "PUNCT"
-                and tokens[j + 3].value == "("
-                and tokens[j + 5].kind == "PUNCT"
-                and tokens[j + 5].value == ","
-                and tokens[j + 7].kind == "PUNCT"
-                and tokens[j + 7].value == ")"
-            ):
-                a, b = tokens[j + 4], tokens[j + 6]
-                if a.kind == "STRING" and b.kind == "IDENT" and b.value == "type":
-                    classified_type_indices.add(j + 6)
-                    matched.append(a.value)
-                    j += 8
-                    continue
-                if a.kind == "IDENT" and a.value == "type" and b.kind == "STRING":
-                    classified_type_indices.add(j + 4)
-                    matched.append(b.value)
-                    j += 8
-                    continue
-            j += 1
-        return matched
+        j += 1
+    return matched
 
-    # 1. Scan if (...) { ... } statements for type comparisons
-    for i in range(n):
-        tok = tokens[i]
-        if (
-            tok.kind == "IDENT"
-            and tok.value == "if"
-            and i + 1 < n
-            and tokens[i + 1].kind == "PUNCT"
-            and tokens[i + 1].value == "("
-        ):
-            cond_close = _find_matching_token(tokens, i + 1, "(", ")")
-            if cond_close < 0:
-                continue
-            matched_types = _extract_equals_in_range(i + 2, cond_close)
-            if not matched_types:
-                continue
-            body_keys: set[str] = set()
-            if (
-                cond_close + 1 < n
-                and tokens[cond_close + 1].kind == "PUNCT"
-                and tokens[cond_close + 1].value == "{"
-            ):
-                body_close = _find_matching_token(tokens, cond_close + 1, "{", "}")
-                if body_close > cond_close + 1:
-                    block_src = method_body[tokens[cond_close + 1].start : tokens[body_close].end]
-                    if len(matched_types) == 1:
-                        body_keys = set(_JAVA_FRAME_GET_RE.findall(block_src))
-            for ftype in matched_types:
-                keys_for_type = set(body_keys)
-                if ftype == "DONE":
-                    keys_for_type.discard("rel")  # piggybacked envelope key
-                _record_type(ftype, keys_for_type)
 
-    # 2. Scan switch (type) { ... } blocks
-    for i in range(n - 4):
-        if (
-            tokens[i].kind == "IDENT"
-            and tokens[i].value == "switch"
-            and tokens[i + 1].kind == "PUNCT"
-            and tokens[i + 1].value == "("
-            and tokens[i + 2].kind == "IDENT"
-            and tokens[i + 2].value == "type"
-            and tokens[i + 3].kind == "PUNCT"
-            and tokens[i + 3].value == ")"
-            and tokens[i + 4].kind == "PUNCT"
-            and tokens[i + 4].value == "{"
-        ):
-            classified_type_indices.add(i + 2)
-            sw_close = _find_matching_token(tokens, i + 4, "{", "}")
-            if sw_close < 0:
-                unclassified.append(f"offset {tokens[i].start}: unbalanced switch (type)")
-                continue
-            # Walk switch body at brace depth 0 relative to switch block
-            brace_depth = 0
-            cur_labels: list[str] = []
-            cur_body_start: int | None = None
-            k = i + 5
-            while k < sw_close:
-                tk = tokens[k]
-                if tk.kind == "PUNCT" and tk.value == "{":
-                    brace_depth += 1
-                    k += 1
-                    continue
-                if tk.kind == "PUNCT" and tk.value == "}":
-                    brace_depth = max(0, brace_depth - 1)
-                    k += 1
-                    continue
-                if brace_depth == 0 and tk.kind == "IDENT" and tk.value in {"case", "default"}:
-                    if cur_labels and cur_body_start is not None:
-                        seg = method_body[cur_body_start : tk.start]
-                        seg_keys = set(_JAVA_FRAME_GET_RE.findall(seg))
-                        for lbl in cur_labels:
-                            keys_for_lbl = set(seg_keys)
-                            if lbl == "DONE":
-                                keys_for_lbl.discard("rel")
-                            _record_type(lbl, keys_for_lbl)
-                    if tk.value == "default":
-                        cur_labels = []
-                        # Advance past ':' or '->'
-                        k += 1
-                        while k < sw_close and not (
-                            tokens[k].kind == "PUNCT" and tokens[k].value in {":", "->"}
-                        ):
-                            k += 1
-                        k += 1
-                        cur_body_start = tokens[k].start if k < sw_close else None
-                        continue
-                    # Parse case label(s) up to ':' or '->'
-                    # If previous case had no body yet (fallthrough), keep accumulating labels
-                    if (
-                        cur_body_start is not None
-                        and not method_body[cur_body_start : tk.start].strip()
-                    ):
-                        new_labels = list(cur_labels)
-                    else:
-                        new_labels = []
-                    k += 1
-                    label_toks: list[_JavaToken] = []
-                    while k < sw_close and not (
-                        tokens[k].kind == "PUNCT" and tokens[k].value in {":", "->"}
-                    ):
-                        label_toks.append(tokens[k])
-                        k += 1
-                    sep_tok = tokens[k] if k < sw_close else None
-                    k += 1
-                    for part in _split_top_level_args(label_toks):
-                        if len(part) == 1 and part[0].kind == "STRING":
-                            new_labels.append(part[0].value)
-                            _record_type(part[0].value)
-                        else:
-                            unclassified.append(
-                                f"offset {tk.start}: non-literal switch(type) case label"
-                            )
-                    cur_labels = new_labels
-                    if sep_tok is not None and sep_tok.value == "->":
-                        # Arrow case: either block { ... } or single statement ending in ';'
-                        if k < sw_close and tokens[k].kind == "PUNCT" and tokens[k].value == "{":
-                            arm_close = _find_matching_token(tokens, k, "{", "}")
-                            if arm_close > k:
-                                seg = method_body[tokens[k].start : tokens[arm_close].end]
-                                seg_keys = set(_JAVA_FRAME_GET_RE.findall(seg))
-                                for lbl in cur_labels:
-                                    keys_for_lbl = set(seg_keys)
-                                    if lbl == "DONE":
-                                        keys_for_lbl.discard("rel")
-                                    _record_type(lbl, keys_for_lbl)
-                                k = arm_close + 1
-                            cur_labels = []
-                            cur_body_start = None
-                            continue
-                        stmt_start = tokens[k].start if k < sw_close else None
-                        stmt_paren = 0
-                        while k < sw_close:
-                            if tokens[k].kind == "PUNCT" and tokens[k].value == "(":
-                                stmt_paren += 1
-                            elif tokens[k].kind == "PUNCT" and tokens[k].value == ")":
-                                stmt_paren = max(0, stmt_paren - 1)
-                            elif (
-                                tokens[k].kind == "PUNCT"
-                                and tokens[k].value == ";"
-                                and stmt_paren == 0
-                            ):
-                                break
-                            k += 1
-                        if stmt_start is not None and k < sw_close:
-                            seg = method_body[stmt_start : tokens[k].end]
-                            seg_keys = set(_JAVA_FRAME_GET_RE.findall(seg))
-                            for lbl in cur_labels:
-                                keys_for_lbl = set(seg_keys)
-                                if lbl == "DONE":
-                                    keys_for_lbl.discard("rel")
-                                _record_type(lbl, keys_for_lbl)
-                            k += 1
-                        cur_labels = []
-                        cur_body_start = None
-                        continue
-                    cur_body_start = tokens[k].start if k < sw_close else None
-                    continue
-                k += 1
+def _record_java_frame_segment(
+    received: dict[str, set[str]],
+    labels: list[str],
+    segment: str,
+) -> None:
+    seg_keys = set(_JAVA_FRAME_GET_RE.findall(segment))
+    for lbl in labels:
+        if lbl in _HANDSHAKE_FRAME_TYPES:
+            continue
+        keys_for_lbl = set(seg_keys)
+        if lbl == "DONE":
+            keys_for_lbl.discard("rel")
+        received.setdefault(lbl, {"t"}).update(keys_for_lbl)
+
+
+def _scan_java_switch_type_block(
+    method_body: str,
+    tokens: list[_JavaToken],
+    switch_idx: int,
+    received: dict[str, set[str]],
+    classified_type_indices: set[int],
+    unclassified: list[str],
+) -> None:
+    classified_type_indices.add(switch_idx + 2)
+    sw_close = _find_matching_token(tokens, switch_idx + 4, "{", "}")
+    if sw_close < 0:
+        unclassified.append(f"offset {tokens[switch_idx].start}: unbalanced switch (type)")
+        return
+    brace_depth = 0
+    cur_labels: list[str] = []
+    cur_body_start: int | None = None
+    k = switch_idx + 5
+    while k < sw_close:
+        tk = tokens[k]
+        if tk.kind == "PUNCT" and tk.value == "{":
+            brace_depth += 1
+            k += 1
+            continue
+        if tk.kind == "PUNCT" and tk.value == "}":
+            brace_depth = max(0, brace_depth - 1)
+            k += 1
+            continue
+        if brace_depth == 0 and tk.kind == "IDENT" and tk.value in {"case", "default"}:
             if cur_labels and cur_body_start is not None:
-                seg = method_body[cur_body_start : tokens[sw_close].start]
-                seg_keys = set(_JAVA_FRAME_GET_RE.findall(seg))
-                for lbl in cur_labels:
-                    keys_for_lbl = set(seg_keys)
-                    if lbl == "DONE":
-                        keys_for_lbl.discard("rel")
-                    _record_type(lbl, keys_for_lbl)
+                _record_java_frame_segment(
+                    received, cur_labels, method_body[cur_body_start : tk.start]
+                )
+            if tk.value == "default":
+                cur_labels = []
+                k += 1
+                while k < sw_close and not (
+                    tokens[k].kind == "PUNCT" and tokens[k].value in {":", "->"}
+                ):
+                    k += 1
+                k += 1
+                cur_body_start = tokens[k].start if k < sw_close else None
+                continue
+            if cur_body_start is not None and not method_body[cur_body_start : tk.start].strip():
+                new_labels = list(cur_labels)
+            else:
+                new_labels = []
+            k += 1
+            label_toks: list[_JavaToken] = []
+            while k < sw_close and not (
+                tokens[k].kind == "PUNCT" and tokens[k].value in {":", "->"}
+            ):
+                label_toks.append(tokens[k])
+                k += 1
+            sep_tok = tokens[k] if k < sw_close else None
+            k += 1
+            for part in _split_top_level_args(label_toks):
+                if len(part) == 1 and part[0].kind == "STRING":
+                    new_labels.append(part[0].value)
+                    if part[0].value not in _HANDSHAKE_FRAME_TYPES:
+                        received.setdefault(part[0].value, {"t"})
+                else:
+                    unclassified.append(f"offset {tk.start}: non-literal switch(type) case label")
+            cur_labels = new_labels
+            if sep_tok is not None and sep_tok.value == "->":
+                if k < sw_close and tokens[k].kind == "PUNCT" and tokens[k].value == "{":
+                    arm_close = _find_matching_token(tokens, k, "{", "}")
+                    if arm_close > k:
+                        _record_java_frame_segment(
+                            received,
+                            cur_labels,
+                            method_body[tokens[k].start : tokens[arm_close].end],
+                        )
+                        k = arm_close + 1
+                    cur_labels = []
+                    cur_body_start = None
+                    continue
+                stmt_start = tokens[k].start if k < sw_close else None
+                stmt_paren = 0
+                while k < sw_close:
+                    if tokens[k].kind == "PUNCT" and tokens[k].value == "(":
+                        stmt_paren += 1
+                    elif tokens[k].kind == "PUNCT" and tokens[k].value == ")":
+                        stmt_paren = max(0, stmt_paren - 1)
+                    elif tokens[k].kind == "PUNCT" and tokens[k].value == ";" and stmt_paren == 0:
+                        break
+                    k += 1
+                if stmt_start is not None and k < sw_close:
+                    _record_java_frame_segment(
+                        received, cur_labels, method_body[stmt_start : tokens[k].end]
+                    )
+                    k += 1
+                cur_labels = []
+                cur_body_start = None
+                continue
+            cur_body_start = tokens[k].start if k < sw_close else None
+            continue
+        k += 1
+    if cur_labels and cur_body_start is not None:
+        _record_java_frame_segment(
+            received, cur_labels, method_body[cur_body_start : tokens[sw_close].start]
+        )
 
-    # 3. Also classify any standalone equals calls outside if-conditions (e.g. helper boolean)
-    _extract_equals_in_range(0, n)
 
-    # 4. Fail-closed audit: every comparison/dispatch on `type` must be in classified_type_indices
+def _audit_unclassified_java_type_comparisons(
+    tokens: list[_JavaToken],
+    classified_type_indices: set[int],
+    unclassified: list[str],
+) -> None:
+    n = len(tokens)
     for i, tok in enumerate(tokens):
         if tok.kind != "IDENT" or tok.value != "type" or i in classified_type_indices:
             continue
-        # type.<comparisonMethod>(...)
         if (
             i + 3 < n
             and tokens[i + 1].kind == "PUNCT"
@@ -813,7 +745,6 @@ def _extract_java_type_branches(
                 f"offset {tok.start}: unclassified type.{tokens[i + 2].value}(...) comparison"
             )
             continue
-        # <expr>.<comparisonMethod>(type)
         if (
             i >= 3
             and tokens[i - 1].kind == "PUNCT"
@@ -827,7 +758,6 @@ def _extract_java_type_branches(
                 f"offset {tok.start}: unclassified .{tokens[i - 2].value}(type) comparison"
             )
             continue
-        # Objects.equals(..., type) or Objects.equals(type, ...)
         if (
             i >= 4
             and tokens[i - 1].kind == "PUNCT"
@@ -847,7 +777,6 @@ def _extract_java_type_branches(
                 f"offset {tok.start}: unclassified Objects.equals comparison on type"
             )
             continue
-        # type == <non-null> / <non-null> == type / type != <non-null>
         if (
             i + 2 < n
             and tokens[i + 1].kind == "PUNCT"
@@ -861,8 +790,78 @@ def _extract_java_type_branches(
         ):
             unclassified.append(f"offset {tok.start}: unclassified equality comparison on type")
             continue
-        # switch (... type ...)
         if i >= 2 and tokens[i - 2].kind == "IDENT" and tokens[i - 2].value == "switch":
             unclassified.append(f"offset {tok.start}: unclassified switch on type")
 
+
+def _extract_java_type_branches(
+    method_body: str,
+) -> tuple[dict[str, set[str]], list[str]]:
+    """Extract frame types and per-branch ``frame.get(...)`` reads from a Java method body.
+
+    Recognizes ``"X".equals(type)``, ``type.equals("X")``, ``Objects.equals("X", type)``,
+    ``Objects.equals(type, "X")``, and ``switch (type)`` (both colon and arrow cases).
+    Fails closed by returning diagnostics for any unclassified ``type`` comparison or case label.
+    """
+    received: dict[str, set[str]] = {}
+    unclassified: list[str] = []
+    tokens = _tokenize_java(method_body)
+    n = len(tokens)
+    classified_type_indices: set[int] = set()
+
+    for i in range(n):
+        tok = tokens[i]
+        if (
+            tok.kind == "IDENT"
+            and tok.value == "if"
+            and i + 1 < n
+            and tokens[i + 1].kind == "PUNCT"
+            and tokens[i + 1].value == "("
+        ):
+            cond_close = _find_matching_token(tokens, i + 1, "(", ")")
+            if cond_close < 0:
+                continue
+            matched_types = _extract_java_equals_in_range(
+                tokens, i + 2, cond_close, classified_type_indices
+            )
+            if not matched_types:
+                continue
+            body_keys: set[str] = set()
+            if (
+                cond_close + 1 < n
+                and tokens[cond_close + 1].kind == "PUNCT"
+                and tokens[cond_close + 1].value == "{"
+            ):
+                body_close = _find_matching_token(tokens, cond_close + 1, "{", "}")
+                if body_close > cond_close + 1:
+                    block_src = method_body[tokens[cond_close + 1].start : tokens[body_close].end]
+                    if len(matched_types) == 1:
+                        body_keys = set(_JAVA_FRAME_GET_RE.findall(block_src))
+            for ftype in matched_types:
+                if ftype in _HANDSHAKE_FRAME_TYPES:
+                    continue
+                keys_for_type = set(body_keys)
+                if ftype == "DONE":
+                    keys_for_type.discard("rel")
+                received.setdefault(ftype, {"t"}).update(keys_for_type)
+
+    for i in range(n - 4):
+        if (
+            tokens[i].kind == "IDENT"
+            and tokens[i].value == "switch"
+            and tokens[i + 1].kind == "PUNCT"
+            and tokens[i + 1].value == "("
+            and tokens[i + 2].kind == "IDENT"
+            and tokens[i + 2].value == "type"
+            and tokens[i + 3].kind == "PUNCT"
+            and tokens[i + 3].value == ")"
+            and tokens[i + 4].kind == "PUNCT"
+            and tokens[i + 4].value == "{"
+        ):
+            _scan_java_switch_type_block(
+                method_body, tokens, i, received, classified_type_indices, unclassified
+            )
+
+    _extract_java_equals_in_range(tokens, 0, n, classified_type_indices)
+    _audit_unclassified_java_type_comparisons(tokens, classified_type_indices, unclassified)
     return received, unclassified

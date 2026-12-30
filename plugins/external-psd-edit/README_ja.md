@@ -133,6 +133,7 @@ Turboism のプラグイン設定で「External PSD Edit」を開き、実行フ
 ### 0.68.9
 
 - 更新された共有 PSD UV アルファカバレッジ評価ユーティリティに合わせて再ビルドしました。
+- 同梱の `:plugins:shared:settings-binding` ヘルパーおよびパッケージメタデータを更新しました。
 
 ### 0.68.8
 

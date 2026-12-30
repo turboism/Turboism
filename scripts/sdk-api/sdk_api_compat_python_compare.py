@@ -489,6 +489,290 @@ def validate_python_compat_policy(
     return violations
 
 
+def _check_python_module_constants(
+    mod_name: str,
+    old_consts: dict[str, Any],
+    new_consts: dict[str, Any],
+    new_exports: set[str],
+    baseline_tracks_v3: bool,
+    compat_policy: CompatPolicy | None,
+    violations: list[CompatibilityViolation],
+) -> None:
+    for cname in sorted(old_consts):
+        if cname not in new_consts and cname not in new_exports:
+            violations.append(
+                CompatibilityViolation(
+                    surface="python",
+                    code="PY_CONSTANT_REMOVED",
+                    symbol=f"{mod_name}.{cname}",
+                    message="public Python module constant was removed or renamed",
+                    remediation="Restore the constant or keep a deprecated alias.",
+                )
+            )
+        elif cname in new_consts:
+            old_ann = old_consts[cname].get("annotation")
+            new_ann = new_consts[cname].get("annotation")
+            if not _return_type_compatible(old_ann, new_ann):
+                violations.append(
+                    CompatibilityViolation(
+                        surface="python",
+                        code="PY_CONSTANT_TYPE_CHANGED",
+                        symbol=f"{mod_name}.{cname}",
+                        message=f"module constant type changed incompatibly from '{old_ann}' to '{new_ann}'",
+                        remediation="Preserve the constant's public type.",
+                    )
+                )
+            if baseline_tracks_v3 and "value" in old_consts[cname]:
+                old_val = old_consts[cname]["value"]
+                has_new_val = "value" in new_consts[cname]
+                new_val = new_consts[cname]["value"] if has_new_val else None
+                if not has_new_val or not _literal_values_equal(old_val, new_val):
+                    const_exc = (
+                        compat_policy.find_python_constant_exception(f"{mod_name}.{cname}")
+                        if compat_policy is not None
+                        else None
+                    )
+                    exc_matches = (
+                        const_exc is not None
+                        and _literal_values_equal(const_exc.from_value, old_val)
+                        and (
+                            (const_exc.to_non_literal and not has_new_val)
+                            or (
+                                not const_exc.to_non_literal
+                                and has_new_val
+                                and _literal_values_equal(const_exc.to_value, new_val)
+                            )
+                        )
+                    )
+                    if not exc_matches:
+                        new_val_repr = repr(new_val) if has_new_val else "<non-literal>"
+                        violations.append(
+                            CompatibilityViolation(
+                                surface="python",
+                                code="PY_CONSTANT_VALUE_CHANGED",
+                                symbol=f"{mod_name}.{cname}",
+                                message=(
+                                    f"module constant literal value changed from {old_val!r} "
+                                    f"to {new_val_repr}"
+                                ),
+                                remediation=(
+                                    "Preserve the constant's literal value or introduce a new "
+                                    "constant name for the new value."
+                                ),
+                            )
+                        )
+
+
+def _check_python_class_fields(
+    cls_symbol: str,
+    old_cls: dict[str, Any],
+    new_cls: dict[str, Any],
+    baseline_tracks_v3: bool,
+    compat_policy: CompatPolicy | None,
+    violations: list[CompatibilityViolation],
+) -> None:
+    old_fields = old_cls.get("fields", {})
+    new_fields = new_cls.get("fields", {})
+    is_enum = _is_enum_class(old_cls)
+    is_dataclass = bool(old_cls.get("is_dataclass") and new_cls.get("is_dataclass"))
+    old_dc_pos: dict[str, int] = {}
+    new_dc_pos: dict[str, int] = {}
+    if is_dataclass:
+        old_dc_ordered = [
+            name
+            for name, fld in sorted(
+                old_fields.items(), key=lambda item: (item[1].get("order", 0), item[0])
+            )
+            if not _is_classvar_annotation(fld.get("annotation"))
+        ]
+        new_dc_ordered = [
+            name
+            for name, fld in sorted(
+                new_fields.items(), key=lambda item: (item[1].get("order", 0), item[0])
+            )
+            if not _is_classvar_annotation(fld.get("annotation"))
+        ]
+        old_dc_pos = {name: idx for idx, name in enumerate(old_dc_ordered)}
+        new_dc_pos = {name: idx for idx, name in enumerate(new_dc_ordered)}
+
+    for fld_name in sorted(old_fields):
+        old_fld = old_fields[fld_name]
+        new_fld = new_fields.get(fld_name)
+        if new_fld is None:
+            field_symbol = f"{cls_symbol}.{fld_name}"
+            if compat_policy is not None and compat_policy.is_python_narrowing_exception(
+                field_symbol
+            ):
+                continue
+            violations.append(
+                CompatibilityViolation(
+                    surface="python",
+                    code="PY_FIELD_REMOVED",
+                    symbol=field_symbol,
+                    message="public class attribute, dataclass field, or enum constant was removed",
+                    remediation="Restore the attribute/field/constant or keep a deprecated property/alias.",
+                )
+            )
+            continue
+        if not _return_type_compatible(old_fld.get("annotation"), new_fld.get("annotation")):
+            violations.append(
+                CompatibilityViolation(
+                    surface="python",
+                    code="PY_FIELD_TYPE_CHANGED",
+                    symbol=f"{cls_symbol}.{fld_name}",
+                    message=(
+                        f"field type changed incompatibly from '{old_fld.get('annotation')}' "
+                        f"to '{new_fld.get('annotation')}'"
+                    ),
+                    remediation="Preserve the field's public type annotation.",
+                )
+            )
+        if baseline_tracks_v3 and is_enum and "value" in old_fld:
+            old_val = old_fld["value"]
+            if "value" not in new_fld or not _literal_values_equal(old_val, new_fld["value"]):
+                new_val_repr = repr(new_fld["value"]) if "value" in new_fld else "<non-literal>"
+                violations.append(
+                    CompatibilityViolation(
+                        surface="python",
+                        code="PY_ENUM_VALUE_CHANGED",
+                        symbol=f"{cls_symbol}.{fld_name}",
+                        message=(
+                            f"enum member literal value changed from {old_val!r} to {new_val_repr}"
+                        ),
+                        remediation=(
+                            "Preserve the enum member's value so serialized and equality "
+                            "checks remain backward-compatible."
+                        ),
+                    )
+                )
+        if is_dataclass and fld_name in old_dc_pos and fld_name in new_dc_pos:
+            if old_dc_pos[fld_name] != new_dc_pos[fld_name]:
+                violations.append(
+                    CompatibilityViolation(
+                        surface="python",
+                        code="PY_DATACLASS_FIELD_REORDERED",
+                        symbol=f"{cls_symbol}.{fld_name}",
+                        message=(
+                            f"dataclass field positional order changed from index "
+                            f"{old_dc_pos[fld_name]} to {new_dc_pos[fld_name]}"
+                        ),
+                        remediation=(
+                            "Keep existing dataclass fields in their original positional order "
+                            "and append new optional fields at the end."
+                        ),
+                    )
+                )
+            if old_fld.get("has_default") is True and new_fld.get("has_default") is False:
+                violations.append(
+                    CompatibilityViolation(
+                        surface="python",
+                        code="PY_DATACLASS_FIELD_DEFAULT_REMOVED",
+                        symbol=f"{cls_symbol}.{fld_name}",
+                        message="dataclass field lost its default value and became required",
+                        remediation=(
+                            "Restore a default value on the dataclass field so existing "
+                            "callers remain compatible."
+                        ),
+                    )
+                )
+
+    if is_dataclass:
+        for fld_name in sorted(new_fields):
+            if fld_name in old_fields:
+                continue
+            new_fld = new_fields[fld_name]
+            if _is_classvar_annotation(new_fld.get("annotation")):
+                continue
+            if not new_fld.get("has_default", False):
+                violations.append(
+                    CompatibilityViolation(
+                        surface="python",
+                        code="PY_DATACLASS_REQUIRED_FIELD_ADDED",
+                        symbol=f"{cls_symbol}.{fld_name}",
+                        message="added new required dataclass field without a default value",
+                        remediation=(
+                            "Provide a default value for the new dataclass field and append "
+                            "it after existing fields."
+                        ),
+                    )
+                )
+
+
+def _check_python_class_methods(
+    cls_symbol: str,
+    old_cls: dict[str, Any],
+    new_cls: dict[str, Any],
+    old_type_vars: dict[str, Any],
+    new_type_vars: dict[str, Any],
+    compat_policy: CompatPolicy | None,
+    violations: list[CompatibilityViolation],
+) -> None:
+    new_fields = new_cls.get("fields", {})
+    old_methods = old_cls.get("methods", {})
+    new_methods = new_cls.get("methods", {})
+    for mname in sorted(old_methods):
+        target_new_sigs = new_methods.get(mname)
+        new_dc_opts = new_cls.get("dataclass_options") or {}
+        if (
+            mname == "__init__"
+            and target_new_sigs is None
+            and not old_cls.get("is_dataclass")
+            and new_cls.get("is_dataclass")
+            and new_dc_opts.get("init", True)
+            and not any(
+                _is_initvar_annotation(fld.get("annotation")) for fld in new_fields.values()
+            )
+        ):
+            cls_kw_only = bool(new_dc_opts.get("kw_only", False))
+            dc_params = [
+                {
+                    "name": fld_name,
+                    "annotation": fld.get("annotation"),
+                    "has_default": bool(fld.get("has_default", False)),
+                    "kind": (
+                        "kwonly" if (cls_kw_only or fld.get("kw_only", False)) else "pos_or_kw"
+                    ),
+                }
+                for fld_name, fld in sorted(
+                    new_fields.items(), key=lambda item: (item[1].get("order", 0), item[0])
+                )
+                if not _is_classvar_annotation(fld.get("annotation")) and fld.get("init", True)
+            ]
+            target_new_sigs = [
+                {
+                    "is_async": False,
+                    "kind": "method",
+                    "params": dc_params,
+                    "return_annotation": "None",
+                }
+            ]
+        member_symbol = f"{cls_symbol}.{mname}"
+        if (
+            target_new_sigs is None
+            and compat_policy is not None
+            and compat_policy.is_python_narrowing_exception(member_symbol)
+        ):
+            continue
+        _check_callable_overloads(
+            symbol=member_symbol,
+            code_removed="PY_METHOD_REMOVED",
+            code_sig="PY_METHOD_SIGNATURE_CHANGED",
+            old_sigs=old_methods[mname],
+            new_sigs=target_new_sigs,
+            violations=violations,
+            old_type_vars=old_type_vars,
+            new_type_vars=new_type_vars,
+            allow_zero_arg_property_promotion=(
+                compat_policy is not None
+                and compat_policy.is_python_property_promotion_exception(member_symbol)
+            ),
+            allow_any_param_narrowing=(
+                compat_policy is not None
+                and compat_policy.is_python_param_narrowing_exception(member_symbol)
+            ),
+        )
+
+
 def check_python_compatibility(
     baseline: dict[str, Any],
     current: dict[str, Any],
@@ -521,16 +805,12 @@ def check_python_compatibility(
         new_exports = set(new_mod.get("exports", []))
         for export_name in sorted(old_mod.get("exports", [])):
             if export_name not in new_exports:
-                # Avoid duplicate noise if the exact symbol is also reported as a removed class/function/constant.
                 if (
                     export_name in old_mod.get("classes", {})
                     or export_name in old_mod.get("functions", {})
                     or export_name in old_mod.get("constants", {})
                 ):
                     continue
-                # Historical v1 snapshots generated before .py/.pyi intersection recorded
-                # codegen boilerplate imports that only existed in one side (SdkEnumValue in .py,
-                # SdkFuture in submodule .pyi). Root turboism.SdkFuture and _runtime classes remain enforced.
                 if mod_name != "turboism._runtime" and (
                     export_name == "SdkEnumValue"
                     or (mod_name.startswith("turboism.") and export_name == "SdkFuture")
@@ -547,71 +827,15 @@ def check_python_compatibility(
                 )
 
         # 2. Module constants
-        old_consts = old_mod.get("constants", {})
-        new_consts = new_mod.get("constants", {})
-        for cname in sorted(old_consts):
-            if cname not in new_consts and cname not in new_exports:
-                violations.append(
-                    CompatibilityViolation(
-                        surface="python",
-                        code="PY_CONSTANT_REMOVED",
-                        symbol=f"{mod_name}.{cname}",
-                        message="public Python module constant was removed or renamed",
-                        remediation="Restore the constant or keep a deprecated alias.",
-                    )
-                )
-            elif cname in new_consts:
-                old_ann = old_consts[cname].get("annotation")
-                new_ann = new_consts[cname].get("annotation")
-                if not _return_type_compatible(old_ann, new_ann):
-                    violations.append(
-                        CompatibilityViolation(
-                            surface="python",
-                            code="PY_CONSTANT_TYPE_CHANGED",
-                            symbol=f"{mod_name}.{cname}",
-                            message=f"module constant type changed incompatibly from '{old_ann}' to '{new_ann}'",
-                            remediation="Preserve the constant's public type.",
-                        )
-                    )
-                if baseline_tracks_v3 and "value" in old_consts[cname]:
-                    old_val = old_consts[cname]["value"]
-                    has_new_val = "value" in new_consts[cname]
-                    new_val = new_consts[cname]["value"] if has_new_val else None
-                    if not has_new_val or not _literal_values_equal(old_val, new_val):
-                        const_exc = (
-                            compat_policy.find_python_constant_exception(f"{mod_name}.{cname}")
-                            if compat_policy is not None
-                            else None
-                        )
-                        exc_matches = (
-                            const_exc is not None
-                            and _literal_values_equal(const_exc.from_value, old_val)
-                            and (
-                                (const_exc.to_non_literal and not has_new_val)
-                                or (
-                                    not const_exc.to_non_literal
-                                    and has_new_val
-                                    and _literal_values_equal(const_exc.to_value, new_val)
-                                )
-                            )
-                        )
-                        if not exc_matches:
-                            new_val_repr = repr(new_val) if has_new_val else "<non-literal>"
-                            violations.append(
-                                CompatibilityViolation(
-                                    surface="python",
-                                    code="PY_CONSTANT_VALUE_CHANGED",
-                                    symbol=f"{mod_name}.{cname}",
-                                    message=(
-                                        f"module constant literal value changed from {old_val!r} "
-                                        f"to {new_val_repr}"
-                                    ),
-                                    remediation=(
-                                        "Preserve the constant's literal value or introduce a new "
-                                        "constant name for the new value."
-                                    ),
-                                )
-                            )
+        _check_python_module_constants(
+            mod_name,
+            old_mod.get("constants", {}),
+            new_mod.get("constants", {}),
+            new_exports,
+            baseline_tracks_v3,
+            compat_policy,
+            violations,
+        )
 
         # 3. Module functions
         old_type_vars = old_mod.get("type_vars") or {}
@@ -681,9 +905,7 @@ def check_python_compatibility(
                                 surface="python",
                                 code="PY_DATACLASS_MODIFIER_CHANGED",
                                 symbol=cls_symbol,
-                                message=(
-                                    f"@dataclass modifier '{opt}' tightened from False to True"
-                                ),
+                                message=f"@dataclass modifier '{opt}' tightened from False to True",
                                 remediation=(
                                     f"Keep {opt}=False on existing @dataclass types to preserve "
                                     "backward-compatible construction and attribute semantics."
@@ -697,9 +919,7 @@ def check_python_compatibility(
                                 surface="python",
                                 code="PY_DATACLASS_MODIFIER_CHANGED",
                                 symbol=cls_symbol,
-                                message=(
-                                    f"@dataclass modifier '{opt}' disabled from True to False"
-                                ),
+                                message=f"@dataclass modifier '{opt}' disabled from True to False",
                                 remediation=(
                                     f"Keep {opt}=True on existing @dataclass types so callers "
                                     "continue to rely on generated dataclass methods."
@@ -720,210 +940,18 @@ def check_python_compatibility(
                         )
                     )
 
-            # Fields / enum constants / class attributes
-            old_fields = old_cls.get("fields", {})
-            new_fields = new_cls.get("fields", {})
-            is_enum = _is_enum_class(old_cls)
-            is_dataclass = bool(old_cls.get("is_dataclass") and new_cls.get("is_dataclass"))
-            old_dc_pos: dict[str, int] = {}
-            new_dc_pos: dict[str, int] = {}
-            if is_dataclass:
-                old_dc_ordered = [
-                    name
-                    for name, fld in sorted(
-                        old_fields.items(),
-                        key=lambda item: (item[1].get("order", 0), item[0]),
-                    )
-                    if not _is_classvar_annotation(fld.get("annotation"))
-                ]
-                new_dc_ordered = [
-                    name
-                    for name, fld in sorted(
-                        new_fields.items(),
-                        key=lambda item: (item[1].get("order", 0), item[0]),
-                    )
-                    if not _is_classvar_annotation(fld.get("annotation"))
-                ]
-                old_dc_pos = {name: idx for idx, name in enumerate(old_dc_ordered)}
-                new_dc_pos = {name: idx for idx, name in enumerate(new_dc_ordered)}
-
-            for fld_name in sorted(old_fields):
-                old_fld = old_fields[fld_name]
-                new_fld = new_fields.get(fld_name)
-                if new_fld is None:
-                    field_symbol = f"{cls_symbol}.{fld_name}"
-                    if compat_policy is not None and compat_policy.is_python_narrowing_exception(
-                        field_symbol
-                    ):
-                        continue
-                    violations.append(
-                        CompatibilityViolation(
-                            surface="python",
-                            code="PY_FIELD_REMOVED",
-                            symbol=field_symbol,
-                            message="public class attribute, dataclass field, or enum constant was removed",
-                            remediation="Restore the attribute/field/constant or keep a deprecated property/alias.",
-                        )
-                    )
-                    continue
-                if not _return_type_compatible(
-                    old_fld.get("annotation"), new_fld.get("annotation")
-                ):
-                    violations.append(
-                        CompatibilityViolation(
-                            surface="python",
-                            code="PY_FIELD_TYPE_CHANGED",
-                            symbol=f"{cls_symbol}.{fld_name}",
-                            message=(
-                                f"field type changed incompatibly from '{old_fld.get('annotation')}' "
-                                f"to '{new_fld.get('annotation')}'"
-                            ),
-                            remediation="Preserve the field's public type annotation.",
-                        )
-                    )
-                if baseline_tracks_v3 and is_enum and "value" in old_fld:
-                    old_val = old_fld["value"]
-                    if "value" not in new_fld or not _literal_values_equal(
-                        old_val, new_fld["value"]
-                    ):
-                        new_val_repr = (
-                            repr(new_fld["value"]) if "value" in new_fld else "<non-literal>"
-                        )
-                        violations.append(
-                            CompatibilityViolation(
-                                surface="python",
-                                code="PY_ENUM_VALUE_CHANGED",
-                                symbol=f"{cls_symbol}.{fld_name}",
-                                message=(
-                                    f"enum member literal value changed from {old_val!r} "
-                                    f"to {new_val_repr}"
-                                ),
-                                remediation=(
-                                    "Preserve the enum member's value so serialized and equality "
-                                    "checks remain backward-compatible."
-                                ),
-                            )
-                        )
-                if is_dataclass and fld_name in old_dc_pos and fld_name in new_dc_pos:
-                    if old_dc_pos[fld_name] != new_dc_pos[fld_name]:
-                        violations.append(
-                            CompatibilityViolation(
-                                surface="python",
-                                code="PY_DATACLASS_FIELD_REORDERED",
-                                symbol=f"{cls_symbol}.{fld_name}",
-                                message=(
-                                    f"dataclass field positional order changed from index "
-                                    f"{old_dc_pos[fld_name]} to {new_dc_pos[fld_name]}"
-                                ),
-                                remediation=(
-                                    "Keep existing dataclass fields in their original positional order "
-                                    "and append new optional fields at the end."
-                                ),
-                            )
-                        )
-                    if old_fld.get("has_default") is True and new_fld.get("has_default") is False:
-                        violations.append(
-                            CompatibilityViolation(
-                                surface="python",
-                                code="PY_DATACLASS_FIELD_DEFAULT_REMOVED",
-                                symbol=f"{cls_symbol}.{fld_name}",
-                                message="dataclass field lost its default value and became required",
-                                remediation=(
-                                    "Restore a default value on the dataclass field so existing "
-                                    "callers remain compatible."
-                                ),
-                            )
-                        )
-
-            if is_dataclass:
-                for fld_name in sorted(new_fields):
-                    if fld_name in old_fields:
-                        continue
-                    new_fld = new_fields[fld_name]
-                    if _is_classvar_annotation(new_fld.get("annotation")):
-                        continue
-                    if not new_fld.get("has_default", False):
-                        violations.append(
-                            CompatibilityViolation(
-                                surface="python",
-                                code="PY_DATACLASS_REQUIRED_FIELD_ADDED",
-                                symbol=f"{cls_symbol}.{fld_name}",
-                                message="added new required dataclass field without a default value",
-                                remediation=(
-                                    "Provide a default value for the new dataclass field and append "
-                                    "it after existing fields."
-                                ),
-                            )
-                        )
-
-            # Methods
-            old_methods = old_cls.get("methods", {})
-            new_methods = new_cls.get("methods", {})
-            for mname in sorted(old_methods):
-                target_new_sigs = new_methods.get(mname)
-                new_dc_opts = new_cls.get("dataclass_options") or {}
-                if (
-                    mname == "__init__"
-                    and target_new_sigs is None
-                    and not old_cls.get("is_dataclass")
-                    and new_cls.get("is_dataclass")
-                    and new_dc_opts.get("init", True)
-                    and not any(
-                        _is_initvar_annotation(fld.get("annotation")) for fld in new_fields.values()
-                    )
-                ):
-                    cls_kw_only = bool(new_dc_opts.get("kw_only", False))
-                    dc_params = [
-                        {
-                            "name": fld_name,
-                            "annotation": fld.get("annotation"),
-                            "has_default": bool(fld.get("has_default", False)),
-                            "kind": (
-                                "kwonly"
-                                if (cls_kw_only or fld.get("kw_only", False))
-                                else "pos_or_kw"
-                            ),
-                        }
-                        for fld_name, fld in sorted(
-                            new_fields.items(),
-                            key=lambda item: (item[1].get("order", 0), item[0]),
-                        )
-                        if not _is_classvar_annotation(fld.get("annotation"))
-                        and fld.get("init", True)
-                    ]
-                    target_new_sigs = [
-                        {
-                            "is_async": False,
-                            "kind": "method",
-                            "params": dc_params,
-                            "return_annotation": "None",
-                        }
-                    ]
-                member_symbol = f"{cls_symbol}.{mname}"
-                if (
-                    target_new_sigs is None
-                    and compat_policy is not None
-                    and compat_policy.is_python_narrowing_exception(member_symbol)
-                ):
-                    continue
-                _check_callable_overloads(
-                    symbol=member_symbol,
-                    code_removed="PY_METHOD_REMOVED",
-                    code_sig="PY_METHOD_SIGNATURE_CHANGED",
-                    old_sigs=old_methods[mname],
-                    new_sigs=target_new_sigs,
-                    violations=violations,
-                    old_type_vars=old_type_vars,
-                    new_type_vars=new_type_vars,
-                    allow_zero_arg_property_promotion=(
-                        compat_policy is not None
-                        and compat_policy.is_python_property_promotion_exception(member_symbol)
-                    ),
-                    allow_any_param_narrowing=(
-                        compat_policy is not None
-                        and compat_policy.is_python_param_narrowing_exception(member_symbol)
-                    ),
-                )
+            _check_python_class_fields(
+                cls_symbol, old_cls, new_cls, baseline_tracks_v3, compat_policy, violations
+            )
+            _check_python_class_methods(
+                cls_symbol,
+                old_cls,
+                new_cls,
+                old_type_vars,
+                new_type_vars,
+                compat_policy,
+                violations,
+            )
 
     for div in current.get("stub_divergences", []):
         sym = div["symbol"]

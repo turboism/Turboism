@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.source.tree.ClassTree;
+import com.sun.source.tree.CompilationUnitTree;
+import com.sun.source.tree.IdentifierTree;
 import com.sun.source.tree.LambdaExpressionTree;
 import com.sun.source.tree.LiteralTree;
 import com.sun.source.tree.MemberReferenceTree;
@@ -16,6 +18,7 @@ import com.sun.source.tree.VariableTree;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.TreePathScanner;
+import com.sun.source.util.TreeScanner;
 import com.sun.source.util.Trees;
 import java.io.IOException;
 import java.net.URI;
@@ -365,6 +368,55 @@ class HostIngressOwnershipStructureTest {
                 "session factory injection constructor must not be public");
     }
 
+    @Test
+    void candidateSelectionRetainsIndirectConnectorsAndCrossFileConnectorLambdas() {
+        final List<SourceText> fixtures = List.of(
+                source("dev.turboism.adapter.host.HostAdapterConnector", """
+                    package dev.turboism.adapter.host;
+                    public interface HostAdapterConnector { Object connect(); }
+                    """),
+                source("dev.turboism.adapter.host.BaseConnector", """
+                    package dev.turboism.adapter.host;
+                    public abstract class BaseConnector implements HostAdapterConnector {}
+                    """),
+                source("other.ConnectorRegistry", """
+                    package other;
+                    import dev.turboism.adapter.host.HostAdapterConnector;
+                    public final class ConnectorRegistry {
+                        public static void register(HostAdapterConnector connector) {}
+                    }
+                    """),
+                source("other.IndirectConnector", """
+                    package other;
+                    final class IndirectConnector extends dev.turboism.adapter.host.BaseConnector {
+                        public Object connect() { return null; }
+                    }
+                    """),
+                source("other.CrossFileLambdaCaller", """
+                    package other;
+                    final class CrossFileLambdaCaller {
+                        void wire() { ConnectorRegistry.register(() -> null); }
+                    }
+                    """),
+                source("other.UnrelatedHelper", """
+                    package other;
+                    public final class UnrelatedHelper {
+                        public static int value() { return 42; }
+                    }
+                    """));
+
+        final List<JavaFileObject> selected = OwnershipAudit.selectCandidateSources(fixtures);
+        final List<String> selectedNames =
+                selected.stream().map(JavaFileObject::getName).toList();
+        assertTrue(selectedNames.stream().anyMatch(name -> name.endsWith("/IndirectConnector.java")));
+        assertTrue(selectedNames.stream().anyMatch(name -> name.endsWith("/CrossFileLambdaCaller.java")));
+        assertTrue(selectedNames.stream().noneMatch(name -> name.endsWith("/UnrelatedHelper.java")));
+        assertViolations(
+                selected,
+                "HostAdapterConnector production implementation must be VerifiedHostAdapterConnector: other.IndirectConnector",
+                "HostAdapterConnector production implementation must be VerifiedHostAdapterConnector: lambda in other.CrossFileLambdaCaller");
+    }
+
     private static List<SourceText> ingressFieldFixture(final String ingressFields) {
         return List.of(
                 source("dev.turboism.adapter.RuntimeHostAdapters", """
@@ -496,12 +548,83 @@ class HostIngressOwnershipStructureTest {
             final JavaCompiler compiler = requiredCompiler();
             try (StandardJavaFileManager files =
                     compiler.getStandardFileManager(null, null, java.nio.charset.StandardCharsets.UTF_8)) {
-                return inspect(compiler, files.getJavaFileObjectsFromPaths(paths));
+                final List<JavaFileObject> candidates =
+                        selectCandidateSources(compiler, files.getJavaFileObjectsFromPaths(paths));
+                return inspect(compiler, candidates);
             }
         }
 
         static List<String> inspectSources(final List<? extends JavaFileObject> sources) {
             return inspect(requiredCompiler(), sources);
+        }
+
+        static List<JavaFileObject> selectCandidateSources(final Iterable<? extends JavaFileObject> sources) {
+            return selectCandidateSources(requiredCompiler(), sources);
+        }
+
+        private static List<JavaFileObject> selectCandidateSources(
+                final JavaCompiler compiler, final Iterable<? extends JavaFileObject> sources) {
+            final DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
+            final JavacTask parseTask =
+                    (JavacTask) compiler.getTask(null, null, diagnostics, List.of("-proc:none"), null, sources);
+            final List<? extends CompilationUnitTree> units;
+            try {
+                units = StreamSupport.stream(parseTask.parse().spliterator(), false)
+                        .toList();
+            } catch (IOException exception) {
+                throw new IllegalStateException("Cannot parse Java sources", exception);
+            }
+            final List<String> errors = diagnostics.getDiagnostics().stream()
+                    .filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR)
+                    .map(diagnostic -> diagnostic.getMessage(null))
+                    .toList();
+            if (!errors.isEmpty()) {
+                throw new IllegalStateException("Semantic fixture/source parse failed: " + errors);
+            }
+
+            final List<ParsedUnitSummary> summaries =
+                    units.stream().map(ParsedUnitSummary::summarize).toList();
+
+            final Set<String> connectorTypes = new HashSet<>(Set.of("HostAdapterConnector"));
+            boolean changed = true;
+            while (changed) {
+                changed = false;
+                for (ParsedUnitSummary summary : summaries) {
+                    for (ParsedClassSummary declared : summary.classes()) {
+                        if (!declared.name().isEmpty()
+                                && declared.supertypeTokens().stream().anyMatch(connectorTypes::contains)
+                                && connectorTypes.add(declared.name())) {
+                            changed = true;
+                        }
+                    }
+                }
+            }
+
+            final Set<String> relevantTokens = new HashSet<>(
+                    Set.of("HostRuntimeIngress", "HostSession", "HostAdapterConnector", "closeRequested"));
+            relevantTokens.addAll(connectorTypes);
+            for (ParsedUnitSummary summary : summaries) {
+                for (ParsedClassSummary declared : summary.classes()) {
+                    if (declared.memberTypeTokens().stream().anyMatch(connectorTypes::contains)) {
+                        if (!declared.name().isEmpty()) {
+                            relevantTokens.add(declared.name());
+                        }
+                        relevantTokens.addAll(declared.enclosingNames());
+                        for (ParsedMethodSignature method : declared.methods()) {
+                            if (method.parameterTypeTokens().stream().anyMatch(connectorTypes::contains)
+                                    && !method.name().equals("<init>")) {
+                                relevantTokens.add(method.name());
+                            }
+                        }
+                    }
+                }
+            }
+
+            return summaries.stream()
+                    .filter(summary -> summary.inOwnershipPackage()
+                            || summary.identifiers().stream().anyMatch(relevantTokens::contains))
+                    .map(ParsedUnitSummary::sourceFile)
+                    .toList();
         }
 
         private static JavaCompiler requiredCompiler() {
@@ -772,6 +895,114 @@ class HostIngressOwnershipStructureTest {
             return currentType == null
                     ? "<unknown>"
                     : currentType.getQualifiedName().toString();
+        }
+
+        private record ParsedMethodSignature(String name, Set<String> parameterTypeTokens) {}
+
+        private record ParsedClassSummary(
+                String name,
+                List<String> enclosingNames,
+                Set<String> supertypeTokens,
+                Set<String> memberTypeTokens,
+                List<ParsedMethodSignature> methods) {}
+
+        private record ParsedUnitSummary(
+                JavaFileObject sourceFile,
+                boolean inOwnershipPackage,
+                Set<String> identifiers,
+                List<ParsedClassSummary> classes) {
+
+            private static ParsedUnitSummary summarize(final CompilationUnitTree unit) {
+                final String pkg = unit.getPackageName() == null
+                        ? ""
+                        : unit.getPackageName().toString();
+                final boolean ownershipPkg = pkg.equals("dev.turboism.ingress")
+                        || pkg.startsWith("dev.turboism.ingress.")
+                        || pkg.equals("dev.turboism.adapter.host")
+                        || pkg.startsWith("dev.turboism.adapter.host.");
+                final Set<String> identifiers = new HashSet<>();
+                final List<ParsedClassSummary> classes = new ArrayList<>();
+                final List<String> enclosingStack = new ArrayList<>();
+                new TreeScanner<Void, Void>() {
+                    @Override
+                    public Void visitIdentifier(final IdentifierTree node, final Void unused) {
+                        identifiers.add(node.getName().toString());
+                        return super.visitIdentifier(node, unused);
+                    }
+
+                    @Override
+                    public Void visitMemberSelect(final MemberSelectTree node, final Void unused) {
+                        identifiers.add(node.getIdentifier().toString());
+                        return super.visitMemberSelect(node, unused);
+                    }
+
+                    @Override
+                    public Void visitClass(final ClassTree node, final Void unused) {
+                        final String simpleName = node.getSimpleName().toString();
+                        if (!simpleName.isEmpty()) {
+                            identifiers.add(simpleName);
+                        }
+                        final Set<String> supertypeTokens = new HashSet<>();
+                        collectTypeTokens(node.getExtendsClause(), supertypeTokens);
+                        for (Tree iface : node.getImplementsClause()) {
+                            collectTypeTokens(iface, supertypeTokens);
+                        }
+                        final Set<String> memberTypeTokens = new HashSet<>();
+                        final List<ParsedMethodSignature> methods = new ArrayList<>();
+                        for (Tree member : node.getMembers()) {
+                            if (member instanceof VariableTree field) {
+                                collectTypeTokens(field.getType(), memberTypeTokens);
+                            } else if (member instanceof MethodTree method) {
+                                collectTypeTokens(method.getReturnType(), memberTypeTokens);
+                                final Set<String> paramTokens = new HashSet<>();
+                                for (VariableTree param : method.getParameters()) {
+                                    collectTypeTokens(param.getType(), paramTokens);
+                                }
+                                memberTypeTokens.addAll(paramTokens);
+                                methods.add(new ParsedMethodSignature(
+                                        method.getName().toString(), Set.copyOf(paramTokens)));
+                            }
+                        }
+                        classes.add(new ParsedClassSummary(
+                                simpleName,
+                                List.copyOf(enclosingStack),
+                                Set.copyOf(supertypeTokens),
+                                Set.copyOf(memberTypeTokens),
+                                List.copyOf(methods)));
+                        if (!simpleName.isEmpty()) {
+                            enclosingStack.add(simpleName);
+                        }
+                        try {
+                            return super.visitClass(node, unused);
+                        } finally {
+                            if (!simpleName.isEmpty()) {
+                                enclosingStack.remove(enclosingStack.size() - 1);
+                            }
+                        }
+                    }
+                }.scan(unit, null);
+                return new ParsedUnitSummary(
+                        unit.getSourceFile(), ownershipPkg, Set.copyOf(identifiers), List.copyOf(classes));
+            }
+
+            private static void collectTypeTokens(final Tree tree, final Set<String> out) {
+                if (tree == null) {
+                    return;
+                }
+                new TreeScanner<Void, Void>() {
+                    @Override
+                    public Void visitIdentifier(final IdentifierTree node, final Void unused) {
+                        out.add(node.getName().toString());
+                        return super.visitIdentifier(node, unused);
+                    }
+
+                    @Override
+                    public Void visitMemberSelect(final MemberSelectTree node, final Void unused) {
+                        out.add(node.getIdentifier().toString());
+                        return super.visitMemberSelect(node, unused);
+                    }
+                }.scan(tree, null);
+            }
         }
     }
 }

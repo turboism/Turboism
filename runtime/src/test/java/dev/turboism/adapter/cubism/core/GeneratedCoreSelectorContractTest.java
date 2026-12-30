@@ -16,7 +16,7 @@ class GeneratedCoreSelectorContractTest {
     @Test
     void generatedContractBindsTheExactProfileSets() {
         assertEquals(
-                "debfe4c4d77d776a5ada74f7036a78d7d91acfa4ec61daaaea4063162f18ad8c",
+                "fde0afd28b01c2deae26203587fa35d22e3a1a0504ba23198ad1f6115e9c82a0",
                 CorePublicApiSelectorContract.SELECTOR_ROSTER_SHA256);
         assertEquals(9, CorePublicApiSelectorContract.VERSION_PROBE_ALIASES.size());
         assertEquals(44, CorePublicApiSelectorContract.COMMON_STRUCTURAL_ALIASES.size());
@@ -35,12 +35,12 @@ class GeneratedCoreSelectorContractTest {
                 .orElseThrow()
                 .contains(CorePublicApiSelectorContract.MODEL_GET_GLUES));
         assertEquals(
-                80,
+                92,
                 CorePublicApiSelectorContract.requiredAliasesFor("5.2.03")
                         .orElseThrow()
                         .size());
         assertEquals(
-                82,
+                107,
                 CorePublicApiSelectorContract.requiredAliasesFor("5.3.02")
                         .orElseThrow()
                         .size());
@@ -50,7 +50,7 @@ class GeneratedCoreSelectorContractTest {
                         .orElseThrow()
                         .size());
         assertEquals(
-                57,
+                67,
                 CorePublicApiSelectorContract.structuralMethodAliasesFor("5.3.02")
                         .orElseThrow()
                         .size());
@@ -60,11 +60,28 @@ class GeneratedCoreSelectorContractTest {
         assertTrue(CorePublicApiSelectorContract.requiredAliasesFor("5.3.02")
                 .orElseThrow()
                 .contains(CorePublicApiSelectorContract.MODEL_GET_RENDER_ORDERS));
+        assertTrue(CorePublicApiSelectorContract.requiredAliasesFor("5.3.02")
+                .orElseThrow()
+                .contains(CorePublicApiSelectorContract.MODEL_GET_OFFSCREEN_RENDERING));
+        assertTrue(CorePublicApiSelectorContract.requiredAliasesFor("5.2.03")
+                .orElseThrow()
+                .contains(CorePublicApiSelectorContract.MODEL_PARTIAL_UPDATE));
         assertFalse(CorePublicApiSelectorContract.requiredAliasesFor("5.2.03")
                 .orElseThrow()
                 .contains(CorePublicApiSelectorContract.PARAMETERS_GET_REPEATS));
+        assertFalse(CorePublicApiSelectorContract.requiredAliasesFor("5.2.03")
+                .orElseThrow()
+                .contains(CorePublicApiSelectorContract.MODEL_GET_OFFSCREEN_RENDERING));
+        assertFalse(CorePublicApiSelectorContract.requiredAliasesFor("5.1.03")
+                .orElseThrow()
+                .contains(CorePublicApiSelectorContract.MODEL_PARTIAL_UPDATE));
         assertEquals(
-                7,
+                18,
+                CorePublicApiSelectorContract.ownedMocMethodAliasesFor("5.2.03")
+                        .orElseThrow()
+                        .size());
+        assertEquals(
+                20,
                 CorePublicApiSelectorContract.ownedMocMethodAliasesFor("5.3.02")
                         .orElseThrow()
                         .size());
@@ -77,6 +94,9 @@ class GeneratedCoreSelectorContractTest {
         assertFalse(CorePublicApiSelectorContract.structuralMethodAliasesFor("5.3.02")
                 .orElseThrow()
                 .contains(CorePublicApiSelectorContract.MODEL_UPDATE));
+        assertFalse(CorePublicApiSelectorContract.structuralMethodAliasesFor("5.3.02")
+                .orElseThrow()
+                .contains(CorePublicApiSelectorContract.MODEL_PARTIAL_UPDATE));
     }
 
     @Test

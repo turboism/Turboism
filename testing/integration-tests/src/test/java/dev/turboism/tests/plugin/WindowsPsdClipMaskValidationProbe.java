@@ -1,7 +1,7 @@
 package dev.turboism.tests.plugin;
 
-import dev.turboism.plugin.psdclipmaskimport.PsdClipMaskPlan;
-import dev.turboism.plugin.psdclipmaskimport.PsdClipMaskPlanner;
+import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskPlan;
+import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskPlanner;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.clipmask.ClipMaskReplacement;

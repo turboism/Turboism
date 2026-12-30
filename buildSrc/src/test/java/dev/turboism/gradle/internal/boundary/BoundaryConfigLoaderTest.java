@@ -69,6 +69,11 @@ class BoundaryConfigLoaderTest {
                 .get(":plugins:mcp")
                 .nestedPackages()
                 .containsKey("domain"));
+        assertTrue(pluginRules
+                .subPackageSpecs()
+                .get(":plugins:acp")
+                .nestedPackages()
+                .containsKey("ui"));
         assertTrue(pluginRules.subPackageWaivers().isEmpty());
         assertTrue(pluginRules.permissionAuditWaivers().isEmpty());
     }

@@ -40,6 +40,7 @@ class TargetClassTableTest {
             "mesh-interpolation",
             "mesh-mirror",
             "mesh-triangulation-hash",
+            "motionsync-native-engine",
             "optimization-animation-host-names",
             "optimization-atlas-host-names",
             "optimization-common-host-names",

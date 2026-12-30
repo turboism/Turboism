@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.archive;
 
 import dev.turboism.adapter.cubism.archive.DocumentArchiveLifecycleSupport.LifecycleInvocation;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.DocumentArchiveExportVetoedException;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -754,45 +755,63 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
         final DocumentArchiveSettings active = currentSettings.get();
         final Path effectivePath =
                 DocumentArchiveFormat.resolveSavePath(requestedMoc3Path, active.useStandaloneFormat());
-        final LifecycleInvocation invocation = beginLifecycle(new DocumentArchiveLifecycleEvent.Descriptor(
-                DocumentArchiveLifecycleEvent.Operation.EXPORT,
-                Optional.of(doc),
-                Optional.empty(),
-                sanitizeTargetName(effectivePath),
-                Optional.empty(),
-                Optional.of(active)));
+        final LifecycleInvocation invocation = DocumentArchiveLifecycleSupport.vetoLifecycle(
+                eventBroker.get(),
+                new DocumentArchiveLifecycleEvent.Descriptor(
+                        DocumentArchiveLifecycleEvent.Operation.EXPORT,
+                        Optional.of(doc),
+                        Optional.empty(),
+                        sanitizeTargetName(effectivePath),
+                        Optional.empty(),
+                        Optional.of(active)));
         if (invocation.cancelled()) {
             throw new DocumentArchiveExportVetoedException(
                     invocation.cancellationReason().orElse("Export vetoed"));
         }
-        boolean succeeded = false;
-        Throwable failure = null;
-        try {
-            final boolean writeStandalone = active.useStandaloneFormat()
-                    || DocumentArchiveFormat.fromPath(effectivePath)
-                            .filter(f -> f == DocumentArchiveFormat.TMOC3)
-                            .isPresent();
-            if (writeStandalone) {
-                HostArchiveExtensionCodec.writeStandaloneTmoc3(effectivePath, moc3Payload, entriesForProjectSave(doc));
-            } else {
-                final Path parent = effectivePath.toAbsolutePath().normalize().getParent();
-                if (parent != null) {
-                    Files.createDirectories(parent);
-                }
-                Files.write(effectivePath, moc3Payload);
-            }
-            succeeded = true;
-            return effectivePath;
-        } catch (IOException | RuntimeException error) {
-            failure = error;
-            throw error;
-        } catch (Throwable error) {
-            FatalErrors.rethrowIfFatal(error);
-            failure = error;
-            throw error;
-        } finally {
-            completeLifecycle(invocation, succeeded, failure);
+        final AtomicReference<IOException> ioFailure = new AtomicReference<>();
+        final Path written = DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    DocumentArchiveLifecycleSupport.publishBefore(invocation);
+                    boolean succeeded = false;
+                    Throwable failure = null;
+                    try {
+                        final boolean writeStandalone = active.useStandaloneFormat()
+                                || DocumentArchiveFormat.fromPath(effectivePath)
+                                        .filter(f -> f == DocumentArchiveFormat.TMOC3)
+                                        .isPresent();
+                        if (writeStandalone) {
+                            HostArchiveExtensionCodec.writeStandaloneTmoc3(
+                                    effectivePath, moc3Payload, entriesForProjectSave(doc));
+                        } else {
+                            final Path parent =
+                                    effectivePath.toAbsolutePath().normalize().getParent();
+                            if (parent != null) {
+                                Files.createDirectories(parent);
+                            }
+                            Files.write(effectivePath, moc3Payload);
+                        }
+                        succeeded = true;
+                        return effectivePath;
+                    } catch (IOException error) {
+                        failure = error;
+                        ioFailure.set(error);
+                        return null;
+                    } catch (RuntimeException error) {
+                        failure = error;
+                        throw error;
+                    } catch (Throwable error) {
+                        FatalErrors.rethrowIfFatal(error);
+                        failure = error;
+                        throw error;
+                    } finally {
+                        completeLifecycle(invocation, succeeded, failure);
+                    }
+                },
+                path -> path != null && ioFailure.get() == null);
+        if (ioFailure.get() != null) {
+            throw ioFailure.get();
         }
+        return written;
     }
 
     /**

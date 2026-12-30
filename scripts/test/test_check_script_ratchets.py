@@ -179,6 +179,83 @@ class CheckScriptRatchetsTest(unittest.TestCase):
                 ratchets.main(["--root", str(root), "--config", str(non_legacy_cfg)]), 1
             )
 
+    def test_blocks_oversized_shell_function_and_handles_heredocs_and_braces(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = _write_config(root, default_max_file_lines=100, default_max_function_lines=8)
+            shell_file = root / "scripts" / "ops.sh"
+            shell_file.write_text(
+                "\n".join(
+                    [
+                        "#!/usr/bin/env bash",
+                        "small_ok() {",
+                        '  local x="${1:-default}"',
+                        "  { printf '%s\\n' \"$x\"; } >/dev/null",
+                        "  cat <<'EOF'",
+                        "fake_func() {",
+                        "}",
+                        "EOF",
+                        "}",
+                        "",
+                        "function too_long_sh {",
+                        "  echo 1",
+                        "  echo 2",
+                        "  echo 3",
+                        "  echo 4",
+                        "  echo 5",
+                        "  echo 6",
+                        "  echo 7",
+                        "}",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            violations = ratchets.check_script_ratchets(root, cfg)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("scripts/ops.sh::too_long_sh", violations[0])
+            self.assertIn("defaultMaxFunctionLines (8)", violations[0])
+
+    def test_enforces_and_flags_stale_legacy_shell_function_limits(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = _write_config(
+                root,
+                default_max_file_lines=100,
+                default_max_function_lines=5,
+                legacy_function_limits={"scripts/legacy.sh::legacy_worker": 7},
+            )
+            shell_file = root / "scripts" / "legacy.sh"
+            body = [
+                "#!/usr/bin/env bash",
+                "legacy_worker() {",
+                "  echo 1",
+                "  echo 2",
+                "  echo 3",
+                "  echo 4",
+                "  echo 5",
+                "}",
+            ]
+            shell_file.write_text("\n".join(body) + "\n", encoding="utf-8")
+            self.assertEqual(ratchets.check_script_ratchets(root, cfg), [])
+
+            # Growing by 1 line must fail closed.
+            body.insert(6, "  echo 6")
+            shell_file.write_text("\n".join(body) + "\n", encoding="utf-8")
+            violations = ratchets.check_script_ratchets(root, cfg)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("legacy function ceiling (7)", violations[0])
+
+            # Shrinking within defaultMaxFunctionLines must flag the stale legacy entry.
+            shell_file.write_text(
+                "#!/usr/bin/env bash\nlegacy_worker() {\n  echo 1\n}\n",
+                encoding="utf-8",
+            )
+            stale_violations = ratchets.check_script_ratchets(root, cfg)
+            self.assertEqual(len(stale_violations), 1)
+            self.assertIn("remove stale entry from legacyFunctionLimits", stale_violations[0])
+
 
 if __name__ == "__main__":
     unittest.main()

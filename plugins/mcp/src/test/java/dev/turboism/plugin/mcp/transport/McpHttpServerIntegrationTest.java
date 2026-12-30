@@ -284,6 +284,7 @@ public final class McpHttpServerIntegrationTest {
                     .toList();
             assertEquals(
                     owToolNames.size(), Set.copyOf(owToolNames).size(), "tools/list must return unique tool names");
+            assertTrue(owToolNames.contains("turboism.motion_sync.analyze_headless"));
             assertTrue(owToolNames.contains(McpValidationDomain.VTS_AUDIT));
             assertTrue(owToolNames.contains("turboism.rig.rotation_chain.solve_preview"));
             assertTrue(owToolNames.contains("turboism.rig.rotation_chain.apply_pose"));

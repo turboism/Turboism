@@ -271,7 +271,9 @@ final class McpSdkCoverageGuardTest {
                                 Set.of(
                                         McpDeformerLifecycleDomain.OP_ORIGINAL_SHAPE_RESTORE,
                                         McpDeformerLifecycleDomain.OP_ORIGINAL_SHAPE_UPDATE,
-                                        McpDeformerLifecycleDomain.OP_ORIGINAL_SHAPE_DELETE)),
+                                        McpDeformerLifecycleDomain.OP_ORIGINAL_SHAPE_DELETE,
+                                        McpDeformerLifecycleDomain.OP_ORIGINAL_SHAPE_SET_AUTO_REFRESH,
+                                        McpDeformerLifecycleDomain.OP_ORIGINAL_SHAPE_LOCK_AUTO_REFRESH)),
                         Map.entry(
                                 McpDeformerLifecycleDomain.ADD_ROTATION_PARAMETER,
                                 Set.of(McpDeformerLifecycleDomain.OP_ADD_ROTATION_PARAMETER)),

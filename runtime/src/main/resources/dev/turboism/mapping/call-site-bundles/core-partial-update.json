@@ -1,0 +1,55 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.core.composition",
+  "className": "GeneratedCorePartialUpdateCallSites",
+  "description": "Prebound verified call-site handle table for Cubism 5.2+ Core PartialUpdate dispatch.",
+  "strictAccessors": true,
+  "entries": {
+    "modelCreatePartialUpdateModelFactor": {
+      "alias": "cubism.core.model.create-partial-update-model-factor",
+      "kind": "method",
+      "optional": true
+    },
+    "modelPartialUpdate": {
+      "alias": "cubism.core.model.partial-update",
+      "kind": "method",
+      "optional": true
+    },
+    "partialUpdateFactorClass": {
+      "alias": "cubism.core.partial-update-factor.class",
+      "kind": "class",
+      "optional": true
+    },
+    "partialUpdateFactorDeformers": {
+      "alias": "cubism.core.partial-update-factor.deformers",
+      "kind": "method",
+      "optional": true
+    },
+    "partialUpdateFactorDrawables": {
+      "alias": "cubism.core.partial-update-factor.drawables",
+      "kind": "method",
+      "optional": true
+    },
+    "partialUpdateFactorGlues": {
+      "alias": "cubism.core.partial-update-factor.glues",
+      "kind": "method",
+      "optional": true
+    },
+    "partialUpdateFactorOffscreenRendering": {
+      "alias": "cubism.core.partial-update-factor.offscreen-rendering",
+      "kind": "method",
+      "optional": true
+    },
+    "partialUpdateFactorParts": {
+      "alias": "cubism.core.partial-update-factor.parts",
+      "kind": "method",
+      "optional": true
+    },
+    "partialUpdateFactorResetAll": {
+      "alias": "cubism.core.partial-update-factor.reset-all",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

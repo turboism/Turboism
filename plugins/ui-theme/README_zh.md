@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.uitheme
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.8` |
+| 版本 | `0.68.9` |
 | 插件 ID | `dev.turboism.plugin.uitheme` |
 | 类别 | `appearance` |
 | 标签 | theme, colors, user-interface |
@@ -110,6 +110,10 @@ interface: none
 
 ## 更新日志
 
+
+### 0.68.9
+
+- 将设置持久化迁移至共享 `:plugins:shared:settings-binding` 模块。
 ### 0.68.8
 
 - 更新“安装与启用”一节，改为描述当前的随包发布与插件市场获取方式。
