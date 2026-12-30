@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paletteflyout
-version: 0.68.17
+version: 0.68.18
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.17` |
+| 버전 | `0.68.18` |
 | 플러그인 ID | `dev.turboism.plugin.paletteflyout` |
 | 카테고리 | `workflow` |
 | 태그 | palette, flyout, workflow, floating-window |
@@ -91,6 +91,10 @@ interface: embedded
 - 플러그인을 비활성화하면 열려 있는 플라이아웃이 즉시 닫히고 빌린 탭이 원래 도킹 박스로 복원됩니다.
 
 ## 변경 이력
+
+### 0.68.18
+
+- 동기화 토글 및 패널 그룹 할당의 기본값을 선언하여 인라인 및 페이지 단위 초기화 컨트롤로 기본값을 복원할 수 있도록 했습니다.
 
 ### 0.68.17
 

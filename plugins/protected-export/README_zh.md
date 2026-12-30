@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.protected-export
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.9` |
+| 版本 | `0.68.10` |
 | 插件 ID | `dev.turboism.plugin.protected-export` |
 | 分类 | `workflow` |
 | 标签 | export, protected, candidate |
@@ -100,6 +100,10 @@ interface: swing
 - **恢复失败与否决**会连同所处阶段一起记录；在失败点附近查看插件日志即可定位阶段。
 
 ## 更新日志
+
+### 0.68.10
+
+- 通过共享设置绑定暴露类型化配置键的默认值，使行内重置和页面重置控件可以恢复插件默认设置。
 
 ### 0.68.9
 
