@@ -94,6 +94,37 @@ public final class PerformanceProbeStartupTimeline {
             final long loadedCaptures,
             final long loadedCaptureMs,
             final long batchRetransforms) {
+        recordHookPhase(phase, elapsedMs, loadedCaptures, loadedCaptureMs, batchRetransforms, 0L, 0L, 0L, 0L, 0L, 0L);
+    }
+
+    /**
+     * Records phase-level hook installation metrics including sub-phase timing and reference-read
+     * breakdowns for one bootstrap phase (first-write wins per phase name).
+     *
+     * @param phase             phase name (e.g. {@code HOST_RESOLVED}, {@code RUNTIME_STARTED})
+     * @param elapsedMs         total elapsed milliseconds for the phase
+     * @param loadedCaptures    number of uncached loaded-byte capture safepoints in the phase
+     * @param loadedCaptureMs   cumulative milliseconds spent in uncached loaded-byte captures
+     * @param batchRetransforms number of phase-level batched retransform safepoints executed
+     * @param precaptureMs      wall-clock milliseconds spent in phase pre-capture target discovery and capture
+     * @param bindMs            wall-clock milliseconds spent binding phase contributors
+     * @param prepareMs         wall-clock milliseconds spent preparing and registering deferred weaves
+     * @param retransformMs     wall-clock milliseconds spent executing JVM retransformation / weave replay
+     * @param referenceReads    total host archive reference-byte reads performed in the phase
+     * @param referenceReadMs   cumulative milliseconds spent in host archive reference-byte reads
+     */
+    public void recordHookPhase(
+            final String phase,
+            final long elapsedMs,
+            final long loadedCaptures,
+            final long loadedCaptureMs,
+            final long batchRetransforms,
+            final long precaptureMs,
+            final long bindMs,
+            final long prepareMs,
+            final long retransformMs,
+            final long referenceReads,
+            final long referenceReadMs) {
         if (phase == null || phase.isBlank()) {
             throw new IllegalArgumentException("phase must not be blank");
         }
@@ -101,7 +132,13 @@ public final class PerformanceProbeStartupTimeline {
                 Math.max(0L, elapsedMs),
                 Math.max(0L, loadedCaptures),
                 Math.max(0L, loadedCaptureMs),
-                Math.max(0L, batchRetransforms));
+                Math.max(0L, batchRetransforms),
+                Math.max(0L, precaptureMs),
+                Math.max(0L, bindMs),
+                Math.max(0L, prepareMs),
+                Math.max(0L, retransformMs),
+                Math.max(0L, referenceReads),
+                Math.max(0L, referenceReadMs));
         synchronized (hookPhases) {
             hookPhases.putIfAbsent(phase, metrics);
         }
@@ -148,8 +185,40 @@ public final class PerformanceProbeStartupTimeline {
      * @param loadedCaptures    number of uncached loaded-byte capture safepoints
      * @param loadedCaptureMs   cumulative milliseconds spent in uncached loaded-byte captures
      * @param batchRetransforms number of batched retransform safepoints executed in the phase
+     * @param precaptureMs      wall-clock milliseconds spent in phase pre-capture
+     * @param bindMs            wall-clock milliseconds spent binding contributors
+     * @param prepareMs         wall-clock milliseconds spent preparing and registering deferred weaves
+     * @param retransformMs     wall-clock milliseconds spent in JVM retransformation / weave replay
+     * @param referenceReads    total reference-byte reads performed in the phase
+     * @param referenceReadMs   cumulative milliseconds spent reading reference bytes
      */
-    public record HookPhaseMetrics(long elapsedMs, long loadedCaptures, long loadedCaptureMs, long batchRetransforms) {
+    public record HookPhaseMetrics(
+            long elapsedMs,
+            long loadedCaptures,
+            long loadedCaptureMs,
+            long batchRetransforms,
+            long precaptureMs,
+            long bindMs,
+            long prepareMs,
+            long retransformMs,
+            long referenceReads,
+            long referenceReadMs) {
+
+        /**
+         * Backward-compatible constructor defaulting sub-phase and reference-read metrics to zero.
+         *
+         * @param elapsedMs         total phase duration in milliseconds
+         * @param loadedCaptures    number of uncached loaded-byte capture safepoints
+         * @param loadedCaptureMs   cumulative milliseconds spent in uncached loaded-byte captures
+         * @param batchRetransforms number of batched retransform safepoints executed in the phase
+         */
+        public HookPhaseMetrics(
+                final long elapsedMs,
+                final long loadedCaptures,
+                final long loadedCaptureMs,
+                final long batchRetransforms) {
+            this(elapsedMs, loadedCaptures, loadedCaptureMs, batchRetransforms, 0L, 0L, 0L, 0L, 0L, 0L);
+        }
 
         /**
          * Validates that all phase metrics are non-negative.
@@ -158,19 +227,29 @@ public final class PerformanceProbeStartupTimeline {
          * @param loadedCaptures    number of uncached loaded-byte capture safepoints
          * @param loadedCaptureMs   cumulative milliseconds spent in uncached loaded-byte captures
          * @param batchRetransforms number of batched retransform safepoints executed in the phase
+         * @param precaptureMs      wall-clock milliseconds spent in phase pre-capture
+         * @param bindMs            wall-clock milliseconds spent binding contributors
+         * @param prepareMs         wall-clock milliseconds spent preparing and registering deferred weaves
+         * @param retransformMs     wall-clock milliseconds spent in JVM retransformation / weave replay
+         * @param referenceReads    total reference-byte reads performed in the phase
+         * @param referenceReadMs   cumulative milliseconds spent reading reference bytes
          */
         public HookPhaseMetrics {
-            if (elapsedMs < 0L) {
-                throw new IllegalArgumentException("elapsedMs must be non-negative");
-            }
-            if (loadedCaptures < 0L) {
-                throw new IllegalArgumentException("loadedCaptures must be non-negative");
-            }
-            if (loadedCaptureMs < 0L) {
-                throw new IllegalArgumentException("loadedCaptureMs must be non-negative");
-            }
-            if (batchRetransforms < 0L) {
-                throw new IllegalArgumentException("batchRetransforms must be non-negative");
+            validateMetricNonNegative(elapsedMs, "elapsedMs");
+            validateMetricNonNegative(loadedCaptures, "loadedCaptures");
+            validateMetricNonNegative(loadedCaptureMs, "loadedCaptureMs");
+            validateMetricNonNegative(batchRetransforms, "batchRetransforms");
+            validateMetricNonNegative(precaptureMs, "precaptureMs");
+            validateMetricNonNegative(bindMs, "bindMs");
+            validateMetricNonNegative(prepareMs, "prepareMs");
+            validateMetricNonNegative(retransformMs, "retransformMs");
+            validateMetricNonNegative(referenceReads, "referenceReads");
+            validateMetricNonNegative(referenceReadMs, "referenceReadMs");
+        }
+
+        private static void validateMetricNonNegative(final long value, final String name) {
+            if (value < 0L) {
+                throw new IllegalArgumentException(name + " must be non-negative");
             }
         }
     }

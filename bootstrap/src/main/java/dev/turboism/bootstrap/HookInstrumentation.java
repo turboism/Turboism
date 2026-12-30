@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
@@ -600,64 +601,90 @@ public final class HookInstrumentation {
                 return null;
             }
 
+            final boolean mayChain = (hasExact && !hasPrefix && !hasWild && exact.length > 1)
+                    || (!hasExact && hasPrefix && !hasWild && prefix.length > 1)
+                    || (!hasExact && !hasPrefix && wild.length > 1)
+                    || ((hasExact ? 1 : 0) + (hasPrefix ? 1 : 0) + (hasWild ? 1 : 0) > 1);
+            final ReviewedMethodShape.DispatchChainScope chainScope = (mayChain && className != null && bytes != null)
+                    ? ReviewedMethodShape.beginDispatchChain(className, bytes)
+                    : null;
+
             byte[] current = bytes;
             boolean modified = false;
-
-            if (hasExact && !hasPrefix && !hasWild) {
-                for (final Entry entry : exact) {
-                    final byte[] next = invokeEntry(entry, module, loader, className, redefining, domain, current);
-                    if (next != null) {
-                        current = next;
-                        modified = true;
+            try {
+                if (hasExact && !hasPrefix && !hasWild) {
+                    for (final Entry entry : exact) {
+                        final byte[] next = invokeEntry(entry, module, loader, className, redefining, domain, current);
+                        if (next != null) {
+                            current = next;
+                            modified = true;
+                            if (chainScope != null) {
+                                chainScope.advance(current);
+                            }
+                        }
+                    }
+                } else if (!hasExact && hasPrefix && !hasWild) {
+                    for (final Entry entry : prefix) {
+                        final byte[] next = invokeEntry(entry, module, loader, className, redefining, domain, current);
+                        if (next != null) {
+                            current = next;
+                            modified = true;
+                            if (chainScope != null) {
+                                chainScope.advance(current);
+                            }
+                        }
+                    }
+                } else if (!hasExact && !hasPrefix) {
+                    for (final Entry entry : wild) {
+                        final byte[] next = invokeEntry(entry, module, loader, className, redefining, domain, current);
+                        if (next != null) {
+                            current = next;
+                            modified = true;
+                            if (chainScope != null) {
+                                chainScope.advance(current);
+                            }
+                        }
+                    }
+                } else {
+                    // Multi-pointer merge preserves global registration order with zero allocations and deduplicates
+                    // entries that match both exact and prefix routes.
+                    final Entry[] a = hasExact ? exact : EMPTY;
+                    final Entry[] b = hasPrefix ? prefix : EMPTY;
+                    final Entry[] c = hasWild ? wild : EMPTY;
+                    int ai = 0;
+                    int bi = 0;
+                    int ci = 0;
+                    long lastSequence = -1L;
+                    while (ai < a.length || bi < b.length || ci < c.length) {
+                        final long aSeq = ai < a.length ? a[ai].sequence : Long.MAX_VALUE;
+                        final long bSeq = bi < b.length ? b[bi].sequence : Long.MAX_VALUE;
+                        final long cSeq = ci < c.length ? c[ci].sequence : Long.MAX_VALUE;
+                        final Entry nextEntry;
+                        if (aSeq <= bSeq && aSeq <= cSeq) {
+                            nextEntry = a[ai++];
+                        } else if (bSeq <= cSeq) {
+                            nextEntry = b[bi++];
+                        } else {
+                            nextEntry = c[ci++];
+                        }
+                        if (nextEntry.sequence == lastSequence) {
+                            continue;
+                        }
+                        lastSequence = nextEntry.sequence;
+                        final byte[] next =
+                                invokeEntry(nextEntry, module, loader, className, redefining, domain, current);
+                        if (next != null) {
+                            current = next;
+                            modified = true;
+                            if (chainScope != null) {
+                                chainScope.advance(current);
+                            }
+                        }
                     }
                 }
-            } else if (!hasExact && hasPrefix && !hasWild) {
-                for (final Entry entry : prefix) {
-                    final byte[] next = invokeEntry(entry, module, loader, className, redefining, domain, current);
-                    if (next != null) {
-                        current = next;
-                        modified = true;
-                    }
-                }
-            } else if (!hasExact && !hasPrefix) {
-                for (final Entry entry : wild) {
-                    final byte[] next = invokeEntry(entry, module, loader, className, redefining, domain, current);
-                    if (next != null) {
-                        current = next;
-                        modified = true;
-                    }
-                }
-            } else {
-                // Multi-pointer merge preserves global registration order with zero allocations and deduplicates
-                // entries that match both exact and prefix routes.
-                final Entry[] a = hasExact ? exact : EMPTY;
-                final Entry[] b = hasPrefix ? prefix : EMPTY;
-                final Entry[] c = hasWild ? wild : EMPTY;
-                int ai = 0;
-                int bi = 0;
-                int ci = 0;
-                long lastSequence = -1L;
-                while (ai < a.length || bi < b.length || ci < c.length) {
-                    final long aSeq = ai < a.length ? a[ai].sequence : Long.MAX_VALUE;
-                    final long bSeq = bi < b.length ? b[bi].sequence : Long.MAX_VALUE;
-                    final long cSeq = ci < c.length ? c[ci].sequence : Long.MAX_VALUE;
-                    final Entry nextEntry;
-                    if (aSeq <= bSeq && aSeq <= cSeq) {
-                        nextEntry = a[ai++];
-                    } else if (bSeq <= cSeq) {
-                        nextEntry = b[bi++];
-                    } else {
-                        nextEntry = c[ci++];
-                    }
-                    if (nextEntry.sequence == lastSequence) {
-                        continue;
-                    }
-                    lastSequence = nextEntry.sequence;
-                    final byte[] next = invokeEntry(nextEntry, module, loader, className, redefining, domain, current);
-                    if (next != null) {
-                        current = next;
-                        modified = true;
-                    }
+            } finally {
+                if (chainScope != null) {
+                    chainScope.close();
                 }
             }
             return modified ? current : null;
