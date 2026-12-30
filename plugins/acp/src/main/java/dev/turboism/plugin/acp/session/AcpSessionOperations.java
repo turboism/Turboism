@@ -34,6 +34,11 @@ final class AcpSessionOperations {
     private static final String SAFE_SESSION_TOKEN = "[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}";
     private static final long CLI_DELETE_TIMEOUT_MILLIS = 15_000L;
     private static final String USER_REQUEST_MARKER = "\n\nUser request:\n";
+    private static final String CONTEXT_SUFFIX_MARKER = "\n\n---\n" + AcpChatController.SYSTEM_BOUNDARY;
+    private static final String ONE_OFF_COMMAND = "/once";
+    static final AcpSlashCommandSupport.CommandDescriptor ONE_OFF_COMMAND_DESCRIPTOR =
+            new AcpSlashCommandSupport.CommandDescriptor(
+                    ONE_OFF_COMMAND, "Run a one-off instruction without conversation history", "<prompt>");
     private static final String LEGACY_PROMPT_BOUNDARY =
             "Use the Turboism MCP tools for Cubism automation. Also fetch documents from turboism.dev and live2d "
                     + "cubism official website if you need";
@@ -50,6 +55,7 @@ final class AcpSessionOperations {
     private static final String PLUGIN_SUBMIT_URL = "https://turboism.dev/plugins/submit";
     private static final String SESSION_GUIDANCE =
             "For Cubism tasks, use Turboism MCP to inspect the active document and model as needed. "
+                    + "When using grouped or minimal MCP tools, call turboism.catalog.get_operation before invoking an unfamiliar operation to avoid schema errors. "
                     + "For rigging guidance, read turboism://guides/modeling-reference when available. "
                     + "For Turboism plugin development, read " + PLUGIN_DEVELOPMENT_GUIDE
                     + " when available. Follow " + PLUGIN_DOCS_OVERVIEW + " and " + PLUGIN_TEMPLATE
@@ -522,9 +528,12 @@ final class AcpSessionOperations {
     }
 
     static String promptPrefix(final String initial, final AcpTargetSdk targetSdk) {
-        return TURN_CONTEXT + SESSION_GUIDANCE + "\n\n" + targetSdkGuidance(targetSdk)
-                + (initial.isEmpty() ? "" : USER_INSTRUCTIONS_HEADER + initial)
-                + USER_REQUEST_MARKER;
+        return CONTEXT_SUFFIX_MARKER
+                + TURN_CONTEXT.substring(AcpChatController.SYSTEM_BOUNDARY.length())
+                + SESSION_GUIDANCE
+                + "\n\n"
+                + targetSdkGuidance(targetSdk)
+                + (initial.isEmpty() ? "" : USER_INSTRUCTIONS_HEADER + initial);
     }
 
     private static String targetSdkGuidance(final AcpTargetSdk targetSdk) {
@@ -532,17 +541,38 @@ final class AcpSessionOperations {
     }
 
     static String stripPromptPrefix(final String text) {
-        if (text == null
-                || (!text.startsWith(AcpChatController.SYSTEM_BOUNDARY) && !text.startsWith(LEGACY_PROMPT_BOUNDARY))) {
-            return Objects.requireNonNullElse(text, "");
+        if (text == null) {
+            return "";
+        }
+        final int suffixMarker = text.indexOf(CONTEXT_SUFFIX_MARKER);
+        if (suffixMarker >= 0) {
+            return text.substring(0, suffixMarker);
+        }
+        if (!text.startsWith(AcpChatController.SYSTEM_BOUNDARY) && !text.startsWith(LEGACY_PROMPT_BOUNDARY)) {
+            return text;
         }
         final int marker = text.indexOf(USER_REQUEST_MARKER);
         return marker >= 0 ? text.substring(marker + USER_REQUEST_MARKER.length()) : text;
     }
 
+    private static String extractOneOffPrompt(final String text) {
+        if (text == null) return null;
+        final String stripped = text.strip();
+        if (stripped.length() <= ONE_OFF_COMMAND.length()) return null;
+        if (!stripped.regionMatches(true, 0, ONE_OFF_COMMAND, 0, ONE_OFF_COMMAND.length())) return null;
+        if (!Character.isWhitespace(stripped.charAt(ONE_OFF_COMMAND.length()))) return null;
+        final String body = stripped.substring(ONE_OFF_COMMAND.length()).strip();
+        return body.isEmpty() ? null : body;
+    }
+
     void promptNow(final String text, final List<AcpAttachment> attachments) {
         final AcpClient active = controller.client.get();
         if (active == null || controller.prompting) return;
+        final String oneOffBody = extractOneOffPrompt(text);
+        if (oneOffBody != null) {
+            promptOneOffNow(active, oneOffBody, attachments);
+            return;
+        }
         if (controller.session == null) {
             if (controller.history != null) {
                 controller.historyCoordinator.openConversation(null, false);
@@ -554,24 +584,26 @@ final class AcpSessionOperations {
         if (current == null) return;
         controller.syncTargetSdkFromEditor();
         final AcpTargetSdk targetSdk = controller.targetSdk();
-        String prefix = TURN_CONTEXT + USER_REQUEST_MARKER;
+        String contextSuffix =
+                CONTEXT_SUFFIX_MARKER + TURN_CONTEXT.substring(AcpChatController.SYSTEM_BOUNDARY.length());
         if (controller.initialPromptPending) {
-            prefix = promptPrefix(controller.settings.initialPrompt().orElse("").strip(), targetSdk);
+            contextSuffix =
+                    promptPrefix(controller.settings.initialPrompt().orElse("").strip(), targetSdk);
         } else if (controller.promptedTargetSdk != targetSdk) {
-            prefix = TURN_CONTEXT + targetSdkGuidance(targetSdk) + USER_REQUEST_MARKER;
+            contextSuffix = CONTEXT_SUFFIX_MARKER
+                    + TURN_CONTEXT.substring(AcpChatController.SYSTEM_BOUNDARY.length())
+                    + targetSdkGuidance(targetSdk);
         }
         String handoff = "";
         if (controller.history != null) {
             handoff = controller.history.handoff();
             if (!handoff.isEmpty()) {
-                prefix = prefix.substring(0, prefix.length() - USER_REQUEST_MARKER.length())
-                        + handoff
-                        + USER_REQUEST_MARKER;
+                contextSuffix = contextSuffix + handoff;
             }
         }
         final boolean command = AcpSlashCommandSupport.matches(text, active.commands(current.sessionId()));
-        if (command) prefix = "";
-        if (text.length() > AcpChatController.MAX_PROMPT_CHARS - prefix.length()) {
+        if (command) contextSuffix = "";
+        if (text.length() > AcpChatController.MAX_PROMPT_CHARS - contextSuffix.length()) {
             controller.context.logger().warn("ACP text limit exceeded; prompt was not sent");
             controller.ui(() -> controller.view.showSessionFailure("status.prompt-failed"));
             return;
@@ -587,7 +619,7 @@ final class AcpSessionOperations {
         try {
             prompt = active.prompt(
                     current.sessionId(),
-                    prefix + text,
+                    text + contextSuffix,
                     attachments,
                     controller.permissionMode == AcpChatController.PermissionMode.AUTO);
         } catch (RuntimeException failure) {
@@ -704,11 +736,119 @@ final class AcpSessionOperations {
         }));
     }
 
+    private void promptOneOffNow(
+            final AcpClient active, final String oneOffText, final List<AcpAttachment> attachments) {
+        controller.syncTargetSdkFromEditor();
+        final AcpTargetSdk targetSdk = controller.targetSdk();
+        final String contextSuffix =
+                promptPrefix(controller.settings.initialPrompt().orElse("").strip(), targetSdk);
+        if (oneOffText.length() > AcpChatController.MAX_PROMPT_CHARS - contextSuffix.length()) {
+            controller.context.logger().warn("ACP one-off text limit exceeded; prompt was not sent");
+            controller.ui(() -> controller.view.showSessionFailure("status.prompt-failed"));
+            return;
+        }
+        final AcpSession tempSession;
+        try {
+            tempSession = active.newSession(
+                    controller.context.paths().stateDir(), controller.mcpConnection, AcpChatController.REQUEST_TIMEOUT);
+        } catch (AcpException failure) {
+            if (failure.authRequired()) {
+                controller.connection.authRequired(active);
+                return;
+            }
+            controller.context.logger().error("ACP one-off session creation failed", failure);
+            controller.ui(() -> controller.view.showSessionFailure("status.session-new-failed"));
+            return;
+        }
+        final String tempSessionId = tempSession.sessionId();
+        final long outputBefore = controller.receivedOutput.get();
+        final HistorySnapshot baseline = controller.checkpoints.captureHistorySnapshotSafely();
+        synchronized (controller.stateLock) {
+            controller.ephemeralSessionId = tempSessionId;
+        }
+        final CompletableFuture<String> prompt;
+        try {
+            prompt = active.prompt(
+                    tempSessionId,
+                    oneOffText + contextSuffix,
+                    attachments,
+                    controller.permissionMode == AcpChatController.PermissionMode.AUTO);
+        } catch (RuntimeException failure) {
+            synchronized (controller.stateLock) {
+                if (tempSessionId.equals(controller.ephemeralSessionId)) controller.ephemeralSessionId = null;
+            }
+            deleteRemoteSession(tempSessionId, true);
+            controller.context.logger().error("ACP one-off prompt failed before dispatch", failure);
+            controller.ui(() ->
+                    controller.view.showSessionFailure("status.prompt-failed", AcpClient.failureDetails(failure)));
+            return;
+        }
+        controller.prompting = true;
+        controller.checkpoints.publishTurnCheckpointStates(controller.checkpoints.historyProvider(), baseline);
+        final String displayLabel = ONE_OFF_COMMAND + " " + oneOffText;
+        controller.ui(() -> {
+            controller.view.appendUser(displayLabel);
+            for (AcpAttachment attachment : attachments) controller.view.appendAttachment(attachment, true);
+            controller.view.showPrompting();
+        });
+        prompt.whenComplete((stopReason, failure) -> controller.submit(() -> {
+            if (controller.client.get() != active) return;
+            synchronized (controller.stateLock) {
+                if (tempSessionId.equals(controller.ephemeralSessionId)) controller.ephemeralSessionId = null;
+            }
+            deleteRemoteSession(tempSessionId, true);
+            final CubismHistory cubismHistory = controller.checkpoints.historyProvider();
+            final HistorySnapshot after = controller.checkpoints.captureHistorySnapshotSafely();
+            final TurnCheckpoint checkpoint =
+                    TurnCheckpoint.capture(cubismHistory, baseline, after).orElse(null);
+            final List<TurnCheckpointState> evictedStates;
+            if (checkpoint != null) {
+                synchronized (controller.stateLock) {
+                    evictedStates = checkpoint.hasStableEntryIds()
+                            ? controller.checkpoints.registerActiveCheckpointLocked(checkpoint)
+                            : List.of();
+                }
+            } else {
+                evictedStates = List.of();
+            }
+            controller.prompting = false;
+            final TurnCheckpointState checkpointState =
+                    checkpoint == null ? null : checkpoint.evaluate(cubismHistory, after, false);
+            if (failure != null) {
+                controller.context.logger().error("ACP one-off prompt failed", unwrap(failure));
+                controller.ui(() -> {
+                    controller.view.showSessionFailure(
+                            "status.prompt-failed", AcpClient.failureDetails(unwrap(failure)));
+                    if (checkpointState != null) controller.view.showTurnCheckpoint(checkpointState);
+                    if (!evictedStates.isEmpty()) controller.view.updateTurnCheckpoints(evictedStates);
+                });
+                controller.checkpoints.publishTurnCheckpointStates(cubismHistory, after);
+                return;
+            }
+            if ("end_turn".equals(stopReason) && controller.receivedOutput.get() == outputBefore) {
+                controller.ui(() -> {
+                    controller.view.showSessionFailure("status.prompt-empty-response");
+                    if (checkpointState != null) controller.view.showTurnCheckpoint(checkpointState);
+                    if (!evictedStates.isEmpty()) controller.view.updateTurnCheckpoints(evictedStates);
+                });
+            } else {
+                controller.ui(() -> {
+                    controller.view.showPromptComplete(stopReason);
+                    if (checkpointState != null) controller.view.showTurnCheckpoint(checkpointState);
+                    if (!evictedStates.isEmpty()) controller.view.updateTurnCheckpoints(evictedStates);
+                });
+            }
+            controller.checkpoints.publishTurnCheckpointStates(cubismHistory, after);
+        }));
+    }
+
     void cancelNow() {
         final AcpClient active = controller.client.get();
-        final AcpSession current = controller.session;
-        if (active != null && current != null && controller.prompting) {
-            active.cancel(current.sessionId());
+        final String targetSessionId = controller.ephemeralSessionId != null
+                ? controller.ephemeralSessionId
+                : (controller.session == null ? null : controller.session.sessionId());
+        if (active != null && targetSessionId != null && controller.prompting) {
+            active.cancel(targetSessionId);
         }
     }
 

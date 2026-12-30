@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-batch-transfer
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.11` |
+| 버전 | `0.68.12` |
 | 플러그인 ID | `dev.turboism.plugin.parameter-batch-transfer` |
 | 카테고리 | `modeling` |
 | 태그 | parameter, batch-edit, transfer |
@@ -109,6 +109,10 @@ interface: swing
 | 전송이 건너뛰어짐 | 대상 유효성, 선택 상태 및 거부된 행에 대한 상태 알림을 확인하세요. |
 
 ## 변경 이력
+
+### 0.68.12
+
+- 대화 상자에 「좌우 미러 자동 일치 (L/R)」 버튼을 추가하고, 접두사·접미사·구분자·CJK 인접 및 카멜케이스 내부의 좌우 대칭 파라미터까지 유사 변경 연동을 확장했습니다.
 
 ### 0.68.11
 

@@ -64,6 +64,7 @@ public final class BatchTransferDialog extends JDialog {
     private static final String KEY_SCOPE_LABEL = "dialog.scopeLabel";
     private static final String KEY_SCOPE_ALL = "dialog.scopeAll";
     private static final String KEY_AUTO_REPLACE_SIMILAR = "dialog.autoReplaceSimilar";
+    private static final String KEY_AUTO_MATCH_MIRROR = "dialog.autoMatchMirror";
     private static final String KEY_SIMILAR_CHANGE_TITLE = "dialog.similarChange.title";
     private static final String KEY_SIMILAR_CHANGE_HEADER = "dialog.similarChange.header";
     private static final String KEY_SIMILAR_CHANGE_QUESTION = "dialog.similarChange.question";
@@ -181,9 +182,16 @@ public final class BatchTransferDialog extends JDialog {
         legend.add(markerLabel("C", Font.BOLD));
         legend.add(new JLabel(localization.text("dialog.legend.combined")));
 
+        final JButton autoMatchMirror = new JButton(localization.text(KEY_AUTO_MATCH_MIRROR));
+        autoMatchMirror.addActionListener(event -> applyMirrorMatches());
+        final JPanel rightOptions = new JPanel(new FlowLayout(FlowLayout.RIGHT, COLUMN_HORIZONTAL_GAP, 0));
+        rightOptions.setOpaque(false);
+        rightOptions.add(autoMatchMirror);
+        rightOptions.add(autoReplaceSimilar);
+
         final JPanel optionsBar = new JPanel(new BorderLayout(COLUMN_HORIZONTAL_GAP, 0));
         optionsBar.add(legend, BorderLayout.WEST);
-        optionsBar.add(autoReplaceSimilar, BorderLayout.EAST);
+        optionsBar.add(rightOptions, BorderLayout.EAST);
 
         final JPanel topControls = new JPanel(new BorderLayout(0, HEADER_VERTICAL_GAP));
         if (rootSession.owners().size() > 1) {
@@ -427,6 +435,22 @@ public final class BatchTransferDialog extends JDialog {
             }
         }
         return List.copyOf(normalized);
+    }
+
+    private void applyMirrorMatches() {
+        if (updatingTargets || lastTargets.isEmpty()) {
+            return;
+        }
+        final List<ParameterBatchTransferService.SimilarChange> matches =
+                service.findMirrorChanges(activeSession, lastTargets);
+        if (matches.isEmpty()) {
+            return;
+        }
+        final List<ParameterId> updated = new ArrayList<>(lastTargets);
+        for (final ParameterBatchTransferService.SimilarChange match : matches) {
+            updated.set(match.rowIndex(), match.target().parameterId());
+        }
+        applyTargetSelection(updated);
     }
 
     private void onTargetChanged(final int editedRowIndex) {

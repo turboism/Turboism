@@ -670,6 +670,43 @@ class ParameterBatchTransferServiceTest {
     }
 
     @Test
+    void mirrorAndSymmetryMatchingPairsCamelCaseAndCjkHairParametersWithoutFalsePositives() {
+        final ParameterBatchTransferService.Session session = new ParameterBatchTransferService.Session(
+                List.of(
+                        bound("ParamHairRRoot", "R头发 根部", "M"),
+                        bound("ParamHairRTip", "R头发 尖尖", "M"),
+                        bound("ParamColor", "Color", "M")),
+                List.of(
+                        candidate("ParamHairRRoot", "R头发 根部", true, false),
+                        candidate("ParamHairLRoot", "L头发 根部", true, false),
+                        candidate("ParamHairRTip", "R头发 尖尖", true, false),
+                        candidate("ParamHairLTip", "L头发 尖尖", true, false),
+                        candidate("ParamColor", "Color", true, false),
+                        candidate("ParamColol", "Colol", true, false)));
+
+        final List<ParameterBatchTransferService.SimilarChange> mirrors = service.findMirrorChanges(
+                session,
+                List.of(
+                        new ParameterId("ParamHairRRoot"),
+                        new ParameterId("ParamHairRTip"),
+                        new ParameterId("ParamColor")));
+        assertEquals(2, mirrors.size());
+        assertEquals(new ParameterId("ParamHairLRoot"), mirrors.get(0).target().parameterId());
+        assertEquals(new ParameterId("ParamHairLTip"), mirrors.get(1).target().parameterId());
+
+        final List<ParameterBatchTransferService.SimilarChange> linked = service.findSimilarChanges(
+                session,
+                List.of(
+                        new ParameterId("ParamHairLRoot"),
+                        new ParameterId("ParamHairRTip"),
+                        new ParameterId("ParamColor")),
+                0);
+        assertEquals(1, linked.size());
+        assertEquals(1, linked.get(0).rowIndex());
+        assertEquals(new ParameterId("ParamHairLTip"), linked.get(0).target().parameterId());
+    }
+
+    @Test
     void multiOwnerSessionUnionsDistinctDeformerBindingsAndAppliesPerOwner() {
         final FakeModel model = new FakeModel();
         final List<ParameterBindingTarget> owners = new ArrayList<>();

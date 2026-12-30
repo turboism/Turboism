@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-batch-transfer
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Transfers parameter bindings from one selected ArtMesh or Deformer to multiple t
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.11` |
+| Version | `0.68.12` |
 | Plugin ID | `dev.turboism.plugin.parameter-batch-transfer` |
 | Category | `modeling` |
 | Tags | parameter, batch-edit, transfer |
@@ -109,6 +109,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | A transfer is skipped | Check destination validity, selection state, and the status notification for the rejected row. |
 
 ## Changelog
+
+### 0.68.12
+
+- Add an **Auto-match mirror (L/R)** button in the transfer dialog and expand similar-change matching to support prefix, suffix, delimiter, CJK-adjacent, and CamelCase L/R symmetry pairs.
 
 ### 0.68.11
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-batch-transfer
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.11` |
+| バージョン | `0.68.12` |
 | プラグイン ID | `dev.turboism.plugin.parameter-batch-transfer` |
 | カテゴリー | `modeling` |
 | タグ | parameter, batch-edit, transfer |
@@ -109,6 +109,10 @@ interface: swing
 | 転送がスキップされる | 転送先の有効性、選択状態、状態通知にある拒否された行を確認します。 |
 
 ## 変更履歴
+
+### 0.68.12
+
+- ダイアログに「左右ミラー自動一致 (L/R)」ボタンを追加し、接頭辞・接尾辞・区切り文字・CJK 隣接・キャメルケース内の左右対称パラメータにも類似変更の連動を拡張しました。
 
 ### 0.68.11
 
