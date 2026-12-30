@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.protected-export
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.9` |
+| 버전 | `0.68.10` |
 | 플러그인 ID | `dev.turboism.plugin.protected-export` |
 | 카테고리 | `workflow` |
 | 태그 | export, protected, candidate |
@@ -100,6 +100,10 @@ interface: swing
 - **복원 실패 및 거부**는 해당 단계와 함께 기록됩니다. 실패한 단계 주변의 플러그인 로그 줄을 검토하세요.
 
 ## 변경 이력
+
+### 0.68.10
+
+- 공유 설정 바인딩을 통해 타입이 지정된 설정 키의 기본값을 노출하여 인라인 및 페이지 단위 초기화 컨트롤로 플러그인 설정을 복원할 수 있도록 했습니다.
 
 ### 0.68.9
 
