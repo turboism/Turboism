@@ -284,9 +284,8 @@ public final class ClipMaskVerificationManifest {
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record = ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "clip-mask");
-        final Set<String> aliases = record.cubismVersion().compareTo(CUBISM_VERSION_5_3_00) >= 0
-                ? cubism53PlusAliases()
-                : REQUIRED_ALIASES;
+        final Set<String> aliases =
+                record.cubismVersion().compareTo(CUBISM_VERSION_5_3_00) >= 0 ? cubism53PlusAliases() : REQUIRED_ALIASES;
         return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, aliases);
     }
 
