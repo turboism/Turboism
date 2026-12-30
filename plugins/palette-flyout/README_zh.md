@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paletteflyout
-version: 0.68.17
+version: 0.68.18
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.17` |
+| 版本 | `0.68.18` |
 | 插件 ID | `dev.turboism.plugin.paletteflyout` |
 | 分类 | `workflow` |
 | 标签 | palette, flyout, workflow, floating-window |
@@ -91,6 +91,10 @@ interface: embedded
 - 停用插件后会立即关闭任何活动飞出窗口，并将借用的标签页还原到原停靠框。
 
 ## 更新日志
+
+### 0.68.18
+
+- 为同步开关和面板分组分配声明默认值，使行内重置和页面重置控件可以恢复默认设置。
 
 ### 0.68.17
 

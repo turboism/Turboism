@@ -3,6 +3,7 @@ package dev.turboism.plugin.settingsbinding;
 import dev.turboism.sdk.config.ConfigKey;
 import dev.turboism.sdk.ui.settings.SettingsBinding;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 
 /**
@@ -57,5 +58,10 @@ public final class ConfigKeyBinding<T, U> implements SettingsBinding<U> {
         }
         bridge.write(key, parse.apply(value));
         initial = value;
+    }
+
+    @Override
+    public Optional<U> defaultValue() {
+        return Optional.ofNullable(display.apply(key.defaultValue()));
     }
 }

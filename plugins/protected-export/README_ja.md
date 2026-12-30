@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.protected-export
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.9` |
+| バージョン | `0.68.10` |
 | プラグイン ID | `dev.turboism.plugin.protected-export` |
 | カテゴリ | `workflow` |
 | タグ | export, protected, candidate |
@@ -96,6 +96,10 @@ interface: swing
 - **復元の失敗や拒否**はフェーズ付きで記録されます。失敗箇所の前後にあるプラグインログでフェーズを特定してください。
 
 ## 変更履歴
+
+### 0.68.10
+
+- 共有設定バインディング経由で型付き設定キーのデフォルト値を公開し、インラインおよびページ単位のリセット操作でプラグイン設定を既定値に戻せるようにしました。
 
 ### 0.68.9
 
