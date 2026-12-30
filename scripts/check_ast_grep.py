@@ -57,6 +57,11 @@ _STRING_ALIAS_OPS = (
     r"(?:invoke|invokeStatic|readField|writeField|readStaticField"
     r"|isInstance|isExactInstance|construct|newInstance)"
 )
+_BY_ALIAS_OPS = (
+    r"(?:methodByAlias|fieldByAlias|staticMethodByAlias|staticFieldByAlias"
+    r"|constructorByAlias|classByAlias)"
+)
+HANDWRITTEN_CALLSITE_SUFFIXES = ("CallSites.java", "CallSiteTable.java")
 VERIFIED_RESOLVER_DECL_RE = re.compile(
     r"\b(?:dev\.turboism\.mapping\.verification\.)?VerifiedMemberResolver\s+([A-Za-z_][A-Za-z0-9_]*)\b"
 )
@@ -67,6 +72,7 @@ WRAPPER_STRING_ALIAS_DISPATCH_RE = re.compile(
     r"\b(?:[a-z][A-Za-z0-9_]*(?:CallSites|Handles)|callSites|handles|dynamic|constructors)"
     r"(?:\s*\(\s*\))?\s*\.\s*" + _STRING_ALIAS_OPS + r"\s*\("
 )
+BY_ALIAS_DISPATCH_RE = re.compile(r"\.\s*" + _BY_ALIAS_OPS + r"\s*\(")
 NEW_VERIFIED_CALL_SITE_BUNDLE_RE = re.compile(
     r"\bnew\s+(?:[A-Za-z0-9_.]+\.)?VerifiedCallSiteBundle\s*\("
 )
@@ -509,13 +515,18 @@ def _load_string_alias_dispatch_ratchet(root: Path) -> tuple[dict[str, int], lis
     return allowed, errors
 
 
+def _is_handwritten_callsites_file(path: Path) -> bool:
+    """True when ``path`` is a handwritten ``*CallSites.java`` or ``*CallSiteTable.java`` file."""
+    return path.name.endswith(HANDWRITTEN_CALLSITE_SUFFIXES)
+
+
 def _count_file_string_alias_dispatches(stripped: str, is_callsites_file: bool) -> int:
     """Count string-alias dispatches in comment/literal-stripped Java source.
 
     Tracks all local/field/parameter identifiers declared with type
     ``VerifiedMemberResolver`` (regardless of variable name) in addition to
-    ``*resolver`` / ``*resolver()`` receiver patterns and legacy wrapper
-    ``*CallSites``/``handles`` dispatchers.
+    ``*resolver`` / ``*resolver()`` receiver patterns, legacy wrapper
+    ``*CallSites``/``handles`` dispatchers, and ``*ByAlias`` dynamic lookups.
     """
     typed_receivers = sorted(
         {
@@ -538,11 +549,12 @@ def _count_file_string_alias_dispatches(stripped: str, is_callsites_file: bool) 
         hits = len(STRING_ALIAS_DISPATCH_RE.findall(stripped))
     if not is_callsites_file:
         hits += len(WRAPPER_STRING_ALIAS_DISPATCH_RE.findall(stripped))
+        hits += len(BY_ALIAS_DISPATCH_RE.findall(stripped))
     return hits
 
 
 def count_runtime_string_alias_dispatches(root: Path = ROOT) -> dict[str, int]:
-    """Count per-package string-alias dispatches (direct and wrapper *CallSites) in runtime."""
+    """Count per-package string-alias dispatches (direct, wrapper, and *ByAlias) in runtime."""
     runtime_root = root / RUNTIME_MAIN_JAVA_ROOT
     counts: Counter[str] = Counter()
     if not runtime_root.is_dir():
@@ -551,7 +563,7 @@ def count_runtime_string_alias_dispatches(root: Path = ROOT) -> dict[str, int]:
         text = java_file.read_text(encoding="utf-8")
         stripped = _strip_java_comments_and_literals(text)
         hits = _count_file_string_alias_dispatches(
-            stripped, is_callsites_file=java_file.name.endswith("CallSites.java")
+            stripped, is_callsites_file=_is_handwritten_callsites_file(java_file)
         )
         if hits:
             pkg = java_file.parent.relative_to(runtime_root).as_posix().replace("/", ".")
@@ -650,7 +662,7 @@ def _load_handwritten_callsites_ratchet(
 
 
 def check_handwritten_callsites_ratchet(root: Path = ROOT) -> list[str]:
-    """Enforce strictly non-increasing count and line limits on handwritten *CallSites.java files."""
+    """Enforce strictly non-increasing count and line limits on handwritten *CallSites/*CallSiteTable files."""
     max_file_count, max_total_lines, allowed_files, errors = _load_handwritten_callsites_ratchet(
         root
     )
@@ -660,7 +672,9 @@ def check_handwritten_callsites_ratchet(root: Path = ROOT) -> list[str]:
     runtime_root = root / RUNTIME_MAIN_JAVA_ROOT
     observed: dict[str, int] = {}
     if runtime_root.is_dir():
-        for java_file in sorted(runtime_root.rglob("*CallSites.java")):
+        for java_file in sorted(runtime_root.rglob("*.java")):
+            if not _is_handwritten_callsites_file(java_file):
+                continue
             rel = java_file.relative_to(root).as_posix()
             observed[rel] = len(java_file.read_text(encoding="utf-8").splitlines())
 
@@ -683,6 +697,11 @@ def check_handwritten_callsites_ratchet(root: Path = ROOT) -> list[str]:
                 f"handwritten *CallSites.java line count exceeded in {rel}: "
                 f"observed={actual}, allowed={limit} ({HANDWRITTEN_CALLSITES_RATCHET_PATH})"
             )
+        elif actual < limit:
+            errors.append(
+                f"handwritten *CallSites.java line count dropped below ratchet in {rel}: "
+                f"observed={actual}, allowed={limit}; tighten {HANDWRITTEN_CALLSITES_RATCHET_PATH}"
+            )
 
     total_files = len(observed)
     total_lines = sum(observed.values())
@@ -701,6 +720,12 @@ def check_handwritten_callsites_ratchet(root: Path = ROOT) -> list[str]:
         errors.append(
             f"handwritten *CallSites.java total lines exceeded: "
             f"observed={total_lines}, maxTotalLines={max_total_lines} ({HANDWRITTEN_CALLSITES_RATCHET_PATH})"
+        )
+    elif total_lines < max_total_lines:
+        errors.append(
+            f"handwritten *CallSites.java total lines dropped below ratchet: "
+            f"observed={total_lines}, maxTotalLines={max_total_lines}; tighten "
+            f"{HANDWRITTEN_CALLSITES_RATCHET_PATH}"
         )
     return errors
 
