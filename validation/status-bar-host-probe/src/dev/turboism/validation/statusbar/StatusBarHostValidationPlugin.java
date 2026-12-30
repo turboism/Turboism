@@ -331,6 +331,8 @@ public final class StatusBarHostValidationPlugin implements TurboismPlugin {
      * stops both the renewal and the hint, and letting the window expire proves the
      * condition route clears the message on its own.
      */
+    // Intentionally exercises the deprecated showCanvasHintWhile compatibility route in host validation.
+    @SuppressWarnings("deprecation")
     private void runCanvasHint(final List<String> failures) {
         final long deadline = System.currentTimeMillis() + CANVAS_HINT_HOLD_MILLIS;
         final AtomicBoolean acknowledged = new AtomicBoolean();
