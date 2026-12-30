@@ -892,28 +892,11 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
             final Optional<String> groupName,
             final String label,
             final Supplier<T> action) {
-        vetoOrThrow(operation, modelIdentity, parameterIds, groupId, groupName, label);
-        return DeferredSemanticLifecycleScope.enterIfPresent(
-                () -> {
-                    final ParameterStructureLifecycleEvents events = lifecycleEvents;
-                    if (events != null) {
-                        events.before(operation, modelIdentity, parameterIds, groupId, groupName);
-                    }
-                    boolean succeeded = false;
-                    try {
-                        final T result = action.get();
-                        if (events != null) {
-                            events.on(operation, modelIdentity, parameterIds, groupId, groupName);
-                        }
-                        succeeded = true;
-                        return result;
-                    } finally {
-                        if (events != null) {
-                            events.after(operation, modelIdentity, parameterIds, groupId, groupName, succeeded);
-                        }
-                    }
-                },
-                ignored -> true);
+        final ParameterStructureLifecycleEvents events = lifecycleEvents;
+        if (events != null) {
+            return events.runVetoedLifecycle(operation, modelIdentity, parameterIds, groupId, groupName, label, action);
+        }
+        return DeferredSemanticLifecycleScope.enterIfPresent(action, ignored -> true);
     }
 
     private void vetoOrThrow(
@@ -927,10 +910,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         if (events == null) {
             return;
         }
-        final Optional<String> vetoReason = events.veto(operation, modelIdentity, parameterIds, groupId, groupName);
-        if (vetoReason.isPresent()) {
-            throw new IllegalStateException(label + " vetoed by plugin: " + vetoReason.get());
-        }
+        events.vetoOrThrow(operation, modelIdentity, parameterIds, groupId, groupName, label);
     }
 
     private void requireAuthorization() {

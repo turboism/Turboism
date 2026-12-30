@@ -6,11 +6,31 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskViewerState;
+import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.clipmask.ClipMaskReplacement;
 import dev.turboism.sdk.cubism.clipmask.ClipMaskTargetKind;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.CubismModelAccess;
+import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Drawables;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.model.ModelSelectionResult;
+import dev.turboism.sdk.cubism.model.ModelSelectionService;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService.ClipMaskRecord;
+import dev.turboism.sdk.cubism.service.query.SelectionSummary;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.plugin.PluginServices;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.awt.Component;
 import java.awt.Container;
@@ -19,6 +39,8 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.AbstractButton;
 import javax.swing.JSlider;
 import javax.swing.JTable;
@@ -131,6 +153,215 @@ class ClipMaskViewerWindowTest {
                 window.dispose();
             }
         });
+    }
+
+    @Test
+    void tableSelectionSyncsToEditorWithoutEchoLoopsAndConflictActionsWork() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final List<ModelObjectReference> singleSelections = new ArrayList<>();
+            final List<List<ModelObjectReference>> batchSelections = new ArrayList<>();
+            final List<ClipMaskReplacement> replacements = new ArrayList<>();
+            final AtomicInteger refreshCount = new AtomicInteger();
+
+            final ModelSelectionService selectionService = new ModelSelectionService() {
+                @Override
+                public ModelSelectionResult selectObject(
+                        final ModelObjectReference target, final boolean focusViewport) {
+                    singleSelections.add(target);
+                    return ModelSelectionResult.selected();
+                }
+
+                @Override
+                public ModelSelectionResult selectObjects(
+                        final List<ModelObjectReference> targets, final boolean focusViewport) {
+                    batchSelections.add(List.copyOf(targets));
+                    return ModelSelectionResult.selected();
+                }
+
+                @Override
+                public ModelSelectionResult selectParameter(final ParameterId parameterId) {
+                    return ModelSelectionResult.selected();
+                }
+            };
+
+            final List<Drawable> drawables = List.of(
+                    drawableProxy("m1", "m1", List.of(), false),
+                    drawableProxy("m2", "m2", List.of(), false),
+                    drawableProxy("u1", "u1", List.of("m1", "m2"), false),
+                    drawableProxy("u2", "u2", List.of("m2", "m1"), false));
+            final Drawables drawablesApi = (Drawables) Proxy.newProxyInstance(
+                    Drawables.class.getClassLoader(),
+                    new Class<?>[] {Drawables.class},
+                    (p, m, a) -> "all".equals(m.getName()) ? drawables : null);
+            final CubismModel model = (CubismModel) Proxy.newProxyInstance(
+                    CubismModel.class.getClassLoader(),
+                    new Class<?>[] {CubismModel.class},
+                    (p, m, a) -> switch (m.getName()) {
+                        case "drawables" -> drawablesApi;
+                        case "replaceArtMeshClipMasks" -> {
+                            @SuppressWarnings("unchecked")
+                            final List<ClipMaskReplacement> batch = (List<ClipMaskReplacement>) a[0];
+                            replacements.addAll(batch);
+                            yield null;
+                        }
+                        default -> null;
+                    });
+            final CubismModelAccess modelAccess = new CubismModelAccess() {
+                @Override
+                public boolean isAvailable() {
+                    return true;
+                }
+
+                @Override
+                public CubismModel active() {
+                    return model;
+                }
+            };
+            final AuthoringTransactionService txService = new AuthoringTransactionService() {
+                @Override
+                public <T> AuthoringTransactionResult<T> execute(
+                        final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                    final HistorySnapshot before = new HistorySnapshot(
+                            HistorySnapshot.Availability.AVAILABLE, 1, 1, 0, List.of(), false, false);
+                    try {
+                        final T value = work.run();
+                        final HistorySnapshot after = new HistorySnapshot(
+                                HistorySnapshot.Availability.AVAILABLE, 1, 2, 0, List.of(), true, false);
+                        final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                                "tx-1", options.label(), before, after, Optional.of("hist-1"));
+                        return AuthoringTransactionResult.committed(value, receipt);
+                    } catch (Exception failure) {
+                        final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                                "tx-1", options.label(), before, before, Optional.empty());
+                        return AuthoringTransactionResult.rolledBack(receipt, "failed");
+                    }
+                }
+            };
+            final CubismFacade cubism = (CubismFacade) Proxy.newProxyInstance(
+                    CubismFacade.class.getClassLoader(),
+                    new Class<?>[] {CubismFacade.class},
+                    (p, m, a) -> switch (m.getName()) {
+                        case "authoringTransactions" -> txService;
+                        case "model" -> modelAccess;
+                        default -> null;
+                    });
+            final PluginLogger logger = (PluginLogger) Proxy.newProxyInstance(
+                    PluginLogger.class.getClassLoader(), new Class<?>[] {PluginLogger.class}, (p, m, a) -> null);
+            final PluginContext context = (PluginContext) Proxy.newProxyInstance(
+                    PluginContext.class.getClassLoader(),
+                    new Class<?>[] {PluginContext.class},
+                    (p, m, a) -> switch (m.getName()) {
+                        case "logger" -> logger;
+                        case "cubism" -> cubism;
+                        case "services" ->
+                            PluginServices.builder()
+                                    .install(ModelSelectionService.class, selectionService)
+                                    .build();
+                        default -> null;
+                    });
+
+            final PluginLocalization texts = FakePluginContext.passThroughLocalization(Locale.ENGLISH);
+            final ClipMaskViewerWindow window =
+                    new ClipMaskViewerWindow(texts, context, refreshCount::incrementAndGet, () -> {});
+            try {
+                final var snapshot = ClipMaskViewerState.analyze(List.of(
+                        record("m1", "Mask One"),
+                        record("m2", "Mask Two"),
+                        record("u1", "Alpha", "m1", "m2"),
+                        record("u2", "Beta", "m2", "m1")));
+                window.showSnapshot(snapshot);
+                window.setVisible(true);
+
+                // External SelectionChangedEvent must not echo back to ModelSelectionService.
+                window.applySelection(new SelectionSummary(
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        List.of(),
+                        List.of(new ArtMeshId("m1")),
+                        List.of(),
+                        List.of()));
+                assertTrue(singleSelections.isEmpty());
+
+                // Selecting a row in user table emits exactly one selectObject call.
+                button(window, "mode.table.user").doClick();
+                final JTable userTable = components(window, JTable.class).get(1);
+                userTable.setRowSelectionInterval(0, 0);
+                assertEquals(1, singleSelections.size());
+                assertEquals(ModelObjectKind.ART_MESH, singleSelections.get(0).kind());
+
+                // Re-applying the same selection externally does not re-emit.
+                window.applySelection(new SelectionSummary(
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        List.of(),
+                        List.of(new ArtMeshId(singleSelections.get(0).id())),
+                        List.of(),
+                        List.of()));
+                assertEquals(1, singleSelections.size());
+
+                // Conflict buttons are visible and enabled when order conflicts exist.
+                final AbstractButton selectConflicts = button(window, "action.select.conflicts");
+                final AbstractButton normalizeConflicts = button(window, "action.normalize.conflicts");
+                assertTrue(selectConflicts.isVisible() && selectConflicts.isEnabled());
+                assertTrue(normalizeConflicts.isVisible() && normalizeConflicts.isEnabled());
+
+                selectConflicts.doClick();
+                assertEquals(1, batchSelections.size());
+                assertEquals(2, batchSelections.get(0).size());
+
+                normalizeConflicts.doClick();
+                assertEquals(1, replacements.size());
+                assertEquals(1, refreshCount.get());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void unavailableServicesDegradeWindowToReadOnlyMode() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final PluginLocalization texts = FakePluginContext.passThroughLocalization(Locale.ENGLISH);
+            final PluginLogger logger = (PluginLogger) Proxy.newProxyInstance(
+                    PluginLogger.class.getClassLoader(), new Class<?>[] {PluginLogger.class}, (p, m, a) -> null);
+            final PluginContext context = (PluginContext) Proxy.newProxyInstance(
+                    PluginContext.class.getClassLoader(),
+                    new Class<?>[] {PluginContext.class},
+                    (p, m, a) -> "logger".equals(m.getName()) ? logger : null);
+            final ClipMaskViewerWindow window = new ClipMaskViewerWindow(texts, context, () -> {}, () -> {});
+            try {
+                final var snapshot = ClipMaskViewerState.analyze(List.of(
+                        record("m1", "Mask One"),
+                        record("m2", "Mask Two"),
+                        record("u1", "Alpha", "m1", "m2"),
+                        record("u2", "Beta", "m2", "m1")));
+                window.showSnapshot(snapshot);
+                window.setVisible(true);
+
+                assertFalse(button(window, "action.select.conflicts").isEnabled());
+                assertFalse(button(window, "action.normalize.conflicts").isEnabled());
+                assertFalse(button(window, "action.toggle.invert").isEnabled());
+                assertFalse(button(window, "action.clear.masks").isEnabled());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    private static Drawable drawableProxy(
+            final String guid, final String id, final List<String> masks, final boolean inverted) {
+        return (Drawable) Proxy.newProxyInstance(
+                Drawable.class.getClassLoader(), new Class<?>[] {Drawable.class}, (p, m, a) -> switch (m.getName()) {
+                    case "guid" -> guid;
+                    case "id" -> new ArtMeshId(id);
+                    case "maskIds" -> masks.stream().map(ArtMeshId::new).toList();
+                    case "invertedMask" -> inverted;
+                    default -> null;
+                });
     }
 
     private static ClipMaskRecord record(String guid, String name, String... masks) {

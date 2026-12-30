@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.clipmask-viewer
-version: 0.68.10
+version: 0.69.1
 kind: feature
 status: preview
 delivery: store-candidate
@@ -16,11 +16,11 @@ interface: swing
 
 > **Turboism 公式プラグイン** · **ステータス: プレビュー**
 
-モデルを変更せずに、クリップマスクの関係、重複、順序の競合、関連する ArtMesh を検査します。
+クリップマスクの関係、重複、順序の競合、関連する ArtMesh を検査し、Cubism Editor との双方向選択同期および元に戻せる正規化・整理操作を提供します。
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.10` |
+| バージョン | `0.69.1` |
 | プラグイン ID | `dev.turboism.plugin.clipmask-viewer` |
 | カテゴリ | `analysis` |
 | タグ | clip-mask, viewer, graph |
@@ -32,7 +32,8 @@ interface: swing
 
 - Turboism パネルにセクションを追加し、ビューアを開く Turboism メニューアクションを追加します。
 - フィルタリング、ズーム、更新に対応したグラフ、マスク主テーブル、ユーザー主テーブルのビューを提供します。
-- エディターでの選択内容を強調表示し、選択した GUID をシステムクリップボードにコピーできます。
+- Cubism Editor の選択内容を双方向で強調表示・同期し（オプションのビューポートフォーカス対応）、選択した GUID をシステムクリップボードにコピーできます。
+- ワンクリックで元に戻せる順序競合の正規化、インラインでの単一マスク削除、反転マスク切り替え、全マスク解除のトランザクション編集を提供します。
 
 ## 要件と互換性
 
@@ -55,13 +56,15 @@ interface: swing
 
 1. Turboism パネルのセクションまたは Turboism メニューからクリップマスクビューアを開きます。
 2. グラフまたはテーブルビューを選択し、フィルタリングと無関係ノード切り替えを使用して結果を絞り込みます。
-3. 行またはノードを選択して関係を検査します。GUID が必要な場合はコピーアクションを使用します。
+3. 行またはノードを選択して関係を検査し、Cubism Editor と選択を同期します（ダブルクリックまたはビューポートフォーカス有効時にフォーカス）。操作バーやコンテキストメニューからコピー、一括選択、正規化、整理を実行できます。
 
 ## 機能
 
 | 宣言された機能 | ユーザーへの効果 |
 |---|---|
 | `cubism.clipmask.read` | クリップマスクおよび ArtMesh 関係のスナップショットを読み取ります。 |
+| `cubism.clipmask.replace-ordered-sources` | 正規化およびインライン編集のため、順序付きクリップマスク置換を適用します。 |
+| `cubism.transaction.real-write-undo` | クリップマスク編集を元に戻せる Cubism Editor トランザクション内で実行します。 |
 | `ui.embedded-panel.contribute` | Turboism パネルにランチャーセクションを追加します。 |
 | `ui.menu.contribute` | Turboism メニューにビューアコマンドを追加します。 |
 | `ui.status.notify` | ホストのステータス通知を通じて、クリップボードおよびビューアの結果を報告します。 |
@@ -71,6 +74,8 @@ interface: swing
 | 権限 | スコープ | 要求する理由 |
 |---|---|---|
 | `turboism.cubism.model.read` | `application` | 重複チェッカーとビューアのため、クリップマスクおよび ArtMesh のスナップショットとエディター選択内容を読み取ります。 |
+| `turboism.cubism.model.write` | `application` | Cubism Editor で ArtMesh を選択し、元に戻せるクリップマスク順序正規化および整理編集をコミットします。 |
+| `turboism.cubism.mesh.read` | `application` | 双方向選択同期およびクリップマスク編集のため ArtMesh の識別子を解決します。 |
 | `turboism.ui.panel.contribute` | `application` | クリップマスクビューアの折りたたみ可能なセクションを Turboism パネルに挿入します。 |
 | `turboism.action.register` | `application` | Turboism タブボタンとメニュー項目の背後にある clipmask-viewer.open.viewer アクションを登録します。 |
 | `turboism.ui.menu.contribute` | `application` | Turboism メニューを通じてクリップマスク重複チェッカーを公開します。 |
@@ -97,8 +102,8 @@ interface: swing
 ## 状態と制限
 
 - **ステータス:** プレビュー。
-- 読み取り専用です。クリップマスクの割り当てやモデルオブジェクトを変更しません。
-- レビュー済みのクリップマスクおよびエディター選択読み取りサービスが必要です。Swing ビューアはヘッドレス JVM では利用できません。
+- 選択または書き込みサービス／権限が利用できない場合は、読み取り専用モードへ安全にフォールバックします。
+- レビュー済みのクリップマスクおよびエディター選択サービスが必要です。Swing ビューアはヘッドレス JVM では利用できません。
 
 ## トラブルシューティング
 
@@ -110,9 +115,14 @@ interface: swing
 
 ## 変更履歴
 
-### 0.68.10
+### 0.69.1
 
 - ArtPath、オフスクリーン Part、オフスクリーン Alias のクリップマスク対象に対応し、種別列、グラフノードのバッジ／ツールチップ、対象種別フィルタを追加しました。
+
+### 0.69.0
+
+- オプションのビューポートフォーカスとエコーループ防止を備えた Cubism Editor 双方向選択同期を追加しました。
+- 順序競合グループ化、ワンクリックで元に戻せる順序正規化、インラインの単一マスク削除・反転切り替え・全解除（読み取り専用フォールバック付き）を追加しました。
 
 ### 0.68.9
 

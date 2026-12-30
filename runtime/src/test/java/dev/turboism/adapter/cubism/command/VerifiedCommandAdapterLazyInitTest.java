@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
@@ -71,6 +72,7 @@ final class VerifiedCommandAdapterLazyInitTest {
 
             adapter.bindPsdTextureReplaceLifecycleEvents(new PsdTextureReplaceLifecycleEvents(), () -> "model-1");
             adapter.bindMeshEditCommandLifecycle((op, commandId, action) -> action.get());
+            adapter.bindParameterStructureLifecycleEvents(new ParameterStructureLifecycleEvents(), () -> "model-1");
 
             assertFalse(adapter.isCallSitesInitialized(), "Lifecycle binding must not trigger eager init");
             assertFalse(adapter.isTypedInitialized(), "Lifecycle binding must not trigger eager init");
@@ -95,6 +97,7 @@ final class VerifiedCommandAdapterLazyInitTest {
         try (VerifiedTypedEditorCommandOperations ops = new VerifiedTypedEditorCommandOperations(resolver)) {
             assertFalse(ops.isSupportInitialized());
             ops.bindMeshEditCommandLifecycle((op, commandId, action) -> action.get());
+            ops.bindParameterStructureLifecycleEvents(new ParameterStructureLifecycleEvents(), () -> "model-1");
             assertFalse(ops.isSupportInitialized());
             ops.close();
             assertFalse(ops.isSupportInitialized());

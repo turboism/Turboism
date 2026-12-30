@@ -3,8 +3,8 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.clipmask-viewer",
   "name": "Clip Mask Viewer",
-  "version": "0.68.10",
-  "description": "Read-only clip-mask duplicate checker and visualizer: Turboism tab entry, graph/table inspector window, editor selection highlight, GUID copy.",
+  "version": "0.69.1",
+  "description": "Clip-mask inspector and cleanup tool: graph/table visualization, bidirectional Cubism Editor selection sync with viewport focus, one-click undoable order-conflict normalization, inline mask removal/inversion/clear, and GUID copy.",
   "entrypoints": [ "dev.turboism.plugin.clipmaskviewer.ClipMaskViewerPlugin" ],
   "turboismApi": "[0.70.19,)",
   "authors": [ {
@@ -23,6 +23,14 @@
     "scope": "application",
     "reason": "Read clip-mask and ArtMesh snapshots plus the editor selection for the duplicate checker and viewer."
   }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Select ArtMeshes in Cubism Editor and commit undoable clip-mask order normalization and cleanup edits."
+  }, {
+    "id": "turboism.cubism.mesh.read",
+    "scope": "application",
+    "reason": "Resolve ArtMesh identities for bidirectional selection sync and clip-mask authoring."
+  }, {
     "id": "turboism.ui.panel.contribute",
     "scope": "application",
     "reason": "Inject the Clip Mask Viewer collapsible section into the Turboism panel."
@@ -37,7 +45,7 @@
   }, {
     "id": "turboism.ui.status.notify",
     "scope": "application",
-    "reason": "Notify GUID copy results."
+    "reason": "Notify selection, edit, and GUID copy results."
   }, {
     "id": "turboism.event.subscribe",
     "scope": "application",
@@ -47,7 +55,7 @@
     "scope": "application",
     "reason": "Keeps an open viewer synchronized with pull-detected editor selection changes."
   } ],
-  "capabilities": [ "cubism.clipmask.read", "ui.embedded-panel.contribute", "ui.menu.contribute", "ui.status.notify" ],
+  "capabilities": [ "cubism.clipmask.read", "cubism.clipmask.replace-ordered-sources", "cubism.transaction.real-write-undo", "ui.embedded-panel.contribute", "ui.menu.contribute", "ui.status.notify" ],
   "environment": {
     "requiresCubism": true,
     "ui": "swing"

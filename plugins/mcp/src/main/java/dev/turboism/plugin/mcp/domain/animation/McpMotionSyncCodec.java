@@ -13,6 +13,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.linked;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
 import dev.turboism.plugin.mcp.domain.animation.McpMotionSyncDomain.BakeInputs;
+import dev.turboism.plugin.mcp.domain.animation.McpMotionSyncHeadlessSupport.HeadlessAnalyzeInputs;
 import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
@@ -463,5 +464,126 @@ final class McpMotionSyncCodec {
                 entry("empty", result.empty()),
                 entry("parameterIds", result.parameterIds()),
                 entry("samples", Collections.unmodifiableList(samples)));
+    }
+
+    private static final int MAX_MCP_PCM_SAMPLES = 4_000_000;
+
+    static HeadlessAnalyzeInputs parseHeadlessAnalyzeInputs(final Map<String, Object> args) {
+        final String rawGrant = McpToolArgParsers.optionalRawString(args, "audioGrantId", MAX_ID_LENGTH, "");
+        final Optional<String> audioGrantId = rawGrant.isBlank() ? Optional.empty() : Optional.of(rawGrant);
+        final Optional<MotionSyncService.PcmAudioBuffer> pcmAudio;
+        if (args.containsKey("pcmSamples") && args.get("pcmSamples") != null) {
+            final float[] samples = parsePcmSamples(args.get("pcmSamples"));
+            final int sampleRate = McpToolArgParsers.requiredInt(args, "sampleRate");
+            pcmAudio = Optional.of(new MotionSyncService.PcmAudioBuffer(samples, sampleRate));
+        } else {
+            pcmAudio = Optional.empty();
+        }
+        if ((audioGrantId.isPresent() ? 1 : 0) + (pcmAudio.isPresent() ? 1 : 0) != 1) {
+            throw new IllegalArgumentException(
+                    "Exactly one of audioGrantId or pcmSamples (+ sampleRate) must be provided.");
+        }
+
+        final String rawSettingId = McpToolArgParsers.optionalRawString(args, "settingId", MAX_ID_LENGTH, "");
+        final Optional<String> settingId = rawSettingId.isBlank() ? Optional.empty() : Optional.of(rawSettingId);
+        final Optional<MotionSyncSettings.Setting> setting = args.containsKey("setting") && args.get("setting") != null
+                ? Optional.of(parseSettings(List.of(args.get("setting"))).get(0))
+                : Optional.empty();
+        final Optional<MotionSyncSettings.Mapping> mapping = args.containsKey("mapping") && args.get("mapping") != null
+                ? Optional.of(parseMapping(args.get("mapping")))
+                : Optional.empty();
+
+        final double framesPerSecond = args.containsKey("framesPerSecond")
+                ? McpToolArgParsers.requiredDouble(args, "framesPerSecond")
+                : MotionSyncService.HeadlessAnalysisRequest.DEFAULT_FRAMES_PER_SECOND;
+        final int startFrame = args.containsKey("startFrame") ? McpToolArgParsers.requiredInt(args, "startFrame") : 0;
+        final Optional<Integer> endFrame = args.containsKey("endFrame") && args.get("endFrame") != null
+                ? Optional.of(McpToolArgParsers.requiredInt(args, "endFrame"))
+                : Optional.empty();
+        final int frameStep = args.containsKey("frameStep") ? McpToolArgParsers.requiredInt(args, "frameStep") : 1;
+        final float audioLevelEffectRatio = args.containsKey("audioLevelEffectRatio")
+                ? McpToolArgParsers.requiredFloat(args, "audioLevelEffectRatio")
+                : MotionSyncService.HeadlessAnalysisRequest.DEFAULT_AUDIO_LEVEL_EFFECT_RATIO;
+
+        return new HeadlessAnalyzeInputs(
+                audioGrantId,
+                pcmAudio,
+                settingId,
+                setting,
+                mapping,
+                framesPerSecond,
+                startFrame,
+                endFrame,
+                frameStep,
+                audioLevelEffectRatio);
+    }
+
+    private static float[] parsePcmSamples(final Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            throw new IllegalArgumentException("pcmSamples must be a non-empty array of numbers.");
+        }
+        if (list.size() > MAX_MCP_PCM_SAMPLES) {
+            throw new IllegalArgumentException("pcmSamples exceeds maximum length " + MAX_MCP_PCM_SAMPLES);
+        }
+        final float[] samples = new float[list.size()];
+        for (int i = 0; i < list.size(); i++) {
+            final Object item = list.get(i);
+            if (!(item instanceof Number num)) {
+                throw new IllegalArgumentException("pcmSamples[" + i + "] must be a finite number.");
+            }
+            final float v = num.floatValue();
+            if (!Float.isFinite(v)) {
+                throw new IllegalArgumentException("pcmSamples[" + i + "] must be finite.");
+            }
+            samples[i] = v;
+        }
+        return samples;
+    }
+
+    static Map<String, Object> projectHeadlessEngineInfo(
+            final String operation, final MotionSyncService.HeadlessEngineInfo info) {
+        final Map<String, Object> output = new LinkedHashMap<>();
+        output.put("ok", true);
+        output.put("operation", operation);
+        output.put("available", info.available());
+        output.put("engineName", info.engineName());
+        output.put("engineType", info.engineType());
+        info.engineVersion().ifPresent(v -> output.put("engineVersion", projectEngineVersion(v)));
+        output.put("engineLoaded", info.engineLoaded());
+        output.put("capabilityNote", info.capabilityNote());
+        return Collections.unmodifiableMap(output);
+    }
+
+    static Map<String, Object> projectHeadlessAnalysisResult(
+            final String operation, final MotionSyncService.HeadlessAnalysisResult result) {
+        final Map<String, Object> output = new LinkedHashMap<>();
+        output.put("ok", true);
+        output.put("operation", operation);
+        output.put("available", result.available());
+        result.engineVersion().ifPresent(v -> output.put("engineVersion", projectEngineVersion(v)));
+        output.put("sampleRate", result.sampleRate());
+        output.put("bitDepth", result.bitDepth());
+        output.put("framesPerSecond", result.framesPerSecond());
+        output.put("totalFrameCount", result.totalFrameCount());
+        output.put("startFrame", result.startFrame());
+        output.put("frameStep", result.frameStep());
+        output.put("parameterIds", result.parameterIds());
+        final List<Map<String, Object>> frames = new ArrayList<>(result.frames().size());
+        for (final MotionSyncService.AnalyzedFrame frame : result.frames()) {
+            frames.add(
+                    linked(entry("frameIndex", frame.frameIndex()), entry("parameterValues", frame.parameterValues())));
+        }
+        output.put("frames", Collections.unmodifiableList(frames));
+        output.put("capabilityNote", result.capabilityNote());
+        return Collections.unmodifiableMap(output);
+    }
+
+    private static Map<String, Object> projectEngineVersion(final MotionSyncService.EngineVersion version) {
+        return linked(
+                entry("major", version.major()),
+                entry("minor", version.minor()),
+                entry("patch", version.patch()),
+                entry("versionNumber", version.versionNumber()),
+                entry("displayString", version.displayString()));
     }
 }

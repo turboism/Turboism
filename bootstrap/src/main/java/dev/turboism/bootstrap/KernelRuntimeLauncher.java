@@ -1,7 +1,5 @@
 package dev.turboism.bootstrap;
 
-import dev.turboism.bootstrap.installer.VerifiedMeshMirrorHookInstaller;
-import dev.turboism.bootstrap.installer.VerifiedWarpAltMirrorHookInstaller;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.kernel.EditorCommandSliceRecords;
 import dev.turboism.kernel.KernelRuntime;
@@ -122,9 +120,7 @@ final class KernelRuntimeLauncher {
      * transformer hooks are closed if they are still the given candidates.
      */
     static KernelRuntime startKernelRuntime(
-            final VerifiedMeshMirrorHookInstaller candidate,
-            final VerifiedWarpAltMirrorHookInstaller warpAltCandidate,
-            final KernelRuntimeStarter starter)
+            final AutoCloseable candidate, final AutoCloseable warpAltCandidate, final KernelRuntimeStarter starter)
             throws Throwable {
         try {
             return starter.start();
@@ -143,9 +139,7 @@ final class KernelRuntimeLauncher {
     }
 
     static void closeDuplicateRuntimeAndHooks(
-            final Runnable runtimeClose,
-            final VerifiedMeshMirrorHookInstaller candidate,
-            final VerifiedWarpAltMirrorHookInstaller warpAltCandidate) {
+            final Runnable runtimeClose, final AutoCloseable candidate, final AutoCloseable warpAltCandidate) {
         try {
             runtimeClose.run();
         } catch (RuntimeException | Error failure) {
@@ -163,17 +157,17 @@ final class KernelRuntimeLauncher {
     }
 
     /** Closes both runtime-dependent premain hooks even when either cleanup fails. */
-    static void closePremainRuntimeHooks(
-            final VerifiedMeshMirrorHookInstaller mesh, final VerifiedWarpAltMirrorHookInstaller warp) {
+    static void closePremainRuntimeHooks(final AutoCloseable mesh, final AutoCloseable warp) {
         Throwable failure = null;
         try {
-            VerifiedWarpAltMirrorHookInstaller.closeCurrent(warp);
+            TurboismAgent.PremainMirrorHookSlots.closeCurrent(
+                    TurboismAgent.PremainMirrorHookSlots.WARP_ALT_MIRROR, warp);
         } catch (Throwable problem) {
             // @containment-exempt: all hooks closed despite failure before rethrow with fatal prioritized
             failure = FatalErrors.mergeForCleanup(failure, problem);
         }
         try {
-            VerifiedMeshMirrorHookInstaller.closeCurrent(mesh);
+            TurboismAgent.PremainMirrorHookSlots.closeCurrent(TurboismAgent.PremainMirrorHookSlots.MESH_MIRROR, mesh);
         } catch (Throwable problem) {
             // @containment-exempt: all hooks closed despite failure before rethrow with fatal prioritized
             failure = FatalErrors.mergeForCleanup(failure, problem);

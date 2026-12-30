@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp.ui;
 
+import dev.turboism.plugin.mcp.support.McpBridgeJson;
 import dev.turboism.plugin.mcp.support.McpProtocolConstants;
 import dev.turboism.plugin.mcp.transport.McpCapabilityScope;
 import dev.turboism.plugin.mcp.transport.McpSessionToolPolicy;
@@ -126,7 +127,9 @@ public final class McpClientConfigGenerator {
         out.append("      \"command\": \"java\",\n");
         out.append("      \"args\": [\n");
         for (int index = 0; index < args.size(); index++) {
-            out.append("        \"").append(escapeJson(args.get(index))).append('"');
+            out.append("        \"")
+                    .append(McpBridgeJson.escape(args.get(index)))
+                    .append('"');
             if (index + 1 < args.size()) {
                 out.append(',');
             }
@@ -167,7 +170,7 @@ public final class McpClientConfigGenerator {
         }
         final StringBuilder out = new StringBuilder();
         out.append("[mcp_servers.").append(SERVER_NAME).append("]\n");
-        out.append("url = \"").append(escapeJson(endpoint.toString())).append("\"\n");
+        out.append("url = \"").append(McpBridgeJson.escape(endpoint.toString())).append("\"\n");
         out.append("http_headers = { ");
         int index = 0;
         for (final Map.Entry<String, String> header : headers.entrySet()) {
@@ -175,9 +178,9 @@ public final class McpClientConfigGenerator {
                 out.append(", ");
             }
             out.append('"')
-                    .append(escapeJson(header.getKey()))
+                    .append(McpBridgeJson.escape(header.getKey()))
                     .append("\" = \"")
-                    .append(escapeJson(header.getValue()))
+                    .append(McpBridgeJson.escape(header.getValue()))
                     .append('"');
             index++;
         }
@@ -196,14 +199,16 @@ public final class McpClientConfigGenerator {
         out.append("  \"mcpServers\": {\n");
         out.append("    \"").append(SERVER_NAME).append("\": {\n");
         out.append("      \"type\": \"http\",\n");
-        out.append("      \"url\": \"").append(escapeJson(endpoint.toString())).append("\",\n");
+        out.append("      \"url\": \"")
+                .append(McpBridgeJson.escape(endpoint.toString()))
+                .append("\",\n");
         out.append("      \"headers\": {\n");
         int index = 0;
         for (final Map.Entry<String, String> header : headers.entrySet()) {
             out.append("        \"")
-                    .append(escapeJson(header.getKey()))
+                    .append(McpBridgeJson.escape(header.getKey()))
                     .append("\": \"")
-                    .append(escapeJson(header.getValue()))
+                    .append(McpBridgeJson.escape(header.getValue()))
                     .append('"');
             if (index + 1 < headers.size()) {
                 out.append(',');
@@ -260,30 +265,6 @@ public final class McpClientConfigGenerator {
                 out.append('\\');
             }
             out.append(ch);
-        }
-        return out.toString();
-    }
-
-    private static String escapeJson(final String raw) {
-        final StringBuilder out = new StringBuilder(raw.length() + 8);
-        for (int index = 0; index < raw.length(); index++) {
-            final char ch = raw.charAt(index);
-            switch (ch) {
-                case '\\' -> out.append("\\\\");
-                case '"' -> out.append("\\\"");
-                case '\b' -> out.append("\\b");
-                case '\f' -> out.append("\\f");
-                case '\n' -> out.append("\\n");
-                case '\r' -> out.append("\\r");
-                case '\t' -> out.append("\\t");
-                default -> {
-                    if (ch < 0x20) {
-                        out.append(String.format("\\u%04x", (int) ch));
-                    } else {
-                        out.append(ch);
-                    }
-                }
-            }
         }
         return out.toString();
     }

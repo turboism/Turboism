@@ -53,13 +53,16 @@ final class MainViewImeLockSettings {
                 .register(ui.contributeSettings(support.toggle(
                         ENABLED_CONTROL_ID,
                         localization.text(KEY_SETTINGS_ENABLED),
-                        SettingsBinding.of(this::isEnabled, this::saveEnabled))));
+                        SettingsBinding.of(this::isEnabled, this::saveEnabled, DEFAULT_ENABLED))));
         context.disposableScope()
                 .register(ui.contributeSettings(support.choice(
                         SCOPE_CONTROL_ID,
                         localization.text(KEY_SETTINGS_SCOPE),
                         scopeOptions(localization),
-                        SettingsBinding.of(this::scopeConfigValue, this::saveScope))));
+                        SettingsBinding.of(
+                                this::scopeConfigValue,
+                                this::saveScope,
+                                MainViewImePolicy.Scope.MAIN_WINDOW_NON_TEXT.configValue()))));
         context.disposableScope()
                 .register(ui.contributeSettings(support.note(NOTE_CONTROL_ID, localization.text(KEY_SETTINGS_NOTE))));
     }

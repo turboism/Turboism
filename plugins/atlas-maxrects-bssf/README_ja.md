@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism のテクスチャアトラスワークフローに MaxRects-BSSF 自動�
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.6` |
+| バージョン | `0.68.7` |
 | プラグイン ID | `dev.turboism.plugin.texture-atlas` |
 | カテゴリ | `modeling` |
 | タグ | texture-atlas, packing, auto-layout |
@@ -224,6 +224,10 @@ Circle500/Geometry500の各実装を、同じDW-Proton/:0環境の新規ホス�
 
 ## 変更履歴
 
+
+### 0.68.7
+
+- 設定の永続化を共有 `:plugins:shared:settings-binding` モジュールに移行しました。
 ### 0.68.6
 
 - ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。

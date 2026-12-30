@@ -24,6 +24,7 @@ public final class ClipMaskViewerState {
     private Map<String, ClipMaskRecord> byGuid = Collections.emptyMap();
     private Map<String, List<ClipMaskRecord>> maskUsers = Collections.emptyMap();
     private Map<String, List<ClipMaskRecord>> dupeBuckets = Collections.emptyMap();
+    private ClipMaskAnalyzer.NormalizationPlan normalizationPlan = ClipMaskAnalyzer.NormalizationPlan.empty();
     private List<ClipMaskRecord> relatedRecords = Collections.emptyList();
     private int countWithMasks;
     private int countUniqueMasks;
@@ -126,6 +127,7 @@ public final class ClipMaskViewerState {
         byGuid = value.byGuid();
         maskUsers = value.maskUsers();
         dupeBuckets = value.dupeBuckets();
+        normalizationPlan = value.normalizationPlan();
         relatedRecords = value.relatedRecords();
         countWithMasks = value.countWithMasks();
         countUniqueMasks = value.countUniqueMasks();
@@ -191,20 +193,26 @@ public final class ClipMaskViewerState {
         return countOrderConflicts;
     }
 
+    /**
+     * Detailed list of duplicate buckets whose members disagree on mask order.
+     *
+     * @return immutable list of order-conflict groups
+     */
+    public List<ClipMaskAnalyzer.OrderConflictGroup> orderConflictGroups() {
+        return normalizationPlan.conflictGroups();
+    }
+
+    /**
+     * Normalization plan unifying every order-conflict group to its canonical mask order.
+     *
+     * @return the normalization plan
+     */
+    public ClipMaskAnalyzer.NormalizationPlan normalizationPlan() {
+        return normalizationPlan;
+    }
+
     private static int countOrderConflicts(final Map<String, List<ClipMaskRecord>> duplicateBuckets) {
-        int count = 0;
-        for (List<ClipMaskRecord> bucket : duplicateBuckets.values()) {
-            if (bucket.size() < 2) {
-                continue;
-            }
-            final List<String> first = bucket.get(0).orderedMaskGuids();
-            for (int index = 1; index < bucket.size(); index++) {
-                if (!bucket.get(index).orderedMaskGuids().equals(first)) {
-                    count++;
-                }
-            }
-        }
-        return count;
+        return ClipMaskAnalyzer.buildNormalizationPlan(duplicateBuckets).affectedCount();
     }
 
     /**
@@ -254,6 +262,16 @@ public final class ClipMaskViewerState {
         /** @return an immutable snapshot with no clip-mask records or derived relationships */
         public static Snapshot empty() {
             return new Snapshot(List.of(), Map.of(), Map.of(), Map.of(), List.of(), 0, 0, 0);
+        }
+
+        /** @return all order-conflict groups derived from {@link #dupeBuckets()} */
+        public List<ClipMaskAnalyzer.OrderConflictGroup> orderConflictGroups() {
+            return ClipMaskAnalyzer.findOrderConflictGroups(dupeBuckets);
+        }
+
+        /** @return the order-normalization plan derived from {@link #dupeBuckets()} */
+        public ClipMaskAnalyzer.NormalizationPlan normalizationPlan() {
+            return ClipMaskAnalyzer.buildNormalizationPlan(dupeBuckets);
         }
 
         private static Map<String, List<ClipMaskRecord>> immutableLists(

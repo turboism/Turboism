@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.main-view-ime-lock
-version: 0.1.4
+version: 0.1.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism のメインビュー操作中に IME 変換を一時停止し、単一�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.1.4` |
+| バージョン | `0.1.5` |
 | プラグイン ID | `dev.turboism.plugin.main-view-ime-lock` |
 | カテゴリ | `workflow` |
 | タグ | ime, input-method, shortcuts, viewport, workspace |
@@ -85,6 +85,11 @@ Turboism の標準リリースパッケージに同梱されており、プラ�
 - **一時的に無効化したい場合**：**プラグイン設定 -> Main View IME Lock** で **IME を英数にロック** のチェックを外して **適用** または **OK** をクリックすると、すべてのコンポーネントが即座に復元されます。
 
 ## 変更履歴
+
+### 0.1.5
+
+- 有効化トグルと適用範囲セレクターのデフォルト値を宣言し、インラインおよびページ単位のリセット操作で既定値に戻せるようにしました。
+- 同梱の `:plugins:shared:settings-binding` ヘルパーを更新しました。
 
 ### 0.1.4
 

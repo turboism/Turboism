@@ -262,6 +262,30 @@ class PermissionCheckedDeformer implements dev.turboism.sdk.cubism.model.Deforme
     }
 
     @Override
+    public Optional<dev.turboism.sdk.cubism.model.Deformer.OriginalShape> originalShape() {
+        facade.requireModelRead("deformer.originalShape");
+        return delegate.originalShape();
+    }
+
+    @Override
+    public void setOriginalShapeAutoRefresh(final boolean autoRefreshAvailable) {
+        facade.requireModelWrite("deformer.setOriginalShapeAutoRefresh");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setOriginalShapeAutoRefresh(autoRefreshAvailable));
+    }
+
+    @Override
+    public void lockOriginalShapeAutoRefresh() {
+        facade.requireModelWrite("deformer.lockOriginalShapeAutoRefresh");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                delegate.id().value(),
+                delegate::lockOriginalShapeAutoRefresh);
+    }
+
+    @Override
     public void restoreOriginalShape() {
         facade.requireModelWrite("deformer.restoreOriginalShape");
         facade.runSemanticConfirmed(

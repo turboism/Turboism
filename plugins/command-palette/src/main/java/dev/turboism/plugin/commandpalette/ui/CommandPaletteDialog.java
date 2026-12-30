@@ -7,6 +7,7 @@ import dev.turboism.plugin.commandpalette.domain.PinnedCommandStore;
 import dev.turboism.plugin.commandpalette.domain.RecentCommandStore;
 import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -206,12 +207,12 @@ public final class CommandPaletteDialog {
         final Color listFg = PaletteDialogWidgets.color("List.foreground", Color.BLACK);
         final Color divider = PaletteColors.dividerColor(listBg, listFg);
         final Color mutedFg = PaletteColors.secondaryForeground(listBg, listFg, false);
-        final Color inputBg = PaletteColors.isDark(listBg)
-                ? PaletteColors.blend(Color.BLACK, listBg, 0.25)
+        final Color inputBg = TurboismThemeTokens.isDark(listBg)
+                ? TurboismThemeTokens.blend(Color.BLACK, listBg, 0.25)
                 : PaletteDialogWidgets.color("TextField.background", listBg);
-        final Color footerBg = PaletteColors.isDark(listBg)
-                ? PaletteColors.blend(Color.BLACK, listBg, 0.14)
-                : PaletteColors.blend(listFg, listBg, 0.04);
+        final Color footerBg = TurboismThemeTokens.isDark(listBg)
+                ? TurboismThemeTokens.blend(Color.BLACK, listBg, 0.14)
+                : TurboismThemeTokens.blend(listFg, listBg, 0.04);
 
         // Search bar
         input = new PaletteDialogWidgets.HintField(hintText);

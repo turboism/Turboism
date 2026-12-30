@@ -3036,6 +3036,7 @@ final class SwingUndoDecoderRegistryTest {
         setField(startEdit, "a", trackObj);
         setField(startEdit, "b", 12);
         setField(startEdit, "c", 48);
+        ((javax.swing.undo.UndoableEdit) startEdit).undo();
         final SwingUndoDecoderRegistry.SwingDecodeResult startRes = registry.decode(resolver, startEdit);
         assertTrue(startRes.tier2());
         assertEquals(HistoryAction.DetailLevel.FULL, startRes.detail().detailLevel());
@@ -3058,6 +3059,7 @@ final class SwingUndoDecoderRegistryTest {
         setField(durationEdit, "a", trackObj);
         setField(durationEdit, "b", 90);
         setField(durationEdit, "c", 180);
+        ((javax.swing.undo.UndoableEdit) durationEdit).undo();
         final SwingUndoDecoderRegistry.SwingDecodeResult durationRes = registry.decode(resolver, durationEdit);
         assertTrue(durationRes.tier2());
         assertEquals(HistoryAction.DetailLevel.FULL, durationRes.detail().detailLevel());
@@ -3094,6 +3096,7 @@ final class SwingUndoDecoderRegistryTest {
         setField(boundsEdit, "e", 150);
         setField(boundsEdit, "f", 5);
         setField(boundsEdit, "g", 15);
+        ((javax.swing.undo.UndoableEdit) boundsEdit).undo();
         final SwingUndoDecoderRegistry.SwingDecodeResult boundsRes = registry.decode(resolver, boundsEdit);
         assertTrue(boundsRes.tier2());
         assertEquals(HistoryAction.DetailLevel.FULL, boundsRes.detail().detailLevel());

@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.protectedexport.service.ProtectedExportSettings;
+import dev.turboism.plugin.protectedexport.service.ProtectedExportWatermarkInspector;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.config.ConfigKey;
 import dev.turboism.sdk.config.ConfigReadResult;
@@ -575,6 +577,32 @@ class ProtectedExportPluginTest {
         assertEquals(ProtectedExportSettings.DEFORMER_STRICT_FLATTEN, stored.get("deformer-mode"));
         assertEquals(Boolean.TRUE, stored.get("visible-watermark-enabled"));
         assertEquals("DO NOT STEAL", stored.get("visible-watermark-text"));
+
+        // Every non-Note control declares a non-empty default and writing defaultValue() restores stored state.
+        int editableControls = 0;
+        for (SettingsContribution contribution : contributions) {
+            final SettingsControl control = contribution.control();
+            if (control instanceof SettingsControl.Note) {
+                continue;
+            }
+            editableControls++;
+            if (control instanceof SettingsControl.Toggle toggle) {
+                assertTrue(toggle.binding().defaultValue().isPresent(), contribution.id());
+            } else if (control instanceof SettingsControl.Choice choice) {
+                assertTrue(choice.binding().defaultValue().isPresent(), contribution.id());
+            } else if (control instanceof SettingsControl.Text text) {
+                assertTrue(text.binding().defaultValue().isPresent(), contribution.id());
+            }
+        }
+        assertEquals(22, editableControls);
+
+        deformerControl.binding().write(deformerControl.binding().defaultValue().orElseThrow());
+        visibleToggle.binding().write(visibleToggle.binding().defaultValue().orElseThrow());
+        visibleText.binding().write(visibleText.binding().defaultValue().orElseThrow());
+
+        assertEquals(ProtectedExportSettings.DEFORMER_HYBRID_OBFUSCATE, stored.get("deformer-mode"));
+        assertEquals(Boolean.FALSE, stored.get("visible-watermark-enabled"));
+        assertEquals(ProtectedExportSettings.DEFAULT_VISIBLE_WATERMARK_TEXT, stored.get("visible-watermark-text"));
     }
 
     @Test

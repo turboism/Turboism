@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "operationCount": 236,
+  "operationCount": 239,
   "guideCount": 7,
   "domains": [ {
     "domain": "model_objects",
@@ -76,9 +76,9 @@
     "scopes": [ "all", "read_only", "modeling", "animation" ]
   }, {
     "domain": "authoring",
-    "toolCount": 52,
-    "readCount": 23,
-    "writeCount": 29,
+    "toolCount": 54,
+    "readCount": 24,
+    "writeCount": 30,
     "scopes": [ "all", "read_only", "modeling", "authoring" ]
   }, {
     "domain": "physics",
@@ -142,8 +142,8 @@
     "scopes": [ "all", "read_only", "modeling" ]
   }, {
     "domain": "motion_sync",
-    "toolCount": 5,
-    "readCount": 1,
+    "toolCount": 6,
+    "readCount": 2,
     "writeCount": 4,
     "scopes": [ "all", "read_only", "animation" ]
   }, {
@@ -40332,11 +40332,16 @@
     "op": "original_shape",
     "familyTool": "turboism.family.deformer",
     "title": "Inspect or Manage Deformer Original Shape",
-    "description": "Inspects, restores, updates, or deletes a deformer's recorded original shape on Cubism 5.2.00+. Fails closed with UNAVAILABLE on 5.0.00–5.1.03.",
+    "description": "Inspects, restores, updates, deletes, or configures auto-refresh on a deformer's recorded original shape on Cubism 5.2.00+. Fails closed with UNAVAILABLE on 5.0.00–5.1.03.",
     "effect": "UNDOABLE_WRITE",
     "readOnly": false,
     "scopes": [ "all", "modeling", "authoring" ],
     "inputFields": [ {
+      "name": "autoRefreshAvailable",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
       "name": "deformerId",
       "type": "string",
       "required": true,
@@ -40413,6 +40418,96 @@
       "required": false,
       "description": ""
     }, {
+      "name": "originalShape",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.autoRefreshAvailable",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.available",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.baseAngle",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.circleRadiusTimesScale",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.col",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.creationMethod",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.globalAngle",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.globalScale",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.handleLength",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.kind",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.lastUpdatedTime",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.positions",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.positions.x",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.positions.y",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "originalShape.reflectX",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.reflectY",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "originalShape.row",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
       "name": "readbackUnavailable",
       "type": "boolean",
       "required": false,
@@ -40461,6 +40556,9 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "autoRefreshAvailable": {
+          "type": "boolean"
+        },
         "deformerId": {
           "maxLength": 256,
           "minLength": 1,
@@ -40502,7 +40600,7 @@
           "type": "object"
         },
         "operation": {
-          "enum": [ "inspect", "restore", "update", "delete" ],
+          "enum": [ "inspect", "restore", "update", "delete", "set_auto_refresh", "lock_auto_refresh" ],
           "type": "string"
         }
       },
@@ -40530,8 +40628,77 @@
           "type": "boolean"
         },
         "operation": {
-          "enum": [ "inspect", "restore", "update", "delete" ],
+          "enum": [ "inspect", "restore", "update", "delete", "set_auto_refresh", "lock_auto_refresh" ],
           "type": "string"
+        },
+        "originalShape": {
+          "additionalProperties": false,
+          "properties": {
+            "autoRefreshAvailable": {
+              "type": "boolean"
+            },
+            "available": {
+              "type": "boolean"
+            },
+            "baseAngle": {
+              "type": "number"
+            },
+            "circleRadiusTimesScale": {
+              "type": "number"
+            },
+            "col": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "creationMethod": {
+              "enum": [ "NOT_INITIALIZED", "DEFORMER_CREATED", "AFTER_KEY_ADDED", "MANUAL" ],
+              "type": "string"
+            },
+            "globalAngle": {
+              "type": "number"
+            },
+            "globalScale": {
+              "type": "number"
+            },
+            "handleLength": {
+              "type": "number"
+            },
+            "kind": {
+              "enum": [ "warp", "rotation" ],
+              "type": "string"
+            },
+            "lastUpdatedTime": {
+              "type": "string"
+            },
+            "positions": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "required": [ "x", "y" ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "reflectX": {
+              "type": "boolean"
+            },
+            "reflectY": {
+              "type": "boolean"
+            },
+            "row": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [ "autoRefreshAvailable", "available", "creationMethod", "kind", "positions" ],
+          "type": "object"
         },
         "readbackUnavailable": {
           "type": "boolean"
@@ -47578,6 +47745,369 @@
         },
         "viewerOpen": {
           "type": "boolean"
+        }
+      },
+      "required": [ "ok" ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.motion_sync.analyze_headless",
+    "portableName": "turboism_motion_sync_analyze_headless",
+    "domain": "motion_sync",
+    "op": "analyze_headless",
+    "familyTool": "turboism.family.motion_sync",
+    "title": "Headless Native MotionSync Audio Analysis",
+    "description": "Queries native CRI MotionSync engine metadata (operation='engine_info') or performs stateless headless audio analysis off-EDT (operation='analyze') from an authorized WAV grant or mono PCM samples on Cubism 5.0.00–5.3.05 without opening OWViewer.",
+    "effect": "READ",
+    "readOnly": true,
+    "scopes": [ "all", "read_only", "animation" ],
+    "inputFields": [ {
+      "name": "audioGrantId",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "audioLevelEffectRatio",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "endFrame",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "frameStep",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "framesPerSecond",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "mapping",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "operation",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "pcmSamples",
+      "type": "array",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "sampleRate",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "setting",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "settingId",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "startFrame",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    } ],
+    "outputFields": [ {
+      "name": "available",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "bitDepth",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "capabilityNote",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "engineLoaded",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "engineName",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "engineType",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "engineVersion",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "engineVersion.displayString",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "engineVersion.major",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "engineVersion.minor",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "engineVersion.patch",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "engineVersion.versionNumber",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "error",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "frameStep",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "frames",
+      "type": "array",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "frames.frameIndex",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "frames.parameterValues",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "framesPerSecond",
+      "type": "number",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "message",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "ok",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "operation",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "parameterIds",
+      "type": "array",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "sampleRate",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "startFrame",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "totalFrameCount",
+      "type": "integer",
+      "required": false,
+      "description": ""
+    } ],
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "audioGrantId": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "audioLevelEffectRatio": {
+          "type": "number"
+        },
+        "endFrame": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "frameStep": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "framesPerSecond": {
+          "type": "number"
+        },
+        "mapping": {
+          "type": "object"
+        },
+        "operation": {
+          "enum": [ "engine_info", "analyze" ],
+          "type": "string"
+        },
+        "pcmSamples": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "sampleRate": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "setting": {
+          "type": "object"
+        },
+        "settingId": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "startFrame": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [ "operation" ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "bitDepth": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "capabilityNote": {
+          "type": "string"
+        },
+        "engineLoaded": {
+          "type": "boolean"
+        },
+        "engineName": {
+          "type": "string"
+        },
+        "engineType": {
+          "type": "string"
+        },
+        "engineVersion": {
+          "additionalProperties": false,
+          "properties": {
+            "displayString": {
+              "type": "string"
+            },
+            "major": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "minor": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "patch": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "versionNumber": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [ "displayString", "major", "minor", "patch", "versionNumber" ],
+          "type": "object"
+        },
+        "error": {
+          "type": "string"
+        },
+        "frameStep": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "frames": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "frameIndex": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "parameterValues": {
+                "type": "object"
+              }
+            },
+            "required": [ "frameIndex", "parameterValues" ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "framesPerSecond": {
+          "type": "number"
+        },
+        "message": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "operation": {
+          "enum": [ "engine_info", "analyze" ],
+          "type": "string"
+        },
+        "parameterIds": {
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sampleRate": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "startFrame": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "totalFrameCount": {
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [ "ok" ],
@@ -92982,6 +93512,2848 @@
         }
       },
       "required": [ "ok" ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.authoring.intent.compile",
+    "portableName": "turboism_authoring_intent_compile",
+    "domain": "authoring",
+    "op": "intent.compile",
+    "familyTool": "turboism.family.authoring",
+    "title": "Compile declarative authoring intent",
+    "description": "Read-only compiler that inspects the active Cubism model and compiles a high-level declarative 'axis' or 'physics' authoring intent into schema-validated transaction steps ({id, tool, arguments}) ready for turboism.transaction.execute, turboism.draft.stage, or turboism.authoring.intent.apply without mutating the model or advancing Undo history.",
+    "effect": "READ",
+    "readOnly": true,
+    "scopes": [ "all", "read_only", "modeling", "authoring" ],
+    "inputFields": [ ],
+    "outputFields": [ {
+      "name": "capturedState",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "capturedState.documentId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "capturedState.historyGeneration",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "capturedState.historyRevision",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "capturedState.modelId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "code",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "diagnosticId",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "diagnostics",
+      "type": "array",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "diagnostics.code",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "diagnostics.message",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "diagnostics.severity",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "intent",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "label",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "message",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "ok",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "steps",
+      "type": "array",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "steps.arguments",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "steps.id",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "steps.tool",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "summary",
+      "type": "string",
+      "required": false,
+      "description": ""
+    } ],
+    "inputSchema": {
+      "oneOf": [ {
+        "additionalProperties": false,
+        "properties": {
+          "axisX": {
+            "type": "number"
+          },
+          "expectedState": {
+            "additionalProperties": false,
+            "properties": {
+              "documentId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "historyGeneration": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "historyRevision": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "modelId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [ "documentId", "historyGeneration", "historyRevision", "modelId" ],
+            "type": "object"
+          },
+          "intent": {
+            "enum": [ "axis" ],
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "mirror": {
+            "type": "boolean"
+          },
+          "parameter": {
+            "additionalProperties": false,
+            "properties": {
+              "decimalPlaces": {
+                "maximum": 6,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "default": {
+                "type": "number"
+              },
+              "description": {
+                "maxLength": 1024,
+                "minLength": 0,
+                "type": "string"
+              },
+              "groupId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "max": {
+                "type": "number"
+              },
+              "min": {
+                "type": "number"
+              },
+              "name": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "repeat": {
+                "type": "boolean"
+              },
+              "type": {
+                "enum": [ "normal", "blend_shape" ],
+                "type": "string"
+              }
+            },
+            "required": [ "id" ],
+            "type": "object"
+          },
+          "shapes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "axisX": {
+                  "type": "number"
+                },
+                "controlPointDeltas": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "dx": {
+                        "type": "number"
+                      },
+                      "dy": {
+                        "type": "number"
+                      },
+                      "index": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [ "dx", "dy", "index" ],
+                    "type": "object"
+                  },
+                  "maxItems": 65536,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "controlPointOverrides": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "index": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ "index", "x", "y" ],
+                    "type": "object"
+                  },
+                  "maxItems": 65536,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "controlPoints": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "color": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "a": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "b": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "g": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "r": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [ "a", "b", "g", "r" ],
+                        "type": "object"
+                      },
+                      "corner": {
+                        "type": "boolean"
+                      },
+                      "opacity": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "pointId": {
+                        "maxLength": 4096,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "width": {
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ "x", "y" ],
+                    "type": "object"
+                  },
+                  "maxItems": 65536,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "coordinates": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "type": "object"
+                },
+                "drawOrder": {
+                  "maximum": 1000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "form": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "angle": {
+                      "type": "number"
+                    },
+                    "angleDelta": {
+                      "type": "number"
+                    },
+                    "originDx": {
+                      "type": "number"
+                    },
+                    "originDy": {
+                      "type": "number"
+                    },
+                    "originX": {
+                      "type": "number"
+                    },
+                    "originY": {
+                      "type": "number"
+                    },
+                    "reflectedX": {
+                      "type": "boolean"
+                    },
+                    "reflectedY": {
+                      "type": "boolean"
+                    },
+                    "scale": {
+                      "exclusiveMinimum": 0,
+                      "type": "number"
+                    },
+                    "scaleDelta": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [ ],
+                  "type": "object"
+                },
+                "fromDefault": {
+                  "type": "boolean"
+                },
+                "intensity": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "mirror": {
+                  "type": "boolean"
+                },
+                "multiplyColor": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "a": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "b": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "g": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "r": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [ "a", "b", "g", "r" ],
+                  "type": "object"
+                },
+                "objectId": {
+                  "maxLength": 4096,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "objectKind": {
+                  "enum": [ "art_mesh", "warp_deformer", "rotation_deformer", "art_path", "part", "alias", "glue" ],
+                  "type": "string"
+                },
+                "opacity": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "positionDeltas": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "dx": {
+                        "type": "number"
+                      },
+                      "dy": {
+                        "type": "number"
+                      },
+                      "index": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [ "dx", "dy", "index" ],
+                    "type": "object"
+                  },
+                  "maxItems": 65536,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "positionOverrides": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "index": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ "index", "x", "y" ],
+                    "type": "object"
+                  },
+                  "maxItems": 65536,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "positions": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ "x", "y" ],
+                    "type": "object"
+                  },
+                  "maxItems": 65536,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "screenColor": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "a": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "b": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "g": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "r": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [ "a", "b", "g", "r" ],
+                  "type": "object"
+                },
+                "transform": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bend": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "archY": {
+                          "type": "number"
+                        },
+                        "bendX": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [ ],
+                      "type": "object"
+                    },
+                    "perspective": {
+                      "additionalProperties": false,
+                      "description": "Fold-free 2.5D perspective foreshortening in [-0.75, 0.75]. Positive x shifts midline +X and compresses +X far half while widening -X near half (use +0.25..+0.45 for AngleX=+30). Negative y shifts midline -Y (up in Y-down) and compresses top forehead while expanding lower jaw (use -0.20..-0.35 for AngleY=+30).",
+                      "properties": {
+                        "x": {
+                          "maximum": 0.75,
+                          "minimum": -0.75,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 0.75,
+                          "minimum": -0.75,
+                          "type": "number"
+                        }
+                      },
+                      "required": [ ],
+                      "type": "object"
+                    },
+                    "pivotX": {
+                      "type": "number"
+                    },
+                    "pivotY": {
+                      "type": "number"
+                    },
+                    "rotateDeg": {
+                      "type": "number"
+                    },
+                    "scale": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "pivotX": {
+                          "type": "number"
+                        },
+                        "pivotY": {
+                          "type": "number"
+                        },
+                        "sx": {
+                          "type": "number"
+                        },
+                        "sy": {
+                          "type": "number"
+                        },
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [ ],
+                      "type": "object"
+                    },
+                    "sculpt": {
+                      "description": "Up to 32 smooth local sculpt brushes (dx/dy scale by target bbox width/height when units='relative').",
+                      "items": {
+                        "additionalProperties": false,
+                        "description": "Smooth raised-cosine local brush in normalized [0..1] bbox coordinates (u: 0=left..1=right; v: 0=top..1=bottom). Weight is 1 at (u,v) and 0 outside radius. Use for cheek S-curves, U/V chin shaping, pinned-bottom neck tracking (v=0, radiusY=0.95 keeps bottom row v=1 locked), and pinned-top back hair.",
+                        "properties": {
+                          "dx": {
+                            "type": "number"
+                          },
+                          "dy": {
+                            "type": "number"
+                          },
+                          "radius": {
+                            "exclusiveMinimum": 0,
+                            "maximum": 4.0,
+                            "type": "number"
+                          },
+                          "radiusX": {
+                            "exclusiveMinimum": 0,
+                            "maximum": 4.0,
+                            "type": "number"
+                          },
+                          "radiusY": {
+                            "exclusiveMinimum": 0,
+                            "maximum": 4.0,
+                            "type": "number"
+                          },
+                          "u": {
+                            "maximum": 1.5,
+                            "minimum": -0.5,
+                            "type": "number"
+                          },
+                          "v": {
+                            "maximum": 1.5,
+                            "minimum": -0.5,
+                            "type": "number"
+                          }
+                        },
+                        "required": [ "u", "v" ],
+                        "type": "object"
+                      },
+                      "maxItems": 32,
+                      "type": "array"
+                    },
+                    "shear": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "kx": {
+                          "type": "number"
+                        },
+                        "ky": {
+                          "type": "number"
+                        },
+                        "pivotX": {
+                          "type": "number"
+                        },
+                        "pivotY": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [ ],
+                      "type": "object"
+                    },
+                    "taper": {
+                      "additionalProperties": false,
+                      "description": "Positive scale multipliers centered at 1.0 (never deltas around 0; 1.0 = unchanged, 0.85 = shrink 15%, 1.15 = expand 15%). top/bottom scale X width; left/right scale Y height.",
+                      "properties": {
+                        "bottom": {
+                          "maximum": 4.0,
+                          "minimum": 0.05,
+                          "type": "number"
+                        },
+                        "left": {
+                          "maximum": 4.0,
+                          "minimum": 0.05,
+                          "type": "number"
+                        },
+                        "right": {
+                          "maximum": 4.0,
+                          "minimum": 0.05,
+                          "type": "number"
+                        },
+                        "top": {
+                          "maximum": 4.0,
+                          "minimum": 0.05,
+                          "type": "number"
+                        }
+                      },
+                      "required": [ ],
+                      "type": "object"
+                    },
+                    "translate": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "dx": {
+                          "type": "number"
+                        },
+                        "dy": {
+                          "type": "number"
+                        },
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [ ],
+                      "type": "object"
+                    },
+                    "units": {
+                      "description": "'relative' scales translate/bend/sculpt dx/dy by target bbox width/height and interprets pivotX/Y in [0..1]; 'local' uses raw stored coordinates.",
+                      "enum": [ "local", "relative" ],
+                      "type": "string"
+                    },
+                    "wave": {
+                      "additionalProperties": false,
+                      "description": "Multi-stage pendulum wave deformation for BlendShape physics targets (hair, ribbons, skirts, chest, jelly eyes). Scales by target bbox width/height automatically. axis='x' creates root-pinned sway (stage 1=primary swing, 2=S-wave lag, 3=tip whip); axis='y' creates vertical float/bounce with optional horizontal flare; axis='squash' creates volume-preserving squash-and-stretch.",
+                      "properties": {
+                        "amplitude": {
+                          "maximum": 0.6,
+                          "minimum": -0.6,
+                          "type": "number"
+                        },
+                        "anchor": {
+                          "enum": [ "top", "bottom", "center" ],
+                          "type": "string"
+                        },
+                        "axis": {
+                          "enum": [ "x", "y", "squash" ],
+                          "type": "string"
+                        },
+                        "flare": {
+                          "maximum": 0.4,
+                          "minimum": -0.4,
+                          "type": "number"
+                        },
+                        "stage": {
+                          "maximum": 3,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [ "amplitude" ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [ ],
+                  "type": "object"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [ "objectId", "objectKind", "value" ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [ "intent", "parameter", "shapes" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "autoBoostOutput": {
+            "type": "boolean"
+          },
+          "expectedState": {
+            "additionalProperties": false,
+            "properties": {
+              "documentId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "historyGeneration": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "historyRevision": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "modelId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [ "documentId", "historyGeneration", "historyRevision", "modelId" ],
+            "type": "object"
+          },
+          "gravityX": {
+            "type": "number"
+          },
+          "gravityY": {
+            "type": "number"
+          },
+          "groups": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "id": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "inputPreset": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "inputs": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "angleScale": {
+                        "type": "number"
+                      },
+                      "parameterId": {
+                        "maxLength": 256,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "reverse": {
+                        "type": "boolean"
+                      },
+                      "translationScaleX": {
+                        "type": "number"
+                      },
+                      "translationScaleY": {
+                        "type": "number"
+                      },
+                      "type": {
+                        "enum": [ "X", "Y", "ANGLE" ],
+                        "type": "string"
+                      },
+                      "weight": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ "parameterId" ],
+                    "type": "object"
+                  },
+                  "maxItems": 64,
+                  "type": "array"
+                },
+                "name": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "normalization": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "angleDefault": {
+                      "type": "number"
+                    },
+                    "angleMax": {
+                      "type": "number"
+                    },
+                    "angleMin": {
+                      "type": "number"
+                    },
+                    "positionDefault": {
+                      "type": "number"
+                    },
+                    "positionMax": {
+                      "type": "number"
+                    },
+                    "positionMin": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [ ],
+                  "type": "object"
+                },
+                "outputs": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "angleScale": {
+                        "type": "number"
+                      },
+                      "parameterId": {
+                        "maxLength": 256,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "reverse": {
+                        "type": "boolean"
+                      },
+                      "scale": {
+                        "type": "number"
+                      },
+                      "translationScaleX": {
+                        "type": "number"
+                      },
+                      "translationScaleY": {
+                        "type": "number"
+                      },
+                      "type": {
+                        "enum": [ "X", "Y", "ANGLE" ],
+                        "type": "string"
+                      },
+                      "vertexIndex": {
+                        "maximum": 31,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "weight": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ "parameterId" ],
+                    "type": "object"
+                  },
+                  "maxItems": 64,
+                  "type": "array"
+                },
+                "pendulumPreset": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "vertices": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "acceleration": {
+                        "type": "number"
+                      },
+                      "delay": {
+                        "type": "number"
+                      },
+                      "length": {
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "mobility": {
+                        "type": "number"
+                      },
+                      "radius": {
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ ],
+                    "type": "object"
+                  },
+                  "maxItems": 32,
+                  "minItems": 2,
+                  "type": "array"
+                }
+              },
+              "required": [ "id" ],
+              "type": "object"
+            },
+            "maxItems": 128,
+            "minItems": 1,
+            "type": "array"
+          },
+          "intent": {
+            "enum": [ "physics" ],
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "settingFps": {
+            "oneOf": [ {
+              "maximum": 240,
+              "minimum": 1,
+              "type": "integer"
+            }, {
+              "type": "null"
+            } ]
+          },
+          "windX": {
+            "type": "number"
+          },
+          "windY": {
+            "type": "number"
+          }
+        },
+        "required": [ "groups", "intent" ],
+        "type": "object"
+      } ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "capturedState": {
+          "additionalProperties": false,
+          "properties": {
+            "documentId": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "historyGeneration": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "historyRevision": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "modelId": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [ "documentId", "historyGeneration", "historyRevision", "modelId" ],
+          "type": "object"
+        },
+        "code": {
+          "type": "string"
+        },
+        "diagnosticId": {
+          "type": "string"
+        },
+        "diagnostics": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "severity": {
+                "enum": [ "info", "warning", "error" ],
+                "type": "string"
+              }
+            },
+            "required": [ "code", "message", "severity" ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "intent": {
+          "enum": [ "axis", "physics" ],
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "arguments": {
+                "type": "object"
+              },
+              "id": {
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              "tool": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [ "arguments", "id", "tool" ],
+            "type": "object"
+          },
+          "maxItems": 64,
+          "type": "array"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [ "ok" ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.authoring.intent.apply",
+    "portableName": "turboism_authoring_intent_apply",
+    "domain": "authoring",
+    "op": "intent.apply",
+    "familyTool": "turboism.family.authoring",
+    "title": "Apply declarative authoring intent",
+    "description": "Compiles and atomically executes a high-level declarative 'axis' or 'physics' authoring intent inside a single named native Undo transaction with optional expectedState CAS verification and pre-commit geometry safety gating (enforce or warn_only).",
+    "effect": "TRANSACTION_CONTROL",
+    "readOnly": false,
+    "scopes": [ "all", "modeling", "authoring" ],
+    "inputFields": [ ],
+    "outputFields": [ {
+      "name": "capturedState",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "capturedState.documentId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "capturedState.historyGeneration",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "capturedState.historyRevision",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "capturedState.modelId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "code",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "compiledSteps",
+      "type": "array",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "compiledSteps.arguments",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "compiledSteps.id",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "compiledSteps.tool",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "diagnosticId",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "diagnostics",
+      "type": "array",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "diagnostics.code",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "diagnostics.message",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "diagnostics.severity",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "intent",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "label",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "message",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "ok",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "outcome",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "postState",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "postState.documentId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "postState.historyGeneration",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "postState.historyRevision",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "postState.modelId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "receipt",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "receipt.historyAfter",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "receipt.historyAfter.availability",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "receipt.historyAfter.canRedo",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "receipt.historyAfter.canUndo",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "receipt.historyAfter.generation",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "receipt.historyAfter.position",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "receipt.historyAfter.revision",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "receipt.historyBefore",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "receipt.historyBefore.availability",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "receipt.historyBefore.canRedo",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "receipt.historyBefore.canUndo",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "receipt.historyBefore.generation",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "receipt.historyBefore.position",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "receipt.historyBefore.revision",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "receipt.historyEntryId",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "receipt.label",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "receipt.transactionId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "safetyReport.affectedCoordinates",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.affectedTargets",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.checkedCoordinates",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.checkedTargets",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.mode",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.sampled",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.totalCoordinates",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.coverage.totalTargets",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newCollapseCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newDegenerateCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newFlipCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newInvalidTopologyCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.newNonFiniteCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.policy",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingCollapseCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingDegenerateCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingFlipCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingInvalidTopologyCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.preexistingNonFiniteCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.safe",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.baselineCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.candidateCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.coordinates",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.count",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.message",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.reason",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.targetId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.targetName",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.violations.triangleIndices",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.warnings",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.warnings.code",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "safetyReport.warnings.details",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "safetyReport.warnings.message",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "steps",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "steps.diagnosticId",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "steps.id",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "steps.output",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "steps.tool",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "summary",
+      "type": "string",
+      "required": false,
+      "description": ""
+    } ],
+    "inputSchema": {
+      "oneOf": [ {
+        "additionalProperties": false,
+        "properties": {
+          "axisX": {
+            "type": "number"
+          },
+          "expectedState": {
+            "additionalProperties": false,
+            "properties": {
+              "documentId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "historyGeneration": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "historyRevision": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "modelId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [ "documentId", "historyGeneration", "historyRevision", "modelId" ],
+            "type": "object"
+          },
+          "geometrySafety": {
+            "description": "Pre-commit incremental geometry safety gate policy: 'enforce' (default, rolls back on new NaN/topology/flip/degenerate/collapse regressions) or 'warn_only' (allows write while returning full safetyReport diagnostics).",
+            "enum": [ "enforce", "warn_only" ],
+            "type": "string"
+          },
+          "intent": {
+            "enum": [ "axis" ],
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "mirror": {
+            "type": "boolean"
+          },
+          "parameter": {
+            "additionalProperties": false,
+            "properties": {
+              "decimalPlaces": {
+                "maximum": 6,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "default": {
+                "type": "number"
+              },
+              "description": {
+                "maxLength": 1024,
+                "minLength": 0,
+                "type": "string"
+              },
+              "groupId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "max": {
+                "type": "number"
+              },
+              "min": {
+                "type": "number"
+              },
+              "name": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "repeat": {
+                "type": "boolean"
+              },
+              "type": {
+                "enum": [ "normal", "blend_shape" ],
+                "type": "string"
+              }
+            },
+            "required": [ "id" ],
+            "type": "object"
+          },
+          "shapes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "axisX": {
+                  "type": "number"
+                },
+                "controlPointDeltas": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "dx": {
+                        "type": "number"
+                      },
+                      "dy": {
+                        "type": "number"
+                      },
+                      "index": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [ "dx", "dy", "index" ],
+                    "type": "object"
+                  },
+                  "maxItems": 65536,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "controlPointOverrides": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "index": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ "index", "x", "y" ],
+                    "type": "object"
+                  },
+                  "maxItems": 65536,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "controlPoints": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "color": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "a": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "b": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "g": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "r": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [ "a", "b", "g", "r" ],
+                        "type": "object"
+                      },
+                      "corner": {
+                        "type": "boolean"
+                      },
+                      "opacity": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "pointId": {
+                        "maxLength": 4096,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "width": {
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ "x", "y" ],
+                    "type": "object"
+                  },
+                  "maxItems": 65536,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "coordinates": {
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "type": "object"
+                },
+                "drawOrder": {
+                  "maximum": 1000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "form": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "angle": {
+                      "type": "number"
+                    },
+                    "angleDelta": {
+                      "type": "number"
+                    },
+                    "originDx": {
+                      "type": "number"
+                    },
+                    "originDy": {
+                      "type": "number"
+                    },
+                    "originX": {
+                      "type": "number"
+                    },
+                    "originY": {
+                      "type": "number"
+                    },
+                    "reflectedX": {
+                      "type": "boolean"
+                    },
+                    "reflectedY": {
+                      "type": "boolean"
+                    },
+                    "scale": {
+                      "exclusiveMinimum": 0,
+                      "type": "number"
+                    },
+                    "scaleDelta": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [ ],
+                  "type": "object"
+                },
+                "fromDefault": {
+                  "type": "boolean"
+                },
+                "intensity": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "mirror": {
+                  "type": "boolean"
+                },
+                "multiplyColor": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "a": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "b": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "g": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "r": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [ "a", "b", "g", "r" ],
+                  "type": "object"
+                },
+                "objectId": {
+                  "maxLength": 4096,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "objectKind": {
+                  "enum": [ "art_mesh", "warp_deformer", "rotation_deformer", "art_path", "part", "alias", "glue" ],
+                  "type": "string"
+                },
+                "opacity": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "positionDeltas": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "dx": {
+                        "type": "number"
+                      },
+                      "dy": {
+                        "type": "number"
+                      },
+                      "index": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [ "dx", "dy", "index" ],
+                    "type": "object"
+                  },
+                  "maxItems": 65536,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "positionOverrides": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "index": {
+                        "maximum": 65535,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ "index", "x", "y" ],
+                    "type": "object"
+                  },
+                  "maxItems": 65536,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "positions": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ "x", "y" ],
+                    "type": "object"
+                  },
+                  "maxItems": 65536,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "screenColor": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "a": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "b": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "g": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "r": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "required": [ "a", "b", "g", "r" ],
+                  "type": "object"
+                },
+                "transform": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bend": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "archY": {
+                          "type": "number"
+                        },
+                        "bendX": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [ ],
+                      "type": "object"
+                    },
+                    "perspective": {
+                      "additionalProperties": false,
+                      "description": "Fold-free 2.5D perspective foreshortening in [-0.75, 0.75]. Positive x shifts midline +X and compresses +X far half while widening -X near half (use +0.25..+0.45 for AngleX=+30). Negative y shifts midline -Y (up in Y-down) and compresses top forehead while expanding lower jaw (use -0.20..-0.35 for AngleY=+30).",
+                      "properties": {
+                        "x": {
+                          "maximum": 0.75,
+                          "minimum": -0.75,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 0.75,
+                          "minimum": -0.75,
+                          "type": "number"
+                        }
+                      },
+                      "required": [ ],
+                      "type": "object"
+                    },
+                    "pivotX": {
+                      "type": "number"
+                    },
+                    "pivotY": {
+                      "type": "number"
+                    },
+                    "rotateDeg": {
+                      "type": "number"
+                    },
+                    "scale": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "pivotX": {
+                          "type": "number"
+                        },
+                        "pivotY": {
+                          "type": "number"
+                        },
+                        "sx": {
+                          "type": "number"
+                        },
+                        "sy": {
+                          "type": "number"
+                        },
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [ ],
+                      "type": "object"
+                    },
+                    "sculpt": {
+                      "description": "Up to 32 smooth local sculpt brushes (dx/dy scale by target bbox width/height when units='relative').",
+                      "items": {
+                        "additionalProperties": false,
+                        "description": "Smooth raised-cosine local brush in normalized [0..1] bbox coordinates (u: 0=left..1=right; v: 0=top..1=bottom). Weight is 1 at (u,v) and 0 outside radius. Use for cheek S-curves, U/V chin shaping, pinned-bottom neck tracking (v=0, radiusY=0.95 keeps bottom row v=1 locked), and pinned-top back hair.",
+                        "properties": {
+                          "dx": {
+                            "type": "number"
+                          },
+                          "dy": {
+                            "type": "number"
+                          },
+                          "radius": {
+                            "exclusiveMinimum": 0,
+                            "maximum": 4.0,
+                            "type": "number"
+                          },
+                          "radiusX": {
+                            "exclusiveMinimum": 0,
+                            "maximum": 4.0,
+                            "type": "number"
+                          },
+                          "radiusY": {
+                            "exclusiveMinimum": 0,
+                            "maximum": 4.0,
+                            "type": "number"
+                          },
+                          "u": {
+                            "maximum": 1.5,
+                            "minimum": -0.5,
+                            "type": "number"
+                          },
+                          "v": {
+                            "maximum": 1.5,
+                            "minimum": -0.5,
+                            "type": "number"
+                          }
+                        },
+                        "required": [ "u", "v" ],
+                        "type": "object"
+                      },
+                      "maxItems": 32,
+                      "type": "array"
+                    },
+                    "shear": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "kx": {
+                          "type": "number"
+                        },
+                        "ky": {
+                          "type": "number"
+                        },
+                        "pivotX": {
+                          "type": "number"
+                        },
+                        "pivotY": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [ ],
+                      "type": "object"
+                    },
+                    "taper": {
+                      "additionalProperties": false,
+                      "description": "Positive scale multipliers centered at 1.0 (never deltas around 0; 1.0 = unchanged, 0.85 = shrink 15%, 1.15 = expand 15%). top/bottom scale X width; left/right scale Y height.",
+                      "properties": {
+                        "bottom": {
+                          "maximum": 4.0,
+                          "minimum": 0.05,
+                          "type": "number"
+                        },
+                        "left": {
+                          "maximum": 4.0,
+                          "minimum": 0.05,
+                          "type": "number"
+                        },
+                        "right": {
+                          "maximum": 4.0,
+                          "minimum": 0.05,
+                          "type": "number"
+                        },
+                        "top": {
+                          "maximum": 4.0,
+                          "minimum": 0.05,
+                          "type": "number"
+                        }
+                      },
+                      "required": [ ],
+                      "type": "object"
+                    },
+                    "translate": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "dx": {
+                          "type": "number"
+                        },
+                        "dy": {
+                          "type": "number"
+                        },
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [ ],
+                      "type": "object"
+                    },
+                    "units": {
+                      "description": "'relative' scales translate/bend/sculpt dx/dy by target bbox width/height and interprets pivotX/Y in [0..1]; 'local' uses raw stored coordinates.",
+                      "enum": [ "local", "relative" ],
+                      "type": "string"
+                    },
+                    "wave": {
+                      "additionalProperties": false,
+                      "description": "Multi-stage pendulum wave deformation for BlendShape physics targets (hair, ribbons, skirts, chest, jelly eyes). Scales by target bbox width/height automatically. axis='x' creates root-pinned sway (stage 1=primary swing, 2=S-wave lag, 3=tip whip); axis='y' creates vertical float/bounce with optional horizontal flare; axis='squash' creates volume-preserving squash-and-stretch.",
+                      "properties": {
+                        "amplitude": {
+                          "maximum": 0.6,
+                          "minimum": -0.6,
+                          "type": "number"
+                        },
+                        "anchor": {
+                          "enum": [ "top", "bottom", "center" ],
+                          "type": "string"
+                        },
+                        "axis": {
+                          "enum": [ "x", "y", "squash" ],
+                          "type": "string"
+                        },
+                        "flare": {
+                          "maximum": 0.4,
+                          "minimum": -0.4,
+                          "type": "number"
+                        },
+                        "stage": {
+                          "maximum": 3,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [ "amplitude" ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [ ],
+                  "type": "object"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [ "objectId", "objectKind", "value" ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [ "intent", "parameter", "shapes" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "autoBoostOutput": {
+            "type": "boolean"
+          },
+          "expectedState": {
+            "additionalProperties": false,
+            "properties": {
+              "documentId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "historyGeneration": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "historyRevision": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "modelId": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [ "documentId", "historyGeneration", "historyRevision", "modelId" ],
+            "type": "object"
+          },
+          "geometrySafety": {
+            "description": "Pre-commit incremental geometry safety gate policy: 'enforce' (default, rolls back on new NaN/topology/flip/degenerate/collapse regressions) or 'warn_only' (allows write while returning full safetyReport diagnostics).",
+            "enum": [ "enforce", "warn_only" ],
+            "type": "string"
+          },
+          "gravityX": {
+            "type": "number"
+          },
+          "gravityY": {
+            "type": "number"
+          },
+          "groups": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "id": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "inputPreset": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "inputs": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "angleScale": {
+                        "type": "number"
+                      },
+                      "parameterId": {
+                        "maxLength": 256,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "reverse": {
+                        "type": "boolean"
+                      },
+                      "translationScaleX": {
+                        "type": "number"
+                      },
+                      "translationScaleY": {
+                        "type": "number"
+                      },
+                      "type": {
+                        "enum": [ "X", "Y", "ANGLE" ],
+                        "type": "string"
+                      },
+                      "weight": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ "parameterId" ],
+                    "type": "object"
+                  },
+                  "maxItems": 64,
+                  "type": "array"
+                },
+                "name": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "normalization": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "angleDefault": {
+                      "type": "number"
+                    },
+                    "angleMax": {
+                      "type": "number"
+                    },
+                    "angleMin": {
+                      "type": "number"
+                    },
+                    "positionDefault": {
+                      "type": "number"
+                    },
+                    "positionMax": {
+                      "type": "number"
+                    },
+                    "positionMin": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [ ],
+                  "type": "object"
+                },
+                "outputs": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "angleScale": {
+                        "type": "number"
+                      },
+                      "parameterId": {
+                        "maxLength": 256,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "reverse": {
+                        "type": "boolean"
+                      },
+                      "scale": {
+                        "type": "number"
+                      },
+                      "translationScaleX": {
+                        "type": "number"
+                      },
+                      "translationScaleY": {
+                        "type": "number"
+                      },
+                      "type": {
+                        "enum": [ "X", "Y", "ANGLE" ],
+                        "type": "string"
+                      },
+                      "vertexIndex": {
+                        "maximum": 31,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "weight": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ "parameterId" ],
+                    "type": "object"
+                  },
+                  "maxItems": 64,
+                  "type": "array"
+                },
+                "pendulumPreset": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "vertices": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "acceleration": {
+                        "type": "number"
+                      },
+                      "delay": {
+                        "type": "number"
+                      },
+                      "length": {
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "mobility": {
+                        "type": "number"
+                      },
+                      "radius": {
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [ ],
+                    "type": "object"
+                  },
+                  "maxItems": 32,
+                  "minItems": 2,
+                  "type": "array"
+                }
+              },
+              "required": [ "id" ],
+              "type": "object"
+            },
+            "maxItems": 128,
+            "minItems": 1,
+            "type": "array"
+          },
+          "intent": {
+            "enum": [ "physics" ],
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "settingFps": {
+            "oneOf": [ {
+              "maximum": 240,
+              "minimum": 1,
+              "type": "integer"
+            }, {
+              "type": "null"
+            } ]
+          },
+          "windX": {
+            "type": "number"
+          },
+          "windY": {
+            "type": "number"
+          }
+        },
+        "required": [ "groups", "intent" ],
+        "type": "object"
+      } ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "capturedState": {
+          "additionalProperties": false,
+          "properties": {
+            "documentId": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "historyGeneration": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "historyRevision": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "modelId": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [ "documentId", "historyGeneration", "historyRevision", "modelId" ],
+          "type": "object"
+        },
+        "code": {
+          "type": "string"
+        },
+        "compiledSteps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "arguments": {
+                "type": "object"
+              },
+              "id": {
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              "tool": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [ "arguments", "id", "tool" ],
+            "type": "object"
+          },
+          "maxItems": 64,
+          "type": "array"
+        },
+        "diagnosticId": {
+          "type": "string"
+        },
+        "diagnostics": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "severity": {
+                "enum": [ "info", "warning", "error" ],
+                "type": "string"
+              }
+            },
+            "required": [ "code", "message", "severity" ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "intent": {
+          "enum": [ "axis", "physics" ],
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "outcome": {
+          "enum": [ "COMMITTED", "NO_CHANGE", "ROLLED_BACK", "REJECTED_STALE", "REJECTED_SCOPE", "UNAVAILABLE", "RECOVERY_FAILED", "REJECTED_REQUEST" ],
+          "type": "string"
+        },
+        "postState": {
+          "additionalProperties": false,
+          "properties": {
+            "documentId": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "historyGeneration": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "historyRevision": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "modelId": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [ "documentId", "historyGeneration", "historyRevision", "modelId" ],
+          "type": "object"
+        },
+        "receipt": {
+          "additionalProperties": false,
+          "properties": {
+            "historyAfter": {
+              "additionalProperties": false,
+              "properties": {
+                "availability": {
+                  "type": "string"
+                },
+                "canRedo": {
+                  "type": "boolean"
+                },
+                "canUndo": {
+                  "type": "boolean"
+                },
+                "generation": {
+                  "type": "integer"
+                },
+                "position": {
+                  "type": "integer"
+                },
+                "revision": {
+                  "type": "integer"
+                }
+              },
+              "required": [ "availability", "canRedo", "canUndo", "generation", "position", "revision" ],
+              "type": "object"
+            },
+            "historyBefore": {
+              "additionalProperties": false,
+              "properties": {
+                "availability": {
+                  "type": "string"
+                },
+                "canRedo": {
+                  "type": "boolean"
+                },
+                "canUndo": {
+                  "type": "boolean"
+                },
+                "generation": {
+                  "type": "integer"
+                },
+                "position": {
+                  "type": "integer"
+                },
+                "revision": {
+                  "type": "integer"
+                }
+              },
+              "required": [ "availability", "canRedo", "canUndo", "generation", "position", "revision" ],
+              "type": "object"
+            },
+            "historyEntryId": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "transactionId": {
+              "type": "string"
+            }
+          },
+          "required": [ "historyAfter", "historyBefore", "label", "transactionId" ],
+          "type": "object"
+        },
+        "safetyReport": {
+          "additionalProperties": false,
+          "properties": {
+            "affectedCoordinates": {
+              "items": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "parameterId": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [ "parameterId", "value" ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "affectedTargets": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "coverage": {
+              "additionalProperties": false,
+              "properties": {
+                "checkedCoordinates": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "checkedTargets": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "mode": {
+                  "enum": [ "scoped", "full" ],
+                  "type": "string"
+                },
+                "sampled": {
+                  "type": "boolean"
+                },
+                "totalCoordinates": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "totalTargets": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [ "checkedCoordinates", "checkedTargets", "mode", "sampled", "totalCoordinates", "totalTargets" ],
+              "type": "object"
+            },
+            "newCollapseCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "newDegenerateCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "newFlipCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "newInvalidTopologyCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "newNonFiniteCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "policy": {
+              "enum": [ "enforce", "warn_only" ],
+              "type": "string"
+            },
+            "preexistingCollapseCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "preexistingDegenerateCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "preexistingFlipCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "preexistingInvalidTopologyCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "preexistingNonFiniteCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "safe": {
+              "type": "boolean"
+            },
+            "violations": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "baselineCount": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "candidateCount": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "coordinates": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "parameterId": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [ "parameterId", "value" ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [ "GEOMETRY_NON_FINITE", "GEOMETRY_INVALID_TOPOLOGY", "GEOMETRY_NEW_FLIP", "GEOMETRY_NEW_DEGENERATE", "GEOMETRY_NEW_COLLAPSE" ],
+                    "type": "string"
+                  },
+                  "targetId": {
+                    "type": "string"
+                  },
+                  "targetName": {
+                    "type": "string"
+                  },
+                  "triangleIndices": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [ "baselineCount", "candidateCount", "coordinates", "count", "message", "reason", "targetId", "targetName", "triangleIndices" ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "warnings": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "details": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "checkedCoordinates": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "checkedTargets": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingCollapseCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingDegenerateCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingFlipCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingInvalidTopologyCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "preexistingNonFiniteCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "totalCoordinates": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "totalTargets": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "violationCount": {
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [ "code", "message" ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [ "affectedCoordinates", "affectedTargets", "coverage", "newCollapseCount", "newDegenerateCount", "newFlipCount", "newInvalidTopologyCount", "newNonFiniteCount", "policy", "preexistingCollapseCount", "preexistingDegenerateCount", "preexistingFlipCount", "preexistingInvalidTopologyCount", "preexistingNonFiniteCount", "safe", "violations", "warnings" ],
+          "type": "object"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "diagnosticId": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "output": {
+                "type": "object"
+              },
+              "tool": {
+                "type": "string"
+              }
+            },
+            "required": [ "id", "output", "tool" ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [ "ok", "outcome", "steps" ],
       "type": "object"
     },
     "relatedGuides": [ ]

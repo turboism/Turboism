@@ -155,6 +155,11 @@
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService$HeadlessAnalysisRequest",
+    "method": "forUserFile",
+    "requiredAllPermissions": [ "turboism.file.read" ],
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/preview/PreviewFocusEvent",
     "method": "focused",
     "requiredAllPermissions": [ "turboism.ui.viewport.read" ],

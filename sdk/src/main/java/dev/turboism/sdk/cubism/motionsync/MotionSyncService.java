@@ -5,17 +5,18 @@ import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.ui.UserFileHandle;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.Collections;
-import java.util.LinkedHashMap;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 /**
  * Exposes Cubism MotionSync preset management, standalone {@code .motionsync3.json} import/export
- * decoupled from full MOC3 export, and event-driven Original Workflow Viewer ({@code OWViewer})
- * audio analysis preview.
+ * decoupled from full MOC3 export, event-driven Original Workflow Viewer ({@code OWViewer})
+ * audio analysis preview, and headless native audio analysis backed by Cubism's companion
+ * {@code Live2DCubismMotionSync.jar} engine.
  */
 @CubismEditor(from = "5.0.00")
 public interface MotionSyncService {
@@ -86,16 +87,14 @@ public interface MotionSyncService {
     PresetCatalog resetPresets();
 
     /**
-     * Exports the active model's MotionSync settings in standalone {@code .motionsync3.json} format
-     * without triggering a full MOC3 export.
+     * Exports the active model's MotionSync settings in standalone {@code .motionsync3.json} format.
      *
      * @return standalone JSON export result
      */
     MotionSyncJsonExportResult exportMotionSyncJson();
 
     /**
-     * Exports the active model's MotionSync settings in standalone {@code .motionsync3.json} format
-     * and writes the payload to {@code outputPath}.
+     * Exports the active model's MotionSync settings to {@code outputPath}.
      *
      * @param outputPath destination file path
      * @return standalone JSON export result
@@ -103,8 +102,7 @@ public interface MotionSyncService {
     MotionSyncJsonExportResult exportMotionSyncJson(Path outputPath);
 
     /**
-     * Exports the active model's MotionSync settings in standalone {@code .motionsync3.json} format
-     * and writes the payload through an authorized {@link UserFileHandle} write grant.
+     * Exports the active model's MotionSync settings through an authorized {@link UserFileHandle} write grant.
      *
      * @param outputFile active write grant for the destination file
      * @return standalone JSON export result
@@ -112,8 +110,7 @@ public interface MotionSyncService {
     MotionSyncJsonExportResult exportMotionSyncJson(UserFileHandle outputFile);
 
     /**
-     * Parses a standalone {@code .motionsync3.json} payload and replaces the active model's
-     * MotionSync settings inside a modeling {@code EditMode} Undo transaction.
+     * Parses a standalone {@code .motionsync3.json} payload and replaces the active model's settings inside Undo.
      *
      * @param jsonBytes UTF-8 {@code .motionsync3.json} bytes
      * @return import result including the applied setting count and resulting settings
@@ -121,8 +118,7 @@ public interface MotionSyncService {
     MotionSyncJsonImportResult importMotionSyncJson(byte[] jsonBytes);
 
     /**
-     * Reads a standalone {@code .motionsync3.json} file from {@code inputPath} and replaces the
-     * active model's MotionSync settings inside a modeling {@code EditMode} Undo transaction.
+     * Reads a standalone {@code .motionsync3.json} file from {@code inputPath} and applies it inside Undo.
      *
      * @param inputPath source {@code .motionsync3.json} file path
      * @return import result including the applied setting count and resulting settings
@@ -130,9 +126,7 @@ public interface MotionSyncService {
     MotionSyncJsonImportResult importMotionSyncJson(Path inputPath);
 
     /**
-     * Reads a standalone {@code .motionsync3.json} file through an authorized {@link UserFileHandle}
-     * read grant and replaces the active model's MotionSync settings inside a modeling
-     * {@code EditMode} Undo transaction.
+     * Reads a standalone {@code .motionsync3.json} file through {@link UserFileHandle} and applies it inside Undo.
      *
      * @param inputFile active read grant for the source {@code .motionsync3.json} file
      * @return import result including the applied setting count and resulting settings
@@ -140,16 +134,14 @@ public interface MotionSyncService {
     MotionSyncJsonImportResult importMotionSyncJson(UserFileHandle inputFile);
 
     /**
-     * Reads the current event-driven audio preview and playback state from an open
-     * {@code OWViewer} session.
+     * Reads the current audio preview and playback state from an open {@code OWViewer} session.
      *
      * @return immutable audio preview state snapshot
      */
     OwAudioPreviewState owAudioState();
 
     /**
-     * Loads a local audio file into {@code OWData_MotionSync} on the active {@code OWViewer}
-     * session, runs host audio analysis, and returns the updated preview state.
+     * Loads a local WAV audio file into {@code OWData_MotionSync} on the active {@code OWViewer} session.
      *
      * @param audioFile path to the local WAV audio file
      * @return updated audio preview state snapshot
@@ -157,9 +149,7 @@ public interface MotionSyncService {
     OwAudioPreviewState loadOwAudio(Path audioFile);
 
     /**
-     * Loads an audio file through an authorized {@link UserFileHandle} read grant into
-     * {@code OWData_MotionSync} on the active {@code OWViewer} session, runs host audio analysis,
-     * and returns the updated preview state.
+     * Loads a WAV audio file through {@link UserFileHandle} into {@code OWData_MotionSync} on {@code OWViewer}.
      *
      * @param audioFile active read grant for the WAV audio file
      * @return updated audio preview state snapshot
@@ -167,8 +157,7 @@ public interface MotionSyncService {
     OwAudioPreviewState loadOwAudio(UserFileHandle audioFile);
 
     /**
-     * Applies a playback, repeat, setting-selection, or clear control action to
-     * {@code OWData_MotionSync} on the active {@code OWViewer} session.
+     * Applies a playback, repeat, setting-selection, or clear control action to {@code OWData_MotionSync}.
      *
      * @param request control action request
      * @return updated audio preview state snapshot
@@ -176,18 +165,45 @@ public interface MotionSyncService {
     OwAudioPreviewState controlOwAudio(OwAudioControlRequest request);
 
     /**
-     * Reads the structured audio analysis result from {@code OWData_MotionSync#getAnalyzedResult}
-     * on Cubism Editor 5.2.00+.
-     *
-     * <p>On Cubism 5.0.00–5.1.03, where {@code getAnalyzedResult} is not present in the host JAR,
-     * callers receive {@link Optional#empty()} rather than a reflective failure; inspect
-     * {@link OwAudioPreviewState#analyzedResultSupported()} and
-     * {@link OwAudioPreviewState#capabilityNote()} for explicit version-gating details.</p>
+     * Reads the structured audio analysis result from {@code OWData_MotionSync#getAnalyzedResult} on 5.2.00+.
      *
      * @return analyzed result summary when supported and populated, otherwise empty
      */
     @CubismEditor(from = "5.2.00")
     Optional<OwAnalyzedResult> owAnalyzedResult();
+
+    /**
+     * Queries availability and version metadata for the headless native MotionSync engine ({@code 5.0.00+}).
+     *
+     * @return immutable headless engine capability snapshot
+     */
+    @CubismEditor(from = "5.0.00")
+    default HeadlessEngineInfo headlessEngineInfo() {
+        return HeadlessEngineInfo.unavailable("Headless MotionSync engine is unavailable.");
+    }
+
+    /**
+     * Performs synchronous headless audio analysis using Cubism's native MotionSync engine without {@code OWViewer}.
+     *
+     * @param request headless audio analysis request
+     * @return immutable analyzed frame snapshot including engine version and sampled parameter curves
+     */
+    @CubismEditor(from = "5.0.00")
+    default HeadlessAnalysisResult analyzeAudioHeadless(final HeadlessAnalysisRequest request) {
+        throw new UnsupportedOperationException("Headless MotionSync engine is unavailable.");
+    }
+
+    /**
+     * Performs asynchronous headless audio analysis off the host UI/EDT thread without {@code OWViewer}.
+     *
+     * @param request headless audio analysis request
+     * @return completion stage yielding the immutable analyzed frame snapshot
+     */
+    @CubismEditor(from = "5.0.00")
+    default CompletionStage<HeadlessAnalysisResult> analyzeAudioHeadlessAsync(final HeadlessAnalysisRequest request) {
+        return CompletableFuture.failedFuture(
+                new UnsupportedOperationException("Headless MotionSync engine is unavailable."));
+    }
 
     /**
      * Returns a fail-closed sentinel when no native MotionSync service provider is installed.
@@ -221,10 +237,7 @@ public interface MotionSyncService {
          * @param mapping optional typed mapping projection
          */
         public PresetEntry {
-            if (id == null || id.isBlank()) {
-                throw new IllegalArgumentException("Preset id must be non-blank.");
-            }
-            Objects.requireNonNull(name, "name");
+            MotionSyncHeadlessValidation.validatePresetEntry(id, name);
             guid = guid == null ? "" : guid;
             mapping = mapping == null ? Optional.empty() : mapping;
         }
@@ -270,12 +283,7 @@ public interface MotionSyncService {
          * @param mapping optional mapping configuration
          */
         public CreatePresetRequest {
-            if (id == null || id.isBlank()) {
-                throw new IllegalArgumentException("Preset id must be non-blank.");
-            }
-            if (name == null || name.isBlank()) {
-                throw new IllegalArgumentException("Preset name must be non-blank.");
-            }
+            MotionSyncHeadlessValidation.validateCreatePresetRequest(id, name);
             mapping = mapping == null ? Optional.empty() : mapping;
         }
     }
@@ -319,9 +327,7 @@ public interface MotionSyncService {
          * @param json JSON text payload
          */
         public MotionSyncJsonExportResult {
-            if (settingCount < 0) {
-                throw new IllegalArgumentException("settingCount must be >= 0.");
-            }
+            MotionSyncHeadlessValidation.requireNonNegative(settingCount, "settingCount");
             json = json == null ? "" : json;
         }
 
@@ -353,9 +359,7 @@ public interface MotionSyncService {
          * @param settings updated model settings
          */
         public MotionSyncJsonImportResult {
-            if (importedSettingCount < 0) {
-                throw new IllegalArgumentException("importedSettingCount must be >= 0.");
-            }
+            MotionSyncHeadlessValidation.requireNonNegative(importedSettingCount, "importedSettingCount");
         }
     }
 
@@ -396,13 +400,7 @@ public interface MotionSyncService {
          * @param selectedSettingId optional setting ID to select
          */
         public OwAudioControlRequest {
-            if (selectedSettingId != null && selectedSettingId.isBlank()) {
-                throw new IllegalArgumentException("selectedSettingId must not be blank when provided.");
-            }
-            if (action == null && repeat == null && selectedSettingId == null) {
-                throw new IllegalArgumentException(
-                        "At least one of action, repeat, or selectedSettingId must be provided.");
-            }
+            MotionSyncHeadlessValidation.validateOwAudioControlRequest(action, repeat, selectedSettingId);
         }
     }
 
@@ -422,18 +420,7 @@ public interface MotionSyncService {
          * @param parameterValues parameter value map
          */
         public OwAnalyzedFrameSample {
-            if (frameIndex < 0) {
-                throw new IllegalArgumentException("frameIndex must be >= 0.");
-            }
-            final Map<String, Float> copy = new LinkedHashMap<>();
-            if (parameterValues != null) {
-                for (final Map.Entry<String, Float> entry : parameterValues.entrySet()) {
-                    if (entry.getKey() != null && entry.getValue() != null && Float.isFinite(entry.getValue())) {
-                        copy.put(entry.getKey(), entry.getValue());
-                    }
-                }
-            }
-            parameterValues = Collections.unmodifiableMap(copy);
+            parameterValues = MotionSyncHeadlessValidation.copyAnalyzedFrameValues(frameIndex, parameterValues);
         }
     }
 
@@ -458,9 +445,7 @@ public interface MotionSyncService {
          * @param samples representative frame samples
          */
         public OwAnalyzedResult {
-            if (frameCount < 0) {
-                throw new IllegalArgumentException("frameCount must be >= 0.");
-            }
+            MotionSyncHeadlessValidation.requireNonNegative(frameCount, "frameCount");
             parameterIds = parameterIds == null ? List.of() : List.copyOf(parameterIds);
             samples = samples == null ? List.of() : List.copyOf(samples);
         }
@@ -515,9 +500,7 @@ public interface MotionSyncService {
             selectedSettingId = selectedSettingId == null ? "" : selectedSettingId;
             capabilityNote = capabilityNote == null ? "" : capabilityNote;
             analyzedResult = analyzedResult == null ? Optional.empty() : analyzedResult;
-            if (positionMicroSec < 0L) {
-                positionMicroSec = 0L;
-            }
+            positionMicroSec = Math.max(0L, positionMicroSec);
         }
 
         /**
@@ -530,18 +513,349 @@ public interface MotionSyncService {
          */
         public static OwAudioPreviewState closed(
                 final boolean available, final boolean analyzedResultSupported, final String capabilityNote) {
-            return new OwAudioPreviewState(
-                    available,
-                    false,
-                    false,
-                    "",
-                    false,
-                    false,
-                    0L,
-                    "",
-                    analyzedResultSupported,
-                    capabilityNote,
-                    Optional.empty());
+            return MotionSyncHeadlessValidation.closedPreviewState(available, analyzedResultSupported, capabilityNote);
+        }
+    }
+
+    /**
+     * Version metadata reported by Cubism's native MotionSync engine
+     * ({@code CubismMotionSyncEngineVersion}).
+     *
+     * @param major major version component
+     * @param minor minor version component
+     * @param patch patch version component
+     * @param versionNumber packed numeric engine version
+     * @param displayString human-readable version string
+     */
+    @CubismEditor(from = "5.0.00")
+    record EngineVersion(int major, int minor, int patch, int versionNumber, String displayString) {
+
+        /**
+         * Validates non-negative version components and normalizes display text.
+         *
+         * @param major major version component
+         * @param minor minor version component
+         * @param patch patch version component
+         * @param versionNumber packed numeric engine version
+         * @param displayString human-readable version string
+         */
+        public EngineVersion {
+            displayString = MotionSyncHeadlessValidation.normalizeEngineDisplayString(
+                    major, minor, patch, versionNumber, displayString);
+        }
+    }
+
+    /**
+     * Capability and availability snapshot for the headless native MotionSync audio analysis
+     * engine.
+     *
+     * @param available whether headless native audio analysis can execute in the current host
+     * @param engineName host engine display name (empty when unavailable)
+     * @param engineType host engine type identifier such as {@code "CRI"} (empty when unavailable)
+     * @param engineVersion reported native engine version when available
+     * @param engineLoaded whether the native engine instance is currently loaded and open
+     * @param capabilityNote human-readable availability or diagnostic note
+     */
+    @CubismEditor(from = "5.0.00")
+    record HeadlessEngineInfo(
+            boolean available,
+            String engineName,
+            String engineType,
+            Optional<EngineVersion> engineVersion,
+            boolean engineLoaded,
+            String capabilityNote) {
+
+        /**
+         * Normalizes optional strings and version metadata.
+         *
+         * @param available whether headless analysis can execute
+         * @param engineName host engine display name
+         * @param engineType host engine type identifier
+         * @param engineVersion reported native engine version
+         * @param engineLoaded whether the native engine instance is loaded
+         * @param capabilityNote availability or diagnostic note
+         */
+        public HeadlessEngineInfo {
+            engineName = engineName == null ? "" : engineName;
+            engineType = engineType == null ? "" : engineType;
+            engineVersion = engineVersion == null ? Optional.empty() : engineVersion;
+            capabilityNote = capabilityNote == null ? "" : capabilityNote;
+        }
+
+        /**
+         * Returns a fail-closed unavailable engine capability snapshot.
+         *
+         * @param capabilityNote explanatory diagnostic note
+         * @return unavailable engine info snapshot
+         */
+        public static HeadlessEngineInfo unavailable(final String capabilityNote) {
+            return new HeadlessEngineInfo(false, "", "", Optional.empty(), false, capabilityNote);
+        }
+    }
+
+    /**
+     * Immutable mono 32-bit floating-point PCM audio buffer for headless MotionSync analysis.
+     *
+     * @param samples mono PCM samples normalized to {@code [-1.0, 1.0]}
+     * @param sampleRate sample rate in Hz (CRI supports {@code 16000..128000})
+     */
+    @CubismEditor(from = "5.0.00")
+    record PcmAudioBuffer(float[] samples, int sampleRate) {
+
+        /** Minimum sample rate in Hz supported by Cubism's CRI LipSync processor. */
+        public static final int MIN_SAMPLE_RATE = 16000;
+
+        /** Maximum sample rate in Hz supported by Cubism's CRI LipSync processor. */
+        public static final int MAX_SAMPLE_RATE = 128000;
+
+        /**
+         * Validates sample array and sample rate bounds and defensively copies samples.
+         *
+         * @param samples mono PCM samples
+         * @param sampleRate sample rate in Hz
+         */
+        public PcmAudioBuffer {
+            samples = MotionSyncHeadlessValidation.validateAndCopyPcm(samples, sampleRate);
+        }
+
+        /**
+         * Returns a defensive copy of the mono PCM sample array.
+         *
+         * @return defensive copy of PCM samples
+         */
+        @Override
+        public float[] samples() {
+            return samples.clone();
+        }
+
+        /**
+         * Returns the number of PCM samples in this buffer.
+         *
+         * @return sample count
+         */
+        public int sampleCount() {
+            return samples.length;
+        }
+
+        @Override
+        public boolean equals(final Object obj) {
+            return this == obj
+                    || (obj instanceof PcmAudioBuffer other
+                            && sampleRate == other.sampleRate
+                            && Arrays.equals(samples, other.samples));
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Integer.hashCode(sampleRate) + Arrays.hashCode(samples);
+        }
+
+        @Override
+        public String toString() {
+            return "PcmAudioBuffer[sampleCount=" + samples.length + ", sampleRate=" + sampleRate + "]";
+        }
+    }
+
+    /**
+     * Request for headless native MotionSync audio analysis.
+     *
+     * <p>Exactly one audio source ({@code audioFile}, {@code audioHandle}, or {@code pcmAudio})
+     * must be supplied. At most one mapping source ({@code settingId}, {@code setting}, or
+     * {@code mapping}) may be supplied; when all three are empty, the active model's first
+     * MotionSync setting is used.</p>
+     *
+     * @param audioFile optional local WAV file path
+     * @param audioHandle optional authorized {@link UserFileHandle} read grant for a WAV file
+     * @param pcmAudio optional in-memory mono PCM audio buffer
+     * @param settingId optional MotionSync setting ID to resolve from the active model
+     * @param setting optional standalone {@link MotionSyncSettings.Setting} override
+     * @param mapping optional standalone {@link MotionSyncSettings.Mapping} override
+     * @param framesPerSecond target output frame rate in frames per second ({@code (0, 1000]})
+     * @param startFrame zero-based first output frame index to return ({@code >= 0})
+     * @param endFrame optional inclusive last output frame index to return ({@code >= startFrame})
+     * @param frameStep output frame sampling stride ({@code >= 1}; {@code 1} returns every frame)
+     * @param audioLevelEffectRatio CRI audio-level effect ratio in {@code [0.0, 1.0]}
+     */
+    @CubismEditor(from = "5.0.00")
+    record HeadlessAnalysisRequest(
+            Optional<Path> audioFile,
+            Optional<UserFileHandle> audioHandle,
+            Optional<PcmAudioBuffer> pcmAudio,
+            Optional<String> settingId,
+            Optional<MotionSyncSettings.Setting> setting,
+            Optional<MotionSyncSettings.Mapping> mapping,
+            double framesPerSecond,
+            int startFrame,
+            Optional<Integer> endFrame,
+            int frameStep,
+            float audioLevelEffectRatio) {
+
+        /** Default output frame rate in frames per second. */
+        public static final double DEFAULT_FRAMES_PER_SECOND = 30.0;
+
+        /** Default CRI audio-level effect ratio. */
+        public static final float DEFAULT_AUDIO_LEVEL_EFFECT_RATIO = 0.0f;
+
+        /**
+         * Validates audio source exclusivity, setting override exclusivity, and numeric bounds.
+         *
+         * @param audioFile optional local WAV file path
+         * @param audioHandle optional authorized WAV read handle
+         * @param pcmAudio optional mono PCM buffer
+         * @param settingId optional active-model setting ID
+         * @param setting optional standalone setting override
+         * @param mapping optional standalone mapping override
+         * @param framesPerSecond target output frame rate in FPS
+         * @param startFrame zero-based first output frame index
+         * @param endFrame optional inclusive last output frame index
+         * @param frameStep output frame sampling stride
+         * @param audioLevelEffectRatio CRI audio-level effect ratio
+         */
+        public HeadlessAnalysisRequest {
+            audioFile = audioFile == null ? Optional.empty() : audioFile;
+            audioHandle = audioHandle == null ? Optional.empty() : audioHandle;
+            pcmAudio = pcmAudio == null ? Optional.empty() : pcmAudio;
+            settingId = settingId == null ? Optional.empty() : settingId;
+            setting = setting == null ? Optional.empty() : setting;
+            mapping = mapping == null ? Optional.empty() : mapping;
+            endFrame = endFrame == null ? Optional.empty() : endFrame;
+            MotionSyncHeadlessValidation.validateHeadlessRequest(
+                    audioFile,
+                    audioHandle,
+                    pcmAudio,
+                    settingId,
+                    setting,
+                    mapping,
+                    framesPerSecond,
+                    startFrame,
+                    endFrame,
+                    frameStep,
+                    audioLevelEffectRatio);
+        }
+
+        /**
+         * Creates a request to analyze a local WAV file using an optional active-model setting ID.
+         *
+         * @param audioFile local WAV file path
+         * @param settingId optional MotionSync setting ID ({@code null} selects the model's default setting)
+         * @param framesPerSecond target output frame rate in FPS
+         * @return validated headless analysis request
+         */
+        public static HeadlessAnalysisRequest forWavPath(
+                final Path audioFile, final String settingId, final double framesPerSecond) {
+            return MotionSyncHeadlessValidation.forWavPath(audioFile, settingId, framesPerSecond);
+        }
+
+        /**
+         * Creates a request to analyze an authorized WAV {@link UserFileHandle} using an optional
+         * active-model setting ID.
+         *
+         * @param audioHandle active read grant for a WAV file
+         * @param settingId optional MotionSync setting ID ({@code null} selects the model's default setting)
+         * @param framesPerSecond target output frame rate in FPS
+         * @return validated headless analysis request
+         */
+        public static HeadlessAnalysisRequest forUserFile(
+                final UserFileHandle audioHandle, final String settingId, final double framesPerSecond) {
+            return MotionSyncHeadlessValidation.forUserFile(audioHandle, settingId, framesPerSecond);
+        }
+
+        /**
+         * Creates a request to analyze an in-memory mono PCM buffer using a standalone mapping.
+         *
+         * @param pcmAudio mono PCM audio buffer
+         * @param mapping standalone MotionSync mapping
+         * @param framesPerSecond target output frame rate in FPS
+         * @return validated headless analysis request
+         */
+        public static HeadlessAnalysisRequest forPcmAudio(
+                final PcmAudioBuffer pcmAudio, final MotionSyncSettings.Mapping mapping, final double framesPerSecond) {
+            return MotionSyncHeadlessValidation.forPcmAudio(pcmAudio, mapping, framesPerSecond);
+        }
+    }
+
+    /**
+     * Evaluated parameter values at a single frame index produced by headless MotionSync analysis.
+     *
+     * @param frameIndex zero-based frame index at the requested {@code framesPerSecond}
+     * @param parameterValues immutable map of Cubism parameter ID to evaluated float value
+     */
+    @CubismEditor(from = "5.0.00")
+    record AnalyzedFrame(int frameIndex, Map<String, Float> parameterValues) {
+
+        /**
+         * Validates non-negative frame index and defensively copies finite parameter values.
+         *
+         * @param frameIndex zero-based frame index
+         * @param parameterValues parameter value map
+         */
+        public AnalyzedFrame {
+            parameterValues = MotionSyncHeadlessValidation.copyAnalyzedFrameValues(frameIndex, parameterValues);
+        }
+    }
+
+    /**
+     * Immutable result of a headless native MotionSync audio analysis run.
+     *
+     * @param available whether native audio analysis succeeded
+     * @param engineVersion reported native engine version when available
+     * @param sampleRate audio sample rate in Hz analyzed by the processor
+     * @param bitDepth audio bit depth reported by the processor (typically {@code 32})
+     * @param framesPerSecond target output frame rate in FPS
+     * @param totalFrameCount total number of frames produced at {@code framesPerSecond} before slicing
+     * @param startFrame zero-based start frame index applied when slicing
+     * @param frameStep frame stride applied when slicing ({@code >= 1})
+     * @param parameterIds ordered Cubism parameter IDs mapped in the analysis
+     * @param frames immutable list of sampled analyzed frames in ascending frame order
+     * @param capabilityNote human-readable status or diagnostic note
+     */
+    @CubismEditor(from = "5.0.00")
+    record HeadlessAnalysisResult(
+            boolean available,
+            Optional<EngineVersion> engineVersion,
+            int sampleRate,
+            int bitDepth,
+            double framesPerSecond,
+            int totalFrameCount,
+            int startFrame,
+            int frameStep,
+            List<String> parameterIds,
+            List<AnalyzedFrame> frames,
+            String capabilityNote) {
+
+        /**
+         * Validates numeric bounds and defensively copies collections.
+         *
+         * @param available whether native audio analysis succeeded
+         * @param engineVersion reported native engine version
+         * @param sampleRate analyzed audio sample rate in Hz
+         * @param bitDepth audio bit depth
+         * @param framesPerSecond target output frame rate in FPS
+         * @param totalFrameCount total frames produced before slicing
+         * @param startFrame zero-based start frame index
+         * @param frameStep frame sampling stride
+         * @param parameterIds ordered Cubism parameter IDs
+         * @param frames sampled analyzed frames
+         * @param capabilityNote status or diagnostic note
+         */
+        public HeadlessAnalysisResult {
+            MotionSyncHeadlessValidation.validateHeadlessResult(
+                    sampleRate, bitDepth, framesPerSecond, totalFrameCount, startFrame, frameStep);
+            engineVersion = engineVersion == null ? Optional.empty() : engineVersion;
+            parameterIds = parameterIds == null ? List.of() : List.copyOf(parameterIds);
+            frames = frames == null ? List.of() : List.copyOf(frames);
+            capabilityNote = capabilityNote == null ? "" : capabilityNote;
+        }
+
+        /**
+         * Returns a fail-closed unavailable analysis result.
+         *
+         * @param capabilityNote explanatory diagnostic note
+         * @return unavailable headless analysis result
+         */
+        public static HeadlessAnalysisResult unavailable(final String capabilityNote) {
+            return new HeadlessAnalysisResult(
+                    false, Optional.empty(), 0, 0, 0.0, 0, 0, 1, List.of(), List.of(), capabilityNote);
         }
     }
 
@@ -648,6 +962,23 @@ public interface MotionSyncService {
         @Override
         public Optional<OwAnalyzedResult> owAnalyzedResult() {
             return Optional.empty();
+        }
+
+        @Override
+        public HeadlessEngineInfo headlessEngineInfo() {
+            return HeadlessEngineInfo.unavailable("MotionSyncService is unavailable.");
+        }
+
+        @Override
+        public HeadlessAnalysisResult analyzeAudioHeadless(final HeadlessAnalysisRequest request) {
+            throw new UnsupportedOperationException("MotionSyncService is unavailable.");
+        }
+
+        @Override
+        public CompletionStage<HeadlessAnalysisResult> analyzeAudioHeadlessAsync(
+                final HeadlessAnalysisRequest request) {
+            return CompletableFuture.failedFuture(
+                    new UnsupportedOperationException("MotionSyncService is unavailable."));
         }
     }
 }

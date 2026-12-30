@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mesh-edit-mirror-axis-enhance
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.6` |
+| 版本 | `0.68.7` |
 | 插件 ID | `dev.turboism.plugin.mesh` |
 | 类别 | `modeling` |
 | 标签 | mesh, artmesh, editing |
@@ -117,6 +117,10 @@ interface: embedded
 
 ## 更新日志
 
+
+### 0.68.7
+
+- 同步插件发布包中的多语言文档。
 ### 0.68.6
 
 - 更新“安装与启用”一节，改为描述当前的随包发布与插件市场获取方式。

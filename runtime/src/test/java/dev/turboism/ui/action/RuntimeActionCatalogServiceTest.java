@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.action.RuntimeActionRegistry;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
+import dev.turboism.keybinding.RuntimeKeybindingService;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.action.ActionDescriptor;
 import dev.turboism.sdk.action.ActionRegistry;
@@ -16,16 +18,22 @@ import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
+import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.plugin.Registration;
+import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class RuntimeActionCatalogServiceTest {
 
@@ -295,6 +303,115 @@ class RuntimeActionCatalogServiceTest {
         // Panel-originated UiActionEvent routing through RuntimeEditorUiActionRouter still works
         router.invoke(OWNER, "owner.widget", java.util.Optional.of(UiActionEvent.toggle("slider.1", true)));
         assertTrue(widgetInvoked.await(2, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void subscribeShortcutChangesAutoUnsubscribesWhenDisposableScopeCloses(@TempDir final Path tempDir)
+            throws Exception {
+        router = new RuntimeEditorUiActionRouter();
+        registry(OWNER);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        router.attachEventBroker(broker);
+        final RuntimeKeybindingService keybindings = new RuntimeKeybindingService(
+                tempDir.resolve("keybindings.properties"), router, id -> id, ignored -> {}, nativeId -> "");
+        keybindings.attachEventBroker(broker);
+        keybindings.load();
+
+        final RuntimeEventBroker.Owner pluginOwner = broker.admit(CALLER);
+        final RuntimeEventBroker.Owner sentinelOwner = broker.admit("dev.turboism.plugin.sentinel");
+        final DisposableScope scope = new DisposableScope();
+        final RuntimeActionCatalogService catalog = new RuntimeActionCatalogService(
+                CALLER,
+                router,
+                new CubismPermissionGate(CALLER, List.of(invokeGrant()), event -> {}, CLOCK),
+                noopLogger(),
+                keybindings,
+                null,
+                scope,
+                pluginOwner.key());
+
+        final AtomicInteger pluginCalls = new AtomicInteger();
+        final CountDownLatch firstDelivery = new CountDownLatch(1);
+        final CountDownLatch secondSentinelDelivery = new CountDownLatch(2);
+        // Intentionally ignore the returned Registration to verify DisposableScope auto-cleanup.
+        catalog.subscribeShortcutChanges(() -> {
+            pluginCalls.incrementAndGet();
+            firstDelivery.countDown();
+        });
+        keybindings.listen(sentinelOwner.key(), secondSentinelDelivery::countDown);
+        pluginOwner.activate();
+        sentinelOwner.activate();
+
+        final String customRow = keybindings.addNativeCommand("Custom One", "Ctrl+Shift+7");
+        assertTrue(firstDelivery.await(3, TimeUnit.SECONDS));
+        assertEquals(1, pluginCalls.get());
+
+        scope.close();
+
+        keybindings.bind(customRow, "Ctrl+Shift+8");
+        assertTrue(secondSentinelDelivery.await(3, TimeUnit.SECONDS));
+        assertEquals(1, pluginCalls.get(), "closing DisposableScope must auto-unsubscribe shortcut listener");
+
+        sentinelOwner.beginClosing();
+        assertTrue(sentinelOwner.awaitQuiescence(Duration.ofSeconds(2)));
+        sentinelOwner.close();
+        pluginOwner.beginClosing();
+        assertTrue(pluginOwner.awaitQuiescence(Duration.ofSeconds(2)));
+        pluginOwner.close();
+        keybindings.close();
+    }
+
+    @Test
+    void subscribeShortcutChangesRejectsSealedScopeWithoutRegisteringRoute() throws Exception {
+        router = new RuntimeEditorUiActionRouter();
+        final List<Runnable> listeners = new CopyOnWriteArrayList<>();
+        final dev.turboism.internal.core.KeybindingService keybindings = stubKeybindingService(List.of(), listeners);
+        final DisposableScope sealedScope = new DisposableScope();
+        sealedScope.close();
+
+        final RuntimeActionCatalogService catalog = new RuntimeActionCatalogService(
+                CALLER,
+                router,
+                new CubismPermissionGate(CALLER, List.of(invokeGrant()), event -> {}, CLOCK),
+                noopLogger(),
+                keybindings,
+                null,
+                sealedScope,
+                null);
+
+        final Registration reg = catalog.subscribeShortcutChanges(() -> {});
+        assertTrue(listeners.isEmpty(), "sealed DisposableScope must not register any shortcut listener");
+        reg.close();
+    }
+
+    @Test
+    void subscribeShortcutChangesSupportsIdempotentManualAndScopeClose() throws Exception {
+        router = new RuntimeEditorUiActionRouter();
+        final List<Runnable> listeners = new CopyOnWriteArrayList<>();
+        final dev.turboism.internal.core.KeybindingService keybindings = stubKeybindingService(List.of(), listeners);
+        final DisposableScope scope = new DisposableScope();
+
+        final RuntimeActionCatalogService catalog = new RuntimeActionCatalogService(
+                CALLER,
+                router,
+                new CubismPermissionGate(CALLER, List.of(invokeGrant()), event -> {}, CLOCK),
+                noopLogger(),
+                keybindings,
+                null,
+                scope,
+                null);
+
+        final AtomicInteger calls = new AtomicInteger();
+        final Registration reg = catalog.subscribeShortcutChanges(calls::incrementAndGet);
+        listeners.forEach(Runnable::run);
+        assertEquals(1, calls.get());
+
+        reg.close();
+        reg.close();
+        scope.close();
+        assertTrue(listeners.isEmpty());
+        listeners.forEach(Runnable::run);
+        assertEquals(1, calls.get());
     }
 
     private static dev.turboism.internal.core.KeybindingService stubKeybindingService(

@@ -10,6 +10,7 @@ import dev.turboism.sdk.ui.window.TurboismCardPageView;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -33,6 +34,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import javax.swing.JComponent;
+import javax.swing.SwingUtilities;
 
 /**
  * Multi-layer concentric sector graph view. The three node classes, pure mask, both, and pure
@@ -118,9 +120,17 @@ final class GraphPanel extends JComponent {
     /** Toggleable classes, where the user and user.inverted legend items share the user class. */
     private static final List<String> CATEGORIES = List.of("user", "mask", "both", "unrelated");
 
+    /** Callback for a right-click context menu on a graph node. */
+    @FunctionalInterface
+    interface NodeContextMenuHandler {
+        void onContextMenu(String guid, Component invoker, int x, int y);
+    }
+
     private final ClipMaskViewerState state;
     private final PluginLocalization localization;
     private final Consumer<String> onNodeClick;
+    private final Consumer<String> onNodeDoubleClick;
+    private final NodeContextMenuHandler onNodeContextMenu;
     private boolean showUnrelated;
     private Set<String> highlightedGuids = Set.of();
     private final List<NodeBox> nodes = new ArrayList<>();
@@ -152,15 +162,37 @@ final class GraphPanel extends JComponent {
             final ClipMaskViewerState state,
             final PluginLocalization localization,
             final Consumer<String> onNodeClick) {
+        this(state, localization, onNodeClick, null, null);
+    }
+
+    GraphPanel(
+            final ClipMaskViewerState state,
+            final PluginLocalization localization,
+            final Consumer<String> onNodeClick,
+            final Consumer<String> onNodeDoubleClick,
+            final NodeContextMenuHandler onNodeContextMenu) {
         this.state = state;
         this.localization = localization;
         this.onNodeClick = onNodeClick;
+        this.onNodeDoubleClick = onNodeDoubleClick;
+        this.onNodeContextMenu = onNodeContextMenu;
         setBackground(TurboismThemeTokens.surfaceBackground());
         setOpaque(true);
         rebuild();
         addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(final MouseEvent event) {
+                if (handlePopup(event)) {
+                    return;
+                }
+                if (SwingUtilities.isRightMouseButton(event)) {
+                    final NodeBox hit = findNode(event.getPoint());
+                    if (hit != null && hit.record != null) {
+                        selectedGuid = hit.record.guid();
+                        repaint();
+                    }
+                    return;
+                }
                 // The legend lives in screen coordinates and wins the hit, so it toggles a class and never selects a
                 // node or pans the canvas.
                 for (int i = 0; i < legendHitBounds.size(); i++) {
@@ -192,12 +224,23 @@ final class GraphPanel extends JComponent {
             public void mouseReleased(final MouseEvent event) {
                 pressPoint = null;
                 dragNode = null;
+                handlePopup(event);
             }
 
             @Override
             public void mouseClicked(final MouseEvent event) {
+                if (SwingUtilities.isRightMouseButton(event)) {
+                    return;
+                }
                 if (event.getClickCount() == 2) {
-                    resetView();
+                    final NodeBox hit = findNode(event.getPoint());
+                    if (hit != null && hit.record != null && onNodeDoubleClick != null) {
+                        selectedGuid = hit.record.guid();
+                        repaint();
+                        onNodeDoubleClick.accept(hit.record.guid());
+                    } else {
+                        resetView();
+                    }
                     return;
                 }
                 if (dragMoved) {
@@ -207,6 +250,20 @@ final class GraphPanel extends JComponent {
                 if (hit != null && hit.record != null) {
                     onNodeClick.accept(hit.record.guid());
                 }
+            }
+
+            private boolean handlePopup(final MouseEvent event) {
+                if (!event.isPopupTrigger() || onNodeContextMenu == null) {
+                    return false;
+                }
+                final NodeBox hit = findNode(event.getPoint());
+                if (hit == null || hit.record == null) {
+                    return false;
+                }
+                selectedGuid = hit.record.guid();
+                repaint();
+                onNodeContextMenu.onContextMenu(hit.record.guid(), GraphPanel.this, event.getX(), event.getY());
+                return true;
             }
         });
         addMouseMotionListener(new MouseAdapter() {
@@ -371,6 +428,11 @@ final class GraphPanel extends JComponent {
         repaint();
     }
 
+    /** Returns the currently selected node GUID in the graph, or {@code null} when none. */
+    String selectedGuid() {
+        return selectedGuid;
+    }
+
     /** Test observation point: the selected node and its direct neighbors, including the node itself. */
     Set<String> selectionHighlightGuids() {
         return selectionSet();
@@ -415,7 +477,7 @@ final class GraphPanel extends JComponent {
         nodes.clear();
         nodesByGuid.clear();
         final List<ClipMaskRecord> rawPool = showUnrelated ? state.records() : state.filterRelated();
-        final List<ClipMaskRecord> pool = filterPoolByTargetKinds(rawPool);
+        final List<ClipMaskRecord> pool = ClipMaskRecordAdapter.filterByTargetKinds(rawPool, allowedTargetKinds);
         // Class-visible set V: all nodes minus the hidden-class nodes and their direct neighbors, hidden as a block.
         final Set<String> visibleCategoryGuids = visibleCategoryGuids(pool);
         // Filter node set: a match on displayName or id, never on guid, plus the direct neighbors, which are the mask
@@ -644,35 +706,6 @@ final class GraphPanel extends JComponent {
             }
         }
         return visible;
-    }
-
-    /**
-     * Filters the pool by {@link #allowedTargetKinds}, keeping any record whose target kind is
-     * allowed plus any mask node referenced by an allowed masked target so directed mask edges
-     * remain intact.
-     */
-    private List<ClipMaskRecord> filterPoolByTargetKinds(final List<ClipMaskRecord> pool) {
-        if (allowedTargetKinds.size() == ClipMaskTargetKind.values().length) {
-            return pool;
-        }
-        if (allowedTargetKinds.isEmpty()) {
-            return List.of();
-        }
-        final Set<String> requiredMaskGuids = new HashSet<>();
-        for (ClipMaskRecord record : pool) {
-            if (record != null && allowedTargetKinds.contains(record.targetKind())) {
-                requiredMaskGuids.addAll(record.orderedMaskGuids());
-            }
-        }
-        final List<ClipMaskRecord> filtered = new ArrayList<>();
-        for (ClipMaskRecord record : pool) {
-            if (record != null
-                    && (allowedTargetKinds.contains(record.targetKind())
-                            || requiredMaskGuids.contains(record.guid()))) {
-                filtered.add(record);
-            }
-        }
-        return filtered;
     }
 
     /** Maps a record to a class: a pure mask becomes mask, a mask that is also a user becomes both, a masked record becomes user, and the rest become unrelated. */
