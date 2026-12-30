@@ -65,7 +65,7 @@ cp "$preview_agent" "$bundle_root/turboism-agent.jar"
 cp "$probe_jar" "$bundle_root/core-acquisition-probe-agent.jar"
 (
   cd "$bundle_root"
-  sha256sum turboism-agent.jar core-acquisition-probe-agent.jar > SHA256SUMS.txt
+  sha256sum turboism-agent.jar core-acquisition-probe-agent.jar >SHA256SUMS.txt
 )
 
 printf '[package] Windows Core acquisition validation bundle: %s\n' "$bundle_root"

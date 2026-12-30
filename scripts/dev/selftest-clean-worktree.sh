@@ -74,7 +74,7 @@ branch_exists() {
 run_gate() {
   local root="$1"
   shift
-  ( cd "${root}/repo" && TURBOISM_SKIP_HOST_CLEANUP=1 bash scripts/dev/clean-worktree.sh "$@" )
+  (cd "${root}/repo" && TURBOISM_SKIP_HOST_CLEANUP=1 bash scripts/dev/clean-worktree.sh "$@")
 }
 
 # ---------- 1. dirty worktree is refused ----------

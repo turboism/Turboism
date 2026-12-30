@@ -12,7 +12,6 @@ import dev.turboism.sdk.cubism.command.EditorFileCommandOptions;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsResult;
 import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
-import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorPsdImportOptions;
 import dev.turboism.sdk.cubism.command.EditorPsdReimportOptions;
@@ -27,8 +26,6 @@ import dev.turboism.ui.host.EdtDispatch;
 import java.awt.GraphicsEnvironment;
 import java.io.File;
 import java.nio.file.Path;
-import java.util.EnumMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -818,10 +815,7 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
     private final VerifiedMemberResolver resolver;
     private final VerifiedMemberResolver editorModelResolver;
     private final String appInstanceAlias;
-    private final VerifiedCommandSupport support;
-    private final VerifiedValidationAndToolsCommandExecutor validationAndToolsExecutor;
-    private final VerifiedModelingMeshCommandExecutor modelingMeshExecutor;
-    private final Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> parameterizedExecutors;
+    private final VerifiedParameterizedCommandExecutor.LazyOperationsState state;
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter;
     private final java.util.function.Consumer<File> templateApplier;
     private final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter;
@@ -1048,7 +1042,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.editorModelResolver = editorModelResolver;
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
-        this.support = new VerifiedCommandSupport(resolver, appInstanceAlias);
         this.authoringWriter = authoringWriter;
         this.animationResourceLifecycleEventsSupplier = animationResourceLifecycleEventsSupplier;
         this.templateApplier = templateApplier == null
@@ -1061,31 +1054,27 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
                     throw new UnsupportedOperationException("Native Model Template service is unavailable");
                 }
                 : templateExporter;
-        this.validationAndToolsExecutor = new VerifiedValidationAndToolsCommandExecutor(
-                support,
+        this.state = new VerifiedParameterizedCommandExecutor.LazyOperationsState(
+                this.resolver,
+                this.editorModelResolver,
+                this.appInstanceAlias,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
                 extendedCommandResolver,
                 activeModelSupplier,
-                headlessChecker == null ? GraphicsEnvironment::isHeadless : headlessChecker);
-        this.modelingMeshExecutor = new VerifiedModelingMeshCommandExecutor(support, modelingCommandResolver);
-        this.parameterizedExecutors = registerExecutors(List.of(
-                new VerifiedExternalAppCommandExecutor(support, externalAppResolver),
-                new VerifiedGridSettingsCommandExecutor(support),
-                new VerifiedParamControllerDisplaySettingsCommandExecutor(support),
-                new VerifiedModelingCommandExecutor(support, editorModelResolver, modelingCommandResolver),
-                modelingMeshExecutor,
-                new VerifiedModelingKeyformCommandExecutor(support, modelingCommandResolver, autoDeformerCreator),
-                new VerifiedAnimationCommandExecutor(support, animationCommandResolver),
-                new VerifiedAnimationEffectCommandExecutor(support, animationCommandResolver),
-                new VerifiedExportCommandExecutor(support, exportCommandResolver),
-                new VerifiedWave2ModelingCommandExecutor(
-                        support, extendedCommandResolver, modelingCommandResolver, autoYureApplier),
-                new VerifiedParameterSettingsCommandExecutor(
-                        support,
-                        extendedCommandResolver,
-                        modelingCommandResolver,
-                        editorModelResolver,
-                        activeModelSupplier),
-                validationAndToolsExecutor));
+                headlessChecker == null ? GraphicsEnvironment::isHeadless : headlessChecker,
+                autoDeformerCreator,
+                autoYureApplier);
+    }
+
+    boolean isSupportInitialized() {
+        return state.isSupportInitialized();
+    }
+
+    private VerifiedCommandSupport requireSupport() {
+        return state.requireSupport();
     }
 
     /**
@@ -1118,21 +1107,7 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
      * @param lifecycle the session mesh-edit command lifecycle interceptor
      */
     void bindMeshEditCommandLifecycle(final VerifiedEditorCommandAdapter.MeshEditCommandLifecycle lifecycle) {
-        this.modelingMeshExecutor.bindMeshEditCommandLifecycle(Objects.requireNonNull(lifecycle, "lifecycle"));
-    }
-
-    private static Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> registerExecutors(
-            final List<VerifiedParameterizedCommandExecutor> executors) {
-        final EnumMap<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> map =
-                new EnumMap<>(EditorParameterizedCommand.class);
-        for (VerifiedParameterizedCommandExecutor executor : executors) {
-            for (EditorParameterizedCommand command : executor.supportedCommands()) {
-                if (map.put(command, executor) != null) {
-                    throw new IllegalStateException("Duplicate parameterized command executor registered: " + command);
-                }
-            }
-        }
-        return Map.copyOf(map);
+        state.bindMeshEditCommandLifecycle(lifecycle);
     }
 
     EditorCommandResult execute(final EditorParameterizedRequest request) {
@@ -1141,7 +1116,8 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
 
     EditorCommandResult execute(final EditorParameterizedRequest request, final Path resolvedFile) {
         Objects.requireNonNull(request, "request");
-        final VerifiedParameterizedCommandExecutor executor = parameterizedExecutors.get(request.command());
+        final VerifiedParameterizedCommandExecutor executor =
+                state.parameterizedExecutors().get(request.command());
         if (executor == null) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
@@ -1150,18 +1126,18 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
 
     EditorModelingStatisticsResult executeModelingStatistics(final EditorModelingStatisticsRequest request) {
         Objects.requireNonNull(request, "request");
-        return validationAndToolsExecutor.executeModelingStatistics(request);
+        return state.validationAndToolsExecutor().executeModelingStatistics(request);
     }
 
     EditorDeformerValidationResult executeDeformerValidation(final EditorValidateDeformerDialogRequest request) {
         Objects.requireNonNull(request, "request");
-        return validationAndToolsExecutor.executeDeformerValidation(request);
+        return state.validationAndToolsExecutor().executeDeformerValidation(request);
     }
 
     EditorParameterMappingValidationResult executeParameterMappingValidation(
             final EditorValidateParameterMappingDialogRequest request) {
         Objects.requireNonNull(request, "request");
-        return validationAndToolsExecutor.executeParameterMappingValidation(request);
+        return state.validationAndToolsExecutor().executeParameterMappingValidation(request);
     }
 
     EditorCommandResult execute(final ResolvedEditorFileCommand command) {
@@ -1293,8 +1269,9 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
                 && !PsdModelImporter.supportsBlendModePolicy(resolver.admittedCubismVersion(), blendModePolicy)) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
         }
-        support.requireResolvable(appInstanceAlias, Aliases.FILE_OPEN_MODEL);
-        final Object app = support.appInstance();
+        final VerifiedCommandSupport currentSupport = requireSupport();
+        currentSupport.requireResolvable(appInstanceAlias, Aliases.FILE_OPEN_MODEL);
+        final Object app = currentSupport.appInstance();
         if (app == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
         }
@@ -1341,20 +1318,21 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
 
         // Short EDT pre-check to resolve the active modeling document and model source.
         final ReimportContext context = EdtDispatch.call("Cubism PSD re-import context pre-check", () -> {
-            support.requireResolvable(
+            final VerifiedCommandSupport currentSupport = requireSupport();
+            currentSupport.requireResolvable(
                     appInstanceAlias,
                     Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
                     Aliases.CANVAS_MODELING_VIEW,
                     Aliases.CANVAS_MODELING_DOC,
                     Aliases.CANVAS_MODEL_SOURCE);
-            final Object app = support.appInstance();
+            final Object app = currentSupport.appInstance();
             if (app == null) {
                 return ReimportContext.failed(
                         new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId()));
             }
             final Object viewContext =
                     callSites(resolver).canvasCurrentViewContext().invoke(app);
-            final Object document = support.modelingDocument(viewContext);
+            final Object document = currentSupport.modelingDocument(viewContext);
             if (document == null) {
                 return ReimportContext.failed(
                         new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId()));
@@ -1741,13 +1719,14 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
             final Object expectedDocument,
             final Object expectedModelSource,
             final String commandId) {
-        final Object currentApp = support.appInstance();
+        final VerifiedCommandSupport currentSupport = requireSupport();
+        final Object currentApp = currentSupport.appInstance();
         if (currentApp != expectedApp) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
         final Object currentViewContext =
                 callSites(resolver).canvasCurrentViewContext().invoke(currentApp);
-        final Object currentDocument = support.modelingDocument(currentViewContext);
+        final Object currentDocument = currentSupport.modelingDocument(currentViewContext);
         if (currentDocument != expectedDocument) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
@@ -1788,18 +1767,19 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
     }
 
     private EditorCommandResult saveAs(final ResolvedEditorFileCommand command) {
-        support.sceneContext().requireSceneContentSelectors();
-        support.requireResolvable(Aliases.FILE_SAVE_SCENE, Aliases.FILE_SAVE_MODEL);
+        final VerifiedCommandSupport currentSupport = requireSupport();
+        currentSupport.sceneContext().requireSceneContentSelectors();
+        currentSupport.requireResolvable(Aliases.FILE_SAVE_SCENE, Aliases.FILE_SAVE_MODEL);
         final EditorFileUsePointGuard.Result admission = EditorFileUsePointGuard.admit(command);
         if (!admission.allowed()) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
         }
         final Object viewContext =
-                callSites(resolver).canvasCurrentViewContext().invoke(support.appInstance());
+                callSites(resolver).canvasCurrentViewContext().invoke(currentSupport.appInstance());
         final File target = command.file().toFile();
-        final Object sceneDoc = support.sceneContext().sceneDocument(viewContext);
+        final Object sceneDoc = currentSupport.sceneContext().sceneDocument(viewContext);
         if (sceneDoc != null) {
-            final Object content = support.sceneContext().animationContent(sceneDoc);
+            final Object content = currentSupport.sceneContext().animationContent(sceneDoc);
             if (content == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
             }
@@ -1808,7 +1788,7 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
                     ? new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId())
                     : new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
         }
-        final Object document = support.modelingDocument(viewContext);
+        final Object document = currentSupport.modelingDocument(viewContext);
         if (document == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
         }
@@ -1833,7 +1813,7 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
                                 .CAPABILITY_ID,
                         dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
                                 .REQUIRED_ALIASES)) {
-            support.requireResolvable(Aliases.CANVAS_MODEL_SOURCE);
+            requireSupport().requireResolvable(Aliases.CANVAS_MODEL_SOURCE);
             final Object source = callSites(resolver).canvasModelSource().invoke(document);
             saved = NativeInterpolationSaveCache.save(editorModelResolver, source, () ->
                     (Boolean) callSites(resolver).fileSaveModel().invoke(document, target, false));
@@ -1863,11 +1843,11 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
     }
 
     VerifiedCommandCallSites callSites(final VerifiedMemberResolver targetResolver) {
-        return support.callSites(targetResolver);
+        return requireSupport().callSites(targetResolver);
     }
 
     @Override
     public void close() {
-        support.close();
+        state.close();
     }
 }

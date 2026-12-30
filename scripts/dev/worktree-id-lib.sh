@@ -7,9 +7,9 @@
 sanitize_turboism_worktree_id() {
   local raw="$1"
   local sanitized
-  sanitized="$(printf '%s' "$raw" \
-    | tr '[:upper:]' '[:lower:]' \
-    | sed -E 's/[^a-z0-9-]+/-/g; s/^-+//; s/-+$//; s/-{2,}/-/g')"
+  sanitized="$(printf '%s' "$raw" |
+    tr '[:upper:]' '[:lower:]' |
+    sed -E 's/[^a-z0-9-]+/-/g; s/^-+//; s/-+$//; s/-{2,}/-/g')"
   printf '%s\n' "$sanitized"
 }
 
@@ -20,10 +20,10 @@ validate_id() {
     return 1
   fi
   case "${id}" in
-    test|tmp|new|main-copy|my-work)
-      echo "Forbidden worktree ID: ${id}" >&2
-      return 1
-      ;;
+  test | tmp | new | main-copy | my-work)
+    echo "Forbidden worktree ID: ${id}" >&2
+    return 1
+    ;;
   esac
   return 0
 }

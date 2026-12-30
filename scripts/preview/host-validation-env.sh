@@ -14,27 +14,33 @@ if [[ "${TURBOISM_HOST_VALIDATION_ENV_LOADED:-}" != "$BASHPID" ]]; then
   if [[ -f "$_turboism_env_file" ]]; then
     while IFS= read -r _turboism_env_line || [[ -n "$_turboism_env_line" ]]; do
       [[ "$_turboism_env_line" =~ ^[[:space:]]*(#|$) ]] && continue
-      [[ "$_turboism_env_line" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] \
-        || { printf 'host validation: invalid .env assignment (values are not printed)\n' >&2; return 2; }
+      [[ "$_turboism_env_line" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] ||
+        {
+          printf 'host validation: invalid .env assignment (values are not printed)\n' >&2
+          return 2
+        }
       _turboism_env_key="${BASH_REMATCH[2]}"
       _turboism_env_value="${BASH_REMATCH[3]}"
-      [[ "$_turboism_env_key" == TURBOISM_* ]] \
-        || { printf 'host validation: .env key must start with TURBOISM_: %s\n' "$_turboism_env_key" >&2; return 2; }
+      [[ "$_turboism_env_key" == TURBOISM_* ]] ||
+        {
+          printf 'host validation: .env key must start with TURBOISM_: %s\n' "$_turboism_env_key" >&2
+          return 2
+        }
       # This is a data parser, not `source`: command substitution and shell code
       # remain literal text. Matching single or double quotes are removed only
       # so paths containing spaces are convenient to write.
       _turboism_env_value="${_turboism_env_value#"${_turboism_env_value%%[![:space:]]*}"}"
       _turboism_env_value="${_turboism_env_value%"${_turboism_env_value##*[![:space:]]}"}"
-      if [[ "$_turboism_env_value" != \"* && "$_turboism_env_value" != \'* \
-        && "$_turboism_env_value" =~ [[:space:]] ]]; then
+      if [[ "$_turboism_env_value" != \"* && "$_turboism_env_value" != \'* &&
+        "$_turboism_env_value" =~ [[:space:]] ]]; then
         printf 'host validation: unquoted whitespace in .env key %s (value is not printed)\n' \
           "$_turboism_env_key" >&2
         return 2
       fi
       if [[ "$_turboism_env_value" == \"* || "$_turboism_env_value" == \'* ]]; then
         _turboism_env_quote="${_turboism_env_value:0:1}"
-        if [[ ${#_turboism_env_value} -lt 2 \
-          || "${_turboism_env_value: -1}" != "$_turboism_env_quote" ]]; then
+        if [[ ${#_turboism_env_value} -lt 2 ||
+          "${_turboism_env_value: -1}" != "$_turboism_env_quote" ]]; then
           printf 'host validation: unmatched quote in .env key %s (value is not printed)\n' \
             "$_turboism_env_key" >&2
           return 2
@@ -44,7 +50,7 @@ if [[ "${TURBOISM_HOST_VALIDATION_ENV_LOADED:-}" != "$BASHPID" ]]; then
       if [[ ! -v "$_turboism_env_key" ]]; then
         export "$_turboism_env_key=$_turboism_env_value"
       fi
-    done < "$_turboism_env_file"
+    done <"$_turboism_env_file"
   fi
 
   : "${TURBOISM_HOST_VALIDATION_SSH_HOST:=}"
@@ -200,19 +206,19 @@ turboism_expected_core_tuple() {
     return 2
   }
   case "${version:0:2}" in
-    50|51) printf '5.0.0\n' ;;
-    52) printf '5.0.256\n' ;;
-    53)
-      if (( 10#${version:2:2} < 4 )); then
-        printf '6.0.257\n'
-      else
-        printf '6.0.513\n'
-      fi
-      ;;
-    *)
-      printf 'error: no observed Core tuple for %s\n' "$version" >&2
-      return 2
-      ;;
+  50 | 51) printf '5.0.0\n' ;;
+  52) printf '5.0.256\n' ;;
+  53)
+    if ((10#${version:2:2} < 4)); then
+      printf '6.0.257\n'
+    else
+      printf '6.0.513\n'
+    fi
+    ;;
+  *)
+    printf 'error: no observed Core tuple for %s\n' "$version" >&2
+    return 2
+    ;;
   esac
 }
 
@@ -225,7 +231,8 @@ turboism_cubism_install_dir_windows() {
   local env_py="$root_dir/scripts/preview/host_validation_evidence.py"
   if [[ -f "$env_py" ]]; then
     local folder
-    folder="$(python3 - "$env_py" "$version" <<'PY'
+    folder="$(
+      python3 - "$env_py" "$version" <<'PY'
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("hv_ev", sys.argv[1])
 mod = importlib.util.module_from_spec(spec)
@@ -233,7 +240,7 @@ spec.loader.exec_module(mod)
 entry = mod.HOSTS.get(sys.argv[2])
 print(entry[0] if entry else f"Live2D Cubism {sys.argv[2][0]}.{sys.argv[2][1]}.{sys.argv[2][2:]}")
 PY
-)"
+    )"
     printf 'C:/Program Files/%s\n' "$folder"
   else
     printf 'C:/Program Files/Live2D Cubism %s\n' "$semver"
@@ -272,7 +279,7 @@ PY
 turboism_core_acquisition_metadata() {
   local meta
   meta="$(turboism_core_acquisition_metadata_tsv "$1")" || return $?
-  IFS=$'\t' read -r profile editor_jar_sha256 core_jar_sha256 <<< "$meta"
+  IFS=$'\t' read -r profile editor_jar_sha256 core_jar_sha256 <<<"$meta"
   export profile editor_jar_sha256 core_jar_sha256
 }
 
@@ -290,7 +297,10 @@ turboism_select_fixture_tsv() {
   if [ -n "${!pspec:-}" ]; then
     src="${!pspec}"
     sha="${!sspec:-}"
-    [ -n "$sha" ] || { printf 'host validation: %s set but %s missing\n' "$pspec" "$sspec" >&2; return 2; }
+    [ -n "$sha" ] || {
+      printf 'host validation: %s set but %s missing\n' "$pspec" "$sspec" >&2
+      return 2
+    }
   elif [ -n "${!sspec:-}" ]; then
     turboism_require_env "$pspec" "Cubism $semver fixture path" || return
   else
@@ -307,6 +317,6 @@ turboism_select_fixture_tsv() {
 turboism_select_fixture() {
   local selected
   selected="$(turboism_select_fixture_tsv "$1")" || return $?
-  IFS=$'\t' read -r fixture_src fixture_sha256 <<< "$selected"
+  IFS=$'\t' read -r fixture_src fixture_sha256 <<<"$selected"
   export fixture_src fixture_sha256
 }

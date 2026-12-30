@@ -23,23 +23,28 @@ EOF
 
 requested_id=""
 case "${1:-}" in
-  -h|--help)
-    usage
-    exit 0
-    ;;
-  --id)
-    requested_id="${2:-}"
-    [ -n "$requested_id" ] || { usage >&2; exit 1; }
-    shift 2
-    ;;
-  '')
-    ;;
-  *)
-    requested_id="$1"
-    shift
-    ;;
+-h | --help)
+  usage
+  exit 0
+  ;;
+--id)
+  requested_id="${2:-}"
+  [ -n "$requested_id" ] || {
+    usage >&2
+    exit 1
+  }
+  shift 2
+  ;;
+'') ;;
+*)
+  requested_id="$1"
+  shift
+  ;;
 esac
-[ "$#" -eq 0 ] || { usage >&2; exit 1; }
+[ "$#" -eq 0 ] || {
+  usage >&2
+  exit 1
+}
 [ -z "$requested_id" ] || export TURBOISM_WORKTREE_ID="$requested_id"
 WT_ID="$(bash "$SCRIPT_DIR/worktree-id.sh")"
 

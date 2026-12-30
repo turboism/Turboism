@@ -26,15 +26,15 @@ probe_run_id_is_valid() {
 normalize_path() {
   local path=$1 out="" part
   case "$path" in
-    /*) ;;
-    *) path="$PWD/$path" ;;
+  /*) ;;
+  *) path="$PWD/$path" ;;
   esac
-  IFS='/' read -ra parts <<< "$path"
+  IFS='/' read -ra parts <<<"$path"
   for part in "${parts[@]}"; do
     case "$part" in
-      "" | ".") ;;
-      "..") out=${out%/*} ;;
-      *) out="$out/$part" ;;
+    "" | ".") ;;
+    "..") out=${out%/*} ;;
+    *) out="$out/$part" ;;
     esac
   done
   [[ -n "$out" ]] || out="/"
@@ -77,11 +77,11 @@ probe_run_dir() {
   task_runs=$(normalize_path "$literal_runs")
   run=$(normalize_path "$literal_candidate")
   case "$run" in
-    "$task_runs/"*) ;;
-    *)
-      echo "RUN_ID escapes the task runs directory: $run" >&2
-      return 3
-      ;;
+  "$task_runs/"*) ;;
+  *)
+    echo "RUN_ID escapes the task runs directory: $run" >&2
+    return 3
+    ;;
   esac
   printf '%s\n' "$run"
 }

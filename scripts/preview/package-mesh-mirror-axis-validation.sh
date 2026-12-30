@@ -37,12 +37,12 @@ trap 'rm -rf "$probe_tmp"' EXIT
 mkdir -p "$probe_tmp/$probe_class_rel" "$probe_tmp/META-INF/turboism/i18n"
 find "$test_classes/$probe_class_rel" -maxdepth 1 -type f \
   \( -name 'WindowsMeshMirrorAxisValidationProbe.class' \
-     -o -name 'WindowsMeshMirrorAxisValidationProbe$*.class' \) \
+  -o -name 'WindowsMeshMirrorAxisValidationProbe$*.class' \) \
   -exec cp {} "$probe_tmp/$probe_class_rel/" \;
 cp "$probe_descriptor" "$probe_tmp/META-INF/turboism/plugin.json"
 # PluginJarContract requires the declared i18n base-name catalog inside the jar.
 printf '# Mesh mirror axis validation probe: no localized messages.\n' \
-  > "$probe_tmp/META-INF/turboism/i18n/messages.properties"
+  >"$probe_tmp/META-INF/turboism/i18n/messages.properties"
 (
   cd "$probe_tmp"
   jar --create --file "$bundle_root/plugins/mesh-mirror-axis-validation-probe.jar" \
@@ -51,8 +51,8 @@ printf '# Mesh mirror axis validation probe: no localized messages.\n' \
     META-INF/turboism/plugin.json \
     META-INF/turboism/i18n/messages.properties
 )
-if jar tf "$bundle_root/plugins/mesh-mirror-axis-validation-probe.jar" \
-  | grep -Eq 'WindowsMeshMirrorAxisValidationProbeTest|\.java$'; then
+if jar tf "$bundle_root/plugins/mesh-mirror-axis-validation-probe.jar" |
+  grep -Eq 'WindowsMeshMirrorAxisValidationProbeTest|\.java$'; then
   printf 'error: probe package contains test/source artifacts\n' >&2
   exit 1
 fi

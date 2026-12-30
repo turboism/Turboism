@@ -36,6 +36,16 @@ public final class VerifiedCallSiteBundle implements AutoCloseable {
     }
 
     /**
+     * Creates an empty lifecycle container for manually registered {@link AutoCloseable} handles
+     * without retaining a strong reference to a {@link VerifiedMemberResolver}.
+     *
+     * @return a new empty lifecycle container
+     */
+    public static VerifiedCallSiteBundle empty() {
+        return new VerifiedCallSiteBundle();
+    }
+
+    /**
      * Builds a prebound table using a fresh bundle, closing any already-bound handles in reverse
      * order if {@code factory} throws before completing.
      *

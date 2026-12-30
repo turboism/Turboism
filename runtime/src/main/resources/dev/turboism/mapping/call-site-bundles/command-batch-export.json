@@ -1,0 +1,34 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.command.batch",
+  "className": "GeneratedBatchSceneExportCallSites",
+  "description": "Generated prebound call sites for multi-scene batch animation export scene enumeration.",
+  "strictAccessors": true,
+  "entries": {
+    "animationContentSceneDocs": {
+      "alias": "cubism.editor-command.file.animation-content.scene-docs",
+      "kind": "method"
+    },
+    "sceneDocSceneSource": {
+      "alias": "cubism.editor-command.file.scene-doc.scene-source",
+      "kind": "method"
+    },
+    "sceneSourceIsExportMotionFile": {
+      "alias": "cubism.editor-command.file.scene-source.is-export-motion-file",
+      "kind": "method"
+    },
+    "sceneSourceSceneName": {
+      "alias": "cubism.editor-command.file.scene-source.scene-name",
+      "kind": "method"
+    },
+    "sceneSourceGuid": {
+      "alias": "cubism.editor-command.file.scene-source.guid",
+      "kind": "method"
+    },
+    "guidValue": {
+      "alias": "cubism.editor-command.file.guid.value",
+      "kind": "method"
+    }
+  }
+}

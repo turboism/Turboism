@@ -18,9 +18,9 @@ import org.gradle.testing.jacoco.tasks.JacocoReport
 
 val codeQualityJavaHome = JavaToolchainHomes.compilerHome(project, 17)
 
-// The ratchet rule set the gate enforces unless -PturboismCodeQualityRules selects a subset.
+// The zero-backlog rule set the gate enforces unless -PturboismCodeQualityRules selects a subset.
 val DEFAULT_CODE_QUALITY_RULES =
-    "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages," +
+    "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages,kdoc," +
         "naming,assets,edt-dispatch,controlchars,startup-dialogs,no-timers,shared-utils," +
         "host-mapping-externalization,adapter-reflection-guardrail," +
         "python-runtime-docstrings,validation-catalog"
@@ -120,9 +120,8 @@ tasks.register<Exec>("checkPluginSourceDiscoveryCoverage") {
 }
 
 /*
- * Wired into devCheck as a ratchet: the naming and asset rules are enforced absolutely,
- * and Javadoc is enforced as a non-increasing maximum so new undocumented public API is blocked
- * immediately while the existing backlog burns down.
+ * Wired into devCheck: Javadoc, KDoc, naming, asset, and source-hygiene rules are all enforced
+ * strictly at zero backlog, while python-runtime-docstrings is enforced as a per-directory ratchet.
  * -PturboismCodeQualityRules selects a subset; -PturboismCodeQualityStrict=true demands zero.
  */
 tasks.register<Exec>("checkCodeQuality") {
@@ -163,10 +162,12 @@ tasks.register<Exec>("checkCodeQuality") {
         fileTree("core/compatibility-policy/src/main/java") { include("**/*.java") },
         fileTree("core/event-processor/src/main/java") { include("**/*.java") },
         fileTree("plugins") { include("**/src/main/**/*.java") },
+        fileTree("packaging/java-installer/listener-src") { include("**/*.java") },
+        fileTree("testing/test-support/src/main/java") { include("**/*.java") },
         fileTree("scripts/verification-sources/templates") { include("**/*.java") },
         fileTree("compatibility/cubism") { include("**/*.json") },
     )
-    // The controlchars rule also scans these roots for literal control bytes.
+    // The controlchars and kdoc rules also scan these roots for literal control bytes and KDoc.
     inputs.files(
         fileTree("runtime/src/test/java") { include("**/*.java") },
         fileTree("runtime/src/testFixtures/java") { include("**/*.java") },
@@ -174,7 +175,7 @@ tasks.register<Exec>("checkCodeQuality") {
         fileTree("core/compatibility-policy/src/test/java") { include("**/*.java") },
         fileTree("bootstrap/src/test/java") { include("**/*.java") },
         fileTree("testing/integration-tests/src/test/java") { include("**/*.java") },
-        fileTree("buildSrc") { include("**/*.java", "**/*.kts") },
+        fileTree("buildSrc") { include("**/*.java", "**/*.kt", "**/*.kts") },
         fileTree("scripts") { include("**/*.py") },
         fileTree("gradle") { include("**/*.kts") },
         "build.gradle.kts",
@@ -329,17 +330,18 @@ val checkRepositoryHygiene by
     }
 
 /*
- * shellcheck runs at error severity as a hard blocker (0 errors allowed) and enforces a
- * non-increasing warning ratchet (`shellcheck -S warning -f json1`) against
- * scripts/shellcheck-warning-baseline.json so existing warning counts may only decrease
- * and new scripts must introduce 0 warnings. A missing shellcheck or python3 binary fails
- * the gate instead of silently skipping it; CI installs shellcheck via apt (see
- * .github/workflows/ci.yml) and .github/CONTRIBUTING.md lists it as a local requirement.
+ * shellcheck runs at error severity as a hard blocker (0 errors allowed), shfmt enforces
+ * canonical 2-space indentation on managed shell scripts (excluding gradlew and validation/),
+ * and shellcheck enforces a non-increasing warning ratchet (`shellcheck -S warning -f json1`)
+ * against scripts/shellcheck-warning-baseline.json so existing warning counts may only decrease
+ * and new scripts must introduce 0 warnings. A missing shellcheck, shfmt, or python3 binary fails
+ * the gate instead of silently skipping it; CI installs shellcheck and shfmt via apt (see
+ * .github/workflows/ci.yml) and .github/CONTRIBUTING.md lists them as local requirements.
  */
 tasks.register<Exec>("checkShellLint") {
     group = "verification"
     description =
-        "Runs shellcheck and its fail-closed regression fixtures over tracked shell scripts."
+        "Runs shellcheck, shfmt, and their fail-closed regression fixtures over tracked shell scripts."
     workingDir(rootDir)
     inputs.file("scripts/check_shell_lint.sh")
     inputs.file("scripts/shellcheck-warning-baseline.json")
@@ -396,9 +398,27 @@ tasks.register<Exec>("checkShellLint") {
         }
     )
 
+    val shfmtBinPath =
+        CommandLine.value(
+                project,
+                commandLine =
+                    listOf(
+                        "bash",
+                        "-c",
+                        "command -v -- \"\${SHFMT_BIN:-shfmt}\" || true",
+                    ),
+                workingDirectory = rootDir,
+            )
+            .map { it.trimmedStandardOutput() }
+
+    inputs.property("shfmtPath", shfmtBinPath.map { it.ifEmpty { "absent" } })
+    inputs.files(
+        shfmtBinPath.map { path -> if (path.isNotEmpty()) listOf(File(path)) else emptyList() }
+    )
+
     VerificationStamps.apply(this) {
-        // Absence of the binary now fails the gate, so a successful run always stamps.
-        shellcheckBinPath.get().isNotEmpty()
+        // Absence of either binary fails the gate, so a successful run always stamps.
+        shellcheckBinPath.get().isNotEmpty() && shfmtBinPath.get().isNotEmpty()
     }
     val repositoryRoot = rootDir.toPath()
     commandLine("bash", "scripts/check_shell_lint.sh")
@@ -537,6 +557,13 @@ tasks.register<Exec>("formatPython") {
         "Formats active Python directories (scripts/, packaging/, plugins/, testing/) with pinned ruff."
     workingDir(rootDir)
     commandLine("python3", "scripts/check_python_lint.py", "--format")
+}
+
+tasks.register<Exec>("formatShell") {
+    group = "formatting"
+    description = "Formats managed shell scripts (excluding gradlew and validation/) with shfmt."
+    workingDir(rootDir)
+    commandLine("bash", "scripts/check_shell_lint.sh", "--format")
 }
 
 /*
