@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.editor.model;
 
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import java.io.File;
 import java.util.ArrayList;
@@ -51,27 +50,25 @@ final class NativeLegacyModelTemplateApplier {
         NativeModelTemplateBridge.ensureModelImageTextureMode(ctx.source());
 
         final NativeLegacyModelTemplateResolver.ResolvedLegacyTemplateApi api = ctx.api();
-        final Object dstModel =
-                HostHandleBinder.newInstance(api.modelCtor(), ctx.source(), null, LEGACY_DST_LABEL, LEGACY_DST_SIZE);
-        final Object srcModel = NativeModelTemplateBridge.invoke(
-                api.modelLoadMethod(), api.modelCompanion(), templateModelFile, LEGACY_SRC_LABEL, LEGACY_SRC_SIZE);
-        final Object templateSource = NativeModelTemplateBridge.invoke(api.modelSourceGetter(), srcModel);
+        final Object dstModel = api.newModel(ctx.source(), null, LEGACY_DST_LABEL, LEGACY_DST_SIZE);
+        final Object srcModel = api.loadModel(templateModelFile, LEGACY_SRC_LABEL, LEGACY_SRC_SIZE);
+        final Object templateSource = api.modelSource(srcModel);
         final Object completePack = NativeModelTemplateBridge.call(ctx.app(), NativeModelTemplateBridge.COMPLETE_PACK);
-        final Object session = HostHandleBinder.newInstance(api.sessionCtor(), completePack, ctx.document());
-        NativeModelTemplateBridge.invoke(api.sessionSetDst(), session, dstModel);
-        NativeModelTemplateBridge.invoke(api.sessionSetSrc(), session, srcModel);
-        NativeModelTemplateBridge.invoke(api.sessionSetFile(), session, templateModelFile);
-        NativeModelTemplateBridge.invoke(api.sessionInitPairing(), session);
+        final Object session = api.newSession(completePack, ctx.document());
+        api.setSessionDst(session, dstModel);
+        api.setSessionSrc(session, srcModel);
+        api.setSessionFile(session, templateModelFile);
+        api.initSessionPairing(session);
 
         final List<ModelTemplateService.ArtMeshMapping> appliedMappings =
                 readLegacyMappings(api, session, templateSource, ctx.source());
 
         return bridge.runApplyTransaction(
                 fileName, ModelTemplateService.IdMergeMode.OVERWRITE, ctx.source(), appliedMappings, edit -> {
-                    NativeModelTemplateBridge.invoke(api.applyEngineMethod(), api.applyEngineSingleton(), session);
-                    final Object templateUndo = NativeModelTemplateBridge.invoke(api.sessionUndoGroup(), session);
+                    api.applySession(session);
+                    final Object templateUndo = api.sessionUndoGroup(session);
                     if (templateUndo != null) {
-                        NativeModelTemplateBridge.invoke(api.groupUndoPlusAssign(), edit, templateUndo);
+                        api.attachUndo(edit, templateUndo);
                     }
                     return ctx.source();
                 });
@@ -87,7 +84,7 @@ final class NativeLegacyModelTemplateApplier {
                 NativeModelTemplateBridge.list(templateSource, NativeModelTemplateBridge.ALL_MESHES));
         final Map<Object, String> targetIdsByGuid = NativeModelTemplateBridge.idByGuid(
                 NativeModelTemplateBridge.list(targetSource, NativeModelTemplateBridge.ALL_MESHES));
-        final Map<?, ?> raw = (Map<?, ?>) NativeModelTemplateBridge.invoke(api.sessionPairMap(), session);
+        final Map<?, ?> raw = api.sessionPairMap(session);
         if (raw == null || raw.isEmpty()) {
             return List.of();
         }

@@ -1106,6 +1106,12 @@
         "5.1.00..5.3.05": null
       }
     },
+    "cubism.doc.modeling.ui.template.legacyModelCompanion": {
+      "default": "com/live2d/cubism/doc/modeling/ui/template/c$a",
+      "overrides": {
+        "5.1.00..5.3.05": null
+      }
+    },
     "cubism.doc.modeling.ui.template.legacySession": {
       "default": "com/live2d/cubism/doc/modeling/ui/template/j",
       "overrides": {

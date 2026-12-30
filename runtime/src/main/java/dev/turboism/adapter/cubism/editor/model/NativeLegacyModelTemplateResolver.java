@@ -1,24 +1,37 @@
 package dev.turboism.adapter.cubism.editor.model;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
 
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.io.File;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
+import java.lang.reflect.InvocationTargetException;
+import java.util.Map;
 
 /**
  * Resolves and caches the Cubism 5.0 legacy native Model Template apply engine handles from
- * externalized host-symbol tables.
+ * declarative {@code host-bindings/editor-model-template-legacy.json} bindings.
  */
 final class NativeLegacyModelTemplateResolver {
 
-    private static final String GROUP_UNDO = "com.live2d.undo.GroupUndo";
-    private static final String AC_UNDOABLE = "com.live2d.undo.ACUndoable";
-    private static final String GROUP_UNDO_PLUS_ASSIGN = hostSymbol("nativeMeshMirrorReflectionOps.plusAssign");
+    private static final String HOST_BINDINGS_TABLE = "editor-model-template-legacy";
+
+    private static final MethodType MODEL_CTOR_TYPE =
+            MethodType.methodType(Object.class, Object.class, Object.class, String.class, int.class);
+    private static final MethodType MODEL_LOAD_TYPE =
+            MethodType.methodType(Object.class, Object.class, File.class, String.class, int.class);
+    private static final MethodType UNARY_OBJECT_TYPE = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType UNARY_MAP_TYPE = MethodType.methodType(Map.class, Object.class);
+    private static final MethodType STATIC_GETTER_TYPE = MethodType.methodType(Object.class);
+    private static final MethodType SESSION_CTOR_TYPE = MethodType.methodType(Object.class, Object.class, Object.class);
+    private static final MethodType VOID_OBJ_OBJ_TYPE = MethodType.methodType(void.class, Object.class, Object.class);
+    private static final MethodType VOID_OBJ_FILE_TYPE = MethodType.methodType(void.class, Object.class, File.class);
+    private static final MethodType VOID_OBJ_TYPE = MethodType.methodType(void.class, Object.class);
+    private static final MethodType VOID_OBJ_OBJ_OBJ_TYPE =
+            MethodType.methodType(void.class, Object.class, Object.class, Object.class);
 
     private static final ReflectCaches.PerClassLoaderCache<ResolvedLegacyTemplateApi> LEGACY_CACHE =
             ReflectCaches.perClassLoader();
@@ -40,99 +53,44 @@ final class NativeLegacyModelTemplateResolver {
      */
     static ResolvedLegacyTemplateApi resolveLegacy(final ClassLoader loader, final String cubismVersion)
             throws ReflectiveOperationException {
-        final String modelName = NativeModelTemplateResolver.resolveHostClassName(cubismVersion, "legacyTemplateModel");
-        final String sessionName =
-                NativeModelTemplateResolver.resolveHostClassName(cubismVersion, "legacyTemplateSession");
-        final String applyEngineName =
-                NativeModelTemplateResolver.resolveHostClassName(cubismVersion, "legacyTemplateApplyEngine");
-        final String setDstName =
-                NativeModelTemplateResolver.resolveHostClassName(cubismVersion, "legacyTemplateSessionSetDst");
-        final String setSrcName =
-                NativeModelTemplateResolver.resolveHostClassName(cubismVersion, "legacyTemplateSessionSetSrc");
-        final String initPairingName =
-                NativeModelTemplateResolver.resolveHostClassName(cubismVersion, "legacyTemplateSessionInitPairing");
-        final String pairMapName =
-                NativeModelTemplateResolver.resolveHostClassName(cubismVersion, "legacyTemplateSessionPairMap");
-        final String clearPairsName =
-                NativeModelTemplateResolver.resolveHostClassName(cubismVersion, "legacyTemplateSessionClearPairs");
-        return LEGACY_CACHE.getOrCompute(
-                loader,
-                key -> resolveLegacyUncached(
-                        key,
-                        cubismVersion,
-                        modelName,
-                        sessionName,
-                        applyEngineName,
-                        setDstName,
-                        setSrcName,
-                        initPairingName,
-                        pairMapName,
-                        clearPairsName));
+        return LEGACY_CACHE.getOrCompute(loader, key -> resolveLegacyUncached(key, cubismVersion));
     }
 
-    private static ResolvedLegacyTemplateApi resolveLegacyUncached(
-            final ClassLoader loader,
-            final String cubismVersion,
-            final String modelName,
-            final String sessionName,
-            final String applyEngineName,
-            final String setDstName,
-            final String setSrcName,
-            final String initPairingName,
-            final String pairMapName,
-            final String clearPairsName)
+    private static ResolvedLegacyTemplateApi resolveLegacyUncached(final ClassLoader loader, final String cubismVersion)
             throws ReflectiveOperationException {
-        final Class<?> modelSourceType =
-                NativeModelTemplateResolver.load(loader, NativeModelTemplateResolver.MODEL_SOURCE);
-        final Class<?> modelTypeClass = NativeModelTemplateResolver.load(loader, NativeModelTemplateResolver.MODEL);
-        final Class<?> completePackType =
-                NativeModelTemplateResolver.load(loader, NativeModelTemplateResolver.COMPLETE_PACK);
-        final Class<?> modelingDocType =
-                NativeModelTemplateResolver.load(loader, NativeModelTemplateResolver.MODELING_DOC);
-        final Class<?> drawableGuidType =
-                NativeModelTemplateResolver.load(loader, NativeModelTemplateResolver.DRAWABLE_GUID);
-        final Class<?> groupUndoType = NativeModelTemplateResolver.load(loader, GROUP_UNDO);
-        final Class<?> acUndoableType = NativeModelTemplateResolver.load(loader, AC_UNDOABLE);
+        final HostTableHandleBinder binder = cubismVersion != null && !cubismVersion.isBlank()
+                ? HostTableHandleBinder.forVersion(HOST_BINDINGS_TABLE, cubismVersion, loader)
+                : HostTableHandleBinder.forLoader(HOST_BINDINGS_TABLE, loader);
 
-        final Class<?> legacyModelType = NativeModelTemplateResolver.load(loader, modelName);
-        final Constructor<?> modelCtor = HostHandleBinder.publicConstructor(
-                legacyModelType, modelSourceType, modelTypeClass, String.class, int.class);
-        final Method modelSourceGetter =
-                NativeModelTemplateResolver.findNoArgMethodReturning(legacyModelType, modelSourceType);
-        final Field modelCompanionField =
-                HostHandleBinder.publicField(legacyModelType, NativeModelTemplateResolver.INSTANCE_FIELD);
-        final Method modelLoadMethod = NativeModelTemplateResolver.findMethodByParams(
-                modelCompanionField.getType(), legacyModelType, File.class, String.class, int.class);
+        final Class<?> legacyModelType = binder.loadClass("legacyModel");
+        final MethodHandle modelCtor = binder.construct(legacyModelType, "modelCtor", MODEL_CTOR_TYPE);
+        final MethodHandle modelSourceGetter = binder.virtual(legacyModelType, "modelSourceGetter", UNARY_OBJECT_TYPE);
+        final MethodHandle modelCompanionGetter = binder.getter(legacyModelType, "modelCompanion", STATIC_GETTER_TYPE);
+        final MethodHandle modelLoadMethod = binder.virtual("modelLoad", MODEL_LOAD_TYPE);
 
-        final Class<?> sessionType = NativeModelTemplateResolver.load(loader, sessionName);
-        final Constructor<?> sessionCtor =
-                HostHandleBinder.publicConstructor(sessionType, completePackType, modelingDocType);
-        final Method sessionSetDst = HostHandleBinder.publicMethod(sessionType, setDstName, legacyModelType);
-        final Method sessionSetSrc = HostHandleBinder.publicMethod(sessionType, setSrcName, legacyModelType);
-        final Method sessionSetFile =
-                NativeModelTemplateResolver.findMethodByParams(sessionType, void.class, File.class);
-        final Method sessionInitPairing = HostHandleBinder.publicMethod(sessionType, initPairingName);
-        final Method sessionPairMap = HostHandleBinder.publicMethod(sessionType, pairMapName);
-        final Method sessionPairAdd = NativeModelTemplateResolver.findMethodByParams(
-                sessionType, void.class, drawableGuidType, drawableGuidType);
-        final Method sessionPairClear = HostHandleBinder.publicMethod(sessionType, clearPairsName);
-        final Method sessionUndoGroup =
-                NativeModelTemplateResolver.findNoArgMethodReturning(sessionType, groupUndoType);
+        final Class<?> sessionType = binder.loadClass("legacySession");
+        final MethodHandle sessionCtor = binder.construct(sessionType, "sessionCtor", SESSION_CTOR_TYPE);
+        final MethodHandle sessionSetDst = binder.virtual(sessionType, "sessionSetDst", VOID_OBJ_OBJ_TYPE);
+        final MethodHandle sessionSetSrc = binder.virtual(sessionType, "sessionSetSrc", VOID_OBJ_OBJ_TYPE);
+        final MethodHandle sessionSetFile = binder.virtual(sessionType, "sessionSetFile", VOID_OBJ_FILE_TYPE);
+        final MethodHandle sessionInitPairing = binder.virtual(sessionType, "sessionInitPairing", VOID_OBJ_TYPE);
+        final MethodHandle sessionPairMap = binder.virtual(sessionType, "sessionPairMap", UNARY_MAP_TYPE);
+        final MethodHandle sessionPairAdd = binder.virtual(sessionType, "sessionPairAdd", VOID_OBJ_OBJ_OBJ_TYPE);
+        final MethodHandle sessionPairClear = binder.virtual(sessionType, "sessionPairClear", VOID_OBJ_TYPE);
+        final MethodHandle sessionUndoGroup = binder.virtual(sessionType, "sessionUndoGroup", UNARY_OBJECT_TYPE);
 
-        final Class<?> applyEngineType = NativeModelTemplateResolver.load(loader, applyEngineName);
-        final Field applyEngineSingletonField =
-                HostHandleBinder.publicField(applyEngineType, NativeModelTemplateResolver.INSTANCE_FIELD);
-        final Method applyEngineMethod =
-                NativeModelTemplateResolver.findMethodByParams(applyEngineType, void.class, sessionType);
+        final Class<?> applyEngineType = binder.loadClass("legacyApplyEngine");
+        final MethodHandle applyEngineSingletonGetter =
+                binder.getter(applyEngineType, "applyEngineSingleton", STATIC_GETTER_TYPE);
+        final MethodHandle applyEngineMethod = binder.virtual(applyEngineType, "applyEngineApply", VOID_OBJ_OBJ_TYPE);
 
-        final Method groupUndoPlusAssign =
-                HostHandleBinder.publicMethod(groupUndoType, GROUP_UNDO_PLUS_ASSIGN, acUndoableType);
+        final MethodHandle groupUndoPlusAssign = binder.virtual("groupUndoPlusAssign", VOID_OBJ_OBJ_TYPE);
 
         return new ResolvedLegacyTemplateApi(
                 legacyModelType,
                 modelCtor,
                 modelSourceGetter,
-                modelCompanionField,
+                modelCompanionGetter,
                 modelLoadMethod,
                 sessionType,
                 sessionCtor,
@@ -144,7 +102,7 @@ final class NativeLegacyModelTemplateResolver {
                 sessionPairAdd,
                 sessionPairClear,
                 sessionUndoGroup,
-                applyEngineSingletonField,
+                applyEngineSingletonGetter,
                 applyEngineMethod,
                 groupUndoPlusAssign,
                 cubismVersion);
@@ -153,31 +111,133 @@ final class NativeLegacyModelTemplateResolver {
     /** Resolved Cubism 5.0 legacy native Model Template apply engine handles. */
     record ResolvedLegacyTemplateApi(
             Class<?> modelType,
-            Constructor<?> modelCtor,
-            Method modelSourceGetter,
-            Field modelCompanionField,
-            Method modelLoadMethod,
+            MethodHandle modelCtor,
+            MethodHandle modelSourceGetter,
+            MethodHandle modelCompanionGetter,
+            MethodHandle modelLoadMethod,
             Class<?> sessionType,
-            Constructor<?> sessionCtor,
-            Method sessionSetDst,
-            Method sessionSetSrc,
-            Method sessionSetFile,
-            Method sessionInitPairing,
-            Method sessionPairMap,
-            Method sessionPairAdd,
-            Method sessionPairClear,
-            Method sessionUndoGroup,
-            Field applyEngineSingletonField,
-            Method applyEngineMethod,
-            Method groupUndoPlusAssign,
+            MethodHandle sessionCtor,
+            MethodHandle sessionSetDst,
+            MethodHandle sessionSetSrc,
+            MethodHandle sessionSetFile,
+            MethodHandle sessionInitPairing,
+            MethodHandle sessionPairMap,
+            MethodHandle sessionPairAdd,
+            MethodHandle sessionPairClear,
+            MethodHandle sessionUndoGroup,
+            MethodHandle applyEngineSingletonGetter,
+            MethodHandle applyEngineMethod,
+            MethodHandle groupUndoPlusAssign,
             String cubismVersion) {
 
-        Object modelCompanion() throws IllegalAccessException {
-            return modelCompanionField.get(null);
+        @FunctionalInterface
+        private interface HandleSupplier<T> {
+            T invoke() throws Throwable;
         }
 
-        Object applyEngineSingleton() throws IllegalAccessException {
-            return applyEngineSingletonField.get(null);
+        @FunctionalInterface
+        private interface HandleRunnable {
+            void invoke() throws Throwable;
+        }
+
+        Object modelCompanion() throws ReflectiveOperationException {
+            return invokeHandle(modelCompanionGetter::invokeExact);
+        }
+
+        Object applyEngineSingleton() throws ReflectiveOperationException {
+            return invokeHandle(applyEngineSingletonGetter::invokeExact);
+        }
+
+        Object newModel(final Object source, final Object model, final String label, final int size)
+                throws ReflectiveOperationException {
+            return invokeHandle(() -> modelCtor.invokeExact(source, model, label, size));
+        }
+
+        Object loadModel(final File templateFile, final String label, final int size)
+                throws ReflectiveOperationException {
+            final Object companion = modelCompanion();
+            return invokeHandle(() -> modelLoadMethod.invokeExact(companion, templateFile, label, size));
+        }
+
+        Object modelSource(final Object model) throws ReflectiveOperationException {
+            return invokeHandle(() -> modelSourceGetter.invokeExact(model));
+        }
+
+        Object newSession(final Object completePack, final Object document) throws ReflectiveOperationException {
+            return invokeHandle(() -> sessionCtor.invokeExact(completePack, document));
+        }
+
+        void setSessionDst(final Object session, final Object dstModel) throws ReflectiveOperationException {
+            runHandle(() -> {
+                sessionSetDst.invokeExact(session, dstModel);
+            });
+        }
+
+        void setSessionSrc(final Object session, final Object srcModel) throws ReflectiveOperationException {
+            runHandle(() -> {
+                sessionSetSrc.invokeExact(session, srcModel);
+            });
+        }
+
+        void setSessionFile(final Object session, final File templateFile) throws ReflectiveOperationException {
+            runHandle(() -> {
+                sessionSetFile.invokeExact(session, templateFile);
+            });
+        }
+
+        void initSessionPairing(final Object session) throws ReflectiveOperationException {
+            runHandle(() -> {
+                sessionInitPairing.invokeExact(session);
+            });
+        }
+
+        Map<?, ?> sessionPairMap(final Object session) throws ReflectiveOperationException {
+            return invokeHandle(() -> (Map<?, ?>) sessionPairMap.invokeExact(session));
+        }
+
+        void applySession(final Object session) throws ReflectiveOperationException {
+            final Object singleton = applyEngineSingleton();
+            runHandle(() -> {
+                applyEngineMethod.invokeExact(singleton, session);
+            });
+        }
+
+        Object sessionUndoGroup(final Object session) throws ReflectiveOperationException {
+            return invokeHandle(() -> sessionUndoGroup.invokeExact(session));
+        }
+
+        void attachUndo(final Object editGroup, final Object templateUndo) throws ReflectiveOperationException {
+            runHandle(() -> {
+                groupUndoPlusAssign.invokeExact(editGroup, templateUndo);
+            });
+        }
+
+        private static <T> T invokeHandle(final HandleSupplier<T> call) throws ReflectiveOperationException {
+            try {
+                return call.invoke();
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw wrapNonFatal(failure);
+            }
+        }
+
+        private static void runHandle(final HandleRunnable call) throws ReflectiveOperationException {
+            try {
+                call.invoke();
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw wrapNonFatal(failure);
+            }
+        }
+
+        private static ReflectiveOperationException wrapNonFatal(final Throwable failure) {
+            if (failure instanceof ReflectiveOperationException reflective) {
+                return reflective;
+            }
+            if (failure instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            return new InvocationTargetException(failure);
         }
     }
 }

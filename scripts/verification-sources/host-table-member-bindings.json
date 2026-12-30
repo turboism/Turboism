@@ -3214,6 +3214,14 @@
         "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;"
       } ]
     },
+    "cubism.doc.modeling.ui.template.legacyModelCompanion": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "(Ljava/io/File;Ljava/lang/String;I)Lcom/live2d/cubism/doc/modeling/ui/template/c;"
+      } ]
+    },
     "cubism.doc.modeling.ui.template.legacySession": {
       "expectedSuperName": "java/lang/Object",
       "requiredMembers": [ {
