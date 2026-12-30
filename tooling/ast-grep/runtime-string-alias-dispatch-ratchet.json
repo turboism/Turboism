@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "description": "Monotonic package-level upper-bound ratchet for remaining per-call string-alias dispatches (direct VerifiedMemberResolver of any variable name, *resolver() chains, lazy-map *CallSites wrappers, and *ByAlias dynamic lookups) in runtime/src/main/java. Migrate packages to declarative JSON call-site bundles and tighten or remove entries as counts drop.",
   "packages": {
-    "dev.turboism.adapter.cubism.command": 16,
+    "dev.turboism.adapter.cubism.command": 15,
     "dev.turboism.adapter.cubism.command.multikey": 5,
     "dev.turboism.adapter.cubism.core": 17,
     "dev.turboism.adapter.cubism.edit": 27,
