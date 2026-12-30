@@ -69,8 +69,10 @@ public final class LabHomeGuard {
     public static Path repoRoot() throws IOException {
         final String property = System.getProperty("turboism.lab.repo.root");
         final Path candidate = (property == null || property.isBlank()
-                ? Path.of(System.getProperty("user.dir"))
-                : Path.of(property)).toAbsolutePath().normalize();
+                        ? Path.of(System.getProperty("user.dir"))
+                        : Path.of(property))
+                .toAbsolutePath()
+                .normalize();
         if (!Files.isRegularFile(candidate.resolve("settings.gradle.kts"))
                 || !Files.isRegularFile(candidate.resolve("build.gradle.kts"))) {
             throw new IOException("not the Turboism repo root (missing gradle build files): " + candidate);
@@ -85,8 +87,12 @@ public final class LabHomeGuard {
 
     /** The fixed lab base under this repo; it is not caller-supplied and must already exist. */
     public static Path base() throws IOException {
-        final Path base = repoRoot().resolve("build").resolve("native").resolve("issue50-host")
-                .toAbsolutePath().normalize();
+        final Path base = repoRoot()
+                .resolve("build")
+                .resolve("native")
+                .resolve("issue50-host")
+                .toAbsolutePath()
+                .normalize();
         if (!Files.isDirectory(base, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("lab base does not exist: " + base);
         }
@@ -147,8 +153,11 @@ public final class LabHomeGuard {
 
     private static void createMarker(final Path home) throws IOException {
         final Path marker = home.resolve(MARKER_NAME);
-        Files.write(marker, MARKER_CONTENT.getBytes(StandardCharsets.UTF_8),
-                StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        Files.write(
+                marker,
+                MARKER_CONTENT.getBytes(StandardCharsets.UTF_8),
+                StandardOpenOption.CREATE_NEW,
+                StandardOpenOption.WRITE);
     }
 
     public static void requireMarker(final Path home) throws IOException {
@@ -177,8 +186,7 @@ public final class LabHomeGuard {
                 "Live2D_Cubism.jar");
         for (final String relative : artifacts) {
             if (Files.exists(home.resolve(relative), LinkOption.NOFOLLOW_LINKS)) {
-                throw new IOException(
-                        "refusing a Cubism installation root (" + relative + "): " + home);
+                throw new IOException("refusing a Cubism installation root (" + relative + "): " + home);
             }
         }
     }
@@ -193,7 +201,8 @@ public final class LabHomeGuard {
     public static boolean isReparsePoint(final Path path) {
         if (Files.isSymbolicLink(path)) return true;
         try {
-            return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isOther();
+            return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+                    .isOther();
         } catch (java.nio.file.NoSuchFileException absent) {
             return false; // not created yet; nothing to reject
         } catch (IOException failure) {
@@ -261,33 +270,49 @@ public final class LabHomeGuard {
         final List<Path> jars = pluginJars(home);
         report.append("plugin-count=").append(jars.size()).append('\n');
         for (final Path jar : jars) {
-            report.append("plugin ").append(jar.getFileName()).append(' ')
-                    .append(sha256Hex(jar)).append('\n');
+            report.append("plugin ")
+                    .append(jar.getFileName())
+                    .append(' ')
+                    .append(sha256Hex(jar))
+                    .append('\n');
         }
 
         final Path pending = home.resolve("state/runtime/plugin-management/pending.json");
         final Path failed = home.resolve("state/runtime/plugin-management/failed-pending.json");
-        report.append("pending.json=").append(Files.exists(pending, LinkOption.NOFOLLOW_LINKS) ? "present" : "absent")
+        report.append("pending.json=")
+                .append(Files.exists(pending, LinkOption.NOFOLLOW_LINKS) ? "present" : "absent")
                 .append('\n');
         report.append("failed-pending.json=")
-                .append(Files.exists(failed, LinkOption.NOFOLLOW_LINKS) ? "present" : "absent").append('\n');
+                .append(Files.exists(failed, LinkOption.NOFOLLOW_LINKS) ? "present" : "absent")
+                .append('\n');
 
         final Path parent = out.getParent();
         if (parent != null) Files.createDirectories(parent);
-        Files.writeString(out, report.toString(), StandardCharsets.UTF_8,
-                StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        Files.writeString(
+                out,
+                report.toString(),
+                StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE_NEW,
+                StandardOpenOption.WRITE);
     }
 
     private static void recordIfPresent(final StringBuilder report, final String label, final Path path) {
         try {
             if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(path)) {
-                report.append(label).append(' ').append(Files.size(path)).append(' ')
-                        .append(sha256Hex(path)).append('\n');
+                report.append(label)
+                        .append(' ')
+                        .append(Files.size(path))
+                        .append(' ')
+                        .append(sha256Hex(path))
+                        .append('\n');
             } else {
                 report.append(label).append("=absent\n");
             }
         } catch (IOException failure) {
-            report.append(label).append("=error:").append(failure.getClass().getSimpleName()).append('\n');
+            report.append(label)
+                    .append("=error:")
+                    .append(failure.getClass().getSimpleName())
+                    .append('\n');
         }
     }
 
@@ -300,7 +325,8 @@ public final class LabHomeGuard {
         } else {
             busy = ProcessHandle.allProcesses()
                     .filter(p -> p.pid() != ProcessHandle.current().pid() && p.isAlive())
-                    .anyMatch(p -> p.info().commandLine()
+                    .anyMatch(p -> p.info()
+                            .commandLine()
                             .map(line -> line.contains(agent.toString()))
                             .orElse(false));
         }
@@ -312,9 +338,10 @@ public final class LabHomeGuard {
     private static boolean windowsJvmReferences(final Path agent) throws IOException, InterruptedException {
         // Mirrors the reviewed production helper: ProcessHandle command lines are unreliable on
         // Windows JDK 17, so query CIM and never interpolate the path as PowerShell source.
-        final String encodedAgent = Base64.getEncoder().encodeToString(
-                agent.toString().getBytes(StandardCharsets.UTF_8));
-        final String script = """
+        final String encodedAgent =
+                Base64.getEncoder().encodeToString(agent.toString().getBytes(StandardCharsets.UTF_8));
+        final String script =
+                """
                 $ErrorActionPreference = 'Stop'
                 $ProgressPreference = 'SilentlyContinue'
                 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -337,17 +364,25 @@ public final class LabHomeGuard {
         final Path output = Files.createTempFile("turboism-lab-jvm-guard-", ".log");
         Process query = null;
         try {
-            query = new ProcessBuilder(powershell.toString(), "-NoProfile", "-NonInteractive",
-                    "-OutputFormat", "Text", "-EncodedCommand",
-                    Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_16LE)))
-                    .redirectErrorStream(true).redirectOutput(output.toFile()).start();
+            query = new ProcessBuilder(
+                            powershell.toString(),
+                            "-NoProfile",
+                            "-NonInteractive",
+                            "-OutputFormat",
+                            "Text",
+                            "-EncodedCommand",
+                            Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_16LE)))
+                    .redirectErrorStream(true)
+                    .redirectOutput(output.toFile())
+                    .start();
             if (!query.waitFor(15, TimeUnit.SECONDS)) {
                 throw new IOException("Windows process query timed out");
             }
             if (query.exitValue() != 0 || Files.size(output) > 1024) {
                 throw new IOException("Windows process state could not be established");
             }
-            final String status = Files.readString(output, StandardCharsets.UTF_8).trim().toUpperCase(Locale.ROOT);
+            final String status =
+                    Files.readString(output, StandardCharsets.UTF_8).trim().toUpperCase(Locale.ROOT);
             if (!status.equals("BUSY") && !status.equals("IDLE")) {
                 throw new IOException("Invalid Windows process query response");
             }

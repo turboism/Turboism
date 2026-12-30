@@ -7,7 +7,6 @@ import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.TurboismPlugin;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -39,18 +38,17 @@ public final class BindingCrossCheckDiagnosticPlugin implements TurboismPlugin {
     }
 
     @Override
-    public void disable() {
-    }
+    public void disable() {}
 
     @Override
-    public void shutdown() {
-    }
+    public void shutdown() {}
 
     private void runWhenModelReady() {
         final long deadline = System.currentTimeMillis() + 300_000L;
         while (System.currentTimeMillis() < deadline) {
             try {
-                final CubismModel model = onHostThread(() -> context.cubism().model().active());
+                final CubismModel model =
+                        onHostThread(() -> context.cubism().model().active());
                 if (model != null && onHostThread(() -> !model.drawables().all().isEmpty())) {
                     run(model);
                     return;
@@ -79,13 +77,13 @@ public final class BindingCrossCheckDiagnosticPlugin implements TurboismPlugin {
             try {
                 bindings = onHostThread(() -> parameter.getParameterBindings());
             } catch (Exception failure) {
-                logger.warn("BINDING_CROSS_CHECK paramReadFailed id=" + parameter.id().value()
-                    + " error=" + failure);
+                logger.warn("BINDING_CROSS_CHECK paramReadFailed id="
+                        + parameter.id().value() + " error=" + failure);
                 continue;
             }
             for (final ParameterBinding binding : bindings) {
                 byTarget.computeIfAbsent(binding.target().id(), key -> new ArrayList<>())
-                    .add(parameter.id().value());
+                        .add(parameter.id().value());
             }
         }
 
@@ -103,10 +101,13 @@ public final class BindingCrossCheckDiagnosticPlugin implements TurboismPlugin {
             }
             final List<String> parameterSide = byTarget.getOrDefault(id, List.of());
             report.append(id)
-                .append(" drawableSide=").append(drawableSide)
-                .append(" parameterSide=").append(parameterSide)
-                .append(" match=").append(new java.util.HashSet<>(drawableSide).equals(new java.util.HashSet<>(parameterSide)))
-                .append('\n');
+                    .append(" drawableSide=")
+                    .append(drawableSide)
+                    .append(" parameterSide=")
+                    .append(parameterSide)
+                    .append(" match=")
+                    .append(new java.util.HashSet<>(drawableSide).equals(new java.util.HashSet<>(parameterSide)))
+                    .append('\n');
         }
         logger.info("BINDING_CROSS_CHECK_MATRIX\n" + report);
         logger.info("BINDING_CROSS_CHECK_DONE drawables=" + drawables.size() + " parameters=" + parameters.size());
