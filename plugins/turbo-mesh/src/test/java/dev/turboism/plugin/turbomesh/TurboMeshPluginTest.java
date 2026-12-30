@@ -1,6 +1,7 @@
 package dev.turboism.plugin.turbomesh;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -33,6 +34,9 @@ import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.service.query.HierarchyNode;
+import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
+import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.diagnostics.DiagnosticReport;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.TurboismEvent;
@@ -45,6 +49,7 @@ import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.PluginPaths;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.UiScheduler;
@@ -97,8 +102,84 @@ class TurboMeshPluginTest {
         assertTrue(drawable.applied.uvs().size() > 4, "must add refinement points");
         assertEquals(0, context.uiHost.chooseCalls, "incremental generate must never pop up dialogs");
         assertEquals(0, context.uiHost.confirmCalls, "incremental generate must never pop up dialogs");
-        assertTrue(context.uiHost.notifications.stream()
-                .anyMatch(n -> "INFO".equals(n.severity()) && n.message().contains("turbo-mesh.status.refined")));
+        assertEquals(2, context.uiHost.notifications.size(), "must emit in-progress then completion notifications");
+        assertEquals("INFO", context.uiHost.notifications.get(0).severity());
+        assertEquals(
+                "turbo-mesh.status.refining",
+                context.uiHost.notifications.get(0).message());
+        final StatusNotification completed = context.uiHost.notifications.get(1);
+        assertEquals("INFO", completed.severity());
+        assertTrue(completed.message().startsWith("turbo-mesh.status.refined-detail "));
+        assertFalse(completed.message().contains(" pts"), "must not hardcode English vertex unit");
+        assertFalse(completed.message().contains(" tris"), "must not hardcode English triangle unit");
+    }
+
+    @Test
+    void generateWithMultipleContextMenuSelectionsWarnsWithCount() {
+        final RecordingContext context = new RecordingContext();
+        final StubDrawable first = new StubDrawable("mesh-1");
+        final StubDrawable second = new StubDrawable("mesh-2");
+        context.modelDrawables.add(first);
+        context.modelDrawables.add(second);
+        final TurboMeshPlugin plugin = new TurboMeshPlugin();
+        plugin.init(context);
+        plugin.enable();
+
+        context.actions.execute(TurboMeshPlugin.GENERATE_ACTION_ID, selection("mesh-1", "mesh-2"));
+
+        assertNull(first.applied);
+        assertNull(second.applied);
+        assertEquals(1, context.uiHost.notifications.size());
+        final StatusNotification warning = context.uiHost.notifications.get(0);
+        assertEquals("WARNING", warning.severity());
+        assertTrue(warning.message().contains("turbo-mesh.status.multiple-selected"));
+        assertTrue(warning.message().contains("[2]"));
+        assertFalse(warning.message().contains("turbo-mesh.status.no-selection"));
+    }
+
+    @Test
+    void applyWithMultipleContextMenuSelectionsWarnsWithCount() {
+        final RecordingContext context = new RecordingContext();
+        final StubDrawable first = new StubDrawable("mesh-1");
+        final StubDrawable second = new StubDrawable("mesh-2");
+        context.modelDrawables.add(first);
+        context.modelDrawables.add(second);
+        final TurboMeshPlugin plugin = new TurboMeshPlugin();
+        plugin.init(context);
+        plugin.enable();
+
+        context.actions.execute(TurboMeshPlugin.APPLY_ACTION_ID, selection("mesh-1", "mesh-2"));
+
+        assertNull(first.applied);
+        assertNull(second.applied);
+        assertEquals(1, context.uiHost.notifications.size());
+        final StatusNotification warning = context.uiHost.notifications.get(0);
+        assertEquals("WARNING", warning.severity());
+        assertTrue(warning.message().contains("turbo-mesh.status.multiple-selected"));
+        assertTrue(warning.message().contains("[2]"));
+        assertFalse(warning.message().contains("turbo-mesh.status.no-selection"));
+    }
+
+    @Test
+    void generateAndApplyWithMultipleSelectionQueryMatchesWarnWithCount() {
+        final RecordingContext context = new RecordingContext();
+        context.selectedArtMeshes.add(new ArtMeshId("mesh-1"));
+        context.selectedArtMeshes.add(new ArtMeshId("mesh-2"));
+        context.selectedArtMeshes.add(new ArtMeshId("mesh-3"));
+        final TurboMeshPlugin plugin = new TurboMeshPlugin();
+        plugin.init(context);
+        plugin.enable();
+
+        context.actions.execute(TurboMeshPlugin.GENERATE_ACTION_ID, new ActionRegistry.ActionContext() {});
+        context.actions.execute(TurboMeshPlugin.APPLY_ACTION_ID, new ActionRegistry.ActionContext() {});
+
+        assertEquals(2, context.uiHost.notifications.size());
+        for (final StatusNotification warning : context.uiHost.notifications) {
+            assertEquals("WARNING", warning.severity());
+            assertTrue(warning.message().contains("turbo-mesh.status.multiple-selected"));
+            assertTrue(warning.message().contains("[3]"));
+            assertFalse(warning.message().contains("turbo-mesh.status.no-selection"));
+        }
     }
 
     @Test
@@ -138,7 +219,23 @@ class TurboMeshPluginTest {
         assertNotNull(drawable.applied, "replaceGeometry must be invoked");
         assertEquals(drawable.applied.positions().size(), drawable.applied.uvs().size());
         assertEquals(0, drawable.applied.triangleIndices().size() % 3);
-        assertTrue(context.uiHost.notifications.stream().anyMatch(n -> "INFO".equals(n.severity())));
+        assertEquals(1, context.uiHost.chooseCalls, "only mode selection uses ChoiceDialogRequest");
+        assertEquals(1, context.uiHost.confirmCalls, "final confirmation must use confirmDialog(DialogRequest)");
+        assertNotNull(context.uiHost.lastConfirmRequest);
+        assertEquals("turbo-mesh.confirm", context.uiHost.lastConfirmRequest.id());
+        assertEquals("turbo-mesh.dialog.confirm-title", context.uiHost.lastConfirmRequest.title());
+        assertEquals(2, context.uiHost.notifications.size(), "must emit planning then completion notifications");
+        assertEquals("INFO", context.uiHost.notifications.get(0).severity());
+        assertEquals(
+                "turbo-mesh.status.planning",
+                context.uiHost.notifications.get(0).message());
+        final StatusNotification completed = context.uiHost.notifications.get(1);
+        assertEquals("INFO", completed.severity());
+        assertTrue(completed.message().startsWith("turbo-mesh.status.applied-detail "));
+        assertFalse(completed.message().contains(" pts"), "must not hardcode English vertex unit");
+        assertFalse(completed.message().contains(" regions"), "must not hardcode English region unit");
+        assertFalse(completed.message().contains(" separator edges"), "must not hardcode English edge unit");
+        assertFalse(completed.message().contains(" tris"), "must not hardcode English triangle unit");
     }
 
     @Test
@@ -171,9 +268,40 @@ class TurboMeshPluginTest {
 
         assertNull(drawable.applied, "cancelling the confirm dialog must not write back");
         assertEquals(1, context.uiHost.confirmCalls);
-        assertEquals(2, context.uiHost.chooseCalls);
-        assertTrue(
-                context.uiHost.notifications.stream().anyMatch(n -> n.severity().equals("INFO")));
+        assertEquals(1, context.uiHost.chooseCalls);
+        assertTrue(context.uiHost.notifications.stream()
+                .anyMatch(n -> "INFO".equals(n.severity()) && "turbo-mesh.status.planning".equals(n.message())));
+        assertTrue(context.uiHost.notifications.stream()
+                .anyMatch(n -> "INFO".equals(n.severity()) && "turbo-mesh.status.cancelled".equals(n.message())));
+    }
+
+    @Test
+    void confirmDialogUnavailableFallsBackSafelyForPlainAndKeyformMeshes() {
+        final RecordingContext plainContext = new RecordingContext();
+        plainContext.uiHost.confirmDialogAvailable = false;
+        final StubDrawable plain = new StubDrawable("mesh-plain");
+        plainContext.modelDrawables.add(plain);
+        final TurboMeshPlugin plainPlugin = new TurboMeshPlugin();
+        plainPlugin.init(plainContext);
+        plainPlugin.enable();
+        plainContext.actions.execute(TurboMeshPlugin.APPLY_ACTION_ID, selection("mesh-plain"));
+
+        assertNotNull(plain.applied, "plain mesh proceeds when confirmDialog is unavailable");
+        assertEquals(1, plainContext.uiHost.chooseCalls);
+
+        final RecordingContext keyformContext = new RecordingContext();
+        keyformContext.uiHost.confirmDialogAvailable = false;
+        final StubDrawable keyform = new KeyformStubDrawable("mesh-key");
+        keyformContext.modelDrawables.add(keyform);
+        final TurboMeshPlugin keyformPlugin = new TurboMeshPlugin();
+        keyformPlugin.init(keyformContext);
+        keyformPlugin.enable();
+        keyformContext.actions.execute(TurboMeshPlugin.APPLY_ACTION_ID, selection("mesh-key"));
+
+        assertNull(keyform.applied, "keyform mesh must fail closed when confirmDialog is unavailable");
+        assertTrue(keyformContext.uiHost.notifications.stream()
+                .anyMatch(n ->
+                        "WARNING".equals(n.severity()) && "turbo-mesh.status.blocked-no-dialog".equals(n.message())));
     }
 
     @Test
@@ -247,15 +375,14 @@ class TurboMeshPluginTest {
         assertEquals(TurboMeshAlgorithms.UNAVAILABLE_MESSAGE, context.warnings.get(0));
     }
 
-    private static ActionRegistry.ActionContext selection(final String drawableId) {
+    private static ActionRegistry.ActionContext selection(final String... drawableIds) {
+        final List<ContextMenuSelection.Item> items = java.util.Arrays.stream(drawableIds)
+                .map(id -> new ContextMenuSelection.Item(ContextMenuRegistry.ObjectKind.ART_MESH, id))
+                .toList();
         return new ActionRegistry.ActionContext() {
             @Override
             public Optional<ContextMenuSelection> contextMenuSelection() {
-                return Optional.of(new ContextMenuSelection(
-                        1L,
-                        "doc-1",
-                        ContextMenuRegistry.Location.PART_TAB,
-                        List.of(new ContextMenuSelection.Item(ContextMenuRegistry.ObjectKind.ART_MESH, drawableId))));
+                return Optional.of(new ContextMenuSelection(1L, "doc-1", ContextMenuRegistry.Location.PART_TAB, items));
             }
         };
     }
@@ -424,6 +551,7 @@ class TurboMeshPluginTest {
         final RecordingContextMenu contextMenu = new RecordingContextMenu();
         final RecordingUiHost uiHost = new RecordingUiHost();
         final List<Drawable> modelDrawables = new ArrayList<>();
+        final List<ArtMeshId> selectedArtMeshes = new ArrayList<>();
         final List<String> warnings = new ArrayList<>();
         dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry autoMeshAlgorithms;
         final PluginLogger logger = new PluginLogger() {
@@ -630,6 +758,28 @@ class TurboMeshPluginTest {
         public DisposableScope disposableScope() {
             return disposableScope;
         }
+
+        @Override
+        public SelectionQueryService selectionQuery() {
+            return new SelectionQueryService() {
+                @Override
+                public SelectionSummary currentSelection() {
+                    return new SelectionSummary(
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            List.of(),
+                            List.copyOf(selectedArtMeshes),
+                            List.of(),
+                            List.of());
+                }
+
+                @Override
+                public List<dev.turboism.sdk.cubism.id.ModelObjectId> selectedIds(final HierarchyNode.Kind kind) {
+                    return List.of();
+                }
+            };
+        }
     }
 
     /** Registry double that tracks live registrations by algorithm id. */
@@ -740,8 +890,10 @@ class TurboMeshPluginTest {
         Optional<String> chooseResult = Optional.of("AUTO_BLEND");
         boolean confirmResult = true;
         boolean dialogAvailable = true;
+        boolean confirmDialogAvailable = true;
         int chooseCalls;
         int confirmCalls;
+        DialogRequest lastConfirmRequest;
 
         @Override
         public Optional<String> choose(final dev.turboism.sdk.ui.ChoiceDialogRequest request) {
@@ -749,10 +901,6 @@ class TurboMeshPluginTest {
                 throw new UnsupportedOperationException("dialog surface unavailable");
             }
             chooseCalls++;
-            if ("turbo-mesh.confirm".equals(request.id())) {
-                confirmCalls++;
-                return confirmResult ? Optional.of("APPLY") : Optional.empty();
-            }
             return chooseResult;
         }
 
@@ -789,7 +937,11 @@ class TurboMeshPluginTest {
 
         @Override
         public boolean confirmDialog(final dev.turboism.sdk.ui.DialogRequest r) {
+            if (!dialogAvailable || !confirmDialogAvailable) {
+                throw new UnsupportedOperationException("confirm dialog surface unavailable");
+            }
             confirmCalls++;
+            lastConfirmRequest = r;
             return confirmResult;
         }
 

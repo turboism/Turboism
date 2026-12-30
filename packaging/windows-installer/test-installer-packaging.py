@@ -278,6 +278,7 @@ def synthetic_test() -> None:
         spec = importlib.util.spec_from_file_location(
             "verify_release", ROOT / "scripts/release/verify-release.py"
         )
+        assert spec is not None and spec.loader is not None
         verifier = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(verifier)
         shutil.copy2(standard, work / "turboism-0.67.0.zip")

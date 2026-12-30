@@ -1,6 +1,10 @@
 package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.service.query.ModelObjectDeletePreview;
+import dev.turboism.sdk.cubism.service.query.ModelObjectDeletePreviewRequest;
+import dev.turboism.sdk.cubism.service.query.ModelReferencePage;
+import dev.turboism.sdk.cubism.service.query.ModelReferenceQuery;
 import java.util.List;
 import java.util.Objects;
 
@@ -59,6 +63,34 @@ public interface ModelObjectService {
      * @param policy how contained children are handled
      */
     void delete(ModelObjectReference target, ModelObjectDeletePolicy policy);
+
+    /**
+     * Computes a read-only deletion impact preview for {@code request} without mutating the active
+     * model or creating an Undo entry.
+     *
+     * @param request the target object, delete policy, category filter, and pagination bounds
+     * @return the structured, paginated deletion impact preview
+     */
+    @CubismEditor(from = "5.0.00")
+    default ModelObjectDeletePreview previewDelete(final ModelObjectDeletePreviewRequest request) {
+        Objects.requireNonNull(request, "request");
+        throw new ModelObjectOperationException(
+                ModelObjectOperationException.Code.UNAVAILABLE, "Model-object delete preview is unavailable");
+    }
+
+    /**
+     * Queries incoming, outgoing, or bidirectional references for a model object, parameter, or
+     * physics group without mutating the active model.
+     *
+     * @param query the subject node, traversal direction, role filter, and pagination bounds
+     * @return the paginated reference edges and role counts
+     */
+    @CubismEditor(from = "5.0.00")
+    default ModelReferencePage queryRelations(final ModelReferenceQuery query) {
+        Objects.requireNonNull(query, "query");
+        throw new ModelObjectOperationException(
+                ModelObjectOperationException.Code.UNAVAILABLE, "Model-object relation queries are unavailable");
+    }
 
     /**
      * Reports whether a live runtime surface backs this instance.

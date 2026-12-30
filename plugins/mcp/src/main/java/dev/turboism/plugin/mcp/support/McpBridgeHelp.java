@@ -6,7 +6,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -349,10 +348,8 @@ public final class McpBridgeHelp {
             }
         }
 
-        hits.sort(Comparator.comparingInt((McpBridgeHelpCodec.ScoredHit h) -> h.score)
-                .reversed()
-                .thenComparingInt(h -> "operation".equals(h.type) ? 0 : 1)
-                .thenComparing(h -> h.sortKey));
+        hits.sort((left, right) -> McpBridgeHelpCodec.compareHitOrder(
+                left.score, left.type, left.sortKey, right.score, right.type, right.sortKey));
         final int total = hits.size();
         final int boundedLimit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, parsed.limit));
         final List<McpBridgeHelpCodec.ScoredHit> top = total <= boundedLimit ? hits : hits.subList(0, boundedLimit);

@@ -10,6 +10,9 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
+import java.awt.image.SinglePixelPackedSampleModel;
+import java.awt.image.WritableRaster;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.*;
@@ -53,6 +56,8 @@ public final class McpInterpolationImages {
 
     private McpInterpolationImages() {}
 
+    private record PixelView(int[] pixels, int stride, int originX, int originY, boolean direct) {}
+
     /**
      * Handles difference.
      *
@@ -63,17 +68,37 @@ public final class McpInterpolationImages {
      * @return result of difference
      */
     public static int difference(BufferedImage a, BufferedImage b, McpRenderGeometry.Crop crop, Rectangle bounds) {
-        int count = 0;
         int left = crop == null ? 0 : crop.x(), top = crop == null ? 0 : crop.y();
-        int right = crop == null ? a.getWidth() : left + crop.width(),
-                bottom = crop == null ? a.getHeight() : top + crop.height();
-        for (int y = top; y < bottom; y++)
-            for (int x = left; x < right; x++) {
-                int first = a.getRGB(x, y), second = b.getRGB(x, y);
+        int width = crop == null ? a.getWidth() : crop.width(), height = crop == null ? a.getHeight() : crop.height();
+        if (width <= 0 || height <= 0) return 0;
+        return difference(
+                pixelView(a, left, top, width, height),
+                pixelView(b, left, top, width, height),
+                left,
+                top,
+                width,
+                height,
+                bounds);
+    }
+
+    private static int difference(
+            PixelView aView, PixelView bView, int left, int top, int width, int height, Rectangle bounds) {
+        if (width <= 0 || height <= 0) return 0;
+        int count = 0;
+        int[] aPixels = aView.pixels(), bPixels = bView.pixels();
+        int aStride = aView.stride(), bStride = bView.stride();
+        int aRow = (top - aView.originY()) * aStride + (left - aView.originX());
+        int bRow = (top - bView.originY()) * bStride + (left - bView.originX());
+        for (int dy = 0; dy < height; dy++) {
+            for (int dx = 0; dx < width; dx++) {
+                int first = aPixels[aRow + dx], second = bPixels[bRow + dx];
                 if (first == second || !McpRasterValidation.differs(first, second, NO_TOLERANCE)) continue;
                 count++;
-                if (bounds != null) bounds.add(x, y);
+                if (bounds != null) bounds.add(left + dx, top + dy);
             }
+            aRow += aStride;
+            bRow += bStride;
+        }
         return count;
     }
 
@@ -96,12 +121,22 @@ public final class McpInterpolationImages {
         out.put(WIDTH, w);
         out.put(HEIGHT, h);
         out.put(RENDERER, SOFTWARE);
+        int viewLeft = scan.crop == null ? 0 : scan.crop.x();
+        int viewTop = scan.crop == null ? 0 : scan.crop.y();
+        int viewWidth = scan.crop == null ? w : scan.crop.width();
+        int viewHeight = scan.crop == null ? h : scan.crop.height();
+        var views = new PixelView[images.size()];
+        for (int i = 0; i < images.size(); i++) {
+            views[i] = pixelView(images.get(i), viewLeft, viewTop, viewWidth, viewHeight);
+        }
         var bounds = new Rectangle(0, 0, -1, -1);
         var changes = new ArrayList<Map<String, Object>>();
         boolean matrix = MATRIX.equals(scan.mode);
         for (int i = 1; i < images.size(); i++) {
-            if (!matrix || i % scan.columns != 0) changes.add(delta(images, i - 1, i, scan.crop, bounds));
-            if (matrix && i >= scan.columns) changes.add(delta(images, i - scan.columns, i, scan.crop, bounds));
+            if (!matrix || i % scan.columns != 0)
+                changes.add(delta(views, i - 1, i, viewLeft, viewTop, viewWidth, viewHeight, bounds));
+            if (matrix && i >= scan.columns)
+                changes.add(delta(views, i - scan.columns, i, viewLeft, viewTop, viewWidth, viewHeight, bounds));
         }
         out.put(DELTAS, changes);
         var largest = Collections.max(changes, Comparator.comparingInt(d -> (int) d.get(CHANGED)));
@@ -125,7 +160,7 @@ public final class McpInterpolationImages {
             }
         }
         if (CHANGES_ONLY.equals(scan.region)) {
-            clearStaticPixels(images, window);
+            clearStaticPixels(images, views, window);
             source = bounds.width < 0 ? UNCHANGED : CHANGES_ONLY;
         }
         out.put(REGION_SOURCE, source);
@@ -142,20 +177,92 @@ public final class McpInterpolationImages {
     }
 
     /** A common mask preserves the original pixel values before and after a transient defect. */
-    private static void clearStaticPixels(List<BufferedImage> images, McpRenderGeometry.Crop window) {
-        for (int y = window.y(); y < window.y() + window.height(); y++)
+    static void clearStaticPixels(List<BufferedImage> images, McpRenderGeometry.Crop window) {
+        if (images.isEmpty() || window.width() <= 0 || window.height() <= 0) return;
+        var views = new PixelView[images.size()];
+        for (int i = 0; i < images.size(); i++) {
+            views[i] = pixelView(images.get(i), window.x(), window.y(), window.width(), window.height());
+        }
+        clearStaticPixels(images, views, window);
+    }
+
+    private static void clearStaticPixels(
+            List<BufferedImage> images, PixelView[] views, McpRenderGeometry.Crop window) {
+        int count = images.size();
+        int width = window.width(), height = window.height();
+        if (count == 0 || width <= 0 || height <= 0) return;
+        int[][] buffers = new int[count][];
+        int[] strides = new int[count];
+        int[] rowOffsets = new int[count];
+        for (int i = 0; i < count; i++) {
+            PixelView view = views[i];
+            buffers[i] = view.pixels();
+            strides[i] = view.stride();
+            rowOffsets[i] = (window.y() - view.originY()) * view.stride() + (window.x() - view.originX());
+        }
+        int[] firstPixels = buffers[0];
+        boolean anyCleared = false;
+        for (int dy = 0; dy < height; dy++) {
+            int firstRow = rowOffsets[0];
             columns:
-            for (int x = window.x(); x < window.x() + window.width(); x++) {
-                int first = images.get(0).getRGB(x, y);
-                for (int i = 1; i < images.size(); i++)
-                    if (McpRasterValidation.differs(first, images.get(i).getRGB(x, y), NO_TOLERANCE)) continue columns;
-                for (var image : images) image.setRGB(x, y, 0);
+            for (int dx = 0; dx < width; dx++) {
+                int first = firstPixels[firstRow + dx];
+                for (int i = 1; i < count; i++) {
+                    int value = buffers[i][rowOffsets[i] + dx];
+                    if (first != value && McpRasterValidation.differs(first, value, NO_TOLERANCE)) continue columns;
+                }
+                anyCleared = true;
+                for (int i = 0; i < count; i++) buffers[i][rowOffsets[i] + dx] = 0;
             }
+            for (int i = 0; i < count; i++) rowOffsets[i] += strides[i];
+        }
+        if (anyCleared) {
+            for (int i = 0; i < count; i++) {
+                PixelView view = views[i];
+                if (!view.direct()) {
+                    int offset = (window.y() - view.originY()) * view.stride() + (window.x() - view.originX());
+                    images.get(i).setRGB(window.x(), window.y(), width, height, view.pixels(), offset, view.stride());
+                }
+            }
+        }
+    }
+
+    static int[] directArgbPixels(BufferedImage image) {
+        if (image.getType() != BufferedImage.TYPE_INT_ARGB) return null;
+        WritableRaster raster = image.getRaster();
+        if (raster.getMinX() != 0
+                || raster.getMinY() != 0
+                || raster.getSampleModelTranslateX() != 0
+                || raster.getSampleModelTranslateY() != 0) return null;
+        if (!(raster.getDataBuffer() instanceof DataBufferInt dataBuffer)) return null;
+        if (dataBuffer.getNumBanks() != 1 || dataBuffer.getOffset() != 0) return null;
+        if (!(raster.getSampleModel() instanceof SinglePixelPackedSampleModel sampleModel)) return null;
+        if (sampleModel.getScanlineStride() != image.getWidth()) return null;
+        int[] data = dataBuffer.getData();
+        if (data.length < (long) image.getWidth() * image.getHeight()) return null;
+        return data;
+    }
+
+    static int[] argbPixels(BufferedImage image) {
+        int[] direct = directArgbPixels(image);
+        if (direct != null) return direct;
+        int width = image.getWidth(), height = image.getHeight();
+        int[] pixels = new int[width * height];
+        image.getRGB(0, 0, width, height, pixels, 0, width);
+        return pixels;
+    }
+
+    private static PixelView pixelView(BufferedImage image, int left, int top, int width, int height) {
+        int[] direct = directArgbPixels(image);
+        if (direct != null) return new PixelView(direct, image.getWidth(), 0, 0, true);
+        int[] pixels = new int[width * height];
+        image.getRGB(left, top, width, height, pixels, 0, width);
+        return new PixelView(pixels, width, left, top, false);
     }
 
     private static Map<String, Object> delta(
-            List<BufferedImage> images, int a, int b, McpRenderGeometry.Crop crop, Rectangle bounds) {
-        return Map.of(START, a, END, b, CHANGED, difference(images.get(a), images.get(b), crop, bounds));
+            PixelView[] views, int a, int b, int left, int top, int width, int height, Rectangle bounds) {
+        return Map.of(START, a, END, b, CHANGED, difference(views[a], views[b], left, top, width, height, bounds));
     }
 
     private static byte[] png(BufferedImage image) throws IOException {
