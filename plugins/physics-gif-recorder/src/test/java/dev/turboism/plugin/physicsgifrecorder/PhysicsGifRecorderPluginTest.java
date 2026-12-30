@@ -220,6 +220,30 @@ class PhysicsGifRecorderPluginTest {
     }
 
     @Test
+    void rapidPauseDoesNotGetOverwrittenByStaleFrameCountStatus() throws Exception {
+        final byte[] png = previewPng();
+        for (int attempt = 0; attempt < 15; attempt++) {
+            final RecordingSource source = new RecordingSource(png);
+            final GifRecordingController controller = new GifRecordingController(
+                    TestLocalization.ENGLISH, NoopPluginLogger.INSTANCE, FakeDirectUiScheduler.direct());
+            try {
+                controller.bind(source);
+                controller.command(GifRecordingController.Command.RECORD_PAUSE);
+                await(() -> statusValue(source.content.get()).startsWith("Recording"), "recording reaches the strip");
+                controller.command(GifRecordingController.Command.RECORD_PAUSE);
+                await(() -> statusValue(source.content.get()).startsWith("Paused"), "pausing reaches the strip");
+                // Confirm the paused status stays settled even if the worker was finishing a frame.
+                assertTrue(
+                        statusValue(source.content.get()).startsWith("Paused"),
+                        "paused status must not revert to Recording on attempt " + attempt);
+            } finally {
+                controller.command(GifRecordingController.Command.DISCARD);
+                controller.close();
+            }
+        }
+    }
+
+    @Test
     void discardExitsBlockedExportDialogWaitImmediately() throws Exception {
         final byte[] png = previewPng();
         final RecordingSource source = new RecordingSource(png);

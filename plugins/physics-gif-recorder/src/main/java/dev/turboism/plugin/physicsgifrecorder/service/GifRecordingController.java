@@ -93,6 +93,7 @@ public final class GifRecordingController implements AutoCloseable {
     private final OutcomeSink outcomes;
     private final java.util.Map<String, byte[]> icons = new java.util.concurrent.ConcurrentHashMap<>();
     private final Object gate = new Object();
+    private final Object stripUpdateLock = new Object();
     private volatile State state = State.IDLE;
     private volatile boolean closed;
     private PreviewFrameSource source;
@@ -300,7 +301,9 @@ public final class GifRecordingController implements AutoCloseable {
         try {
             final int parsed = Integer.parseInt(text.trim());
             if (parsed < MIN_FPS || parsed > MAX_FPS) throw new NumberFormatException(text);
-            fps = parsed;
+            synchronized (gate) {
+                fps = parsed;
+            }
         } catch (NumberFormatException invalid) {
             logger.warn("GIF frame rate must be between " + MIN_FPS + " and " + MAX_FPS + "; keeping " + fps);
             refreshStrip();
@@ -309,16 +312,20 @@ public final class GifRecordingController implements AutoCloseable {
 
     private void startRecording() {
         final PreviewFrameSource target;
+        final int rate;
         synchronized (gate) {
             target = source;
+            rate = fps;
         }
         if (target == null) {
             publishStatus(i18n.text("gif.no-preview"));
             return;
         }
-        recordedFrames = 0;
+        synchronized (gate) {
+            recordedFrames = 0;
+        }
         changeState(State.RECORDING);
-        final Thread thread = new Thread(() -> runRecording(target, fps), "turboism-physics-gif-recorder");
+        final Thread thread = new Thread(() -> runRecording(target, rate), "turboism-physics-gif-recorder");
         thread.setDaemon(true);
         synchronized (gate) {
             worker = thread;
@@ -362,7 +369,9 @@ public final class GifRecordingController implements AutoCloseable {
                         throw new IllegalStateException(i18n.text("gif.resized"));
                     }
                     encoder.append(image);
-                    recordedFrames++;
+                    synchronized (gate) {
+                        recordedFrames++;
+                    }
                     publishFrameCount();
                     // Never burst to catch up after slow rendering/encoding.
                     next = Math.max(started + TimeUnit.SECONDS.toNanos(1) / rate, System.nanoTime());
@@ -516,7 +525,11 @@ public final class GifRecordingController implements AutoCloseable {
 
     /** Per-frame delay of the recording, in milliseconds. */
     private int frameDelayMillis() {
-        return (int) Math.max(1L, Math.round(1000.0 / Math.max(1, fps)));
+        final int currentFps;
+        synchronized (gate) {
+            currentFps = fps;
+        }
+        return (int) Math.max(1L, Math.round(1000.0 / Math.max(1, currentFps)));
     }
 
     private void checkCancelled() throws InterruptedException {
@@ -547,7 +560,11 @@ public final class GifRecordingController implements AutoCloseable {
         final long now = System.nanoTime();
         if (now - lastStatusNanos < STATUS_INTERVAL_NANOS) return;
         lastStatusNanos = now;
-        publishStatus(statusText(state));
+        synchronized (gate) {
+            if (state != State.RECORDING) return;
+            status = statusText(State.RECORDING);
+        }
+        refreshStrip();
     }
 
     private void publishStatus(final String value) {
@@ -569,18 +586,25 @@ public final class GifRecordingController implements AutoCloseable {
     }
 
     private void refreshStrip() {
-        final PreviewFrameSource target;
-        synchronized (gate) {
-            if (closed) return;
-            target = source;
-        }
-        if (target == null) return;
-        try {
-            target.updateControls(renderStrip());
-        } catch (ThreadDeath | VirtualMachineError fatal) {
-            throw fatal;
-        } catch (RuntimeException stale) {
-            logger.debug("GIF control strip update dropped: " + stale.getMessage());
+        synchronized (stripUpdateLock) {
+            final PreviewFrameSource target;
+            final State current;
+            final String statusText;
+            final int currentFps;
+            synchronized (gate) {
+                if (closed || source == null) return;
+                target = source;
+                current = state;
+                statusText = status;
+                currentFps = fps;
+            }
+            try {
+                target.updateControls(renderStrip(current, statusText, currentFps));
+            } catch (ThreadDeath | VirtualMachineError fatal) {
+                throw fatal;
+            } catch (RuntimeException stale) {
+                logger.debug("GIF control strip update dropped: " + stale.getMessage());
+            }
         }
     }
 
@@ -591,18 +615,25 @@ public final class GifRecordingController implements AutoCloseable {
      * shrinks the preview and the recorder then aborts on a preview that changed size.</p>
      */
     private PanelView renderStrip() {
-        final State current = state;
+        final State current;
         final String statusText;
+        final int currentFps;
         synchronized (gate) {
+            current = state;
             statusText = status;
+            currentFps = fps;
         }
+        return renderStrip(current, statusText, currentFps);
+    }
+
+    private PanelView renderStrip(final State current, final String statusText, final int currentFps) {
         final boolean endable = canEndRecording(current);
         return PanelView.row(
                 control(ACTION_RECORD, recordIcon(current), recordLabel(current), canToggleRecording(current)),
                 control(ACTION_STOP, ICON_STOP, i18n.text("gif.control.stop"), endable),
                 control(ACTION_DISCARD, ICON_DISCARD, i18n.text("gif.control.discard"), endable),
                 PanelView.centered(
-                        PanelView.textInput(ACTION_FPS, i18n.text("gif.fps"), Integer.toString(fps), ACTION_FPS),
+                        PanelView.textInput(ACTION_FPS, i18n.text("gif.fps"), Integer.toString(currentFps), ACTION_FPS),
                         FPS_CELL_WIDTH,
                         FPS_CELL_HEIGHT),
                 PanelView.centered(PanelView.text(statusText), STATUS_CELL_WIDTH, STATUS_CELL_HEIGHT));
