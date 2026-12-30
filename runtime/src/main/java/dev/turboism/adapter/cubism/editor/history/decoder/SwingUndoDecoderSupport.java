@@ -355,6 +355,7 @@ final class SwingUndoDecoderSupport {
             case "point-shape-fill" -> formatPointShapeFill(resolver, group, value);
             case "point-shape-fill-point" -> formatPointShapeFillPoint(resolver, group, value, depth);
             case "source-region-psd-layer" -> formatSourceRegionPsdLayer(resolver, group, value, depth);
+            case "layer-ref" -> formatLayerRef(resolver, group, value, depth);
             default -> {
                 for (final StaticSelector selector : group.members().values()) {
                     final Optional<String> formatted =
@@ -556,6 +557,35 @@ final class SwingUndoDecoderSupport {
         }
         return readSummaryMember(resolver, group, "layer-image", value)
                 .flatMap(rawImage -> formatValue(resolver, rawImage, depth + 1));
+    }
+
+    private static Optional<String> formatLayerRef(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value, final int depth) {
+        final Optional<String> opacity = readSummaryMember(resolver, group, "opacity", value)
+                .filter(Number.class::isInstance)
+                .map(Number.class::cast)
+                .map(SwingUndoDecoderSupport::formatNumber);
+        final Optional<String> visible = readSummaryMember(resolver, group, "visible", value)
+                .filter(Boolean.class::isInstance)
+                .map(Boolean.class::cast)
+                .map(Object::toString);
+        final Optional<String> editable = readSummaryMember(resolver, group, "editable", value)
+                .filter(Boolean.class::isInstance)
+                .map(Boolean.class::cast)
+                .map(Object::toString);
+        final Optional<String> transform = readSummaryMember(resolver, group, "transform", value)
+                .flatMap(rawTransform ->
+                        formatValue(resolver, rawTransform, depth + 1).or(() -> formatAffineTransform(rawTransform)));
+        if (opacity.isEmpty() && visible.isEmpty() && editable.isEmpty() && transform.isEmpty()) {
+            return Optional.empty();
+        }
+        final String unknown = HistoryVocabulary.encodeValueToken("UNKNOWN");
+        return Optional.of(HistoryVocabulary.encodeValueToken(
+                "LAYER_REF_SUMMARY",
+                opacity.orElse(unknown),
+                visible.orElse(unknown),
+                editable.orElse(unknown),
+                transform.orElse(unknown)));
     }
 
     private static Optional<String> readSummaryText(

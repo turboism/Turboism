@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.timeline.form.FormAnimationStateMatcher;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
@@ -240,13 +241,20 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                                         formAnimationSet,
                                         paramGuid,
                                         frame,
-                                        copyPreviousForm,
+                                        Boolean.TRUE,
                                         isLocal,
                                         Boolean.TRUE,
                                         Boolean.FALSE);
                         if (form == null) {
                             throw new IllegalStateException(
                                     "Cubism did not create a Form Animation keyframe for object: " + objectGuid);
+                        }
+                        if (!copyPreviousForm) {
+                            core.handles()
+                                    .trackCurve()
+                                    .formAnimationSetResetKeyframe()
+                                    .invoke(formAnimationSet, paramGuid, frame, isLocal);
+                            core.handles().trackCurve().formSetUpdated().invoke(form);
                         }
                         createdForm[0] = form;
                         core.handles()
@@ -255,7 +263,25 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                                 .invoke(formAnimationSet, frame, Boolean.TRUE);
                         AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                     },
-                    () -> hasFormKeyframe(objectGuid, scope, frame));
+                    () -> {
+                        if (!hasFormKeyframe(objectGuid, scope, frame)) {
+                            return false;
+                        }
+                        if (copyPreviousForm) {
+                            return true;
+                        }
+                        final Object entry = findKeyframeEntry(objectGuid, scope, frame);
+                        final Object originalForm = core.handles()
+                                .trackCurve()
+                                .formFrameOriginalForm()
+                                .invoke(entry);
+                        final Optional<AnimationFormState> expectedOriginal = readFormState(originalForm);
+                        if (expectedOriginal.isEmpty()) {
+                            return true;
+                        }
+                        return matchesFormState(
+                                findTargetForm(objectGuid, scope, frame), expectedOriginal.orElseThrow());
+                    });
             final Object entry = findKeyframeEntry(objectGuid, scope, frame);
             final Object targetForm =
                     core.handles().trackCurve().formFrameTargetForm().invoke(entry);
@@ -303,7 +329,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                     core.handles().trackCurve().rotationFormClass().isInstance(targetForm);
             final boolean isArtPath =
                     core.handles().trackCurve().artPathFormClass().isInstance(targetForm);
-            validatePatchCompatibility(patch, isDrawable, isDeformer, isRotation, isArtPath);
+            FormAnimationStateMatcher.validatePatchCompatibility(patch, isDrawable, isDeformer, isRotation, isArtPath);
 
             final List<?> pointRefs;
             if (patch.points().isPresent()) {
@@ -336,7 +362,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             }
 
             if (patch.points().isPresent() && patch.artPathPoints().isPresent()) {
-                validatePointsAndArtPathConsistency(
+                FormAnimationStateMatcher.validatePointsAndArtPathConsistency(
                         patch.points().orElseThrow(), patch.artPathPoints().orElseThrow());
             }
 
@@ -753,40 +779,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
         }
     }
 
-    private static void validatePatchCompatibility(
-            final AnimationFormPatch patch,
-            final boolean isDrawable,
-            final boolean isDeformer,
-            final boolean isRotation,
-            final boolean isArtPath) {
-        if (patch.drawOrder().isPresent() && !isDrawable) {
-            throw new IllegalArgumentException(
-                    "drawOrder is only supported on drawable Form Animation targets (ArtMesh/ArtPath).");
-        }
-        if (patch.opacity().isPresent() && !isDrawable && !isDeformer) {
-            throw new IllegalArgumentException(
-                    "opacity is only supported on drawable or deformer Form Animation targets.");
-        }
-        if (patch.multiplyColor().isPresent() && !isDrawable && !isDeformer) {
-            throw new IllegalArgumentException(
-                    "multiplyColor is only supported on drawable or deformer Form Animation targets.");
-        }
-        if (patch.screenColor().isPresent() && !isDrawable && !isDeformer) {
-            throw new IllegalArgumentException(
-                    "screenColor is only supported on drawable or deformer Form Animation targets.");
-        }
-        if (patch.rotation().isPresent() && !isRotation) {
-            throw new IllegalArgumentException(
-                    "rotation is only supported on RotationDeformer Form Animation targets.");
-        }
-        if (patch.artPathPoints().isPresent() && !isArtPath) {
-            throw new IllegalArgumentException("artPathPoints is only supported on ArtPath Form Animation targets.");
-        }
-    }
-
     public static final float UNIT_CLAMP_EPSILON = 1e-5f;
-    static final float FLOAT_CHANNEL_TOLERANCE = 1e-4f;
-    static final double POINT_COORDINATE_TOLERANCE = 1e-4;
 
     private AnimationFormKeyframe projectKeyframe(final int frame, final Object targetForm, final Object originalForm) {
         final Optional<AnimationFormState> targetState = readFormState(targetForm);
@@ -796,25 +789,6 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
         final List<AnimationFormPoint> originalPoints =
                 originalState.map(AnimationFormState::points).orElseGet(List::of);
         return new AnimationFormKeyframe(frame, points, originalPoints, targetState, originalState);
-    }
-
-    private static void validatePointsAndArtPathConsistency(
-            final List<AnimationFormPoint> points, final List<ArtPathPoint> artPathPoints) {
-        if (points.size() != artPathPoints.size()) {
-            throw new IllegalArgumentException("points count (" + points.size()
-                    + ") must match artPathPoints count (" + artPathPoints.size()
-                    + ") when both are supplied.");
-        }
-        for (int i = 0; i < points.size(); i++) {
-            final AnimationFormPoint point = points.get(i);
-            final Point2 artPos = artPathPoints.get(i).position();
-            if (Math.abs(point.x() - artPos.x()) > POINT_COORDINATE_TOLERANCE
-                    || Math.abs(point.y() - artPos.y()) > POINT_COORDINATE_TOLERANCE) {
-                throw new IllegalArgumentException(
-                        "points and artPathPoints positions must match when both are supplied (mismatch at index " + i
-                                + ").");
-            }
-        }
     }
 
     public static float clampUnitIfNear(final float value) {
@@ -828,146 +802,11 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
     }
 
     private boolean matchesFormPatch(final Object targetForm, final AnimationFormPatch patch) {
-        final Optional<AnimationFormState> actualOpt = readFormState(targetForm);
-        if (actualOpt.isEmpty()) {
-            return false;
-        }
-        final AnimationFormState actual = actualOpt.orElseThrow();
-        if (patch.points().isPresent()
-                && !pointsClose(actual.points(), patch.points().orElseThrow())) {
-            return false;
-        }
-        if (patch.drawOrder().isPresent() && !actual.drawOrder().equals(patch.drawOrder())) {
-            return false;
-        }
-        if (patch.opacity().isPresent()
-                && (actual.opacity().isEmpty()
-                        || Math.abs(actual.opacity().orElseThrow()
-                                        - patch.opacity().orElseThrow())
-                                > FLOAT_CHANNEL_TOLERANCE)) {
-            return false;
-        }
-        if (patch.multiplyColor().isPresent()
-                && (actual.multiplyColor().isEmpty()
-                        || !colorClose(
-                                actual.multiplyColor().orElseThrow(),
-                                patch.multiplyColor().orElseThrow()))) {
-            return false;
-        }
-        if (patch.screenColor().isPresent()
-                && (actual.screenColor().isEmpty()
-                        || !colorClose(
-                                actual.screenColor().orElseThrow(),
-                                patch.screenColor().orElseThrow()))) {
-            return false;
-        }
-        if (patch.rotation().isPresent()
-                && (actual.rotation().isEmpty()
-                        || !rotationClose(
-                                actual.rotation().orElseThrow(),
-                                patch.rotation().orElseThrow()))) {
-            return false;
-        }
-        if (patch.artPathPoints().isPresent()
-                && (actual.artPathPoints().isEmpty()
-                        || !artPathPointsClose(
-                                actual.artPathPoints().orElseThrow(),
-                                patch.artPathPoints().orElseThrow()))) {
-            return false;
-        }
-        return true;
+        return FormAnimationStateMatcher.matchesFormPatch(readFormState(targetForm), patch);
     }
 
     private boolean matchesFormState(final Object targetForm, final AnimationFormState expected) {
-        final Optional<AnimationFormState> actualOpt = readFormState(targetForm);
-        if (actualOpt.isEmpty()) {
-            return false;
-        }
-        final AnimationFormState actual = actualOpt.orElseThrow();
-        if (!pointsClose(actual.points(), expected.points())) {
-            return false;
-        }
-        if (!actual.drawOrder().equals(expected.drawOrder())) {
-            return false;
-        }
-        if (!optionalClose(
-                actual.opacity(), expected.opacity(), (a, b) -> Math.abs(a - b) <= FLOAT_CHANNEL_TOLERANCE)) {
-            return false;
-        }
-        if (!optionalClose(actual.multiplyColor(), expected.multiplyColor(), ProjectedFormAnimation::colorClose)) {
-            return false;
-        }
-        if (!optionalClose(actual.screenColor(), expected.screenColor(), ProjectedFormAnimation::colorClose)) {
-            return false;
-        }
-        if (!optionalClose(actual.rotation(), expected.rotation(), ProjectedFormAnimation::rotationClose)) {
-            return false;
-        }
-        if (!optionalClose(
-                actual.artPathPoints(), expected.artPathPoints(), ProjectedFormAnimation::artPathPointsClose)) {
-            return false;
-        }
-        return true;
-    }
-
-    private static <T> boolean optionalClose(
-            final Optional<T> actual, final Optional<T> expected, final java.util.function.BiPredicate<T, T> eq) {
-        if (actual.isPresent() != expected.isPresent()) {
-            return false;
-        }
-        return actual.isEmpty() || eq.test(actual.orElseThrow(), expected.orElseThrow());
-    }
-
-    private static boolean pointsClose(
-            final List<AnimationFormPoint> actualPoints, final List<AnimationFormPoint> expectedPoints) {
-        if (actualPoints.size() != expectedPoints.size()) {
-            return false;
-        }
-        for (int i = 0; i < expectedPoints.size(); i++) {
-            final AnimationFormPoint expected = expectedPoints.get(i);
-            final AnimationFormPoint actual = actualPoints.get(i);
-            if (Math.abs(actual.x() - expected.x()) > POINT_COORDINATE_TOLERANCE
-                    || Math.abs(actual.y() - expected.y()) > POINT_COORDINATE_TOLERANCE) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean colorClose(final Color actual, final Color expected) {
-        return Math.abs(actual.red() - expected.red()) <= FLOAT_CHANNEL_TOLERANCE
-                && Math.abs(actual.green() - expected.green()) <= FLOAT_CHANNEL_TOLERANCE
-                && Math.abs(actual.blue() - expected.blue()) <= FLOAT_CHANNEL_TOLERANCE
-                && Math.abs(actual.alpha() - expected.alpha()) <= FLOAT_CHANNEL_TOLERANCE;
-    }
-
-    private static boolean rotationClose(final RotationDeformerForm actual, final RotationDeformerForm expected) {
-        return Math.abs(actual.angle() - expected.angle()) <= FLOAT_CHANNEL_TOLERANCE
-                && Math.abs(actual.originX() - expected.originX()) <= FLOAT_CHANNEL_TOLERANCE
-                && Math.abs(actual.originY() - expected.originY()) <= FLOAT_CHANNEL_TOLERANCE
-                && Math.abs(actual.scale() - expected.scale()) <= FLOAT_CHANNEL_TOLERANCE
-                && actual.reflectedX() == expected.reflectedX()
-                && actual.reflectedY() == expected.reflectedY();
-    }
-
-    private static boolean artPathPointsClose(
-            final List<ArtPathPoint> actualPoints, final List<ArtPathPoint> expectedPoints) {
-        if (actualPoints.size() != expectedPoints.size()) {
-            return false;
-        }
-        for (int i = 0; i < expectedPoints.size(); i++) {
-            final ArtPathPoint actual = actualPoints.get(i);
-            final ArtPathPoint expected = expectedPoints.get(i);
-            if (Math.abs(actual.position().x() - expected.position().x()) > FLOAT_CHANNEL_TOLERANCE
-                    || Math.abs(actual.position().y() - expected.position().y()) > FLOAT_CHANNEL_TOLERANCE
-                    || Math.abs(actual.width() - expected.width()) > FLOAT_CHANNEL_TOLERANCE
-                    || Math.abs(actual.opacity() - expected.opacity()) > FLOAT_CHANNEL_TOLERANCE
-                    || !colorClose(actual.color(), expected.color())
-                    || actual.corner() != expected.corner()) {
-                return false;
-            }
-        }
-        return true;
+        return FormAnimationStateMatcher.matchesFormState(readFormState(targetForm), expected);
     }
 
     private Object findKeyForms(final String objectGuid, final AnimationFormScope scope) {

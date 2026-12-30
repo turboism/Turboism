@@ -3,9 +3,11 @@ package dev.turboism.plugin.acp.protocol;
 import static dev.turboism.plugin.acp.protocol.NativeAgentTransport.*;
 
 import dev.turboism.plugin.acp.support.AcpQuestion;
+import dev.turboism.plugin.acp.support.NativeCustomModelDiscovery;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -92,10 +94,11 @@ public final class NativeCodexProvider extends NativeAgentProvider {
         final String model = text(response.get("model"));
         final var models = await(rpc("model/list", Map.of("limit", 100L)));
         final var values = new ArrayList<Map<String, String>>();
+        final var seenModels = new LinkedHashSet<String>();
         for (Object raw : list(models.get("data"))) {
             final var entry = object(raw);
             final String value = text(entry.get("model"));
-            if (value.isBlank()) continue;
+            if (value.isBlank() || !seenModels.add(value)) continue;
             final String displayName = text(entry.get("displayName"));
             final String provider = text(entry.get("modelProvider"));
             final String channel = provider.isBlank() ? value : (value.contains("/") ? value : provider + "/" + value);
@@ -106,8 +109,19 @@ public final class NativeCodexProvider extends NativeAgentProvider {
             if (value.equals(model) || (model.isBlank() && Boolean.TRUE.equals(entry.get("isDefault"))))
                 selected.put("model", value);
         }
-        if (!model.isBlank() && values.stream().noneMatch(value -> model.equals(value.get("value"))))
-            values.add(Map.of("value", model, "name", model));
+        final var discovered = NativeCustomModelDiscovery.discoverCodexModels(modelEnvironment(), modelHomeDirectory());
+        for (var discoveredModel : discovered.models()) {
+            if (seenModels.add(discoveredModel.id())) {
+                values.add(Map.of(
+                        "value", discoveredModel.id(),
+                        "name", discoveredModel.name(),
+                        "description", discoveredModel.description()));
+            }
+        }
+        if (!model.isBlank() && seenModels.add(model)) values.add(Map.of("value", model, "name", model));
+        if (model.isBlank() && discovered.activeModel() != null && seenModels.contains(discovered.activeModel())) {
+            selected.put(MODEL_OPTION, discovered.activeModel());
+        }
         if (!values.isEmpty()) {
             choices.put("model", values);
             selected.putIfAbsent("model", model.isBlank() ? values.get(0).get("value") : model);
@@ -237,8 +251,18 @@ public final class NativeCodexProvider extends NativeAgentProvider {
 
     @Override
     void configure(final String id, final String value) throws Exception {
-        super.configure(id, value);
-        if (id.equals("model")) {
+        if (!MODEL_OPTION.equals(id)) {
+            super.configure(id, value);
+            return;
+        }
+        final Map<String, List<Map<String, String>>> previousChoices;
+        final Map<String, String> previousSelected;
+        synchronized (configLock) {
+            previousChoices = new LinkedHashMap<>(choices);
+            previousSelected = new LinkedHashMap<>(selected);
+        }
+        try {
+            super.configure(id, value);
             synchronized (configLock) {
                 choices.remove(EFFORT);
                 selected.remove(EFFORT);
@@ -246,6 +270,14 @@ public final class NativeCodexProvider extends NativeAgentProvider {
                 selected.remove(PERSISTENT_OPTION);
             }
             rebuildEffort(await(rpc("model/list", Map.of("limit", 100L))));
+        } catch (Exception failure) {
+            synchronized (configLock) {
+                choices.clear();
+                choices.putAll(previousChoices);
+                selected.clear();
+                selected.putAll(previousSelected);
+            }
+            throw failure;
         }
     }
 

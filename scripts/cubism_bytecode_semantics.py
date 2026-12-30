@@ -4,8 +4,8 @@
 Verifies semantic invariants beyond structural class/member existence for:
 1. ``CubismIdConverter`` To21/To30 dispatch targets in ``-editor-command-extended.json``.
 2. Movie-track start/duration/bounds edits, anime scene fade-in/fade-out edits,
-   Morph Editor texture deletion (``morphEditor/a/a``), and point-shape add/remove
-   edits (``view/event/aj$a``) in ``-editor-swing-history.json``.
+   Swing layer/track reorder edits, Morph Editor texture deletion (``morphEditor/a/a``),
+   and point-shape add/remove edits (``view/event/aj$a``) in ``-editor-swing-history.json``.
 """
 
 from __future__ import annotations
@@ -27,6 +27,9 @@ _ID_CONVERTER_ALIAS_BY_TARGET = {
 
 _IMV_TRACK_OWNER = "jp/noids/movie/track/IMvTrack"
 _MV_MOVIE_INFO_OWNER = "jp/noids/movie/core/MvMovieInfo"
+_CONTAINER_LAYER_OWNER = "jp/noids/design/layer/core/ContainerLayer"
+_LAYER_REF_OWNER = "jp/noids/design/layer/core/LayerRef"
+_MV_TRACK_GROUP_OWNER = "jp/noids/movie/track/MvTrack_Group"
 
 _SINGLE_INT_TRACK_UNDO_SPECS = (
     (
@@ -126,6 +129,45 @@ _AJ_A_COORD_ALIAS = (
 )
 _AJ_A_ADD_FLAG_ALIAS = (
     "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-6.add-flag"
+)
+
+_REORDER_UNDO_SPECS = (
+    (
+        "atlas.layer-order-edit",
+        "cubism.editor-swing-history.atlas.layer-order-edit.class",
+        "cubism.editor-swing-history.atlas.layer-order-edit.before-index",
+        "cubism.editor-swing-history.atlas.layer-order-edit.after-index",
+        _CONTAINER_LAYER_OWNER,
+        _LAYER_REF_OWNER,
+        "removeChild",
+        "(I)V",
+        "addChildRef",
+        f"(L{_LAYER_REF_OWNER};I)V",
+    ),
+    (
+        "design-layer.reorder",
+        "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-m-a.class",
+        "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-m-a.before-index",
+        "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-m-a.after-index",
+        _CONTAINER_LAYER_OWNER,
+        _LAYER_REF_OWNER,
+        "removeChild",
+        "(I)V",
+        "addChildRef",
+        f"(L{_LAYER_REF_OWNER};I)V",
+    ),
+    (
+        "movie-editor.group-reorder",
+        "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-p-a.class",
+        "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-p-a.before-index",
+        "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-p-a.after-index",
+        _MV_TRACK_GROUP_OWNER,
+        _IMV_TRACK_OWNER,
+        "removeChild",
+        "(I)V",
+        "addChild",
+        f"(L{_IMV_TRACK_OWNER};I)V",
+    ),
 )
 
 _JVM_OP_LENGTH_2 = frozenset(
@@ -571,10 +613,402 @@ def _extract_flag_branch_invokes(
     return None
 
 
+def _verify_anime_fade_edit_semantics(
+    filename: str,
+    version: str,
+    jar_index: Any,
+    by_alias: dict[str, dict[str, Any]],
+    failures: list[str],
+) -> None:
+    """Verify anime scene fade-in/fade-out edit (jp/live2d/anime/ctrl/a/f)."""
+    anime_cls_sel = by_alias.get(_ANIME_FADE_CLASS_ALIAS)
+    if anime_cls_sel is None:
+        failures.append(
+            f"{filename}: missing required selector {_ANIME_FADE_CLASS_ALIAS!r} on {version}"
+        )
+        return
+    anime_owner = anime_cls_sel.get("ownerInternalName")
+    if not isinstance(anime_owner, str) or not anime_owner:
+        failures.append(
+            f"{filename}: selector {_ANIME_FADE_CLASS_ALIAS!r} has empty ownerInternalName on {version}"
+        )
+        return
+    anime_methods, anime_cp, anime_error = _parse_class_method_code(jar_index, anime_owner)
+    if anime_error is not None:
+        failures.append(
+            f"{filename}: anime.scene-fade semantic check failed on {version}: {anime_error}"
+        )
+        return
+    anime_init = anime_methods.get(("<init>", "(Ljp/noids/movie/scene/MvScene;II)V"))
+    anime_redo = anime_methods.get(("redo", "()V"))
+    anime_undo = anime_methods.get(("undo", "()V"))
+    if anime_init is None or anime_redo is None or anime_undo is None:
+        failures.append(
+            f"{filename}: anime.scene-fade ({anime_owner}) on {version} missing "
+            "<init>(MvScene,int,int), redo(), or undo()"
+        )
+        return
+    _, _, anime_init_iloads, anime_init_invokes = _extract_getter_setter_field_bindings(
+        anime_init, anime_cp, anime_owner
+    )
+    anime_redo_getters, anime_redo_setters, _, _ = _extract_getter_setter_field_bindings(
+        anime_redo, anime_cp, anime_owner
+    )
+    anime_undo_getters, anime_undo_setters, _, _ = _extract_getter_setter_field_bindings(
+        anime_undo, anime_cp, anime_owner
+    )
+    if (anime_owner, "redo", "()V") not in anime_init_invokes:
+        failures.append(
+            f"{filename}: anime.scene-fade ({anime_owner}) on {version} <init> does not invoke redo()"
+        )
+    for (
+        before_alias,
+        after_alias,
+        getter_name,
+        setter_name,
+        param_slot,
+    ) in _ANIME_FADE_FIELD_SPECS:
+        before_field = _require_int_field_selector(
+            by_alias, before_alias, anime_owner, filename, version, failures
+        )
+        after_field = _require_int_field_selector(
+            by_alias, after_alias, anime_owner, filename, version, failures
+        )
+        if before_field is None or after_field is None:
+            continue
+        getter_ref = (_MV_MOVIE_INFO_OWNER, getter_name, "()I")
+        setter_ref = (_MV_MOVIE_INFO_OWNER, setter_name, "(I)V")
+        if after_field not in anime_init_iloads.get(param_slot, set()):
+            failures.append(
+                f"{filename}: anime.scene-fade ({anime_owner}) on {version} <init> does not store "
+                f"param slot {param_slot} into {after_alias!r} (field {after_field!r})"
+            )
+        if before_field not in anime_redo_getters.get(getter_ref, set()):
+            failures.append(
+                f"{filename}: anime.scene-fade ({anime_owner}) on {version} redo() does not store "
+                f"MvMovieInfo.{getter_name}() into {before_alias!r} (field {before_field!r})"
+            )
+        if setter_ref not in anime_redo_setters.get(after_field, set()):
+            failures.append(
+                f"{filename}: anime.scene-fade ({anime_owner}) on {version} redo() does not pass "
+                f"{after_alias!r} (field {after_field!r}) to MvMovieInfo.{setter_name}(I)"
+            )
+        if after_field not in anime_undo_getters.get(getter_ref, set()):
+            failures.append(
+                f"{filename}: anime.scene-fade ({anime_owner}) on {version} undo() does not store "
+                f"MvMovieInfo.{getter_name}() into {after_alias!r} (field {after_field!r})"
+            )
+        if setter_ref not in anime_undo_setters.get(before_field, set()):
+            failures.append(
+                f"{filename}: anime.scene-fade ({anime_owner}) on {version} undo() does not pass "
+                f"{before_alias!r} (field {before_field!r}) to MvMovieInfo.{setter_name}(I)"
+            )
+
+
+def _verify_reorder_edit_semantics(
+    filename: str,
+    version: str,
+    jar_index: Any,
+    by_alias: dict[str, dict[str, Any]],
+    failures: list[str],
+    spec: tuple[str, str, str, str, str, str, str, str, str, str],
+) -> None:
+    """Verify that a Swing reorder edit's <init>, redo(), and undo() bytecode matches its index selectors."""
+    (
+        label,
+        class_alias,
+        before_alias,
+        after_alias,
+        container_owner,
+        item_owner,
+        remove_name,
+        remove_desc,
+        add_name,
+        add_desc,
+    ) = spec
+    cls_sel = by_alias.get(class_alias)
+    if cls_sel is None:
+        failures.append(f"{filename}: missing required selector {class_alias!r} on {version}")
+        return
+    owner = cls_sel.get("ownerInternalName")
+    if not isinstance(owner, str) or not owner:
+        failures.append(
+            f"{filename}: selector {class_alias!r} has empty ownerInternalName on {version}"
+        )
+        return
+    methods, cp, error = _parse_class_method_code(jar_index, owner)
+    if error is not None:
+        failures.append(f"{filename}: {label} semantic check failed on {version}: {error}")
+        return
+    outer_owner = owner.rsplit("$", 1)[0] if "$" in owner else owner
+    expected_init_desc = f"(L{outer_owner};L{container_owner};L{item_owner};II)V"
+    init_code = methods.get(("<init>", expected_init_desc))
+    redo_code = methods.get(("redo", "()V"))
+    undo_code = methods.get(("undo", "()V"))
+    if init_code is None or redo_code is None or undo_code is None:
+        failures.append(
+            f"{filename}: {label} ({owner}) on {version} missing "
+            f"<init>{expected_init_desc}, redo(), or undo()"
+        )
+        return
+    _, _, init_iloads, _ = _extract_getter_setter_field_bindings(init_code, cp, owner)
+    _, redo_setters, _, _ = _extract_getter_setter_field_bindings(redo_code, cp, owner)
+    _, undo_setters, _, _ = _extract_getter_setter_field_bindings(undo_code, cp, owner)
+
+    before_field = _require_int_field_selector(
+        by_alias, before_alias, owner, filename, version, failures
+    )
+    after_field = _require_int_field_selector(
+        by_alias, after_alias, owner, filename, version, failures
+    )
+    if before_field is None or after_field is None:
+        return
+    remove_ref = (container_owner, remove_name, remove_desc)
+    add_ref = (container_owner, add_name, add_desc)
+    if before_field not in init_iloads.get(4, set()):
+        failures.append(
+            f"{filename}: {label} ({owner}) on {version} <init> does not store "
+            f"param slot 4 into {before_alias!r} (field {before_field!r})"
+        )
+    if after_field not in init_iloads.get(5, set()):
+        failures.append(
+            f"{filename}: {label} ({owner}) on {version} <init> does not store "
+            f"param slot 5 into {after_alias!r} (field {after_field!r})"
+        )
+    if remove_ref not in redo_setters.get(before_field, set()):
+        failures.append(
+            f"{filename}: {label} ({owner}) on {version} redo() does not pass "
+            f"{before_alias!r} (field {before_field!r}) to {container_owner}.{remove_name}{remove_desc}"
+        )
+    if add_ref not in redo_setters.get(after_field, set()):
+        failures.append(
+            f"{filename}: {label} ({owner}) on {version} redo() does not pass "
+            f"{after_alias!r} (field {after_field!r}) to {container_owner}.{add_name}{add_desc}"
+        )
+    if remove_ref not in undo_setters.get(after_field, set()):
+        failures.append(
+            f"{filename}: {label} ({owner}) on {version} undo() does not pass "
+            f"{after_alias!r} (field {after_field!r}) to {container_owner}.{remove_name}{remove_desc}"
+        )
+    if add_ref not in undo_setters.get(before_field, set()):
+        failures.append(
+            f"{filename}: {label} ({owner}) on {version} undo() does not pass "
+            f"{before_alias!r} (field {before_field!r}) to {container_owner}.{add_name}{add_desc}"
+        )
+
+
+def _verify_morph_texture_remove_semantics(
+    filename: str,
+    version: str,
+    jar_index: Any,
+    by_alias: dict[str, dict[str, Any]],
+    failures: list[str],
+) -> None:
+    """Verify Morph Editor texture deletion edit (jp/live2d/cubism/ui/morphEditor/a/a)."""
+    cls_sel = by_alias.get(_MORPH_TEXTURE_REMOVE_CLASS_ALIAS)
+    if cls_sel is None:
+        failures.append(
+            f"{filename}: missing required selector {_MORPH_TEXTURE_REMOVE_CLASS_ALIAS!r} on {version}"
+        )
+        return
+    owner = cls_sel.get("ownerInternalName")
+    if not isinstance(owner, str) or not owner:
+        failures.append(
+            f"{filename}: selector {_MORPH_TEXTURE_REMOVE_CLASS_ALIAS!r} has empty ownerInternalName on {version}"
+        )
+        return
+    _require_field_selector(
+        by_alias,
+        _MORPH_TEXTURE_REMOVE_MANAGER_ALIAS,
+        owner,
+        f"L{_TEXTURE_MANAGER_OWNER};",
+        filename,
+        version,
+        failures,
+    )
+    _require_field_selector(
+        by_alias,
+        _MORPH_TEXTURE_REMOVE_TEXTURE_ALIAS,
+        owner,
+        _TEXTURE_IMAGE_DESC,
+        filename,
+        version,
+        failures,
+    )
+    index_field = _require_int_field_selector(
+        by_alias, _MORPH_TEXTURE_REMOVE_INDEX_ALIAS, owner, filename, version, failures
+    )
+    if index_field is None:
+        return
+    methods, cp, error = _parse_class_method_code(jar_index, owner)
+    if error is not None:
+        failures.append(
+            f"{filename}: morph-editor.texture-remove semantic check failed on {version}: {error}"
+        )
+        return
+    redo_code = methods.get(("redo", "()V"))
+    undo_code = methods.get(("undo", "()V"))
+    if redo_code is None or undo_code is None:
+        failures.append(
+            f"{filename}: morph-editor.texture-remove ({owner}) on {version} missing redo() or undo()"
+        )
+        return
+    redo_getters, _, _, redo_invokes = _extract_getter_setter_field_bindings(redo_code, cp, owner)
+    _, undo_setters, _, undo_invokes = _extract_getter_setter_field_bindings(undo_code, cp, owner)
+    get_no_ref = (_TEXTURE_MANAGER_OWNER, "getTextureImageNo", f"({_TEXTURE_IMAGE_DESC})I")
+    delete_ref = (_TEXTURE_MANAGER_OWNER, "deleteTextureImage", f"({_TEXTURE_IMAGE_DESC})Z")
+    insert_ref = (_TEXTURE_MANAGER_OWNER, "insertTextureImage", f"({_TEXTURE_IMAGE_DESC}I)I")
+    if index_field not in redo_getters.get(get_no_ref, set()):
+        failures.append(
+            f"{filename}: morph-editor.texture-remove ({owner}) on {version} redo() does not store "
+            f"TextureManager.getTextureImageNo() into {_MORPH_TEXTURE_REMOVE_INDEX_ALIAS!r} "
+            f"(field {index_field!r})"
+        )
+    if delete_ref not in redo_invokes:
+        failures.append(
+            f"{filename}: morph-editor.texture-remove ({owner}) on {version} redo() does not call "
+            "TextureManager.deleteTextureImage(TextureImage)"
+        )
+    if insert_ref in redo_invokes:
+        failures.append(
+            f"{filename}: morph-editor.texture-remove ({owner}) on {version} redo() unexpectedly calls "
+            "TextureManager.insertTextureImage"
+        )
+    if insert_ref not in undo_setters.get(index_field, set()):
+        failures.append(
+            f"{filename}: morph-editor.texture-remove ({owner}) on {version} undo() does not pass "
+            f"{_MORPH_TEXTURE_REMOVE_INDEX_ALIAS!r} (field {index_field!r}) to "
+            "TextureManager.insertTextureImage(TextureImage, int)"
+        )
+    if delete_ref in undo_invokes:
+        failures.append(
+            f"{filename}: morph-editor.texture-remove ({owner}) on {version} undo() unexpectedly calls "
+            "TextureManager.deleteTextureImage"
+        )
+
+
+def _verify_point_shape_add_remove_semantics(
+    filename: str,
+    version: str,
+    jar_index: Any,
+    by_alias: dict[str, dict[str, Any]],
+    failures: list[str],
+) -> None:
+    """Verify point-shape add/remove dual-mode edit (jp/live2d/cubism/view/event/aj$a)."""
+    cls_sel = by_alias.get(_AJ_A_CLASS_ALIAS)
+    if cls_sel is None:
+        failures.append(f"{filename}: missing required selector {_AJ_A_CLASS_ALIAS!r} on {version}")
+        return
+    owner = cls_sel.get("ownerInternalName")
+    if not isinstance(owner, str) or not owner:
+        failures.append(
+            f"{filename}: selector {_AJ_A_CLASS_ALIAS!r} has empty ownerInternalName on {version}"
+        )
+        return
+    _require_field_selector(
+        by_alias,
+        _AJ_A_TARGET_FILL_ALIAS,
+        owner,
+        f"L{_POINT_SHAPE_FILL_OWNER};",
+        filename,
+        version,
+        failures,
+    )
+    _require_field_selector(
+        by_alias,
+        _AJ_A_TARGET_POINT_ALIAS,
+        owner,
+        _POINT_SHAPE_FILL_POINT_DESC,
+        filename,
+        version,
+        failures,
+    )
+    _require_field_selector(
+        by_alias,
+        _AJ_A_ANCHOR_ALIAS,
+        owner,
+        _POINT_SHAPE_FILL_POINT_DESC,
+        filename,
+        version,
+        failures,
+    )
+    _require_field_selector(
+        by_alias,
+        _AJ_A_COORD_ALIAS,
+        owner,
+        _TYPE_EDITOR_POINT_DESC,
+        filename,
+        version,
+        failures,
+    )
+    add_flag_field = _require_field_selector(
+        by_alias,
+        _AJ_A_ADD_FLAG_ALIAS,
+        owner,
+        "Z",
+        filename,
+        version,
+        failures,
+    )
+    if add_flag_field is None:
+        return
+    methods, cp, error = _parse_class_method_code(jar_index, owner)
+    if error is not None:
+        failures.append(f"{filename}: legacy-ui.aj$a semantic check failed on {version}: {error}")
+        return
+    redo_code = methods.get(("redo", "()V"))
+    undo_code = methods.get(("undo", "()V"))
+    if redo_code is None or undo_code is None:
+        failures.append(
+            f"{filename}: legacy-ui.aj$a ({owner}) on {version} missing redo() or undo()"
+        )
+        return
+    insert_point_ref = (_POINT_SHAPE_FILL_OWNER, "insertNewPoint", _POINT_SHAPE_INSERT_DESC)
+    delete_points_ref = (_POINT_SHAPE_FILL_OWNER, "deletePoints", _POINT_SHAPE_DELETE_DESC)
+
+    redo_branches = _extract_flag_branch_invokes(redo_code, cp, owner, add_flag_field, methods)
+    if redo_branches is None:
+        failures.append(
+            f"{filename}: legacy-ui.aj$a ({owner}) on {version} redo() does not branch on "
+            f"{_AJ_A_ADD_FLAG_ALIAS!r} (field {add_flag_field!r})"
+        )
+    else:
+        redo_true, redo_false = redo_branches
+        if insert_point_ref not in redo_true or delete_points_ref in redo_true:
+            failures.append(
+                f"{filename}: legacy-ui.aj$a ({owner}) on {version} redo() true-branch for "
+                f"{add_flag_field!r} must invoke DDPointShapeFill.insertNewPoint (not deletePoints)"
+            )
+        if delete_points_ref not in redo_false or insert_point_ref in redo_false:
+            failures.append(
+                f"{filename}: legacy-ui.aj$a ({owner}) on {version} redo() false-branch for "
+                f"{add_flag_field!r} must invoke DDPointShapeFill.deletePoints (not insertNewPoint)"
+            )
+
+    undo_branches = _extract_flag_branch_invokes(undo_code, cp, owner, add_flag_field, methods)
+    if undo_branches is None:
+        failures.append(
+            f"{filename}: legacy-ui.aj$a ({owner}) on {version} undo() does not branch on "
+            f"{_AJ_A_ADD_FLAG_ALIAS!r} (field {add_flag_field!r})"
+        )
+    else:
+        undo_true, undo_false = undo_branches
+        if delete_points_ref not in undo_true or insert_point_ref in undo_true:
+            failures.append(
+                f"{filename}: legacy-ui.aj$a ({owner}) on {version} undo() true-branch for "
+                f"{add_flag_field!r} must invoke DDPointShapeFill.deletePoints (not insertNewPoint)"
+            )
+        if insert_point_ref not in undo_false or delete_points_ref in undo_false:
+            failures.append(
+                f"{filename}: legacy-ui.aj$a ({owner}) on {version} undo() false-branch for "
+                f"{add_flag_field!r} must invoke DDPointShapeFill.insertNewPoint (not deletePoints)"
+            )
+
+
 def verify_editor_swing_history_undo_semantics(
     filename: str, version: str, jar_index: Any, selectors: list[dict[str, Any]]
 ) -> list[str]:
-    """Verify movie-track start/duration/bounds and anime fade undo bytecode matches selectors."""
+    """Verify movie-track, anime fade, reorder, morph texture, and point-shape undo bytecode."""
     by_alias: dict[str, dict[str, Any]] = {
         alias: sel
         for sel in selectors
@@ -667,295 +1101,12 @@ def verify_editor_swing_history_undo_semantics(
 
     check_track_edit("movie-track.bounds-edit", _BOUNDS_EDIT_CLASS_ALIAS, _BOUNDS_EDIT_FIELD_SPECS)
 
-    def check_anime_fade() -> None:
-        """Verify anime scene fade-in/fade-out edit (jp/live2d/anime/ctrl/a/f)."""
-        anime_cls_sel = by_alias.get(_ANIME_FADE_CLASS_ALIAS)
-        if anime_cls_sel is None:
-            failures.append(
-                f"{filename}: missing required selector {_ANIME_FADE_CLASS_ALIAS!r} on {version}"
-            )
-            return
-        anime_owner = anime_cls_sel.get("ownerInternalName")
-        if not isinstance(anime_owner, str) or not anime_owner:
-            failures.append(
-                f"{filename}: selector {_ANIME_FADE_CLASS_ALIAS!r} has empty ownerInternalName on {version}"
-            )
-            return
-        anime_methods, anime_cp, anime_error = _parse_class_method_code(jar_index, anime_owner)
-        if anime_error is not None:
-            failures.append(
-                f"{filename}: anime.scene-fade semantic check failed on {version}: {anime_error}"
-            )
-            return
-        anime_init = anime_methods.get(("<init>", "(Ljp/noids/movie/scene/MvScene;II)V"))
-        anime_redo = anime_methods.get(("redo", "()V"))
-        anime_undo = anime_methods.get(("undo", "()V"))
-        if anime_init is None or anime_redo is None or anime_undo is None:
-            failures.append(
-                f"{filename}: anime.scene-fade ({anime_owner}) on {version} missing "
-                "<init>(MvScene,int,int), redo(), or undo()"
-            )
-            return
-        _, _, anime_init_iloads, anime_init_invokes = _extract_getter_setter_field_bindings(
-            anime_init, anime_cp, anime_owner
+    _verify_anime_fade_edit_semantics(filename, version, jar_index, by_alias, failures)
+    for reorder_spec in _REORDER_UNDO_SPECS:
+        _verify_reorder_edit_semantics(
+            filename, version, jar_index, by_alias, failures, reorder_spec
         )
-        anime_redo_getters, anime_redo_setters, _, _ = _extract_getter_setter_field_bindings(
-            anime_redo, anime_cp, anime_owner
-        )
-        anime_undo_getters, anime_undo_setters, _, _ = _extract_getter_setter_field_bindings(
-            anime_undo, anime_cp, anime_owner
-        )
-        if (anime_owner, "redo", "()V") not in anime_init_invokes:
-            failures.append(
-                f"{filename}: anime.scene-fade ({anime_owner}) on {version} <init> does not invoke redo()"
-            )
-        for (
-            before_alias,
-            after_alias,
-            getter_name,
-            setter_name,
-            param_slot,
-        ) in _ANIME_FADE_FIELD_SPECS:
-            before_field = _require_int_field_selector(
-                by_alias, before_alias, anime_owner, filename, version, failures
-            )
-            after_field = _require_int_field_selector(
-                by_alias, after_alias, anime_owner, filename, version, failures
-            )
-            if before_field is None or after_field is None:
-                continue
-            getter_ref = (_MV_MOVIE_INFO_OWNER, getter_name, "()I")
-            setter_ref = (_MV_MOVIE_INFO_OWNER, setter_name, "(I)V")
-            if after_field not in anime_init_iloads.get(param_slot, set()):
-                failures.append(
-                    f"{filename}: anime.scene-fade ({anime_owner}) on {version} <init> does not store "
-                    f"param slot {param_slot} into {after_alias!r} (field {after_field!r})"
-                )
-            if before_field not in anime_redo_getters.get(getter_ref, set()):
-                failures.append(
-                    f"{filename}: anime.scene-fade ({anime_owner}) on {version} redo() does not store "
-                    f"MvMovieInfo.{getter_name}() into {before_alias!r} (field {before_field!r})"
-                )
-            if setter_ref not in anime_redo_setters.get(after_field, set()):
-                failures.append(
-                    f"{filename}: anime.scene-fade ({anime_owner}) on {version} redo() does not pass "
-                    f"{after_alias!r} (field {after_field!r}) to MvMovieInfo.{setter_name}(I)"
-                )
-            if after_field not in anime_undo_getters.get(getter_ref, set()):
-                failures.append(
-                    f"{filename}: anime.scene-fade ({anime_owner}) on {version} undo() does not store "
-                    f"MvMovieInfo.{getter_name}() into {after_alias!r} (field {after_field!r})"
-                )
-            if setter_ref not in anime_undo_setters.get(before_field, set()):
-                failures.append(
-                    f"{filename}: anime.scene-fade ({anime_owner}) on {version} undo() does not pass "
-                    f"{before_alias!r} (field {before_field!r}) to MvMovieInfo.{setter_name}(I)"
-                )
-
-    def check_morph_texture_remove() -> None:
-        """Verify Morph Editor texture deletion edit (jp/live2d/cubism/ui/morphEditor/a/a)."""
-        cls_sel = by_alias.get(_MORPH_TEXTURE_REMOVE_CLASS_ALIAS)
-        if cls_sel is None:
-            failures.append(
-                f"{filename}: missing required selector {_MORPH_TEXTURE_REMOVE_CLASS_ALIAS!r} on {version}"
-            )
-            return
-        owner = cls_sel.get("ownerInternalName")
-        if not isinstance(owner, str) or not owner:
-            failures.append(
-                f"{filename}: selector {_MORPH_TEXTURE_REMOVE_CLASS_ALIAS!r} has empty ownerInternalName on {version}"
-            )
-            return
-        _require_field_selector(
-            by_alias,
-            _MORPH_TEXTURE_REMOVE_MANAGER_ALIAS,
-            owner,
-            f"L{_TEXTURE_MANAGER_OWNER};",
-            filename,
-            version,
-            failures,
-        )
-        _require_field_selector(
-            by_alias,
-            _MORPH_TEXTURE_REMOVE_TEXTURE_ALIAS,
-            owner,
-            _TEXTURE_IMAGE_DESC,
-            filename,
-            version,
-            failures,
-        )
-        index_field = _require_int_field_selector(
-            by_alias, _MORPH_TEXTURE_REMOVE_INDEX_ALIAS, owner, filename, version, failures
-        )
-        if index_field is None:
-            return
-        methods, cp, error = _parse_class_method_code(jar_index, owner)
-        if error is not None:
-            failures.append(
-                f"{filename}: morph-editor.texture-remove semantic check failed on {version}: {error}"
-            )
-            return
-        redo_code = methods.get(("redo", "()V"))
-        undo_code = methods.get(("undo", "()V"))
-        if redo_code is None or undo_code is None:
-            failures.append(
-                f"{filename}: morph-editor.texture-remove ({owner}) on {version} missing redo() or undo()"
-            )
-            return
-        redo_getters, _, _, redo_invokes = _extract_getter_setter_field_bindings(
-            redo_code, cp, owner
-        )
-        _, undo_setters, _, undo_invokes = _extract_getter_setter_field_bindings(
-            undo_code, cp, owner
-        )
-        get_no_ref = (_TEXTURE_MANAGER_OWNER, "getTextureImageNo", f"({_TEXTURE_IMAGE_DESC})I")
-        delete_ref = (_TEXTURE_MANAGER_OWNER, "deleteTextureImage", f"({_TEXTURE_IMAGE_DESC})Z")
-        insert_ref = (_TEXTURE_MANAGER_OWNER, "insertTextureImage", f"({_TEXTURE_IMAGE_DESC}I)I")
-        if index_field not in redo_getters.get(get_no_ref, set()):
-            failures.append(
-                f"{filename}: morph-editor.texture-remove ({owner}) on {version} redo() does not store "
-                f"TextureManager.getTextureImageNo() into {_MORPH_TEXTURE_REMOVE_INDEX_ALIAS!r} "
-                f"(field {index_field!r})"
-            )
-        if delete_ref not in redo_invokes:
-            failures.append(
-                f"{filename}: morph-editor.texture-remove ({owner}) on {version} redo() does not call "
-                "TextureManager.deleteTextureImage(TextureImage)"
-            )
-        if insert_ref in redo_invokes:
-            failures.append(
-                f"{filename}: morph-editor.texture-remove ({owner}) on {version} redo() unexpectedly calls "
-                "TextureManager.insertTextureImage"
-            )
-        if insert_ref not in undo_setters.get(index_field, set()):
-            failures.append(
-                f"{filename}: morph-editor.texture-remove ({owner}) on {version} undo() does not pass "
-                f"{_MORPH_TEXTURE_REMOVE_INDEX_ALIAS!r} (field {index_field!r}) to "
-                "TextureManager.insertTextureImage(TextureImage, int)"
-            )
-        if delete_ref in undo_invokes:
-            failures.append(
-                f"{filename}: morph-editor.texture-remove ({owner}) on {version} undo() unexpectedly calls "
-                "TextureManager.deleteTextureImage"
-            )
-
-    def check_point_shape_add_remove() -> None:
-        """Verify point-shape add/remove dual-mode edit (jp/live2d/cubism/view/event/aj$a)."""
-        cls_sel = by_alias.get(_AJ_A_CLASS_ALIAS)
-        if cls_sel is None:
-            failures.append(
-                f"{filename}: missing required selector {_AJ_A_CLASS_ALIAS!r} on {version}"
-            )
-            return
-        owner = cls_sel.get("ownerInternalName")
-        if not isinstance(owner, str) or not owner:
-            failures.append(
-                f"{filename}: selector {_AJ_A_CLASS_ALIAS!r} has empty ownerInternalName on {version}"
-            )
-            return
-        _require_field_selector(
-            by_alias,
-            _AJ_A_TARGET_FILL_ALIAS,
-            owner,
-            f"L{_POINT_SHAPE_FILL_OWNER};",
-            filename,
-            version,
-            failures,
-        )
-        _require_field_selector(
-            by_alias,
-            _AJ_A_TARGET_POINT_ALIAS,
-            owner,
-            _POINT_SHAPE_FILL_POINT_DESC,
-            filename,
-            version,
-            failures,
-        )
-        _require_field_selector(
-            by_alias,
-            _AJ_A_ANCHOR_ALIAS,
-            owner,
-            _POINT_SHAPE_FILL_POINT_DESC,
-            filename,
-            version,
-            failures,
-        )
-        _require_field_selector(
-            by_alias,
-            _AJ_A_COORD_ALIAS,
-            owner,
-            _TYPE_EDITOR_POINT_DESC,
-            filename,
-            version,
-            failures,
-        )
-        add_flag_field = _require_field_selector(
-            by_alias,
-            _AJ_A_ADD_FLAG_ALIAS,
-            owner,
-            "Z",
-            filename,
-            version,
-            failures,
-        )
-        if add_flag_field is None:
-            return
-        methods, cp, error = _parse_class_method_code(jar_index, owner)
-        if error is not None:
-            failures.append(
-                f"{filename}: legacy-ui.aj$a semantic check failed on {version}: {error}"
-            )
-            return
-        redo_code = methods.get(("redo", "()V"))
-        undo_code = methods.get(("undo", "()V"))
-        if redo_code is None or undo_code is None:
-            failures.append(
-                f"{filename}: legacy-ui.aj$a ({owner}) on {version} missing redo() or undo()"
-            )
-            return
-        insert_point_ref = (_POINT_SHAPE_FILL_OWNER, "insertNewPoint", _POINT_SHAPE_INSERT_DESC)
-        delete_points_ref = (_POINT_SHAPE_FILL_OWNER, "deletePoints", _POINT_SHAPE_DELETE_DESC)
-
-        redo_branches = _extract_flag_branch_invokes(redo_code, cp, owner, add_flag_field, methods)
-        if redo_branches is None:
-            failures.append(
-                f"{filename}: legacy-ui.aj$a ({owner}) on {version} redo() does not branch on "
-                f"{_AJ_A_ADD_FLAG_ALIAS!r} (field {add_flag_field!r})"
-            )
-        else:
-            redo_true, redo_false = redo_branches
-            if insert_point_ref not in redo_true or delete_points_ref in redo_true:
-                failures.append(
-                    f"{filename}: legacy-ui.aj$a ({owner}) on {version} redo() true-branch for "
-                    f"{add_flag_field!r} must invoke DDPointShapeFill.insertNewPoint (not deletePoints)"
-                )
-            if delete_points_ref not in redo_false or insert_point_ref in redo_false:
-                failures.append(
-                    f"{filename}: legacy-ui.aj$a ({owner}) on {version} redo() false-branch for "
-                    f"{add_flag_field!r} must invoke DDPointShapeFill.deletePoints (not insertNewPoint)"
-                )
-
-        undo_branches = _extract_flag_branch_invokes(undo_code, cp, owner, add_flag_field, methods)
-        if undo_branches is None:
-            failures.append(
-                f"{filename}: legacy-ui.aj$a ({owner}) on {version} undo() does not branch on "
-                f"{_AJ_A_ADD_FLAG_ALIAS!r} (field {add_flag_field!r})"
-            )
-        else:
-            undo_true, undo_false = undo_branches
-            if delete_points_ref not in undo_true or insert_point_ref in undo_true:
-                failures.append(
-                    f"{filename}: legacy-ui.aj$a ({owner}) on {version} undo() true-branch for "
-                    f"{add_flag_field!r} must invoke DDPointShapeFill.deletePoints (not insertNewPoint)"
-                )
-            if insert_point_ref not in undo_false or delete_points_ref in undo_false:
-                failures.append(
-                    f"{filename}: legacy-ui.aj$a ({owner}) on {version} undo() false-branch for "
-                    f"{add_flag_field!r} must invoke DDPointShapeFill.insertNewPoint (not deletePoints)"
-                )
-
-    check_anime_fade()
-    check_morph_texture_remove()
-    check_point_shape_add_remove()
+    _verify_morph_texture_remove_semantics(filename, version, jar_index, by_alias, failures)
+    _verify_point_shape_add_remove_semantics(filename, version, jar_index, by_alias, failures)
 
     return failures

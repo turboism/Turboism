@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.archive;
 import dev.turboism.adapter.cubism.archive.DocumentArchiveLifecycleSupport.LifecycleInvocation;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.DocumentArchiveExportVetoedException;
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
@@ -26,8 +27,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -45,8 +44,7 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
 
     private final AtomicReference<DocumentArchiveSettings> currentSettings =
             new AtomicReference<>(DocumentArchiveSettings.DEFAULT);
-    private final CopyOnWriteArrayList<Consumer<DocumentArchiveSettings>> settingsListeners =
-            new CopyOnWriteArrayList<>();
+    private final DocumentArchiveSettingsListeners settingsListeners = new DocumentArchiveSettingsListeners();
     private final ConcurrentHashMap<String, ConcurrentHashMap<String, String>> entriesByDocument =
             new ConcurrentHashMap<>();
     private final Set<String> embeddedExtensionDocuments = ConcurrentHashMap.newKeySet();
@@ -57,7 +55,6 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
     private final ConcurrentHashMap<String, LifecycleInvocation> standalonePersistInvocations =
             new ConcurrentHashMap<>();
     private final ThreadLocal<Deque<SaveContext>> activeSaves = ThreadLocal.withInitial(ArrayDeque::new);
-    private final AtomicReference<RuntimeEventBroker> eventBroker = new AtomicReference<>();
 
     /** Creates a service initialized with {@link DocumentArchiveSettings#DEFAULT}. */
     public RuntimeDocumentArchiveService() {}
@@ -78,7 +75,7 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
      * @param broker runtime event broker
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        eventBroker.set(broker);
+        settingsListeners.attachEventBroker(broker);
     }
 
     /**
@@ -89,7 +86,7 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
      * @return {@code true} if the broker matched and was detached
      */
     public boolean detachEventBroker(final RuntimeEventBroker expectedBroker) {
-        return eventBroker.compareAndSet(Objects.requireNonNull(expectedBroker, "expectedBroker"), null);
+        return settingsListeners.detachEventBroker(expectedBroker);
     }
 
     /**
@@ -98,15 +95,16 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
      * @return attached event broker, or {@code null}
      */
     public RuntimeEventBroker attachedEventBroker() {
-        return eventBroker.get();
+        return settingsListeners.attachedEventBroker();
     }
 
     /**
-     * Immediately applies updated archive settings and notifies all subscribers and the event bus
+     * Immediately applies updated archive settings and publishes
+     * {@link DocumentArchiveSettingsChangedEvent} through the active {@link RuntimeEventBroker}
      * when the settings changed.
      *
-     * <p>Non-fatal failures in legacy {@link #onSettingsChanged(Consumer)} listeners or event
-     * publication are isolated and logged so settings commit callbacks never fail.</p>
+     * <p>Non-fatal publication failures are isolated and logged so settings commit callbacks never
+     * fail.</p>
      *
      * @param next updated document archive settings
      */
@@ -150,31 +148,14 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
                         }
                     }
                 }
-                for (final Consumer<DocumentArchiveSettings> listener : settingsListeners) {
-                    try {
-                        listener.accept(next);
-                    } catch (Throwable listenerFailure) {
-                        FatalErrors.rethrowIfFatal(listenerFailure);
-                        RuntimeDiagnostics.warn(
-                                DIAGNOSTIC_SOURCE,
-                                "Document archive settings listener failed safely: "
-                                        + listenerFailure.getClass().getName()
-                                        + (listenerFailure.getMessage() == null
-                                                ? ""
-                                                : ": " + listenerFailure.getMessage()));
-                    }
-                }
-                final RuntimeEventBroker broker = eventBroker.get();
-                if (broker != null) {
-                    try {
-                        broker.publishRuntime(new DocumentArchiveSettingsChangedEvent(previous, next));
-                    } catch (Throwable publishFailure) {
-                        FatalErrors.rethrowIfFatal(publishFailure);
-                        RuntimeDiagnostics.warn(
-                                DIAGNOSTIC_SOURCE,
-                                "DocumentArchiveSettingsChangedEvent publication failed safely: "
-                                        + publishFailure.getClass().getName());
-                    }
+                try {
+                    settingsListeners.publish(previous, next);
+                } catch (Throwable publishFailure) {
+                    FatalErrors.rethrowIfFatal(publishFailure);
+                    RuntimeDiagnostics.warn(
+                            DIAGNOSTIC_SOURCE,
+                            "DocumentArchiveSettingsChangedEvent publication failed safely: "
+                                    + publishFailure.getClass().getName());
                 }
             }
             succeeded = true;
@@ -276,14 +257,36 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
 
     @Override
     public Registration onSettingsChanged(final Consumer<DocumentArchiveSettings> listener) {
-        Objects.requireNonNull(listener, "listener");
-        settingsListeners.add(listener);
-        final AtomicBoolean closed = new AtomicBoolean(false);
-        return () -> {
-            if (closed.compareAndSet(false, true)) {
-                settingsListeners.remove(listener);
-            }
-        };
+        return settingsListeners.add(listener);
+    }
+
+    /**
+     * Subscribes a plugin-owned listener to {@link DocumentArchiveSettingsChangedEvent} on the
+     * active {@link RuntimeEventBroker} with failure attribution and quarantine isolation.
+     *
+     * @param owner plugin generation key that owns the subscription
+     * @param listener consumer receiving updated {@link DocumentArchiveSettings}
+     * @return registration handle whose {@link Registration#close()} detaches the subscription
+     */
+    public Registration onSettingsChanged(
+            final PluginEventOwnerKey owner, final Consumer<DocumentArchiveSettings> listener) {
+        return settingsListeners.add(owner, listener);
+    }
+
+    /**
+     * Subscribes a plugin-owned listener to {@link DocumentArchiveSettingsChangedEvent} on the
+     * specified {@link RuntimeEventBroker} with failure attribution and quarantine isolation.
+     *
+     * @param broker event broker owning {@code owner}
+     * @param owner plugin generation key that owns the subscription
+     * @param listener consumer receiving updated {@link DocumentArchiveSettings}
+     * @return registration handle whose {@link Registration#close()} detaches the subscription
+     */
+    public Registration onSettingsChanged(
+            final RuntimeEventBroker broker,
+            final PluginEventOwnerKey owner,
+            final Consumer<DocumentArchiveSettings> listener) {
+        return settingsListeners.add(broker, owner, listener);
     }
 
     /**
@@ -756,7 +759,7 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
         final Path effectivePath =
                 DocumentArchiveFormat.resolveSavePath(requestedMoc3Path, active.useStandaloneFormat());
         final LifecycleInvocation invocation = DocumentArchiveLifecycleSupport.vetoLifecycle(
-                eventBroker.get(),
+                attachedEventBroker(),
                 new DocumentArchiveLifecycleEvent.Descriptor(
                         DocumentArchiveLifecycleEvent.Operation.EXPORT,
                         Optional.of(doc),
@@ -834,7 +837,7 @@ public final class RuntimeDocumentArchiveService implements DocumentArchiveExten
     }
 
     private LifecycleInvocation beginLifecycle(final DocumentArchiveLifecycleEvent.Descriptor descriptor) {
-        return DocumentArchiveLifecycleSupport.beginLifecycle(eventBroker.get(), descriptor);
+        return DocumentArchiveLifecycleSupport.beginLifecycle(attachedEventBroker(), descriptor);
     }
 
     private void completeLifecycle(

@@ -1484,6 +1484,86 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 "    }\n"
                 "}\n"
             ),
+            "jp/noids/design/layer/core/LayerRef.java": (
+                "package jp.noids.design.layer.core;\npublic class LayerRef {}\n"
+            ),
+            "jp/noids/design/layer/core/ContainerLayer.java": (
+                "package jp.noids.design.layer.core;\n"
+                "public class ContainerLayer {\n"
+                "    public void removeChild(int index) {}\n"
+                "    public void addChildRef(LayerRef ref, int index) {}\n"
+                "}\n"
+            ),
+            "jp/noids/movie/track/MvTrack_Group.java": (
+                "package jp.noids.movie.track;\n"
+                "public class MvTrack_Group {\n"
+                "    public void removeChild(int index) {}\n"
+                "    public void addChild(IMvTrack track, int index) {}\n"
+                "}\n"
+            ),
+            "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/m.java": (
+                "package com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.b;\n"
+                "import jp.noids.design.layer.core.ContainerLayer;\n"
+                "import jp.noids.design.layer.core.LayerRef;\n"
+                "public class m {\n"
+                "    public class a {\n"
+                "        ContainerLayer a; LayerRef b; int c; int d;\n"
+                "        public a(ContainerLayer container, LayerRef ref, int beforeIdx, int afterIdx) {\n"
+                "            this.a = container; this.b = ref; this.c = afterIdx; this.d = beforeIdx;\n"
+                "        }\n"
+                "        public void redo() {\n"
+                "            this.a.removeChild(this.d);\n"
+                "            this.a.addChildRef(this.b, this.c);\n"
+                "        }\n"
+                "        public void undo() {\n"
+                "            this.a.removeChild(this.c);\n"
+                "            this.a.addChildRef(this.b, this.d);\n"
+                "        }\n"
+                "    }\n"
+                "}\n"
+            ),
+            "jp/noids/design/layer/b/m.java": (
+                "package jp.noids.design.layer.b;\n"
+                "import jp.noids.design.layer.core.ContainerLayer;\n"
+                "import jp.noids.design.layer.core.LayerRef;\n"
+                "public class m {\n"
+                "    public class a {\n"
+                "        ContainerLayer a; LayerRef b; int c; int d;\n"
+                "        public a(ContainerLayer container, LayerRef ref, int beforeIdx, int afterIdx) {\n"
+                "            this.a = container; this.b = ref; this.c = afterIdx; this.d = beforeIdx;\n"
+                "        }\n"
+                "        public void redo() {\n"
+                "            this.a.removeChild(this.d);\n"
+                "            this.a.addChildRef(this.b, this.c);\n"
+                "        }\n"
+                "        public void undo() {\n"
+                "            this.a.removeChild(this.c);\n"
+                "            this.a.addChildRef(this.b, this.d);\n"
+                "        }\n"
+                "    }\n"
+                "}\n"
+            ),
+            "jp/noids/movie/ui/g/p.java": (
+                "package jp.noids.movie.ui.g;\n"
+                "import jp.noids.movie.track.IMvTrack;\n"
+                "import jp.noids.movie.track.MvTrack_Group;\n"
+                "public class p {\n"
+                "    public class a {\n"
+                "        MvTrack_Group a; IMvTrack b; int c; int d;\n"
+                "        public a(MvTrack_Group group, IMvTrack track, int beforeIdx, int afterIdx) {\n"
+                "            this.a = group; this.b = track; this.c = afterIdx; this.d = beforeIdx;\n"
+                "        }\n"
+                "        public void redo() {\n"
+                "            this.a.removeChild(this.d);\n"
+                "            this.a.addChild(this.b, this.c);\n"
+                "        }\n"
+                "        public void undo() {\n"
+                "            this.a.removeChild(this.c);\n"
+                "            this.a.addChild(this.b, this.d);\n"
+                "        }\n"
+                "    }\n"
+                "}\n"
+            ),
         }
 
         def make_selectors(
@@ -1493,6 +1573,7 @@ class CubismVersionCoverageTests(unittest.TestCase):
             fade_map: dict[str, str] | None = None,
             morph_index_field: str = "c",
             aj_add_flag_field: str = "g",
+            reorder_map: dict[str, tuple[str, str]] | None = None,
         ) -> list[dict[str, object]]:
             bm = bounds_map or {
                 "before-start": "b",
@@ -1507,6 +1588,16 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 "before-fade-out-msec": "c",
                 "after-fade-in-msec": "d",
                 "after-fade-out-msec": "e",
+            }
+            rm = reorder_map or {
+                "atlas.layer-order-edit": ("d", "c"),
+                "domain.design-layer.jp-noids-design-layer-b-m-a": ("d", "c"),
+                "domain.movie-editor.jp-noids-movie-ui-g-p-a": ("d", "c"),
+            }
+            reorder_owners = {
+                "atlas.layer-order-edit": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/m$a",
+                "domain.design-layer.jp-noids-design-layer-b-m-a": "jp/noids/design/layer/b/m$a",
+                "domain.movie-editor.jp-noids-movie-ui-g-p-a": "jp/noids/movie/ui/g/p$a",
             }
             sels: list[dict[str, object]] = [
                 {
@@ -1628,6 +1719,28 @@ class CubismVersionCoverageTests(unittest.TestCase):
                     },
                 ]
             )
+            for key, owner in reorder_owners.items():
+                before_name, after_name = rm[key]
+                sels.extend(
+                    [
+                        {
+                            "alias": f"cubism.editor-swing-history.{key}.class",
+                            "ownerInternalName": owner,
+                        },
+                        {
+                            "alias": f"cubism.editor-swing-history.{key}.before-index",
+                            "ownerInternalName": owner,
+                            "memberName": before_name,
+                            "descriptor": "I",
+                        },
+                        {
+                            "alias": f"cubism.editor-swing-history.{key}.after-index",
+                            "ownerInternalName": owner,
+                            "memberName": after_name,
+                            "descriptor": "I",
+                        },
+                    ]
+                )
             return sels
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -1724,7 +1837,39 @@ class CubismVersionCoverageTests(unittest.TestCase):
                     swapped_fade_failures,
                 )
 
-                # 5) Wrong morphEditor/a/a index field fails
+                # 5) Swapped reorder before-index / after-index fields fail for all 3 edits
+                swapped_reorder_failures = _verify_editor_swing_history_undo_semantics(
+                    "cubism-5.3.05-editor-swing-history.json",
+                    "5.3.05",
+                    jar_index,
+                    make_selectors(
+                        reorder_map={
+                            "atlas.layer-order-edit": ("c", "d"),
+                            "domain.design-layer.jp-noids-design-layer-b-m-a": ("c", "d"),
+                            "domain.movie-editor.jp-noids-movie-ui-g-p-a": ("c", "d"),
+                        }
+                    ),
+                )
+                for expected_label in (
+                    "atlas.layer-order-edit",
+                    "design-layer.reorder",
+                    "movie-editor.group-reorder",
+                ):
+                    label_failures = [f for f in swapped_reorder_failures if expected_label in f]
+                    self.assertTrue(
+                        any("<init>" in f for f in label_failures),
+                        f"expected <init> failure for {expected_label}, got: {swapped_reorder_failures}",
+                    )
+                    self.assertTrue(
+                        any("redo()" in f for f in label_failures),
+                        f"expected redo() failure for {expected_label}, got: {swapped_reorder_failures}",
+                    )
+                    self.assertTrue(
+                        any("undo()" in f for f in label_failures),
+                        f"expected undo() failure for {expected_label}, got: {swapped_reorder_failures}",
+                    )
+
+                # 6) Wrong morphEditor/a/a index field fails
                 wrong_morph_idx_failures = _verify_editor_swing_history_undo_semantics(
                     "cubism-5.3.05-editor-swing-history.json",
                     "5.3.05",
@@ -1736,7 +1881,7 @@ class CubismVersionCoverageTests(unittest.TestCase):
                     wrong_morph_idx_failures,
                 )
 
-                # 6) Wrong aj$a add-flag field fails
+                # 7) Wrong aj$a add-flag field fails
                 wrong_aj_flag_failures = _verify_editor_swing_history_undo_semantics(
                     "cubism-5.3.05-editor-swing-history.json",
                     "5.3.05",

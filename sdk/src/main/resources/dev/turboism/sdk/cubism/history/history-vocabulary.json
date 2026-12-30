@@ -3091,6 +3091,10 @@
     "arity": 3,
     "i18nKey": "history.value.form-edit-effect.summary"
   }, {
+    "name": "LAYER_REF_SUMMARY",
+    "arity": 4,
+    "i18nKey": "history.value.layer-ref.summary"
+  }, {
     "name": "SUMMARY_LIST",
     "arity": -1,
     "i18nKey": "history.value.list-separator"
