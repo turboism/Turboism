@@ -183,6 +183,65 @@ final class CanvasOverlayDispatcherTest {
     }
 
     @Test
+    void sceneRevisionIncrementsOnMutationsAndMergedSceneCachesTessellatedSnapshot() {
+        final CanvasOverlayDispatcher dispatcher = new CanvasOverlayDispatcher();
+        assertEquals(0L, dispatcher.sceneRevision());
+        assertSame(CanvasOverlayScene.EMPTY, dispatcher.mergedScene());
+        assertEquals(0L, dispatcher.mergeCount());
+
+        final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("circle", "canvas", 100));
+        entry.updateScene(new CanvasOverlayScene(
+                List.of(),
+                List.of(),
+                List.of(new CanvasOverlayScene.CircleLayer(new Point2(0, 0), 12.0F, COLOR_A, 1.5F, 16))));
+
+        dispatcher.updateEntries(List.of(entry));
+        final long v1 = dispatcher.sceneRevision();
+        assertEquals(1L, v1);
+
+        final CanvasOverlayScene first = dispatcher.mergedScene();
+        assertEquals(1L, dispatcher.mergeCount());
+        for (int i = 0; i < 100; i++) {
+            assertSame(first, dispatcher.mergedScene());
+        }
+        assertEquals(1L, dispatcher.mergeCount());
+
+        // Event-driven scene update bumps revision and invalidates cache.
+        entry.updateScene(new CanvasOverlayScene(
+                List.of(new CanvasOverlayScene.LineLayer(
+                        List.of(List.of(new Point2(1, 2), new Point2(3, 4))), COLOR_B, 2.0F)),
+                List.of(),
+                List.of()));
+        final long v2 = dispatcher.sceneRevision();
+        assertEquals(2L, v2);
+        final CanvasOverlayScene second = dispatcher.mergedScene();
+        assertEquals(2L, dispatcher.mergeCount());
+        assertEquals(1, second.lineLayers().size());
+        assertEquals(COLOR_B, second.lineLayers().get(0).color());
+        for (int i = 0; i < 20; i++) {
+            assertSame(second, dispatcher.mergedScene());
+        }
+        assertEquals(2L, dispatcher.mergeCount());
+
+        // Clear bumps revision and resets merged scene to EMPTY.
+        entry.clear();
+        assertEquals(3L, dispatcher.sceneRevision());
+        assertSame(CanvasOverlayScene.EMPTY, dispatcher.mergedScene());
+        assertEquals(3L, dispatcher.mergeCount());
+
+        // Detaching entry stops further mutations from bumping this dispatcher's revision.
+        dispatcher.updateEntries(List.of());
+        final long v4 = dispatcher.sceneRevision();
+        assertEquals(4L, v4);
+        entry.updateScene(new CanvasOverlayScene(
+                List.of(new CanvasOverlayScene.LineLayer(
+                        List.of(List.of(new Point2(5, 6), new Point2(7, 8))), COLOR_A, 1.0F)),
+                List.of(),
+                List.of()));
+        assertEquals(v4, dispatcher.sceneRevision());
+    }
+
+    @Test
     void sceneRevisionIncrementsMonotonicallyAndMergedSceneCachesUntilChanged() {
         final CanvasOverlayDispatcher dispatcher = new CanvasOverlayDispatcher();
         final CanvasOverlayEntry entry = new CanvasOverlayEntry(new OverlayContribution("rev", "canvas", 100));
