@@ -244,6 +244,16 @@ public final class SurfaceBaseColorPlan {
         return (int) Math.round(255 * srgb);
     }
 
+    private static int[] buildChannelLut(double factorChannel) {
+        int[] lut = new int[256];
+        for (int v = 0; v < 256; v++) {
+            double srgb = v / 255d;
+            double linear = srgb <= .04045 ? srgb / 12.92 : Math.pow((srgb + .055) / 1.055, 2.4);
+            lut[v] = channel(linear * factorChannel);
+        }
+        return lut;
+    }
+
     private static MaterialPixels texturedPixels(EmbeddedBaseColorTexture texture, List<Double> factor) {
         int width = 1, height = 1;
         while (width < texture.width() + 2) width *= 2;
@@ -257,7 +267,9 @@ public final class SurfaceBaseColorPlan {
             border = 0;
         }
         int srcWidth = texture.width(), srcHeight = texture.height();
-        var srcPixels = texture.pixels();
+        int[] redLut = buildChannelLut(factor.get(0));
+        int[] greenLut = buildChannelLut(factor.get(1));
+        int[] blueLut = buildChannelLut(factor.get(2));
         int[] pixels = new int[width * height];
         // Pad within budget, otherwise retain the complete clamp-sampled image.
         // Fill added pixels by edge replication; never resample source texels.
@@ -267,14 +279,11 @@ public final class SurfaceBaseColorPlan {
             int dstRow = y * width;
             for (int x = 0; x < width; x++) {
                 int sx = Math.max(0, Math.min(srcWidth - 1, x - border));
-                int source = srcPixels.get(srcRow + sx), pixel = 0xff000000;
-                for (int c = 0; c < 3; c++) {
-                    int shift = 16 - 8 * c;
-                    double srgb = ((source >>> shift) & 255) / 255d;
-                    double linear = srgb <= .04045 ? srgb / 12.92 : Math.pow((srgb + .055) / 1.055, 2.4);
-                    pixel |= channel(linear * factor.get(c)) << shift;
-                }
-                pixels[dstRow + x] = pixel;
+                int source = texture.pixelAt(srcRow + sx);
+                pixels[dstRow + x] = 0xff000000
+                        | (redLut[(source >>> 16) & 255] << 16)
+                        | (greenLut[(source >>> 8) & 255] << 8)
+                        | blueLut[source & 255];
             }
         }
         return new MaterialPixels(width, height, pixels);
