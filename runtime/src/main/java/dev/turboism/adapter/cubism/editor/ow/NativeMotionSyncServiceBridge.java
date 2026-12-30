@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -82,6 +83,7 @@ public final class NativeMotionSyncServiceBridge {
     private final Function<List<?>, List<MotionSyncSettings.Setting>> fromNativeSources;
     private final Function<Object, Optional<MotionSyncSettings.Mapping>> readNativeMapping;
     private final Function<MotionSyncSettings.Mapping, Object> toNativeMapping;
+    private final NativeMotionSyncEngineBridge headlessEngineBridge;
 
     NativeMotionSyncServiceBridge(
             final MotionSyncPresetsOwHostProfile profile,
@@ -93,6 +95,31 @@ public final class NativeMotionSyncServiceBridge {
             final Function<List<?>, List<MotionSyncSettings.Setting>> fromNativeSources,
             final Function<Object, Optional<MotionSyncSettings.Mapping>> readNativeMapping,
             final Function<MotionSyncSettings.Mapping, Object> toNativeMapping) {
+        this(
+                profile,
+                hostLoaderSupplier,
+                presetManagerSupplier,
+                owSessionSupplier,
+                activeModelSupplier,
+                toNativeSources,
+                fromNativeSources,
+                readNativeMapping,
+                toNativeMapping,
+                NativeMotionSyncEngineBridge.forHost(
+                        ACTIVE_HOST_VERSION.get(), hostLoaderSupplier, activeModelSupplier));
+    }
+
+    NativeMotionSyncServiceBridge(
+            final MotionSyncPresetsOwHostProfile profile,
+            final Supplier<ClassLoader> hostLoaderSupplier,
+            final Supplier<Object> presetManagerSupplier,
+            final Supplier<NativeOwWindowController.LiveOwSession> owSessionSupplier,
+            final Supplier<CubismModel> activeModelSupplier,
+            final Function<List<MotionSyncSettings.Setting>, List<?>> toNativeSources,
+            final Function<List<?>, List<MotionSyncSettings.Setting>> fromNativeSources,
+            final Function<Object, Optional<MotionSyncSettings.Mapping>> readNativeMapping,
+            final Function<MotionSyncSettings.Mapping, Object> toNativeMapping,
+            final NativeMotionSyncEngineBridge headlessEngineBridge) {
         this.profile = Objects.requireNonNull(profile, "profile");
         this.hostLoaderSupplier = Objects.requireNonNull(hostLoaderSupplier, "hostLoaderSupplier");
         this.presetManagerSupplier = Objects.requireNonNull(presetManagerSupplier, "presetManagerSupplier");
@@ -102,6 +129,7 @@ public final class NativeMotionSyncServiceBridge {
         this.fromNativeSources = Objects.requireNonNull(fromNativeSources, "fromNativeSources");
         this.readNativeMapping = Objects.requireNonNull(readNativeMapping, "readNativeMapping");
         this.toNativeMapping = Objects.requireNonNull(toNativeMapping, "toNativeMapping");
+        this.headlessEngineBridge = Objects.requireNonNull(headlessEngineBridge, "headlessEngineBridge");
     }
 
     /**
@@ -168,6 +196,20 @@ public final class NativeMotionSyncServiceBridge {
 
     MotionSyncService asService() {
         return new BoundService(this);
+    }
+
+    MotionSyncService.HeadlessEngineInfo headlessEngineInfo() {
+        return headlessEngineBridge.engineInfo();
+    }
+
+    MotionSyncService.HeadlessAnalysisResult analyzeAudioHeadless(
+            final MotionSyncService.HeadlessAnalysisRequest request) {
+        return headlessEngineBridge.analyze(request);
+    }
+
+    CompletionStage<MotionSyncService.HeadlessAnalysisResult> analyzeAudioHeadlessAsync(
+            final MotionSyncService.HeadlessAnalysisRequest request) {
+        return headlessEngineBridge.analyzeAsync(request);
     }
 
     // -------------------------------------------------------------------------
@@ -1045,6 +1087,22 @@ public final class NativeMotionSyncServiceBridge {
         public Optional<OwAnalyzedResult> owAnalyzedResult() {
             return bridge.owAnalyzedResult();
         }
+
+        @Override
+        public HeadlessEngineInfo headlessEngineInfo() {
+            return bridge.headlessEngineInfo();
+        }
+
+        @Override
+        public HeadlessAnalysisResult analyzeAudioHeadless(final HeadlessAnalysisRequest request) {
+            return bridge.analyzeAudioHeadless(request);
+        }
+
+        @Override
+        public CompletionStage<HeadlessAnalysisResult> analyzeAudioHeadlessAsync(
+                final HeadlessAnalysisRequest request) {
+            return bridge.analyzeAudioHeadlessAsync(request);
+        }
     }
 
     private static final class LiveDelegatingService implements MotionSyncService {
@@ -1177,6 +1235,39 @@ public final class NativeMotionSyncServiceBridge {
         @Override
         public Optional<OwAnalyzedResult> owAnalyzedResult() {
             return resolveBridge().owAnalyzedResult();
+        }
+
+        @Override
+        public HeadlessEngineInfo headlessEngineInfo() {
+            final String version = ACTIVE_HOST_VERSION.get();
+            final ClassLoader loader = HOST_CLASS_LOADER.get();
+            if (version == null || version.isBlank() || loader == null) {
+                return HeadlessEngineInfo.unavailable(
+                        "Native MotionSync service requires an admitted reviewed Cubism Editor host.");
+            }
+            return NativeMotionSyncEngineBridge.forHost(version, () -> loader, activeModelSupplier)
+                    .engineInfo();
+        }
+
+        @Override
+        public HeadlessAnalysisResult analyzeAudioHeadless(final HeadlessAnalysisRequest request) {
+            return resolveHeadlessEngineBridge().analyze(request);
+        }
+
+        @Override
+        public CompletionStage<HeadlessAnalysisResult> analyzeAudioHeadlessAsync(
+                final HeadlessAnalysisRequest request) {
+            return resolveHeadlessEngineBridge().analyzeAsync(request);
+        }
+
+        private NativeMotionSyncEngineBridge resolveHeadlessEngineBridge() {
+            final String version = ACTIVE_HOST_VERSION.get();
+            final ClassLoader loader = HOST_CLASS_LOADER.get();
+            if (version == null || version.isBlank() || loader == null) {
+                throw new UnsupportedOperationException(
+                        "Native MotionSync service requires an admitted reviewed Cubism Editor host.");
+            }
+            return NativeMotionSyncEngineBridge.forHost(version, () -> loader, activeModelSupplier);
         }
     }
 }

@@ -15542,6 +15542,26 @@
     "supportedVersions": [ ],
     "reason": "Editor UI, plugin-extension, or interactive session SPI (ModelingToolRegistry); intentionally excluded from stateless MCP authoring tools."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.motionsync.MotionSyncService#analyzeAudioHeadless(Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$HeadlessAnalysisRequest;)Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$HeadlessAnalysisResult;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.motion_sync.analyze_headless",
+    "operation": "analyze",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Runs stateless headless MotionSync audio analysis through turboism.motion_sync.analyze_headless without OWViewer playback or model mutation."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.motionsync.MotionSyncService#analyzeAudioHeadlessAsync(Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$HeadlessAnalysisRequest;)Ljava/util/concurrent/CompletionStage;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Asynchronous CompletionStage wrapper over analyzeAudioHeadless; MCP tool turboism.motion_sync.analyze_headless executes synchronously off-EDT on the direct-affinity worker thread."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.motionsync.MotionSyncService#controlOwAudio(Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$OwAudioControlRequest;)Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$OwAudioPreviewState;",
     "classification": "MCP_COMMAND_NON_UNDOABLE",
     "endpoint": "turboism.motion_sync.ow_preview",
@@ -15621,6 +15641,16 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exports MotionSync presets as XML through turboism.motion_sync.presets."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.motionsync.MotionSyncService#headlessEngineInfo()Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$HeadlessEngineInfo;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.motion_sync.analyze_headless",
+    "operation": "engine_info",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reports headless native MotionSync engine availability and version metadata through turboism.motion_sync.analyze_headless."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.motionsync.MotionSyncService#importMotionSyncJson(Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$MotionSyncJsonImportResult;",
     "classification": "MCP_WRITE_UNDOABLE",

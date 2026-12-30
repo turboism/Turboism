@@ -770,6 +770,56 @@ final class CubismFacadeExpressionAndMotionDelegate {
                 return live.owAnalyzedResult();
             }
 
+            @Override
+            public HeadlessEngineInfo headlessEngineInfo() {
+                facade.requireModelRead(MOTION_SYNC_OW_READ);
+                if (!facade.source.isHostPresent()) return unavailable.headlessEngineInfo();
+                return live.headlessEngineInfo();
+            }
+
+            @Override
+            public HeadlessAnalysisResult analyzeAudioHeadless(final HeadlessAnalysisRequest request) {
+                Objects.requireNonNull(request, "request");
+                facade.requireModelRead(MOTION_SYNC_OW_READ);
+                if (request.audioHandle().isPresent()) {
+                    facade.requireFileRead(MOTION_SYNC_OW_READ);
+                }
+                if (!facade.source.isHostPresent()) return unavailable.analyzeAudioHeadless(request);
+                return live.analyzeAudioHeadless(resolveHeadlessRequest(request));
+            }
+
+            @Override
+            public java.util.concurrent.CompletionStage<HeadlessAnalysisResult> analyzeAudioHeadlessAsync(
+                    final HeadlessAnalysisRequest request) {
+                Objects.requireNonNull(request, "request");
+                facade.requireModelRead(MOTION_SYNC_OW_READ);
+                if (request.audioHandle().isPresent()) {
+                    facade.requireFileRead(MOTION_SYNC_OW_READ);
+                }
+                if (!facade.source.isHostPresent()) return unavailable.analyzeAudioHeadlessAsync(request);
+                return live.analyzeAudioHeadlessAsync(resolveHeadlessRequest(request));
+            }
+
+            private HeadlessAnalysisRequest resolveHeadlessRequest(final HeadlessAnalysisRequest request) {
+                if (request.audioHandle().isEmpty()) {
+                    return request;
+                }
+                final java.nio.file.Path resolvedAudio =
+                        resolveMotionSyncReadSource(request.audioHandle().get());
+                return new HeadlessAnalysisRequest(
+                        Optional.of(resolvedAudio),
+                        Optional.empty(),
+                        Optional.empty(),
+                        request.settingId(),
+                        request.setting(),
+                        request.mapping(),
+                        request.framesPerSecond(),
+                        request.startFrame(),
+                        request.endFrame(),
+                        request.frameStep(),
+                        request.audioLevelEffectRatio());
+            }
+
             private void requireMotionSyncWrite(final String operation) {
                 facade.requireModelRead(operation);
                 facade.requireModelWrite(operation);

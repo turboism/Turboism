@@ -5,17 +5,21 @@ import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.ui.UserFileHandle;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 /**
  * Exposes Cubism MotionSync preset management, standalone {@code .motionsync3.json} import/export
- * decoupled from full MOC3 export, and event-driven Original Workflow Viewer ({@code OWViewer})
- * audio analysis preview.
+ * decoupled from full MOC3 export, event-driven Original Workflow Viewer ({@code OWViewer})
+ * audio analysis preview, and headless native audio analysis backed by Cubism's companion
+ * {@code Live2DCubismMotionSync.jar} engine.
  */
 @CubismEditor(from = "5.0.00")
 public interface MotionSyncService {
@@ -188,6 +192,50 @@ public interface MotionSyncService {
      */
     @CubismEditor(from = "5.2.00")
     Optional<OwAnalyzedResult> owAnalyzedResult();
+
+    /**
+     * Queries availability and version metadata for the headless native MotionSync audio analysis
+     * engine ({@code Live2DCubismMotionSync.jar} / CRI LipSync).
+     *
+     * <p>Unlike {@code OWViewer}-coupled preview methods, headless engine inspection does not
+     * require an open {@code OWViewer} window and is available across Cubism Editor 5.0.00+.</p>
+     *
+     * @return immutable headless engine capability snapshot
+     */
+    @CubismEditor(from = "5.0.00")
+    default HeadlessEngineInfo headlessEngineInfo() {
+        return HeadlessEngineInfo.unavailable("Headless MotionSync engine is unavailable.");
+    }
+
+    /**
+     * Performs synchronous headless audio analysis using Cubism's native MotionSync engine
+     * ({@code Live2DCubismMotionSync.jar}) without opening {@code OWViewer}.
+     *
+     * <p>Supports WAV files (via {@link Path} or authorized {@link UserFileHandle}) or raw mono
+     * PCM {@link PcmAudioBuffer} input, paired with a model {@code settingId} or standalone
+     * {@link MotionSyncSettings.Setting} / {@link MotionSyncSettings.Mapping}.</p>
+     *
+     * @param request headless audio analysis request
+     * @return immutable analyzed frame snapshot including engine version and sampled parameter curves
+     */
+    @CubismEditor(from = "5.0.00")
+    default HeadlessAnalysisResult analyzeAudioHeadless(final HeadlessAnalysisRequest request) {
+        throw new UnsupportedOperationException("Headless MotionSync engine is unavailable.");
+    }
+
+    /**
+     * Performs asynchronous headless audio analysis off the host UI/EDT thread using Cubism's
+     * native MotionSync engine ({@code Live2DCubismMotionSync.jar}) without opening
+     * {@code OWViewer}.
+     *
+     * @param request headless audio analysis request
+     * @return completion stage yielding the immutable analyzed frame snapshot
+     */
+    @CubismEditor(from = "5.0.00")
+    default CompletionStage<HeadlessAnalysisResult> analyzeAudioHeadlessAsync(final HeadlessAnalysisRequest request) {
+        return CompletableFuture.failedFuture(
+                new UnsupportedOperationException("Headless MotionSync engine is unavailable."));
+    }
 
     /**
      * Returns a fail-closed sentinel when no native MotionSync service provider is installed.
@@ -545,6 +593,447 @@ public interface MotionSyncService {
         }
     }
 
+    /**
+     * Version metadata reported by Cubism's native MotionSync engine
+     * ({@code CubismMotionSyncEngineVersion}).
+     *
+     * @param major major version component
+     * @param minor minor version component
+     * @param patch patch version component
+     * @param versionNumber packed numeric engine version
+     * @param displayString human-readable version string
+     */
+    @CubismEditor(from = "5.0.00")
+    record EngineVersion(int major, int minor, int patch, int versionNumber, String displayString) {
+
+        /**
+         * Validates non-negative version components and normalizes display text.
+         *
+         * @param major major version component
+         * @param minor minor version component
+         * @param patch patch version component
+         * @param versionNumber packed numeric engine version
+         * @param displayString human-readable version string
+         */
+        public EngineVersion {
+            if (major < 0 || minor < 0 || patch < 0 || versionNumber < 0) {
+                throw new IllegalArgumentException("EngineVersion components must be >= 0.");
+            }
+            if (displayString == null || displayString.isBlank()) {
+                displayString = major + "." + minor + "." + patch;
+            }
+        }
+    }
+
+    /**
+     * Capability and availability snapshot for the headless native MotionSync audio analysis
+     * engine.
+     *
+     * @param available whether headless native audio analysis can execute in the current host
+     * @param engineName host engine display name (empty when unavailable)
+     * @param engineType host engine type identifier such as {@code "CRI"} (empty when unavailable)
+     * @param engineVersion reported native engine version when available
+     * @param engineLoaded whether the native engine instance is currently loaded and open
+     * @param capabilityNote human-readable availability or diagnostic note
+     */
+    @CubismEditor(from = "5.0.00")
+    record HeadlessEngineInfo(
+            boolean available,
+            String engineName,
+            String engineType,
+            Optional<EngineVersion> engineVersion,
+            boolean engineLoaded,
+            String capabilityNote) {
+
+        /**
+         * Normalizes optional strings and version metadata.
+         *
+         * @param available whether headless native audio analysis is available
+         * @param engineName host engine display name
+         * @param engineType host engine type identifier
+         * @param engineVersion optional native engine version
+         * @param engineLoaded whether the engine is loaded and open
+         * @param capabilityNote human-readable diagnostic note
+         */
+        public HeadlessEngineInfo {
+            engineName = engineName == null ? "" : engineName;
+            engineType = engineType == null ? "" : engineType;
+            engineVersion = engineVersion == null ? Optional.empty() : engineVersion;
+            capabilityNote = capabilityNote == null ? "" : capabilityNote;
+        }
+
+        /**
+         * Returns a fail-closed unavailable engine capability snapshot.
+         *
+         * @param capabilityNote explanatory diagnostic note
+         * @return unavailable engine info snapshot
+         */
+        public static HeadlessEngineInfo unavailable(final String capabilityNote) {
+            return new HeadlessEngineInfo(false, "", "", Optional.empty(), false, capabilityNote);
+        }
+    }
+
+    /**
+     * Immutable mono 32-bit floating-point PCM audio buffer for headless MotionSync analysis.
+     *
+     * @param samples mono PCM samples normalized to {@code [-1.0, 1.0]}
+     * @param sampleRate sample rate in Hz (CRI supports {@code 16000..128000})
+     */
+    @CubismEditor(from = "5.0.00")
+    record PcmAudioBuffer(float[] samples, int sampleRate) {
+
+        /** Minimum sample rate in Hz supported by Cubism's CRI LipSync processor. */
+        public static final int MIN_SAMPLE_RATE = 16000;
+
+        /** Maximum sample rate in Hz supported by Cubism's CRI LipSync processor. */
+        public static final int MAX_SAMPLE_RATE = 128000;
+
+        /**
+         * Validates sample array and sample rate bounds and defensively copies the sample array.
+         *
+         * @param samples mono PCM sample array
+         * @param sampleRate sample rate in Hz
+         */
+        public PcmAudioBuffer {
+            if (samples == null || samples.length == 0) {
+                throw new IllegalArgumentException("PCM samples must be non-empty.");
+            }
+            if (sampleRate < MIN_SAMPLE_RATE || sampleRate > MAX_SAMPLE_RATE) {
+                throw new IllegalArgumentException(
+                        "sampleRate must be within [" + MIN_SAMPLE_RATE + ", " + MAX_SAMPLE_RATE + "].");
+            }
+            samples = samples.clone();
+        }
+
+        /**
+         * Returns a defensive copy of the mono PCM sample array.
+         *
+         * @return defensive copy of PCM samples
+         */
+        @Override
+        public float[] samples() {
+            return samples.clone();
+        }
+
+        /**
+         * Returns the number of PCM samples in this buffer.
+         *
+         * @return sample count
+         */
+        public int sampleCount() {
+            return samples.length;
+        }
+
+        @Override
+        public boolean equals(final Object obj) {
+            if (this == obj) {
+                return true;
+            }
+            if (!(obj instanceof PcmAudioBuffer other)) {
+                return false;
+            }
+            return sampleRate == other.sampleRate && Arrays.equals(samples, other.samples);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Integer.hashCode(sampleRate) + Arrays.hashCode(samples);
+        }
+
+        @Override
+        public String toString() {
+            return "PcmAudioBuffer[sampleCount=" + samples.length + ", sampleRate=" + sampleRate + "]";
+        }
+    }
+
+    /**
+     * Request for headless native MotionSync audio analysis.
+     *
+     * <p>Exactly one audio source ({@code audioFile}, {@code audioHandle}, or {@code pcmAudio})
+     * must be supplied. At most one mapping source ({@code settingId}, {@code setting}, or
+     * {@code mapping}) may be supplied; when all three are empty, the active model's first
+     * MotionSync setting is used.</p>
+     *
+     * @param audioFile optional local WAV file path
+     * @param audioHandle optional authorized {@link UserFileHandle} read grant for a WAV file
+     * @param pcmAudio optional in-memory mono PCM audio buffer
+     * @param settingId optional MotionSync setting ID to resolve from the active model
+     * @param setting optional standalone {@link MotionSyncSettings.Setting} override
+     * @param mapping optional standalone {@link MotionSyncSettings.Mapping} override
+     * @param framesPerSecond target output frame rate in frames per second ({@code (0, 1000]})
+     * @param startFrame zero-based first output frame index to return ({@code >= 0})
+     * @param endFrame optional inclusive last output frame index to return ({@code >= startFrame})
+     * @param frameStep output frame sampling stride ({@code >= 1}; {@code 1} returns every frame)
+     * @param audioLevelEffectRatio CRI audio-level effect ratio in {@code [0.0, 1.0]}
+     */
+    @CubismEditor(from = "5.0.00")
+    record HeadlessAnalysisRequest(
+            Optional<Path> audioFile,
+            Optional<UserFileHandle> audioHandle,
+            Optional<PcmAudioBuffer> pcmAudio,
+            Optional<String> settingId,
+            Optional<MotionSyncSettings.Setting> setting,
+            Optional<MotionSyncSettings.Mapping> mapping,
+            double framesPerSecond,
+            int startFrame,
+            Optional<Integer> endFrame,
+            int frameStep,
+            float audioLevelEffectRatio) {
+
+        /** Default output frame rate in frames per second. */
+        public static final double DEFAULT_FRAMES_PER_SECOND = 30.0;
+
+        /** Default CRI audio-level effect ratio. */
+        public static final float DEFAULT_AUDIO_LEVEL_EFFECT_RATIO = 0.0f;
+
+        /**
+         * Validates audio source exclusivity, setting override exclusivity, and numeric bounds.
+         *
+         * @param audioFile optional local WAV file path
+         * @param audioHandle optional authorized WAV read handle
+         * @param pcmAudio optional mono PCM buffer
+         * @param settingId optional model setting ID
+         * @param setting optional standalone setting
+         * @param mapping optional standalone mapping
+         * @param framesPerSecond target output FPS
+         * @param startFrame zero-based start frame index
+         * @param endFrame optional inclusive end frame index
+         * @param frameStep output frame stride
+         * @param audioLevelEffectRatio CRI audio-level effect ratio
+         */
+        public HeadlessAnalysisRequest {
+            audioFile = audioFile == null ? Optional.empty() : audioFile;
+            audioHandle = audioHandle == null ? Optional.empty() : audioHandle;
+            pcmAudio = pcmAudio == null ? Optional.empty() : pcmAudio;
+            settingId = settingId == null ? Optional.empty() : settingId;
+            setting = setting == null ? Optional.empty() : setting;
+            mapping = mapping == null ? Optional.empty() : mapping;
+            endFrame = endFrame == null ? Optional.empty() : endFrame;
+
+            final int audioSources = (audioFile.isPresent() ? 1 : 0)
+                    + (audioHandle.isPresent() ? 1 : 0)
+                    + (pcmAudio.isPresent() ? 1 : 0);
+            if (audioSources != 1) {
+                throw new IllegalArgumentException(
+                        "Exactly one of audioFile, audioHandle, or pcmAudio must be provided.");
+            }
+            final int settingSources =
+                    (settingId.isPresent() ? 1 : 0) + (setting.isPresent() ? 1 : 0) + (mapping.isPresent() ? 1 : 0);
+            if (settingSources > 1) {
+                throw new IllegalArgumentException("At most one of settingId, setting, or mapping may be provided.");
+            }
+            if (settingId.isPresent() && settingId.get().isBlank()) {
+                throw new IllegalArgumentException("settingId must not be blank when provided.");
+            }
+            if (!Double.isFinite(framesPerSecond) || framesPerSecond <= 0.0 || framesPerSecond > 1000.0) {
+                throw new IllegalArgumentException("framesPerSecond must be finite and within (0, 1000].");
+            }
+            if (startFrame < 0) {
+                throw new IllegalArgumentException("startFrame must be >= 0.");
+            }
+            if (endFrame.isPresent() && endFrame.get() < startFrame) {
+                throw new IllegalArgumentException("endFrame must be >= startFrame.");
+            }
+            if (frameStep < 1) {
+                throw new IllegalArgumentException("frameStep must be >= 1.");
+            }
+            if (!Float.isFinite(audioLevelEffectRatio)
+                    || audioLevelEffectRatio < 0.0f
+                    || audioLevelEffectRatio > 1.0f) {
+                throw new IllegalArgumentException("audioLevelEffectRatio must be finite and within [0.0, 1.0].");
+            }
+        }
+
+        /**
+         * Creates a request to analyze a local WAV file using an optional active-model setting ID.
+         *
+         * @param audioFile local WAV file path
+         * @param settingId optional MotionSync setting ID ({@code null} selects the model's default setting)
+         * @param framesPerSecond target output frame rate in FPS
+         * @return validated headless analysis request
+         */
+        public static HeadlessAnalysisRequest forWavPath(
+                final Path audioFile, final String settingId, final double framesPerSecond) {
+            Objects.requireNonNull(audioFile, "audioFile");
+            return new HeadlessAnalysisRequest(
+                    Optional.of(audioFile),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.ofNullable(settingId),
+                    Optional.empty(),
+                    Optional.empty(),
+                    framesPerSecond,
+                    0,
+                    Optional.empty(),
+                    1,
+                    DEFAULT_AUDIO_LEVEL_EFFECT_RATIO);
+        }
+
+        /**
+         * Creates a request to analyze an authorized WAV {@link UserFileHandle} using an optional
+         * active-model setting ID.
+         *
+         * @param audioHandle active read grant for a WAV file
+         * @param settingId optional MotionSync setting ID ({@code null} selects the model's default setting)
+         * @param framesPerSecond target output frame rate in FPS
+         * @return validated headless analysis request
+         */
+        public static HeadlessAnalysisRequest forUserFile(
+                final UserFileHandle audioHandle, final String settingId, final double framesPerSecond) {
+            Objects.requireNonNull(audioHandle, "audioHandle");
+            return new HeadlessAnalysisRequest(
+                    Optional.empty(),
+                    Optional.of(audioHandle),
+                    Optional.empty(),
+                    Optional.ofNullable(settingId),
+                    Optional.empty(),
+                    Optional.empty(),
+                    framesPerSecond,
+                    0,
+                    Optional.empty(),
+                    1,
+                    DEFAULT_AUDIO_LEVEL_EFFECT_RATIO);
+        }
+
+        /**
+         * Creates a request to analyze an in-memory mono PCM buffer using a standalone mapping.
+         *
+         * @param pcmAudio mono PCM audio buffer
+         * @param mapping standalone MotionSync mapping
+         * @param framesPerSecond target output frame rate in FPS
+         * @return validated headless analysis request
+         */
+        public static HeadlessAnalysisRequest forPcmAudio(
+                final PcmAudioBuffer pcmAudio, final MotionSyncSettings.Mapping mapping, final double framesPerSecond) {
+            Objects.requireNonNull(pcmAudio, "pcmAudio");
+            Objects.requireNonNull(mapping, "mapping");
+            return new HeadlessAnalysisRequest(
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(pcmAudio),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(mapping),
+                    framesPerSecond,
+                    0,
+                    Optional.empty(),
+                    1,
+                    DEFAULT_AUDIO_LEVEL_EFFECT_RATIO);
+        }
+    }
+
+    /**
+     * Evaluated parameter values at a single frame index produced by headless MotionSync analysis.
+     *
+     * @param frameIndex zero-based frame index at the requested {@code framesPerSecond}
+     * @param parameterValues immutable map of Cubism parameter ID to evaluated float value
+     */
+    @CubismEditor(from = "5.0.00")
+    record AnalyzedFrame(int frameIndex, Map<String, Float> parameterValues) {
+
+        /**
+         * Validates non-negative frame index and defensively copies finite parameter values.
+         *
+         * @param frameIndex zero-based frame index
+         * @param parameterValues parameter value map
+         */
+        public AnalyzedFrame {
+            if (frameIndex < 0) {
+                throw new IllegalArgumentException("frameIndex must be >= 0.");
+            }
+            final Map<String, Float> copy = new LinkedHashMap<>();
+            if (parameterValues != null) {
+                for (final Map.Entry<String, Float> entry : parameterValues.entrySet()) {
+                    if (entry.getKey() != null && entry.getValue() != null && Float.isFinite(entry.getValue())) {
+                        copy.put(entry.getKey(), entry.getValue());
+                    }
+                }
+            }
+            parameterValues = Collections.unmodifiableMap(copy);
+        }
+    }
+
+    /**
+     * Immutable result of a headless native MotionSync audio analysis run.
+     *
+     * @param available whether native audio analysis succeeded
+     * @param engineVersion reported native engine version when available
+     * @param sampleRate audio sample rate in Hz analyzed by the processor
+     * @param bitDepth audio bit depth reported by the processor (typically {@code 32})
+     * @param framesPerSecond target output frame rate in FPS
+     * @param totalFrameCount total number of frames produced at {@code framesPerSecond} before slicing
+     * @param startFrame zero-based start frame index applied when slicing
+     * @param frameStep frame stride applied when slicing ({@code >= 1})
+     * @param parameterIds ordered Cubism parameter IDs mapped in the analysis
+     * @param frames immutable list of sampled analyzed frames in ascending frame order
+     * @param capabilityNote human-readable status or diagnostic note
+     */
+    @CubismEditor(from = "5.0.00")
+    record HeadlessAnalysisResult(
+            boolean available,
+            Optional<EngineVersion> engineVersion,
+            int sampleRate,
+            int bitDepth,
+            double framesPerSecond,
+            int totalFrameCount,
+            int startFrame,
+            int frameStep,
+            List<String> parameterIds,
+            List<AnalyzedFrame> frames,
+            String capabilityNote) {
+
+        /**
+         * Validates numeric bounds and defensively copies collections.
+         *
+         * @param available whether analysis succeeded
+         * @param engineVersion optional native engine version
+         * @param sampleRate analyzed sample rate in Hz
+         * @param bitDepth processor bit depth
+         * @param framesPerSecond output frame rate in FPS
+         * @param totalFrameCount total resampled frame count
+         * @param startFrame slicing start frame index
+         * @param frameStep slicing frame step
+         * @param parameterIds ordered Cubism parameter IDs
+         * @param frames sliced analyzed frames
+         * @param capabilityNote status or diagnostic note
+         */
+        public HeadlessAnalysisResult {
+            if (sampleRate < 0) {
+                throw new IllegalArgumentException("sampleRate must be >= 0.");
+            }
+            if (bitDepth < 0) {
+                throw new IllegalArgumentException("bitDepth must be >= 0.");
+            }
+            if (!Double.isFinite(framesPerSecond) || framesPerSecond < 0.0) {
+                throw new IllegalArgumentException("framesPerSecond must be finite and >= 0.");
+            }
+            if (totalFrameCount < 0) {
+                throw new IllegalArgumentException("totalFrameCount must be >= 0.");
+            }
+            if (startFrame < 0) {
+                throw new IllegalArgumentException("startFrame must be >= 0.");
+            }
+            if (frameStep < 1) {
+                throw new IllegalArgumentException("frameStep must be >= 1.");
+            }
+            engineVersion = engineVersion == null ? Optional.empty() : engineVersion;
+            parameterIds = parameterIds == null ? List.of() : List.copyOf(parameterIds);
+            frames = frames == null ? List.of() : List.copyOf(frames);
+            capabilityNote = capabilityNote == null ? "" : capabilityNote;
+        }
+
+        /**
+         * Returns a fail-closed unavailable analysis result.
+         *
+         * @param capabilityNote explanatory diagnostic note
+         * @return unavailable headless analysis result
+         */
+        public static HeadlessAnalysisResult unavailable(final String capabilityNote) {
+            return new HeadlessAnalysisResult(
+                    false, Optional.empty(), 0, 0, 0.0, 0, 0, 1, List.of(), List.of(), capabilityNote);
+        }
+    }
+
     /** Fail-closed sentinel when no native MotionSync service provider is installed. */
     enum Unavailable implements MotionSyncService {
         /** Singleton unavailable instance. */
@@ -648,6 +1137,23 @@ public interface MotionSyncService {
         @Override
         public Optional<OwAnalyzedResult> owAnalyzedResult() {
             return Optional.empty();
+        }
+
+        @Override
+        public HeadlessEngineInfo headlessEngineInfo() {
+            return HeadlessEngineInfo.unavailable("MotionSyncService is unavailable.");
+        }
+
+        @Override
+        public HeadlessAnalysisResult analyzeAudioHeadless(final HeadlessAnalysisRequest request) {
+            throw new UnsupportedOperationException("MotionSyncService is unavailable.");
+        }
+
+        @Override
+        public CompletionStage<HeadlessAnalysisResult> analyzeAudioHeadlessAsync(
+                final HeadlessAnalysisRequest request) {
+            return CompletableFuture.failedFuture(
+                    new UnsupportedOperationException("MotionSyncService is unavailable."));
         }
     }
 }

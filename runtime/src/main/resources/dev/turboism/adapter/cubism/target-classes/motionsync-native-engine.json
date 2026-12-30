@@ -1,0 +1,38 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "@sdk.cubism.motionsync.CubismMotionSync", "@sdk.cubism.motionsync.CubismMotionSyncAnalysisResult", "@sdk.cubism.motionsync.CubismMotionSyncEngineCRI", "@sdk.cubism.motionsync.CubismMotionSyncEngineVersion", "@sdk.cubism.motionsync.CubismMotionSyncMappingInfo", "@sdk.cubism.motionsync.CubismMotionSyncProcessorCRI", "@sdk.cubism.motionsync.EngineType", "@sdk.cubism.motionsync.ICubismMotionSyncEngine" ],
+  "values": {
+    "default": {
+      "motionSyncClass": "@binary:sdk.cubism.motionsync.CubismMotionSync",
+      "motionSyncInstallEngineMethod": "installEngine",
+      "motionSyncGetEngineMethod": "getEngine",
+      "motionSyncGetEnginesMethod": "getEngines",
+      "engineTypeClass": "@binary:sdk.cubism.motionsync.EngineType",
+      "engineTypeCriField": "CRI",
+      "engineTypeGetNameMethod": "getName",
+      "engineInterfaceClass": "@binary:sdk.cubism.motionsync.ICubismMotionSyncEngine",
+      "engineGetTypeMethod": "getType",
+      "engineGetVersionMethod": "getVersion",
+      "engineGetNameMethod": "getName",
+      "engineIsClosedMethod": "isClosed",
+      "engineVersionClass": "@binary:sdk.cubism.motionsync.CubismMotionSyncEngineVersion",
+      "engineVersionGetMajorMethod": "getMajor",
+      "engineVersionGetMinorMethod": "getMinor",
+      "engineVersionGetPatchMethod": "getPatch",
+      "engineVersionGetVersionNumberMethod": "getVersionNumber",
+      "engineCriClass": "@binary:sdk.cubism.motionsync.CubismMotionSyncEngineCRI",
+      "engineCriCreateProcessorMethod": "createProcessor",
+      "mappingInfoClass": "@binary:sdk.cubism.motionsync.CubismMotionSyncMappingInfo",
+      "processorCriClass": "@binary:sdk.cubism.motionsync.CubismMotionSyncProcessorCRI",
+      "processorAnalyzeMethod": "analyze",
+      "processorGetSampleRateMethod": "getSampleRate",
+      "processorGetBitDepthMethod": "getBitDepth",
+      "processorIsClosedMethod": "isClosed",
+      "processorCloseMethod": "close",
+      "analysisResultClass": "@binary:sdk.cubism.motionsync.CubismMotionSyncAnalysisResult",
+      "analysisResultGetValuesMethod": "getValues",
+      "analysisResultGetProcessedSampleCountMethod": "getProcessedSampleCount"
+    }
+  }
+}

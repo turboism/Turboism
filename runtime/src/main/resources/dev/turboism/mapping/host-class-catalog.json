@@ -3421,6 +3421,30 @@
     "noids.ui.l.n": {
       "default": "jp/noids/ui/l/n"
     },
+    "sdk.cubism.motionsync.CubismMotionSync": {
+      "default": "com/live2d/sdk/cubism/motionsync/CubismMotionSync"
+    },
+    "sdk.cubism.motionsync.CubismMotionSyncAnalysisResult": {
+      "default": "com/live2d/sdk/cubism/motionsync/CubismMotionSyncAnalysisResult"
+    },
+    "sdk.cubism.motionsync.CubismMotionSyncEngineCRI": {
+      "default": "com/live2d/sdk/cubism/motionsync/CubismMotionSyncEngineCRI"
+    },
+    "sdk.cubism.motionsync.CubismMotionSyncEngineVersion": {
+      "default": "com/live2d/sdk/cubism/motionsync/CubismMotionSyncEngineVersion"
+    },
+    "sdk.cubism.motionsync.CubismMotionSyncMappingInfo": {
+      "default": "com/live2d/sdk/cubism/motionsync/CubismMotionSyncMappingInfo"
+    },
+    "sdk.cubism.motionsync.CubismMotionSyncProcessorCRI": {
+      "default": "com/live2d/sdk/cubism/motionsync/CubismMotionSyncProcessorCRI"
+    },
+    "sdk.cubism.motionsync.EngineType": {
+      "default": "com/live2d/sdk/cubism/motionsync/EngineType"
+    },
+    "sdk.cubism.motionsync.ICubismMotionSyncEngine": {
+      "default": "com/live2d/sdk/cubism/motionsync/ICubismMotionSyncEngine"
+    },
     "serialize.CompressOption": {
       "default": "com/live2d/serialize/CompressOption"
     },
