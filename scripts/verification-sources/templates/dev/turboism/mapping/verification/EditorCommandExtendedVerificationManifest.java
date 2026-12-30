@@ -355,7 +355,6 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.update-manager.update-deformer",
             "cubism.editor-command.extended.update-manager.update-parameter",
             "cubism.editor-command.extended.app-ctrl.show-viewer",
-            "cubism.editor-command.extended.view-context.form-animation-view",
             "cubism.editor-command.extended.controllable.get-guid",
             "cubism.editor-command.extended.controllable.get-id",
             "cubism.editor-command.extended.model.get-object",

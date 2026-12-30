@@ -3221,6 +3221,8 @@ final class VerifiedExtendedEditorCommandsTest {
                     StaticSelector.method(
                             Aliases.CANVAS_CURRENT_VIEW_CONTEXT, app, "currentViewContext", "()L" + view + ";", PUBLIC),
                     StaticSelector.classSelector(Aliases.CANVAS_MODELING_VIEW, view),
+                    StaticSelector.classSelector(
+                            Aliases.CANVAS_FORM_ANIMATION_VIEW, internal(FakeFormAnimationViewContext.class)),
                     StaticSelector.method(Aliases.CANVAS_MODELING_DOC, view, "modelingDoc", "()L" + doc + ";", PUBLIC),
                     StaticSelector.method(Aliases.CANVAS_EDIT_MODE, doc, "editMode", "()L" + mode + ";", PUBLIC),
                     StaticSelector.classSelector(Aliases.CANVAS_EDIT_MODE_MAIN, mode),
@@ -3865,7 +3867,6 @@ final class VerifiedExtendedEditorCommandsTest {
                             PUBLIC),
                     StaticSelector.method(
                             Aliases.EXTENDED_APP_CTRL_SHOW_VIEWER, app, "command_showViewer", "()V", PUBLIC),
-                    StaticSelector.classSelector(Aliases.EXTENDED_VIEW_CONTEXT_FORM_ANIMATION_VIEW, formAnimView),
                     StaticSelector.method(
                             Aliases.EXTENDED_CONTROLLABLE_GET_GUID,
                             controllable,
