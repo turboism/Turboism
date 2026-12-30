@@ -18,31 +18,83 @@ runner_options=()
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --help|-h) usage; exit 0 ;;
-    --version) [ "$#" -ge 2 ] || { echo "error: missing value for --version" >&2; exit 2; }; version="$2"; shift 2 ;;
-    --locale) [ "$#" -ge 2 ] || { echo "error: missing value for --locale" >&2; exit 2; }; locale="$2"; shift 2 ;;
-    --fixture) [ "$#" -ge 2 ] || { echo "error: missing value for --fixture" >&2; exit 2; }; fixture="$2"; shift 2 ;;
-    --fixture-sha256) [ "$#" -ge 2 ] || { echo "error: missing value for --fixture-sha256" >&2; exit 2; }; fixture_sha256="$2"; shift 2 ;;
-    --dry-run) dry_run=1; shift ;;
-    *) runner_options+=("$1"); shift ;;
+  --help | -h)
+    usage
+    exit 0
+    ;;
+  --version)
+    [ "$#" -ge 2 ] || {
+      echo "error: missing value for --version" >&2
+      exit 2
+    }
+    version="$2"
+    shift 2
+    ;;
+  --locale)
+    [ "$#" -ge 2 ] || {
+      echo "error: missing value for --locale" >&2
+      exit 2
+    }
+    locale="$2"
+    shift 2
+    ;;
+  --fixture)
+    [ "$#" -ge 2 ] || {
+      echo "error: missing value for --fixture" >&2
+      exit 2
+    }
+    fixture="$2"
+    shift 2
+    ;;
+  --fixture-sha256)
+    [ "$#" -ge 2 ] || {
+      echo "error: missing value for --fixture-sha256" >&2
+      exit 2
+    }
+    fixture_sha256="$2"
+    shift 2
+    ;;
+  --dry-run)
+    dry_run=1
+    shift
+    ;;
+  *)
+    runner_options+=("$1")
+    shift
+    ;;
   esac
 done
 
 case "$version" in
-  5.2.03|5203) runner_version=5203; version=5.2.03 ;;
-  5.3.02|5302) runner_version=5302; version=5.3.02 ;;
-  *) echo "error: --version must be 5.2.03 or 5.3.02" >&2; exit 2 ;;
+5.2.03 | 5203)
+  runner_version=5203
+  version=5.2.03
+  ;;
+5.3.02 | 5302)
+  runner_version=5302
+  version=5.3.02
+  ;;
+*)
+  echo "error: --version must be 5.2.03 or 5.3.02" >&2
+  exit 2
+  ;;
 esac
 
 case "$locale" in
-  system) ;;
-  zh_Hans|zh-Hans) locale=zh-Hans ;;
-  zh_Hant|zh-Hant) locale=zh-Hant ;;
-  en|ja|ko) ;;
-  *) echo "error: unsupported locale: $locale" >&2; exit 2 ;;
+system) ;;
+zh_Hans | zh-Hans) locale=zh-Hans ;;
+zh_Hant | zh-Hant) locale=zh-Hant ;;
+en | ja | ko) ;;
+*)
+  echo "error: unsupported locale: $locale" >&2
+  exit 2
+  ;;
 esac
 
-[ -n "$fixture" ] || { echo "error: --fixture is required" >&2; exit 2; }
+[ -n "$fixture" ] || {
+  echo "error: --fixture is required" >&2
+  exit 2
+}
 
 if [ "$dry_run" -eq 1 ]; then
   # Dry-run/build-only: a synthetic fixture without a hash is allowed, and this mode

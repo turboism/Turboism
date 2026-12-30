@@ -31,39 +31,60 @@ environment_language=''
 runner_options=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --locale)
-      [ "$#" -ge 2 ] || { echo "error: missing value for --locale" >&2; exit 2; }
-      locale="$2"
-      case "$locale" in
-        system|en|ja|ko|zh-Hans|zh-Hant) ;;
-        *) echo "error: locale must be system, en, ja, ko, zh-Hans, or zh-Hant" >&2; exit 2 ;;
-      esac
-      shift 2
+  --locale)
+    [ "$#" -ge 2 ] || {
+      echo "error: missing value for --locale" >&2
+      exit 2
+    }
+    locale="$2"
+    case "$locale" in
+    system | en | ja | ko | zh-Hans | zh-Hant) ;;
+    *)
+      echo "error: locale must be system, en, ja, ko, zh-Hans, or zh-Hant" >&2
+      exit 2
       ;;
-    --environment-language)
-      # Seeds File -> Environment Settings -> General -> Language in the cloned
-      # prefix, so the runtime must follow the host setting instead of the
-      # launcher's -Duser.language language version.
-      [ "$#" -ge 2 ] || { echo "error: missing value for --environment-language" >&2; exit 2; }
-      environment_language="$2"
-      case "$environment_language" in
-        en|ja|ko|zh) ;;
-        zh-Hans|zh-Hant) environment_language=zh ;;
-        *) echo "error: environment language must be en, ja, ko, or zh" >&2; exit 2 ;;
-      esac
-      shift 2
+    esac
+    shift 2
+    ;;
+  --environment-language)
+    # Seeds File -> Environment Settings -> General -> Language in the cloned
+    # prefix, so the runtime must follow the host setting instead of the
+    # launcher's -Duser.language language version.
+    [ "$#" -ge 2 ] || {
+      echo "error: missing value for --environment-language" >&2
+      exit 2
+    }
+    environment_language="$2"
+    case "$environment_language" in
+    en | ja | ko | zh) ;;
+    zh-Hans | zh-Hant) environment_language=zh ;;
+    *)
+      echo "error: environment language must be en, ja, ko, or zh" >&2
+      exit 2
       ;;
-    --fixture)
-      [ "$#" -ge 2 ] || { echo "error: missing value for --fixture" >&2; exit 2; }
-      fixture_override="$2"
-      shift 2
-      ;;
-    --fixture-sha256)
-      [ "$#" -ge 2 ] || { echo "error: missing value for --fixture-sha256" >&2; exit 2; }
-      fixture_sha256_override="$2"
-      shift 2
-      ;;
-    *) runner_options+=("$1"); shift ;;
+    esac
+    shift 2
+    ;;
+  --fixture)
+    [ "$#" -ge 2 ] || {
+      echo "error: missing value for --fixture" >&2
+      exit 2
+    }
+    fixture_override="$2"
+    shift 2
+    ;;
+  --fixture-sha256)
+    [ "$#" -ge 2 ] || {
+      echo "error: missing value for --fixture-sha256" >&2
+      exit 2
+    }
+    fixture_sha256_override="$2"
+    shift 2
+    ;;
+  *)
+    runner_options+=("$1")
+    shift
+    ;;
   esac
 done
 
@@ -112,7 +133,10 @@ fi
 environment_option=()
 if [ -n "$environment_language" ]; then
   hook="$repo_root/scripts/preview/host-locale-environment-language-hook.sh"
-  [ -f "$hook" ] || { echo "error: environment-language hook not found: $hook" >&2; exit 1; }
+  [ -f "$hook" ] || {
+    echo "error: environment-language hook not found: $hook" >&2
+    exit 1
+  }
   # The language travels as a hook argument: the durable queue re-executes the
   # runner with no ambient environment, so an exported variable never arrives.
   environment_option+=(--remote-pre-launch-arg "$environment_language")

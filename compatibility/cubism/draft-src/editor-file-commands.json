@@ -106,7 +106,7 @@
     ],
     "cubism.editor-command.file.animation-content.scene-docs": [
       {
-        "versions": "5.0.03-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
@@ -1376,7 +1376,19 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.scene-doc.scene-source": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.scene-source.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.scene-source.is-export-motion-file": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

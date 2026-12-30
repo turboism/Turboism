@@ -83,6 +83,8 @@ abstract class EditorObjectHierarchyLowLevelSupport {
 
     EditorAuthoringWriter authoringWriter;
 
+    EditorObjectCallSites sharedObjectCallSites;
+
     volatile EditorObjectHierarchyEditCallSites callSites;
 
     volatile boolean closed;
@@ -101,7 +103,7 @@ abstract class EditorObjectHierarchyLowLevelSupport {
             }
             current = callSites;
             if (current == null) {
-                current = EditorObjectHierarchyEditCallSites.bind(resolver);
+                current = EditorObjectHierarchyEditCallSites.bind(resolver, sharedObjectCallSites);
                 callSites = current;
             }
             return current;

@@ -86,11 +86,18 @@ output=${2:?usage: collect-cubism-process-metrics.sh PID OUTPUT.csv [INTERVAL_SE
 interval=${3:-1}
 expected_ticks=${4:-}
 
-case "$pid" in (*[!0-9]*|'') echo "PID must be numeric" >&2; exit 2;; esac
-[[ "$interval" =~ ^[0-9]+([.][0-9]+)?$ ]] || { echo "interval must be numeric" >&2; exit 2; }
+case "$pid" in *[!0-9]* | '')
+  echo "PID must be numeric" >&2
+  exit 2
+  ;;
+esac
+[[ "$interval" =~ ^[0-9]+([.][0-9]+)?$ ]] || {
+  echo "interval must be numeric" >&2
+  exit 2
+}
 
 mkdir -p "$(dirname "$output")"
-printf 'epoch_ms,pid,cpu_ticks,rss_bytes,threads,read_bytes,write_bytes\n' > "$output"
+printf 'epoch_ms,pid,cpu_ticks,rss_bytes,threads,read_bytes,write_bytes\n' >"$output"
 page_size=$(getconf PAGESIZE)
 
 # Establish the enforced identity before any sample: the caller-provided tick,
@@ -106,7 +113,10 @@ if [[ -z "$expected_ticks" ]]; then
     exit 3
   }
 fi
-[[ "$expected_ticks" =~ ^[0-9]+$ ]] || { echo "expected start ticks must be numeric" >&2; exit 2; }
+[[ "$expected_ticks" =~ ^[0-9]+$ ]] || {
+  echo "expected start ticks must be numeric" >&2
+  exit 2
+}
 
 while :; do
   [[ -r "/proc/$pid/stat" ]] || break
@@ -114,7 +124,7 @@ while :; do
   # recording and stop when it differs or disappears.
   stat=$(cat "/proc/$pid/stat" 2>/dev/null) || break
   rest=${stat#*) }
-  read -r -a fields <<< "$rest"
+  read -r -a fields <<<"$rest"
   ticks=${fields[19]:-}
   if [[ "$ticks" != "$expected_ticks" ]]; then
     echo "metrics: Java pid $pid start tick changed; stopping (expected $expected_ticks, saw $ticks)" >&2
@@ -133,6 +143,6 @@ while :; do
     write_bytes=$(awk '$1=="write_bytes:" {print $2}' "/proc/$pid/io")
   fi
   printf '%s,%s,%s,%s,%s,%s,%s\n' \
-    "$epoch_ms" "$pid" "$cpu_ticks" "$rss_bytes" "$threads" "$read_bytes" "$write_bytes" >> "$output"
+    "$epoch_ms" "$pid" "$cpu_ticks" "$rss_bytes" "$threads" "$read_bytes" "$write_bytes" >>"$output"
   sleep "$interval"
 done

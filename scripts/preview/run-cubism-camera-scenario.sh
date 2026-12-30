@@ -13,7 +13,10 @@ while read -r candidate; do
     break
   fi
 done < <(xdotool search --onlyvisible --pid "$pid" 2>/dev/null || true)
-[[ -n "$window" ]] || { echo "main Cubism window not found" >&2; exit 3; }
+[[ -n "$window" ]] || {
+  echo "main Cubism window not found" >&2
+  exit 3
+}
 
 xdotool windowactivate --sync "$window"
 sleep 2

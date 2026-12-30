@@ -15,7 +15,7 @@ out=${1:-"$root/build/atlas-perf-metrics"}
 slices="/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice"
 mkdir -p "$out"
 sentinel="$out/.watching"
-: > "$sentinel"
+: >"$sentinel"
 declare -A seen=()
 echo "atlas metrics watch: out=$out scopes=$slices" >&2
 while [ -f "$sentinel" ]; do
@@ -29,13 +29,13 @@ while [ -f "$sentinel" ]; do
       inode=$(stat -c %i "$scope_dir" 2>/dev/null || echo 0)
       {
         printf 'scope=%s\ncgroupInode=%s\nfirstEpochMs=%s\n' "$scope" "$inode" "$(date +%s%3N)"
-      } > "$out/$scope.properties"
-      printf 'epoch_ms,memory_current_bytes,memory_peak_bytes\n' > "$csv"
+      } >"$out/$scope.properties"
+      printf 'epoch_ms,memory_current_bytes,memory_peak_bytes\n' >"$csv"
       echo "watching scope=$scope inode=$inode" >&2
     fi
     current=$(cat "$scope_dir/memory.current" 2>/dev/null || echo "")
     peak=$(cat "$scope_dir/memory.peak" 2>/dev/null || echo "")
-    [ -n "$current" ] && printf '%s,%s,%s\n' "$(date +%s%3N)" "$current" "${peak:--1}" >> "$csv"
+    [ -n "$current" ] && printf '%s,%s,%s\n' "$(date +%s%3N)" "$current" "${peak:--1}" >>"$csv"
   done
   # Finalize scopes that disappeared (job ended): record last peak seen.
   for scope in "${!seen[@]}"; do
@@ -43,7 +43,7 @@ while [ -f "$sentinel" ]; do
     [ -d "$slices/$scope.scope" ] && continue
     seen[$scope]="done"
     last=$(tail -n 1 "$out/$scope.csv" 2>/dev/null | cut -d, -f3) || last=""
-    printf 'lastEpochMs=%s\nfinalPeakBytes=%s\n' "$(date +%s%3N)" "${last:--1}" >> "$out/$scope.properties"
+    printf 'lastEpochMs=%s\nfinalPeakBytes=%s\n' "$(date +%s%3N)" "${last:--1}" >>"$out/$scope.properties"
     echo "scope ended: $scope finalPeak=$last" >&2
   done
   sleep 0.5

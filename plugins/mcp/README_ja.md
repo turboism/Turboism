@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.44
+version: 0.68.45
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.44` |
+| バージョン | `0.68.45` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 236 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -654,9 +654,13 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 
 ## 変更履歴
 
-### 0.68.44
+### 0.68.45
 
 - `turboism.ui.workspace.modify` 権限（正規 `PermissionIds` 83 件）に合わせて同梱のプラグイン開発ガイドと MCP ヘルプカタログを更新しました。
+
+### 0.68.44
+
+- `EditorSceneExportScope` を通じて、MCP のモーション・動画・アニメーション GIF・PNG 連番エクスポートオプションで任意の `sceneScope`（`ACTIVE_SCENE`、`EXPORT_FLAGGED_SCENES`、`EXPLICIT_SCENES`）に対応しました。
 
 ### 0.68.43
 

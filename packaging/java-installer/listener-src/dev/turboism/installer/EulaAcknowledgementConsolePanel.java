@@ -12,6 +12,11 @@ import java.util.Properties;
 /** Console equivalent of {@link EulaAcknowledgementPanel}; every acknowledgement is mandatory. */
 public final class EulaAcknowledgementConsolePanel extends AbstractConsolePanel {
 
+    /**
+     * Creates the console EULA acknowledgement panel.
+     *
+     * @param panel IzPack console panel view descriptor
+     */
     public EulaAcknowledgementConsolePanel(PanelView<ConsolePanel> panel) {
         super(panel);
     }

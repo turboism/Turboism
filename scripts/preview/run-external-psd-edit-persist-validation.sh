@@ -19,23 +19,23 @@ resume_stage_a=''
 wrapper_args=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --resume-stage-a)
-      [ -z "$resume_stage_a" ] || die '--resume-stage-a may only be specified once'
-      [ "$#" -ge 2 ] || die '--resume-stage-a requires a job ID'
-      [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] \
-        || die '--resume-stage-a requires a safe bounded job ID'
-      resume_stage_a="$2"
-      shift 2
-      ;;
-    *)
-      [ "$1" != --dry-run ] || has_dry_run=1
-      wrapper_args+=("$1")
-      shift
-      ;;
+  --resume-stage-a)
+    [ -z "$resume_stage_a" ] || die '--resume-stage-a may only be specified once'
+    [ "$#" -ge 2 ] || die '--resume-stage-a requires a job ID'
+    [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] ||
+      die '--resume-stage-a requires a safe bounded job ID'
+    resume_stage_a="$2"
+    shift 2
+    ;;
+  *)
+    [ "$1" != --dry-run ] || has_dry_run=1
+    wrapper_args+=("$1")
+    shift
+    ;;
   esac
 done
-[ -z "$resume_stage_a" ] || [ "$has_dry_run" = 0 ] \
-  || die '--resume-stage-a cannot be combined with --dry-run; no job was queried or submitted'
+[ -z "$resume_stage_a" ] || [ "$has_dry_run" = 0 ] ||
+  die '--resume-stage-a cannot be combined with --dry-run; no job was queried or submitted'
 
 # A dry-run is an argument-validation operation only. The wrapper still gets to
 # render the generic Runner plan, but there is no queue result to consume and no
@@ -58,9 +58,9 @@ trap 'rm -f -- "$stage_a_log" "$stage_b_log" "$stage_a_status_log"' EXIT
 if [ -n "$resume_stage_a" ]; then
   echo "== stage A: recover existing job $resume_stage_a; no stage A submission"
   python3 "$root/scripts/preview/host_validation.py" status "$resume_stage_a" --json \
-    >"$stage_a_status_log" \
-    || die 'stage A status query failed; no stage was started'
-  if ! python3 - "$stage_a_status_log" "$resume_stage_a" >"$stage_a_log" <<'PY'
+    >"$stage_a_status_log" ||
+    die 'stage A status query failed; no stage was started'
+  if ! python3 - "$stage_a_status_log" "$resume_stage_a" >"$stage_a_log" <<'PY'; then
 import json
 import sys
 from pathlib import Path
@@ -79,7 +79,6 @@ if not isinstance(job, dict) or job.get("job_id") != expected_job:
 # are shared with the ordinary wait response; status success alone admits none.
 print(json.dumps({"schemaVersion": 1, "job": job}, separators=(",", ":")))
 PY
-  then
     die 'stage A status response is not bound to the requested job; no stage was started'
   fi
   cat "$stage_a_log"
@@ -92,8 +91,8 @@ else
     stage_a_status=$?
   fi
   cat "$stage_a_log"
-  [ "$stage_a_status" -eq 0 ] \
-    || die "stage A runner failed (exit $stage_a_status); stage B was not started"
+  [ "$stage_a_status" -eq 0 ] ||
+    die "stage A runner failed (exit $stage_a_status); stage B was not started"
 fi
 
 # The generic Runner's direct queue client prints the final wait response. Bind
@@ -204,22 +203,22 @@ if ! stage_a_binding="$(read_terminal_job "$stage_a_log" stage-A)"; then
 fi
 IFS=$'\t' read -r stage_a_job_id stage_a_attempt_id stage_a_run_id stage_a_digest stage_a_task_dir \
   stage_a_terminal_sha256 stage_a_terminal_path \
-  <<< "$stage_a_binding"
-[ -n "${stage_a_job_id:-}" ] && [ -n "${stage_a_attempt_id:-}" ] \
-  && [ -n "${stage_a_run_id:-}" ] && [ -n "${stage_a_digest:-}" ] \
-  && [ -n "${stage_a_task_dir:-}" ] && [ -n "${stage_a_terminal_sha256:-}" ] \
-  && [ -n "${stage_a_terminal_path:-}" ] \
-  || die 'stage A queue binding is incomplete; stage B was not started'
+  <<<"$stage_a_binding"
+[ -n "${stage_a_job_id:-}" ] && [ -n "${stage_a_attempt_id:-}" ] &&
+  [ -n "${stage_a_run_id:-}" ] && [ -n "${stage_a_digest:-}" ] &&
+  [ -n "${stage_a_task_dir:-}" ] && [ -n "${stage_a_terminal_sha256:-}" ] &&
+  [ -n "${stage_a_terminal_path:-}" ] ||
+  die 'stage A queue binding is incomplete; stage B was not started'
 
 task_dir="$stage_a_task_dir"
 [ ! -L "$task_dir" ] || die "stage A task directory is a symlink: $task_dir"
 verify_terminal_result() {
   local stage_name="$1" terminal_sha256="$2" terminal_path="$3" actual_sha256
-  [ -f "$terminal_path" ] && [ ! -L "$terminal_path" ] \
-    || die "$stage_name terminal result missing for its bound job: $terminal_path"
+  [ -f "$terminal_path" ] && [ ! -L "$terminal_path" ] ||
+    die "$stage_name terminal result missing for its bound job: $terminal_path"
   actual_sha256="$(sha256sum -- "$terminal_path" | awk '{ print $1 }')"
-  [ "$actual_sha256" = "$terminal_sha256" ] \
-    || die "$stage_name terminal result SHA does not match Supervisor evidence: $terminal_path"
+  [ "$actual_sha256" = "$terminal_sha256" ] ||
+    die "$stage_name terminal result SHA does not match Supervisor evidence: $terminal_path"
 }
 
 verify_terminal_result stage-A "$stage_a_terminal_sha256" "$stage_a_terminal_path"
@@ -235,22 +234,22 @@ property() {
   }' "$file"
 }
 
-[ "$(property "$result_a" status)" = PASS ] \
-  || die "stage A result did not PASS for job $stage_a_job_id / run $stage_a_run_id"
-[ "$(property "$result_a" runId)" = "$stage_a_run_id" ] \
-  || die "stage A result runId is not bound to queue run $stage_a_run_id"
-[ "$(property "$result_a" phase)" = pipeline ] \
-  || die 'stage A result is not the pipeline phase; stage B was not started'
-[ "$(property "$result_a" persist.saveSucceeded)" = true ] \
-  || die 'stage A did not record persist.saveSucceeded=true; stage B was not started'
-[ "$(property "$result_a" persist.targetContentChanged)" = true ] \
-  || die 'stage A did not prove target RGB content changed; stage B was not started'
-[ "$(property "$result_a" persist.tempQuarantine.status)" = MOVED ] \
-  || die 'stage A temporary PSD quarantine was not completed; stage B was not started'
-[ "$(property "$result_a" persist.tempQuarantine.taskOwned)" = true ] \
-  || die 'stage A temporary PSD quarantine is not task-owned; stage B was not started'
-[ "$(property "$result_a" persist.tempQuarantine.sourceMissing)" = true ] \
-  || die 'stage A temporary PSD source still exists after quarantine; stage B was not started'
+[ "$(property "$result_a" status)" = PASS ] ||
+  die "stage A result did not PASS for job $stage_a_job_id / run $stage_a_run_id"
+[ "$(property "$result_a" runId)" = "$stage_a_run_id" ] ||
+  die "stage A result runId is not bound to queue run $stage_a_run_id"
+[ "$(property "$result_a" phase)" = pipeline ] ||
+  die 'stage A result is not the pipeline phase; stage B was not started'
+[ "$(property "$result_a" persist.saveSucceeded)" = true ] ||
+  die 'stage A did not record persist.saveSucceeded=true; stage B was not started'
+[ "$(property "$result_a" persist.targetContentChanged)" = true ] ||
+  die 'stage A did not prove target RGB content changed; stage B was not started'
+[ "$(property "$result_a" persist.tempQuarantine.status)" = MOVED ] ||
+  die 'stage A temporary PSD quarantine was not completed; stage B was not started'
+[ "$(property "$result_a" persist.tempQuarantine.taskOwned)" = true ] ||
+  die 'stage A temporary PSD quarantine is not task-owned; stage B was not started'
+[ "$(property "$result_a" persist.tempQuarantine.sourceMissing)" = true ] ||
+  die 'stage A temporary PSD source still exists after quarantine; stage B was not started'
 
 is_sha256() {
   [[ "$1" =~ ^[0-9a-f]{64}$ ]]
@@ -259,20 +258,20 @@ is_sha256() {
 baseline_target_sha256="$(property "$result_a" persist.baselineTargetRgbSha256)"
 baseline_second_target_sha256="$(property "$result_a" persist.baselineSecondTargetRgbSha256)"
 post_target_sha256="$(property "$result_a" persist.postEditTargetRgbSha256)"
-is_sha256 "$baseline_target_sha256" \
-  || die 'stage A is missing a valid persist.baselineTargetRgbSha256; stage B was not started'
-is_sha256 "$baseline_second_target_sha256" \
-  || die 'stage A is missing a valid persist.baselineSecondTargetRgbSha256; stage B was not started'
-is_sha256 "$post_target_sha256" \
-  || die 'stage A is missing a valid persist.postEditTargetRgbSha256; stage B was not started'
-[ "$baseline_target_sha256" = "$baseline_second_target_sha256" ] \
-  || die 'stage A native baseline target RGB fingerprints are unstable; stage B was not started'
-[ "$post_target_sha256" != "$baseline_target_sha256" ] \
-  || die 'stage A post-edit target RGB fingerprint did not change; stage B was not started'
+is_sha256 "$baseline_target_sha256" ||
+  die 'stage A is missing a valid persist.baselineTargetRgbSha256; stage B was not started'
+is_sha256 "$baseline_second_target_sha256" ||
+  die 'stage A is missing a valid persist.baselineSecondTargetRgbSha256; stage B was not started'
+is_sha256 "$post_target_sha256" ||
+  die 'stage A is missing a valid persist.postEditTargetRgbSha256; stage B was not started'
+[ "$baseline_target_sha256" = "$baseline_second_target_sha256" ] ||
+  die 'stage A native baseline target RGB fingerprints are unstable; stage B was not started'
+[ "$post_target_sha256" != "$baseline_target_sha256" ] ||
+  die 'stage A post-edit target RGB fingerprint did not change; stage B was not started'
 
 saved="$task_dir/turboism-home/persisted-document.cmo3"
-[ -f "$saved" ] && [ ! -L "$saved" ] \
-  || die "persisted document missing for job $stage_a_job_id / run $stage_a_run_id: $saved"
+[ -f "$saved" ] && [ ! -L "$saved" ] ||
+  die "persisted document missing for job $stage_a_job_id / run $stage_a_run_id: $saved"
 
 # The reopen probe gates on the decoded target-layer RGB fingerprint. The old
 # full-file/composite digests are optional diagnostics only; the retired marker
@@ -302,31 +301,31 @@ if ! stage_b_binding="$(read_terminal_job "$stage_b_log" stage-B)"; then
 fi
 IFS=$'\t' read -r stage_b_job_id _ stage_b_run_id _ stage_b_task_dir \
   stage_b_terminal_sha256 stage_b_terminal_path \
-  <<< "$stage_b_binding"
-[ "$stage_b_job_id" != "$stage_a_job_id" ] \
-  || die 'stage B reused the stage A job; reopen was not independently executed'
-[ "$stage_b_run_id" != "$stage_a_run_id" ] \
-  || die 'stage B reused the stage A run; reopen was not independently executed'
-[ "$stage_b_task_dir" != "$stage_a_task_dir" ] \
-  || die 'stage B reused the stage A task directory; reopen was not independently executed'
-[ ! -L "$stage_b_task_dir" ] \
-  || die "stage B task directory is a symlink: $stage_b_task_dir"
+  <<<"$stage_b_binding"
+[ "$stage_b_job_id" != "$stage_a_job_id" ] ||
+  die 'stage B reused the stage A job; reopen was not independently executed'
+[ "$stage_b_run_id" != "$stage_a_run_id" ] ||
+  die 'stage B reused the stage A run; reopen was not independently executed'
+[ "$stage_b_task_dir" != "$stage_a_task_dir" ] ||
+  die 'stage B reused the stage A task directory; reopen was not independently executed'
+[ ! -L "$stage_b_task_dir" ] ||
+  die "stage B task directory is a symlink: $stage_b_task_dir"
 
 verify_terminal_result stage-B "$stage_b_terminal_sha256" "$stage_b_terminal_path"
 stage_b_result="$stage_b_terminal_path"
-[ "$(property "$stage_b_result" status)" = PASS ] \
-  || die "stage B result did not PASS for job $stage_b_job_id / run $stage_b_run_id"
-[ "$(property "$stage_b_result" runId)" = "$stage_b_run_id" ] \
-  || die "stage B result runId is not bound to queue run $stage_b_run_id"
-[ "$(property "$stage_b_result" phase)" = reopen ] \
-  || die 'stage B result is not the reopen phase'
+[ "$(property "$stage_b_result" status)" = PASS ] ||
+  die "stage B result did not PASS for job $stage_b_job_id / run $stage_b_run_id"
+[ "$(property "$stage_b_result" runId)" = "$stage_b_run_id" ] ||
+  die "stage B result runId is not bound to queue run $stage_b_run_id"
+[ "$(property "$stage_b_result" phase)" = reopen ] ||
+  die 'stage B result is not the reopen phase'
 stage_b_expected_target_sha256="$(property "$stage_b_result" reopen.expectedTargetRgbSha256)"
 stage_b_actual_target_sha256="$(property "$stage_b_result" reopen.targetRgbSha256)"
-is_sha256 "$stage_b_expected_target_sha256" \
-  || die 'stage B has no valid reopen.expectedTargetRgbSha256'
-is_sha256 "$stage_b_actual_target_sha256" \
-  || die 'stage B has no valid reopen.targetRgbSha256'
-[ "$stage_b_expected_target_sha256" = "$post_target_sha256" ] \
-  || die 'stage B expected target RGB SHA does not match the stage A post-edit target RGB SHA'
-[ "$stage_b_actual_target_sha256" = "$post_target_sha256" ] \
-  || die 'stage B reopened target RGB SHA does not match the stage A post-edit target RGB SHA'
+is_sha256 "$stage_b_expected_target_sha256" ||
+  die 'stage B has no valid reopen.expectedTargetRgbSha256'
+is_sha256 "$stage_b_actual_target_sha256" ||
+  die 'stage B has no valid reopen.targetRgbSha256'
+[ "$stage_b_expected_target_sha256" = "$post_target_sha256" ] ||
+  die 'stage B expected target RGB SHA does not match the stage A post-edit target RGB SHA'
+[ "$stage_b_actual_target_sha256" = "$post_target_sha256" ] ||
+  die 'stage B reopened target RGB SHA does not match the stage A post-edit target RGB SHA'

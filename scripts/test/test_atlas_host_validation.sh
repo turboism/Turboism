@@ -8,12 +8,14 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 wrapper="$root/scripts/preview/run-atlas-host-validation.sh"
 for spec in geometry-2500-both geometry-2499-new geometry-100-both ui-circle-2499-native ui-geometry-100-both; do
-  if bash "$wrapper" 5303 offline "$spec" --prepare-dir "$work" > "$work/reject.log" 2>&1; then
-    echo "Unexpected admission: $spec" >&2; exit 1
+  if bash "$wrapper" 5303 offline "$spec" --prepare-dir "$work" >"$work/reject.log" 2>&1; then
+    echo "Unexpected admission: $spec" >&2
+    exit 1
   fi
 done
-if bash "$wrapper" 5303 offline geometry-100-new --jvm-option arbitrary > "$work/reject.log" 2>&1; then
-  echo 'Arbitrary override admitted' >&2; exit 1
+if bash "$wrapper" 5303 offline geometry-100-new --jvm-option arbitrary >"$work/reject.log" 2>&1; then
+  echo 'Arbitrary override admitted' >&2
+  exit 1
 fi
 bash "$wrapper" 5303 offline geometry-100-new --prepare-dir "$work"
 python3 - "$work/runner-request.json" <<'PY'

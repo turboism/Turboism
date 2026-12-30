@@ -32,17 +32,17 @@ fi
 
 command="$1"
 case "$command" in
-  generate|apply)
-    if [ "${2:-}" = "--help" ] || [ "${2:-}" = "-h" ]; then
-      usage
-      exit 0
-    fi
-    ;;
-  *)
-    printf 'mapping-review: unknown command: %s\n' "$command" >&2
-    usage >&2
-    exit 2
-    ;;
+generate | apply)
+  if [ "${2:-}" = "--help" ] || [ "${2:-}" = "-h" ]; then
+    usage
+    exit 0
+  fi
+  ;;
+*)
+  printf 'mapping-review: unknown command: %s\n' "$command" >&2
+  usage >&2
+  exit 2
+  ;;
 esac
 
 WT_ID="$(bash "$SCRIPT_DIR/worktree-id.sh")"
@@ -58,7 +58,7 @@ args+=("$@")
 for argument in "${args[@]}"; do
   printf '%s' "$argument" | base64 -w 0
   printf '\n'
-done > "$ARGS_FILE"
+done >"$ARGS_FILE"
 
 printf 'worktreeId=%s\n' "$WT_ID"
 printf 'output=%s\n' "$OUTPUT_DIR"

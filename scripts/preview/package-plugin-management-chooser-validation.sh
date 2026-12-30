@@ -33,8 +33,14 @@ cp "$agent_jar" "$bundle_root/turboism-agent.jar"
 package_probe() {
   local class_name=$1 descriptor=$2 output_name=$3
   local class_file="$test_classes/$class_dir_rel/$class_name.class"
-  [ -f "$class_file" ] || { printf 'error: validation probe class not found: %s\n' "$class_file" >&2; exit 1; }
-  [ -f "$descriptor" ] || { printf 'error: validation descriptor not found: %s\n' "$descriptor" >&2; exit 1; }
+  [ -f "$class_file" ] || {
+    printf 'error: validation probe class not found: %s\n' "$class_file" >&2
+    exit 1
+  }
+  [ -f "$descriptor" ] || {
+    printf 'error: validation descriptor not found: %s\n' "$descriptor" >&2
+    exit 1
+  }
 
   local probe_tmp
   probe_tmp="$(mktemp -d "$repo_root/build/.plugin-management-probe.XXXXXX")"
@@ -43,7 +49,7 @@ package_probe() {
     \( -name "$class_name.class" -o -name "$class_name\$*.class" \) \
     -exec cp {} "$probe_tmp/$class_dir_rel/" \;
   cp "$descriptor" "$probe_tmp/META-INF/turboism/plugin.json"
-  : > "$probe_tmp/META-INF/turboism/i18n/messages.properties"
+  : >"$probe_tmp/META-INF/turboism/i18n/messages.properties"
   python3 - "$probe_tmp" "$bundle_root/plugins/$output_name" <<'PY'
 import stat
 import sys
@@ -94,7 +100,7 @@ cp "$bundle_root/plugins/plugin-management-chooser-validation-probe.jar" \
   sha256sum turboism-agent.jar \
     plugins/plugin-management-chooser-validation-probe.jar \
     plugins/plugin-management-restart-validation-probe.jar \
-    fixtures/install-target.jar > SHA256SUMS.txt
+    fixtures/install-target.jar >SHA256SUMS.txt
 )
 
 printf '[package] Plugin Management chooser validation bundle: %s\n' "$bundle_root"

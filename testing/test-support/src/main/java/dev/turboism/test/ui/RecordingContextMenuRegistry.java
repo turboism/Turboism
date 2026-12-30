@@ -20,6 +20,11 @@ public class RecordingContextMenuRegistry implements ContextMenuRegistry {
         return () -> contributions.remove(contribution);
     }
 
+    /**
+     * Returns an immutable snapshot of active context-menu contributions.
+     *
+     * @return registered context-menu contributions
+     */
     public List<ContextMenuContribution> contributions() {
         return List.copyOf(contributions);
     }

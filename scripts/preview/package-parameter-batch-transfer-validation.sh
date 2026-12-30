@@ -39,7 +39,7 @@ cp "$preview_root/turboism-agent.jar" "$bundle_root/turboism-agent.jar"
 pbt_jar="$(ls -t "${pbt_jars[@]}" 2>/dev/null | head -1)"
 cp "$pbt_jar" "$bundle_root/plugins/parameter-batch-transfer.jar"
 cp "$probe_jar" "$bundle_root/plugins/parameter-batch-transfer-host-validation-probe.jar"
-printf '# Parameter Batch Transfer Host Validation\n\nTask-local bundle for the exact-host validation of the parameter-batch-transfer plugin.\n' > "$bundle_root/README.md"
+printf '# Parameter Batch Transfer Host Validation\n\nTask-local bundle for the exact-host validation of the parameter-batch-transfer plugin.\n' >"$bundle_root/README.md"
 
 (
   cd "$bundle_root"
@@ -47,7 +47,7 @@ printf '# Parameter Batch Transfer Host Validation\n\nTask-local bundle for the 
     turboism-agent.jar \
     plugins/parameter-batch-transfer.jar \
     plugins/parameter-batch-transfer-host-validation-probe.jar \
-    README.md > SHA256SUMS.txt
+    README.md >SHA256SUMS.txt
 )
 
 printf '[package] Windows parameter-batch-transfer validation bundle: %s\n' "$bundle_root"

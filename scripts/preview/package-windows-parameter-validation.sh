@@ -37,12 +37,30 @@ if [ ! -f "$agent_jar" ]; then
   printf 'run: ./gradlew previewBundle :plugins:parameter:jar :testing:integration-tests:testClasses\n' >&2
   exit 1
 fi
-[ -f "$parameter_jar" ] || { printf 'error: parameter plugin jar not found: %s\n' "$parameter_jar" >&2; exit 1; }
-[ -f "$test_classes/$probe_class_rel" ] || { printf 'error: validation probe class not found: %s\n' "$test_classes/$probe_class_rel" >&2; exit 1; }
-[ -f "$test_classes/$peer_probe_class_rel" ] || { printf 'error: peer validation probe class not found: %s\n' "$test_classes/$peer_probe_class_rel" >&2; exit 1; }
-[ -f "$probe_descriptor" ] || { printf 'error: validation descriptor not found: %s\n' "$probe_descriptor" >&2; exit 1; }
-[ -f "$peer_probe_descriptor" ] || { printf 'error: peer validation descriptor not found: %s\n' "$peer_probe_descriptor" >&2; exit 1; }
-[ -f "$launcher_script" ] || { printf 'error: validation launcher not found: %s\n' "$launcher_script" >&2; exit 1; }
+[ -f "$parameter_jar" ] || {
+  printf 'error: parameter plugin jar not found: %s\n' "$parameter_jar" >&2
+  exit 1
+}
+[ -f "$test_classes/$probe_class_rel" ] || {
+  printf 'error: validation probe class not found: %s\n' "$test_classes/$probe_class_rel" >&2
+  exit 1
+}
+[ -f "$test_classes/$peer_probe_class_rel" ] || {
+  printf 'error: peer validation probe class not found: %s\n' "$test_classes/$peer_probe_class_rel" >&2
+  exit 1
+}
+[ -f "$probe_descriptor" ] || {
+  printf 'error: validation descriptor not found: %s\n' "$probe_descriptor" >&2
+  exit 1
+}
+[ -f "$peer_probe_descriptor" ] || {
+  printf 'error: peer validation descriptor not found: %s\n' "$peer_probe_descriptor" >&2
+  exit 1
+}
+[ -f "$launcher_script" ] || {
+  printf 'error: validation launcher not found: %s\n' "$launcher_script" >&2
+  exit 1
+}
 if grep -Ein '\$home([^[:alnum:]_]|$)' "$launcher_script"; then
   printf 'error: validation launcher must not reference PowerShell read-only $HOME; use $turboismHome\n' >&2
   exit 1
@@ -73,13 +91,13 @@ mkdir -p "$probe_tmp/$probe_class_dir_rel" "$probe_tmp/dev/turboism/validation" 
   "$probe_tmp/META-INF/turboism/i18n"
 find "$test_classes/$probe_class_dir_rel" -maxdepth 1 -type f \
   \( -name 'WindowsParameterValidationProbe.class' \
-     -o -name 'WindowsParameterValidationProbe$*.class' \
-     -o -name 'WindowsProbeHarness.class' \
-     -o -name 'WindowsProbeHarness$*.class' \
-     -o -name 'WindowsHistoryNativeUiHostClose.class' \
-     -o -name 'WindowsHistoryNativeUiHostClose$*.class' \
-     -o -name 'WindowsHistoryManagerValidationProbe.class' \
-     -o -name 'WindowsHistoryManagerValidationProbe$*.class' \) \
+  -o -name 'WindowsParameterValidationProbe$*.class' \
+  -o -name 'WindowsProbeHarness.class' \
+  -o -name 'WindowsProbeHarness$*.class' \
+  -o -name 'WindowsHistoryNativeUiHostClose.class' \
+  -o -name 'WindowsHistoryNativeUiHostClose$*.class' \
+  -o -name 'WindowsHistoryManagerValidationProbe.class' \
+  -o -name 'WindowsHistoryManagerValidationProbe$*.class' \) \
   -exec cp {} "$probe_tmp/$probe_class_dir_rel/" \;
 # The probe delegates startup/warning answers to the shared audited responder;
 # ship it inside the probe jar so the plugin classloader resolves it.
@@ -89,19 +107,19 @@ find "$test_classes/dev/turboism/validation" -maxdepth 1 -type f \
 cp "$probe_descriptor" "$probe_tmp/META-INF/turboism/plugin.json"
 # PluginJarContract requires the declared i18n base-name catalog inside the jar.
 printf '# Parameter validation probe: no localized messages.\n' \
-  > "$probe_tmp/META-INF/turboism/i18n/messages.properties"
+  >"$probe_tmp/META-INF/turboism/i18n/messages.properties"
 (
   cd "$probe_tmp"
   mapfile -t probe_classes < <(
     find "$probe_class_dir_rel" -maxdepth 1 -type f \
       \( -name 'WindowsParameterValidationProbe.class' \
-         -o -name 'WindowsParameterValidationProbe$*.class' \
-         -o -name 'WindowsProbeHarness.class' \
-         -o -name 'WindowsProbeHarness$*.class' \
-         -o -name 'WindowsHistoryNativeUiHostClose.class' \
-         -o -name 'WindowsHistoryNativeUiHostClose$*.class' \
-         -o -name 'WindowsHistoryManagerValidationProbe.class' \
-         -o -name 'WindowsHistoryManagerValidationProbe$*.class' \) \
+      -o -name 'WindowsParameterValidationProbe$*.class' \
+      -o -name 'WindowsProbeHarness.class' \
+      -o -name 'WindowsProbeHarness$*.class' \
+      -o -name 'WindowsHistoryNativeUiHostClose.class' \
+      -o -name 'WindowsHistoryNativeUiHostClose$*.class' \
+      -o -name 'WindowsHistoryManagerValidationProbe.class' \
+      -o -name 'WindowsHistoryManagerValidationProbe$*.class' \) \
       -printf '%p\n' | LC_ALL=C sort
   )
   mapfile -t startup_classes < <(
@@ -122,8 +140,8 @@ printf '# Parameter validation probe: no localized messages.\n' \
     META-INF/turboism/plugin.json \
     META-INF/turboism/i18n/messages.properties
 )
-if jar tf "$bundle_root/plugins/parameter-validation-probe.jar" \
-  | grep -Eq 'WindowsParameterValidationProbeTest|\.java$'; then
+if jar tf "$bundle_root/plugins/parameter-validation-probe.jar" |
+  grep -Eq 'WindowsParameterValidationProbeTest|\.java$'; then
   printf 'error: validation probe package contains test/source artifacts\n' >&2
   exit 1
 fi
@@ -134,12 +152,12 @@ cp "$test_classes/$peer_probe_class_rel" "$peer_tmp/$probe_class_dir_rel/"
 # Both probes need the harness's complete audited close and history support families.
 find "$probe_tmp/$probe_class_dir_rel" -maxdepth 1 -type f \
   \( -name 'WindowsProbeHarness*.class' \
-     -o -name 'WindowsHistoryNativeUiHostClose*.class' \
-     -o -name 'WindowsHistoryManagerValidationProbe*.class' \) \
+  -o -name 'WindowsHistoryNativeUiHostClose*.class' \
+  -o -name 'WindowsHistoryManagerValidationProbe*.class' \) \
   -exec cp {} "$peer_tmp/$probe_class_dir_rel/" \;
 cp "$peer_probe_descriptor" "$peer_tmp/META-INF/turboism/plugin.json"
 printf '# Editor-object peer validation probe: no localized messages.\n' \
-  > "$peer_tmp/META-INF/turboism/i18n/messages.properties"
+  >"$peer_tmp/META-INF/turboism/i18n/messages.properties"
 (
   cd "$peer_tmp"
   jar --create --file "$bundle_root/plugins/editor-object-peer-validation-probe.jar" .
@@ -155,7 +173,7 @@ printf '# Editor-object peer validation probe: no localized messages.\n' \
     plugins/editor-object-peer-validation-probe.jar \
     launch-cubism-parameter-validation.ps1 \
     run-parameter-validation.bat \
-    README.md > SHA256SUMS.txt
+    README.md >SHA256SUMS.txt
 )
 
 printf '[package] Windows parameter validation bundle: %s\n' "$bundle_root"

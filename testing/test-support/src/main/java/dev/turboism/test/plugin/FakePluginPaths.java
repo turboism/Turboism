@@ -25,17 +25,34 @@ public final class FakePluginPaths implements PluginPaths {
         this.cacheDir = Objects.requireNonNull(cacheDir, "cacheDir");
     }
 
-    /** Returns paths whose data, config, state and cache directories all resolve to {@code dataDir}. */
+    /**
+     * Returns paths whose data, config, state and cache directories all resolve to {@code dataDir}.
+     *
+     * @param dataDir directory used for all path categories
+     * @return immutable test paths backed by {@code dataDir}
+     */
     public static FakePluginPaths of(final Path dataDir) {
         return new FakePluginPaths(dataDir, dataDir, dataDir, dataDir);
     }
 
-    /** Returns paths that share {@code dataDir} as config directory and use the supplied siblings. */
+    /**
+     * Returns paths that share {@code dataDir} as config directory and use the supplied siblings.
+     *
+     * @param dataDir directory used for both data and config files
+     * @param stateDir directory used for plugin state files
+     * @param cacheDir directory used for plugin cache files
+     * @return immutable test paths configured with the supplied directories
+     */
     public static FakePluginPaths of(final Path dataDir, final Path stateDir, final Path cacheDir) {
         return new FakePluginPaths(dataDir, dataDir, stateDir, cacheDir);
     }
 
-    /** Starts a builder that declares each directory explicitly. */
+    /**
+     * Starts a builder that declares each directory explicitly.
+     *
+     * @param dataDir base data directory
+     * @return new builder seeded with {@code dataDir}
+     */
     public static Builder builder(final Path dataDir) {
         return new Builder(dataDir);
     }
@@ -75,21 +92,44 @@ public final class FakePluginPaths implements PluginPaths {
             this.cacheDir = dataDir;
         }
 
+        /**
+         * Overrides the config directory.
+         *
+         * @param configDir config directory to report
+         * @return this builder
+         */
         public Builder configDir(final Path configDir) {
             this.configDir = Objects.requireNonNull(configDir, "configDir");
             return this;
         }
 
+        /**
+         * Overrides the state directory.
+         *
+         * @param stateDir state directory to report
+         * @return this builder
+         */
         public Builder stateDir(final Path stateDir) {
             this.stateDir = Objects.requireNonNull(stateDir, "stateDir");
             return this;
         }
 
+        /**
+         * Overrides the cache directory.
+         *
+         * @param cacheDir cache directory to report
+         * @return this builder
+         */
         public Builder cacheDir(final Path cacheDir) {
             this.cacheDir = Objects.requireNonNull(cacheDir, "cacheDir");
             return this;
         }
 
+        /**
+         * Builds the configured {@link FakePluginPaths} instance.
+         *
+         * @return immutable plugin paths test double
+         */
         public FakePluginPaths build() {
             return new FakePluginPaths(dataDir, configDir, stateDir, cacheDir);
         }

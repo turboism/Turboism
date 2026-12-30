@@ -39,16 +39,16 @@ if [ "$#" -gt 0 ] && [[ "$1" != --* ]]; then
   shift
 fi
 case "$phase" in
-  dialog | copy-binding | flatten | export | dirty-export | glue-export \
-    | physics-export | broad-structure | export-native \
-    | census | atlas-fixture | census,atlas-fixture | expect-reject \
-    | expect-reject-structure \
-    | dialog,copy-binding \
-    | copy-binding,flatten | dialog,copy-binding,flatten) ;;
-  *)
-    echo "error: unknown probe phase '$phase' (expected dialog, copy-binding, flatten, export, dirty-export, glue-export, physics-export, broad-structure, export-native, census, atlas-fixture, expect-reject, or a comma combination)" >&2
-    exit 2
-    ;;
+dialog | copy-binding | flatten | export | dirty-export | glue-export | \
+  physics-export | broad-structure | export-native | \
+  census | atlas-fixture | census,atlas-fixture | expect-reject | \
+  expect-reject-structure | \
+  dialog,copy-binding | \
+  copy-binding,flatten | dialog,copy-binding,flatten) ;;
+*)
+  echo "error: unknown probe phase '$phase' (expected dialog, copy-binding, flatten, export, dirty-export, glue-export, physics-export, broad-structure, export-native, census, atlas-fixture, expect-reject, or a comma combination)" >&2
+  exit 2
+  ;;
 esac
 
 # The export-settings host profile has static evidence on every artifact from 5.1.00
@@ -85,23 +85,32 @@ turboism_select_fixture "$version" || exit 2
 # positive fixture — the pass-through surface has to be real content, not an
 # empty census.
 case "$phase" in
-  physics-export | broad-structure)
-    if [ -n "${TURBOISM_HOST_VALIDATION_FIXTURE_PASSTHROUGH:-}" ]; then
-      fixture_src="$TURBOISM_HOST_VALIDATION_FIXTURE_PASSTHROUGH"
-      fixture_sha256="$TURBOISM_HOST_VALIDATION_FIXTURE_PASSTHROUGH_SHA256"
-    fi
-    ;;
+physics-export | broad-structure)
+  if [ -n "${TURBOISM_HOST_VALIDATION_FIXTURE_PASSTHROUGH:-}" ]; then
+    fixture_src="$TURBOISM_HOST_VALIDATION_FIXTURE_PASSTHROUGH"
+    fixture_sha256="$TURBOISM_HOST_VALIDATION_FIXTURE_PASSTHROUGH_SHA256"
+  fi
+  ;;
 esac
 
 plugin_jar_dir="$repo_root/build/worktree/$worktree_id/protected-export/libs"
 plugin_jar="$(find "$plugin_jar_dir" -maxdepth 1 -name "protected-export-*-SNAPSHOT-$worktree_id.jar" -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-)"
 agent_jar="$bundle_root/turboism-agent.jar"
-[ -f "$plugin_jar" ] || { echo "error: candidate plugin jar missing: $plugin_jar" >&2; exit 2; }
-[ -f "$agent_jar" ] || { echo "error: bundle agent jar missing: $agent_jar" >&2; exit 2; }
+[ -f "$plugin_jar" ] || {
+  echo "error: candidate plugin jar missing: $plugin_jar" >&2
+  exit 2
+}
+[ -f "$agent_jar" ] || {
+  echo "error: bundle agent jar missing: $agent_jar" >&2
+  exit 2
+}
 
 # The probe build runs the offline rule self-check before it is allowed to produce a jar.
 bash "$repo_root/validation/protected-export-host-probe/build.sh" >/dev/null
-[ -f "$probe_jar" ] || { echo "error: probe jar missing: $probe_jar" >&2; exit 2; }
+[ -f "$probe_jar" ] || {
+  echo "error: probe jar missing: $probe_jar" >&2
+  exit 2
+}
 
 exec_runner() {
   bash "$runner" \
@@ -137,8 +146,8 @@ set -e
 
 probe_state_root="${TURBOISM_HOST_VALIDATION_REMOTE_ROOT:-}/protected-export/$version-$run_label"
 if [ -n "${TURBOISM_HOST_VALIDATION_REMOTE_ROOT:-}" ] && [ -d "$probe_state_root" ]; then
-  newest="$(find "$probe_state_root" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null \
-    | sort -n | tail -1 | cut -d' ' -f2-)"
+  newest="$(find "$probe_state_root" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null |
+    sort -n | tail -1 | cut -d' ' -f2-)"
   source_dir="$newest/turboism-home/state/dev.turboism.validation.protectedexport"
   if [ -n "$newest" ] && [ -d "$source_dir" ]; then
     destination="$repo_root/build/host-validation/protected-export/$version/$(basename "$newest")/probe"

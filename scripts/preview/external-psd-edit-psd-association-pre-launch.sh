@@ -9,18 +9,24 @@ set -euo pipefail
 prefix_dir=$4
 
 system_reg="$prefix_dir/pfx/system.reg"
-[ -f "$system_reg" ] || { echo "task prefix system.reg missing: $system_reg" >&2; exit 1; }
-grep -q 'Classes\\\\\.psd' "$system_reg" && { echo 'psd association already present'; exit 0; }
+[ -f "$system_reg" ] || {
+  echo "task prefix system.reg missing: $system_reg" >&2
+  exit 1
+}
+grep -q 'Classes\\\\\.psd' "$system_reg" && {
+  echo 'psd association already present'
+  exit 0
+}
 
 now="$(date +%s)"
-printf '\n[Software\\\\Classes\\\\.psd] %s\n' "$now" >> "$system_reg"
-printf '#time=1dd000000000000\n' >> "$system_reg"
-printf '@="psdfile"\n' >> "$system_reg"
-printf '"Content Type"="image/vnd.adobe.photoshop"\n' >> "$system_reg"
-printf '\n[Software\\\\Classes\\\\psdfile] %s\n' "$now" >> "$system_reg"
-printf '#time=1dd000000000000\n' >> "$system_reg"
-printf '@="PSD Document"\n' >> "$system_reg"
-printf '\n[Software\\\\Classes\\\\psdfile\\\\shell\\\\open\\\\command] %s\n' "$now" >> "$system_reg"
-printf '#time=1dd000000000000\n' >> "$system_reg"
-printf '@="\\"C:\\\\windows\\\\system32\\\\notepad.exe\\" \\"%%1\\""\n' >> "$system_reg"
+printf '\n[Software\\\\Classes\\\\.psd] %s\n' "$now" >>"$system_reg"
+printf '#time=1dd000000000000\n' >>"$system_reg"
+printf '@="psdfile"\n' >>"$system_reg"
+printf '"Content Type"="image/vnd.adobe.photoshop"\n' >>"$system_reg"
+printf '\n[Software\\\\Classes\\\\psdfile] %s\n' "$now" >>"$system_reg"
+printf '#time=1dd000000000000\n' >>"$system_reg"
+printf '@="PSD Document"\n' >>"$system_reg"
+printf '\n[Software\\\\Classes\\\\psdfile\\\\shell\\\\open\\\\command] %s\n' "$now" >>"$system_reg"
+printf '#time=1dd000000000000\n' >>"$system_reg"
+printf '@="\\"C:\\\\windows\\\\system32\\\\notepad.exe\\" \\"%%1\\""\n' >>"$system_reg"
 printf 'psd association registered in task prefix\n'

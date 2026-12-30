@@ -21,7 +21,7 @@ cp "${REPO_ROOT}/scripts/dev/mapping-review.sh" "${TEMP_ROOT}/scripts/dev/mappin
 cp "${REPO_ROOT}/scripts/dev/worktree-id.sh" "${TEMP_ROOT}/scripts/dev/worktree-id.sh"
 cp "${REPO_ROOT}/scripts/dev/worktree-id-lib.sh" "${TEMP_ROOT}/scripts/dev/worktree-id-lib.sh"
 
-cat > "${TEMP_ROOT}/gradlew" <<'GRADLEW'
+cat >"${TEMP_ROOT}/gradlew" <<'GRADLEW'
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -50,20 +50,20 @@ wrapper_stdout="${TEMP_ROOT}/wrapper.stdout"
 TURBOISM_WORKTREE_ID="m15-wrapper-test" \
   CAPTURE_DIR="$CAPTURE_DIR" \
   "${TEMP_ROOT}/scripts/dev/mapping-review.sh" generate \
-    --artifact "$artifact" \
-    --pack "$pack" \
-    --semantic-name "fixture target #1" >"$wrapper_stdout"
+  --artifact "$artifact" \
+  --pack "$pack" \
+  --semantic-name "fixture target #1" >"$wrapper_stdout"
 
 expected_output="build/worktree/m15-wrapper-test/mapping-review"
-grep -Fx -- "worktreeId=m15-wrapper-test" "$wrapper_stdout" >/dev/null \
-  || fail "wrapper stdout did not report the resolved worktree ID"
-grep -Fx -- "output=$expected_output" "$wrapper_stdout" >/dev/null \
-  || fail "wrapper stdout did not report the relative isolated output path"
+grep -Fx -- "worktreeId=m15-wrapper-test" "$wrapper_stdout" >/dev/null ||
+  fail "wrapper stdout did not report the resolved worktree ID"
+grep -Fx -- "output=$expected_output" "$wrapper_stdout" >/dev/null ||
+  fail "wrapper stdout did not report the relative isolated output path"
 if grep -F -- "$TEMP_ROOT" "$wrapper_stdout" >/dev/null || grep -F -- "$artifact" "$wrapper_stdout" >/dev/null; then
   fail "wrapper stdout leaked an absolute worktree or artifact path"
 fi
 
-mapfile -t encoded_args < "${CAPTURE_DIR}/encoded-args"
+mapfile -t encoded_args <"${CAPTURE_DIR}/encoded-args"
 expected=(
   "generate"
   "--root"
@@ -82,14 +82,14 @@ for index in "${!expected[@]}"; do
   [ "$decoded" = "${expected[$index]}" ] || fail "decoded argument $index did not round-trip"
 done
 
-captured_args_file="$(< "${CAPTURE_DIR}/args-file-path")"
+captured_args_file="$(<"${CAPTURE_DIR}/args-file-path")"
 [ ! -e "$captured_args_file" ] || fail "wrapper did not remove temporary argument file"
 grep -Fx -- "mappingReview" "${CAPTURE_DIR}/gradle-args" >/dev/null || fail "wrapper did not invoke mappingReview"
 grep -Fx -- "-PturboismWorktreeId=m15-wrapper-test" "${CAPTURE_DIR}/gradle-args" >/dev/null || fail "wrapper did not pass resolved worktree ID"
 grep -F -- '-PturboismMappingReviewArgsFile=' "${CAPTURE_DIR}/gradle-args" >/dev/null || fail "wrapper did not pass the args-file property"
 
 rm -f -- "${CAPTURE_DIR}/args-file-path" "${CAPTURE_DIR}/encoded-args" "${CAPTURE_DIR}/gradle-args"
-cat > "${TEMP_ROOT}/gradlew" <<'GRADLEW_FAIL'
+cat >"${TEMP_ROOT}/gradlew" <<'GRADLEW_FAIL'
 #!/usr/bin/env bash
 set -euo pipefail
 args_file=""
@@ -108,13 +108,13 @@ set +e
 TURBOISM_WORKTREE_ID="m15-wrapper-test" \
   CAPTURE_DIR="$CAPTURE_DIR" \
   "${TEMP_ROOT}/scripts/dev/mapping-review.sh" generate \
-    --artifact "$artifact" \
-    --pack "$pack" \
-    --semantic-name "fixture target #1" >/dev/null 2>&1
+  --artifact "$artifact" \
+  --pack "$pack" \
+  --semantic-name "fixture target #1" >/dev/null 2>&1
 failed_status=$?
 set -e
 [ "$failed_status" -eq 17 ] || fail "wrapper did not preserve Gradle failure status"
-failed_args_file="$(< "${CAPTURE_DIR}/failed-args-file-path")"
+failed_args_file="$(<"${CAPTURE_DIR}/failed-args-file-path")"
 for _ in $(seq 1 50); do
   [ ! -e "$failed_args_file" ] && break
   sleep 0.02
@@ -122,7 +122,7 @@ done
 [ ! -e "$failed_args_file" ] || fail "wrapper did not remove argument file after Gradle failure"
 
 help_marker="${TEMP_ROOT}/gradle-must-not-run"
-cat > "${TEMP_ROOT}/gradlew" <<GRADLEW_HELP
+cat >"${TEMP_ROOT}/gradlew" <<GRADLEW_HELP
 #!/usr/bin/env bash
 touch "$help_marker"
 exit 99
@@ -144,8 +144,8 @@ set -e
 rm -f -- "${TEMP_ROOT}/gradlew"
 for help_args in "--help" "generate --help" "apply --help"; do
   # shellcheck disable=SC2086
-  TURBOISM_WORKTREE_ID="m15-wrapper-test" "${TEMP_ROOT}/scripts/dev/mapping-review.sh" $help_args >/dev/null \
-    || fail "wrapper help required a Gradle wrapper for: $help_args"
+  TURBOISM_WORKTREE_ID="m15-wrapper-test" "${TEMP_ROOT}/scripts/dev/mapping-review.sh" $help_args >/dev/null ||
+    fail "wrapper help required a Gradle wrapper for: $help_args"
 done
 set +e
 TURBOISM_WORKTREE_ID="m15-wrapper-test" "${TEMP_ROOT}/scripts/dev/mapping-review.sh" >/dev/null 2>&1
@@ -164,10 +164,17 @@ real_gradle_case() {
     "-PturboismMappingReviewArgsFile=$args_path" >"$log" 2>&1
   status=$?
   set -e
-  [ "$status" -ne 0 ] || { cat "$log" >&2; fail "real Gradle args-file mutation unexpectedly passed: $name"; }
-  grep -qiF -- "$expected_msg" "$log" || { cat "$log" >&2; fail "wrong real Gradle args-file failure: $name"; }
+  [ "$status" -ne 0 ] || {
+    cat "$log" >&2
+    fail "real Gradle args-file mutation unexpectedly passed: $name"
+  }
+  grep -qiF -- "$expected_msg" "$log" || {
+    cat "$log" >&2
+    fail "wrong real Gradle args-file failure: $name"
+  }
   if grep -F -- "$args_path" "$log" >/dev/null; then
-    cat "$log" >&2; fail "real Gradle args-file failure leaked its absolute path: $name"
+    cat "$log" >&2
+    fail "real Gradle args-file failure leaked its absolute path: $name"
   fi
   verify_args_fixture_cleanup "$name" "$kind" "$args_path"
   rm -f "$log"
@@ -176,39 +183,57 @@ real_gradle_case() {
 create_args_fixture() {
   local kind="$1" args_path="$2" target
   case "$kind" in
-    symlink)
-      target="${args_path}.target"; printf 'LS1oZWxwCg==\n' > "$target"; rm -f "$args_path"; ln -s "$target" "$args_path" ;;
-    fifo) rm -f "$args_path"; mkfifo "$args_path" ;;
-    emptydir) rm -f "$args_path"; mkdir "$args_path" ;;
-    nonemptydir) rm -f "$args_path"; mkdir "$args_path"; printf x > "$args_path/keep" ;;
-    oversize) python3 - "$args_path" <<'PY'
+  symlink)
+    target="${args_path}.target"
+    printf 'LS1oZWxwCg==\n' >"$target"
+    rm -f "$args_path"
+    ln -s "$target" "$args_path"
+    ;;
+  fifo)
+    rm -f "$args_path"
+    mkfifo "$args_path"
+    ;;
+  emptydir)
+    rm -f "$args_path"
+    mkdir "$args_path"
+    ;;
+  nonemptydir)
+    rm -f "$args_path"
+    mkdir "$args_path"
+    printf x >"$args_path/keep"
+    ;;
+  oversize)
+    python3 - "$args_path" <<'PY'
 from pathlib import Path
 import sys
 Path(sys.argv[1]).write_bytes(b'A' * (1024 * 1024 + 1))
 PY
-      ;;
-    lines) python3 - "$args_path" <<'PY'
+    ;;
+  lines)
+    python3 - "$args_path" <<'PY'
 from pathlib import Path
 import sys
 Path(sys.argv[1]).write_text('YQ==\n' * 257, encoding='ascii')
 PY
-      ;;
-    line) python3 - "$args_path" <<'PY'
+    ;;
+  line)
+    python3 - "$args_path" <<'PY'
 from pathlib import Path
 import sys
 Path(sys.argv[1]).write_bytes(b'A' * (128 * 1024 + 1))
 PY
-      ;;
-    decoded) python3 - "$args_path" <<'PY'
+    ;;
+  decoded)
+    python3 - "$args_path" <<'PY'
 from pathlib import Path
 import base64, sys
 Path(sys.argv[1]).write_bytes(base64.b64encode(b'x' * (64 * 1024 + 1)) + b'\n')
 PY
-      ;;
-    utf8) printf '//4=\n' > "$args_path" ;;
-    canonical) printf 'YQ\n' > "$args_path" ;;
-    crlf) printf 'YQ==\r\n' > "$args_path" ;;
-    *) fail "unknown real Gradle args-file case: $kind" ;;
+    ;;
+  utf8) printf '//4=\n' >"$args_path" ;;
+  canonical) printf 'YQ\n' >"$args_path" ;;
+  crlf) printf 'YQ==\r\n' >"$args_path" ;;
+  *) fail "unknown real Gradle args-file case: $kind" ;;
   esac
 }
 
@@ -216,15 +241,28 @@ verify_args_fixture_cleanup() {
   local name="$1" kind="$2" args_path="$3"
   local target="${args_path}.target"
   case "$kind" in
-    symlink)
-      [ -L "$args_path" ] || fail "unowned symlink pathname was deleted"
-      [ -f "$target" ] || fail "symlink cleanup removed the target"
-      rm -f "$args_path" "$target" ;;
-    fifo) [ -p "$args_path" ] || fail "unowned FIFO pathname was deleted"; rm -f "$args_path" ;;
-    emptydir) [ -d "$args_path" ] || fail "empty directory pathname was deleted"; rmdir "$args_path" ;;
-    nonemptydir) [ -f "$args_path/keep" ] || fail "non-empty directory or content was deleted"; rm -rf "$args_path" ;;
-    oversize) [ -f "$args_path" ] || fail "pre-open oversized file was deleted without confirmed ownership"; rm -f "$args_path" ;;
-    *) [ ! -e "$args_path" ] && [ ! -L "$args_path" ] || fail "owned regular args-file was not safely cleaned: $name" ;;
+  symlink)
+    [ -L "$args_path" ] || fail "unowned symlink pathname was deleted"
+    [ -f "$target" ] || fail "symlink cleanup removed the target"
+    rm -f "$args_path" "$target"
+    ;;
+  fifo)
+    [ -p "$args_path" ] || fail "unowned FIFO pathname was deleted"
+    rm -f "$args_path"
+    ;;
+  emptydir)
+    [ -d "$args_path" ] || fail "empty directory pathname was deleted"
+    rmdir "$args_path"
+    ;;
+  nonemptydir)
+    [ -f "$args_path/keep" ] || fail "non-empty directory or content was deleted"
+    rm -rf "$args_path"
+    ;;
+  oversize)
+    [ -f "$args_path" ] || fail "pre-open oversized file was deleted without confirmed ownership"
+    rm -f "$args_path"
+    ;;
+  *) [ ! -e "$args_path" ] && [ ! -L "$args_path" ] || fail "owned regular args-file was not safely cleaned: $name" ;;
   esac
 }
 
@@ -307,7 +345,7 @@ if recovered != production:
     raise SystemExit("race fixture differs from the production helper outside controlled instrumentation points")
 fixture_path.write_text(instrumented, encoding="utf-8")
 PY
-cat > "$RACE_FIXTURE/buildSrc/src/main/java/dev/turboism/gradle/internal/MappingReviewArgsRaceBridge.java" <<'JAVA'
+cat >"$RACE_FIXTURE/buildSrc/src/main/java/dev/turboism/gradle/internal/MappingReviewArgsRaceBridge.java" <<'JAVA'
 package dev.turboism.gradle.internal;
 
 import java.nio.file.Path;
@@ -327,12 +365,12 @@ public final class MappingReviewArgsRaceBridge {
     }
 }
 JAVA
-printf '%s\n' 'rootProject.name = "mapping-review-args-race-fixture"' > "$RACE_FIXTURE/settings.gradle"
-cat > "$RACE_FIXTURE/buildSrc/build.gradle" <<'BUILDSRC_BUILD'
+printf '%s\n' 'rootProject.name = "mapping-review-args-race-fixture"' >"$RACE_FIXTURE/settings.gradle"
+cat >"$RACE_FIXTURE/buildSrc/build.gradle" <<'BUILDSRC_BUILD'
 apply plugin: 'java-library'
 dependencies { implementation gradleApi() }
 BUILDSRC_BUILD
-cat > "$RACE_FIXTURE/build.gradle" <<'RACE_BUILD'
+cat >"$RACE_FIXTURE/build.gradle" <<'RACE_BUILD'
 import dev.turboism.gradle.internal.MappingReviewArgsRaceBridge
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -390,8 +428,8 @@ FIXTURE_STATE="${TEMP_ROOT}/fixture-state"
 mkdir -p "$FIXTURE_STATE/results"
 validation_manifest="$FIXTURE_STATE/validation-manifest.tsv"
 race_manifest="$FIXTURE_STATE/race-manifest.tsv"
-: > "$validation_manifest"
-: > "$race_manifest"
+: >"$validation_manifest"
+: >"$race_manifest"
 
 val_names=()
 val_kinds=()
@@ -407,7 +445,7 @@ register_validation_case() {
   val_kinds+=("$kind")
   val_expecteds+=("$expected_msg")
   val_paths+=("$args_path")
-  printf '%s\t%s\n' "$idx" "$args_path" >> "$validation_manifest"
+  printf '%s\t%s\n' "$idx" "$args_path" >>"$validation_manifest"
 }
 
 register_validation_case 'symlink' 'NOFOLLOW regular file' symlink
@@ -435,14 +473,15 @@ register_race_case() {
   idx="${#race_names[@]}"
   args_path="$(mktemp "${TMPDIR:-/tmp}/turboism-mapping-review-race.XXXXXX")"
   hook_dir="$(mktemp -d "${TMPDIR:-/tmp}/turboism-mapping-review-hooks.XXXXXX")"
-  printf 'LS1oZWxw\n' > "$args_path"
+  printf 'LS1oZWxw\n' >"$args_path"
   case "$phase" in
-    checked-before-open) : ;;
-    opened) : > "$hook_dir/checked-before-open.continue" ;;
-    cleanup-identity-confirmed)
-      : > "$hook_dir/checked-before-open.continue"
-      : > "$hook_dir/opened.continue"
-      : > "$hook_dir/before-cleanup.continue" ;;
+  checked-before-open) : ;;
+  opened) : >"$hook_dir/checked-before-open.continue" ;;
+  cleanup-identity-confirmed)
+    : >"$hook_dir/checked-before-open.continue"
+    : >"$hook_dir/opened.continue"
+    : >"$hook_dir/before-cleanup.continue"
+    ;;
   esac
   race_names+=("$name")
   race_phases+=("$phase")
@@ -451,7 +490,7 @@ register_race_case() {
   race_expect_statuses+=("$expect_status")
   race_paths+=("$args_path")
   race_hooks+=("$hook_dir")
-  printf '%s\t%s\t%s\n' "$idx" "$args_path" "$hook_dir" >> "$race_manifest"
+  printf '%s\t%s\t%s\n' "$idx" "$args_path" "$hook_dir" >>"$race_manifest"
 }
 
 register_race_case 'check/open symlink replacement' checked-before-open 'identity changed while opening' symlink fail
@@ -479,40 +518,66 @@ for idx in "${!race_names[@]}"; do
     kill -0 "$pid" 2>/dev/null || break
     sleep 0.01
   done
-  [ -e "$hook_dir/$phase" ] || { cat "$fixture_gradle_log" >&2; kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fail "race hook was not reached: $name"; }
+  [ -e "$hook_dir/$phase" ] || {
+    cat "$fixture_gradle_log" >&2
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    fail "race hook was not reached: $name"
+  }
   replacement=""
   case "$mutation" in
-    symlink)
-      replacement="${args_path}.replacement"; printf 'LS1oZWxw\n' > "$replacement"; rm -f "$args_path"; ln -s "$replacement" "$args_path" ;;
-    same-size)
-      replacement="${args_path}.replacement"; printf 'LS1oZWxw\n' > "$replacement"; mv -f "$replacement" "$args_path" ;;
-    grow) python3 - "$args_path" <<'PY'
+  symlink)
+    replacement="${args_path}.replacement"
+    printf 'LS1oZWxw\n' >"$replacement"
+    rm -f "$args_path"
+    ln -s "$replacement" "$args_path"
+    ;;
+  same-size)
+    replacement="${args_path}.replacement"
+    printf 'LS1oZWxw\n' >"$replacement"
+    mv -f "$replacement" "$args_path"
+    ;;
+  grow)
+    python3 - "$args_path" <<'PY'
 from pathlib import Path
 import sys
 with Path(sys.argv[1]).open('ab') as f:
     f.write(b'A' * (1024 * 1024 + 1))
 PY
-      ;;
+    ;;
   esac
   race_replacements+=("$replacement")
-  : > "$hook_dir/$phase.continue"
-  if [ "$phase" = opened ]; then : > "$hook_dir/before-cleanup.continue"; fi
+  : >"$hook_dir/$phase.continue"
+  if [ "$phase" = opened ]; then : >"$hook_dir/before-cleanup.continue"; fi
 done
 
-wait "$pid" || { cat "$fixture_gradle_log" >&2; fail "combined fixture Gradle run failed unexpectedly"; }
-wait "$root_pid" || { cat "$root_val_log" >&2; fail "root mappingReview check failed"; }
+wait "$pid" || {
+  cat "$fixture_gradle_log" >&2
+  fail "combined fixture Gradle run failed unexpectedly"
+}
+wait "$root_pid" || {
+  cat "$root_val_log" >&2
+  fail "root mappingReview check failed"
+}
 
 for idx in "${!val_names[@]}"; do
   name="${val_names[$idx]}"
   kind="${val_kinds[$idx]}"
   expected_msg="${val_expecteds[$idx]}"
   args_path="${val_paths[$idx]}"
-  status="$(< "$FIXTURE_STATE/results/val-$idx.status")"
+  status="$(<"$FIXTURE_STATE/results/val-$idx.status")"
   log="$FIXTURE_STATE/results/val-$idx.log"
-  [ "$status" -ne 0 ] || { cat "$log" >&2; fail "args-file mutation unexpectedly passed: $name"; }
-  grep -qiF -- "$expected_msg" "$log" || { cat "$log" >&2; fail "wrong args-file failure: $name"; }
+  [ "$status" -ne 0 ] || {
+    cat "$log" >&2
+    fail "args-file mutation unexpectedly passed: $name"
+  }
+  grep -qiF -- "$expected_msg" "$log" || {
+    cat "$log" >&2
+    fail "wrong args-file failure: $name"
+  }
   if grep -F -- "$args_path" "$log" >/dev/null; then
-    cat "$log" >&2; fail "args-file failure leaked its absolute path: $name"
+    cat "$log" >&2
+    fail "args-file failure leaked its absolute path: $name"
   fi
   verify_args_fixture_cleanup "$name" "$kind" "$args_path"
 done
@@ -525,19 +590,34 @@ for idx in "${!race_names[@]}"; do
   args_path="${race_paths[$idx]}"
   hook_dir="${race_hooks[$idx]}"
   replacement="${race_replacements[$idx]}"
-  status="$(< "$FIXTURE_STATE/results/race-$idx.status")"
+  status="$(<"$FIXTURE_STATE/results/race-$idx.status")"
   log="$FIXTURE_STATE/results/race-$idx.log"
   if [ "$expect_status" = fail ]; then
     [ "$status" -ne 0 ] || fail "race mutation unexpectedly passed: $name"
-    grep -qiF -- "$expected_msg" "$log" || { cat "$log" >&2; fail "wrong race failure: $name"; }
+    grep -qiF -- "$expected_msg" "$log" || {
+      cat "$log" >&2
+      fail "wrong race failure: $name"
+    }
   else
-    [ "$status" -eq 0 ] || { cat "$log" >&2; fail "cleanup race unexpectedly failed: $name"; }
+    [ "$status" -eq 0 ] || {
+      cat "$log" >&2
+      fail "cleanup race unexpectedly failed: $name"
+    }
   fi
-  if grep -F -- "$args_path" "$log" >/dev/null; then cat "$log" >&2; fail "race failure leaked absolute path: $name"; fi
+  if grep -F -- "$args_path" "$log" >/dev/null; then
+    cat "$log" >&2
+    fail "race failure leaked absolute path: $name"
+  fi
   case "$mutation" in
-    symlink) [ -L "$args_path" ] && [ -f "$replacement" ] || fail "symlink race replacement was deleted"; rm -f "$args_path" "$replacement" ;;
-    same-size) [ -f "$args_path" ] || fail "same-size race replacement was deleted"; rm -f "$args_path" ;;
-    grow) rm -f "$args_path" ;;
+  symlink)
+    [ -L "$args_path" ] && [ -f "$replacement" ] || fail "symlink race replacement was deleted"
+    rm -f "$args_path" "$replacement"
+    ;;
+  same-size)
+    [ -f "$args_path" ] || fail "same-size race replacement was deleted"
+    rm -f "$args_path"
+    ;;
+  grow) rm -f "$args_path" ;;
   esac
   rm -rf "$hook_dir"
 done

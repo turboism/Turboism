@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.44
+version: 0.68.45
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.44` |
+| 버전 | `0.68.45` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 236 도구 · 26 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -617,9 +617,13 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ## 변경 이력
 
-### 0.68.44
+### 0.68.45
 
 - `turboism.ui.workspace.modify` 권한(정규 `PermissionIds` 83개)에 맞춰 번들 플러그인 개발 가이드와 MCP 도움말 카탈로그를 업데이트했습니다.
+
+### 0.68.44
+
+- `EditorSceneExportScope`를 통해 MCP 모션, 동영상, 애니메이션 GIF 및 PNG 시퀀스 내보내기 옵션에서 선택적 `sceneScope`(`ACTIVE_SCENE`, `EXPORT_FLAGGED_SCENES`, `EXPLICIT_SCENES`)를 지원합니다.
 
 ### 0.68.43
 

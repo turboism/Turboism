@@ -1,0 +1,47 @@
+{
+  "format": "turboism.batch-export-host-contracts/v1",
+  "schemaVersion": 1,
+  "sceneEnumeration": {
+    "animationContentOwner": "com/live2d/cubism/doc/animation/CAnimationFileContent",
+    "getSceneDocsMethod": "getSceneDocs",
+    "getSceneDocsDescriptor": "()Lcom/live2d/type/CArrayList;",
+    "sceneDocumentOwner": "com/live2d/cubism/doc/animation/CSceneDocument",
+    "getSceneSourceMethod": "getSceneSource",
+    "getSceneSourceDescriptor": "()Lcom/live2d/cubism/doc/animation/CSceneSource;",
+    "sceneSourceOwner": "com/live2d/cubism/doc/animation/CSceneSource",
+    "isExportMotionFileMethod": "isExportMotionFile",
+    "isExportMotionFileDescriptor": "()Z"
+  },
+  "batchMotionExport": {
+    "ownerInternalName": "com/live2d/cubism/doc/animation/io/b",
+    "entryMethodName": "a",
+    "entryMethodDescriptor": "(Lcom/live2d/cubism/doc/animation/CAnimationFileContent;)V"
+  },
+  "profiles": [ {
+    "versions": "5.0.00..5.1.03",
+    "batchMediaExport": {
+      "ownerInternalName": "com/live2d/cubism/appCtrlImpl/a",
+      "sceneNameListIndexedMethod": "a",
+      "sceneNameListIndexedDescriptor": "(ILjava/util/List;)Lcom/live2d/type/CArrayList;",
+      "sceneNameListMethod": "a",
+      "sceneNameListDescriptor": "(Ljava/util/List;)Lcom/live2d/type/CArrayList;",
+      "batchVideoListMethod": "a",
+      "batchVideoListDescriptor": "(Lcom/live2d/cubism/doc/animation/CSceneDocument;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/util/List;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;Lcom/live2d/cubism/CEAppCtrl;Ljp/live2d/anime/a/d/a;Ljava/lang/String;Lcom/live2d/type/CArrayList;)Ljava/io/File;",
+      "batchGifListMethod": "a",
+      "batchGifListDescriptor": "(Lcom/live2d/cubism/doc/animation/CSceneDocument;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/util/List;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;Lcom/live2d/cubism/appCtrlImpl/ui/d/a;IIIZIZZZDLcom/live2d/type/CArrayList;Lcom/live2d/cubism/CEAppCtrl;)Ljava/io/File;"
+    }
+  }, {
+    "versions": "5.2.00..5.3.05",
+    "batchMediaExport": {
+      "ownerInternalName": "com/live2d/cubism/appCtrlImpl/a",
+      "sceneNameListIndexedMethod": "a",
+      "sceneNameListIndexedDescriptor": "(ILjava/util/List;)Lcom/live2d/type/CArrayList;",
+      "sceneNameListMethod": "a",
+      "sceneNameListDescriptor": "(Ljava/util/List;)Lcom/live2d/type/CArrayList;",
+      "batchVideoListMethod": "a",
+      "batchVideoListDescriptor": "(Lcom/live2d/cubism/doc/animation/CSceneDocument;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/util/List;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;Lcom/live2d/cubism/CEAppCtrl;Ljp/live2d/anime/a/d/a;Ljava/lang/String;Lcom/live2d/type/CArrayList;)Ljava/io/File;",
+      "batchGifListMethod": "a",
+      "batchGifListDescriptor": "(Lcom/live2d/cubism/doc/animation/CSceneDocument;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/util/List;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;Lcom/live2d/cubism/appCtrlImpl/ui/d/a;IIIZIZZZZDLcom/live2d/type/CArrayList;Lcom/live2d/cubism/CEAppCtrl;)Ljava/io/File;"
+    }
+  } ]
+}

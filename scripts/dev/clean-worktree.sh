@@ -46,37 +46,40 @@ MERGED_INTO=""
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --dry-run)
-      DRY_RUN=1
-      shift
-      ;;
-    --force)
-      FORCE=1
-      shift
-      ;;
-    --merged-into)
-      [ "$#" -ge 2 ] || { usage; exit 1; }
-      MERGED_INTO="$2"
-      shift 2
-      ;;
-    -h|--help)
-      usage
-      exit 0
-      ;;
-    -*)
-      echo "error: unknown option: $1" >&2
+  --dry-run)
+    DRY_RUN=1
+    shift
+    ;;
+  --force)
+    FORCE=1
+    shift
+    ;;
+  --merged-into)
+    [ "$#" -ge 2 ] || {
       usage
       exit 1
-      ;;
-    *)
-      if [ -n "${WORKTREE_ID}" ]; then
-        echo "error: exactly one worktree id is accepted" >&2
-        usage
-        exit 1
-      fi
-      WORKTREE_ID="$1"
-      shift
-      ;;
+    }
+    MERGED_INTO="$2"
+    shift 2
+    ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  -*)
+    echo "error: unknown option: $1" >&2
+    usage
+    exit 1
+    ;;
+  *)
+    if [ -n "${WORKTREE_ID}" ]; then
+      echo "error: exactly one worktree id is accepted" >&2
+      usage
+      exit 1
+    fi
+    WORKTREE_ID="$1"
+    shift
+    ;;
   esac
 done
 
@@ -151,11 +154,11 @@ if [ -e "${WORKTREE_DIR}" ] || [ "${WORKTREE_IS_LINK}" -eq 1 ]; then
     exit 1
   fi
   case "${WORKTREE_DIR_REAL}" in
-    "${WORKTREE_PARENT_REAL}"/?*) ;;
-    *)
-      echo "error: ${WORKTREE_DIR} resolves to ${WORKTREE_DIR_REAL}, outside ${WORKTREE_PARENT_REAL}; refusing even with --force." >&2
-      exit 1
-      ;;
+  "${WORKTREE_PARENT_REAL}"/?*) ;;
+  *)
+    echo "error: ${WORKTREE_DIR} resolves to ${WORKTREE_DIR_REAL}, outside ${WORKTREE_PARENT_REAL}; refusing even with --force." >&2
+    exit 1
+    ;;
   esac
 
   if git -C "${WORKTREE_DIR}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -196,8 +199,8 @@ if [ -e "${WORKTREE_DIR}" ] || [ "${WORKTREE_IS_LINK}" -eq 1 ]; then
     exit 1
   fi
 
-  if [ "${WORKTREE_REGISTERED}" -eq 1 ] \
-    && git worktree list --porcelain | awk -v wt="worktree ${WORKTREE_DIR_REAL}" '
+  if [ "${WORKTREE_REGISTERED}" -eq 1 ] &&
+    git worktree list --porcelain | awk -v wt="worktree ${WORKTREE_DIR_REAL}" '
       $0 == wt { found = 1; next }
       found && /^locked/ { locked = 1 }
       found && $0 == "" { exit }

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.44
+version: 0.68.45
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.44` |
+| Version | `0.68.45` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 236 tools · 26 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -701,9 +701,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.44
+### 0.68.45
 
 - Update the bundled plugin development guide and MCP help catalog for the `turboism.ui.workspace.modify` permission (`83` canonical `PermissionIds`).
+
+### 0.68.44
+
+- Support optional `sceneScope` (`ACTIVE_SCENE`, `EXPORT_FLAGGED_SCENES`, `EXPLICIT_SCENES`) in MCP motion, video, animated GIF, and PNG sequence export options via `EditorSceneExportScope`.
 
 ### 0.68.43
 

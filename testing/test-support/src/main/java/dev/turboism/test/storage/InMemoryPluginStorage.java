@@ -30,8 +30,12 @@ import java.util.concurrent.CountDownLatch;
  */
 public class InMemoryPluginStorage implements PluginStorage {
 
+    /** Stored file payloads keyed by {@link StoragePath}. */
     public final Map<StoragePath, byte[]> files = new ConcurrentHashMap<>();
+
     private final List<String> operations = new CopyOnWriteArrayList<>();
+
+    /** Most recent path passed to a write operation. */
     public volatile StoragePath lastWritePath;
 
     private volatile CompletableFuture<Void> readGate = CompletableFuture.completedFuture(null);
@@ -42,6 +46,13 @@ public class InMemoryPluginStorage implements PluginStorage {
     private volatile StorageError writeError;
     private volatile StorageError readError;
 
+    /**
+     * Seeds a UTF-8 file entry at the given storage path.
+     *
+     * @param path storage path
+     * @param content UTF-8 text content
+     * @return this storage instance
+     */
     public InMemoryPluginStorage seed(final StoragePath path, final String content) {
         Objects.requireNonNull(path, "path");
         Objects.requireNonNull(content, "content");
@@ -49,6 +60,13 @@ public class InMemoryPluginStorage implements PluginStorage {
         return this;
     }
 
+    /**
+     * Seeds a binary file entry at the given storage path.
+     *
+     * @param path storage path
+     * @param content raw bytes
+     * @return this storage instance
+     */
     public InMemoryPluginStorage seed(final StoragePath path, final byte[] content) {
         Objects.requireNonNull(path, "path");
         Objects.requireNonNull(content, "content");
@@ -56,73 +74,162 @@ public class InMemoryPluginStorage implements PluginStorage {
         return this;
     }
 
+    /**
+     * Seeds a UTF-8 file entry under {@link StorageRoot#DATA}.
+     *
+     * @param relativePath path relative to the data root
+     * @param content UTF-8 text content
+     * @return this storage instance
+     */
     public InMemoryPluginStorage seed(final String relativePath, final String content) {
         return seed(new StoragePath(StorageRoot.DATA, relativePath), content);
     }
 
+    /**
+     * Seeds a binary file entry under {@link StorageRoot#DATA}.
+     *
+     * @param relativePath path relative to the data root
+     * @param content raw bytes
+     * @return this storage instance
+     */
     public InMemoryPluginStorage seed(final String relativePath, final byte[] content) {
         return seed(new StoragePath(StorageRoot.DATA, relativePath), content);
     }
 
+    /**
+     * Reads stored UTF-8 text for the given path directly from memory.
+     *
+     * @param path storage path
+     * @return UTF-8 content, or {@code null} if absent
+     */
     public synchronized String content(final StoragePath path) {
         final byte[] bytes = findBytes(path);
         return bytes != null ? new String(bytes, StandardCharsets.UTF_8) : null;
     }
 
+    /**
+     * Reads stored UTF-8 text under {@link StorageRoot#DATA} directly from memory.
+     *
+     * @param relativePath path relative to the data root
+     * @return UTF-8 content, or {@code null} if absent
+     */
     public String content(final String relativePath) {
         return content(new StoragePath(StorageRoot.DATA, relativePath));
     }
 
+    /**
+     * Reads stored bytes for the given path directly from memory.
+     *
+     * @param path storage path
+     * @return defensive copy of stored bytes, or {@code null} if absent
+     */
     public synchronized byte[] bytes(final StoragePath path) {
         final byte[] bytes = findBytes(path);
         return bytes != null ? bytes.clone() : null;
     }
 
+    /**
+     * Reads stored bytes under {@link StorageRoot#DATA} directly from memory.
+     *
+     * @param relativePath path relative to the data root
+     * @return defensive copy of stored bytes, or {@code null} if absent
+     */
     public byte[] bytes(final String relativePath) {
         return bytes(new StoragePath(StorageRoot.DATA, relativePath));
     }
 
+    /** Clears all stored files and recorded operations. */
     public void clear() {
         files.clear();
         operations.clear();
     }
 
+    /**
+     * Sets a future gate that delays completion of read operations.
+     *
+     * @param gate future controlling read completion
+     */
     public void setReadGate(final CompletableFuture<Void> gate) {
         this.readGate = Objects.requireNonNull(gate, "gate");
     }
 
+    /**
+     * Returns the current read-completion gate.
+     *
+     * @return read gate future
+     */
     public CompletableFuture<Void> readGate() {
         return readGate;
     }
 
+    /**
+     * Sets a latch counted down whenever a read operation begins.
+     *
+     * @param latch read-start latch
+     */
     public void setReadStarted(final CountDownLatch latch) {
         this.readStarted = Objects.requireNonNull(latch, "latch");
     }
 
+    /**
+     * Returns the read-start latch.
+     *
+     * @return read-start latch
+     */
     public CountDownLatch readStarted() {
         return readStarted;
     }
 
+    /**
+     * Enables or disables simulated write failures.
+     *
+     * @param failWrite {@code true} to fail subsequent writes
+     */
     public void setFailWrite(final boolean failWrite) {
         this.failWrite = failWrite;
     }
 
+    /**
+     * Sets a custom error returned when {@code failWrite} is enabled.
+     *
+     * @param writeError custom write error, or {@code null} for default IO failure
+     */
     public void setWriteError(final StorageError writeError) {
         this.writeError = writeError;
     }
 
+    /**
+     * Enables or disables simulated read failures.
+     *
+     * @param failRead {@code true} to fail subsequent reads
+     */
     public void setFailRead(final boolean failRead) {
         this.failRead = failRead;
     }
 
+    /**
+     * Sets a custom error returned when {@code failRead} is enabled.
+     *
+     * @param readError custom read error, or {@code null} for default IO failure
+     */
     public void setReadError(final StorageError readError) {
         this.readError = readError;
     }
 
+    /**
+     * Returns an immutable log of recorded storage operations.
+     *
+     * @return recorded operation descriptors
+     */
     public List<String> operations() {
         return List.copyOf(operations);
     }
 
+    /**
+     * Waits until at least {@code count} storage operations have been recorded.
+     *
+     * @param count minimum operation count to wait for
+     */
     public void awaitOperations(final int count) {
         Await.condition(
                 "storage operations reached " + count + "; saw " + operations.size(), () -> operationCount() >= count);

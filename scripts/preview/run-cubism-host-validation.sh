@@ -125,9 +125,9 @@ require_value() {
 }
 
 safe_label() {
-  printf '%s' "$1" \
-    | tr '[:upper:]' '[:lower:]' \
-    | sed -E 's/[^a-z0-9.-]+/-/g; s/^-+//; s/-+$//; s/-{2,}/-/g'
+  printf '%s' "$1" |
+    tr '[:upper:]' '[:lower:]' |
+    sed -E 's/[^a-z0-9.-]+/-/g; s/^-+//; s/-+$//; s/-{2,}/-/g'
 }
 
 require_relative_path() {
@@ -136,13 +136,13 @@ require_relative_path() {
   # These paths are later used as remote filesystem paths. Keep their grammar
   # deliberately narrower than POSIX: it makes every relative-path interpolation
   # inert even if a future remote operation regresses to shell transport.
-  [[ "$value" =~ ^[A-Za-z0-9._-][A-Za-z0-9._/-]*$ ]] \
-    || fail "$label must contain only ASCII letters, digits, dot, underscore, dash, and slash: $value"
+  [[ "$value" =~ ^[A-Za-z0-9._-][A-Za-z0-9._/-]*$ ]] ||
+    fail "$label must contain only ASCII letters, digits, dot, underscore, dash, and slash: $value"
   case "/$value/" in
-    *'//'*) fail "$label must be a normalized relative Unix path: $value" ;;
+  *'//'*) fail "$label must be a normalized relative Unix path: $value" ;;
   esac
   case "$value" in
-    .|./*|*/.|*/./*|..|../*|*/..|*/../*) fail "$label must be a normalized relative Unix path: $value" ;;
+  . | ./* | */. | */./* | .. | ../* | */.. | */../*) fail "$label must be a normalized relative Unix path: $value" ;;
   esac
 }
 
@@ -150,7 +150,7 @@ require_safe_text() {
   local value="$1" label="$2"
   [[ ! "$value" =~ [[:cntrl:]] ]] || fail "$label contains an unsupported control character"
   case "$value" in
-    *'"'*|*"'"*) fail "$label contains an unsupported quote" ;;
+  *'"'* | *"'"*) fail "$label contains an unsupported quote" ;;
   esac
 }
 
@@ -210,20 +210,21 @@ local_assert_no_symlink_ancestors() {
   local destination="$1" current=/ part
   local lexical="$destination"
   case "$lexical" in
-    /*) ;;
-    *) lexical="$PWD/$lexical" ;;
+  /*) ;;
+  *) lexical="$PWD/$lexical" ;;
   esac
-  IFS=/ read -r -a local_path_parts <<< "${lexical#/}"
+  IFS=/ read -r -a local_path_parts <<<"${lexical#/}"
   for part in "${local_path_parts[@]}"; do
     case "$part" in
-      ''|.) continue ;;
-      ..)
-        [ "$current" = / ] || current="${current%/*}"
-        [ -n "$current" ] || current=/ ;;
-      *)
-        if [ "$current" = / ]; then current="/$part"; else current="$current/$part"; fi
-        [ ! -L "$current" ] || fail "local destination has a symlink ancestor: $current"
-        ;;
+    '' | .) continue ;;
+    ..)
+      [ "$current" = / ] || current="${current%/*}"
+      [ -n "$current" ] || current=/
+      ;;
+    *)
+      if [ "$current" = / ]; then current="/$part"; else current="$current/$part"; fi
+      [ ! -L "$current" ] || fail "local destination has a symlink ancestor: $current"
+      ;;
     esac
   done
   unset local_path_parts
@@ -239,8 +240,8 @@ local_assert_destination_safe() {
     return 0
   fi
   [ -d "$destination" ] || return 0
-  unsafe="$(find -P "$destination" -mindepth 1 \( -type l -o \( -type f -links +1 \) \) -print -quit)" \
-    || fail "cannot inspect local destination tree: $destination"
+  unsafe="$(find -P "$destination" -mindepth 1 \( -type l -o \( -type f -links +1 \) \) -print -quit)" ||
+    fail "cannot inspect local destination tree: $destination"
   [ -z "$unsafe" ] || fail "local destination tree contains a symlink or hardlink: $unsafe"
 }
 
@@ -253,10 +254,10 @@ local_assert_copy_safe() {
     fail "local copy source and destination alias: $source"
   fi
   if [ "$recursive" = 1 ]; then
-    local_path_is_descendant "$destination_abs" "$source_abs" \
-      && fail "local copy destination inside source: $destination"
-    local_path_is_descendant "$source_abs" "$destination_abs" \
-      && fail "local copy source inside destination: $source"
+    local_path_is_descendant "$destination_abs" "$source_abs" &&
+      fail "local copy destination inside source: $destination"
+    local_path_is_descendant "$source_abs" "$destination_abs" &&
+      fail "local copy source inside destination: $source"
   fi
   local_assert_destination_safe "$destination"
 }
@@ -269,18 +270,26 @@ local_prepare_directory() {
 
 local_copy_to() {
   local recursive=0 source destination
-  if [ "${1:-}" = --recursive ]; then recursive=1; shift; fi
+  if [ "${1:-}" = --recursive ]; then
+    recursive=1
+    shift
+  fi
   [ "$#" -eq 2 ] || fail "internal local copy-to argument error"
-  source="$1"; destination="$2"
+  source="$1"
+  destination="$2"
   local_assert_copy_safe "$source" "$destination" "$recursive"
   if [ "$recursive" = 1 ]; then cp -a -- "$source" "$destination"; else cp -- "$source" "$destination"; fi
 }
 
 local_copy_from() {
   local recursive=0 source destination
-  if [ "${1:-}" = --recursive ]; then recursive=1; shift; fi
+  if [ "${1:-}" = --recursive ]; then
+    recursive=1
+    shift
+  fi
   [ "$#" -eq 2 ] || fail "internal local copy-from argument error"
-  source="$1"; destination="$2"
+  source="$1"
+  destination="$2"
   local_assert_copy_safe "$source" "$destination" "$recursive"
   if [ "$recursive" = 1 ]; then cp -a -- "$source" "$destination"; else cp -- "$source" "$destination"; fi
 }
@@ -317,11 +326,11 @@ z_path() {
 windows_java_tool_option() {
   local option="$1"
   case "$option" in
-    *' '*|*'"'*)
-      option="${option//\"/\\\"}"
-      printf '"%s"' "$option"
-      ;;
-    *) printf '%s' "$option" ;;
+  *' '* | *'"'*)
+    option="${option//\"/\\\"}"
+    printf '"%s"' "$option"
+    ;;
+  *) printf '%s' "$option" ;;
   esac
 }
 
@@ -390,91 +399,318 @@ keep_prefix=0
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --name) require_value "$@"; name="$2"; shift 2 ;;
-    --version) require_value "$@"; version="$2"; shift 2 ;;
-    --bundle-root) require_value "$@"; bundle_root="$2"; shift 2 ;;
-    --agent) require_value "$@"; agent="$2"; shift 2 ;;
-    --home-config) require_value "$@"; home_config="$2"; shift 2 ;;
-    --plugin) require_value "$@"; plugins+=("$2"); shift 2 ;;
-    --aux-agent) require_value "$@"; aux_agents+=("$2"); shift 2 ;;
-    --aux-agent-before-main) require_value "$@"; aux_agents_before_main+=("$2"); shift 2 ;;
-    --home-file) require_value "$@"; home_files+=("$2"); shift 2 ;;
-    --home-dir) require_value "$@"; home_dirs+=("$2"); shift 2 ;;
-    --remote-pre-launch) require_value "$@"; remote_pre_launch="$2"; shift 2 ;;
-    --remote-post-launch) require_value "$@"; remote_post_launch="$2"; shift 2 ;;
-    --remote-pre-cleanup) require_value "$@"; remote_pre_cleanup="$2"; shift 2 ;;
-    --remote-pre-launch-background) remote_pre_launch_background=1; shift ;;
-    --remote-pre-launch-args-only) remote_pre_launch_args_only=1; shift ;;
-    --remote-pre-launch-arg) require_value "$@"; remote_pre_launch_args+=("$2"); shift 2 ;;
-    --fixture-host|--fixture-remote) require_value "$@"; fixture_host="$2"; shift 2 ;;
-    --fixture-local) require_value "$@"; fixture_local="$2"; shift 2 ;;
-    --fixture-sha256) require_value "$@"; fixture_sha256="$2"; shift 2 ;;
-    --fixture-name) require_value "$@"; fixture_name="$2"; fixture_name_explicit=1; shift 2 ;;
-    --require-fixture-unchanged) require_fixture_unchanged=1; shift ;;
-    --ready-marker) require_value "$@"; ready_markers+=("$2"); shift 2 ;;
-    --failure-marker) require_value "$@"; failure_markers+=("$2"); shift 2 ;;
-    --result-marker) require_value "$@"; result_marker="$2"; shift 2 ;;
-    --result-file) require_value "$@"; result_file="$2"; shift 2 ;;
-    --result-pass-line) require_value "$@"; result_pass_line="$2"; shift 2 ;;
-    --require-assertions) require_assertions=1; shift ;;
-    --result-fail-line)
-      require_value "$@"
-      # The first explicit line replaces the default; further lines add fail-closed
-      # terminal states such as BLOCKED and SKIPPED.
-      if [ "$result_fail_line_explicit" = 0 ]; then
-        result_fail_lines=()
-        result_fail_line_explicit=1
-      fi
-      result_fail_lines+=("$2"); shift 2 ;;
-    --trigger) require_value "$@"; trigger_path="$2"; shift 2 ;;
-    --client-script) require_value "$@"; client_script="$2"; shift 2 ;;
-    --client-python) require_value "$@"; client_python="$2"; shift 2 ;;
-    --focus-editor-window) focus_editor_window=1; shift ;;
-    --editor-window-niri) require_value "$@"; editor_window_niri="$2"; shift 2 ;;
-    --editor-window-python) require_value "$@"; editor_window_python="$2"; shift 2 ;;
-    --jvm-option) require_value "$@"; jvm_options+=("$2"); shift 2 ;;
-    --windows-env) require_value "$@"; windows_environment+=("$2"); shift 2 ;;
-    --linux-env) require_value "$@"; linux_environment+=("$2"); shift 2 ;;
-    --cubism-java) require_value "$@"; cubism_java="$2"; shift 2 ;;
-    --cubism-java-console-marker) require_value "$@"; cubism_java_console_marker="$2"; shift 2 ;;
-    --run-label) require_value "$@"; run_label="$2"; shift 2 ;;
-    --agent-timeout) require_value "$@"; agent_timeout="$2"; shift 2 ;;
-    --agent-host-class) require_value "$@"; agent_host_class="$2"; shift 2 ;;
-    --ready-timeout) require_value "$@"; ready_timeout="$2"; shift 2 ;;
-    --result-timeout) require_value "$@"; result_timeout="$2"; shift 2 ;;
-    --exit-timeout) require_value "$@"; exit_timeout="$2"; shift 2 ;;
-    --execution-mode) require_value "$@"; [ "$2" = local ] || fail "execution mode is local-only"; shift 2 ;;
-    --poll-seconds) require_value "$@"; poll_seconds="$2"; shift 2 ;;
-    --transport) require_value "$@"; transport="$2"; shift 2 ;;
-    --ssh-host|--ssh-key)
-      fail "$1 is no longer supported in the local-only Runner; remove SSH/SCP options and use --host-root/--fixture-host"
-      ;;
-    --golden-prefix) require_value "$@"; golden_prefix="$2"; shift 2 ;;
-    --host-root|--remote-root) require_value "$@"; host_root="$2"; shift 2 ;;
-    --local-evidence-dir) require_value "$@"; local_evidence_dir="$2"; shift 2 ;;
-    --display) require_value "$@"; display="$2"; shift 2 ;;
-    --proton-wrapper) require_value "$@"; proton_wrapper="$2"; shift 2 ;;
-    --proton-runner) require_value "$@"; proton_runner="$2"; shift 2 ;;
-    --graphics-device) require_value "$@"; graphics_device="$2"; shift 2 ;;
-    --prepare-dir) require_value "$@"; prepare_dir="$2"; shift 2 ;;
-    --keep-prefix) keep_prefix=1; shift ;;
-    --dry-run) dry_run=1; shift ;;
-    -h|--help) usage; exit 0 ;;
-    *) fail "unknown argument: $1" ;;
+  --name)
+    require_value "$@"
+    name="$2"
+    shift 2
+    ;;
+  --version)
+    require_value "$@"
+    version="$2"
+    shift 2
+    ;;
+  --bundle-root)
+    require_value "$@"
+    bundle_root="$2"
+    shift 2
+    ;;
+  --agent)
+    require_value "$@"
+    agent="$2"
+    shift 2
+    ;;
+  --home-config)
+    require_value "$@"
+    home_config="$2"
+    shift 2
+    ;;
+  --plugin)
+    require_value "$@"
+    plugins+=("$2")
+    shift 2
+    ;;
+  --aux-agent)
+    require_value "$@"
+    aux_agents+=("$2")
+    shift 2
+    ;;
+  --aux-agent-before-main)
+    require_value "$@"
+    aux_agents_before_main+=("$2")
+    shift 2
+    ;;
+  --home-file)
+    require_value "$@"
+    home_files+=("$2")
+    shift 2
+    ;;
+  --home-dir)
+    require_value "$@"
+    home_dirs+=("$2")
+    shift 2
+    ;;
+  --remote-pre-launch)
+    require_value "$@"
+    remote_pre_launch="$2"
+    shift 2
+    ;;
+  --remote-post-launch)
+    require_value "$@"
+    remote_post_launch="$2"
+    shift 2
+    ;;
+  --remote-pre-cleanup)
+    require_value "$@"
+    remote_pre_cleanup="$2"
+    shift 2
+    ;;
+  --remote-pre-launch-background)
+    remote_pre_launch_background=1
+    shift
+    ;;
+  --remote-pre-launch-args-only)
+    remote_pre_launch_args_only=1
+    shift
+    ;;
+  --remote-pre-launch-arg)
+    require_value "$@"
+    remote_pre_launch_args+=("$2")
+    shift 2
+    ;;
+  --fixture-host | --fixture-remote)
+    require_value "$@"
+    fixture_host="$2"
+    shift 2
+    ;;
+  --fixture-local)
+    require_value "$@"
+    fixture_local="$2"
+    shift 2
+    ;;
+  --fixture-sha256)
+    require_value "$@"
+    fixture_sha256="$2"
+    shift 2
+    ;;
+  --fixture-name)
+    require_value "$@"
+    fixture_name="$2"
+    fixture_name_explicit=1
+    shift 2
+    ;;
+  --require-fixture-unchanged)
+    require_fixture_unchanged=1
+    shift
+    ;;
+  --ready-marker)
+    require_value "$@"
+    ready_markers+=("$2")
+    shift 2
+    ;;
+  --failure-marker)
+    require_value "$@"
+    failure_markers+=("$2")
+    shift 2
+    ;;
+  --result-marker)
+    require_value "$@"
+    result_marker="$2"
+    shift 2
+    ;;
+  --result-file)
+    require_value "$@"
+    result_file="$2"
+    shift 2
+    ;;
+  --result-pass-line)
+    require_value "$@"
+    result_pass_line="$2"
+    shift 2
+    ;;
+  --require-assertions)
+    require_assertions=1
+    shift
+    ;;
+  --result-fail-line)
+    require_value "$@"
+    # The first explicit line replaces the default; further lines add fail-closed
+    # terminal states such as BLOCKED and SKIPPED.
+    if [ "$result_fail_line_explicit" = 0 ]; then
+      result_fail_lines=()
+      result_fail_line_explicit=1
+    fi
+    result_fail_lines+=("$2")
+    shift 2
+    ;;
+  --trigger)
+    require_value "$@"
+    trigger_path="$2"
+    shift 2
+    ;;
+  --client-script)
+    require_value "$@"
+    client_script="$2"
+    shift 2
+    ;;
+  --client-python)
+    require_value "$@"
+    client_python="$2"
+    shift 2
+    ;;
+  --focus-editor-window)
+    focus_editor_window=1
+    shift
+    ;;
+  --editor-window-niri)
+    require_value "$@"
+    editor_window_niri="$2"
+    shift 2
+    ;;
+  --editor-window-python)
+    require_value "$@"
+    editor_window_python="$2"
+    shift 2
+    ;;
+  --jvm-option)
+    require_value "$@"
+    jvm_options+=("$2")
+    shift 2
+    ;;
+  --windows-env)
+    require_value "$@"
+    windows_environment+=("$2")
+    shift 2
+    ;;
+  --linux-env)
+    require_value "$@"
+    linux_environment+=("$2")
+    shift 2
+    ;;
+  --cubism-java)
+    require_value "$@"
+    cubism_java="$2"
+    shift 2
+    ;;
+  --cubism-java-console-marker)
+    require_value "$@"
+    cubism_java_console_marker="$2"
+    shift 2
+    ;;
+  --run-label)
+    require_value "$@"
+    run_label="$2"
+    shift 2
+    ;;
+  --agent-timeout)
+    require_value "$@"
+    agent_timeout="$2"
+    shift 2
+    ;;
+  --agent-host-class)
+    require_value "$@"
+    agent_host_class="$2"
+    shift 2
+    ;;
+  --ready-timeout)
+    require_value "$@"
+    ready_timeout="$2"
+    shift 2
+    ;;
+  --result-timeout)
+    require_value "$@"
+    result_timeout="$2"
+    shift 2
+    ;;
+  --exit-timeout)
+    require_value "$@"
+    exit_timeout="$2"
+    shift 2
+    ;;
+  --execution-mode)
+    require_value "$@"
+    [ "$2" = local ] || fail "execution mode is local-only"
+    shift 2
+    ;;
+  --poll-seconds)
+    require_value "$@"
+    poll_seconds="$2"
+    shift 2
+    ;;
+  --transport)
+    require_value "$@"
+    transport="$2"
+    shift 2
+    ;;
+  --ssh-host | --ssh-key)
+    fail "$1 is no longer supported in the local-only Runner; remove SSH/SCP options and use --host-root/--fixture-host"
+    ;;
+  --golden-prefix)
+    require_value "$@"
+    golden_prefix="$2"
+    shift 2
+    ;;
+  --host-root | --remote-root)
+    require_value "$@"
+    host_root="$2"
+    shift 2
+    ;;
+  --local-evidence-dir)
+    require_value "$@"
+    local_evidence_dir="$2"
+    shift 2
+    ;;
+  --display)
+    require_value "$@"
+    display="$2"
+    shift 2
+    ;;
+  --proton-wrapper)
+    require_value "$@"
+    proton_wrapper="$2"
+    shift 2
+    ;;
+  --proton-runner)
+    require_value "$@"
+    proton_runner="$2"
+    shift 2
+    ;;
+  --graphics-device)
+    require_value "$@"
+    graphics_device="$2"
+    shift 2
+    ;;
+  --prepare-dir)
+    require_value "$@"
+    prepare_dir="$2"
+    shift 2
+    ;;
+  --keep-prefix)
+    keep_prefix=1
+    shift
+    ;;
+  --dry-run)
+    dry_run=1
+    shift
+    ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *) fail "unknown argument: $1" ;;
   esac
 done
 
 case "$graphics_device" in
-  inherit|nvidia) ;;
-  *) fail "--graphics-device must be inherit or nvidia" ;;
+inherit | nvidia) ;;
+*) fail "--graphics-device must be inherit or nvidia" ;;
 esac
 [ -n "$name" ] || fail "--name is required"
 [ -n "$version" ] || fail "--version is required"
 [ -n "$bundle_root" ] || fail "--bundle-root is required"
 case "$transport" in
-  local|'') ;;
-  remote|ssh) fail "remote/SSH transport is no longer supported; this Runner is local-only" ;;
-  *) fail "unsupported transport: $transport (expected local)" ;;
+local | '') ;;
+remote | ssh) fail "remote/SSH transport is no longer supported; this Runner is local-only" ;;
+*) fail "unsupported transport: $transport (expected local)" ;;
 esac
 [ -n "$golden_prefix" ] || fail "golden Proton prefix is required; set --golden-prefix or TURBOISM_HOST_VALIDATION_GOLDEN_PREFIX in .env"
 [ -n "$host_root" ] || fail "local validation root is required; set --host-root or TURBOISM_HOST_VALIDATION_HOST_ROOT in .env"
@@ -488,34 +724,34 @@ run_label="$(safe_label "$run_label")"
 # version fails closed here before any path or seam decision is made.
 reviewed_artifacts_tool="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/reviewed_host_artifacts.py"
 [[ "$version" =~ ^5[0-9]{3}$ ]] || fail "--version must be a compact reviewed Cubism build code such as 5303"
-reviewed_jar_sha256="$(python3 "$reviewed_artifacts_tool" sha256 "$version")" \
-  || fail "--version must be a reviewed Cubism build: $(python3 "$reviewed_artifacts_tool" versions)"
+reviewed_jar_sha256="$(python3 "$reviewed_artifacts_tool" sha256 "$version")" ||
+  fail "--version must be a reviewed Cubism build: $(python3 "$reviewed_artifacts_tool" versions)"
 
 case "$version" in
-  5303)
-    cubism_win='C:\Program Files\Live2D Cubism 5.3.03'
-    cubism_rel='pfx/drive_c/Program Files/Live2D Cubism 5.3.03'
-    uniform_seam_reviewed=1
-    ;;
-  5302)
-    cubism_win='C:\Program Files\Live2D Cubism 5.3'
-    cubism_rel='pfx/drive_c/Program Files/Live2D Cubism 5.3'
-    uniform_seam_reviewed=1
-    ;;
-  5203)
-    cubism_win='C:\Program Files\Live2D Cubism 5.2'
-    cubism_rel='pfx/drive_c/Program Files/Live2D Cubism 5.2'
-    uniform_seam_reviewed=1
-    ;;
-  *)
-    semver="${version:0:1}.${version:1:1}.${version:2:2}"
-    cubism_win="C:\\Program Files\\Live2D Cubism $semver"
-    cubism_rel="pfx/drive_c/Program Files/Live2D Cubism $semver"
-    # The deferred GL error-check seam requires the uniform-location lifecycle
-    # bytecode profile, now pinned for every admitted reviewed release.
-    # The reviewed-artifact check above rejects all other versions.
-    uniform_seam_reviewed=1
-    ;;
+5303)
+  cubism_win='C:\Program Files\Live2D Cubism 5.3.03'
+  cubism_rel='pfx/drive_c/Program Files/Live2D Cubism 5.3.03'
+  uniform_seam_reviewed=1
+  ;;
+5302)
+  cubism_win='C:\Program Files\Live2D Cubism 5.3'
+  cubism_rel='pfx/drive_c/Program Files/Live2D Cubism 5.3'
+  uniform_seam_reviewed=1
+  ;;
+5203)
+  cubism_win='C:\Program Files\Live2D Cubism 5.2'
+  cubism_rel='pfx/drive_c/Program Files/Live2D Cubism 5.2'
+  uniform_seam_reviewed=1
+  ;;
+*)
+  semver="${version:0:1}.${version:1:1}.${version:2:2}"
+  cubism_win="C:\\Program Files\\Live2D Cubism $semver"
+  cubism_rel="pfx/drive_c/Program Files/Live2D Cubism $semver"
+  # The deferred GL error-check seam requires the uniform-location lifecycle
+  # bytecode profile, now pinned for every admitted reviewed release.
+  # The reviewed-artifact check above rejects all other versions.
+  uniform_seam_reviewed=1
+  ;;
 esac
 
 for numeric in "$agent_timeout" "$ready_timeout" "$result_timeout" "$exit_timeout" "$poll_seconds"; do
@@ -526,33 +762,35 @@ bundle_root="$(cd "$bundle_root" 2>/dev/null && pwd)" || fail "bundle root does 
 agent="${agent:-$bundle_root/turboism-agent.jar}"
 [ -f "$agent" ] || fail "agent does not exist: $agent"
 agent="$(cd "$(dirname "$agent")" && pwd -P)/$(basename "$agent")"
-[ "${#plugins[@]}" -gt 0 ] || [ "${#aux_agents[@]}" -gt 0 ] \
-  || fail "at least one --plugin or --aux-agent is required"
+[ "${#plugins[@]}" -gt 0 ] || [ "${#aux_agents[@]}" -gt 0 ] ||
+  fail "at least one --plugin or --aux-agent is required"
 
 for value in "$golden_prefix" "$host_root" "$display" "$proton_wrapper" "$proton_runner"; do
   [ -z "$value" ] || require_safe_remote_value "$value" "local path or executable"
 done
 # Runtime locations are fixed now, never resolved against the worker's cwd.
 for path_variable in golden_prefix host_root proton_runner; do
-  printf -v "$path_variable" '%s' "$(python3 - "${!path_variable}" <<'PY'
+  printf -v "$path_variable" '%s' "$(
+    python3 - "${!path_variable}" <<'PY'
 import os, sys
 print(os.path.abspath(sys.argv[1]))
 PY
-)"
+  )"
 done
 if [ "$dry_run" = 0 ]; then
   if [[ "$proton_wrapper" != */* ]]; then
     proton_wrapper_name="$proton_wrapper"
-    proton_wrapper="$(command -v -- "$proton_wrapper")" \
-      || fail "Proton wrapper executable not found on PATH: $proton_wrapper_name (set TURBOISM_HOST_VALIDATION_PROTON_WRAPPER in .env or pass --proton-wrapper)"
+    proton_wrapper="$(command -v -- "$proton_wrapper")" ||
+      fail "Proton wrapper executable not found on PATH: $proton_wrapper_name (set TURBOISM_HOST_VALIDATION_PROTON_WRAPPER in .env or pass --proton-wrapper)"
   fi
-  proton_wrapper="$(python3 - "$proton_wrapper" <<'PY'
+  proton_wrapper="$(
+    python3 - "$proton_wrapper" <<'PY'
 import os, sys
 print(os.path.abspath(sys.argv[1]))
 PY
-)"
-  [ -x "$proton_wrapper" ] \
-    || fail "Proton wrapper is not executable: $proton_wrapper (set TURBOISM_HOST_VALIDATION_PROTON_WRAPPER in .env or pass --proton-wrapper)"
+  )"
+  [ -x "$proton_wrapper" ] ||
+    fail "Proton wrapper is not executable: $proton_wrapper (set TURBOISM_HOST_VALIDATION_PROTON_WRAPPER in .env or pass --proton-wrapper)"
 fi
 if [ -n "$home_config" ]; then
   require_safe_text "$home_config" "home config path"
@@ -577,13 +815,13 @@ if [ -n "$fixture_local" ]; then
   fixture_local="$(cd "$(dirname "$fixture_local")" && pwd)/$(basename "$fixture_local")"
 fi
 if [ -n "$fixture_sha256" ]; then
-  [[ "$fixture_sha256" =~ ^[0-9a-fA-F]{64}$ ]] \
-    || fail "fixture SHA-256 must contain exactly 64 hexadecimal characters"
+  [[ "$fixture_sha256" =~ ^[0-9a-fA-F]{64}$ ]] ||
+    fail "fixture SHA-256 must contain exactly 64 hexadecimal characters"
   fixture_sha256="${fixture_sha256,,}"
 fi
 if [ -n "$fixture_name" ]; then
-  [[ "$fixture_name" =~ ^[A-Za-z0-9._-]+$ ]] \
-    || fail "fixture name must be a simple filename suffix"
+  [[ "$fixture_name" =~ ^[A-Za-z0-9._-]+$ ]] ||
+    fail "fixture name must be a simple filename suffix"
   fixture_name_suffix="$fixture_name"
 fi
 
@@ -602,8 +840,8 @@ fi
 if [ -n "$client_python" ]; then
   [ -n "$client_script" ] || fail "--client-python requires --client-script"
   require_safe_text "$client_python" "client Python interpreter"
-  [[ "$client_python" == /* ]] && [ -f "$client_python" ] && [ -x "$client_python" ] \
-    || fail "client Python interpreter must be an absolute executable file"
+  [[ "$client_python" == /* ]] && [ -f "$client_python" ] && [ -x "$client_python" ] ||
+    fail "client Python interpreter must be an absolute executable file"
 fi
 if [ -n "$client_script" ]; then
   local_path="$client_script"
@@ -615,9 +853,9 @@ if [ -n "$client_script" ]; then
   require_safe_text "$local_path" "client script path"
   [ -f "$local_path" ] || fail "client script does not exist: $local_path"
   local_path="$(cd "$(dirname "$local_path")" && pwd)/$(basename "$local_path")"
-  client_script_remote_name="${client_script_remote_name:-$(basename "$local_path")}";
-  [[ "$client_script_remote_name" =~ ^[A-Za-z0-9._-]+$ ]] \
-    || fail "client script task name must be a simple filename: $client_script_remote_name"
+  client_script_remote_name="${client_script_remote_name:-$(basename "$local_path")}"
+  [[ "$client_script_remote_name" =~ ^[A-Za-z0-9._-]+$ ]] ||
+    fail "client script task name must be a simple filename: $client_script_remote_name"
   client_script="$local_path"
 fi
 
@@ -631,27 +869,29 @@ windows_environment_names=()
 exit_diagnostic=0
 for assignment in "${windows_environment[@]}"; do
   require_safe_text "$assignment" "Windows environment assignment"
-  [[ "$assignment" =~ ^[A-Za-z_][A-Za-z0-9_]*=.+$ ]] \
-    || fail "Windows environment assignment must use NAME=value: $assignment"
+  [[ "$assignment" =~ ^[A-Za-z_][A-Za-z0-9_]*=.+$ ]] ||
+    fail "Windows environment assignment must use NAME=value: $assignment"
   environment_name=${assignment%%=*}
   environment_value=${assignment#*=}
   environment_name_normalized=${environment_name^^}
   case "$environment_name_normalized" in
-    JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|JDK_JAVA_OPTIONS)
-      fail "Windows environment assignment may not override $environment_name" ;;
-    TURBOISM_MI3D_EXIT_DIAGNOSTIC)
-      [ "$environment_value" = "1" ] \
-        || fail "Windows environment assignment TURBOISM_MI3D_EXIT_DIAGNOSTIC must be exactly 1"
-      exit_diagnostic=1 ;;
+  JAVA_TOOL_OPTIONS | _JAVA_OPTIONS | JDK_JAVA_OPTIONS)
+    fail "Windows environment assignment may not override $environment_name"
+    ;;
+  TURBOISM_MI3D_EXIT_DIAGNOSTIC)
+    [ "$environment_value" = "1" ] ||
+      fail "Windows environment assignment TURBOISM_MI3D_EXIT_DIAGNOSTIC must be exactly 1"
+    exit_diagnostic=1
+    ;;
   esac
   for existing_name in "${windows_environment_names[@]}"; do
-    [ "$existing_name" != "$environment_name_normalized" ] \
-      || fail "duplicate Windows environment name: $environment_name"
+    [ "$existing_name" != "$environment_name_normalized" ] ||
+      fail "duplicate Windows environment name: $environment_name"
   done
   windows_environment_names+=("$environment_name_normalized")
   for forbidden in '%' '!' '^' '&' '|' '<' '>' '`' '$' ';' '"'; do
-    [[ "$environment_value" != *"$forbidden"* ]] \
-      || fail "Windows environment value contains an unsupported command character: $forbidden"
+    [[ "$environment_value" != *"$forbidden"* ]] ||
+      fail "Windows environment value contains an unsupported command character: $forbidden"
   done
 done
 
@@ -662,20 +902,20 @@ done
 linux_environment_names=()
 for assignment in "${linux_environment[@]}"; do
   require_safe_text "$assignment" "Linux environment assignment"
-  [[ "$assignment" =~ ^([A-Za-z_][A-Za-z0-9_]*)=.+$ ]] \
-    || fail "Linux environment assignment must use NAME=value: $assignment"
+  [[ "$assignment" =~ ^([A-Za-z_][A-Za-z0-9_]*)=.+$ ]] ||
+    fail "Linux environment assignment must use NAME=value: $assignment"
   environment_name="${BASH_REMATCH[1]}"
   environment_value="${assignment#*=}"
   case "$environment_name" in
-    mesa_glthread|GALLIUM_HUD|GALLIUM_HUD_PERIOD) ;;
-    *) [[ "$environment_name" =~ ^MESA_[A-Z0-9_]{1,48}$ ]] \
-        || fail "Linux environment name is not an admitted Mesa debug variable: $environment_name" ;;
+  mesa_glthread | GALLIUM_HUD | GALLIUM_HUD_PERIOD) ;;
+  *) [[ "$environment_name" =~ ^MESA_[A-Z0-9_]{1,48}$ ]] ||
+    fail "Linux environment name is not an admitted Mesa debug variable: $environment_name" ;;
   esac
-  [[ "$environment_value" =~ ^[A-Za-z0-9._:,=+/-]{1,200}$ ]] \
-    || fail "Linux environment value contains an unsupported character"
+  [[ "$environment_value" =~ ^[A-Za-z0-9._:,=+/-]{1,200}$ ]] ||
+    fail "Linux environment value contains an unsupported character"
   for existing_name in "${linux_environment_names[@]}"; do
-    [ "$existing_name" != "$environment_name" ] \
-      || fail "duplicate Linux environment name: $environment_name"
+    [ "$existing_name" != "$environment_name" ] ||
+      fail "duplicate Linux environment name: $environment_name"
   done
   linux_environment_names+=("$environment_name")
 done
@@ -697,13 +937,13 @@ fi
 if [ -n "$cubism_java" ]; then
   require_safe_text "$cubism_java" "Cubism Java path"
   case "$cubism_java" in
-    [A-Za-z]:\\*.exe) ;;
-    *) fail "Cubism Java path must be an absolute Windows .exe path: $cubism_java" ;;
+  [A-Za-z]:\\*.exe) ;;
+  *) fail "Cubism Java path must be an absolute Windows .exe path: $cubism_java" ;;
   esac
   [[ "$cubism_java" != */* ]] || fail "Cubism Java path must use Windows backslashes: $cubism_java"
   for forbidden in '%' '!' '^' '&' '|' '<' '>' '`' '$' ';'; do
-    [[ "$cubism_java" != *"$forbidden"* ]] \
-      || fail "Cubism Java path contains an unsupported command character: $forbidden"
+    [[ "$cubism_java" != *"$forbidden"* ]] ||
+      fail "Cubism Java path contains an unsupported command character: $forbidden"
   done
 fi
 
@@ -764,23 +1004,23 @@ for spec in "${aux_agents[@]}"; do
   fi
   [ -n "$local_path" ] || fail "aux-agent path must not be empty"
   case "$local_path" in
-    *:*) fail "aux-agent path must not contain ':'; use the optional remote name suffix" ;;
+  *:*) fail "aux-agent path must not contain ':'; use the optional remote name suffix" ;;
   esac
   require_safe_text "$local_path" "aux-agent path"
   [ -f "$local_path" ] || fail "aux-agent does not exist: $local_path"
   local_path="$(cd "$(dirname "$local_path")" && pwd)/$(basename "$local_path")"
   remote_name="${remote_name:-$(basename "$local_path")}"
-  [[ "$remote_name" =~ ^[A-Za-z0-9._-]+$ ]] \
-    || fail "aux-agent remote name must be a simple filename: $remote_name"
-  [ "$remote_name" != "." ] && [ "$remote_name" != ".." ] \
-    || fail "aux-agent remote name must not be . or .."
+  [[ "$remote_name" =~ ^[A-Za-z0-9._-]+$ ]] ||
+    fail "aux-agent remote name must be a simple filename: $remote_name"
+  [ "$remote_name" != "." ] && [ "$remote_name" != ".." ] ||
+    fail "aux-agent remote name must not be . or .."
   for existing_name in "${aux_agent_remote_names[@]}"; do
-    [ "$existing_name" != "$remote_name" ] \
-      || fail "duplicate aux-agent remote name: $remote_name"
+    [ "$existing_name" != "$remote_name" ] ||
+      fail "duplicate aux-agent remote name: $remote_name"
   done
   for existing_name in "${remote_plugin_names[@]}"; do
-    [ "$existing_name" != "$remote_name" ] \
-      || fail "aux-agent remote name conflicts with plugin name: $remote_name"
+    [ "$existing_name" != "$remote_name" ] ||
+      fail "aux-agent remote name conflicts with plugin name: $remote_name"
   done
   aux_agent_remote_names+=("$remote_name")
   resolved_aux_agents+=("$local_path:$remote_name")
@@ -791,36 +1031,37 @@ for before_name in "${aux_agents_before_main[@]}"; do
   for existing_name in "${aux_agent_remote_names[@]}"; do
     [ "$existing_name" = "$before_name" ] && before_found=1 && break
   done
-  [ "$before_found" = 1 ] \
-    || fail "--aux-agent-before-main must name a resolved aux-agent remote name: $before_name"
+  [ "$before_found" = 1 ] ||
+    fail "--aux-agent-before-main must name a resolved aux-agent remote name: $before_name"
 done
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 queue_admission_json=''
 supervisor_cleanup=0
 if [ "$dry_run" = 0 ] && [ -z "$prepare_dir" ] && {
-  [ "${TURBOISM_QUEUE_ADMISSION_FD+x}" = x ] || [ "${TURBOISM_QUEUE_JOB_ID+x}" = x ] \
-    || [ "${TURBOISM_QUEUE_ATTEMPT_ID+x}" = x ] || [ "${TURBOISM_QUEUE_RUN_ID+x}" = x ];
+  [ "${TURBOISM_QUEUE_ADMISSION_FD+x}" = x ] || [ "${TURBOISM_QUEUE_JOB_ID+x}" = x ] ||
+    [ "${TURBOISM_QUEUE_ATTEMPT_ID+x}" = x ] || [ "${TURBOISM_QUEUE_RUN_ID+x}" = x ]
 }; then
   # Verify inherited lock, durable attempt, live supervisor and ancestry before
   # using the controlled run ID or creating any task/prefix/hook side effects.
-  queue_admission_json="$(python3 "$repo_root/scripts/preview/host_validation.py" _admit)" \
-    || fail "worker admission rejected"
-  supervisor_cleanup="$(python3 - "$queue_admission_json" <<'PY'
+  queue_admission_json="$(python3 "$repo_root/scripts/preview/host_validation.py" _admit)" ||
+    fail "worker admission rejected"
+  supervisor_cleanup="$(
+    python3 - "$queue_admission_json" <<'PY'
 import json, sys
 print(1 if json.loads(sys.argv[1]).get('cleanupOwner') == 'supervisor' else 0)
 PY
-)"
+  )"
 fi
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 if [ "${TURBOISM_QUEUE_RUN_ID+x}" = x ] && [ -n "$TURBOISM_QUEUE_RUN_ID" ]; then
-  [[ "$TURBOISM_QUEUE_RUN_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]] \
-    || fail "TURBOISM_QUEUE_RUN_ID must be a safe bounded run ID"
+  [[ "$TURBOISM_QUEUE_RUN_ID" =~ ^[A-Za-z0-9._-]{1,128}$ ]] ||
+    fail "TURBOISM_QUEUE_RUN_ID must be a safe bounded run ID"
   run_id="$TURBOISM_QUEUE_RUN_ID"
   task_id="$run_id"
 elif [ "${TURBOISM_HOST_VALIDATION_RUN_NONCE+x}" = x ]; then
-  [[ "$TURBOISM_HOST_VALIDATION_RUN_NONCE" =~ ^[A-Za-z0-9._-]{1,32}$ ]] \
-    || fail "TURBOISM_HOST_VALIDATION_RUN_NONCE must be a safe bounded label"
+  [[ "$TURBOISM_HOST_VALIDATION_RUN_NONCE" =~ ^[A-Za-z0-9._-]{1,32}$ ]] ||
+    fail "TURBOISM_HOST_VALIDATION_RUN_NONCE must be a safe bounded label"
   run_nonce="$TURBOISM_HOST_VALIDATION_RUN_NONCE"
   run_id="$name-$version-$run_label-$timestamp-$run_nonce"
   task_id="$run_id"
@@ -834,10 +1075,10 @@ if [ -n "$fixture_name" ]; then
   fixture_name_suffix="$fixture_name"
 else
   source_fixture_name="${fixture_local:+$(basename "$fixture_local")}"
-  source_fixture_name="${source_fixture_name:-$(basename "$fixture_host")}";
+  source_fixture_name="${source_fixture_name:-$(basename "$fixture_host")}"
   case "$source_fixture_name" in
-    *.*) fixture_name_suffix=".${source_fixture_name##*.}" ;;
-    *) fixture_name_suffix='' ;;
+  *.*) fixture_name_suffix=".${source_fixture_name##*.}" ;;
+  *) fixture_name_suffix='' ;;
   esac
 fi
 if [ "$fixture_name_explicit" = 1 ]; then
@@ -972,7 +1213,8 @@ safe_mode=0
 uniform_hook_enabled=1
 deferred_hook_enabled=1
 config_readable=1
-launcher_prefs="$(python3 - "$home_config" <<'PY'
+launcher_prefs="$(
+  python3 - "$home_config" <<'PY'
 import json, sys
 try:
     document = {}
@@ -1019,16 +1261,16 @@ PY
 )"
 while IFS='=' read -r pref_name pref_value; do
   case "$pref_name" in
-    mesaGlThread) mesa_gl_thread="$pref_value" ;;
-    inputPathElision) input_path_elision="$pref_value" ;;
-    uploadElision) upload_elision="$pref_value" ;;
-    uniformLocationCache) uniform_location_cache="$pref_value" ;;
-    modelUpdateSkip) model_update_skip="$pref_value" ;;
-    incrementalUpdate) incremental_update="$pref_value" ;;
-    safeMode) safe_mode="$pref_value" ;;
-    uniformHook) uniform_hook_enabled="$pref_value" ;;
-    deferredHook) deferred_hook_enabled="$pref_value" ;;
-    configReadable) config_readable="$pref_value" ;;
+  mesaGlThread) mesa_gl_thread="$pref_value" ;;
+  inputPathElision) input_path_elision="$pref_value" ;;
+  uploadElision) upload_elision="$pref_value" ;;
+  uniformLocationCache) uniform_location_cache="$pref_value" ;;
+  modelUpdateSkip) model_update_skip="$pref_value" ;;
+  incrementalUpdate) incremental_update="$pref_value" ;;
+  safeMode) safe_mode="$pref_value" ;;
+  uniformHook) uniform_hook_enabled="$pref_value" ;;
+  deferredHook) deferred_hook_enabled="$pref_value" ;;
+  configReadable) config_readable="$pref_value" ;;
   esac
 done <<PREFS
 $launcher_prefs
@@ -1047,32 +1289,37 @@ for option in "${jvm_options[@]}"; do
   boolean_value=0
   [[ "${value,,}" != true ]] || boolean_value=1
   case "$property" in
-    -Dturboism.optimization.mesaGlThread)
-      mesa_gl_thread="$boolean_value"; mesa_jvm_declared=1 ;;
-    -Dturboism.optimization.inputPathElision) input_path_elision="$boolean_value" ;;
-    -Dturboism.optimization.uploadElision) upload_elision="$boolean_value" ;;
-    -Dturboism.optimization.uniformLocationCache) uniform_location_cache="$boolean_value" ;;
-    -Dturboism.optimization.modelUpdateSkip) model_update_skip="$boolean_value" ;;
-    -Dturboism.optimization.incrementalUpdate) incremental_update="$boolean_value" ;;
-    -Dturboism.validation.glGetErrorElision)
-      validation_error_elision="$boolean_value"; resolved_jvm_options+=("$option") ;;
-    *) resolved_jvm_options+=("$option") ;;
+  -Dturboism.optimization.mesaGlThread)
+    mesa_gl_thread="$boolean_value"
+    mesa_jvm_declared=1
+    ;;
+  -Dturboism.optimization.inputPathElision) input_path_elision="$boolean_value" ;;
+  -Dturboism.optimization.uploadElision) upload_elision="$boolean_value" ;;
+  -Dturboism.optimization.uniformLocationCache) uniform_location_cache="$boolean_value" ;;
+  -Dturboism.optimization.modelUpdateSkip) model_update_skip="$boolean_value" ;;
+  -Dturboism.optimization.incrementalUpdate) incremental_update="$boolean_value" ;;
+  -Dturboism.validation.glGetErrorElision)
+    validation_error_elision="$boolean_value"
+    resolved_jvm_options+=("$option")
+    ;;
+  *) resolved_jvm_options+=("$option") ;;
   esac
 done
 mesa_declared=0
 for assignment in "${linux_environment[@]}"; do
   case "$assignment" in
-    mesa_glthread=*)
-      mesa_declared=1
-      case "${assignment#*=}" in
-        true) mesa_pin_resolved=1 ;;
-        false) mesa_pin_resolved=0 ;;
-        *) fail "mesa_glthread must be true or false" ;;
-      esac
-      if [ "$mesa_jvm_declared" = 1 ] && [ "$mesa_gl_thread" != "$mesa_pin_resolved" ]; then
-        fail "conflicting mesaGlThread overrides: final JVM property and mesa_glthread disagree"
-      fi
-      mesa_gl_thread="$mesa_pin_resolved" ;;
+  mesa_glthread=*)
+    mesa_declared=1
+    case "${assignment#*=}" in
+    true) mesa_pin_resolved=1 ;;
+    false) mesa_pin_resolved=0 ;;
+    *) fail "mesa_glthread must be true or false" ;;
+    esac
+    if [ "$mesa_jvm_declared" = 1 ] && [ "$mesa_gl_thread" != "$mesa_pin_resolved" ]; then
+      fail "conflicting mesaGlThread overrides: final JVM property and mesa_glthread disagree"
+    fi
+    mesa_gl_thread="$mesa_pin_resolved"
+    ;;
   esac
 done
 mesa_gl_thread_reason=resolved
@@ -1101,12 +1348,12 @@ fi
 # Both dry-run and the actual JAVA_TOOL_OPTIONS consume this exact resolved list.
 for preference in mesaGlThread inputPathElision uploadElision uniformLocationCache modelUpdateSkip incrementalUpdate; do
   case "$preference" in
-    mesaGlThread) value="$mesa_gl_thread" ;;
-    inputPathElision) value="$input_path_elision" ;;
-    uploadElision) value="$upload_elision" ;;
-    uniformLocationCache) value="$uniform_location_cache" ;;
-    modelUpdateSkip) value="$model_update_skip" ;;
-    incrementalUpdate) value="$incremental_update" ;;
+  mesaGlThread) value="$mesa_gl_thread" ;;
+  inputPathElision) value="$input_path_elision" ;;
+  uploadElision) value="$upload_elision" ;;
+  uniformLocationCache) value="$uniform_location_cache" ;;
+  modelUpdateSkip) value="$model_update_skip" ;;
+  incrementalUpdate) value="$incremental_update" ;;
   esac
   literal=false
   [ "$value" = 0 ] || literal=true
@@ -1118,7 +1365,7 @@ mesa_literal=false
 if [ "$mesa_declared" = 1 ]; then
   for index in "${!linux_environment[@]}"; do
     case "${linux_environment[$index]}" in
-      mesa_glthread=*) linux_environment[$index]="mesa_glthread=$mesa_literal" ;;
+    mesa_glthread=*) linux_environment[$index]="mesa_glthread=$mesa_literal" ;;
     esac
   done
 elif [ "$mesa_gl_thread" = 1 ]; then
@@ -1270,7 +1517,7 @@ local_prepare_directory "$evidence_dir"
 local_assert_copy_safe "$golden_prefix" "$prefix_dir" 1
 local_assert_copy_safe "$evidence_dir/." "$local_evidence_dir/" 1
 
-: > "$evidence_dir/owned-pids.tsv"
+: >"$evidence_dir/owned-pids.tsv"
 
 process_start_time() {
   local pid="$1"
@@ -1299,18 +1546,18 @@ record_owned_process_identity() {
   start="$(process_start_time "$pid" 2>/dev/null || true)"
   if [ -z "$start" ]; then
     printf 'pid=%s role=%s binding=unproven-start-unreadable\n' "$pid" "$role" \
-      >> "$evidence_dir/launch-ownership-unproven.txt"
+      >>"$evidence_dir/launch-ownership-unproven.txt"
     return 0
   fi
   confirm="$(process_start_time "$pid" 2>/dev/null || true)"
   if [ "$confirm" != "$start" ]; then
     printf 'pid=%s role=%s binding=unproven-start-changed\n' "$pid" "$role" \
-      >> "$evidence_dir/launch-ownership-unproven.txt"
+      >>"$evidence_dir/launch-ownership-unproven.txt"
     return 0
   fi
-  printf '%s\t%s\t%s\n' "$pid" "$start" "$role" >> "$evidence_dir/owned-pids.tsv"
+  printf '%s\t%s\t%s\n' "$pid" "$start" "$role" >>"$evidence_dir/owned-pids.tsv"
   printf 'pid=%s start=%s role=%s binding=observed-not-atomic\n' \
-    "$pid" "$start" "$role" >> "$evidence_dir/launch-ownership-unproven.txt"
+    "$pid" "$start" "$role" >>"$evidence_dir/launch-ownership-unproven.txt"
 }
 
 remote_process_alive() {
@@ -1327,25 +1574,25 @@ remote_process_alive() {
 }
 
 remote_normal_exit_evidence_seen() {
-  if [ -f "$evidence_dir/cubism-console.txt" ] \
-    && grep -Eq -- '-- successfully exited pid:[0-9]+ --' "$evidence_dir/cubism-console.txt"; then
+  if [ -f "$evidence_dir/cubism-console.txt" ] &&
+    grep -Eq -- '-- successfully exited pid:[0-9]+ --' "$evidence_dir/cubism-console.txt"; then
     return 0
   fi
   case "$version" in
-    50*|51*|52*)
-      local log_file
-      log_file="$(latest_runtime_log)"
-      [ -n "$log_file" ] || return 1
-      runtime_log_contains "$log_file" 'Stopping Turboism Developer Preview' \
-        && runtime_log_contains "$log_file" 'Turboism core shutdown'
-      ;;
-    *) return 1 ;;
+  50* | 51* | 52*)
+    local log_file
+    log_file="$(latest_runtime_log)"
+    [ -n "$log_file" ] || return 1
+    runtime_log_contains "$log_file" 'Stopping Turboism Developer Preview' &&
+      runtime_log_contains "$log_file" 'Turboism core shutdown'
+    ;;
+  *) return 1 ;;
   esac
 }
 
 remote_record_wrapper_cleanup() {
   printf 'reason=%s\ncleanupOwner=supervisor\n' "$1" \
-    > "$evidence_dir/wrapper.cleanup"
+    >"$evidence_dir/wrapper.cleanup"
 }
 
 remote_stop_process_tree() {
@@ -1368,7 +1615,7 @@ remote_stop_process_tree() {
 
   record_uncertain() {
     cleanup_uncertain=1
-    printf '%s\n' "$1" >> "$evidence_dir/task-process-cleanup-uncertain.txt"
+    printf '%s\n' "$1" >>"$evidence_dir/task-process-cleanup-uncertain.txt"
   }
 
   is_protected_ancestor() {
@@ -1462,7 +1709,7 @@ PY
     if [ "$observed_start" != "$supplied_start" ]; then
       printf 'pid-reused pid=%s expectedStart=%s observedStart=%s role=%s\n' \
         "$candidate" "$supplied_start" "$observed_start" "$role" \
-        >> "$evidence_dir/task-process-cleanup.pid-reuse"
+        >>"$evidence_dir/task-process-cleanup.pid-reuse"
       selected_identity_uncertain=1
       return 0
     fi
@@ -1476,7 +1723,7 @@ PY
     processes+=("$candidate")
     process_start_times["$candidate"]="$observed_start"
     printf '%s\t%s\t%s\n' "$candidate" "$observed_start" "$role" \
-      >> "$evidence_dir/task-process-selected.tsv"
+      >>"$evidence_dir/task-process-selected.tsv"
   }
 
   process_is_same_instance() {
@@ -1492,7 +1739,7 @@ PY
     if [ "$observed" != "$expected" ]; then
       printf 'pid-reused-before-signal pid=%s expectedStart=%s observedStart=%s\n' \
         "$candidate" "$expected" "$observed" \
-        >> "$evidence_dir/task-process-cleanup.pid-reuse"
+        >>"$evidence_dir/task-process-cleanup.pid-reuse"
       selected_identity_uncertain=1
       return 1
     fi
@@ -1553,7 +1800,7 @@ PY
 
   signal_selected() {
     local signal="$1" index candidate expected
-    for ((index=${#processes[@]} - 1; index >= 0; index--)); do
+    for ((index = ${#processes[@]} - 1; index >= 0; index--)); do
       candidate="${processes[$index]}"
       expected="${process_start_times[$candidate]:-}"
       if process_is_same_instance "$candidate"; then
@@ -1562,14 +1809,14 @@ PY
         else
           signal_rc=$?
           case "$signal_rc" in
-            12)
-              selected_identity_uncertain=1
-              printf 'pidfd identity mismatch before signal pid=%s signal=%s\n' \
-                "$candidate" "$signal" >> "$evidence_dir/task-process-cleanup.pid-reuse"
-              ;;
-            *)
-              record_uncertain "pidfd signal unavailable pid=$candidate signal=$signal status=$signal_rc"
-              ;;
+          12)
+            selected_identity_uncertain=1
+            printf 'pidfd identity mismatch before signal pid=%s signal=%s\n' \
+              "$candidate" "$signal" >>"$evidence_dir/task-process-cleanup.pid-reuse"
+            ;;
+          *)
+            record_uncertain "pidfd signal unavailable pid=$candidate signal=$signal status=$signal_rc"
+            ;;
           esac
         fi
       elif [ -e "/proc/$candidate" ]; then
@@ -1588,10 +1835,10 @@ PY
     return 1
   }
 
-  : > "$evidence_dir/task-process-selected.tsv"
-  : > "$evidence_dir/task-process-cleanup-uncertain.txt"
-  : > "$evidence_dir/task-process-cleanup.pid-reuse"
-  : > "$evidence_dir/task-process-survivors.txt"
+  : >"$evidence_dir/task-process-selected.tsv"
+  : >"$evidence_dir/task-process-cleanup-uncertain.txt"
+  : >"$evidence_dir/task-process-cleanup.pid-reuse"
+  : >"$evidence_dir/task-process-survivors.txt"
 
   # Do not walk children with ps --ppid: its parent PID can be reused between
   # lookup and enumeration. Full /proc attribution below is the only candidate
@@ -1608,7 +1855,7 @@ PY
   done
 
   local owned_scan="$local_tmp/owned-processes-before-cleanup.tsv"
-  if ! scan_owned_processes > "$owned_scan"; then
+  if ! scan_owned_processes >"$owned_scan"; then
     record_uncertain 'owned process scan failed before cleanup'
     scan_failed=1
   fi
@@ -1618,9 +1865,9 @@ PY
       observed_task_process=1
       add_process "$pid" "$expected_start" owned-scan
       case "$comm" in
-        wineserver|wineserver.*) wineserver_observed=1 ;;
+      wineserver | wineserver.*) wineserver_observed=1 ;;
       esac
-    done < "$owned_scan"
+    done <"$owned_scan"
   fi
 
   if [ "$scan_failed" = 0 ] && [ "${#processes[@]}" -gt 0 ]; then
@@ -1642,7 +1889,7 @@ PY
   while [ "$scan_pass" -lt 3 ] && [ "$scan_failed" = 0 ]; do
     scan_pass=$((scan_pass + 1))
     current_scan="$local_tmp/owned-processes-after-$scan_pass.tsv"
-    if ! scan_owned_processes > "$current_scan"; then
+    if ! scan_owned_processes >"$current_scan"; then
       record_uncertain "owned process scan failed after cleanup pass=$scan_pass"
       scan_failed=1
       break
@@ -1653,7 +1900,7 @@ PY
       found=1
       observed_task_process=1
       add_process "$pid" "$expected_start" post-cleanup
-    done < "$current_scan"
+    done <"$current_scan"
     if [ "$found" = 0 ]; then
       stable_empty=$((stable_empty + 1))
     else
@@ -1686,17 +1933,17 @@ PY
     printf 'automaticSignalMethod=pidfd\n'
     printf 'lateProcessExclusion=unproven-without-supervisor\n'
     printf 'cleanupUncertain=%s\n' "$cleanup_uncertain"
-  } > "$evidence_dir/task-process-cleanup.properties"
-  if [ "$stable_empty" -lt 2 ] || [ "$cleanup_uncertain" = 1 ] \
-    || [ "$selected_identity_uncertain" = 1 ] || [ "$scan_failed" = 1 ] \
-    || [ "$observed_task_process" = 1 ] || [ "$launched" = 1 ] \
-    || [ "$background_hook_started" = 1 ]; then
+  } >"$evidence_dir/task-process-cleanup.properties"
+  if [ "$stable_empty" -lt 2 ] || [ "$cleanup_uncertain" = 1 ] ||
+    [ "$selected_identity_uncertain" = 1 ] || [ "$scan_failed" = 1 ] ||
+    [ "$observed_task_process" = 1 ] || [ "$launched" = 1 ] ||
+    [ "$background_hook_started" = 1 ]; then
     if [ -f "$current_scan" ]; then
       while IFS=$'\t' read -r pid expected_start comm; do
         [ -n "$pid" ] || continue
         printf '%s\t%s\t%s\n' "$pid" "$expected_start" "$comm" \
-          >> "$evidence_dir/task-process-survivors.txt"
-      done < "$current_scan"
+          >>"$evidence_dir/task-process-survivors.txt"
+      done <"$current_scan"
     fi
     process_cleanup_status='unknown'
     return 1
@@ -1708,8 +1955,8 @@ PY
 latest_runtime_log() {
   # Runtime logging may not have created its directory on the first poll.
   [ -d "$home_dir/logs/runtime" ] || return 0
-  find "$home_dir/logs/runtime" -type f -name '*.log' -printf '%T@ %p\n' 2>/dev/null \
-    | sort -nr | head -n 1 | cut -d' ' -f2-
+  find "$home_dir/logs/runtime" -type f -name '*.log' -printf '%T@ %p\n' 2>/dev/null |
+    sort -nr | head -n 1 | cut -d' ' -f2-
 }
 
 runtime_log_contains() {
@@ -1938,7 +2185,7 @@ with (evidence / f"java-environ.{phase}.properties").open("w", encoding="utf-8")
         stream.write("mesa_glthread=ABSENT\n")
 PY
     printf 'schemaVersion=1\nphase=%s\ncapture=error\n' "$phase" \
-      > "$evidence_dir/java-gl-${phase}.properties"
+      >"$evidence_dir/java-gl-${phase}.properties"
     return 0
   fi
 }
@@ -1971,15 +2218,15 @@ verify_staged_artifacts() {
   done
   if [ "${#resolved_aux_agents[@]}" -gt 0 ]; then
     local aux_hash_file="$local_tmp/aux-agent-hashes-$phase.properties"
-    : > "$aux_hash_file"
+    : >"$aux_hash_file"
     for index in "${!resolved_aux_agents[@]}"; do
       local_path="${resolved_aux_agents[$index]%%:*}"
       remote_name="${resolved_aux_agents[$index]#*:}"
       expected="$(sha256_file "$local_path")"
       actual="$(sha256_file "$task_dir/agents/$remote_name")"
-      printf 'auxAgent.%s.name=%s\n' "$index" "$remote_name" >> "$aux_hash_file"
-      printf 'auxAgent.%s.localSha256=%s\n' "$index" "$expected" >> "$aux_hash_file"
-      printf 'auxAgent.%s.stagedSha256=%s\n' "$index" "$actual" >> "$aux_hash_file"
+      printf 'auxAgent.%s.name=%s\n' "$index" "$remote_name" >>"$aux_hash_file"
+      printf 'auxAgent.%s.localSha256=%s\n' "$index" "$expected" >>"$aux_hash_file"
+      printf 'auxAgent.%s.stagedSha256=%s\n' "$index" "$actual" >>"$aux_hash_file"
       [ "$actual" = "$expected" ] || fail "staged aux-agent hash mismatch: $remote_name"
     done
   fi
@@ -2009,7 +2256,7 @@ collect_launch_diagnostics() {
     printf 'deferredCheck=%s\n' "$deferred_check_state"
     printf 'mesaGlThreadEffective=%s\n' "$mesa_gl_thread"
     printf 'protonWrapperLog=%s\n' "${wrapper_log:-ABSENT}"
-  } > "$evidence_dir/launch-diagnostics.properties"
+  } >"$evidence_dir/launch-diagnostics.properties"
 }
 
 collect_evidence() {
@@ -2020,10 +2267,10 @@ collect_evidence() {
   runtime_log="$(latest_runtime_log || true)"
   [ -z "$runtime_log" ] || cp -- "$runtime_log" "$evidence_dir/turboism.log" 2>/dev/null || true
   collect_launch_diagnostics
-  [ ! -f "$home_dir/state/plugin-load-report.json" ] \
-    || cp -- "$home_dir/state/plugin-load-report.json" "$evidence_dir/" || true
-  [ ! -f "$home_dir/state/preview-runtime-report.json" ] \
-    || cp -- "$home_dir/state/preview-runtime-report.json" "$evidence_dir/" || true
+  [ ! -f "$home_dir/state/plugin-load-report.json" ] ||
+    cp -- "$home_dir/state/plugin-load-report.json" "$evidence_dir/" || true
+  [ ! -f "$home_dir/state/preview-runtime-report.json" ] ||
+    cp -- "$home_dir/state/preview-runtime-report.json" "$evidence_dir/" || true
   if [ -n "$result_file" ] && [ -f "$home_dir/$result_file" ]; then
     local_prepare_directory "$evidence_dir/result"
     cp -- "$home_dir/$result_file" "$evidence_dir/result/$(basename "$result_file")" || true
@@ -2043,7 +2290,7 @@ collect_evidence() {
     printf 'cloned_bat_after_sha256=%s\n' "$(sha256sum "$cloned_cubism/CubismEditor5.bat" 2>/dev/null | cut -d' ' -f1 || true)"
     printf 'golden_unchanged=%s\n' "$golden_unchanged"
     printf 'wrapper_exit=%s\n' "$(cat "$evidence_dir/wrapper.exit" 2>/dev/null || true)"
-  } > "$evidence_dir/final-hashes.properties"
+  } >"$evidence_dir/final-hashes.properties"
   local_prepare_directory "$local_evidence_dir"
   local_copy_from --recursive "$evidence_dir/." "$local_evidence_dir/"
 }
@@ -2083,13 +2330,13 @@ run_remote_hook() {
   if [ "$hook" = "$remote_pre_launch" ] && [ "$remote_pre_launch_background" = 1 ]; then
     if [ "$remote_pre_launch_args_only" = 1 ]; then
       DISPLAY="$display" TURBOISM_HOST_VALIDATION_TASK_DIR="$task_dir" "$task_hook" "${expanded_hook_args[@]}" \
-        > "$evidence_dir/$hook_log.out" 2> "$evidence_dir/$hook_log.err" &
+        >"$evidence_dir/$hook_log.out" 2>"$evidence_dir/$hook_log.err" &
     else
       DISPLAY="$display" TURBOISM_HOST_VALIDATION_TASK_DIR="$task_dir" "$task_hook" "${hook_context[@]}" "${expanded_hook_args[@]}" \
-        > "$evidence_dir/$hook_log.out" 2> "$evidence_dir/$hook_log.err" &
+        >"$evidence_dir/$hook_log.out" 2>"$evidence_dir/$hook_log.err" &
     fi
     background_hook_started=1
-    printf '%s\n' "$!" > "$evidence_dir/background-hook.pid"
+    printf '%s\n' "$!" >"$evidence_dir/background-hook.pid"
     record_owned_process_identity "$!" background-hook
   elif [ "$remote_pre_launch_args_only" = 1 ] && [ "$hook" = "$remote_pre_launch" ]; then
     DISPLAY="$display" TURBOISM_HOST_VALIDATION_TASK_DIR="$task_dir" "$task_hook" "${expanded_hook_args[@]}"
@@ -2104,10 +2351,10 @@ run_remote_hook() {
 write_lifecycle_result() {
   local rc="$1" cleanup_rc="$2" result_status='FAIL' cleanup_value="$cleanup_status"
   local lifecycle_tmp="$evidence_dir/.lifecycle-result.json.$$"
-  if [ "$success" = 1 ] && [ "$rc" -eq 0 ] && [ "$cleanup_rc" -eq 0 ] \
-    && [ "$identity_status" = PASS ] && [ "$fixture_unchanged" = 1 ] \
-    && [ "$normal_exit" = 1 ] && [ "$cleanup_status" = safe ] \
-    && [ "$golden_unchanged" = 1 ]; then
+  if [ "$success" = 1 ] && [ "$rc" -eq 0 ] && [ "$cleanup_rc" -eq 0 ] &&
+    [ "$identity_status" = PASS ] && [ "$fixture_unchanged" = 1 ] &&
+    [ "$normal_exit" = 1 ] && [ "$cleanup_status" = safe ] &&
+    [ "$golden_unchanged" = 1 ]; then
     result_status='PASS'
   fi
   [ -n "$cleanup_value" ] || cleanup_value=unknown
@@ -2117,7 +2364,7 @@ write_lifecycle_result() {
     result_status='UNKNOWN'
   fi
   TURBOISM_LOCAL_EVIDENCE_DIR="$local_evidence_dir" \
-  python3 - "$lifecycle_tmp" "$task_id" "$result_status" "$rc" "$cleanup_value" \
+    python3 - "$lifecycle_tmp" "$task_id" "$result_status" "$rc" "$cleanup_value" \
     "$identity_status" "$fixture_unchanged" "$normal_exit" "$identity_expected_sha256" \
     "$identity_actual_sha256" "$fixture_before_sha256" "$fixture_after_sha256" \
     "$source_before_sha256" "$source_after_sha256" "$golden_unchanged" "$wrapper_exit" \
@@ -2213,9 +2460,9 @@ on_exit() {
     printf 'host validation: TASK CLEANUP FAILED task=%s host=%s evidence=%s\n' \
       "$task_id" "$task_dir" "$local_evidence_dir" >&2
     [ "$rc" -ne 0 ] || rc=1
-  elif [ "$process_cleanup_status" = safe ] \
-    || { [ "$launched" = 0 ] && [ "$background_hook_started" = 0 ] \
-      && [ "$process_cleanup_done" = 0 ]; }; then
+  elif [ "$process_cleanup_status" = safe ] ||
+    { [ "$launched" = 0 ] && [ "$background_hook_started" = 0 ] &&
+      [ "$process_cleanup_done" = 0 ]; }; then
     cleanup_status='safe'
   fi
   if [ "$rc" -ne 0 ]; then
@@ -2244,10 +2491,10 @@ bat="$golden_cubism/CubismEditor5.bat"
 [ -f "$jar" ] || fail "exact host identity missing JAR: $jar"
 [ -f "$bat" ] || fail "exact host identity missing official BAT: $bat"
 identity_actual_sha256="$(sha256_file "$jar")"
-[ "$identity_actual_sha256" = "$reviewed_jar_sha256" ] \
-  || fail "exact host identity JAR hash mismatch: expected $reviewed_jar_sha256 got $identity_actual_sha256"
-if pgrep -af 'CubismEditor5|CECubismEditorApp|wineserver' 2>/dev/null \
-  | grep -F -- "$golden_prefix" >/dev/null; then
+[ "$identity_actual_sha256" = "$reviewed_jar_sha256" ] ||
+  fail "exact host identity JAR hash mismatch: expected $reviewed_jar_sha256 got $identity_actual_sha256"
+if pgrep -af 'CubismEditor5|CECubismEditorApp|wineserver' 2>/dev/null |
+  grep -F -- "$golden_prefix" >/dev/null; then
   fail "golden Proton prefix is already in use: $golden_prefix"
 fi
 golden_bat_before="$(sha256_file "$bat")"
@@ -2261,7 +2508,7 @@ golden_bat_before="$(sha256_file "$bat")"
   printf 'officialBatSha256=%s\n' "$golden_bat_before"
   printf 'sourceFixtureSha256=%s\n' "$source_before_sha256"
   printf 'identity=PASS\n'
-} > "$identity_before"
+} >"$identity_before"
 identity_status='PASS'
 
 log "creating task directory and CoW prefix clone"
@@ -2275,7 +2522,7 @@ cloned_bat_before="$(sha256_file "$cloned_cubism/CubismEditor5.bat")"
 {
   printf 'clonedJarSha256=%s\n' "$cloned_jar_before"
   printf 'clonedBatSha256=%s\n' "$cloned_bat_before"
-} > "$evidence_dir/cloned-identity.properties"
+} >"$evidence_dir/cloned-identity.properties"
 local_copy_to "$repo_root/scripts/preview/archive-cubism-host-evidence.sh" "$task_dir/archive-cubism-host-evidence.sh"
 chmod 700 -- "$task_dir/archive-cubism-host-evidence.sh"
 local_copy_to "$agent" "$task_dir/turboism-agent.jar"
@@ -2314,18 +2561,18 @@ done
 if [ -n "$client_script" ]; then
   local_copy_to "$client_script" "$task_dir/$client_script_remote_name"
   if [ "$client_script_remote_name" = "mcp-host-validation-client.py" ]; then
-    reviewed_table_source="$(python3 "$reviewed_artifacts_tool" source)" \
-      || fail "reviewed release table cannot be resolved for the MCP client"
+    reviewed_table_source="$(python3 "$reviewed_artifacts_tool" source)" ||
+      fail "reviewed release table cannot be resolved for the MCP client"
     local_copy_to "$reviewed_table_source" "$task_dir/reviewed-releases.json"
   fi
   client_sha256="$(sha256_file "$client_script")"
-  [ "$client_sha256" = "$(sha256_file "$task_dir/$client_script_remote_name")" ] \
-    || fail "staged client script hash mismatch"
+  [ "$client_sha256" = "$(sha256_file "$task_dir/$client_script_remote_name")" ] ||
+    fail "staged client script hash mismatch"
   chmod 700 -- "$task_dir/$client_script_remote_name"
 fi
 verify_staged_artifacts before
 if [ "${#resolved_aux_agents[@]}" -gt 0 ]; then
-  cat "$local_tmp/aux-agent-hashes-before.properties" >> "$identity_before"
+  cat "$local_tmp/aux-agent-hashes-before.properties" >>"$identity_before"
   local_copy_to "$local_tmp/aux-agent-hashes-before.properties" \
     "$evidence_dir/aux-agent-hashes-before.properties"
   # identity_before already names the task-local evidence file.
@@ -2333,7 +2580,7 @@ fi
 local_copy_host_file "$fixture_source" "$fixture_path"
 fixture_before_sha256="$(sha256_file "$fixture_path")"
 [ "$fixture_before_sha256" = "$source_before_sha256" ] || fail "copied fixture hash differs from source"
-printf 'fixtureBeforeSha256=%s\n' "$fixture_before_sha256" > "$local_tmp/fixture-before.properties"
+printf 'fixtureBeforeSha256=%s\n' "$fixture_before_sha256" >"$local_tmp/fixture-before.properties"
 local_copy_to "$local_tmp/fixture-before.properties" "$evidence_dir/fixture-before.properties"
 
 win_home="$(z_path "$home_dir")"
@@ -2423,10 +2670,10 @@ for option in "${all_jvm_options[@]}"; do
   quoted_option="$(windows_java_tool_option "$option")"
   java_tool_options+="${java_tool_options:+ }$quoted_option"
 done
-[[ ! "$java_tool_options" =~ [[:cntrl:]] ]] \
-  || fail "combined JAVA_TOOL_OPTIONS contains an unsupported control character"
+[[ ! "$java_tool_options" =~ [[:cntrl:]] ]] ||
+  fail "combined JAVA_TOOL_OPTIONS contains an unsupported control character"
 
-cat > "$local_tmp/launch.bat" <<'BAT'
+cat >"$local_tmp/launch.bat" <<'BAT'
 @echo off
 setlocal
 BAT
@@ -2435,16 +2682,16 @@ for assignment in "${windows_environment[@]}"; do
   assignment="${assignment//\{HOME\}/$win_home}"
   assignment="${assignment//\{FIXTURE\}/$win_fixture}"
   assignment="${assignment//\{FIXTURE_NAME\}/$fixture_name}"
-  printf 'set "%s"\r\n' "$assignment" >> "$local_tmp/launch.bat"
+  printf 'set "%s"\r\n' "$assignment" >>"$local_tmp/launch.bat"
 done
-printf 'set "JAVA_TOOL_OPTIONS=%s"\r\n' "$java_tool_options" >> "$local_tmp/launch.bat"
+printf 'set "JAVA_TOOL_OPTIONS=%s"\r\n' "$java_tool_options" >>"$local_tmp/launch.bat"
 if [ -n "$cubism_java" ]; then
   win_task_launcher="$cubism_win\\CubismEditor5-java-override.bat"
-  cat >> "$local_tmp/launch.bat" <<BAT
+  cat >>"$local_tmp/launch.bat" <<BAT
 call "$win_task_launcher" "$win_fixture" > "$win_console" 2>&1
 BAT
 else
-  cat >> "$local_tmp/launch.bat" <<BAT
+  cat >>"$local_tmp/launch.bat" <<BAT
 call "$cubism_win\\CubismEditor5.bat" "$win_fixture" > "$win_console" 2>&1
 BAT
 fi
@@ -2453,7 +2700,7 @@ if [ "$exit_diagnostic" = 1 ]; then
   # overwrite ERRORLEVEL, write it once into task evidence, then return it
   # unchanged. Missing evidence means "not observed"; it never decides the run.
   win_exit_witness="$(z_path "$evidence_dir/editor-exit.properties")"
-  cat >> "$local_tmp/launch.bat" <<BAT
+  cat >>"$local_tmp/launch.bat" <<BAT
 set "TURBOISM_MI3D_EDITOR_EXIT_CODE=%ERRORLEVEL%"
 if not exist "$win_exit_witness" (
   (echo schemaVersion=1&echo taskId=$task_id&echo editorExitCode=%TURBOISM_MI3D_EDITOR_EXIT_CODE%&echo complete=true)>"$win_exit_witness"
@@ -2461,7 +2708,7 @@ if not exist "$win_exit_witness" (
 exit /b %TURBOISM_MI3D_EDITOR_EXIT_CODE%
 BAT
 else
-cat >> "$local_tmp/launch.bat" <<'BAT'
+  cat >>"$local_tmp/launch.bat" <<'BAT'
 exit /b %ERRORLEVEL%
 BAT
 fi
@@ -2487,7 +2734,7 @@ done
 if [ "$focus_editor_window" = 1 ]; then
   local_copy_to "$repo_root/scripts/preview/focus-cubism-validation-window.py" "$task_dir/focus-cubism-validation-window.py"
 fi
-cat > "$local_tmp/launch.sh" <<SH
+cat >"$local_tmp/launch.sh" <<SH
 #!/bin/sh
 set -u
 export DISPLAY="$display"
@@ -2533,14 +2780,14 @@ chmod 700 -- "$task_dir/launch.sh"
     printf 'linuxEnvironment.%s=%s\n' "$index" "${linux_environment[$index]}"
   done
   printf 'graphicsDevice=%s\n' "$graphics_device"
-} > "$evidence_dir/launch-environment.properties"
+} >"$evidence_dir/launch-environment.properties"
 
 # External-host admission is checked by the queue while holding its account lock.
 log "launching exact Cubism $version through official BAT"
 (
   cd "$task_dir" || exit 1
   nohup ./launch.sh </dev/null >/dev/null 2>&1 &
-  printf '%s\n' "$!" > "$evidence_dir/wrapper.pid"
+  printf '%s\n' "$!" >"$evidence_dir/wrapper.pid"
   record_owned_process_identity "$(cat "$evidence_dir/wrapper.pid")" wrapper
 )
 launched=1
@@ -2555,7 +2802,10 @@ if [ "${#ready_markers[@]}" -gt 0 ]; then
     if [ -n "$log_file" ]; then
       ready=1
       for marker in "${ready_markers[@]}"; do
-        runtime_log_contains "$log_file" "$marker" || { ready=0; break; }
+        runtime_log_contains "$log_file" "$marker" || {
+          ready=0
+          break
+        }
       done
       [ "$ready" = 0 ] || break
     fi
@@ -2593,17 +2843,23 @@ if [ "$mesa_gl_thread" = 1 ]; then
       if [ "${#ready_markers[@]}" -gt 0 ]; then
         ready_seen=1
         for marker in "${ready_markers[@]}"; do
-          runtime_log_contains "$log_file" "$marker" || { ready_seen=0; break; }
+          runtime_log_contains "$log_file" "$marker" || {
+            ready_seen=0
+            break
+          }
         done
         [ "$ready_seen" = 0 ] || break
       fi
     fi
-    remote_process_alive || { deferred_check_state=host-exited; break; }
+    remote_process_alive || {
+      deferred_check_state=host-exited
+      break
+    }
     sleep "$poll_seconds"
   done
   printf 'schemaVersion=1\nmesaGlThreadEffective=%s\ndeferredCheck=%s\n' \
     "$mesa_gl_thread" "$deferred_check_state" \
-    > "$evidence_dir/deferred-check.properties"
+    >"$evidence_dir/deferred-check.properties"
   if [ "$deferred_check_state" != active ]; then
     fail "mesaGlThread effective on but deferred GL error check is $deferred_check_state; refusing validation workload (risk of the T22 glthread-only regression)"
   fi
@@ -2635,34 +2891,34 @@ if [ -n "$client_script" ]; then
     client_mode_arguments+=(--native-edit)
   fi
   if [ "$native_observation" = 1 ]; then
-    [ "$version" = 5303 ] && [ "$client_script_remote_name" = mcp-host-validation-client.py ] \
-      || fail 'native observation requires the exact reviewed 5303 MCP client'
+    [ "$version" = 5303 ] && [ "$client_script_remote_name" = mcp-host-validation-client.py ] ||
+      fail 'native observation requires the exact reviewed 5303 MCP client'
     client_mode_arguments+=(--native-observe)
   fi
   for option in "${jvm_options[@]}"; do
     if [ "$option" = "-Dturboism.validation.readOnlyInspection=true" ]; then
-      [ "$client_script_remote_name" = "mcp-host-validation-client.py" ] \
-        || fail "read-only inspection requires the pinned MCP validation client"
+      [ "$client_script_remote_name" = "mcp-host-validation-client.py" ] ||
+        fail "read-only inspection requires the pinned MCP validation client"
       if [ "$native_observation" = 0 ] && [ "$native_editing" = 0 ]; then client_mode_arguments+=(--read-only-inspection); fi
     fi
     if [ "$option" = "-Dturboism.validation.headEditing=true" ]; then
-      [ "$client_script_remote_name" = "mcp-host-validation-client.py" ] \
-        || fail "head editing requires the pinned MCP validation client"
+      [ "$client_script_remote_name" = "mcp-host-validation-client.py" ] ||
+        fail "head editing requires the pinned MCP validation client"
       client_mode_arguments+=(--head-edit)
     fi
     if [ "$option" = "-Dturboism.validation.headPersistence=true" ]; then
-      [ "$client_script_remote_name" = "mcp-host-validation-client.py" ] \
-        || fail "head persistence requires the pinned MCP validation client"
+      [ "$client_script_remote_name" = "mcp-host-validation-client.py" ] ||
+        fail "head persistence requires the pinned MCP validation client"
       client_mode_arguments+=(--head-save)
     fi
     if [ "$option" = "-Dturboism.validation.headPoseQA=true" ]; then
-      [ "$client_script_remote_name" = "mcp-host-validation-client.py" ] \
-        || fail "head pose QA requires the pinned MCP validation client"
+      [ "$client_script_remote_name" = "mcp-host-validation-client.py" ] ||
+        fail "head pose QA requires the pinned MCP validation client"
       client_mode_arguments+=(--head-qa)
     fi
   done
   if ! "${client_command[@]}" "$home_dir" "$task_id" "${client_mode_arguments[@]}" \
-    > "$evidence_dir/client.out" 2> "$evidence_dir/client.err"; then
+    >"$evidence_dir/client.out" 2>"$evidence_dir/client.err"; then
     fail "task-local validation client failed"
   fi
 fi
@@ -2756,8 +3012,8 @@ elif [ -n "$wrapper_exit" ] && [ "$wrapper_exit" != 0 ] && [ "$wrapper_exit" != 
   fail "official launcher cleanup exited with unexpected code $wrapper_exit"
 fi
 if [ -n "$cubism_java_console_marker" ]; then
-  grep -Fq -- "$cubism_java_console_marker" "$evidence_dir/cubism-console.txt" \
-    || fail "Cubism Java identity marker was not observed: $cubism_java_console_marker"
+  grep -Fq -- "$cubism_java_console_marker" "$evidence_dir/cubism-console.txt" ||
+    fail "Cubism Java identity marker was not observed: $cubism_java_console_marker"
 fi
 verify_staged_artifacts after
 if [ "${#resolved_aux_agents[@]}" -gt 0 ]; then
