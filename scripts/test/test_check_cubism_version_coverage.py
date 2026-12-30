@@ -1177,10 +1177,10 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 self.assertEqual(low, 1)
 
     def test_editor_swing_history_undo_semantics_verification(self) -> None:
-        """_verify_editor_swing_history_undo_semantics passes valid layouts and rejects mismatches."""
-        from check_cubism_version_coverage import (
-            _load_bytecode_verifier,
-            _verify_editor_swing_history_undo_semantics,
+        """verify_editor_swing_history_undo_semantics passes valid layouts and rejects mismatches."""
+        from check_cubism_version_coverage import _load_bytecode_verifier
+        from cubism_bytecode_semantics import (
+            verify_editor_swing_history_undo_semantics as _verify_editor_swing_history_undo_semantics,
         )
 
         sources = {
