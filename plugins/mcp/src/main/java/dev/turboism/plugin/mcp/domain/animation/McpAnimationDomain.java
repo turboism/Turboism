@@ -28,6 +28,7 @@ import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
 import dev.turboism.sdk.cubism.model.AnimationResourceTrackRef;
 import dev.turboism.sdk.cubism.model.AnimationResourceTree;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationTimelineEditException;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
@@ -44,6 +45,8 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 
 /**
  * MCP tool domain exposing animation document reads, implemented scene/keyframe/Bezier-handle writes,
@@ -826,6 +829,42 @@ public final class McpAnimationDomain {
         } catch (IllegalArgumentException failure) {
             throw new IllegalArgumentException("Unsupported physics curveMode: " + text, failure);
         }
+    }
+
+    <R> Map<String, Object> executeTimelineEdit(
+            final String tool,
+            final Map<String, Object> args,
+            final Function<Map<String, Object>, R> requestParser,
+            final BiFunction<AnimationScene, R, Map<String, Object>> planRunner,
+            final BiFunction<AnimationScene, R, Map<String, Object>> applyRunner) {
+        final boolean dryRun;
+        try {
+            dryRun = optionalBoolean(args.get("dryRun"), false);
+        } catch (RuntimeException failure) {
+            return error(errorCode(failure));
+        }
+        if (dryRun) {
+            try {
+                final AnimationDocument document = requireAnimationDocument();
+                final AnimationScene scene =
+                        McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+                final R request = requestParser.apply(args);
+                return McpWriteResults.envelope(planRunner.apply(scene, request));
+            } catch (RuntimeException failure) {
+                return error(errorCode(failure));
+            }
+        }
+        return idempotentWrite(tool, args, () -> {
+            final AnimationDocument document = requireAnimationDocument();
+            final AnimationScene scene =
+                    McpAnimationProjection.resolveScene(document, optionalText(args.get("sceneGuid")));
+            final R request = requestParser.apply(args);
+            try {
+                return McpWriteResults.envelope(applyRunner.apply(scene, request));
+            } catch (AnimationTimelineEditException preflight) {
+                return preflightError(preflight.issues());
+            }
+        });
     }
 
     Map<String, Object> idempotentWrite(
