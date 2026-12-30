@@ -34,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,6 +43,8 @@ import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
@@ -181,8 +184,12 @@ class DocumentArchiveExtensionTest {
             assertFalse(service.settings().writeConfigToProjectFile());
             assertFalse(service.settings().useStandaloneFormat());
             service.attachEventBroker(broker);
-            final List<DocumentArchiveSettings> directEvents = new ArrayList<>();
-            final Registration reg = service.onSettingsChanged(directEvents::add);
+            final List<DocumentArchiveSettings> directEvents = new CopyOnWriteArrayList<>();
+            final CountDownLatch firstDirectEvent = new CountDownLatch(1);
+            final Registration reg = service.onSettingsChanged(settings -> {
+                directEvents.add(settings);
+                firstDirectEvent.countDown();
+            });
 
             // Default writeConfigToProjectFile=false skips embedding into vanilla archive.
             service.writeUtf8("doc-1", "mirror-relation", "{\"relations\":[]}");
@@ -194,6 +201,7 @@ class DocumentArchiveExtensionTest {
 
             // Toggle false -> true: queues persistence and embeds turboism/*.json on native save.
             service.applySettings(new DocumentArchiveSettings(true, false));
+            assertTrue(firstDirectEvent.await(3, TimeUnit.SECONDS));
             assertEquals(1, directEvents.size());
             assertTrue(directEvents.get(0).writeConfigToProjectFile());
             assertTrue(firstBusEvent.await(3, TimeUnit.SECONDS));
@@ -214,8 +222,9 @@ class DocumentArchiveExtensionTest {
             // Toggle true -> false: queues cleanup and omits turboism/*.json on native save back to vanilla archive.
             reg.close();
             service.applySettings(new DocumentArchiveSettings(false, false));
-            assertEquals(1, directEvents.size(), "closed listener must not receive further updates");
             assertTrue(secondBusEvent.await(3, TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+            assertEquals(1, directEvents.size(), "closed listener must not receive further updates");
             assertEquals(2, busEvents.size());
             assertTrue(busEvents.get(1).previous().writeConfigToProjectFile());
             assertFalse(busEvents.get(1).current().writeConfigToProjectFile());
@@ -473,18 +482,260 @@ class DocumentArchiveExtensionTest {
             final RuntimeDocumentArchiveService service = new RuntimeDocumentArchiveService();
             service.attachEventBroker(broker);
 
-            final List<DocumentArchiveSettings> healthyNotifications = new ArrayList<>();
+            final List<DocumentArchiveSettings> healthyNotifications = new CopyOnWriteArrayList<>();
+            final CountDownLatch healthyDelivered = new CountDownLatch(1);
             service.onSettingsChanged(settings -> {
                 throw new IllegalStateException("boom from failing listener");
             });
-            service.onSettingsChanged(healthyNotifications::add);
+            service.onSettingsChanged(settings -> {
+                healthyNotifications.add(settings);
+                healthyDelivered.countDown();
+            });
 
             // Must not throw out of applySettings (protects RuntimeSettingsFileService post-commit callback).
             service.applySettings(new DocumentArchiveSettings(true, false));
 
             assertTrue(service.settings().writeConfigToProjectFile());
+            assertTrue(healthyDelivered.await(3, TimeUnit.SECONDS), "subsequent listener must still be notified");
             assertEquals(1, healthyNotifications.size(), "subsequent listener must still be notified");
             assertTrue(busDelivered.await(3, TimeUnit.SECONDS), "EventBus update must still be published");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void pluginOwnedOnSettingsChangedRunsAsynchronouslyOffApplySettingsThread() throws Exception {
+        final RuntimeScheduler scheduler =
+                RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8, new CopyOnWriteArrayList<>());
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner pluginOwner = broker.admit("dev.example.archive.async");
+            final RuntimeDocumentArchiveService service = new RuntimeDocumentArchiveService();
+            service.attachEventBroker(broker);
+
+            final Thread callerThread = Thread.currentThread();
+            final AtomicReference<Thread> callbackThread = new AtomicReference<>();
+            final CountDownLatch applyReturned = new CountDownLatch(1);
+            final CountDownLatch callbackDone = new CountDownLatch(1);
+            service.onSettingsChanged(pluginOwner.key(), settings -> {
+                callbackThread.set(Thread.currentThread());
+                try {
+                    // Proves applySettings returns without waiting for the plugin callback.
+                    if (applyReturned.await(3, TimeUnit.SECONDS) && settings.writeConfigToProjectFile()) {
+                        callbackDone.countDown();
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            pluginOwner.activate();
+
+            service.applySettings(new DocumentArchiveSettings(true, false));
+            applyReturned.countDown();
+
+            assertTrue(callbackDone.await(3, TimeUnit.SECONDS), "plugin callback must run asynchronously");
+            assertNotNull(callbackThread.get());
+            assertFalse(
+                    callerThread == callbackThread.get(),
+                    "plugin settings listener must not execute inline on the applySettings caller thread");
+
+            pluginOwner.beginClosing();
+            assertTrue(pluginOwner.awaitQuiescence(Duration.ofSeconds(2)));
+            pluginOwner.close();
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void pluginOwnedOnSettingsChangedRecordsSubscriberFailuresAndQuarantinesWithoutAffectingHealthyListeners()
+            throws Exception {
+        final RuntimeScheduler scheduler =
+                RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8, new CopyOnWriteArrayList<>());
+        try {
+            final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
+            final List<RuntimeEventBroker.SubscriberFailure> failures = new CopyOnWriteArrayList<>();
+            final CountDownLatch quarantined = new CountDownLatch(1);
+            final RuntimeEventBroker broker = new RuntimeEventBroker(
+                    scheduler,
+                    64,
+                    diag -> {
+                        diagnostics.add(diag);
+                        if (diag.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_QUARANTINED
+                                && "dev.example.archive.faulty"
+                                        .equals(diag.owner().pluginId())) {
+                            quarantined.countDown();
+                        }
+                    },
+                    failures::add,
+                    Duration.ofNanos(1));
+
+            final RuntimeDocumentArchiveService service = new RuntimeDocumentArchiveService();
+            service.attachEventBroker(broker);
+
+            final RuntimeEventBroker.Owner faultyOwner = broker.admit("dev.example.archive.faulty");
+            final RuntimeEventBroker.Owner healthyOwner = broker.admit("dev.example.archive.healthy");
+            final AtomicInteger faultyCalls = new AtomicInteger();
+            final CountDownLatch healthyCalls = new CountDownLatch(3);
+            service.onSettingsChanged(faultyOwner.key(), settings -> {
+                faultyCalls.incrementAndGet();
+                throw new IllegalStateException("faulty archive settings listener");
+            });
+            service.onSettingsChanged(healthyOwner.key(), settings -> healthyCalls.countDown());
+            faultyOwner.activate();
+            healthyOwner.activate();
+
+            service.applySettings(new DocumentArchiveSettings(true, false));
+            service.applySettings(new DocumentArchiveSettings(true, true));
+            service.applySettings(new DocumentArchiveSettings(false, true));
+
+            assertTrue(healthyCalls.await(3, TimeUnit.SECONDS), "healthy plugin must keep receiving updates");
+            assertTrue(quarantined.await(3, TimeUnit.SECONDS), "repeated failing plugin must be quarantined");
+            assertEquals(3, faultyCalls.get());
+            assertTrue(
+                    failures.stream()
+                            .anyMatch(f -> "dev.example.archive.faulty"
+                                            .equals(f.owner().pluginId())
+                                    && "cubism.archive.extension.settings.observe".equals(f.operationId())
+                                    && "java.lang.IllegalStateException".equals(f.exceptionType())),
+                    "subscriberFailureSink must record failure under cubism.archive.extension.settings.observe: "
+                            + failures);
+            assertTrue(
+                    diagnostics.stream()
+                            .anyMatch(d -> d.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED
+                                    && "dev.example.archive.faulty"
+                                            .equals(d.owner().pluginId())),
+                    "deliveryDiagnostics must record SUBSCRIBER_FAILED for faulty plugin");
+
+            final CountDownLatch postQuarantineHealthy = new CountDownLatch(1);
+            service.onSettingsChanged(healthyOwner.key(), settings -> postQuarantineHealthy.countDown());
+            service.applySettings(new DocumentArchiveSettings(false, false));
+            assertTrue(postQuarantineHealthy.await(3, TimeUnit.SECONDS));
+            assertEquals(3, faultyCalls.get(), "quarantined plugin must not receive further settings updates");
+
+            faultyOwner.beginClosing();
+            assertTrue(faultyOwner.awaitQuiescence(Duration.ofSeconds(2)));
+            faultyOwner.close();
+            healthyOwner.beginClosing();
+            assertTrue(healthyOwner.awaitQuiescence(Duration.ofSeconds(2)));
+            healthyOwner.close();
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void closingRegistrationOrBrokerOwnerStopsPluginSettingsDeliveries() throws Exception {
+        final RuntimeScheduler scheduler =
+                RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8, new CopyOnWriteArrayList<>());
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeDocumentArchiveService service = new RuntimeDocumentArchiveService();
+            service.attachEventBroker(broker);
+
+            final RuntimeEventBroker.Owner regCloseOwner = broker.admit("dev.example.archive.reg-close");
+            final RuntimeEventBroker.Owner ownerCloseOwner = broker.admit("dev.example.archive.owner-close");
+            final RuntimeEventBroker.Owner sentinelOwner = broker.admit("dev.example.archive.sentinel");
+            final AtomicInteger regCloseCalls = new AtomicInteger();
+            final AtomicInteger ownerCloseCalls = new AtomicInteger();
+            final CountDownLatch firstRound = new CountDownLatch(2);
+            final CountDownLatch secondSentinel = new CountDownLatch(2);
+
+            final Registration reg = service.onSettingsChanged(regCloseOwner.key(), settings -> {
+                regCloseCalls.incrementAndGet();
+                firstRound.countDown();
+            });
+            // Intentionally do not close this registration; closing the broker owner must stop deliveries.
+            service.onSettingsChanged(ownerCloseOwner.key(), settings -> {
+                ownerCloseCalls.incrementAndGet();
+                firstRound.countDown();
+            });
+            service.onSettingsChanged(sentinelOwner.key(), settings -> secondSentinel.countDown());
+
+            regCloseOwner.activate();
+            ownerCloseOwner.activate();
+            sentinelOwner.activate();
+
+            service.applySettings(new DocumentArchiveSettings(true, false));
+            assertTrue(firstRound.await(3, TimeUnit.SECONDS));
+            assertEquals(1, regCloseCalls.get());
+            assertEquals(1, ownerCloseCalls.get());
+
+            reg.close();
+            ownerCloseOwner.beginClosing();
+            assertTrue(ownerCloseOwner.awaitQuiescence(Duration.ofSeconds(2)));
+            ownerCloseOwner.close();
+
+            service.applySettings(new DocumentArchiveSettings(false, true));
+            assertTrue(secondSentinel.await(3, TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+            assertEquals(1, regCloseCalls.get(), "closed registration must stop receiving settings updates");
+            assertEquals(1, ownerCloseCalls.get(), "closed broker owner must stop receiving settings updates");
+
+            regCloseOwner.beginClosing();
+            assertTrue(regCloseOwner.awaitQuiescence(Duration.ofSeconds(2)));
+            regCloseOwner.close();
+            sentinelOwner.beginClosing();
+            assertTrue(sentinelOwner.awaitQuiescence(Duration.ofSeconds(2)));
+            sentinelOwner.close();
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void standaloneServiceUsesSynchronousFallbackAndMigratesInternalListenersAcrossAttachDetach() throws Exception {
+        final RuntimeDocumentArchiveService service = new RuntimeDocumentArchiveService();
+        assertNull(service.attachedEventBroker(), "standalone service must report null attachedEventBroker");
+
+        final List<DocumentArchiveSettings> observed = new CopyOnWriteArrayList<>();
+        final AtomicReference<CountDownLatch> nextLatch = new AtomicReference<>();
+        final Registration reg = service.onSettingsChanged(settings -> {
+            observed.add(settings);
+            final CountDownLatch latch = nextLatch.get();
+            if (latch != null) {
+                latch.countDown();
+            }
+        });
+
+        // 1. Standalone synchronousOnly() delivery before any session broker is attached.
+        service.applySettings(new DocumentArchiveSettings(true, false));
+        assertEquals(1, observed.size());
+        assertTrue(observed.get(0).writeConfigToProjectFile());
+        assertNull(service.attachedEventBroker());
+
+        // 2. Attaching a session broker migrates the internal listener onto the session broker.
+        final RuntimeScheduler scheduler =
+                RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8, new CopyOnWriteArrayList<>());
+        try {
+            final RuntimeEventBroker sessionBroker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker otherBroker = new RuntimeEventBroker(scheduler);
+            service.attachEventBroker(sessionBroker);
+            assertEquals(sessionBroker, service.attachedEventBroker());
+
+            final CountDownLatch migratedDelivery = new CountDownLatch(1);
+            nextLatch.set(migratedDelivery);
+            service.applySettings(new DocumentArchiveSettings(true, true));
+            assertTrue(migratedDelivery.await(3, TimeUnit.SECONDS), "migrated internal listener must receive update");
+            assertEquals(2, observed.size());
+            assertTrue(observed.get(1).useStandaloneFormat());
+
+            // 3. CAS safety on detachEventBroker: mismatched broker returns false and leaves attached broker intact.
+            assertFalse(service.detachEventBroker(otherBroker));
+            assertEquals(sessionBroker, service.attachedEventBroker());
+
+            // 4. Matching detach clears attachedEventBroker to null and restores synchronous fallback delivery.
+            assertTrue(service.detachEventBroker(sessionBroker));
+            assertNull(service.attachedEventBroker());
+            nextLatch.set(null);
+            service.applySettings(new DocumentArchiveSettings(false, false));
+            assertEquals(3, observed.size());
+            assertFalse(observed.get(2).writeConfigToProjectFile());
+
+            reg.close();
+            service.applySettings(new DocumentArchiveSettings(true, false));
+            assertEquals(3, observed.size(), "closed internal listener must not receive further updates");
         } finally {
             scheduler.shutdown();
         }
