@@ -35,6 +35,7 @@ class LegacyUiVerificationContext:
     require_field_selector: RequireFieldSelector
 
     def load_class(self, slug: str) -> tuple[str | None, dict[tuple[str, str], bytes], list[Any]]:
+        """Load the owner internal name, method bytecode map, and constant pool for a legacy-ui slug."""
         cls_alias = f"{_LEGACY_UI_PREFIX}{slug}.class"
         cls_sel = self.by_alias.get(cls_alias)
         if cls_sel is None:
@@ -61,6 +62,7 @@ class LegacyUiVerificationContext:
     def require_field(
         self, slug: str, slot_suffix: str, owner: str, expected_descriptor: str
     ) -> str | None:
+        """Require a legacy-ui field selector matching the expected owner and JVM descriptor."""
         return self.require_field_selector(
             self.by_alias,
             f"{_LEGACY_UI_PREFIX}{slug}.{slot_suffix}",
@@ -74,6 +76,7 @@ class LegacyUiVerificationContext:
     def extract_flow(
         self, code_bytes: bytes, cp: list[Any], owner_internal_name: str
     ) -> dict[str, Any]:
+        """Extract reference/array field read, write, and two-field invocation flows from method bytecode."""
         return _extract_reference_field_flow(
             code_bytes, cp, owner_internal_name, self.decode_method_instructions
         )
