@@ -31,6 +31,8 @@ import java.util.function.Supplier;
 public final class HierarchyRelationCapture {
     private static final String OPERATION_ID = "history.relation.set-parent";
     private static final String PART_CHILDREN_ALIAS = "cubism.editor-model.part-source.children";
+    private static final String ART_PATH_CLASS_ALIAS = "cubism.editor-model.art-path-source.class";
+    private static final String ALL_ART_PATHS_ALIAS = "cubism.editor-model.model-source.all-art-paths";
 
     private HierarchyRelationCapture() {}
 
@@ -229,6 +231,7 @@ public final class HierarchyRelationCapture {
     private static boolean isPartChild(final ObjectType type) {
         return type == ObjectType.PART
                 || type == ObjectType.ART_MESH
+                || type == ObjectType.ART_PATH
                 || type == ObjectType.WARP_DEFORMER
                 || type == ObjectType.ROTATION_DEFORMER;
     }
@@ -247,8 +250,12 @@ public final class HierarchyRelationCapture {
                 switch (type) {
                     case PART -> "cubism.editor-model.model-source.parts";
                     case ART_MESH -> "cubism.editor-model.model-source.all-art-meshes";
+                    case ART_PATH -> ALL_ART_PATHS_ALIAS;
                     case WARP_DEFORMER, ROTATION_DEFORMER -> "cubism.editor-model.model-source.all-deformers";
                 };
+        if (type == ObjectType.ART_PATH && !resolver.hasAlias(alias)) {
+            throw unavailable("Editor " + role + " source collection is unavailable.");
+        }
         final Object raw = resolver.invoke(alias, modelSource);
         if (!(raw instanceof List<?> sources)) {
             throw unavailable("Editor " + role + " source collection is unavailable.");
@@ -357,6 +364,9 @@ public final class HierarchyRelationCapture {
         if (resolver.isInstance("cubism.editor-model.art-mesh-source.class", source)) {
             return ObjectType.ART_MESH;
         }
+        if (resolver.hasAlias(ART_PATH_CLASS_ALIAS) && resolver.isInstance(ART_PATH_CLASS_ALIAS, source)) {
+            return ObjectType.ART_PATH;
+        }
         if (resolver.isInstance("cubism.editor-model.warp-source.class", source)) {
             return ObjectType.WARP_DEFORMER;
         }
@@ -412,6 +422,7 @@ public final class HierarchyRelationCapture {
     private enum ObjectType {
         PART("PART"),
         ART_MESH("ART_MESH"),
+        ART_PATH("ART_PATH"),
         WARP_DEFORMER("WARP_DEFORMER"),
         ROTATION_DEFORMER("ROTATION_DEFORMER");
 
