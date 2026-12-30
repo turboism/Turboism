@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.48` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 241 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 243 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -244,7 +244,9 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.documents.export_embedded_model` | 通过包范围 WRITE 授权和类型化导出选项导出嵌入式 MOC3 模型产物。 |
 | `turboism.documents.export_motion` | 通过授权 WRITE 句柄和类型化导出选项导出 `.motion3.json` 动作文件。 |
 | `turboism.documents.import_motion` | 通过授权 READ 句柄和类型化导入选项将 `.motion3.json` 或旧版 `.mtn` 动作文件导入 Live2D 模型轨道。 |
-| `turboism.documents.export_physics_settings` | 通过授权 WRITE 句柄导出 `.physics3.json` 物理设置。 |
+| `turboism.documents.export_physics_settings` | 通过授权 WRITE 句柄导出 `.physics3.json` 物理设置（支持可选 `ignorePhysicsFps`）。 |
+| `turboism.documents.export_model_as_png` | 通过授权 WRITE 句柄将当前模型导出为 PNG 图像（需 `widthPixels`、`heightPixels`，支持可选 `backgroundColor`）。 |
+| `turboism.documents.export_model_as_psd` | 通过授权 WRITE 句柄将当前模型导出为分层 PSD 图像（需 `widthPixels`、`heightPixels`，支持可选 `backgroundColor`）。 |
 | `turboism.documents.apply_modeling_template` | 通过授权 READ 句柄应用 `.cmo3` 建模模板。 |
 | `turboism.documents.replace_model` | 通过授权 READ 句柄替换动画轨道中的模型引用。 |
 | `turboism.documents.replace_model_resource` | 通过授权 READ 句柄替换模型资源。 |
@@ -573,7 +575,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 241 个类型化工具工作流。 |
+| `mcp.tools` | 发布 243 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |

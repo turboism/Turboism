@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp.domain.session;
 
 import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.session.export.McpDocumentImageExportHelper;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
@@ -11,6 +12,7 @@ import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.command.*;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.PartPackageService;
 import dev.turboism.sdk.cubism.model.PartPackageSummary;
@@ -54,6 +56,10 @@ public final class McpDocumentFileDomain {
     public static final String IMPORT_MOTION = "turboism.documents.import_motion";
     /** Constant or field for export physics settings. */
     public static final String EXPORT_PHYSICS_SETTINGS = "turboism.documents.export_physics_settings";
+    /** Constant or field for export model as PNG. */
+    public static final String EXPORT_MODEL_AS_PNG = "turboism.documents.export_model_as_png";
+    /** Constant or field for export model as PSD. */
+    public static final String EXPORT_MODEL_AS_PSD = "turboism.documents.export_model_as_psd";
     /** Constant or field for apply modeling template. */
     public static final String APPLY_MODELING_TEMPLATE = "turboism.documents.apply_modeling_template";
     /** Constant or field for replace model. */
@@ -70,8 +76,10 @@ public final class McpDocumentFileDomain {
     public static final int MAX_OPERATIONS = 128;
 
     private static final String PROVIDER_CAPABILITY = "cubism.editor-ui.top-menu";
+    private static final String EXPORT_CAPABILITY = "cubism.editor-command.export";
     private static final Set<String> OPEN_EXTENSIONS = Set.of("cmo3", "psd", "can3");
     private static final Set<String> PSD_EXTENSIONS = Set.of("psd");
+    private static final Set<String> PNG_EXTENSIONS = Set.of("png");
     private static final Set<String> SAVE_AS_EXTENSIONS = Set.of("cmo3", "can3");
     private static final Set<String> CSV_EXTENSIONS = Set.of("csv");
     private static final Set<String> CAN3_EXTENSIONS = Set.of("can3");
@@ -274,7 +282,19 @@ public final class McpDocumentFileDomain {
                 EditorFileCommand.EXPORT_PHYSICS_SETTINGS,
                 JSON_EXTENSIONS,
                 "authorized_export_physics_settings",
-                "Typed WRITE grant physics3.json export; no persistence proof.");
+                "Typed WRITE grant physics3.json export with optional ignorePhysicsFps; no persistence proof.");
+        var exportModelAsPng = parameterizedFileTool(
+                EXPORT_MODEL_AS_PNG,
+                EditorParameterizedCommand.EXPORT_MODEL_AS_PNG,
+                PNG_EXTENSIONS,
+                "authorized_export_model_as_png",
+                "Typed WRITE grant model PNG preview export with dimensions and optional backgroundColor; no persistence proof.");
+        var exportModelAsPsd = parameterizedFileTool(
+                EXPORT_MODEL_AS_PSD,
+                EditorParameterizedCommand.EXPORT_MODEL_AS_PSD,
+                PSD_EXTENSIONS,
+                "authorized_export_model_as_psd",
+                "Typed WRITE grant model layered PSD export with dimensions and optional backgroundColor; no persistence proof.");
         var applyModelingTemplate = fileTool(
                 APPLY_MODELING_TEMPLATE,
                 EditorFileCommand.MODELING_TEMPLATE,
@@ -335,6 +355,8 @@ public final class McpDocumentFileDomain {
                 exportMotion,
                 importMotion,
                 exportPhysicsSettings,
+                exportModelAsPng,
+                exportModelAsPsd,
                 applyModelingTemplate,
                 replaceModel,
                 replaceModelResource,
@@ -366,6 +388,48 @@ public final class McpDocumentFileDomain {
                         execution,
                         args -> rawExecute(args, command, allowedExtensions))
                 .withPublicHandler(args -> execute(args, command, allowedExtensions));
+    }
+
+    private McpRegisteredTool parameterizedFileTool(
+            String toolName,
+            EditorParameterizedCommand command,
+            Set<String> allowedExtensions,
+            String operationName,
+            String reason) {
+        final List<String> versions = McpVersionMatrix.capability(EXPORT_CAPABILITY);
+        return McpRegisteredTool.typed(
+                        McpDocumentFileSchemas.definition(toolName),
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                EXPORT_CAPABILITY,
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        operationName,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        reason))),
+                        execution,
+                        args -> rawExecuteParameterized(args, command, allowedExtensions))
+                .withPublicHandler(args -> executeParameterized(args, command, allowedExtensions));
+    }
+
+    private Map<String, Object> rawExecuteParameterized(
+            Map<String, Object> args, EditorParameterizedCommand command, Set<String> allowedExtensions) {
+        var job = admitParameterized(args, command, allowedExtensions);
+        if (job == null) return conflictOrError(args);
+        run(job);
+        return output(job);
+    }
+
+    private Map<String, Object> executeParameterized(
+            Map<String, Object> args, EditorParameterizedCommand command, Set<String> allowedExtensions) {
+        var job = admitParameterized(args, command, allowedExtensions);
+        if (job == null) return conflictOrError(args);
+        return dispatchJob(job);
     }
 
     private Map<String, Object> rawExecute(
@@ -426,35 +490,44 @@ public final class McpDocumentFileDomain {
     }
 
     private Job admitInPlaceSave(Map<String, Object> args) {
-        String session = McpRequestRegistry.currentSessionId();
-        if (session.isBlank()) return null;
-        var key = new Key(session, (String) args.get("operationId"));
-        String fingerprint = McpWriteResults.digest(Map.of("command", EditorCommand.SAVE.id(), "arguments", args));
-        synchronized (jobs) {
-            var old = jobs.get(key);
-            if (old != null) return old.fingerprint.equals(fingerprint) ? old : null;
-            if (McpWriteResults.sessionEntryCount(jobs, Key::session, session) >= MAX_OPERATIONS) return null;
-            var snapshot = new LinkedHashMap<String, Object>(args);
-            snapshot.put("expectedState", expected(args));
-            var job = new Job(key, fingerprint, Map.copyOf(snapshot), null, Set.of(), Optional.empty(), false);
-            jobs.put(key, job);
-            return job;
-        }
+        return admitJob(args, EditorCommand.SAVE.id(), null, null, null, Optional.empty(), Optional.empty(), false);
     }
 
     private Job admit(Map<String, Object> args, EditorFileCommand command, Set<String> allowedExtensions) {
         boolean useDocumentSnapshot = resolveStateMode(command, args);
         Optional<EditorFileCommandOptions> options = McpDocumentFileOptionParser.parseOptions(command, args);
+        return admitJob(
+                args, command.id(), command, null, allowedExtensions, options, Optional.empty(), useDocumentSnapshot);
+    }
+
+    private Job admitParameterized(
+            Map<String, Object> args, EditorParameterizedCommand command, Set<String> allowedExtensions) {
+        McpDocumentImageExportHelper.validateImageDimensions(args);
+        Optional<Color> backgroundColor = McpDocumentFileOptionParser.parseOptionalBackgroundColor(args);
+        return admitJob(args, command.id(), null, command, allowedExtensions, Optional.empty(), backgroundColor, false);
+    }
+
+    private Job admitJob(
+            Map<String, Object> args,
+            String commandId,
+            EditorFileCommand command,
+            EditorParameterizedCommand parameterizedCommand,
+            Set<String> allowedExtensions,
+            Optional<EditorFileCommandOptions> options,
+            Optional<Color> backgroundColor,
+            boolean useDocumentSnapshot) {
         String session = McpRequestRegistry.currentSessionId();
         if (session.isBlank()) return null;
         var key = new Key(session, (String) args.get("operationId"));
-        String fingerprint = McpWriteResults.digest(Map.of(
-                "command",
-                command.id(),
-                "extensions",
-                allowedExtensions.stream().sorted().toList(),
-                "arguments",
-                args));
+        String fingerprint = allowedExtensions == null
+                ? McpWriteResults.digest(Map.of("command", commandId, "arguments", args))
+                : McpWriteResults.digest(Map.of(
+                        "command",
+                        commandId,
+                        "extensions",
+                        allowedExtensions.stream().sorted().toList(),
+                        "arguments",
+                        args));
         synchronized (jobs) {
             var old = jobs.get(key);
             if (old != null) return old.fingerprint.equals(fingerprint) ? old : null;
@@ -464,7 +537,15 @@ public final class McpDocumentFileDomain {
                 snapshot.put("expectedState", expected(args));
             }
             var job = new Job(
-                    key, fingerprint, Map.copyOf(snapshot), command, allowedExtensions, options, useDocumentSnapshot);
+                    key,
+                    fingerprint,
+                    Map.copyOf(snapshot),
+                    command,
+                    parameterizedCommand,
+                    allowedExtensions == null ? Set.of() : allowedExtensions,
+                    options,
+                    backgroundColor,
+                    useDocumentSnapshot);
             jobs.put(key, job);
             return job;
         }
@@ -534,6 +615,10 @@ public final class McpDocumentFileDomain {
         }
         boolean nativeStarted = false;
         try {
+            if (job.parameterizedCommand != null) {
+                runParameterizedFileExport(job);
+                return;
+            }
             if (job.command == null) {
                 runInPlaceSave(job);
                 return;
@@ -680,7 +765,7 @@ public final class McpDocumentFileDomain {
                 successCode = (!useSnapshot && (after == null || !after.equals(expected)))
                         ? "STATE_READBACK_WARNING"
                         : "NATIVE_SAVE_REPORTED";
-            } else if (expectsUnchangedModelState(job.command, useSnapshot)
+            } else if ((job.parameterizedCommand != null || expectsUnchangedModelState(job.command, useSnapshot))
                     && (after == null || !after.equals(expected))) {
                 successCode = "STATE_READBACK_WARNING";
             } else {
@@ -692,6 +777,21 @@ public final class McpDocumentFileDomain {
         } else {
             finish(job, "NOT_APPLIED", result.status().name(), result.status().name(), after);
         }
+    }
+
+    private void runParameterizedFileExport(Job job) {
+        McpDocumentImageExportHelper.runExport(
+                job.key.session,
+                job.args,
+                expected(job.args),
+                job.parameterizedCommand,
+                job.allowedExtensions,
+                job.backgroundColor,
+                commands,
+                grants,
+                state,
+                (outcome, code, nativeStatus, after) -> finish(job, outcome, code, nativeStatus, after),
+                (result, expected, after) -> finishFileCommandResult(job, result, expected, false, after));
     }
 
     private void runInPlaceSave(Job job) {
@@ -850,8 +950,10 @@ public final class McpDocumentFileDomain {
         final String fingerprint;
         final Map<String, Object> args;
         final EditorFileCommand command;
+        final EditorParameterizedCommand parameterizedCommand;
         final Set<String> allowedExtensions;
         final Optional<EditorFileCommandOptions> options;
+        final Optional<Color> backgroundColor;
         final boolean useDocumentSnapshot;
         boolean claimed;
         String outcome = "QUEUED", code = "QUEUED", nativeStatus;
@@ -862,15 +964,19 @@ public final class McpDocumentFileDomain {
                 String fingerprint,
                 Map<String, Object> args,
                 EditorFileCommand command,
+                EditorParameterizedCommand parameterizedCommand,
                 Set<String> allowedExtensions,
                 Optional<EditorFileCommandOptions> options,
+                Optional<Color> backgroundColor,
                 boolean useDocumentSnapshot) {
             this.key = key;
             this.fingerprint = fingerprint;
             this.args = args;
             this.command = command;
+            this.parameterizedCommand = parameterizedCommand;
             this.allowedExtensions = allowedExtensions;
             this.options = options;
+            this.backgroundColor = backgroundColor;
             this.useDocumentSnapshot = useDocumentSnapshot;
         }
     }

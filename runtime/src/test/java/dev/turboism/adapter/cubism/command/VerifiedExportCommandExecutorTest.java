@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.command.EditorExportModelAsPngRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPsdRequest;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileHandleState;
 import dev.turboism.sdk.ui.UserFileLifetime;
@@ -25,6 +26,7 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -97,6 +99,7 @@ class VerifiedExportCommandExecutorTest {
             assertTrue(settled.await());
             assertEquals(1, host.pngWriteCalls.get());
             assertEquals(pngTarget.toFile(), host.lastPngTarget.get());
+            assertEquals(new FakeExportHost.FakeColor(0.0f, 0.0f, 0.0f, 0.0f), host.lastPngBackground.get());
             assertEquals(List.of("BeforeVeto:MODEL_PNG:character.png", "Before", "On", "After:true"), phases);
 
             // 3. Allowed PSD publishes all four phases.
@@ -107,14 +110,49 @@ class VerifiedExportCommandExecutorTest {
                     executor.execute(psdRequest, psdTarget).status());
             assertTrue(settled.await());
             assertEquals(1, host.psdWriteCalls.get());
+            assertEquals(new FakeExportHost.FakeColor(0.0f, 0.0f, 0.0f, 0.0f), host.lastPsdBackground.get());
             assertEquals(List.of("BeforeVeto:MODEL_PSD:character.psd", "Before", "On", "After:true"), phases);
+
+            // 3b. Explicit backgroundColor propagates exact RGBA floats to host CColor for PNG and PSD.
+            final Color pngBg = new Color(0.25f, 0.5f, 0.75f, 1.0f);
+            final Color psdBg = new Color(1.0f, 0.2f, 0.4f, 0.8f);
+            phases.clear();
+            settled.reset();
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    executor.execute(
+                                    new EditorExportModelAsPngRequest(
+                                            writeHandle("character.png"),
+                                            EditorOverwritePolicy.REPLACE_EXISTING,
+                                            512,
+                                            512,
+                                            Optional.of(pngBg)),
+                                    pngTarget)
+                            .status());
+            assertTrue(settled.await());
+            assertEquals(new FakeExportHost.FakeColor(0.25f, 0.5f, 0.75f, 1.0f), host.lastPngBackground.get());
+            phases.clear();
+            settled.reset();
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    executor.execute(
+                                    new EditorExportModelAsPsdRequest(
+                                            writeHandle("character.psd"),
+                                            EditorOverwritePolicy.REPLACE_EXISTING,
+                                            512,
+                                            512,
+                                            Optional.of(psdBg)),
+                                    psdTarget)
+                            .status());
+            assertTrue(settled.await());
+            assertEquals(new FakeExportHost.FakeColor(1.0f, 0.2f, 0.4f, 0.8f), host.lastPsdBackground.get());
 
             // 4. Inside an already-active outer export scope, executor does not double-publish.
             phases.clear();
             final EditorCommandResult nested =
                     coordinator.runWithinActiveScope(() -> executor.execute(pngRequest, pngTarget));
             assertEquals(EditorCommandResult.Status.EXECUTED, nested.status());
-            assertEquals(2, host.pngWriteCalls.get());
+            assertEquals(3, host.pngWriteCalls.get());
             assertTrue(phases.isEmpty(), "nested execution inside active scope must not double-publish");
         } finally {
             scheduler.shutdown();
@@ -144,6 +182,8 @@ class VerifiedExportCommandExecutorTest {
         final AtomicInteger pngWriteCalls = new AtomicInteger();
         final AtomicReference<File> lastPngTarget = new AtomicReference<>();
         final AtomicInteger psdWriteCalls = new AtomicInteger();
+        final AtomicReference<FakeColor> lastPngBackground = new AtomicReference<>();
+        final AtomicReference<FakeColor> lastPsdBackground = new AtomicReference<>();
         final FakeApp app = new FakeApp();
         final FakeViewContext viewContext = new FakeViewContext();
         final FakeDocument document = new FakeDocument();
@@ -250,6 +290,7 @@ class VerifiedExportCommandExecutorTest {
                 final Object unused1,
                 final int flags,
                 final Object unused2) {
+            current.lastPngBackground.set((FakeColor) background);
             return new FakeImage();
         }
 
@@ -283,6 +324,7 @@ class VerifiedExportCommandExecutorTest {
                     final Object background,
                     final Object unused1,
                     final Object unused2) {
+                current.lastPsdBackground.set((FakeColor) background);
                 return new FakePsd();
             }
         }
@@ -295,9 +337,7 @@ class VerifiedExportCommandExecutorTest {
 
         public static final class FakeParameterSet {}
 
-        public static final class FakeColor {
-            public FakeColor(final float r, final float g, final float b, final float a) {}
-        }
+        public record FakeColor(float r, float g, float b, float a) {}
 
         public static final class FakeImage {
             public void write(final File target) {

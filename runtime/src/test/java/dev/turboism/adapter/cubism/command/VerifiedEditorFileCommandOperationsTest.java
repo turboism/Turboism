@@ -187,6 +187,20 @@ class VerifiedEditorFileCommandOperationsTest {
                 ops.execute(resolved(EditorFileCommand.EXPORT_PHYSICS_SETTINGS, physicsFile))
                         .status());
         assertTrue(Files.readString(physicsFile).contains("PhysicsSettingCount"));
+        assertEquals(Boolean.FALSE, host.modelSource.physicsSet().lastIgnorePhysicsFps);
+
+        Path physicsIgnoreFpsFile = tempDir.resolve("model-ignore-fps.physics3.json");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(
+                                resolved(
+                                        EditorFileCommand.EXPORT_PHYSICS_SETTINGS,
+                                        physicsIgnoreFpsFile,
+                                        Optional.of(new dev.turboism.sdk.cubism.command.EditorFileCommandOptions
+                                                .PhysicsSettingsExportOptions(true))))
+                        .status());
+        assertTrue(Files.readString(physicsIgnoreFpsFile).contains("PhysicsSettingCount"));
+        assertEquals(Boolean.TRUE, host.modelSource.physicsSet().lastIgnorePhysicsFps);
 
         Path mocFile = tempDir.resolve("model.moc3");
         assertEquals(
@@ -5631,7 +5645,10 @@ class VerifiedEditorFileCommandOperationsTest {
         }
 
         public static final class FakePhysicsSet {
+            Boolean lastIgnorePhysicsFps;
+
             public Object verified(FakeModelSource s, boolean b) {
+                this.lastIgnorePhysicsFps = b;
                 return new Object();
             }
         }

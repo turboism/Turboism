@@ -125,6 +125,28 @@ class EditorFileCommandRequestTest {
                 EditorFileCommand.EXPORT_MOTION, write, EditorOverwritePolicy.REJECT_EXISTING, Optional.of(motionOpts));
         assertEquals(Optional.of(motionOpts), motionReq.options());
 
+        // Valid EXPORT_PHYSICS_SETTINGS options
+        EditorFileCommandOptions.PhysicsSettingsExportOptions physicsDefaults =
+                EditorFileCommandOptions.PhysicsSettingsExportOptions.defaults();
+        assertFalse(physicsDefaults.ignorePhysicsFps());
+        assertTrue(physicsDefaults.supports(EditorFileCommand.EXPORT_PHYSICS_SETTINGS));
+        assertFalse(physicsDefaults.supports(EditorFileCommand.EXPORT_MOTION));
+        EditorFileCommandOptions.PhysicsSettingsExportOptions physicsIgnoreFps =
+                new EditorFileCommandOptions.PhysicsSettingsExportOptions(true);
+        EditorFileCommandRequest physicsReq = new EditorFileCommandRequest(
+                EditorFileCommand.EXPORT_PHYSICS_SETTINGS,
+                write,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                Optional.of(physicsIgnoreFps));
+        assertEquals(Optional.of(physicsIgnoreFps), physicsReq.options());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.EXPORT_MOTION,
+                        write,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(physicsIgnoreFps)));
+
         // Valid IMPORT_MOTION options and READ mode enforcement
         EditorMotionImportOptions importMotionOpts = EditorMotionImportOptions.defaults();
         EditorFileCommandRequest importMotionReq = new EditorFileCommandRequest(

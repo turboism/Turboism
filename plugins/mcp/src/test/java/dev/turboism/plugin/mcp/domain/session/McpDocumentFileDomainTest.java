@@ -622,6 +622,8 @@ class McpDocumentFileDomainTest {
                 McpDocumentFileDomain.CSV_EXPORT_PARAMETERS,
                 McpDocumentFileDomain.CSV_IMPORT_PARAMETERS,
                 McpDocumentFileDomain.EXPORT_PHYSICS_SETTINGS,
+                McpDocumentFileDomain.EXPORT_MODEL_AS_PNG,
+                McpDocumentFileDomain.EXPORT_MODEL_AS_PSD,
                 McpDocumentFileDomain.EXPORT_EMBEDDED_MODEL,
                 McpDocumentFileDomain.EXPORT_AS_TEMPLATE,
                 McpDocumentFileDomain.APPLY_MODELING_TEMPLATE,
@@ -650,6 +652,99 @@ class McpDocumentFileDomainTest {
                         .registration(McpDocumentFileDomain.EXPORT_AS_TEMPLATE)
                         .versionSupport()
                         .supportedVersions());
+    }
+
+    @Test
+    void exportPhysicsSettingsForwardsIgnorePhysicsFpsOption() {
+        var f = new Fixture();
+        f.command = EditorFileCommand.EXPORT_PHYSICS_SETTINGS;
+        f.commandId = EditorFileCommand.EXPORT_PHYSICS_SETTINGS.id();
+        f.expectedOverwritePolicy = EditorOverwritePolicy.REPLACE_EXISTING;
+
+        // Default omitted -> Optional.empty() options (backward compatible)
+        var defaultArgs =
+                new LinkedHashMap<>(f.request("physics-default", f.grant(UserFileMode.WRITE, List.of("json"))));
+        defaultArgs.put("overwritePolicy", "REPLACE_EXISTING");
+        var defaultOut = f.call(McpDocumentFileDomain.EXPORT_PHYSICS_SETTINGS, defaultArgs);
+        assertEquals("EXECUTED", defaultOut.get("outcome"));
+        assertTrue(f.lastRequest.options().isEmpty());
+
+        // Explicit ignorePhysicsFps=true -> EditorFileCommandOptions.PhysicsSettingsExportOptions(true)
+        var ignoreArgs = new LinkedHashMap<>(f.request("physics-ignore", f.grant(UserFileMode.WRITE, List.of("json"))));
+        ignoreArgs.put("overwritePolicy", "REPLACE_EXISTING");
+        ignoreArgs.put("ignorePhysicsFps", true);
+        var ignoreOut = f.call(McpDocumentFileDomain.EXPORT_PHYSICS_SETTINGS, ignoreArgs);
+        assertEquals("EXECUTED", ignoreOut.get("outcome"));
+        assertEquals(
+                Optional.of(new EditorFileCommandOptions.PhysicsSettingsExportOptions(true)), f.lastRequest.options());
+    }
+
+    @Test
+    void exportModelAsPngAndPsdForwardOptionalBackgroundColor() {
+        var f = new Fixture();
+        f.expectedOverwritePolicy = EditorOverwritePolicy.REPLACE_EXISTING;
+
+        // PNG default transparent background
+        f.commandId = EditorParameterizedCommand.EXPORT_MODEL_AS_PNG.id();
+        var pngDefaultArgs = new LinkedHashMap<>(f.request("png-default", f.grant(UserFileMode.WRITE, List.of("png"))));
+        pngDefaultArgs.put("overwritePolicy", "REPLACE_EXISTING");
+        pngDefaultArgs.put("widthPixels", 1024);
+        pngDefaultArgs.put("heightPixels", 768);
+        var pngDefaultOut = f.call(McpDocumentFileDomain.EXPORT_MODEL_AS_PNG, pngDefaultArgs);
+        assertEquals("EXECUTED", pngDefaultOut.get("outcome"));
+        var pngDefaultReq = (EditorExportModelAsPngRequest) f.lastParameterizedRequest;
+        assertEquals(1024, pngDefaultReq.widthPixels());
+        assertEquals(768, pngDefaultReq.heightPixels());
+        assertTrue(pngDefaultReq.backgroundColor().isEmpty());
+
+        // PNG with #RRGGBB hex string backgroundColor
+        var pngHexArgs = new LinkedHashMap<>(f.request("png-hex", f.grant(UserFileMode.WRITE, List.of("png"))));
+        pngHexArgs.put("overwritePolicy", "REPLACE_EXISTING");
+        pngHexArgs.put("widthPixels", 512);
+        pngHexArgs.put("heightPixels", 512);
+        pngHexArgs.put("backgroundColor", "#336699");
+        var pngHexOut = f.call(McpDocumentFileDomain.EXPORT_MODEL_AS_PNG, pngHexArgs);
+        assertEquals("EXECUTED", pngHexOut.get("outcome"));
+        var pngHexReq = (EditorExportModelAsPngRequest) f.lastParameterizedRequest;
+        assertTrue(pngHexReq.backgroundColor().isPresent());
+        var pngHexColor = pngHexReq.backgroundColor().get();
+        assertEquals(0x33 / 255.0f, pngHexColor.red(), 1e-6f);
+        assertEquals(0x66 / 255.0f, pngHexColor.green(), 1e-6f);
+        assertEquals(0x99 / 255.0f, pngHexColor.blue(), 1e-6f);
+        assertEquals(1.0f, pngHexColor.alpha(), 1e-6f);
+
+        // PSD with RGBA object backgroundColor (alpha omitted -> 1.0) and #RRGGBBAA hex string
+        f.commandId = EditorParameterizedCommand.EXPORT_MODEL_AS_PSD.id();
+        var psdRgbaArgs = new LinkedHashMap<>(f.request("psd-rgba", f.grant(UserFileMode.WRITE, List.of("psd"))));
+        psdRgbaArgs.put("overwritePolicy", "REPLACE_EXISTING");
+        psdRgbaArgs.put("widthPixels", 2048);
+        psdRgbaArgs.put("heightPixels", 2048);
+        psdRgbaArgs.put("backgroundColor", Map.of("red", 0.5, "green", 0.25, "blue", 0.75));
+        var psdRgbaOut = f.call(McpDocumentFileDomain.EXPORT_MODEL_AS_PSD, psdRgbaArgs);
+        assertEquals("EXECUTED", psdRgbaOut.get("outcome"));
+        var psdRgbaReq = (EditorExportModelAsPsdRequest) f.lastParameterizedRequest;
+        assertEquals(
+                Optional.of(new dev.turboism.sdk.cubism.model.Color(0.5f, 0.25f, 0.75f, 1.0f)),
+                psdRgbaReq.backgroundColor());
+
+        var psdHexAlphaArgs =
+                new LinkedHashMap<>(f.request("psd-hex-alpha", f.grant(UserFileMode.WRITE, List.of("psd"))));
+        psdHexAlphaArgs.put("overwritePolicy", "REPLACE_EXISTING");
+        psdHexAlphaArgs.put("widthPixels", 1024);
+        psdHexAlphaArgs.put("heightPixels", 1024);
+        psdHexAlphaArgs.put("backgroundColor", "#FF0080CC");
+        var psdHexAlphaOut = f.call(McpDocumentFileDomain.EXPORT_MODEL_AS_PSD, psdHexAlphaArgs);
+        assertEquals("EXECUTED", psdHexAlphaOut.get("outcome"));
+        var psdHexAlphaReq = (EditorExportModelAsPsdRequest) f.lastParameterizedRequest;
+        assertTrue(psdHexAlphaReq.backgroundColor().isPresent());
+        var psdColor = psdHexAlphaReq.backgroundColor().get();
+        assertEquals(1.0f, psdColor.red(), 1e-6f);
+        assertEquals(0.0f, psdColor.green(), 1e-6f);
+        assertEquals(0x80 / 255.0f, psdColor.blue(), 1e-6f);
+        assertEquals(0xCC / 255.0f, psdColor.alpha(), 1e-6f);
+
+        // Result lookup works for parameterized file exports
+        assertEquals("EXECUTED", f.result("psd-hex-alpha").get("outcome"));
     }
 
     @Test
@@ -1174,6 +1269,7 @@ class McpDocumentFileDomainTest {
         Runnable beforeUi = () -> {};
         EditorCommandResult.Status status = EditorCommandResult.Status.EXECUTED;
         EditorFileCommandRequest lastRequest;
+        EditorParameterizedRequest lastParameterizedRequest;
         McpFileGrantDomainTest.Handle handle;
         final EditorCommandService commands = (EditorCommandService) Proxy.newProxyInstance(
                 EditorCommandService.class.getClassLoader(), new Class<?>[] {EditorCommandService.class}, (p, m, a) -> {
@@ -1186,6 +1282,13 @@ class McpDocumentFileDomainTest {
                     }
                     if (m.getName().equals("execute") && a[0] == EditorCommand.SAVE) {
                         directSaves++;
+                        onNative.run();
+                        if (throwNative) throw new IllegalStateException("secret path");
+                        return new EditorCommandResult(status, commandId);
+                    }
+                    if (m.getName().equals("execute") && a[0] instanceof EditorParameterizedRequest paramRequest) {
+                        lastParameterizedRequest = paramRequest;
+                        saves++;
                         onNative.run();
                         if (throwNative) throw new IllegalStateException("secret path");
                         return new EditorCommandResult(status, commandId);

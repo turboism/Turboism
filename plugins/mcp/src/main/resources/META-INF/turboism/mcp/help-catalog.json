@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "operationCount": 239,
+  "operationCount": 243,
   "guideCount": 7,
   "domains": [ {
     "domain": "model_objects",
@@ -22,9 +22,9 @@
     "scopes": [ "all", "modeling", "authoring" ]
   }, {
     "domain": "documents",
-    "toolCount": 28,
+    "toolCount": 30,
     "readCount": 4,
-    "writeCount": 24,
+    "writeCount": 26,
     "scopes": [ "all", "read_only", "modeling", "animation", "authoring" ]
   }, {
     "domain": "history",
@@ -87398,7 +87398,7 @@
     "op": "export_physics_settings",
     "familyTool": "turboism.family.documents",
     "title": "Export physics3.json from active model",
-    "description": "Invokes typed EXPORT_PHYSICS_SETTINGS on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[json]. Validates expectedState before grant consumption and dispatch. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.",
+    "description": "Invokes typed EXPORT_PHYSICS_SETTINGS on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[json]. Optional ignorePhysicsFps (default false) ignores model FPS settings matching CubismMocExportSettings.ignorePhysicsFps semantics. Validates expectedState before grant consumption and dispatch. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.",
     "effect": "EXTERNAL_SIDE_EFFECT",
     "readOnly": false,
     "scopes": [ "all", "modeling", "animation", "authoring" ],
@@ -87441,6 +87441,11 @@
       "name": "grantId",
       "type": "string",
       "required": true,
+      "description": ""
+    }, {
+      "name": "ignorePhysicsFps",
+      "type": "boolean",
+      "required": false,
       "description": ""
     }, {
       "name": "operationId",
@@ -87497,6 +87502,9 @@
           "minLength": 1,
           "type": "string"
         },
+        "ignorePhysicsFps": {
+          "type": "boolean"
+        },
         "operationId": {
           "maxLength": 128,
           "minLength": 1,
@@ -87507,6 +87515,542 @@
         }
       },
       "required": [ "expectedState", "grantId", "operationId", "overwritePolicy" ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "oneOf": [ {
+        "additionalProperties": false,
+        "properties": {
+          "afterState": {
+            "oneOf": [ {
+              "additionalProperties": false,
+              "properties": {
+                "documentId": {
+                  "maxLength": 4096,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "historyDocumentBinding": {
+                  "maxLength": 4096,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "historyGeneration": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "historyManagerBinding": {
+                  "maxLength": 4096,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "historyRevision": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "modelId": {
+                  "maxLength": 4096,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [ "documentId", "historyDocumentBinding", "historyGeneration", "historyManagerBinding", "historyRevision", "modelId" ],
+              "type": "object"
+            }, {
+              "type": "null"
+            } ]
+          },
+          "code": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "nativeStatus": {
+            "type": [ "string", "null" ]
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "operationId": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [ "QUEUED", "RUNNING", "EXECUTED", "NOT_APPLIED", "OUTCOME_UNKNOWN" ]
+          },
+          "persistenceVerified": {
+            "const": false
+          },
+          "reopenVerified": {
+            "const": false
+          },
+          "retrySafe": {
+            "const": false
+          }
+        },
+        "required": [ "afterState", "code", "nativeStatus", "ok", "operationId", "outcome", "persistenceVerified", "reopenVerified", "retrySafe" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "ok": {
+            "const": false
+          }
+        },
+        "required": [ "error", "ok" ],
+        "type": "object"
+      } ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.documents.export_model_as_png",
+    "portableName": "turboism_documents_export_model_as_png",
+    "domain": "documents",
+    "op": "export_model_as_png",
+    "familyTool": "turboism.family.documents",
+    "title": "Export active model preview as PNG",
+    "description": "Invokes typed EXPORT_MODEL_AS_PNG on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[png]. Optional backgroundColor accepts #RRGGBB, #RRGGBBAA, or normalized RGBA {red, green, blue, alpha?} in [0.0, 1.0] (default transparent). Validates expectedState before grant consumption and dispatch. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "readOnly": false,
+    "scopes": [ "all", "modeling", "animation", "authoring" ],
+    "inputFields": [ {
+      "name": "backgroundColor",
+      "type": "any",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "expectedState",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "expectedState.documentId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "expectedState.historyDocumentBinding",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "expectedState.historyGeneration",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "expectedState.historyManagerBinding",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "expectedState.historyRevision",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "expectedState.modelId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "grantId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "heightPixels",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "operationId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "overwritePolicy",
+      "type": "any",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "widthPixels",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    } ],
+    "outputFields": [ ],
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "backgroundColor": {
+          "oneOf": [ {
+            "maxLength": 9,
+            "minLength": 7,
+            "type": "string"
+          }, {
+            "additionalProperties": false,
+            "properties": {
+              "alpha": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "blue": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "green": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "red": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [ "blue", "green", "red" ],
+            "type": "object"
+          } ]
+        },
+        "expectedState": {
+          "additionalProperties": false,
+          "properties": {
+            "documentId": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "historyDocumentBinding": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "historyGeneration": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "historyManagerBinding": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "historyRevision": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "modelId": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [ "documentId", "historyDocumentBinding", "historyGeneration", "historyManagerBinding", "historyRevision", "modelId" ],
+          "type": "object"
+        },
+        "grantId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "heightPixels": {
+          "maximum": 30000,
+          "minimum": 16,
+          "type": "integer"
+        },
+        "operationId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "overwritePolicy": {
+          "enum": [ "REJECT_EXISTING", "REPLACE_EXISTING" ]
+        },
+        "widthPixels": {
+          "maximum": 30000,
+          "minimum": 16,
+          "type": "integer"
+        }
+      },
+      "required": [ "expectedState", "grantId", "heightPixels", "operationId", "overwritePolicy", "widthPixels" ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "oneOf": [ {
+        "additionalProperties": false,
+        "properties": {
+          "afterState": {
+            "oneOf": [ {
+              "additionalProperties": false,
+              "properties": {
+                "documentId": {
+                  "maxLength": 4096,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "historyDocumentBinding": {
+                  "maxLength": 4096,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "historyGeneration": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "historyManagerBinding": {
+                  "maxLength": 4096,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "historyRevision": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "modelId": {
+                  "maxLength": 4096,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [ "documentId", "historyDocumentBinding", "historyGeneration", "historyManagerBinding", "historyRevision", "modelId" ],
+              "type": "object"
+            }, {
+              "type": "null"
+            } ]
+          },
+          "code": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "nativeStatus": {
+            "type": [ "string", "null" ]
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "operationId": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [ "QUEUED", "RUNNING", "EXECUTED", "NOT_APPLIED", "OUTCOME_UNKNOWN" ]
+          },
+          "persistenceVerified": {
+            "const": false
+          },
+          "reopenVerified": {
+            "const": false
+          },
+          "retrySafe": {
+            "const": false
+          }
+        },
+        "required": [ "afterState", "code", "nativeStatus", "ok", "operationId", "outcome", "persistenceVerified", "reopenVerified", "retrySafe" ],
+        "type": "object"
+      }, {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "ok": {
+            "const": false
+          }
+        },
+        "required": [ "error", "ok" ],
+        "type": "object"
+      } ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.documents.export_model_as_psd",
+    "portableName": "turboism_documents_export_model_as_psd",
+    "domain": "documents",
+    "op": "export_model_as_psd",
+    "familyTool": "turboism.family.documents",
+    "title": "Export active model as layered PSD",
+    "description": "Invokes typed EXPORT_MODEL_AS_PSD on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[psd]. Optional backgroundColor accepts #RRGGBB, #RRGGBBAA, or normalized RGBA {red, green, blue, alpha?} in [0.0, 1.0] (default transparent). Validates expectedState before grant consumption and dispatch. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "readOnly": false,
+    "scopes": [ "all", "modeling", "animation", "authoring" ],
+    "inputFields": [ {
+      "name": "backgroundColor",
+      "type": "any",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "expectedState",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "expectedState.documentId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "expectedState.historyDocumentBinding",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "expectedState.historyGeneration",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "expectedState.historyManagerBinding",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "expectedState.historyRevision",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "expectedState.modelId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "grantId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "heightPixels",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "operationId",
+      "type": "string",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "overwritePolicy",
+      "type": "any",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "widthPixels",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    } ],
+    "outputFields": [ ],
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "backgroundColor": {
+          "oneOf": [ {
+            "maxLength": 9,
+            "minLength": 7,
+            "type": "string"
+          }, {
+            "additionalProperties": false,
+            "properties": {
+              "alpha": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "blue": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "green": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "red": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [ "blue", "green", "red" ],
+            "type": "object"
+          } ]
+        },
+        "expectedState": {
+          "additionalProperties": false,
+          "properties": {
+            "documentId": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "historyDocumentBinding": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "historyGeneration": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "historyManagerBinding": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "historyRevision": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "modelId": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [ "documentId", "historyDocumentBinding", "historyGeneration", "historyManagerBinding", "historyRevision", "modelId" ],
+          "type": "object"
+        },
+        "grantId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "heightPixels": {
+          "maximum": 30000,
+          "minimum": 16,
+          "type": "integer"
+        },
+        "operationId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "overwritePolicy": {
+          "enum": [ "REJECT_EXISTING", "REPLACE_EXISTING" ]
+        },
+        "widthPixels": {
+          "maximum": 30000,
+          "minimum": 16,
+          "type": "integer"
+        }
+      },
+      "required": [ "expectedState", "grantId", "heightPixels", "operationId", "overwritePolicy", "widthPixels" ],
       "type": "object"
     },
     "outputSchema": {

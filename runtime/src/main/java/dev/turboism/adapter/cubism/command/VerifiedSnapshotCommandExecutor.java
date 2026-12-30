@@ -1223,18 +1223,17 @@ final class VerifiedSnapshotCommandExecutor {
                 PHYSICS_EXPORT_JSON)) return unavailable(command);
         final Object source = ops.activeModelSource();
         if (source == null) return invalidState(command);
-        final Object physicsSet =
-                ops.callSites(ops.resolver).filePhysicsSettingsSet().invoke(source);
+        final var sites = ops.callSites(ops.resolver);
+        final Object physicsSet = sites.filePhysicsSettingsSet().invoke(source);
         if (physicsSet == null) return invalidState(command);
-        final Object verified =
-                ops.callSites(ops.resolver).filePhysicsVerifiedSet().invoke(physicsSet, source, false);
+        final boolean ignorePhysicsFps =
+                command.options().orElse(null) instanceof EditorFileCommandOptions.PhysicsSettingsExportOptions o
+                        && o.ignorePhysicsFps();
+        final Object verified = sites.filePhysicsVerifiedSet().invoke(physicsSet, source, ignorePhysicsFps);
         if (verified == null) return failed(command);
-        final Object exporter =
-                ops.callSites(ops.resolver).newFilePhysicsExporterCreate().construct();
-        final Object rawJson =
-                ops.callSites(ops.resolver).filePhysicsExportJson().invoke(exporter, source, verified);
-        if (!(rawJson instanceof String json) || json.isBlank()) return failed(command);
-        return writeUtf8(command, json);
+        final Object rawJson = sites.filePhysicsExportJson()
+                .invoke(sites.newFilePhysicsExporterCreate().construct(), source, verified);
+        return (rawJson instanceof String json && !json.isBlank()) ? writeUtf8(command, json) : failed(command);
     }
 
     EditorCommandResult modelingTemplate(final ResolvedEditorFileCommand command) {
