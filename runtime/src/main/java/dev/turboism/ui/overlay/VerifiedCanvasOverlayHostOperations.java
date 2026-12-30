@@ -57,12 +57,13 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
     private final Object renderLock = new Object();
     private final List<Object> lineEntities = new ArrayList<>();
     private final List<PointEntitySlot> pointSlots = new ArrayList<>();
+    private int attachedLineCount;
+    private int attachedPointCount;
+    private long lastUploadedRevision = Long.MIN_VALUE;
     private volatile Object boundModelingView;
     private volatile List<CanvasOverlayEntry> boundEntries = List.of();
     private volatile HostRegistration activeRegistration;
 
-    private long lastUploadedRevision = -1L;
-    private Object lastUploadedView;
     private Object cachedLineShader;
     private Object cachedPointShader;
     private Object cachedUiSortingLayer;
@@ -164,15 +165,10 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
             }
         }
         for (final CanvasOverlayEntry entry : nextEntries) {
-            entry.bindHostCallbacks(this::onEntrySceneChanged, () -> dispatcher.cancelDragFor(entry.id()));
+            entry.bindHostCallbacks(this::requestRepaint, () -> dispatcher.cancelDragFor(entry.id()));
         }
         boundEntries = List.copyOf(nextEntries);
         dispatcher.updateEntries(boundEntries);
-    }
-
-    private void onEntrySceneChanged() {
-        dispatcher.markSceneDirty();
-        requestRepaint();
     }
 
     private void teardown(final Registration bridgeRegistration) {
@@ -186,8 +182,9 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
                 detachSceneEntitiesLocked();
                 lineEntities.clear();
                 pointSlots.clear();
-                lastUploadedRevision = -1L;
-                lastUploadedView = null;
+                attachedLineCount = 0;
+                attachedPointCount = 0;
+                lastUploadedRevision = Long.MIN_VALUE;
                 final Object view = boundModelingView;
                 boundModelingView = null;
                 if (view != null) {
@@ -234,19 +231,22 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
             }
             boolean switchedInLock = false;
             synchronized (renderLock) {
-                if (boundModelingView != modelingView) {
+                final long targetRevision = dispatcher.sceneRevision();
+                final boolean viewChanged = boundModelingView != modelingView;
+                if (!viewChanged && targetRevision == lastUploadedRevision) {
+                    return;
+                }
+                if (viewChanged) {
                     switchedInLock = true;
                     detachSceneEntitiesLocked();
                     boundModelingView = modelingView;
-                    lastUploadedView = null;
-                    if (!lineEntities.isEmpty()) {
-                        attachEntityListToView(modelingView, lineEntities);
-                    }
-                    if (!pointSlots.isEmpty()) {
-                        attachPointSlotsToView(modelingView, pointSlots);
-                    }
+                    attachedLineCount = 0;
+                    attachedPointCount = 0;
+                    lastUploadedRevision = Long.MIN_VALUE;
                 }
-                renderSceneLocked(modelingView);
+                if (renderSceneLocked(modelingView)) {
+                    lastUploadedRevision = targetRevision;
+                }
             }
             if (switchedInLock && !switchedBeforeLock) {
                 dispatcher.dispatchCancel();
@@ -370,23 +370,27 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
         return CanvasPointerButton.PRIMARY;
     }
 
-    private void renderSceneLocked(final Object modelingView) {
-        final long currentRevision = dispatcher.sceneRevision();
-        if (lastUploadedView == modelingView && lastUploadedRevision == currentRevision) {
-            return;
-        }
+    private boolean renderSceneLocked(final Object modelingView) {
         final CanvasOverlayScene scene = dispatcher.mergedScene();
         final List<CanvasOverlayScene.LineLayer> lineLayers = scene.lineLayers();
         final List<CanvasOverlayScene.PointLayer> pointLayers = scene.pointLayers();
-        final int prevLines = lineEntities.size();
-        final int prevPoints = pointSlots.size();
         try {
             ensureSceneEntitiesLocked(lineLayers.size(), pointLayers.size());
-            if (lineEntities.size() > prevLines) {
-                attachEntityListToView(modelingView, lineEntities.subList(prevLines, lineEntities.size()));
+            boolean attached = true;
+            if (attachedLineCount < lineEntities.size()) {
+                if (attachEntityListToView(
+                        modelingView, lineEntities.subList(attachedLineCount, lineEntities.size()))) {
+                    attachedLineCount = lineEntities.size();
+                } else {
+                    attached = false;
+                }
             }
-            if (pointSlots.size() > prevPoints) {
-                attachPointSlotsToView(modelingView, pointSlots.subList(prevPoints, pointSlots.size()));
+            if (attachedPointCount < pointSlots.size()) {
+                if (attachPointSlotsToView(modelingView, pointSlots.subList(attachedPointCount, pointSlots.size()))) {
+                    attachedPointCount = pointSlots.size();
+                } else {
+                    attached = false;
+                }
             }
             for (int i = 0; i < lineEntities.size(); i++) {
                 final Object entity = lineEntities.get(i);
@@ -404,14 +408,14 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
                     clearPointEntityLocked(slot);
                 }
             }
-            lastUploadedRevision = currentRevision;
-            lastUploadedView = modelingView;
+            return attached;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             RuntimeDiagnostics.warn(
                     LOG_COMPONENT,
                     "Canvas overlay scene upload failed safely: "
                             + failure.getClass().getSimpleName());
+            return false;
         }
     }
 
@@ -439,25 +443,28 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
         }
     }
 
-    private void attachPointSlotsToView(final Object modelingView, final List<PointEntitySlot> slots) {
+    private boolean attachPointSlotsToView(final Object modelingView, final List<PointEntitySlot> slots) {
         if (slots.isEmpty()) {
-            return;
+            return true;
         }
         final List<Object> entities = new ArrayList<>(slots.size());
         for (final PointEntitySlot slot : slots) {
             entities.add(slot.entity);
         }
-        attachEntityListToView(modelingView, entities);
+        return attachEntityListToView(modelingView, entities);
     }
 
-    private void attachEntityListToView(final Object modelingView, final List<Object> entities) {
-        if (modelingView == null || entities.isEmpty()) {
-            return;
+    private boolean attachEntityListToView(final Object modelingView, final List<Object> entities) {
+        if (entities.isEmpty()) {
+            return true;
+        }
+        if (modelingView == null) {
+            return false;
         }
         try {
             final Object model = bindings.modelingViewGetModel.apply(modelingView);
             if (model == null) {
-                return;
+                return false;
             }
             final Object children = bindings.entityGetChildren.invokeExact(model);
             final Object sceneGraph = bindings.viewContextGetSceneGraph.apply(modelingView);
@@ -465,12 +472,14 @@ public final class VerifiedCanvasOverlayHostOperations implements CanvasOverlayH
                 bindings.entitiesAddDefault.invokeExact(children, entity, 0, ADD_ENTITY_DEFAULT_MASK, (Object) null);
                 bindings.sceneGraphSetVolatile.invokeExact(sceneGraph, entity);
             }
+            return true;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             RuntimeDiagnostics.warn(
                     LOG_COMPONENT,
                     "Canvas overlay entity attach failed safely: "
                             + failure.getClass().getSimpleName());
+            return false;
         }
     }
 
