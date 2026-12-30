@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.deformbrush;
 
-import dev.turboism.mapping.verification.DeformBrushAliases;
 import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushCapabilities;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushKind;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushService;
@@ -21,8 +21,8 @@ import java.util.function.Supplier;
  * Runtime implementation of {@link DeformBrushService} backed by verified Cubism Editor
  * {@code AppSetting.INSTANCE.getTool()} brush-setting bindings.
  *
- * <p>All host class and member access goes strictly through prebound {@link DeformBrushCallSites}
- * derived from {@link VerifiedMemberResolver} and generated {@link DeformBrushAliases}. Operations
+ * <p>All host class and member access goes strictly through prebound
+ * {@link GeneratedDeformBrushCallSites} derived from {@link VerifiedMemberResolver}. Operations
  * are strictly on-demand and EDT-safe without background timers or polling loops.</p>
  */
 public final class RuntimeDeformBrushService implements DeformBrushService, AutoCloseable {
@@ -35,7 +35,11 @@ public final class RuntimeDeformBrushService implements DeformBrushService, Auto
         <T> T run(Supplier<T> action);
     }
 
-    private final DeformBrushCallSites callSites;
+    private final GeneratedDeformBrushCallSites callSites;
+    private final BrushHandles deformHandles;
+    private final BrushHandles reshapeWarpHandles;
+    private final BrushHandles expansionHandles;
+    private final BrushHandles meshEditorHandles;
     private final EdtExecutor edtExecutor;
     private final DeformBrushCapabilities capabilities;
 
@@ -51,9 +55,72 @@ public final class RuntimeDeformBrushService implements DeformBrushService, Auto
 
     RuntimeDeformBrushService(final VerifiedMemberResolver resolver, final EdtExecutor edtExecutor) {
         this.edtExecutor = Objects.requireNonNull(edtExecutor, "edtExecutor");
-        this.callSites = resolver == null ? null : DeformBrushCallSites.bind(resolver);
-        this.capabilities =
-                this.callSites == null ? DeformBrushCapabilities.unavailable() : this.callSites.capabilities;
+        this.callSites = resolver == null ? null : GeneratedDeformBrushCallSites.bind(resolver);
+        if (this.callSites == null) {
+            this.deformHandles = null;
+            this.reshapeWarpHandles = null;
+            this.expansionHandles = null;
+            this.meshEditorHandles = null;
+            this.capabilities = DeformBrushCapabilities.unavailable();
+        } else {
+            this.deformHandles = new BrushHandles(
+                    callSites.toolSettingDeform(),
+                    callSites.deformGetSize(),
+                    callSites.deformSetSize(),
+                    callSites.deformGetHardness(),
+                    callSites.deformSetHardness(),
+                    callSites.deformGetLevel(),
+                    callSites.deformSetLevel(),
+                    callSites.deformIsPressure(),
+                    callSites.deformSetPressure(),
+                    callSites.deformGetShape(),
+                    callSites.deformSetShape(),
+                    callSites.deformGetRotate(),
+                    callSites.deformSetRotate());
+            this.reshapeWarpHandles = new BrushHandles(
+                    callSites.toolSettingReshapeWarp(),
+                    callSites.reshapeWarpGetSize(),
+                    callSites.reshapeWarpSetSize(),
+                    callSites.reshapeWarpGetHardness(),
+                    callSites.reshapeWarpSetHardness(),
+                    callSites.reshapeWarpGetLevel(),
+                    callSites.reshapeWarpSetLevel(),
+                    callSites.reshapeWarpIsPressure(),
+                    callSites.reshapeWarpSetPressure(),
+                    callSites.reshapeWarpGetShape(),
+                    callSites.reshapeWarpSetShape(),
+                    callSites.reshapeWarpGetRotate(),
+                    callSites.reshapeWarpSetRotate());
+            this.expansionHandles = new BrushHandles(
+                    callSites.toolSettingExpansion(),
+                    callSites.expansionGetSize(),
+                    callSites.expansionSetSize(),
+                    callSites.defaultGetHardness(),
+                    callSites.defaultSetHardness(),
+                    callSites.expansionGetLevel(),
+                    callSites.expansionSetLevel(),
+                    callSites.defaultIsPressure(),
+                    callSites.defaultSetPressure(),
+                    callSites.defaultGetShape(),
+                    callSites.defaultSetShape(),
+                    callSites.defaultGetRotate(),
+                    callSites.defaultSetRotate());
+            this.meshEditorHandles = new BrushHandles(
+                    callSites.toolSettingMeshEditor(),
+                    callSites.meshEditorGetSize(),
+                    callSites.meshEditorSetSize(),
+                    callSites.meshEditorGetHardness(),
+                    callSites.meshEditorSetHardness(),
+                    callSites.meshEditorGetLevel(),
+                    callSites.meshEditorSetLevel(),
+                    callSites.defaultIsPressure(),
+                    callSites.defaultSetPressure(),
+                    callSites.meshEditorGetShape(),
+                    callSites.meshEditorSetShape(),
+                    callSites.meshEditorGetRotate(),
+                    callSites.meshEditorSetRotate());
+            this.capabilities = computeCapabilities(resolver.cubismVersion());
+        }
     }
 
     @Override
@@ -100,7 +167,7 @@ public final class RuntimeDeformBrushService implements DeformBrushService, Auto
                     "Deform brush shape and rotation are not supported on this Cubism Editor version.");
         }
         return edtExecutor.run(() -> {
-            final DeformBrushCallSites.BrushHandles handles = callSites.handlesFor(kind);
+            final BrushHandles handles = handlesFor(kind);
             final Object setting = resolveBrushSetting(kind, handles);
             if (update.size().isPresent()) {
                 handles.setSize().invoke(setting, update.size().orElseThrow());
@@ -150,6 +217,43 @@ public final class RuntimeDeformBrushService implements DeformBrushService, Auto
         }
     }
 
+    private DeformBrushCapabilities computeCapabilities(final String cubismVersion) {
+        final boolean hasCore = callSites.appSettingInstance() != null
+                && callSites.appSettingGetTool() != null
+                && deformHandles.hasCore()
+                && reshapeWarpHandles.hasCore();
+        if (!hasCore) {
+            return DeformBrushCapabilities.unavailable();
+        }
+        final boolean supportsShapeAndRotation = callSites.shapeTypeClass() != null
+                && callSites.shapeTypeCircle() != null
+                && callSites.shapeTypeSquare() != null
+                && callSites.shapeTypeLine() != null
+                && deformHandles.hasShapeAndRotation()
+                && reshapeWarpHandles.hasShapeAndRotation();
+        final boolean supportsExpansion = expansionHandles.hasCore();
+        final boolean supportsMeshEditor = meshEditorHandles.hasCore();
+        return new DeformBrushCapabilities(
+                true, true, true, supportsExpansion, supportsShapeAndRotation, supportsMeshEditor, cubismVersion);
+    }
+
+    private BrushHandles handlesFor(final DeformBrushKind kind) {
+        return switch (kind) {
+            case DEFORM -> deformHandles;
+            case RESHAPE_WARP_DEFORMER -> reshapeWarpHandles;
+            case EXPANSION -> expansionHandles;
+            case MESH_EDITOR_DEFORM -> meshEditorHandles;
+        };
+    }
+
+    private VerifiedFieldHandle shapeHandleFor(final DeformBrushShape shape) {
+        return switch (shape) {
+            case CIRCLE -> callSites.shapeTypeCircle();
+            case SQUARE -> callSites.shapeTypeSquare();
+            case LINE -> callSites.shapeTypeLine();
+        };
+    }
+
     private void requireKindSupported(final DeformBrushKind kind) {
         if (!isAvailable()) {
             throw new IllegalStateException("DeformBrushService is unavailable on this host.");
@@ -161,17 +265,17 @@ public final class RuntimeDeformBrushService implements DeformBrushService, Auto
     }
 
     private DeformBrushSettingsSnapshot readOnEdt(final DeformBrushKind kind) {
-        final DeformBrushCallSites.BrushHandles handles = callSites.handlesFor(kind);
+        final BrushHandles handles = handlesFor(kind);
         final Object setting = resolveBrushSetting(kind, handles);
         return snapshotFromSetting(kind, setting, handles);
     }
 
-    private Object resolveBrushSetting(final DeformBrushKind kind, final DeformBrushCallSites.BrushHandles handles) {
-        final Object appSetting = callSites.appSettingInstance.readStatic();
+    private Object resolveBrushSetting(final DeformBrushKind kind, final BrushHandles handles) {
+        final Object appSetting = callSites.appSettingInstance().readStatic();
         if (appSetting == null) {
             throw new IllegalStateException("Host AppSetting.INSTANCE is null.");
         }
-        final Object toolSetting = callSites.appSettingGetTool.invoke(appSetting);
+        final Object toolSetting = callSites.appSettingGetTool().invoke(appSetting);
         if (toolSetting == null) {
             throw new IllegalStateException("Host AppSetting.getTool() returned null.");
         }
@@ -183,7 +287,7 @@ public final class RuntimeDeformBrushService implements DeformBrushService, Auto
     }
 
     private DeformBrushSettingsSnapshot snapshotFromSetting(
-            final DeformBrushKind kind, final Object setting, final DeformBrushCallSites.BrushHandles handles) {
+            final DeformBrushKind kind, final Object setting, final BrushHandles handles) {
         final float size = ((Number) handles.getSize().invoke(setting)).floatValue();
         final float hardness = ((Number) handles.getHardness().invoke(setting)).floatValue();
         final float level = ((Number) handles.getLevel().invoke(setting)).floatValue();
@@ -210,7 +314,7 @@ public final class RuntimeDeformBrushService implements DeformBrushService, Auto
     }
 
     private Object toNativeShape(final DeformBrushShape shape) {
-        final VerifiedFieldHandle handle = callSites.shapeHandleFor(shape);
+        final VerifiedFieldHandle handle = shapeHandleFor(shape);
         if (handle == null) {
             throw new IllegalStateException("Host BrushShapeType handle for " + shape + " is unavailable.");
         }
@@ -236,5 +340,37 @@ public final class RuntimeDeformBrushService implements DeformBrushService, Auto
 
     private static <T> T runOnEdt(final Supplier<T> action) {
         return EdtDispatch.call("deform brush operation", action::get);
+    }
+
+    private record BrushHandles(
+            VerifiedMethodCallSite toolAccessor,
+            VerifiedMethodCallSite getSize,
+            VerifiedMethodCallSite setSize,
+            VerifiedMethodCallSite getHardness,
+            VerifiedMethodCallSite setHardness,
+            VerifiedMethodCallSite getLevel,
+            VerifiedMethodCallSite setLevel,
+            VerifiedMethodCallSite isPressure,
+            VerifiedMethodCallSite setPressure,
+            VerifiedMethodCallSite getShape,
+            VerifiedMethodCallSite setShape,
+            VerifiedMethodCallSite getRotate,
+            VerifiedMethodCallSite setRotate) {
+
+        boolean hasCore() {
+            return toolAccessor != null
+                    && getSize != null
+                    && setSize != null
+                    && getHardness != null
+                    && setHardness != null
+                    && getLevel != null
+                    && setLevel != null
+                    && isPressure != null
+                    && setPressure != null;
+        }
+
+        boolean hasShapeAndRotation() {
+            return getShape != null && setShape != null && getRotate != null && setRotate != null;
+        }
     }
 }
