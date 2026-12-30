@@ -6,8 +6,13 @@ import java.util.Objects;
 
 /**
  * Typed options for {@link EditorFileCommand#EXPORT_VIDEO}, configuring canvas
- * dimensions, frame rate, frame range, transparency, quality, audio inclusion, and container
- * format.
+ * dimensions, frame rate, frame range, transparency, quality, audio inclusion, container
+ * format, Cubism 5.2+ physics/MotionSync evaluation, and scene scope.
+ *
+ * <p>Setting {@code applyPhysicsAndMotionSync} to {@code true} requires Cubism Editor 5.2.00 or
+ * newer; on Cubism Editor 5.0.00–5.1.03 (whose native 5-argument render context constructor has
+ * no physics/MotionSync flag), the executor fails closed with
+ * {@link EditorCommandResult.Status#UNAVAILABLE}.</p>
  *
  * @param width output video width in pixels ({@code 0} uses scene width)
  * @param height output video height in pixels ({@code 0} uses scene height)
@@ -19,6 +24,8 @@ import java.util.Objects;
  * @param includeAudio whether to mix and mux active unmuted audio tracks into the exported video
  * @param format target video container format
  * @param sceneScope target scene selection scope (defaults to {@link EditorSceneExportScope#activeScene()})
+ * @param applyPhysicsAndMotionSync whether to apply physics and MotionSync on Cubism 5.2+
+ *     (default {@code false}; fails closed with {@code UNAVAILABLE} on Cubism 5.0–5.1)
  */
 @CubismEditor
 public record EditorVideoExportOptions(
@@ -31,7 +38,8 @@ public record EditorVideoExportOptions(
         int quality,
         boolean includeAudio,
         VideoFormat format,
-        EditorSceneExportScope sceneScope)
+        EditorSceneExportScope sceneScope,
+        boolean applyPhysicsAndMotionSync)
         implements EditorFileCommandOptions {
 
     /** Supported native Cubism video output container formats. */
@@ -46,7 +54,8 @@ public record EditorVideoExportOptions(
     }
 
     /**
-     * Creates video export options targeting the currently active scene.
+     * Creates video export options targeting the currently active scene with
+     * {@code applyPhysicsAndMotionSync} disabled.
      *
      * @param width output video width in pixels
      * @param height output video height in pixels
@@ -78,7 +87,88 @@ public record EditorVideoExportOptions(
                 quality,
                 includeAudio,
                 format,
-                EditorSceneExportScope.activeScene());
+                EditorSceneExportScope.activeScene(),
+                false);
+    }
+
+    /**
+     * Creates video export options with an explicit scene export scope and
+     * {@code applyPhysicsAndMotionSync} disabled.
+     *
+     * @param width output video width in pixels
+     * @param height output video height in pixels
+     * @param fps output frames per second
+     * @param startFrame inclusive start frame
+     * @param endFrame inclusive end frame
+     * @param transparentBackground whether to preserve transparent background
+     * @param quality video encoding quality in {@code [1, 100]}
+     * @param includeAudio whether to mux active unmuted audio tracks
+     * @param format target video container format
+     * @param sceneScope target scene selection scope
+     */
+    public EditorVideoExportOptions(
+            final int width,
+            final int height,
+            final double fps,
+            final int startFrame,
+            final int endFrame,
+            final boolean transparentBackground,
+            final int quality,
+            final boolean includeAudio,
+            final VideoFormat format,
+            final EditorSceneExportScope sceneScope) {
+        this(
+                width,
+                height,
+                fps,
+                startFrame,
+                endFrame,
+                transparentBackground,
+                quality,
+                includeAudio,
+                format,
+                sceneScope,
+                false);
+    }
+
+    /**
+     * Creates video export options targeting the currently active scene with an explicit
+     * Cubism 5.2+ physics/MotionSync setting.
+     *
+     * @param width output video width in pixels
+     * @param height output video height in pixels
+     * @param fps output frames per second
+     * @param startFrame inclusive start frame
+     * @param endFrame inclusive end frame
+     * @param transparentBackground whether to preserve transparent background
+     * @param quality video encoding quality in {@code [1, 100]}
+     * @param includeAudio whether to mux active unmuted audio tracks
+     * @param format target video container format
+     * @param applyPhysicsAndMotionSync whether to apply physics and MotionSync on Cubism 5.2+
+     */
+    public EditorVideoExportOptions(
+            final int width,
+            final int height,
+            final double fps,
+            final int startFrame,
+            final int endFrame,
+            final boolean transparentBackground,
+            final int quality,
+            final boolean includeAudio,
+            final VideoFormat format,
+            final boolean applyPhysicsAndMotionSync) {
+        this(
+                width,
+                height,
+                fps,
+                startFrame,
+                endFrame,
+                transparentBackground,
+                quality,
+                includeAudio,
+                format,
+                EditorSceneExportScope.activeScene(),
+                applyPhysicsAndMotionSync);
     }
 
     /**
@@ -94,6 +184,7 @@ public record EditorVideoExportOptions(
      * @param includeAudio whether to mux active unmuted audio tracks
      * @param format target video container format
      * @param sceneScope target scene selection scope
+     * @param applyPhysicsAndMotionSync whether to apply physics and MotionSync on Cubism 5.2+
      */
     public EditorVideoExportOptions {
         format = Objects.requireNonNull(format, "format");

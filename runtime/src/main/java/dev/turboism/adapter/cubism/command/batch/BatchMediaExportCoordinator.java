@@ -68,9 +68,11 @@ public final class BatchMediaExportCoordinator {
          * @param width render width
          * @param height render height
          * @param transparent whether to render with transparent background
+         * @param applyPhysicsAndMotionSync whether to apply physics and MotionSync on Cubism 5.2+
          * @return host render context, or {@code null} on failure
          */
-        Object createRenderContext(Object sceneDoc, int width, int height, boolean transparent);
+        Object createRenderContext(
+                Object sceneDoc, int width, int height, boolean transparent, boolean applyPhysicsAndMotionSync);
 
         /**
          * Disposes a host render context.
@@ -212,7 +214,11 @@ public final class BatchMediaExportCoordinator {
             try {
                 Files.createDirectories(scene.outputPath());
                 renderCtx = callbacks.createRenderContext(
-                        scene.sceneDoc(), bounds.width(), bounds.height(), options.transparentBackground());
+                        scene.sceneDoc(),
+                        bounds.width(),
+                        bounds.height(),
+                        options.transparentBackground(),
+                        options.applyPhysicsAndMotionSync());
                 if (renderCtx == null) {
                     return BatchSceneExportPlanner.OutcomeStatus.FAILED;
                 }
@@ -373,7 +379,11 @@ public final class BatchMediaExportCoordinator {
                 try {
                     tempDir = Files.createTempDirectory("turboism-video-export-");
                     renderCtx = callbacks.createRenderContext(
-                            scene.sceneDoc(), bounds.width(), bounds.height(), options.transparentBackground());
+                            scene.sceneDoc(),
+                            bounds.width(),
+                            bounds.height(),
+                            options.transparentBackground(),
+                            options.applyPhysicsAndMotionSync());
                     if (renderCtx == null) {
                         return new VideoStageOutcome<>(BatchSceneExportPlanner.OutcomeStatus.FAILED, List.of());
                     }
