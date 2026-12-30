@@ -169,6 +169,109 @@ class ProjectDocumentLifecycleEventTest {
         }
     }
 
+    @Test
+    void saveInsideActiveSaveDocumentSuppressesDuplicateSemanticEventWhileKeepingDocumentEvents() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ProjectFileLifecycleCoordinator coordinator = new ProjectFileLifecycleCoordinator();
+            coordinator.attachEventBroker(broker);
+            final SemanticOperationLifecycleCoordinator semantic = new SemanticOperationLifecycleCoordinator();
+            semantic.attachEventBroker(broker);
+            final RuntimeEventBroker.Owner owner = broker.admit("project-document-save-dedup");
+            final List<String> semanticPhases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final List<String> documentPhases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final CountDownLatch docCompletion = new CountDownLatch(3);
+            broker.subscribe(
+                    owner.key(), CubismOperationLifecycleEvent.class, event -> semanticPhases.add(phaseName(event)));
+            owner.registerAnnotated(
+                    new EntrypointSubscriberCatalog().inspect(List.of(new Subscriber(documentPhases, docCompletion))));
+            owner.activate();
+
+            semantic.runWithOutcome(
+                    CubismOperation.SAVE_DOCUMENT,
+                    CubismOperationOrigin.TURBOISM_API,
+                    Optional.of("save"),
+                    () -> {
+                        final ProjectFileLifecycleCoordinator.Invocation save =
+                                coordinator.begin(operation(ProjectFileOperationType.SAVE));
+                        coordinator.complete(save, content(), true, null);
+                        return "ok";
+                    },
+                    result -> true);
+            assertTrue(docCompletion.await(2, TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
+
+            assertEquals(
+                    List.of("before:SAVE_DOCUMENT", "on:SAVE_DOCUMENT", "after:SAVE_DOCUMENT:true"),
+                    List.copyOf(semanticPhases),
+                    "an inner save must not duplicate SAVE_DOCUMENT owned by the active command");
+            assertEquals(
+                    List.of("document-before:SAVE", "document-on:SAVE:ModelA:MODEL", "document-after:SAVE:true"),
+                    List.copyOf(documentPhases),
+                    "ProjectDocumentLifecycleEvent phases must still be published");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void createAndOpenInsideActiveOpenDocumentSuppressDuplicateSemanticEventWhileKeepingDocumentEvents()
+            throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ProjectFileLifecycleCoordinator coordinator = new ProjectFileLifecycleCoordinator();
+            coordinator.attachEventBroker(broker);
+            final SemanticOperationLifecycleCoordinator semantic = new SemanticOperationLifecycleCoordinator();
+            semantic.attachEventBroker(broker);
+            final RuntimeEventBroker.Owner owner = broker.admit("project-document-open-dedup");
+            final List<String> semanticPhases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final List<String> documentPhases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final CountDownLatch docCompletion = new CountDownLatch(6);
+            broker.subscribe(
+                    owner.key(), CubismOperationLifecycleEvent.class, event -> semanticPhases.add(phaseName(event)));
+            owner.registerAnnotated(
+                    new EntrypointSubscriberCatalog().inspect(List.of(new Subscriber(documentPhases, docCompletion))));
+            owner.activate();
+
+            semantic.runWithOutcome(
+                    CubismOperation.OPEN_DOCUMENT,
+                    CubismOperationOrigin.TURBOISM_API,
+                    Optional.of("new.model"),
+                    () -> {
+                        final ProjectFileLifecycleCoordinator.Invocation create =
+                                coordinator.begin(operation(ProjectFileOperationType.CREATE));
+                        coordinator.complete(create, content(), true, null);
+                        broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
+                        final ProjectFileLifecycleCoordinator.Invocation open =
+                                coordinator.begin(operation(ProjectFileOperationType.OPEN));
+                        coordinator.complete(open, content(), true, null);
+                        return "ok";
+                    },
+                    result -> true);
+            assertTrue(docCompletion.await(2, TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
+
+            assertEquals(
+                    List.of("before:OPEN_DOCUMENT", "on:OPEN_DOCUMENT", "after:OPEN_DOCUMENT:true"),
+                    List.copyOf(semanticPhases),
+                    "inner create/open must not duplicate OPEN_DOCUMENT owned by the active command");
+            assertEquals(
+                    List.of(
+                            "document-before:CREATE",
+                            "document-on:CREATE:ModelA:MODEL",
+                            "document-after:CREATE:true",
+                            "document-before:OPEN",
+                            "document-on:OPEN:ModelA:MODEL",
+                            "document-after:OPEN:true"),
+                    List.copyOf(documentPhases),
+                    "ProjectDocumentLifecycleEvent phases must still be published");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     private static String phaseName(final CubismOperationLifecycleEvent event) {
         final String phase = event instanceof CubismOperationLifecycleEvent.Before
                 ? "before"

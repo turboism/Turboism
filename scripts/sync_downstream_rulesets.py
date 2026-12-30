@@ -37,13 +37,18 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
 DEFAULT_CONFIG_PATH = (
     Path(__file__).resolve().parents[1] / "tooling" / "rulesets" / "downstream-rulesets.json"
 )
+MAIN_RULESET_CONFIG_PATH = (
+    Path(__file__).resolve().parents[1] / "tooling" / "rulesets" / "main-ruleset.json"
+)
 DEFAULT_API_BASE = "https://api.github.com"
 API_VERSION = "2022-11-28"
+VALID_MERGE_QUEUE_GROUPING_STRATEGIES = frozenset({"ALLGREEN", "HEADGREEN"})
+VALID_MERGE_QUEUE_MERGE_METHODS = frozenset({"MERGE", "SQUASH", "REBASE"})
 
 SECRET_REDACT_PATTERNS = (
     re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
@@ -124,6 +129,8 @@ def validate_config(config: dict[str, Any]) -> None:
                     raise RulesetSyncError(
                         f"required status check {check.get('context')!r} must define integer integration_id"
                     )
+        elif rule.get("type") == "merge_queue":
+            _validate_merge_queue_rule(rule)
 
     managed = config.get("managed_repositories")
     if not isinstance(managed, list) or not managed:
@@ -135,6 +142,13 @@ def validate_config(config: dict[str, Any]) -> None:
         if repo in seen_repos:
             raise RulesetSyncError(f"duplicate repository entry: {repo}")
         seen_repos.add(repo)
+        expected_id = entry.get("expected_ruleset_id")
+        if expected_id is not None and (
+            isinstance(expected_id, bool) or not isinstance(expected_id, int) or expected_id <= 0
+        ):
+            raise RulesetSyncError(
+                f"managed repository {repo} expected_ruleset_id must be a positive integer"
+            )
 
     exceptions = config.get("exceptions", [])
     if not isinstance(exceptions, list):
@@ -150,6 +164,56 @@ def validate_config(config: dict[str, Any]) -> None:
             raise RulesetSyncError(f"exception {repo} must specify alternative_governance")
         if not entry.get("upgrade_onboarding_steps"):
             raise RulesetSyncError(f"exception {repo} must specify upgrade_onboarding_steps")
+
+
+def _is_int(value: Any) -> TypeGuard[int]:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _validate_merge_queue_rule(rule: dict[str, Any]) -> None:
+    params = rule.get("parameters")
+    if not isinstance(params, dict):
+        raise RulesetSyncError("merge_queue rule must define a parameters object")
+
+    strategy = params.get("grouping_strategy")
+    if strategy not in VALID_MERGE_QUEUE_GROUPING_STRATEGIES:
+        raise RulesetSyncError(
+            f"merge_queue.grouping_strategy must be one of "
+            f"{sorted(VALID_MERGE_QUEUE_GROUPING_STRATEGIES)}, got {strategy!r}"
+        )
+
+    merge_method = params.get("merge_method")
+    if merge_method not in VALID_MERGE_QUEUE_MERGE_METHODS:
+        raise RulesetSyncError(
+            f"merge_queue.merge_method must be one of "
+            f"{sorted(VALID_MERGE_QUEUE_MERGE_METHODS)}, got {merge_method!r}"
+        )
+
+    timeout = params.get("check_response_timeout_minutes")
+    if not _is_int(timeout) or not (1 <= timeout <= 360):
+        raise RulesetSyncError(
+            f"merge_queue.check_response_timeout_minutes must be an integer in 1..360, got {timeout!r}"
+        )
+
+    min_merge = params.get("min_entries_to_merge")
+    max_build = params.get("max_entries_to_build")
+    max_merge = params.get("max_entries_to_merge")
+    if not _is_int(min_merge) or min_merge < 1:
+        raise RulesetSyncError(f"merge_queue.min_entries_to_merge must be >= 1, got {min_merge!r}")
+    if not _is_int(max_build) or max_build < 1:
+        raise RulesetSyncError(f"merge_queue.max_entries_to_build must be >= 1, got {max_build!r}")
+    if not _is_int(max_merge) or max_merge < min_merge:
+        raise RulesetSyncError(
+            f"merge_queue.max_entries_to_merge must be >= min_entries_to_merge ({min_merge}), "
+            f"got {max_merge!r}"
+        )
+
+    wait_minutes = params.get("min_entries_to_merge_wait_minutes")
+    if not _is_int(wait_minutes) or not (0 <= wait_minutes <= 360):
+        raise RulesetSyncError(
+            f"merge_queue.min_entries_to_merge_wait_minutes must be an integer in 0..360, "
+            f"got {wait_minutes!r}"
+        )
 
 
 def _validate_repo_entry(entry: Any, section: str) -> str:
@@ -403,6 +467,9 @@ def audit_managed_repo(
     if existing is None:
         diffs.append(f"ruleset {desired['name']!r}: missing")
     else:
+        expected_id = repo_entry.get("expected_ruleset_id")
+        if expected_id is not None and existing.get("id") != expected_id:
+            diffs.append(f"ruleset_id: expected {expected_id!r}, got {existing.get('id')!r}")
         diffs.extend(diff_ruleset(desired, existing))
 
     return {
@@ -552,8 +619,13 @@ def run(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--config",
         type=Path,
-        default=DEFAULT_CONFIG_PATH,
-        help="Path to declarative downstream-rulesets.json.",
+        default=None,
+        help="Path to declarative ruleset JSON (default: tooling/rulesets/downstream-rulesets.json).",
+    )
+    parser.add_argument(
+        "--main",
+        action="store_true",
+        help="Use tooling/rulesets/main-ruleset.json to audit or apply turboism/Turboism protect-main.",
     )
     parser.add_argument(
         "--mode",
@@ -591,10 +663,15 @@ def run(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        config = load_config(args.config)
+        if args.main and args.config is not None:
+            raise RulesetSyncError("--main cannot be combined with an explicit --config path")
+        config_path = (
+            MAIN_RULESET_CONFIG_PATH if args.main else (args.config or DEFAULT_CONFIG_PATH)
+        )
+        config = load_config(config_path)
         if args.validate_config:
             summary = {
-                "config": str(args.config),
+                "config": str(config_path),
                 "ruleset_name": config["baseline"]["ruleset_name"],
                 "managed_repositories": [
                     entry["repository"] for entry in config["managed_repositories"]

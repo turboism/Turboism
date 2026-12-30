@@ -14,12 +14,21 @@ import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.recentfile.RecentFileId;
 import dev.turboism.sdk.cubism.recentfile.RecentFileService;
 import dev.turboism.sdk.cubism.recentfile.RecentFileSummary;
+import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.plugin.DisposableScope;
+import dev.turboism.sdk.ui.workspace.WorkspaceId;
+import dev.turboism.sdk.ui.workspace.WorkspaceInfo;
+import dev.turboism.sdk.ui.workspace.WorkspaceOperationResult;
+import dev.turboism.sdk.ui.workspace.WorkspaceService;
+import dev.turboism.sdk.ui.workspace.WorkspaceStatus;
 import dev.turboism.test.plugin.FakePluginContext;
 import dev.turboism.test.plugin.FakePluginDescriptor;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -291,10 +300,180 @@ class CommandCatalogTest {
         assertEquals(Optional.empty(), CommandCatalog.keybindingRowId(snapshot, byId.get(EditorCommand.REDO.id())));
     }
 
+    @Test
+    void linearMergeMatchesFullCaseInsensitiveSortAndPreservesBaseFirstTieOrder() {
+        final StubContext context = new StubContext(
+                Set.of(EditorCommand.UNDO, EditorCommand.SAVE, EditorCommand.COPY),
+                List.of(
+                        new ActionDescriptor("dev.turboism.plugin.other", "other.alpha", "Alpha", Optional.empty()),
+                        new ActionDescriptor("dev.turboism.plugin.other", "other.hair", "Hair", Optional.empty())));
+        final List<CommandMatcher.Entry> modelEntities = List.of(
+                CommandMatcher.Entry.parameter(
+                        new dev.turboism.sdk.cubism.id.ParameterId("ParamAngleX"), "Angle X", "Param"),
+                CommandMatcher.Entry.modelObject(
+                        new dev.turboism.sdk.cubism.model.ModelObjectReference(
+                                dev.turboism.sdk.cubism.model.ModelObjectKind.ART_MESH, "ArtMeshHair"),
+                        "hair",
+                        "ArtMesh"),
+                CommandMatcher.Entry.modelObject(
+                        new dev.turboism.sdk.cubism.model.ModelObjectReference(
+                                dev.turboism.sdk.cubism.model.ModelObjectKind.PART, "PartZeta"),
+                        "Zeta Part",
+                        "Part"));
+        final CommandCatalog.ModelEntitySnapshot snapshot =
+                new CommandCatalog.ModelEntitySnapshot(modelEntities, CommandCatalog.ModelEntityStatus.AVAILABLE);
+
+        final List<CommandMatcher.Entry> merged = CommandCatalog.entries(context, snapshot);
+
+        final List<CommandMatcher.Entry> expected = new java.util.ArrayList<>(CommandCatalog.baseEntries(context));
+        expected.addAll(modelEntities);
+        expected.sort(java.util.Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
+
+        assertEquals(expected, merged);
+
+        // Empty model entity list returns the base entries directly without re-sorting/copying.
+        final List<CommandMatcher.Entry> base = CommandCatalog.baseEntries(context);
+        assertTrue(base == CommandCatalog.mergeEntries(base, List.of()));
+    }
+
+    @Test
+    void workspacesAsyncProducesSwitchEntriesWithActiveBadgeAndLayoutActions() throws Exception {
+        final WorkspaceInfo modeling = new WorkspaceInfo(new WorkspaceId("modeling"), "Modeling");
+        final WorkspaceInfo animation = new WorkspaceInfo(new WorkspaceId("animation"), "Animation");
+        final WorkspaceStatus status = new WorkspaceStatus(
+                WorkspaceStatus.Availability.AVAILABLE,
+                Optional.of(modeling),
+                List.of(modeling, animation),
+                Optional.empty());
+        final WorkspaceService workspaceService = new WorkspaceService() {
+            @Override
+            public boolean isAvailable() {
+                return true;
+            }
+
+            @Override
+            public CompletionStage<WorkspaceStatus> current() {
+                return CompletableFuture.completedFuture(status);
+            }
+
+            @Override
+            public CompletionStage<WorkspaceOperationResult> switchTo(final WorkspaceId workspaceId) {
+                return CompletableFuture.completedFuture(new WorkspaceOperationResult(
+                        WorkspaceOperationResult.Outcome.CHANGED, status, Optional.empty()));
+            }
+
+            @Override
+            public CompletionStage<WorkspaceOperationResult> updateDefault() {
+                return CompletableFuture.completedFuture(new WorkspaceOperationResult(
+                        WorkspaceOperationResult.Outcome.CHANGED, status, Optional.empty()));
+            }
+
+            @Override
+            public CompletionStage<WorkspaceOperationResult> resetToDefault() {
+                return CompletableFuture.completedFuture(new WorkspaceOperationResult(
+                        WorkspaceOperationResult.Outcome.CHANGED, status, Optional.empty()));
+            }
+        };
+        final StubContext context = new StubContext(
+                Set.of(EditorCommand.UNDO),
+                List.of(),
+                null,
+                false,
+                ActionCatalogService.ShortcutSnapshot.EMPTY,
+                workspaceService);
+
+        final List<CommandMatcher.Entry> workspaces =
+                CommandCatalog.workspacesAsync(context).toCompletableFuture().get(5, TimeUnit.SECONDS);
+
+        assertEquals(4, workspaces.size());
+        final CommandMatcher.Entry first = workspaces.get(0);
+        assertEquals(CommandMatcher.Kind.WORKSPACE, first.kind());
+        assertEquals(CommandMatcher.WorkspaceActionKind.SWITCH, first.workspaceActionKind());
+        assertEquals("workspace:switch:modeling", first.id());
+        assertEquals("Modeling", first.name());
+        assertEquals(new WorkspaceId("modeling"), first.workspaceId());
+        assertTrue(first.activeWorkspace());
+        assertEquals("Active", first.shortcut());
+
+        final CommandMatcher.Entry second = workspaces.get(1);
+        assertEquals("workspace:switch:animation", second.id());
+        assertEquals("Animation", second.name());
+        assertEquals(false, second.activeWorkspace());
+        assertEquals("Workspace", second.shortcut());
+
+        assertEquals("workspace:update-default", workspaces.get(2).id());
+        assertEquals(
+                CommandMatcher.WorkspaceActionKind.UPDATE_DEFAULT,
+                workspaces.get(2).workspaceActionKind());
+        assertEquals("workspace:reset-default", workspaces.get(3).id());
+        assertEquals(
+                CommandMatcher.WorkspaceActionKind.RESET_DEFAULT,
+                workspaces.get(3).workspaceActionKind());
+
+        final List<CommandMatcher.Entry> merged = CommandCatalog.entries(context, new ModelEntityIndex(), workspaces);
+        assertEquals(5, merged.size());
+        assertEquals(false, CommandCatalog.supportsKeybindingConfig(first));
+    }
+
+    @Test
+    void unavailableOrDeniedWorkspaceServiceFailsClosed() throws Exception {
+        final StubContext unavailableContext = new StubContext(
+                Set.of(EditorCommand.UNDO),
+                List.of(),
+                null,
+                false,
+                ActionCatalogService.ShortcutSnapshot.EMPTY,
+                WorkspaceService.unavailable());
+        assertTrue(CommandCatalog.workspacesAsync(unavailableContext)
+                .toCompletableFuture()
+                .get(5, TimeUnit.SECONDS)
+                .isEmpty());
+
+        final WorkspaceService deniedSync = new WorkspaceService() {
+            @Override
+            public boolean isAvailable() {
+                return true;
+            }
+
+            @Override
+            public CompletionStage<WorkspaceStatus> current() {
+                throw new CubismPermissionException("denied");
+            }
+
+            @Override
+            public CompletionStage<WorkspaceOperationResult> switchTo(final WorkspaceId workspaceId) {
+                throw new CubismPermissionException("denied");
+            }
+
+            @Override
+            public CompletionStage<WorkspaceOperationResult> updateDefault() {
+                throw new CubismPermissionException("denied");
+            }
+
+            @Override
+            public CompletionStage<WorkspaceOperationResult> resetToDefault() {
+                throw new CubismPermissionException("denied");
+            }
+        };
+        final StubContext deniedContext = new StubContext(
+                Set.of(EditorCommand.UNDO),
+                List.of(),
+                null,
+                false,
+                ActionCatalogService.ShortcutSnapshot.EMPTY,
+                deniedSync);
+        assertTrue(CommandCatalog.workspacesAsync(deniedContext)
+                .toCompletableFuture()
+                .get(5, TimeUnit.SECONDS)
+                .isEmpty());
+        assertEquals(1, CommandCatalog.entries(deniedContext).size());
+    }
+
     private static final class StubContext extends FakePluginContext {
         private final EditorCommandService commands;
         private final ActionCatalogService catalog;
         private final RecentFileService recentFiles;
+        private final WorkspaceService workspaceService;
         private final DisposableScope scope = new DisposableScope();
 
         StubContext(final Set<EditorCommand> availableCommands, final List<ActionDescriptor> actionDescriptors) {
@@ -311,7 +490,8 @@ class CommandCatalogTest {
                     actionDescriptors,
                     recentFileEntries,
                     throwOnRecentList,
-                    ActionCatalogService.ShortcutSnapshot.EMPTY);
+                    ActionCatalogService.ShortcutSnapshot.EMPTY,
+                    WorkspaceService.unavailable());
         }
 
         StubContext(
@@ -320,7 +500,24 @@ class CommandCatalogTest {
                 final List<RecentFileSummary> recentFileEntries,
                 final boolean throwOnRecentList,
                 final ActionCatalogService.ShortcutSnapshot shortcutSnapshot) {
+            this(
+                    availableCommands,
+                    actionDescriptors,
+                    recentFileEntries,
+                    throwOnRecentList,
+                    shortcutSnapshot,
+                    WorkspaceService.unavailable());
+        }
+
+        StubContext(
+                final Set<EditorCommand> availableCommands,
+                final List<ActionDescriptor> actionDescriptors,
+                final List<RecentFileSummary> recentFileEntries,
+                final boolean throwOnRecentList,
+                final ActionCatalogService.ShortcutSnapshot shortcutSnapshot,
+                final WorkspaceService workspaceService) {
             super(FakePluginContext.builder());
+            this.workspaceService = workspaceService;
             commands = new EditorCommandService() {
                 @Override
                 public Set<EditorCommand> available() {
@@ -400,6 +597,7 @@ class CommandCatalogTest {
                     .supply(dev.turboism.sdk.cubism.command.EditorCommandService.class, () -> this.editorCommands())
                     .supply(dev.turboism.sdk.action.ActionCatalogService.class, () -> this.actionCatalog())
                     .supply(RecentFileService.class, () -> this.recentFiles)
+                    .supply(WorkspaceService.class, () -> this.workspaceService)
                     .fallback(dev.turboism.sdk.plugin.PluginServices.of(this))
                     .build();
         }

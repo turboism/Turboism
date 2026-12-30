@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.13
+version: 0.68.15
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Opens a Ctrl+K launcher over the Editor's supported menu commands and other plug
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.13` |
+| Version | `0.68.15` |
 | Plugin ID | `dev.turboism.plugin.command-palette` |
 | Category | `workflow` |
 | Tags | launcher, commands, shortcut |
@@ -31,7 +31,7 @@ Opens a Ctrl+K launcher over the Editor's supported menu commands and other plug
 ## What it does
 
 - Opens a command palette with **Ctrl+K** (also available from **Turboism → Command Palette**).
-- Lists every Editor command the host currently admits plus every action other plugins register, ordered by display name. Action rows show the label the owning plugin supplied and dispatch back to that plugin.
+- Lists every Editor command the host currently admits, every action other plugins register, recent projects, model entities, and Cubism 5.0+ workspaces (switch workspace, save default layout, reset default layout). Action rows show the label the owning plugin supplied and dispatch back to that plugin.
 - Opens with a Recent section of up to eight previously run commands above the full catalog, persisted in plugin storage.
 - Shows a Clear Query action, a metadata footer, and a dismissible inline banner when a command or action fails.
 - Filters by subsequence as you type: the query matches both the display name and the stable identifier (for example `new.model` or `perf-stats.window.show`).
@@ -81,7 +81,9 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 | `turboism.cubism.model.read` | `application` | Executes read-tier Editor commands chosen in the palette and indexes active model objects and parameters. |
 | `turboism.cubism.model.write` | `application` | Executes write-tier Editor commands and selects model objects and parameters chosen in the palette. |
 | `turboism.cubism.mesh.read` | `application` | Indexes ArtMeshes in the Command Palette and selects ArtMeshes chosen by the user. |
+| `turboism.cubism.project.read` | `application` | Reads available Cubism workspaces and active workspace status for the Command Palette. |
 | `turboism.cubism.recent-file.read` | `application` | Indexes recently opened Cubism projects in the Command Palette and opens the selected project. |
+| `turboism.ui.workspace.modify` | `application` | Switches workspaces, saves the default workspace layout, and resets the default workspace layout from the Command Palette. |
 | `turboism.file.read` | `application` | Loads recently executed commands from plugin storage. |
 | `turboism.file.write` | `application` | Allows the SAVE Editor command and persists recently executed commands in plugin storage. |
 | `turboism.network.fetch` | `application` | Allows the palette to launch Editor commands that open Live2D web pages. |
@@ -121,6 +123,14 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | A command or action does not run on Enter | Check the host log; the result status is logged when execution is denied or fails, and action invocations are audited with this plugin's identity. |
 
 ## Changelog
+
+### 0.68.15
+
+- Move dirty model entity indexing off the Swing EDT via `PluginTaskScheduler` with single-flight coalescing and stale-generation guards, replace full catalog re-sorting with a linear merge, and replace the 80 ms relayout timer with event-driven `SwingUtilities.invokeLater` coalescing.
+
+### 0.68.14
+
+- Aggregate Cubism 5.0+ workspaces into the Command Palette (switch workspace with active badge, save default layout, and reset default layout) using fine-grained workspace modification permission.
 
 ### 0.68.13
 

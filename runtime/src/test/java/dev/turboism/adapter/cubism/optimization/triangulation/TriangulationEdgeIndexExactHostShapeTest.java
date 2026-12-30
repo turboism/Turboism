@@ -6,9 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.mapping.verification.HostAppLibArtifactTest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactRoots;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
+import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
@@ -44,12 +48,10 @@ import org.objectweb.asm.Opcodes;
  * requires, that the patcher accepts the real class bytes, and that the patched class keeps every
  * other runtime member. Admission is decided by live shape, so no test pins a byte preimage.</p>
  */
-@HostAppLibArtifactTest(
-        reason =
-                "Requires legacy Cubism evidence directory (TURBOISM_LEGACY_CUBISM_REF) with sibling kotlin-stdlib runtime JAR")
 final class TriangulationEdgeIndexExactHostShapeTest {
 
     private static final String ENTRY = "com/live2d/graphics3d/editableMesh/triangulation/TriangleList.class";
+    private static final String CUBISM_JAR = "Live2D_Cubism.jar";
     private static final String MATH_52 = "com.live2d.util.L";
     private static final String MATH_5051 = "com.live2d.util.K";
     /** Sibling runtime that supplies the Kotlin assertions and intrinsics links. */
@@ -69,15 +71,36 @@ final class TriangulationEdgeIndexExactHostShapeTest {
         return artifacts;
     }
 
-    @Test
-    void bothReviewedFamiliesPassTheShapeGateAndPatchCleanly() throws Exception {
-        assumeTrue(
-                legacyEvidence() != null,
-                "legacy Cubism evidence is not staged on this machine; exact-artifact verification skips");
+    /** Discovers all 21 reviewed Cubism Editor JARs from the configured archive root. */
+    private static Map<String, Path> reviewedCubismJars() {
+        final Path root = ReviewedCubismArtifactRoots.resolveOrDefault(
+                Path.of(System.getProperty("user.home"), "cubism-host-artifacts"));
+        if (!Files.isDirectory(root)) {
+            return Map.of();
+        }
+        final Map<String, Path> jars = new LinkedHashMap<>();
+        for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+            final Path direct = root.resolve(version).resolve(CUBISM_JAR);
+            if (Files.isRegularFile(direct)) {
+                jars.put(version, direct);
+            }
+        }
+        return jars;
+    }
 
-        final Path evidence = legacyEvidence();
-        for (final Map.Entry<String, Path> artifact :
-                reviewedArtifacts(evidence).entrySet()) {
+    @Test
+    @ReviewedCubismArtifactTest
+    void bothReviewedFamiliesPassTheShapeGateAndPatchCleanly() throws Exception {
+        final Map<String, Path> jars = reviewedCubismJars();
+        assumeFalse(
+                jars.isEmpty(),
+                "reviewed Cubism reference archive is not staged on this machine; 21-JAR verification skips");
+        assertEquals(
+                ReviewedHostArtifacts.reviewedCubismVersions().size(),
+                jars.size(),
+                "expected all 21 reviewed Cubism Editor JARs");
+
+        for (final Map.Entry<String, Path> artifact : jars.entrySet()) {
             final byte[] bytes = readEntry(artifact.getValue());
 
             final TriangulationEdgeIndexTransformer transformer = new TriangulationEdgeIndexTransformer();
@@ -138,12 +161,18 @@ final class TriangulationEdgeIndexExactHostShapeTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void localBuilderWeavePreservesOtherMethodsAndRejectsChangedOrientation() throws Exception {
-        assumeTrue(
-                legacyEvidence() != null,
-                "legacy Cubism evidence is not staged on this machine; exact-artifact verification skips");
+        final Map<String, Path> jars = reviewedCubismJars();
+        assumeFalse(
+                jars.isEmpty(),
+                "reviewed Cubism reference archive is not staged on this machine; 21-JAR verification skips");
+        assertEquals(
+                ReviewedHostArtifacts.reviewedCubismVersions().size(),
+                jars.size(),
+                "expected all 21 reviewed Cubism Editor JARs");
 
-        for (final Path jar : reviewedArtifacts(legacyEvidence()).values()) {
+        for (final Path jar : jars.values()) {
             final byte[] original = new TriangulationEdgeIndexPatcher().patch(readEntry(jar));
             final byte[] patched = TriangleListEdgeBuilderPatcher.patch(original);
             assertEquals(
@@ -245,12 +274,18 @@ final class TriangulationEdgeIndexExactHostShapeTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void angleGuardPreservesOtherMembersAndRejectsChangedBoundaryOrRepeatedWeave() throws Exception {
-        assumeTrue(
-                legacyEvidence() != null,
-                "legacy Cubism evidence is not staged on this machine; exact-artifact verification skips");
+        final Map<String, Path> jars = reviewedCubismJars();
+        assumeFalse(
+                jars.isEmpty(),
+                "reviewed Cubism reference archive is not staged on this machine; 21-JAR verification skips");
+        assertEquals(
+                ReviewedHostArtifacts.reviewedCubismVersions().size(),
+                jars.size(),
+                "expected all 21 reviewed Cubism Editor JARs");
 
-        for (final Path jar : reviewedArtifacts(legacyEvidence()).values()) {
+        for (final Path jar : jars.values()) {
             final byte[] original =
                     readEntry(jar, TriangulationEdgeIndexTransformer.MEMBERSHIP_INTERNAL_NAME + ".class");
             final byte[] patched = TriangulationAngleGuardPatcher.patch(original);
@@ -380,6 +415,9 @@ final class TriangulationEdgeIndexExactHostShapeTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason =
+                    "Requires legacy Cubism evidence directory (TURBOISM_LEGACY_CUBISM_REF) with sibling kotlin-stdlib runtime JAR")
     void liveLinkContractAdmitsTheReviewedMathSingletonAndRejectsItsAbsence() throws Exception {
         assumeTrue(
                 legacyEvidence() != null,
@@ -411,6 +449,9 @@ final class TriangulationEdgeIndexExactHostShapeTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason =
+                    "Requires legacy Cubism evidence directory (TURBOISM_LEGACY_CUBISM_REF) with sibling kotlin-stdlib runtime JAR")
     void reviewedMathSingletonCarriesTheAngleThresholdContract() throws Exception {
         assumeTrue(
                 legacyEvidence() != null,
@@ -441,20 +482,27 @@ final class TriangulationEdgeIndexExactHostShapeTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void localBuilderContractRejectsChangedQuerySitesAndMissingAppend() throws Exception {
-        assumeTrue(
-                legacyEvidence() != null,
-                "legacy Cubism evidence is not staged on this machine; exact-artifact verification skips");
+        final Map<String, Path> jars = reviewedCubismJars();
+        assumeFalse(
+                jars.isEmpty(),
+                "reviewed Cubism reference archive is not staged on this machine; 21-JAR verification skips");
+        assertEquals(
+                ReviewedHostArtifacts.reviewedCubismVersions().size(),
+                jars.size(),
+                "expected all 21 reviewed Cubism Editor JARs");
 
-        final byte[] original = new TriangulationEdgeIndexPatcher()
-                .patch(readEntry(legacyEvidence().resolve("Cubism-5.3.02/jars/Live2D_Cubism.jar")));
-        assertNotNull(TriangleListEdgeBuilderPatcher.patch(original), "the reviewed builder must weave");
-        for (final String change : List.of("receiver", "argument", "append")) {
-            final byte[] changed = tamperBuilder(original, change);
-            assertThrows(
-                    IllegalArgumentException.class,
-                    () -> TriangleListEdgeBuilderPatcher.patch(changed),
-                    change + " must invalidate the local-builder contract");
+        for (final Path jar : jars.values()) {
+            final byte[] original = new TriangulationEdgeIndexPatcher().patch(readEntry(jar));
+            assertNotNull(TriangleListEdgeBuilderPatcher.patch(original), "the reviewed builder must weave");
+            for (final String change : List.of("receiver", "argument", "append")) {
+                final byte[] changed = tamperBuilder(original, change);
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> TriangleListEdgeBuilderPatcher.patch(changed),
+                        change + " must invalidate the local-builder contract");
+            }
         }
     }
 
@@ -518,20 +566,34 @@ final class TriangulationEdgeIndexExactHostShapeTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void bothCallerOptimizationsReportCleanStageReceipts() throws Exception {
-        assumeTrue(
-                legacyEvidence() != null,
-                "legacy Cubism evidence is not staged on this machine; exact-artifact verification skips");
+        final Map<String, Path> jars = reviewedCubismJars();
+        assumeFalse(
+                jars.isEmpty(),
+                "reviewed Cubism reference archive is not staged on this machine; 21-JAR verification skips");
+        assertEquals(
+                ReviewedHostArtifacts.reviewedCubismVersions().size(),
+                jars.size(),
+                "expected all 21 reviewed Cubism Editor JARs");
 
-        for (final Path jar : reviewedArtifacts(legacyEvidence()).values()) {
+        for (final Map.Entry<String, Path> entry : jars.entrySet()) {
+            final String version = entry.getKey();
+            final Path jar = entry.getValue();
             final byte[] bytes = readEntry(jar, TriangulationEdgeIndexTransformer.MEMBERSHIP_INTERNAL_NAME + ".class");
             final List<String> receipts = new ArrayList<>();
             final var transformer = new TriangulationEdgeIndexTransformer(receipts::add);
             final byte[] patched = transformer.transform(
                     null, TriangulationEdgeIndexTransformer.MEMBERSHIP_INTERNAL_NAME, null, null, bytes);
-            assertNotNull(patched);
-            assertEquals(TriangulationEdgeIndexTransformer.Outcome.PATCHED, transformer.membershipOutcome());
-            assertEquals(TriangulationEdgeIndexTransformer.Outcome.PATCHED, transformer.freshEdgeOutcome());
+            assertNotNull(patched, version);
+            assertEquals(
+                    TriangulationEdgeIndexTransformer.Outcome.PATCHED,
+                    transformer.membershipOutcome(),
+                    version + " membership diagnostic: " + transformer.membershipDiagnostic());
+            assertEquals(
+                    TriangulationEdgeIndexTransformer.Outcome.PATCHED,
+                    transformer.freshEdgeOutcome(),
+                    version + " freshEdge diagnostic: " + transformer.freshEdgeDiagnostic());
             assertEquals(
                     List.of("TRIANGULATION_FRESH_EDGE_PATCHED", "TRIANGULATION_MEMBERSHIP_PATCHED"),
                     receipts,
@@ -595,24 +657,30 @@ final class TriangulationEdgeIndexExactHostShapeTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void hashWeavePreservesEveryOtherRuntimeMember() throws Exception {
-        assumeTrue(
-                legacyEvidence() != null,
-                "legacy Cubism evidence is not staged on this machine; exact-artifact verification skips");
-
-        final byte[] original = readEntry(
-                legacyEvidence().resolve("Cubism-5.3.02/jars/Live2D_Cubism.jar"),
-                MeshTriangulationHashTransformer.TARGET_INTERNAL_NAME + ".class");
-        final byte[] patched = new MeshTriangulationHashTransformer()
-                .transform(null, MeshTriangulationHashTransformer.TARGET_INTERNAL_NAME, null, null, original);
-        assertNotNull(patched);
+        final Map<String, Path> jars = reviewedCubismJars();
+        assumeFalse(
+                jars.isEmpty(),
+                "reviewed Cubism reference archive is not staged on this machine; 21-JAR verification skips");
         assertEquals(
-                structure(original, "hashCode"),
-                structure(patched, "hashCode"),
-                "the hash weave must preserve every other runtime member");
-        assertTrue(
-                structure(original, "").get("method hashCode()I") != null,
-                "the reviewed host must declare the woven hashCode");
+                ReviewedHostArtifacts.reviewedCubismVersions().size(),
+                jars.size(),
+                "expected all 21 reviewed Cubism Editor JARs");
+
+        for (final Path jar : jars.values()) {
+            final byte[] original = readEntry(jar, MeshTriangulationHashTransformer.TARGET_INTERNAL_NAME + ".class");
+            final byte[] patched = new MeshTriangulationHashTransformer()
+                    .transform(null, MeshTriangulationHashTransformer.TARGET_INTERNAL_NAME, null, null, original);
+            assertNotNull(patched);
+            assertEquals(
+                    structure(original, "hashCode"),
+                    structure(patched, "hashCode"),
+                    "the hash weave must preserve every other runtime member");
+            assertTrue(
+                    structure(original, "").get("method hashCode()I") != null,
+                    "the reviewed host must declare the woven hashCode");
+        }
     }
 
     /**

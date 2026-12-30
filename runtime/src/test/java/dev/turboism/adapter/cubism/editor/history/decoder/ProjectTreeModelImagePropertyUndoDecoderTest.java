@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -12,49 +13,90 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import kotlin.reflect.KMutableProperty1;
 import org.junit.jupiter.api.Test;
 
 /**
- * Verifies {@link PropertyUndoDecoder} and {@link NativeHistoryOperations} handling for project
- * tree {@code PJWrapper_ModelImageWrapper} ({@code name}, {@code memo}) and
- * {@code PJWrapper_ModelImageGroupWrapper} ({@code name}) property edits.
+ * Verifies {@link PropertyUndoDecoder}, {@link GroupUndoDecoder}, and
+ * {@link NativeHistoryOperations} handling for real Cubism {@code PropertyUndo} host contracts:
+ * UI labels ({@code "Setting"} / {@code "Set Visible"}), Kotlin {@link KMutableProperty1} names
+ * ({@code name}, {@code memo}, {@code isVisible}), lazy {@code postValue} via {@code getCanRedo()},
+ * live-target fallback on stack tip, and {@code GroupUndo} multi-write suppression.
  */
 final class ProjectTreeModelImagePropertyUndoDecoderTest {
+
+    private static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
 
     private final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
 
     @Test
-    void decodesModelImageWrapperRenameToUpdateModelTextures() {
+    void decodesModelImageWrapperRenameLifecycleAcrossTipNonTipAndUndo() {
         final VerifiedMemberResolver resolver = resolverWithTextureResources();
         final ProjectTreeModelImageWrapperDouble wrapper =
                 new ProjectTreeModelImageWrapperDouble(new GuidDouble("img-guid-1"), "BodyTexture", "Initial note");
+        final AtomicInteger liveReads = new AtomicInteger();
+        final KMutableProperty1<ProjectTreeModelImageWrapperDouble, String> nameProp =
+                new TestKotlinMutableProperty<>("name", target -> {
+                    liveReads.incrementAndGet();
+                    return target.getName();
+                });
 
-        final NativeHistoryDecodeResult result = registry.decode(
-                resolver, new PropertyUndoDouble("name", wrapper, "OldTexture", "BodyTexture"), "Rename model image");
+        // Freshly committed host PropertyUndo: getName() == "Setting", canRedo == false, postValue == prevValue.
+        final PropertyUndoDouble entry = PropertyUndoDouble.fresh("Setting", wrapper, nameProp, "OldTexture");
 
-        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
-        final HistoryEntryDetail detail = result.detail().orElseThrow();
-        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
-        assertEquals(1, detail.targets().size());
-        final HistoryTarget target = detail.targets().get(0);
+        // 1) Non-tip (livePostStateAllowed == false) MUST NOT read live target or stale postValue.
+        final NativeHistoryDecodeResult nonTipResult = registry.decode(resolver, entry, "Rename model image", false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nonTipResult.outcome());
+        final HistoryEntryDetail nonTipDetail = nonTipResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nonTipDetail.detailLevel());
+        assertEquals(Optional.of(POST_STATE_UNAVAILABLE), nonTipDetail.degradationCode());
+        assertEquals(0, liveReads.get(), "non-tip PropertyUndo must not read live target");
+        assertEquals("MODEL_IMAGE", nonTipDetail.targets().get(0).type());
+        assertEquals(Optional.of("img-guid-1"), nonTipDetail.targets().get(0).id());
+        assertEquals(Optional.of("name"), nonTipDetail.changes().get(0).property());
+        assertEquals(Optional.of("OldTexture"), nonTipDetail.changes().get(0).before());
+        assertEquals(Optional.empty(), nonTipDetail.changes().get(0).after());
+
+        // 2) Tip (livePostStateAllowed == true) reads live target value via Kotlin KProperty1.get(target).
+        final NativeHistoryDecodeResult tipResult = registry.decode(resolver, entry, "Rename model image", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, tipResult.outcome());
+        final HistoryEntryDetail tipDetail = tipResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, tipDetail.detailLevel());
+        assertTrue(tipDetail.degradationCode().isEmpty());
+        assertEquals(1, liveReads.get());
+        final HistoryTarget target = tipDetail.targets().get(0);
         assertEquals("MODEL_IMAGE", target.type());
         assertEquals(Optional.of("img-guid-1"), target.id());
         assertEquals(Optional.of("BodyTexture"), target.displayName());
-        assertEquals(1, detail.changes().size());
-        final HistoryChange change = detail.changes().get(0);
+        final HistoryChange change = tipDetail.changes().get(0);
         assertEquals(HistoryChange.Operation.SET, change.operation());
         assertEquals(Optional.of("name"), change.property());
         assertEquals(Optional.of("OldTexture"), change.before());
         assertEquals(Optional.of("BodyTexture"), change.after());
 
-        final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
+        final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(tipDetail);
         assertEquals(CubismOperation.UPDATE_MODEL_TEXTURES, resolution.operation());
         assertEquals(Optional.of("img-guid-1"), resolution.subjectId());
+
+        // 3) After host undo() captures postValue and flips canRedo=true, non-tip decodes FULL without live read.
+        entry.simulateUndo("BodyTexture");
+        wrapper.setName("LaterRename");
+        final NativeHistoryDecodeResult afterUndoResult = registry.decode(resolver, entry, "Rename model image", false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, afterUndoResult.outcome());
+        final HistoryEntryDetail afterUndoDetail = afterUndoResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, afterUndoDetail.detailLevel());
+        assertTrue(afterUndoDetail.degradationCode().isEmpty());
+        assertEquals(1, liveReads.get(), "canRedo=true must use authoritative getPostValue()");
+        assertEquals(Optional.of("OldTexture"), afterUndoDetail.changes().get(0).before());
+        assertEquals(
+                Optional.of("BodyTexture"), afterUndoDetail.changes().get(0).after());
     }
 
     @Test
@@ -62,9 +104,11 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
         final VerifiedMemberResolver resolver = resolverWithTextureResources();
         final ProjectTreeModelImageWrapperDouble wrapper =
                 new ProjectTreeModelImageWrapperDouble(new GuidDouble("img-guid-2"), "FaceTexture", "Updated memo");
+        final KMutableProperty1<ProjectTreeModelImageWrapperDouble, String> memoProp =
+                new TestKotlinMutableProperty<>("memo", ProjectTreeModelImageWrapperDouble::getMemo);
 
-        final NativeHistoryDecodeResult result = registry.decode(
-                resolver, new PropertyUndoDouble("memo", wrapper, "Old memo", "Updated memo"), "Edit image memo");
+        final PropertyUndoDouble entry = PropertyUndoDouble.fresh("Setting", wrapper, memoProp, "Old memo");
+        final NativeHistoryDecodeResult result = registry.decode(resolver, entry, "Edit image memo", true);
 
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
         final HistoryEntryDetail detail = result.detail().orElseThrow();
@@ -83,13 +127,44 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
     }
 
     @Test
+    void decodesGlueSetVisibleArtMeshPropertyUndoAcrossTipAndNonTip() {
+        final VerifiedMemberResolver resolver = resolverWithTextureResources();
+        final ArtMeshSourceDouble mesh = new ArtMeshSourceDouble(new IdDouble("ArtMesh1"), "Face", false);
+        final KMutableProperty1<ArtMeshSourceDouble, Boolean> visibleProp =
+                new TestKotlinMutableProperty<>("isVisible", ArtMeshSourceDouble::isVisible);
+        final PropertyUndoDouble entry = PropertyUndoDouble.fresh("Set Visible", mesh, visibleProp, Boolean.TRUE);
+
+        final NativeHistoryDecodeResult tipResult = registry.decode(resolver, entry, "Set Visible", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, tipResult.outcome());
+        final HistoryEntryDetail tipDetail = tipResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, tipDetail.detailLevel());
+        assertEquals("ART_MESH", tipDetail.targets().get(0).type());
+        assertEquals(Optional.of("ArtMesh1"), tipDetail.targets().get(0).id());
+        assertEquals(Optional.of("visible"), tipDetail.changes().get(0).property());
+        assertEquals(Optional.of("true"), tipDetail.changes().get(0).before());
+        assertEquals(Optional.of("false"), tipDetail.changes().get(0).after());
+
+        final NativeHistoryDecodeResult nonTipResult = registry.decode(resolver, entry, "Set Visible", false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nonTipResult.outcome());
+        final HistoryEntryDetail nonTipDetail = nonTipResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nonTipDetail.detailLevel());
+        assertEquals(Optional.of(POST_STATE_UNAVAILABLE), nonTipDetail.degradationCode());
+        assertEquals(Optional.of("true"), nonTipDetail.changes().get(0).before());
+        assertEquals(Optional.empty(), nonTipDetail.changes().get(0).after());
+    }
+
+    @Test
     void decodesEmptyAndClearedMemoWithoutValueCodecUnavailable() {
         final VerifiedMemberResolver resolver = resolverWithTextureResources();
         final ProjectTreeModelImageWrapperDouble wrapper =
-                new ProjectTreeModelImageWrapperDouble(new GuidDouble("img-guid-3"), "HairTexture", "");
+                new ProjectTreeModelImageWrapperDouble(new GuidDouble("img-guid-3"), "HairTexture", "First memo");
+        final KMutableProperty1<ProjectTreeModelImageWrapperDouble, String> memoProp =
+                new TestKotlinMutableProperty<>("memo", ProjectTreeModelImageWrapperDouble::getMemo);
+        final KMutableProperty1<ProjectTreeModelImageWrapperDouble, String> nameProp =
+                new TestKotlinMutableProperty<>("name", ProjectTreeModelImageWrapperDouble::getName);
 
-        final NativeHistoryDecodeResult addedMemo =
-                registry.decode(resolver, new PropertyUndoDouble("memo", wrapper, "", "First memo"), "Set image memo");
+        final NativeHistoryDecodeResult addedMemo = registry.decode(
+                resolver, PropertyUndoDouble.fresh("Setting", wrapper, memoProp, ""), "Set image memo", true);
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, addedMemo.outcome());
         final HistoryEntryDetail addedDetail = addedMemo.detail().orElseThrow();
         assertEquals(HistoryAction.DetailLevel.PARTIAL, addedDetail.detailLevel());
@@ -100,8 +175,12 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
                 CubismOperation.UPDATE_MODEL_TEXTURES,
                 NativeHistoryOperations.resolve(addedDetail).operation());
 
+        wrapper.setMemo("");
         final NativeHistoryDecodeResult clearedMemo = registry.decode(
-                resolver, new PropertyUndoDouble("memo", wrapper, "First memo", ""), "Clear image memo");
+                resolver,
+                PropertyUndoDouble.fresh("Setting", wrapper, memoProp, "First memo"),
+                "Clear image memo",
+                true);
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, clearedMemo.outcome());
         final HistoryEntryDetail clearedDetail = clearedMemo.detail().orElseThrow();
         assertEquals(HistoryAction.DetailLevel.PARTIAL, clearedDetail.detailLevel());
@@ -112,8 +191,9 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
                 CubismOperation.UPDATE_MODEL_TEXTURES,
                 NativeHistoryOperations.resolve(clearedDetail).operation());
 
-        final NativeHistoryDecodeResult blankName =
-                registry.decode(resolver, new PropertyUndoDouble("name", wrapper, "HairTexture", ""), "Blank name");
+        wrapper.setName("");
+        final NativeHistoryDecodeResult blankName = registry.decode(
+                resolver, PropertyUndoDouble.fresh("Setting", wrapper, nameProp, "HairTexture"), "Blank name", true);
         assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, blankName.outcome());
         assertEquals("history.value-codec-unavailable", blankName.diagnosticId());
     }
@@ -123,11 +203,14 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
         final VerifiedMemberResolver resolver = resolverWithTextureResources();
         final ProjectTreeModelImageGroupWrapperDouble namedGroup =
                 new ProjectTreeModelImageGroupWrapperDouble("CharacterGroup");
+        final KMutableProperty1<ProjectTreeModelImageGroupWrapperDouble, String> nameProp =
+                new TestKotlinMutableProperty<>("name", ProjectTreeModelImageGroupWrapperDouble::getName);
 
         final NativeHistoryDecodeResult namedResult = registry.decode(
                 resolver,
-                new PropertyUndoDouble("name", namedGroup, "OldGroup", "CharacterGroup"),
-                "Rename image group");
+                PropertyUndoDouble.fresh("Setting", namedGroup, nameProp, "OldGroup"),
+                "Rename image group",
+                true);
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, namedResult.outcome());
         final HistoryEntryDetail namedDetail = namedResult.detail().orElseThrow();
         assertEquals(HistoryAction.DetailLevel.FULL, namedDetail.detailLevel());
@@ -140,8 +223,10 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
                 NativeHistoryOperations.resolve(namedDetail).operation());
 
         final ProjectTreeModelImageGroupWrapperDouble unnamedGroup = new ProjectTreeModelImageGroupWrapperDouble("");
-        final NativeHistoryDecodeResult fallbackResult = registry.decode(
-                resolver, new PropertyUndoDouble("name", unnamedGroup, "OldGroup", "NewGroup"), "Rename image group");
+        final PropertyUndoDouble undoneFallback =
+                PropertyUndoDouble.undone("Setting", unnamedGroup, nameProp, "OldGroup", "NewGroup");
+        final NativeHistoryDecodeResult fallbackResult =
+                registry.decode(resolver, undoneFallback, "Rename image group", false);
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, fallbackResult.outcome());
         final HistoryEntryDetail fallbackDetail = fallbackResult.detail().orElseThrow();
         assertEquals(
@@ -153,6 +238,59 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
     }
 
     @Test
+    void groupUndoWithholdsEarlierPropertyUndoLiveReadWhenLaterWriterTargetsSameObject() {
+        final VerifiedMemberResolver resolver = resolverWithTextureResources();
+        final ProjectTreeModelImageWrapperDouble wrapper =
+                new ProjectTreeModelImageWrapperDouble(new GuidDouble("img-guid-5"), "FinalName", "FinalMemo");
+        final KMutableProperty1<ProjectTreeModelImageWrapperDouble, String> nameProp =
+                new TestKotlinMutableProperty<>("name", ProjectTreeModelImageWrapperDouble::getName);
+        final KMutableProperty1<ProjectTreeModelImageWrapperDouble, String> memoProp =
+                new TestKotlinMutableProperty<>("memo", ProjectTreeModelImageWrapperDouble::getMemo);
+
+        // Case 1: PropertyUndo + PropertyUndo on the same wrapper object.
+        final PropertyUndoDouble earlierProp = PropertyUndoDouble.fresh("Setting", wrapper, nameProp, "OriginalName");
+        final PropertyUndoDouble laterProp = PropertyUndoDouble.fresh("Setting", wrapper, memoProp, "OriginalMemo");
+        final GroupUndoDouble propGroup = new GroupUndoDouble("Edit image", List.of(earlierProp, laterProp));
+
+        final NativeHistoryDecodeResult propGroupResult = registry.decode(resolver, propGroup, "Edit image", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, propGroupResult.outcome());
+        final HistoryGroup projectedPropGroup =
+                propGroupResult.detail().orElseThrow().group().orElseThrow();
+        assertEquals(2, projectedPropGroup.children().size());
+
+        final HistoryEntryDetail earlierDetail = projectedPropGroup.children().get(0);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, earlierDetail.detailLevel());
+        assertEquals(Optional.of(POST_STATE_UNAVAILABLE), earlierDetail.degradationCode());
+        assertEquals(Optional.of("name"), earlierDetail.changes().get(0).property());
+        assertEquals(Optional.of("OriginalName"), earlierDetail.changes().get(0).before());
+        assertEquals(Optional.empty(), earlierDetail.changes().get(0).after());
+
+        final HistoryEntryDetail laterDetail = projectedPropGroup.children().get(1);
+        assertEquals(HistoryAction.DetailLevel.FULL, laterDetail.detailLevel());
+        assertTrue(laterDetail.degradationCode().isEmpty());
+        assertEquals(Optional.of("memo"), laterDetail.changes().get(0).property());
+        assertEquals(Optional.of("OriginalMemo"), laterDetail.changes().get(0).before());
+        assertEquals(Optional.of("FinalMemo"), laterDetail.changes().get(0).after());
+
+        // Case 2: PropertyUndo + SimpleUndo on the same wrapper object.
+        final PropertyUndoDouble earlierBeforeSimple =
+                PropertyUndoDouble.fresh("Setting", wrapper, nameProp, "BeforeSimpleName");
+        final SimpleUndoDouble laterSimple = new SimpleUndoDouble("Simple edit", wrapper, new Object(), null);
+        final GroupUndoDouble mixedGroup = new GroupUndoDouble("Mixed edit", List.of(earlierBeforeSimple, laterSimple));
+
+        final NativeHistoryDecodeResult mixedResult = registry.decode(resolver, mixedGroup, "Mixed edit", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, mixedResult.outcome());
+        final HistoryGroup projectedMixedGroup =
+                mixedResult.detail().orElseThrow().group().orElseThrow();
+        final HistoryEntryDetail withheldFirst = projectedMixedGroup.children().get(0);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, withheldFirst.detailLevel());
+        assertEquals(Optional.of(POST_STATE_UNAVAILABLE), withheldFirst.degradationCode());
+        assertEquals(
+                Optional.of("BeforeSimpleName"), withheldFirst.changes().get(0).before());
+        assertEquals(Optional.empty(), withheldFirst.changes().get(0).after());
+    }
+
+    @Test
     void failsClosedOnControlCharactersAndUnauthorizedProperties() {
         final VerifiedMemberResolver resolver = resolverWithTextureResources();
         final ProjectTreeModelImageWrapperDouble imageWrapper =
@@ -161,17 +299,26 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
                 new ProjectTreeModelImageGroupWrapperDouble("MainGroup");
 
         final NativeHistoryDecodeResult controlCharResult = registry.decode(
-                resolver, new PropertyUndoDouble("memo", imageWrapper, "Old", "Bad\u0000Memo"), "Control char memo");
+                resolver,
+                PropertyUndoDouble.undone(
+                        "Setting", imageWrapper, TestKotlinMutableProperty.nameOnly("memo"), "Old", "Bad\u0000Memo"),
+                "Control char memo");
         assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, controlCharResult.outcome());
         assertEquals("history.value-codec-unavailable", controlCharResult.diagnosticId());
 
         final NativeHistoryDecodeResult tabInMemoResult = registry.decode(
-                resolver, new PropertyUndoDouble("memo", imageWrapper, "Old", "Bad\tMemo"), "Tab char memo");
+                resolver,
+                PropertyUndoDouble.undone(
+                        "Setting", imageWrapper, TestKotlinMutableProperty.nameOnly("memo"), "Old", "Bad\tMemo"),
+                "Tab char memo");
         assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, tabInMemoResult.outcome());
         assertEquals("history.value-codec-unavailable", tabInMemoResult.diagnosticId());
 
-        final NativeHistoryDecodeResult tabOnlyMemoResult =
-                registry.decode(resolver, new PropertyUndoDouble("memo", imageWrapper, "Old", "\t"), "Tab-only memo");
+        final NativeHistoryDecodeResult tabOnlyMemoResult = registry.decode(
+                resolver,
+                PropertyUndoDouble.undone(
+                        "Setting", imageWrapper, TestKotlinMutableProperty.nameOnly("memo"), "Old", "\t"),
+                "Tab-only memo");
         assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, tabOnlyMemoResult.outcome());
         assertEquals("history.value-codec-unavailable", tabOnlyMemoResult.diagnosticId());
 
@@ -179,7 +326,8 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
                 new ProjectTreeModelImageGroupWrapperDouble("Bad\tGroup");
         final NativeHistoryDecodeResult tabTargetNameResult = registry.decode(
                 resolver,
-                new PropertyUndoDouble("name", tabNamedGroup, "OldGroup", "CleanGroup"),
+                PropertyUndoDouble.undone(
+                        "Setting", tabNamedGroup, TestKotlinMutableProperty.nameOnly("name"), "OldGroup", "CleanGroup"),
                 "Rename group with tab in wrapper name");
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, tabTargetNameResult.outcome());
         final HistoryTarget tabGroupTarget =
@@ -188,18 +336,53 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
         assertEquals(Optional.empty(), tabGroupTarget.displayName());
 
         final NativeHistoryDecodeResult unmappedGroupMemo = registry.decode(
-                resolver, new PropertyUndoDouble("memo", groupWrapper, "Old", "New"), "Group memo edit");
+                resolver,
+                PropertyUndoDouble.undone(
+                        "Setting", groupWrapper, TestKotlinMutableProperty.nameOnly("memo"), "Old", "New"),
+                "Group memo edit");
         assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, unmappedGroupMemo.outcome());
         assertEquals("history.semantic-operation-unmapped", unmappedGroupMemo.diagnosticId());
 
         final NativeHistoryDecodeResult unmappedProperty = registry.decode(
-                resolver, new PropertyUndoDouble("opacity", imageWrapper, 1.0, 0.5), "Unauthorized property");
+                resolver,
+                PropertyUndoDouble.undone(
+                        "Setting", imageWrapper, TestKotlinMutableProperty.nameOnly("opacity"), 1.0, 0.5),
+                "Unauthorized property");
         assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, unmappedProperty.outcome());
         assertEquals("history.semantic-operation-unmapped", unmappedProperty.diagnosticId());
     }
 
     private static VerifiedMemberResolver resolverWithTextureResources() {
         final List<StaticSelector> s = new ArrayList<>();
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.group.class", internal(GroupUndoDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.group.edits", GroupUndoDouble.class, "getEdits", "()Ljava/util/List;"));
+        s.add(method("cubism.editor-history.semantic.group.count", GroupUndoDouble.class, "getCount", "()I"));
+        s.add(method(
+                "cubism.editor-history.entry.presentation-name",
+                UndoEntryDouble.class,
+                "getPresentationName",
+                "()Ljava/lang/String;"));
+
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.simple.class", internal(SimpleUndoDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.simple.target",
+                SimpleUndoDouble.class,
+                "getTarget",
+                "()Ljava/lang/Object;"));
+        s.add(method(
+                "cubism.editor-history.semantic.simple.undo",
+                SimpleUndoDouble.class,
+                "getUndo",
+                "()Ljava/lang/Object;"));
+        s.add(method(
+                "cubism.editor-history.semantic.simple.redo",
+                SimpleUndoDouble.class,
+                "getRedo",
+                "()Ljava/lang/Object;"));
+
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.property.class", internal(PropertyUndoDouble.class)));
         s.add(method(
@@ -213,6 +396,13 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
                 "getObject",
                 "()Ljava/lang/Object;"));
         s.add(method(
+                "cubism.editor-history.semantic.property.property",
+                PropertyUndoDouble.class,
+                "getProperty",
+                "()Lkotlin/reflect/KMutableProperty1;"));
+        s.add(method(
+                "cubism.editor-history.semantic.property.can-redo", PropertyUndoDouble.class, "getCanRedo", "()Z"));
+        s.add(method(
                 "cubism.editor-history.semantic.property.previous",
                 PropertyUndoDouble.class,
                 "getPrevious",
@@ -222,6 +412,27 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
                 PropertyUndoDouble.class,
                 "getPost",
                 "()Ljava/lang/Object;"));
+
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-model.art-mesh-source.class", internal(ArtMeshSourceDouble.class)));
+        s.add(StaticSelector.classSelector("cubism.editor-model.art-path-source.class", internal(Void.class)));
+        s.add(StaticSelector.classSelector("cubism.editor-model.warp-source.class", internal(Void.class)));
+        s.add(StaticSelector.classSelector("cubism.editor-model.rotation-source.class", internal(Void.class)));
+        s.add(StaticSelector.classSelector("cubism.editor-model.part-source.class", internal(Void.class)));
+        s.add(StaticSelector.classSelector("cubism.editor-model.glue-source.class", internal(Void.class)));
+        s.add(method(
+                "cubism.editor-model.parameter-controllable-source.id",
+                ArtMeshSourceDouble.class,
+                "getId",
+                desc(IdDouble.class)));
+        s.add(method(
+                "cubism.editor-model.parameter-controllable-source.local-name",
+                ArtMeshSourceDouble.class,
+                "getLocalName",
+                "()Ljava/lang/String;"));
+        s.add(method("cubism.editor-model.part-source.id", PartSourceStub.class, "getId", desc(IdDouble.class)));
+        s.add(method("cubism.editor-model.part-id.value", IdDouble.class, "getValue", "()Ljava/lang/String;"));
+        s.add(method("cubism.editor-model.id.value", IdDouble.class, "getValue", "()Ljava/lang/String;"));
 
         s.add(method("cubism.editor-model.guid.value", GuidDouble.class, "getValue", "()Ljava/lang/String;"));
         s.add(StaticSelector.classSelector(
@@ -295,17 +506,105 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
         return "()L" + internal(returnType) + ";";
     }
 
-    public static final class PropertyUndoDouble {
+    public abstract static class UndoEntryDouble {
+        private final String presentationName;
+
+        UndoEntryDouble(final String presentationName) {
+            this.presentationName = presentationName;
+        }
+
+        public String getPresentationName() {
+            return presentationName;
+        }
+    }
+
+    public static final class GroupUndoDouble extends UndoEntryDouble {
+        private final List<Object> edits;
+
+        GroupUndoDouble(final String presentationName, final List<Object> edits) {
+            super(presentationName);
+            this.edits = edits;
+        }
+
+        public List<Object> getEdits() {
+            return edits;
+        }
+
+        public int getCount() {
+            return edits.size();
+        }
+    }
+
+    public static final class SimpleUndoDouble extends UndoEntryDouble {
+        private final Object target;
+        private final Object undo;
+        private final Object redo;
+
+        SimpleUndoDouble(final String presentationName, final Object target, final Object undo, final Object redo) {
+            super(presentationName);
+            this.target = target;
+            this.undo = undo;
+            this.redo = redo;
+        }
+
+        public Object getTarget() {
+            return target;
+        }
+
+        public Object getUndo() {
+            return undo;
+        }
+
+        public Object getRedo() {
+            return redo;
+        }
+    }
+
+    public static final class PropertyUndoDouble extends UndoEntryDouble {
         private final String name;
         private final Object object;
+        private final KMutableProperty1<?, ?> property;
         private final Object previous;
-        private final Object post;
+        private Object post;
+        private boolean canRedo;
 
-        PropertyUndoDouble(final String name, final Object object, final Object previous, final Object post) {
+        private PropertyUndoDouble(
+                final String name,
+                final Object object,
+                final KMutableProperty1<?, ?> property,
+                final Object previous,
+                final Object post,
+                final boolean canRedo) {
+            super(name);
             this.name = name;
             this.object = object;
+            this.property = property;
             this.previous = previous;
             this.post = post;
+            this.canRedo = canRedo;
+        }
+
+        /** Models Cubism's PropertyUndo constructor: postValue == prevValue and canRedo == false. */
+        static PropertyUndoDouble fresh(
+                final String uiName,
+                final Object object,
+                final KMutableProperty1<?, ?> property,
+                final Object previous) {
+            return new PropertyUndoDouble(uiName, object, property, previous, previous, false);
+        }
+
+        static PropertyUndoDouble undone(
+                final String uiName,
+                final Object object,
+                final KMutableProperty1<?, ?> property,
+                final Object previous,
+                final Object post) {
+            return new PropertyUndoDouble(uiName, object, property, previous, post, true);
+        }
+
+        void simulateUndo(final Object capturedPost) {
+            this.post = capturedPost;
+            this.canRedo = true;
         }
 
         public String getName() {
@@ -316,12 +615,62 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
             return object;
         }
 
+        public KMutableProperty1<?, ?> getProperty() {
+            return property;
+        }
+
+        public boolean getCanRedo() {
+            return canRedo;
+        }
+
         public Object getPrevious() {
             return previous;
         }
 
         public Object getPost() {
             return post;
+        }
+    }
+
+    public static final class IdDouble {
+        private final String value;
+
+        IdDouble(final String value) {
+            this.value = value;
+        }
+
+        public String getValue() {
+            return value;
+        }
+    }
+
+    public static final class PartSourceStub {
+        public IdDouble getId() {
+            return new IdDouble("Part1");
+        }
+    }
+
+    public static final class ArtMeshSourceDouble {
+        private final IdDouble id;
+        private final String localName;
+        private boolean visible;
+
+        ArtMeshSourceDouble(final IdDouble id, final String localName, final boolean visible) {
+            this.id = id;
+            this.localName = localName;
+            this.visible = visible;
+        }
+
+        public IdDouble getId() {
+            return id;
+        }
+
+        public String getLocalName() {
+            return localName;
+        }
+
+        public boolean isVisible() {
+            return visible;
         }
     }
 
@@ -359,8 +708,8 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
 
     public static final class ProjectTreeModelImageWrapperDouble {
         private final GuidDouble guid;
-        private final String name;
-        private final String memo;
+        private String name;
+        private String memo;
 
         ProjectTreeModelImageWrapperDouble(final GuidDouble guid, final String name, final String memo) {
             this.guid = guid;
@@ -376,8 +725,16 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
             return name;
         }
 
+        void setName(final String name) {
+            this.name = name;
+        }
+
         public String getMemo() {
             return memo;
+        }
+
+        void setMemo(final String memo) {
+            this.memo = memo;
         }
     }
 
@@ -399,7 +756,7 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
         }
 
         public String getName() {
-            return "Raw";
+            return "RawImage";
         }
     }
 

@@ -63,7 +63,8 @@ class GenerateCallSiteBundlesTest(unittest.TestCase):
             second = gen.render_bundle_java(spec)
             self.assertEqual(first, second)
             self.assertIn(
-                "public final class GeneratedSampleCallSites implements AutoCloseable", first
+                "public final class GeneratedSampleCallSites implements AutoCloseable",
+                first,
             )
             self.assertIn('bundle.bindStatic("cubism.sample.app.instance")', first)
             self.assertIn('bundle.bind("cubism.sample.node.name")', first)
@@ -81,7 +82,8 @@ class GenerateCallSiteBundlesTest(unittest.TestCase):
             root = Path(tmp)
             dup = root / "dup.json"
             dup.write_text(
-                '{"format":"turboism.call-site-bundle/v1","format":"x"}', encoding="utf-8"
+                '{"format":"turboism.call-site-bundle/v1","format":"x"}',
+                encoding="utf-8",
             )
             with self.assertRaises(gen.CallSiteBundleError):
                 gen.parse_bundle_manifest(dup, "dup.json")
@@ -170,27 +172,33 @@ class GenerateCallSiteBundlesTest(unittest.TestCase):
             spec = gen.parse_bundle_manifest(manifest, "strict.json")
             rendered = gen.render_bundle_java(spec)
             self.assertIn(
-                "import dev.turboism.mapping.verification.VerifiedAccessException;", rendered
+                "import dev.turboism.mapping.verification.VerifiedAccessException;",
+                rendered,
             )
             self.assertIn('return require(strictMethod, "cubism.sample.strict-method");', rendered)
             self.assertIn("public boolean hasStrictMethod()", rendered)
             self.assertIn("return strictMethod != null;", rendered)
             self.assertIn("return nullableMethod;", rendered)
             self.assertIn(
-                "public VerifiedMethodCallSite methodByAlias(final String alias)", rendered
+                "public VerifiedMethodCallSite methodByAlias(final String alias)",
+                rendered,
             )
             self.assertIn(
-                "public VerifiedFieldHandle staticFieldByAlias(final String alias)", rendered
+                "public VerifiedFieldHandle staticFieldByAlias(final String alias)",
+                rendered,
             )
             self.assertIn(
-                'case "cubism.sample.strict-method" -> require(strictMethod, alias);', rendered
+                'case "cubism.sample.strict-method" -> require(strictMethod, alias);',
+                rendered,
             )
             self.assertIn(
                 "public static GeneratedStrictCallSites bind(final VerifiedCallSiteBundle bundle)",
                 rendered,
             )
 
-    def test_validate_bundles_accepts_init_method_selector_for_constructor(self) -> None:
+    def test_validate_bundles_accepts_init_method_selector_for_constructor(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             manifest = self._write_json(
                 Path(tmp) / "ctor.json",
@@ -236,7 +244,11 @@ class GenerateCallSiteBundlesTest(unittest.TestCase):
                     "className": "GeneratedChildCallSites",
                     "description": "Child slice.",
                     "entries": {
-                        "leaf": {"alias": "cubism.sample.leaf", "kind": "method", "optional": True}
+                        "leaf": {
+                            "alias": "cubism.sample.leaf",
+                            "kind": "method",
+                            "optional": True,
+                        }
                     },
                 },
             )
@@ -292,6 +304,114 @@ class GenerateCallSiteBundlesTest(unittest.TestCase):
                     ]
                 )
             self.assertIn("circular subTables", str(ctx.exception))
+
+    def test_lazy_bundle_renders_dynamic_table_accessors_and_rejects_invalid_options(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self._write_json(
+                root / "lazy-sample.json",
+                {
+                    "format": "turboism.call-site-bundle/v1",
+                    "schemaVersion": 1,
+                    "package": "dev.turboism.adapter.cubism.editor.host",
+                    "className": "EditorLazySampleCallSites",
+                    "description": "Lazy sample call-site table.",
+                    "lazy": True,
+                    "entries": {
+                        "appInstance": {
+                            "alias": "cubism.sample.app.instance",
+                            "kind": "staticMethod",
+                        },
+                        "getName": {
+                            "alias": "cubism.sample.node.name",
+                            "kind": "method",
+                        },
+                        "createNode": {
+                            "alias": "cubism.sample.node.ctor",
+                            "kind": "constructor",
+                            "optional": True,
+                        },
+                        "nodeClass": {
+                            "alias": "cubism.sample.node.class",
+                            "kind": "class",
+                        },
+                    },
+                },
+            )
+            spec = gen.parse_bundle_manifest(manifest, "lazy-sample.json")
+            self.assertTrue(spec.lazy)
+            rendered = gen.render_bundle_java(spec)
+            self.assertIn(
+                "public final class EditorLazySampleCallSites implements AutoCloseable",
+                rendered,
+            )
+            self.assertNotIn(
+                "import dev.turboism.adapter.cubism.editor.host.EditorDynamicCallSiteTable;",
+                rendered,
+            )
+            self.assertIn(
+                "public EditorLazySampleCallSites(final EditorDynamicCallSiteTable table)",
+                rendered,
+            )
+            self.assertIn(
+                "public static EditorLazySampleCallSites bind(final VerifiedMemberResolver resolver)",
+                rendered,
+            )
+            self.assertIn(
+                "public static EditorLazySampleCallSites open(final VerifiedMemberResolver resolver, final String ownerName)",
+                rendered,
+            )
+            self.assertIn(
+                'return table.requireStaticMethod("cubism.sample.app.instance");',
+                rendered,
+            )
+            self.assertIn('return table.requireMethod("cubism.sample.node.name");', rendered)
+            self.assertIn('return table.requireConstructor("cubism.sample.node.ctor");', rendered)
+            self.assertIn('return table.requireClassCheck("cubism.sample.node.class");', rendered)
+            self.assertIn("return table.boundHandleCount();", rendered)
+
+            bad_lazy = self._write_json(
+                root / "bad-lazy.json",
+                {
+                    "format": "turboism.call-site-bundle/v1",
+                    "schemaVersion": 1,
+                    "package": "dev.turboism.sample",
+                    "className": "BadLazyCallSites",
+                    "description": "Invalid lazy flag.",
+                    "lazy": "yes",
+                    "entries": {
+                        "getName": {
+                            "alias": "cubism.sample.node.name",
+                            "kind": "method",
+                        }
+                    },
+                },
+            )
+            with self.assertRaises(gen.CallSiteBundleError):
+                gen.parse_bundle_manifest(bad_lazy, "bad-lazy.json")
+
+            bad_combo = self._write_json(
+                root / "bad-combo.json",
+                {
+                    "format": "turboism.call-site-bundle/v1",
+                    "schemaVersion": 1,
+                    "package": "dev.turboism.sample",
+                    "className": "BadLazyComboCallSites",
+                    "description": "Lazy with aliasIndex.",
+                    "lazy": True,
+                    "aliasIndex": True,
+                    "entries": {
+                        "getName": {
+                            "alias": "cubism.sample.node.name",
+                            "kind": "method",
+                        }
+                    },
+                },
+            )
+            with self.assertRaises(gen.CallSiteBundleError):
+                gen.parse_bundle_manifest(bad_combo, "bad-combo.json")
 
 
 if __name__ == "__main__":
