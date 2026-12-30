@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 버전 | `0.68.43` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 235 도구 · 26 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 236 도구 · 26 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -316,6 +316,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.animation.keyframe.batch_write` | 단일 네이티브 Undo 단계에서 애니메이션 키프레임, 커브 및 속성을 일괄 기록합니다. |
 | `turboism.animation.selection.retime` | 단일 네이티브 Undo 단계에서 다중 트랙 선택 키프레임, 씬 마커 및 사용자 데이터 이벤트를 `EARLIEST`/`LATEST` 기준으로 리타임합니다(`dryRun` 미리보기 지원). |
 | `turboism.animation.keyframe.paste` | 단일 네이티브 Undo 단계에서 입력 베지어 세그먼트 또는 이징 프리셋이 포함된 키프레임을 오프셋 붙여넣기하고 누락된 파라미터 속성을 자동 생성/활성화합니다(`dryRun` 미리보기 지원). |
+| `turboism.animation.loop.phase_offset` | 단일 네이티브 Undo 단계에서 `[loopStartFrame, loopEndFrame]` 범위의 순환 루프 커브를 해석적 de Casteljau 베지어 분할로 위상 오프셋하고 다중 속성 캐스케이드 오프셋을 적용합니다(`dryRun` 미리보기 지원). |
 | `turboism.animation.effects.read` | `.can3` 씬에서 활성 애니메이션 트랙 효과(눈 깜빡임, 립싱크, MotionSync 재생 바인딩)를 읽습니다. |
 | `turboism.animation.effects.write` | 네이티브 Undo와 함께 `.can3` 씬의 애니메이션 트랙 효과 설정을 업데이트합니다. |
 | `turboism.animation.bookmark.read` | 활성 `.can3` 애니메이션 씬의 타임라인 북마크와 마커를 읽습니다. |
@@ -532,7 +533,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 235개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 236개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |
