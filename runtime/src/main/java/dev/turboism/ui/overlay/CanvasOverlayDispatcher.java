@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Event-driven coordinator for priority-sorted canvas overlay scene composition and
@@ -28,16 +29,18 @@ public final class CanvasOverlayDispatcher {
     private static final Comparator<CanvasOverlayEntry> RENDER_ORDER =
             Comparator.comparingInt(CanvasOverlayEntry::priority).thenComparing(CanvasOverlayEntry::id);
 
+    private record CachedScene(long version, CanvasOverlayScene scene) {}
+
     private final Object lock = new Object();
-    private final Runnable pointerListenerChangedCallback = this::refreshPointerListenerState;
+    private final AtomicLong sceneRevision = new AtomicLong();
+    private final AtomicLong mergeCount = new AtomicLong();
+    private final Runnable entrySceneChanged = this::onEntrySceneChanged;
+    private final Runnable entryPointerListenerChanged = this::onEntryPointerListenerChanged;
     private List<CanvasOverlayEntry> renderOrdered = List.of();
     private List<CanvasOverlayEntry> dispatchOrdered = List.of();
-    private long[] cachedEntryRevisions = new long[0];
-    private long sceneRevision = 1L;
-    private long cachedMergedRevision = -1L;
-    private CanvasOverlayScene cachedMergedScene = CanvasOverlayScene.EMPTY;
     private volatile String capturedOverlayId;
     private volatile boolean hasPointerListeners;
+    private volatile CachedScene cachedScene = new CachedScene(0L, CanvasOverlayScene.EMPTY);
 
     /**
      * Replaces the active overlay list, sorting by priority and cancelling any active drag
@@ -66,18 +69,17 @@ public final class CanvasOverlayDispatcher {
             }
             for (final CanvasOverlayEntry previous : previousEntries) {
                 if (!ascending.contains(previous)) {
-                    previous.unbindPointerListenerChangedCallback(pointerListenerChangedCallback);
+                    previous.unbindDispatcherCallbacks(entrySceneChanged, entryPointerListenerChanged);
                 }
             }
-            for (final CanvasOverlayEntry entry : ascending) {
-                entry.bindPointerListenerChangedCallback(pointerListenerChangedCallback);
+            for (final CanvasOverlayEntry nextEntry : ascending) {
+                nextEntry.bindDispatcherCallbacks(entrySceneChanged, entryPointerListenerChanged);
             }
             this.renderOrdered = List.copyOf(ascending);
             this.dispatchOrdered = List.copyOf(descending);
             this.hasPointerListeners = computeHasPointerListeners(this.dispatchOrdered);
-            this.sceneRevision++;
-            this.cachedMergedRevision = -1L;
-            this.cachedEntryRevisions = new long[0];
+            this.cachedScene = null;
+            this.sceneRevision.incrementAndGet();
         }
         if (removedCaptured != null) {
             invokeDragCancelSafely(removedCaptured);
@@ -88,23 +90,17 @@ public final class CanvasOverlayDispatcher {
      * Advances the event-driven scene revision and invalidates the cached merged scene.
      */
     public void markSceneDirty() {
-        synchronized (lock) {
-            this.sceneRevision++;
-            this.cachedMergedRevision = -1L;
-        }
+        onEntrySceneChanged();
     }
 
     /**
-     * Returns the current monotonic event-driven scene revision, advancing automatically if any
-     * attached entry updated or cleared its scene since the last check.
+     * Returns the current monotonic event-driven scene revision, advancing whenever active entries
+     * or their scenes change.
      *
      * @return current monotonic scene revision
      */
     public long sceneRevision() {
-        synchronized (lock) {
-            syncEntryRevisionsLocked();
-            return sceneRevision;
-        }
+        return sceneRevision.get();
     }
 
     /**
@@ -156,72 +152,51 @@ public final class CanvasOverlayDispatcher {
         return capturedOverlayId;
     }
 
-    private void refreshPointerListenerState() {
-        synchronized (lock) {
-            this.hasPointerListeners = computeHasPointerListeners(this.dispatchOrdered);
-        }
-    }
-
-    private static boolean computeHasPointerListeners(final List<CanvasOverlayEntry> entries) {
-        for (final CanvasOverlayEntry entry : entries) {
-            if (entry.pointerListener() != null) {
-                return true;
-            }
-        }
-        return false;
+    /** Returns how many times {@link #mergedScene()} has recomputed a merged scene (for tests). */
+    long mergeCount() {
+        return mergeCount.get();
     }
 
     /**
      * Merges all active overlay scenes in ascending priority order, converting circle layers
      * into closed polylines for uniform native line-entity rendering.
      *
-     * <p>The merged scene is cached by event-driven scene revision so repeated calls while no
-     * entry or scene has changed return in O(1) without allocating lists or re-tessellating
-     * circles.</p>
+     * <p>The merged and tessellated scene is cached per {@link #sceneRevision()} so unchanged
+     * frames return in O(1) without allocating lists or re-tessellating circles.</p>
      *
      * @return merged render scene containing only line and point layers
      */
     public CanvasOverlayScene mergedScene() {
+        final long version = sceneRevision.get();
+        final CachedScene cached = cachedScene;
+        if (cached != null && cached.version() == version) {
+            return cached.scene();
+        }
+        return recomputeMergedScene();
+    }
+
+    private CanvasOverlayScene recomputeMergedScene() {
+        final List<CanvasOverlayEntry> snapshot;
+        final long version;
         synchronized (lock) {
-            syncEntryRevisionsLocked();
-            if (cachedMergedRevision == sceneRevision) {
-                return cachedMergedScene;
+            version = sceneRevision.get();
+            final CachedScene cached = cachedScene;
+            if (cached != null && cached.version() == version) {
+                return cached.scene();
             }
-            final CanvasOverlayScene merged = buildMergedScene(renderOrdered);
-            cachedMergedScene = merged;
-            cachedMergedRevision = sceneRevision;
-            return merged;
+            snapshot = renderOrdered;
         }
+        final CanvasOverlayScene merged = buildMergedScene(snapshot);
+        synchronized (lock) {
+            if (sceneRevision.get() == version) {
+                cachedScene = new CachedScene(version, merged);
+            }
+        }
+        return merged;
     }
 
-    private void syncEntryRevisionsLocked() {
-        final int count = renderOrdered.size();
-        if (cachedEntryRevisions.length != count) {
-            cachedEntryRevisions = new long[count];
-            for (int i = 0; i < count; i++) {
-                cachedEntryRevisions[i] = renderOrdered.get(i).sceneRevision();
-            }
-            if (cachedMergedRevision == sceneRevision) {
-                sceneRevision++;
-                cachedMergedRevision = -1L;
-            }
-            return;
-        }
-        boolean changed = false;
-        for (int i = 0; i < count; i++) {
-            final long rev = renderOrdered.get(i).sceneRevision();
-            if (cachedEntryRevisions[i] != rev) {
-                cachedEntryRevisions[i] = rev;
-                changed = true;
-            }
-        }
-        if (changed) {
-            sceneRevision++;
-            cachedMergedRevision = -1L;
-        }
-    }
-
-    private static CanvasOverlayScene buildMergedScene(final List<CanvasOverlayEntry> snapshot) {
+    private CanvasOverlayScene buildMergedScene(final List<CanvasOverlayEntry> snapshot) {
+        mergeCount.incrementAndGet();
         if (snapshot.isEmpty()) {
             return CanvasOverlayScene.EMPTY;
         }
@@ -243,6 +218,28 @@ public final class CanvasOverlayDispatcher {
             return CanvasOverlayScene.EMPTY;
         }
         return new CanvasOverlayScene(lineLayers, pointLayers, List.of());
+    }
+
+    private void onEntrySceneChanged() {
+        synchronized (lock) {
+            cachedScene = null;
+            sceneRevision.incrementAndGet();
+        }
+    }
+
+    private void onEntryPointerListenerChanged() {
+        synchronized (lock) {
+            hasPointerListeners = computeHasPointerListeners(dispatchOrdered);
+        }
+    }
+
+    private static boolean computeHasPointerListeners(final List<CanvasOverlayEntry> entries) {
+        for (final CanvasOverlayEntry entry : entries) {
+            if (entry.pointerListener() != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
