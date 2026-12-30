@@ -48,48 +48,52 @@ final class EditorRotationEvaluationAccess {
             final DeformerId id, final Object source, final Object instance, final Object modelSource) {
         EditorDeformerEvaluationSupport.requireEditorThread(DEFORMER_LABEL);
         EditorDeformerEvaluationSupport.requireReadAuthorized(resolver, READ_ALIASES, DEFORMER_LABEL);
-        final float baseAngle = number(resolver.invoke(ROTATION_BASE_ANGLE, source), "Rotation base angle");
-        final Object calculated = resolver.invoke(EditorDeformerEvaluationSupport.CALCULATED_FORM, instance);
-        final Object interpolated = resolver.invoke(EditorDeformerEvaluationSupport.INTERPOLATED_FORM, instance);
-        if (calculated == null || interpolated == null) {
-            throw new UnsupportedOperationException("Calculated or interpolated Rotation form is unavailable");
-        }
-        final RotationDeformerForm calculatedForm = readForm(calculated);
-        final RotationDeformerForm interpolatedForm = readForm(interpolated);
+        return EditorDeformerEvaluationSupport.withWarpSites(resolver, sites -> {
+            final float baseAngle = number(sites.rotationSourceBaseAngle().invoke(source), "Rotation base angle");
+            final Object calculated =
+                    sites.parameterControllableCalculatedForm().invoke(instance);
+            final Object interpolated =
+                    sites.parameterControllableInterpolatedForm().invoke(instance);
+            if (calculated == null || interpolated == null) {
+                throw new UnsupportedOperationException("Calculated or interpolated Rotation form is unavailable");
+            }
+            final RotationDeformerForm calculatedForm = readForm(sites, calculated);
+            final RotationDeformerForm interpolatedForm = readForm(sites, interpolated);
 
-        final DeformerEvaluationMetadata metadata = EditorDeformerEvaluationSupport.readMetadata(
-                resolver,
-                EditorRotationAuthoringSelectorContract.ADAPTER_SLICE_ID,
-                ROTATION_KEYFORMS,
-                id,
-                source,
-                instance,
-                modelSource);
+            final DeformerEvaluationMetadata metadata = EditorDeformerEvaluationSupport.readMetadata(
+                    resolver,
+                    EditorRotationAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                    ROTATION_KEYFORMS,
+                    id,
+                    source,
+                    instance,
+                    modelSource);
 
-        return new RotationEvaluationSnapshot(
-                id,
-                metadata.sourceGuid(),
-                baseAngle,
-                calculatedForm,
-                interpolatedForm,
-                metadata.currentKeyformGuid(),
-                metadata.currentKeyformStored(),
-                metadata.currentKeyformIsDefault(),
-                metadata.defaultKeyformLocked(),
-                metadata.hasMorphTargets());
+            return new RotationEvaluationSnapshot(
+                    id,
+                    metadata.sourceGuid(),
+                    baseAngle,
+                    calculatedForm,
+                    interpolatedForm,
+                    metadata.currentKeyformGuid(),
+                    metadata.currentKeyformStored(),
+                    metadata.currentKeyformIsDefault(),
+                    metadata.defaultKeyformLocked(),
+                    metadata.hasMorphTargets());
+        });
     }
 
-    private RotationDeformerForm readForm(final Object form) {
+    private RotationDeformerForm readForm(final GeneratedEditorWarpCallSites sites, final Object form) {
         return new RotationDeformerForm(
-                number(resolver.invoke(ROTATION_ANGLE, form), "Rotation angle"),
-                number(resolver.invoke(ROTATION_ORIGIN_X, form), "Rotation originX"),
-                number(resolver.invoke(ROTATION_ORIGIN_Y, form), "Rotation originY"),
-                number(resolver.invoke(ROTATION_SCALE, form), "Rotation scale"),
+                number(sites.rotationFormAngle().invoke(form), "Rotation angle"),
+                number(sites.rotationFormOriginX().invoke(form), "Rotation originX"),
+                number(sites.rotationFormOriginY().invoke(form), "Rotation originY"),
+                number(sites.rotationFormScale().invoke(form), "Rotation scale"),
                 EditorAuthoringCoercions.requireBoolean(
-                        resolver.invoke(ROTATION_REFLECT_X, form),
+                        sites.rotationFormReflectX().invoke(form),
                         () -> new IllegalStateException("Rotation reflectX is not a boolean")),
                 EditorAuthoringCoercions.requireBoolean(
-                        resolver.invoke(ROTATION_REFLECT_Y, form),
+                        sites.rotationFormReflectY().invoke(form),
                         () -> new IllegalStateException("Rotation reflectY is not a boolean")));
     }
 

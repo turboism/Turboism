@@ -1,0 +1,510 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.history.decoder",
+  "className": "GeneratedHistoryDecoderCoreCallSites",
+  "description": "Prebound hot-path verified handles for history decoding (ListUndo, Form, Keyform, Bookmark, Color, Point).",
+  "strictAccessors": true,
+  "entries": {
+    "aliasFormOpacity": {
+      "alias": "cubism.editor-model.alias-form.opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshFormPositions": {
+      "alias": "cubism.editor-model.art-mesh-form.positions",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathBrushGuid": {
+      "alias": "cubism.editor-model.art-path-brush.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathBrushId": {
+      "alias": "cubism.editor-model.art-path-brush.id",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathBrushName": {
+      "alias": "cubism.editor-model.art-path-brush.name",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathFormPositions": {
+      "alias": "cubism.editor-model.art-path-form.positions",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointClass": {
+      "alias": "cubism.editor-model.art-path-point.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artPathPointColor": {
+      "alias": "cubism.editor-model.art-path-point.color",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointCorner": {
+      "alias": "cubism.editor-model.art-path-point.corner",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointCurvePosition": {
+      "alias": "cubism.editor-model.art-path-point.curve-position",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointOpacity": {
+      "alias": "cubism.editor-model.art-path-point.opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "artPathPointWidth": {
+      "alias": "cubism.editor-model.art-path-point.width",
+      "kind": "method",
+      "optional": true
+    },
+    "colorBlue": {
+      "alias": "cubism.editor-model.color.blue",
+      "kind": "method",
+      "optional": true
+    },
+    "colorGreen": {
+      "alias": "cubism.editor-model.color.green",
+      "kind": "method",
+      "optional": true
+    },
+    "colorRed": {
+      "alias": "cubism.editor-model.color.red",
+      "kind": "method",
+      "optional": true
+    },
+    "controllableSourceId": {
+      "alias": "cubism.editor-model.parameter-controllable-source.id",
+      "kind": "method",
+      "optional": true
+    },
+    "controllableSourceLocalName": {
+      "alias": "cubism.editor-model.parameter-controllable-source.local-name",
+      "kind": "method",
+      "optional": true
+    },
+    "deformerFormOpacity": {
+      "alias": "cubism.editor-model.deformer-form.opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "drawableFormDrawOrder": {
+      "alias": "cubism.editor-model.drawable-form.draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "drawableFormOpacity": {
+      "alias": "cubism.editor-model.drawable-form.opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "editableMeshMeshGuid": {
+      "alias": "cubism.editor-model.editable-mesh.mesh-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "entryPresentationName": {
+      "alias": "cubism.editor-history.entry.presentation-name",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorAlpha": {
+      "alias": "cubism.editor-model.float-color.alpha",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorBlue": {
+      "alias": "cubism.editor-model.float-color.blue",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorGreen": {
+      "alias": "cubism.editor-model.float-color.green",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorRed": {
+      "alias": "cubism.editor-model.float-color.red",
+      "kind": "method",
+      "optional": true
+    },
+    "formEditApply": {
+      "alias": "cubism.editor-model.effect-form-edit.apply-edit-result",
+      "kind": "method",
+      "optional": true
+    },
+    "formEditFlatten": {
+      "alias": "cubism.editor-model.effect-form-edit.flatten-view",
+      "kind": "method",
+      "optional": true
+    },
+    "formEditLocal": {
+      "alias": "cubism.editor-model.effect-form-edit.local-form-animation",
+      "kind": "method",
+      "optional": true
+    },
+    "formGuid": {
+      "alias": "cubism.editor-history.semantic.form.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "formGuidValue": {
+      "alias": "cubism.editor-model.form-guid.value",
+      "kind": "method",
+      "optional": true
+    },
+    "glueFormIntensity": {
+      "alias": "cubism.editor-model.glue-form.intensity",
+      "kind": "method",
+      "optional": true
+    },
+    "guidValue": {
+      "alias": "cubism.editor-model.guid.value",
+      "kind": "method",
+      "optional": true
+    },
+    "idValue": {
+      "alias": "cubism.editor-model.id.value",
+      "kind": "method",
+      "optional": true
+    },
+    "keyOnParameterBinding": {
+      "alias": "cubism.editor-history.semantic.key-on-parameter.binding",
+      "kind": "method",
+      "optional": true
+    },
+    "keyOnParameterClass": {
+      "alias": "cubism.editor-history.semantic.key-on-parameter.class",
+      "kind": "class",
+      "optional": true
+    },
+    "keyOnParameterValue": {
+      "alias": "cubism.editor-history.semantic.key-on-parameter.value",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformAccessKeyClass": {
+      "alias": "cubism.editor-history.semantic.keyform-access-key.class",
+      "kind": "class",
+      "optional": true
+    },
+    "keyformAccessKeyCoordinates": {
+      "alias": "cubism.editor-history.semantic.keyform-access-key.coordinates",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformBindingClass": {
+      "alias": "cubism.editor-model.keyform-binding.class",
+      "kind": "class",
+      "optional": true
+    },
+    "keyformBindingParameter": {
+      "alias": "cubism.editor-history.semantic.keyform-binding.parameter",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformGrid": {
+      "alias": "cubism.editor-model.parameter-controllable.keyform-grid",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformGridBindings": {
+      "alias": "cubism.editor-model.keyform-grid.bindings",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformGridFormsForGuid": {
+      "alias": "cubism.editor-history.semantic.keyform-grid.forms-for-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformOnGridAccessKey": {
+      "alias": "cubism.editor-history.semantic.keyform-on-grid.access-key",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformOnGridClass": {
+      "alias": "cubism.editor-history.semantic.keyform-on-grid.class",
+      "kind": "class",
+      "optional": true
+    },
+    "labelColorColor": {
+      "alias": "cubism.editor-model.label-color.color",
+      "kind": "method",
+      "optional": true
+    },
+    "listRedo": {
+      "alias": "cubism.editor-history.semantic.list.redo",
+      "kind": "method",
+      "optional": true
+    },
+    "listTarget": {
+      "alias": "cubism.editor-history.semantic.list.target",
+      "kind": "method",
+      "optional": true
+    },
+    "listUndo": {
+      "alias": "cubism.editor-history.semantic.list.undo",
+      "kind": "method",
+      "optional": true
+    },
+    "liveTrackFormEdit": {
+      "alias": "cubism.editor-model.track-model.form-edit",
+      "kind": "method",
+      "optional": true
+    },
+    "liveTrackModelClass": {
+      "alias": "cubism.editor-model.track-model.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingMeshPointClass": {
+      "alias": "cubism.editor-model.modeling-mesh-point.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingMeshPointIndex": {
+      "alias": "cubism.editor-model.modeling-mesh-point.index",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetKeyValue": {
+      "alias": "cubism.editor-model.morph-target.key-value",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetKeyformGuid": {
+      "alias": "cubism.editor-model.morph-target.keyform-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetOwner": {
+      "alias": "cubism.editor-model.morph-target.owner",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetParameterSource": {
+      "alias": "cubism.editor-model.morph-target.parameter-source",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargetSet": {
+      "alias": "cubism.editor-model.parameter-controllable.morph-target-set",
+      "kind": "method",
+      "optional": true
+    },
+    "morphTargets": {
+      "alias": "cubism.editor-model.morph-target-set.morph-targets",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterBookmarkCarrierTrackSetAllKeyObjects": {
+      "alias": "cubism.editor-model.parameter-bookmark-carrier-track-set.all-key-objects",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterBookmarkCarrierTrackSetClass": {
+      "alias": "cubism.editor-model.parameter-bookmark-carrier-track-set.class",
+      "kind": "class",
+      "optional": true
+    },
+    "parameterBookmarkCarrierTrackSetSortedTrack": {
+      "alias": "cubism.editor-model.parameter-bookmark-carrier-track-set.sorted-track",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterBookmarkLabelCanvasPosition": {
+      "alias": "cubism.editor-model.parameter-bookmark-label.canvas-position",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterBookmarkLabelClass": {
+      "alias": "cubism.editor-model.parameter-bookmark-label.class",
+      "kind": "class",
+      "optional": true
+    },
+    "parameterBookmarkLabelOwnerTrackGuid": {
+      "alias": "cubism.editor-model.parameter-bookmark-label.owner-track-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterBookmarkLabelParamIds": {
+      "alias": "cubism.editor-model.parameter-bookmark-label.param-ids",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterBookmarkLabelSetClass": {
+      "alias": "cubism.editor-model.parameter-bookmark-label-set.class",
+      "kind": "class",
+      "optional": true
+    },
+    "parameterBookmarkLabelSetLabels": {
+      "alias": "cubism.editor-model.parameter-bookmark-label-set.labels",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterBookmarkLabelSetOwner": {
+      "alias": "cubism.editor-model.parameter-bookmark-label-set.owner",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterBookmarkLabelTitle": {
+      "alias": "cubism.editor-model.parameter-bookmark-label.title",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterBookmarkLabelTrackPosition": {
+      "alias": "cubism.editor-model.parameter-bookmark-label.track-position",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterBookmarkLabelViewPosition": {
+      "alias": "cubism.editor-model.parameter-bookmark-label.view-position",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterBookmarkLabelWindowPosition": {
+      "alias": "cubism.editor-model.parameter-bookmark-label.window-position",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceLocked": {
+      "alias": "cubism.editor-model.parameter-controllable-source.locked",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceVisible": {
+      "alias": "cubism.editor-model.parameter-controllable-source.visible",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterGroupId": {
+      "alias": "cubism.editor-model.parameter-group.id",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterGroupLabelColor": {
+      "alias": "cubism.editor-model.parameter-group.label-color",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterGroupName": {
+      "alias": "cubism.editor-model.parameter-group.name",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceId": {
+      "alias": "cubism.editor-model.parameter-source.id",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceName": {
+      "alias": "cubism.editor-model.parameter-source.name",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceParamType": {
+      "alias": "cubism.editor-model.parameter-source.param-type",
+      "kind": "method",
+      "optional": true
+    },
+    "partFormOpacity": {
+      "alias": "cubism.editor-model.part-form.opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "partIdValue": {
+      "alias": "cubism.editor-model.part-id.value",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceClass": {
+      "alias": "cubism.editor-model.part-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "partSourceId": {
+      "alias": "cubism.editor-model.part-source.id",
+      "kind": "method",
+      "optional": true
+    },
+    "pointSelectorSelectedPoints": {
+      "alias": "cubism.editor-model.point-selector.selected-points",
+      "kind": "method",
+      "optional": true
+    },
+    "pointX": {
+      "alias": "cubism.editor-model.point.x",
+      "kind": "method",
+      "optional": true
+    },
+    "pointY": {
+      "alias": "cubism.editor-model.point.y",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormAngle": {
+      "alias": "cubism.editor-model.rotation-form.angle",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormOriginX": {
+      "alias": "cubism.editor-model.rotation-form.origin-x",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormOriginY": {
+      "alias": "cubism.editor-model.rotation-form.origin-y",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormReflectX": {
+      "alias": "cubism.editor-model.rotation-form.reflect-x",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormReflectY": {
+      "alias": "cubism.editor-model.rotation-form.reflect-y",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationFormScale": {
+      "alias": "cubism.editor-model.rotation-form.scale",
+      "kind": "method",
+      "optional": true
+    },
+    "splineCurvePointPoint": {
+      "alias": "cubism.editor-model.spline-curve-point.point",
+      "kind": "method",
+      "optional": true
+    },
+    "trackSourceGuid": {
+      "alias": "cubism.editor-model.track-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "vectorX": {
+      "alias": "cubism.editor-model.vector.x",
+      "kind": "method",
+      "optional": true
+    },
+    "vectorY": {
+      "alias": "cubism.editor-model.vector.y",
+      "kind": "method",
+      "optional": true
+    },
+    "warpFormPositions": {
+      "alias": "cubism.editor-model.warp-form.positions",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

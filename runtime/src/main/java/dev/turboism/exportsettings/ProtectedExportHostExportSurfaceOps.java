@@ -1,7 +1,5 @@
 package dev.turboism.exportsettings;
 
-import static dev.turboism.exportsettings.ProtectedExportHostVocabulary.*;
-
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.editor.EditorMocExportBundleLayout;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
@@ -43,6 +41,7 @@ final class ProtectedExportHostExportSurfaceOps {
             TargetClassTable.load(TABLE).keySet();
 
     private final VerifiedMemberResolver resolver;
+    private final GeneratedProtectedExportCallSites handles;
     private final EditorMocExportAccess mocExportAccess;
 
     /** Binds the native export surface to one exact-version resolver. */
@@ -53,7 +52,18 @@ final class ProtectedExportHostExportSurfaceOps {
     /** Binds the native export surface and optional programmatic MOC exporter. */
     ProtectedExportHostExportSurfaceOps(
             final VerifiedMemberResolver resolver, final EditorMocExportAccess mocExportAccess) {
+        this(
+                resolver,
+                GeneratedProtectedExportCallSites.bind(Objects.requireNonNull(resolver, "resolver")),
+                mocExportAccess);
+    }
+
+    ProtectedExportHostExportSurfaceOps(
+            final VerifiedMemberResolver resolver,
+            final GeneratedProtectedExportCallSites handles,
+            final EditorMocExportAccess mocExportAccess) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.handles = Objects.requireNonNull(handles, "handles");
         this.mocExportAccess = mocExportAccess;
     }
 
@@ -62,31 +72,31 @@ final class ProtectedExportHostExportSurfaceOps {
     // ------------------------------------------------------------------
 
     boolean isExportDialog(final Object owner) {
-        return resolver.isInstance(DIALOG_CLASS, owner);
+        return handles.dialogClass().isInstance(owner);
     }
 
     Object dialogModelSource(final Object dialogOwner) {
         if (!isExportDialog(dialogOwner)) {
             return null;
         }
-        return resolver.readField(DIALOG_MODEL_SOURCE, dialogOwner);
+        return handles.dialogModelSource().read(dialogOwner);
     }
 
     Object exportDriver() {
-        return resolver.readStaticField(DRIVER_INSTANCE);
+        return handles.driverInstance().readStatic();
     }
 
     void invokeNativeExport(
             final Object driver, final Object modelSource, final Object frame, final Object completionCallback) {
-        if (driver == null || !resolver.isInstance(DRIVER_CLASS, driver)) {
+        if (driver == null || !handles.driverClass().isInstance(driver)) {
             throw new IllegalStateException("export driver is not the verified driver type");
         }
-        resolver.invoke(
-                DRIVER_EXPORT,
-                driver,
-                Objects.requireNonNull(modelSource, "modelSource"),
-                frame,
-                Objects.requireNonNull(completionCallback, "completionCallback"));
+        handles.driverExport()
+                .invoke(
+                        driver,
+                        Objects.requireNonNull(modelSource, "modelSource"),
+                        frame,
+                        Objects.requireNonNull(completionCallback, "completionCallback"));
     }
 
     Object newExportCompletionProxy(final BiConsumer<File, List<String>> callback) {
@@ -236,48 +246,49 @@ final class ProtectedExportHostExportSurfaceOps {
 
     boolean releaseFileHandleFor(final File file) {
         Objects.requireNonNull(file, "file");
-        final Object cache = resolver.readStaticField(FILE_CACHE_INSTANCE);
-        if (cache == null || !resolver.isInstance(FILE_CACHE_CLASS, cache)) {
+        final Object cache = handles.fileCacheInstance().readStatic();
+        if (cache == null || !handles.fileCacheClass().isInstance(cache)) {
             return false;
         }
-        final Object handles = resolver.invoke(FILE_CACHE_HANDLES, cache);
-        if (!(handles instanceof List<?> list)) {
+        final Object rawHandles = handles.fileCacheHandleList().invoke(cache);
+        if (!(rawHandles instanceof List<?> list)) {
             return false;
         }
         for (Object handle : new ArrayList<>(list)) {
-            if (handle == null || !resolver.isInstance(FILE_HANDLE_CLASS, handle)) {
+            if (handle == null || !handles.fileHandleClass().isInstance(handle)) {
                 continue;
             }
-            final Object handleFile = resolver.invoke(FILE_HANDLE_FILE, handle);
+            final Object handleFile = handles.fileHandleFile().invoke(handle);
             if (!(handleFile instanceof File path) || !path.equals(file)) {
                 continue;
             }
-            resolver.invoke(FILE_HANDLE_UNLOAD, handle);
-            resolver.invoke(FILE_HANDLE_RELEASE, handle, Boolean.TRUE);
-            resolver.invoke(FILE_CACHE_REMOVE, cache, handle);
+            handles.fileHandleUnload().invoke(handle);
+            handles.fileHandleRelease().invoke(handle, Boolean.TRUE);
+            handles.fileCacheRemove().invoke(cache, handle);
         }
-        final Object remaining = resolver.invoke(FILE_CACHE_BY_FILE, cache, file);
+        final Object remaining = handles.fileCacheByFile().invoke(cache, file);
         return remaining == null;
     }
 
     List<String> fileHandleDiagnostics(final File file) {
         Objects.requireNonNull(file, "file");
-        final Object cache = resolver.readStaticField(FILE_CACHE_INSTANCE);
-        final Object handles = cache == null ? null : resolver.invoke(FILE_CACHE_HANDLES, cache);
-        if (!(handles instanceof List<?> list)) {
+        final Object cache = handles.fileCacheInstance().readStatic();
+        final Object rawHandles =
+                cache == null ? null : handles.fileCacheHandleList().invoke(cache);
+        if (!(rawHandles instanceof List<?> list)) {
             return List.of();
         }
         final List<String> diagnostics = new ArrayList<>();
         for (Object handle : list) {
-            if (handle == null || !resolver.isInstance(FILE_HANDLE_CLASS, handle)) {
+            if (handle == null || !handles.fileHandleClass().isInstance(handle)) {
                 continue;
             }
-            final Object handleFile = resolver.invoke(FILE_HANDLE_FILE, handle);
+            final Object handleFile = handles.fileHandleFile().invoke(handle);
             if (!(handleFile instanceof File path) || !path.equals(file)) {
                 continue;
             }
-            final Object loader = resolver.invoke(FILE_HANDLE_LOADER, handle);
-            final Object listeners = resolver.invoke(FILE_HANDLE_LISTENERS, handle);
+            final Object loader = handles.fileHandleLoader().invoke(handle);
+            final Object listeners = handles.fileHandleListeners().invoke(handle);
             diagnostics.add(handle.getClass().getName()
                     + "|loader=" + (loader == null ? "null" : loader.getClass().getName())
                     + "|listeners=" + (listeners instanceof List<?> l ? l.size() : "?"));

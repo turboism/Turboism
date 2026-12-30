@@ -39,12 +39,12 @@ final class PartMembershipRelations {
      * Part-membership family because the parent endpoint is read through them.</p>
      */
     static Optional<HistoryTarget> target(final VerifiedMemberResolver resolver, final Object source) {
-        return HistoryDecoderCallSites.withHandles(resolver, handles -> {
-            if (handles.partSourceClass().isInstance(source)) {
+        return HistoryDecoderRuntime.withHandles(resolver, handles -> {
+            if (handles.core().partSourceClass().isInstance(source)) {
                 return partTarget(handles, source);
             }
             for (final String alias : SOURCE_TYPE_ALIASES) {
-                if (resolver.hasAlias(alias) && handles.classCheck(alias).isInstance(source)) {
+                if (resolver.hasAlias(alias) && handles.catalogClass(alias).isInstance(source)) {
                     return targetFor(handles, source, typeOf(alias));
                 }
             }
@@ -54,13 +54,13 @@ final class PartMembershipRelations {
 
     /** Reads the parent Part endpoint. */
     static Optional<HistoryTarget> partTarget(final VerifiedMemberResolver resolver, final Object part) {
-        return HistoryDecoderCallSites.withHandles(resolver, handles -> partTarget(handles, part));
+        return HistoryDecoderRuntime.withHandles(resolver, handles -> partTarget(handles, part));
     }
 
-    private static Optional<HistoryTarget> partTarget(final HistoryDecoderCallSites handles, final Object part) {
-        if (!handles.partSourceClass().isInstance(part)) return Optional.empty();
-        final Object id = handles.partSourceId().invoke(part);
-        final Object value = id == null ? null : handles.partIdValue().invoke(id);
+    private static Optional<HistoryTarget> partTarget(final HistoryDecoderRuntime handles, final Object part) {
+        if (!handles.core().partSourceClass().isInstance(part)) return Optional.empty();
+        final Object id = handles.core().partSourceId().invoke(part);
+        final Object value = id == null ? null : handles.core().partIdValue().invoke(id);
         return build(handles, "PART", value, part);
     }
 
@@ -141,16 +141,16 @@ final class PartMembershipRelations {
     }
 
     private static Optional<HistoryTarget> targetFor(
-            final HistoryDecoderCallSites handles, final Object source, final String type) {
-        final Object id = handles.controllableSourceId().invoke(source);
-        final Object value = id == null ? null : handles.idValue().invoke(id);
+            final HistoryDecoderRuntime handles, final Object source, final String type) {
+        final Object id = handles.core().controllableSourceId().invoke(source);
+        final Object value = id == null ? null : handles.core().idValue().invoke(id);
         return build(handles, type, value, source);
     }
 
     private static Optional<HistoryTarget> build(
-            final HistoryDecoderCallSites handles, final String type, final Object rawValue, final Object source) {
+            final HistoryDecoderRuntime handles, final String type, final Object rawValue, final Object source) {
         if (!(rawValue instanceof String value) || value.isBlank()) return Optional.empty();
-        final Object rawName = handles.controllableSourceLocalName().invoke(source);
+        final Object rawName = handles.core().controllableSourceLocalName().invoke(source);
         final Optional<String> displayName =
                 rawName instanceof String name && !name.isBlank() ? Optional.of(name) : Optional.empty();
         try {
