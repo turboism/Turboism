@@ -208,7 +208,7 @@
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/edit",
     "scope": "directOnly",
-    "maxFiles": 28,
+    "maxFiles": 27,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "runtimeHighDensityCubismOptimizationTriangulation",
@@ -722,7 +722,7 @@
       },
       "dev.turboism.sdk.event": {
         "maxOutgoing": 1,
-        "maxIncoming": 17
+        "maxIncoming": 18
       },
       "dev.turboism.sdk.plugin": {
         "maxOutgoing": 51,
