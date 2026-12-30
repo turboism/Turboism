@@ -30,8 +30,6 @@ final class AcpAnimatedSessionList extends JList<AcpChatWindow.SessionItem> {
     private static final int SWIPE_START_SLOP_PX = 10;
     private static final int SWIPE_REVEAL_THRESHOLD_PX = 42;
     private static final int SWIPE_REVEAL_OFFSET_PX = 80;
-    private static final int SWIPE_FULL_DELETE_MIN_PX = 132;
-    private static final double SWIPE_FULL_DELETE_RATIO = 0.62;
     private static final int SWIPE_MAX_OFFSET_PX = 96;
     private static final int SWIPE_SNAPBACK_MS = 180;
     private static final int DELETE_EXIT_MS = 190;
@@ -53,6 +51,7 @@ final class AcpAnimatedSessionList extends JList<AcpChatWindow.SessionItem> {
     private boolean pillInitialized;
     private String deleteShortLabel = DEFAULT_DELETE_LABEL;
     private BooleanSupplier canDelete = () -> false;
+    private Consumer<AcpChatWindow.SessionItem> onSwipeDeleteRequest = ignored -> {};
     private Consumer<String> onSwipeDelete = ignored -> {};
     private BiConsumer<MouseEvent, AcpChatWindow.SessionItem> onContextMenu = (ignoredEvent, ignoredItem) -> {};
     private IntConsumer restoreSelection = ignored -> {};
@@ -181,7 +180,7 @@ final class AcpAnimatedSessionList extends JList<AcpChatWindow.SessionItem> {
                             restoreSelection.accept(restoreIndex);
                         }
                         if (confirmDelete && target != null) {
-                            animateDeleteRow(targetIndex, target.sessionId());
+                            onSwipeDeleteRequest.accept(target);
                         } else {
                             animateSwipeSnapBack();
                         }
@@ -194,9 +193,7 @@ final class AcpAnimatedSessionList extends JList<AcpChatWindow.SessionItem> {
                 if (restoreIndex != getSelectedIndex()) {
                     restoreSelection.accept(restoreIndex);
                 }
-                if (swipeTrack.value() <= -fullDeleteThreshold() && target != null) {
-                    animateDeleteRow(targetIndex, target.sessionId());
-                } else if (swipeTrack.value() <= -SWIPE_REVEAL_THRESHOLD_PX && target != null) {
+                if (swipeTrack.value() <= -SWIPE_REVEAL_THRESHOLD_PX && target != null) {
                     animateSwipeReveal();
                 } else {
                     animateSwipeSnapBack();
@@ -210,29 +207,36 @@ final class AcpAnimatedSessionList extends JList<AcpChatWindow.SessionItem> {
     void configureDeleteInteractions(
             final String deleteLabel,
             final BooleanSupplier deletable,
+            final Consumer<AcpChatWindow.SessionItem> swipeDeleteRequestAction,
             final Consumer<String> swipeDeleteAction,
             final BiConsumer<MouseEvent, AcpChatWindow.SessionItem> contextMenuAction,
             final IntConsumer restoreSelectionAction) {
         deleteShortLabel = Objects.requireNonNullElse(deleteLabel, DEFAULT_DELETE_LABEL);
         canDelete = Objects.requireNonNull(deletable, "deletable");
+        onSwipeDeleteRequest = Objects.requireNonNull(swipeDeleteRequestAction, "swipeDeleteRequestAction");
         onSwipeDelete = Objects.requireNonNull(swipeDeleteAction, "swipeDeleteAction");
         onContextMenu = Objects.requireNonNull(contextMenuAction, "contextMenuAction");
         restoreSelection = Objects.requireNonNull(restoreSelectionAction, "restoreSelectionAction");
     }
 
-    /** Plays the slide-and-fade delete transition for a session chosen from the context menu. */
+    /** Plays the slide-and-fade delete transition for a confirmed session deletion. */
     void animateDeleteSession(final String sessionId) {
         if (deletingTransition || sessionId == null || sessionId.isBlank() || !canDelete.getAsBoolean()) return;
         for (int index = 0; index < getModel().getSize(); index++) {
             if (sessionId.equals(getModel().getElementAt(index).sessionId())) {
+                final boolean alreadyRevealed = swipeRevealed && swipeIndex == index;
                 swipeIndex = index;
                 swipeActive = true;
-                swipeTrack.snapTo(0.0);
+                if (!alreadyRevealed) swipeTrack.snapTo(0.0);
                 animateDeleteRow(index, sessionId);
                 return;
             }
         }
         onSwipeDelete.accept(sessionId);
+    }
+
+    boolean isSwipeRevealed() {
+        return swipeRevealed;
     }
 
     boolean consumeSuppressedSelection() {
@@ -269,10 +273,6 @@ final class AcpAnimatedSessionList extends JList<AcpChatWindow.SessionItem> {
         return Math.max(SWIPE_MAX_OFFSET_PX, Math.max(0, getWidth() - insets.left - insets.right));
     }
 
-    private int fullDeleteThreshold() {
-        return Math.max(SWIPE_FULL_DELETE_MIN_PX, (int) Math.round(maxSwipeOffset() * SWIPE_FULL_DELETE_RATIO));
-    }
-
     private boolean isPointOnDeletePill(final int index, final Point point) {
         final Rectangle pill = deletePillBounds(index);
         return pill != null && pill.contains(point);
@@ -290,7 +290,7 @@ final class AcpAnimatedSessionList extends JList<AcpChatWindow.SessionItem> {
                 -SWIPE_REVEAL_OFFSET_PX, SWIPE_SNAPBACK_MS, AcpMotion.EMPHASIZED, this::repaint, this::repaint);
     }
 
-    private void animateSwipeSnapBack() {
+    void animateSwipeSnapBack() {
         swipeActive = false;
         swipeRevealed = false;
         if (AcpMotion.isReduceMotion()) {

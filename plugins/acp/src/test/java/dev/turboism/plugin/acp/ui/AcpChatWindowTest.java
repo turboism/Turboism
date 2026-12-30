@@ -395,7 +395,15 @@ final class AcpChatWindowTest {
                     assertTrue(deleted.isEmpty());
                     assertTrue(selected.isEmpty());
 
-                    // Drag left again to reveal delete button, then click the delete pill to confirm.
+                    // Drag left again to reveal delete button, then click the delete pill.
+                    // Canceling confirmation snaps the row back without deleting.
+                    final java.util.concurrent.atomic.AtomicBoolean approveDelete =
+                            new java.util.concurrent.atomic.AtomicBoolean(false);
+                    final java.util.List<String> prompted = new java.util.ArrayList<>();
+                    window.sessionPresenter.setDeleteSessionConfirmerForTest(item -> {
+                        prompted.add(item.sessionId());
+                        return approveDelete.get();
+                    });
                     dispatchMouse(
                             list,
                             java.awt.event.MouseEvent.MOUSE_PRESSED,
@@ -419,10 +427,36 @@ final class AcpChatWindowTest {
                             rowY,
                             java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
                     dispatchMouse(list, java.awt.event.MouseEvent.MOUSE_RELEASED, deleteButtonX, rowY, 0);
+                    assertEquals(java.util.List.of("s2"), prompted);
+                    assertTrue(deleted.isEmpty());
+                    assertFalse(((AcpAnimatedSessionList) list).isSwipeRevealed());
+
+                    // Reveal again and confirm deletion.
+                    approveDelete.set(true);
+                    dispatchMouse(
+                            list,
+                            java.awt.event.MouseEvent.MOUSE_PRESSED,
+                            160,
+                            rowY,
+                            java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+                    dispatchMouse(
+                            list,
+                            java.awt.event.MouseEvent.MOUSE_DRAGGED,
+                            80,
+                            rowY,
+                            java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+                    dispatchMouse(list, java.awt.event.MouseEvent.MOUSE_RELEASED, 80, rowY, 0);
+                    dispatchMouse(
+                            list,
+                            java.awt.event.MouseEvent.MOUSE_PRESSED,
+                            deleteButtonX,
+                            rowY,
+                            java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+                    dispatchMouse(list, java.awt.event.MouseEvent.MOUSE_RELEASED, deleteButtonX, rowY, 0);
                     assertEquals(java.util.List.of("s2"), deleted);
                     assertTrue(selected.isEmpty());
 
-                    // Full swipe all the way left directly triggers delete on release.
+                    // Full swipe all the way left must stay in revealed state and never auto-delete.
                     final java.awt.Rectangle firstRow = list.getCellBounds(0, 0);
                     assertNotNull(firstRow);
                     final int firstRowY = firstRow.y + firstRow.height / 2;
@@ -439,7 +473,8 @@ final class AcpChatWindowTest {
                             firstRowY,
                             java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
                     dispatchMouse(list, java.awt.event.MouseEvent.MOUSE_RELEASED, 20, firstRowY, 0);
-                    assertEquals(java.util.List.of("s2", "s1"), deleted);
+                    assertEquals(java.util.List.of("s2"), deleted);
+                    assertTrue(((AcpAnimatedSessionList) list).isSwipeRevealed());
                 } finally {
                     window.dispose();
                 }

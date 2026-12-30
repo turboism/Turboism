@@ -194,8 +194,8 @@ final class GatewayHostUiDomainPolicy {
             Set.of(PermissionIds.TURBOISM_UI_APPEARANCE_OBSERVE, PermissionIds.TURBOISM_UI_APPEARANCE_MODIFY));
     private static final HandleCapabilityScope SCOPE_UI_APPEARANCE_MODIFY =
             HandleCapabilityScope.full(PermissionIds.TURBOISM_UI_APPEARANCE_MODIFY);
-    private static final HandleCapabilityScope SCOPE_HOST_UNSAFE =
-            HandleCapabilityScope.full(PermissionIds.TURBOISM_HOST_UNSAFE);
+    private static final HandleCapabilityScope SCOPE_UI_WORKSPACE_MODIFY =
+            HandleCapabilityScope.full(PermissionIds.TURBOISM_UI_WORKSPACE_MODIFY);
     private static final HandleCapabilityScope SCOPE_UI_SCENE_TABLE =
             HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_UI_SCENE_TABLE_OBSERVE);
     private static final HandleCapabilityScope SCOPE_UI_VIEWPORT_READ =
@@ -484,8 +484,9 @@ final class GatewayHostUiDomainPolicy {
                             grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
                     yield GatewayCubismDomainPolicy.SCOPE_PROJECT_READ;
                 }
-                GatewayPermissionPrimitives.requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_HOST_UNSAFE);
-                yield SCOPE_HOST_UNSAFE;
+                GatewayPermissionPrimitives.requirePermission(
+                        grantedPermissionIds, PermissionIds.TURBOISM_UI_WORKSPACE_MODIFY);
+                yield SCOPE_UI_WORKSPACE_MODIFY;
             }
             case SCENE_TABLE -> {
                 GatewayPermissionPrimitives.requirePermission(
@@ -778,7 +779,7 @@ final class GatewayHostUiDomainPolicy {
         }
         if (serviceType == WorkspaceService.class || serviceType == WorkspaceLayoutService.class) {
             return GatewayPermissionPrimitives.hasAnyPermission(
-                    granted, PermissionIds.TURBOISM_CUBISM_PROJECT_READ, PermissionIds.TURBOISM_HOST_UNSAFE);
+                    granted, PermissionIds.TURBOISM_CUBISM_PROJECT_READ, PermissionIds.TURBOISM_UI_WORKSPACE_MODIFY);
         }
         if (serviceType == SceneTableService.class) {
             return granted.contains(PermissionIds.TURBOISM_UI_SCENE_TABLE_OBSERVE);

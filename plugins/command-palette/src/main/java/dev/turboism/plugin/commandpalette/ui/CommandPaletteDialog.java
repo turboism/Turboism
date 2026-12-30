@@ -14,7 +14,6 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Toolkit;
-import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -105,6 +104,8 @@ public final class CommandPaletteDialog {
     private final JMenuItem configureShortcutMenuItem;
     private final javax.swing.Timer layoutTimer;
     private List<CommandMatcher.Entry> entries = List.of();
+    private List<CommandMatcher.Entry> workspaceEntries = List.of();
+    private long workspaceRefreshGeneration;
     private boolean showing;
     private boolean disposed;
     private boolean closeOnFocusLossArmed;
@@ -309,35 +310,7 @@ public final class CommandPaletteDialog {
                 updateFooter();
             }
         });
-        list.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mousePressed(final MouseEvent event) {
-                if (event.isPopupTrigger()) {
-                    showRowContextMenu(event);
-                }
-            }
-
-            @Override
-            public void mouseReleased(final MouseEvent event) {
-                if (event.isPopupTrigger()) {
-                    showRowContextMenu(event);
-                }
-            }
-
-            @Override
-            public void mouseClicked(final MouseEvent event) {
-                if (!SwingUtilities.isLeftMouseButton(event) || event.isPopupTrigger()) {
-                    return;
-                }
-                final int index = list.locationToIndex(event.getPoint());
-                if (index >= 0
-                        && index < model.getSize()
-                        && model.getElementAt(index).isSelectable()) {
-                    list.setSelectedIndex(index);
-                    executeSelection();
-                }
-            }
-        });
+        PaletteDialogWidgets.installListMouseHandler(list, model, this::showRowContextMenu, this::executeSelection);
         dialog.addWindowFocusListener(new WindowAdapter() {
             @Override
             public void windowGainedFocus(final WindowEvent event) {
@@ -390,7 +363,7 @@ public final class CommandPaletteDialog {
         if (dialog == null || disposed) {
             return;
         }
-        entries = CommandCatalog.entries(context, entityIndex);
+        entries = CommandCatalog.entries(context, entityIndex, workspaceEntries);
         refreshLocalizedChrome();
         if (!showing) {
             hideErrorBanner();
@@ -405,6 +378,7 @@ public final class CommandPaletteDialog {
         } else {
             dialog.toFront();
         }
+        refreshWorkspacesAsync();
         input.requestFocusInWindow();
         updateGhost();
     }
@@ -426,11 +400,38 @@ public final class CommandPaletteDialog {
         if (!showing || dialog == null || disposed) {
             return;
         }
-        entries = CommandCatalog.entries(context, entityIndex);
+        entries = CommandCatalog.entries(context, entityIndex, workspaceEntries);
         final CommandMatcher.Entry current = selectedEntry();
         populateRows(current != null ? current.id() : null);
         updateGhost();
         list.repaint();
+    }
+
+    private void refreshWorkspacesAsync() {
+        final long generation = ++workspaceRefreshGeneration;
+        CommandCatalog.workspacesAsync(context).whenComplete((loaded, failure) -> {
+            final List<CommandMatcher.Entry> resolved =
+                    failure == null && loaded != null ? List.copyOf(loaded) : List.of();
+            PaletteDialogWidgets.runOnEdt(() -> applyWorkspaceEntries(generation, resolved));
+        });
+    }
+
+    private void applyWorkspaceEntries(final long generation, final List<CommandMatcher.Entry> loaded) {
+        if (disposed || generation != workspaceRefreshGeneration) {
+            return;
+        }
+        if (workspaceEntries.equals(loaded)) {
+            return;
+        }
+        workspaceEntries = loaded;
+        entries = CommandCatalog.entries(context, entityIndex, workspaceEntries);
+        if (showing) {
+            final CommandMatcher.Entry current = selectedEntry();
+            populateRows(current != null ? current.id() : null);
+            updateGhost();
+            relayout();
+            list.repaint();
+        }
     }
 
     /**
@@ -531,22 +532,8 @@ public final class CommandPaletteDialog {
     }
 
     private void updateEmptyState(final String query) {
-        if (CommandMatcher.isEntityPrefixed(query)) {
-            if (entityIndex.hasActiveModel()) {
-                emptyTitleLabel.setText(text("palette.empty.entity.title", "No matching model entities"));
-                emptyHintLabel.setText(text(
-                        "palette.empty.entity.hint",
-                        "Try another keyword or filter with @mesh, @def, @part, or @param."));
-            } else {
-                emptyTitleLabel.setText(text("palette.empty.entity.no-model.title", "No active model document"));
-                emptyHintLabel.setText(text(
-                        "palette.empty.entity.no-model.hint",
-                        "Open a .cmo3 model to search ArtMesh, Deformer, Part, and Parameter entities."));
-            }
-        } else {
-            emptyTitleLabel.setText(text("palette.empty.title", "No matching commands"));
-            emptyHintLabel.setText(text("palette.empty.hint", "Try a different keyword or clear the search."));
-        }
+        PaletteDialogWidgets.updateEmptyState(
+                query, entityIndex.hasActiveModel(), emptyTitleLabel, emptyHintLabel, this::text);
     }
 
     private void installKeys() {
@@ -796,26 +783,43 @@ public final class CommandPaletteDialog {
 
     private void executeAfterHide(
             final CommandMatcher.Entry entry, final String savedQuery, final CompletableFuture<Void> completion) {
-        try {
-            if (disposed) {
-                return;
-            }
-            final String error = executor.execute(entry);
-            if (error == null) {
-                recentStore.record(entry.id());
-            } else {
-                reopenWithError(savedQuery, entry.id(), error);
-            }
-        } finally {
+        if (disposed) {
             completion.complete(null);
+            return;
         }
+        executor.executeAsync(entry).whenComplete((outcome, failure) -> {
+            final Runnable finishOnEdt = () -> {
+                try {
+                    if (disposed) {
+                        return;
+                    }
+                    if (outcome != null && outcome.updatedWorkspaceStatus() != null) {
+                        workspaceEntries = CommandCatalog.workspaceEntries(
+                                outcome.updatedWorkspaceStatus(), context.localization());
+                    }
+                    final String error = failure != null
+                            ? executor.formatUnexpectedFailure(entry)
+                            : (outcome != null ? outcome.errorMessage() : null);
+                    if (error == null) {
+                        if (outcome == null || outcome.recordRecent()) {
+                            recentStore.record(entry.id());
+                        }
+                    } else {
+                        reopenWithError(savedQuery, entry.id(), error);
+                    }
+                } finally {
+                    completion.complete(null);
+                }
+            };
+            PaletteDialogWidgets.runOnEdt(finishOnEdt);
+        });
     }
 
     private void reopenWithError(final String savedQuery, final String preferredEntryId, final String errorMessage) {
         if (dialog == null || disposed) {
             return;
         }
-        entries = CommandCatalog.entries(context, entityIndex);
+        entries = CommandCatalog.entries(context, entityIndex, workspaceEntries);
         refreshLocalizedChrome();
         input.setText(savedQuery != null ? savedQuery : "");
         clearInputButton.setVisible(!input.getText().isEmpty());
@@ -827,6 +831,7 @@ public final class CommandPaletteDialog {
         dialog.setLocationRelativeTo(null);
         dialog.setVisible(true);
         dialog.toFront();
+        refreshWorkspacesAsync();
         input.requestFocusInWindow();
         updateGhost();
     }
