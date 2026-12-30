@@ -28,7 +28,7 @@ class LaunchTemplateTest(unittest.TestCase):
         linux_environment_unsets="",
     ):
         source = RUNNER.read_text()
-        templates = re.findall(r'cat > "\$local_tmp/launch\.sh" <<SH\n.*?\nSH\n', source, re.S)
+        templates = re.findall(r'cat > ?"\$local_tmp/launch\.sh" <<SH\n.*?\nSH\n', source, re.S)
         self.assertEqual(1, len(templates), "expected the one production launch template")
         with tempfile.TemporaryDirectory(prefix="turboism-launch-template-") as temporary:
             base = Path(temporary)

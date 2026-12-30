@@ -36,10 +36,16 @@ public class PermissionProbePlugin implements TurboismPlugin {
     private int configRegistrationCount;
     private int eventSubscriptionCount;
 
+    /** Creates a probe plugin that succeeds during {@link #enable()}. */
     public PermissionProbePlugin() {
         this(false);
     }
 
+    /**
+     * Creates a probe plugin with configurable enable failure behavior.
+     *
+     * @param shouldFailEnable {@code true} to throw from {@link #enable()} after exercising registries
+     */
     public PermissionProbePlugin(boolean shouldFailEnable) {
         this.shouldFailEnable = shouldFailEnable;
     }
@@ -171,38 +177,83 @@ public class PermissionProbePlugin implements TurboismPlugin {
         }
     }
 
+    /**
+     * Returns an immutable snapshot of recorded lifecycle callback names.
+     *
+     * @return recorded lifecycle event names
+     */
     public List<String> events() {
         return List.copyOf(events);
     }
 
+    /**
+     * Returns an immutable snapshot of failures captured while probing SDK registries.
+     *
+     * @return captured failures
+     */
     public List<Throwable> failures() {
         return List.copyOf(failures);
     }
 
+    /**
+     * Returns the number of successful action registrations.
+     *
+     * @return action registration count
+     */
     public int actionRegistrationCount() {
         return actionRegistrationCount;
     }
 
+    /**
+     * Returns the number of successful menu contributions.
+     *
+     * @return menu contribution count
+     */
     public int menuRegistrationCount() {
         return menuRegistrationCount;
     }
 
+    /**
+     * Returns the number of successful main toolbar contributions.
+     *
+     * @return main toolbar contribution count
+     */
     public int mainToolbarRegistrationCount() {
         return mainToolbarRegistrationCount;
     }
 
+    /**
+     * Returns the number of successful palette toolbar contributions.
+     *
+     * @return palette toolbar contribution count
+     */
     public int paletteToolbarRegistrationCount() {
         return paletteToolbarRegistrationCount;
     }
 
+    /**
+     * Returns the number of successful context menu contributions.
+     *
+     * @return context menu contribution count
+     */
     public int contextMenuRegistrationCount() {
         return contextMenuRegistrationCount;
     }
 
+    /**
+     * Returns the number of successful config write-scope registrations.
+     *
+     * @return config registration count
+     */
     public int configRegistrationCount() {
         return configRegistrationCount;
     }
 
+    /**
+     * Returns the number of successful event bus subscriptions.
+     *
+     * @return event subscription count
+     */
     public int eventSubscriptionCount() {
         return eventSubscriptionCount;
     }
@@ -215,5 +266,10 @@ public class PermissionProbePlugin implements TurboismPlugin {
         }
     }
 
+    /**
+     * Synthetic event type subscribed to during permission probing.
+     *
+     * @param message event payload message
+     */
     public record ProbeEvent(String message) implements EventBus.TurboismEvent {}
 }

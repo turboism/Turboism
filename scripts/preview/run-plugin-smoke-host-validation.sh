@@ -30,7 +30,7 @@ if [ "$#" -gt 0 ] && [[ "$1" != --* ]]; then
   shift
 fi
 fixture_tsv="$(turboism_select_fixture_tsv "$version")" || exit 2
-IFS=$'\t' read -r fixture_src fixture_sha256 <<< "$fixture_tsv"
+IFS=$'\t' read -r fixture_src fixture_sha256 <<<"$fixture_tsv"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 worktree_id="$(TURBOISM_WORKTREE_ID="${TURBOISM_WORKTREE_ID:-}" "$repo_root/scripts/dev/worktree-id.sh")"
@@ -40,7 +40,8 @@ if [ ! -f "$descriptor" ]; then
   exit 1
 fi
 
-readarray -t plugin_meta < <(python3 - "$descriptor" <<'PY'
+readarray -t plugin_meta < <(
+  python3 - "$descriptor" <<'PY'
 import json, sys
 meta = json.loads(open(sys.argv[1], encoding="utf-8").read())
 print(meta["id"])

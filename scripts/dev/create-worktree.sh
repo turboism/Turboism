@@ -36,7 +36,7 @@ else
   git worktree add "${WORKTREE_DIR}" "${BRANCH}"
 fi
 
-echo "${WORKTREE_ID}" > "${WORKTREE_DIR}/.turboism-worktree-id"
+echo "${WORKTREE_ID}" >"${WORKTREE_DIR}/.turboism-worktree-id"
 
 echo "Worktree created: ${WORKTREE_DIR}"
 echo "Next steps:"

@@ -1,15 +1,15 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.scene-palette-enhancer
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
 category: appearance
-tags: scene, palette, enhancement
-turboismApi: "[0.67.0,)"
+tags: scene, palette, enhancement, animation, loop
+turboismApi: "[0.70.20,)"
 requiresCubism: true
-interface: none
+interface: swing
 ---
 
 # 场景面板增强器
@@ -20,12 +20,12 @@ interface: none
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.6` |
+| 版本 | `0.68.7` |
 | 插件 ID | `dev.turboism.plugin.scene-palette-enhancer` |
 | 类别 | `appearance` |
-| 标签 | scene, palette, enhancement |
+| 标签 | scene, palette, enhancement, animation, loop |
 | 需要 Cubism | 是 |
-| 界面 | `none` |
+| 界面 | `swing` |
 | 许可证 | 项目许可证 |
 
 ## 功能概述
@@ -36,10 +36,10 @@ interface: none
 
 ## 要求与兼容性
 
-- **SDK API 范围：** `[0.67.0,)`。
+- **SDK API 范围：** `[0.70.20,)`。
 - **Cubism：**需要 Cubism。Scene 面板桥接允许全部下方兼容性说明中列出的精确审核 Editor 构件；其余构件一律失败关闭。全部 23 个 Scene 私有 UI selector 已在每个精确审核构件上完成结构化验证（成员名、descriptor 与访问标志逐 jar 一致），绑定时还会对已加载宿主再次复核。
 
-- **界面模式：**`none`。
+- **界面模式：**`swing`。
 - **插件依赖：**未声明。
 
 <!-- compatibility:begin -->
@@ -68,6 +68,10 @@ interface: none
 |---|---|---|
 | `turboism.event.subscribe` | `application` | 注册生成的注解订阅者。 |
 | `turboism.ui.scene-table.observe` | `application` | 观察由 Runtime 拥有的 Scene 面板快照、标题点击和重新排序变化。 |
+| `turboism.action.register` | `application` | 注册循环相位偏移操作。 |
+| `turboism.ui.menu.contribute` | `application` | 在 Turboism 菜单下添加循环相位偏移菜单项。 |
+| `turboism.cubism.model.read` | `application` | 读取当前活动动画场景并执行试运行（dry-run）预览。 |
+| `turboism.cubism.model.write` | `application` | 在单个原生撤销（Undo）步骤中对活动动画场景应用循环相位偏移。 |
 
 ## 隐私与数据
 
@@ -100,6 +104,10 @@ interface: none
 | 新行出现在末尾 | 当存储的手动顺序与新创建的场景项目合并时，这是预期行为。 |
 
 ## 更新日志
+
+### 0.68.7
+
+- 新增交互式循环相位偏移对话框，支持解析贝塞尔曲线分割、多属性级联偏移、试运行预览和单步 Undo 提交。
 
 ### 0.68.6
 

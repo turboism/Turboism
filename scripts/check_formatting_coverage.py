@@ -5,9 +5,11 @@ Ensures every git-tracked `.py`, `.java`, `.gradle.kts`, `.json`, and Shell scri
 in the repository is either:
   1. Covered by an active formatting/lint gate (`ruff format --check` for Python,
      Spotless `palantirJavaFormat` for Java, Spotless `ktfmt` for Gradle Kotlin DSL,
-     Spotless `json` / `jsonManaged` for JSON, or `scripts/check_shell_lint.sh` for Shell), OR
+     Spotless `json` / `jsonManaged` for JSON, or `scripts/check_shell_lint.sh`
+     (`shellcheck` + `shfmt -i 2`) for Shell), OR
   2. Located inside an explicitly registered minimal exemption boundary
-     (`validation/` for Python/Java/Gradle; `testing/fixtures/` and `validation/` for JSON).
+     (`validation/` for Python/Java/Gradle/Shell formatting; `gradlew` for Shell formatting;
+     `testing/fixtures/` and `validation/` for JSON).
 
 Any newly introduced directory or unmapped asset fails this gate until it is added to
 the active formatting/lint gates (or explicitly exempted).
@@ -361,8 +363,8 @@ def main(root: Path = ROOT, argv: list[str] | None = None) -> int:
                 print(f"  [{category}] {path}", file=sys.stderr)
         print(
             "Add the path to the active formatting/lint gate (scripts/check_python_lint.py, "
-            "root/subproject spotless {}, or scripts/check_shell_lint.sh) and update "
-            "scripts/check_formatting_coverage.py accordingly.",
+            "root/subproject spotless {}, or scripts/check_shell_lint.sh [shellcheck + shfmt]) "
+            "and update scripts/check_formatting_coverage.py accordingly.",
             file=sys.stderr,
         )
         return 1

@@ -10,7 +10,10 @@ if [[ $# -gt 0 && "$1" =~ ^[0-9]{4}$ ]]; then
 fi
 turboism_require_task_version image-archive "$version" || exit 2
 run_label=r1
-if [[ $# -gt 0 && "$1" != --* ]]; then run_label="$1"; shift; fi
+if [[ $# -gt 0 && "$1" != --* ]]; then
+  run_label="$1"
+  shift
+fi
 fixture_guard=(--require-fixture-unchanged)
 workflow_options=()
 # Explicit save/Undo workflow may change only the runner-created fixture copy.

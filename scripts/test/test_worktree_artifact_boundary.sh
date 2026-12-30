@@ -49,14 +49,14 @@ while IFS= read -r libs_dir; do
   rel="${libs_dir#"${BUILD_DIR}/"}"
   project="${rel%/libs}"
   case "${classifier_exempt}" in
-    *" ${project} "*) continue ;;
+  *" ${project} "*) continue ;;
   esac
   for jar in "${jars[@]}"; do
     name=$(basename -- "${jar}")
     # bootstrap's canonical agent has a fixed Boot-Class-Path name; its custom
     # performance probe task also has no classifier. Both remain tree-confined.
     case "${project}/${name}" in
-      bootstrap/turboism-agent.jar|bootstrap/turboism-performance-probe-agent-*.jar) continue ;;
+    bootstrap/turboism-agent.jar | bootstrap/turboism-performance-probe-agent-*.jar) continue ;;
     esac
     if [[ "${name}" != *"-${WT_ID}.jar" ]]; then
       fail "artifact ${project}/libs/${name} does not include worktree ID ${WT_ID}"

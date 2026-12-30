@@ -19,11 +19,11 @@ version="$2"
 shift 2
 
 case "$plugin_dir" in
-  physics-editor-group-batch|physics-gif-recorder|physics-runtime-parameter-monitor) ;;
-  *)
-    echo "error: unsupported physics plugin directory: $plugin_dir (expected physics-editor-group-batch, physics-gif-recorder, or physics-runtime-parameter-monitor)" >&2
-    exit 2
-    ;;
+physics-editor-group-batch | physics-gif-recorder | physics-runtime-parameter-monitor) ;;
+*)
+  echo "error: unsupported physics plugin directory: $plugin_dir (expected physics-editor-group-batch, physics-gif-recorder, or physics-runtime-parameter-monitor)" >&2
+  exit 2
+  ;;
 esac
 
 turboism_require_task_version "$plugin_dir" "$version" || exit 2
@@ -33,7 +33,7 @@ if [ "$#" -gt 0 ] && [[ "$1" != --* ]]; then
   shift
 fi
 fixture_tsv="$(turboism_select_fixture_tsv "$version")" || exit 2
-IFS=$'\t' read -r fixture_src fixture_sha256 <<< "$fixture_tsv"
+IFS=$'\t' read -r fixture_src fixture_sha256 <<<"$fixture_tsv"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 worktree_id="$(TURBOISM_WORKTREE_ID="${TURBOISM_WORKTREE_ID:-}" "$repo_root/scripts/dev/worktree-id.sh")"
@@ -43,7 +43,8 @@ if [ ! -f "$descriptor" ]; then
   exit 1
 fi
 
-plugin_id="$(python3 - "$descriptor" <<'PY'
+plugin_id="$(
+  python3 - "$descriptor" <<'PY'
 import json, sys
 print(json.loads(open(sys.argv[1], encoding="utf-8").read())["id"])
 PY

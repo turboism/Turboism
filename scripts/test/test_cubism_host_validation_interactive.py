@@ -166,7 +166,7 @@ class ExitWitnessBatGeneration(unittest.TestCase):
         val_start = source.index("windows_environment_names=()")
         val_end = source.index("\n\nfor hook in", val_start)
         self.env_validation = source[val_start:val_end]
-        start = source.index('cat > "$local_tmp/launch.bat"')
+        start = source.index('cat >"$local_tmp/launch.bat"')
         end = source.index('run_remote_hook "$remote_pre_launch"')
         self.block = source[start:end]
 

@@ -4124,10 +4124,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.0.03-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.0.03-",
+          "versions": "5.0.00-",
           "id": "cubism.mapping.editor_file_commands.import_scene_scene_docs"
         }
       ]
@@ -10551,6 +10551,66 @@
           "id": "cubism.mapping.editor_file_commands.290"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.scene-doc.scene-source",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneDocument",
+        "memberName": "getSceneSource",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/CSceneSource;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_file_commands.scene_doc_scene_source"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.scene-source.is-export-motion-file",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberName": "isExportMotionFile",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_file_commands.scene_source_is_export_motion_file"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -10773,7 +10833,10 @@
         347,
         348,
         349,
-        350
+        350,
+        136,
+        351,
+        352
       ]
     },
     {
@@ -11011,7 +11074,9 @@
         347,
         348,
         349,
-        350
+        350,
+        351,
+        352
       ]
     },
     {
@@ -11249,7 +11314,9 @@
         347,
         348,
         349,
-        350
+        350,
+        351,
+        352
       ]
     },
     {
@@ -11488,7 +11555,9 @@
         347,
         348,
         349,
-        350
+        350,
+        351,
+        352
       ]
     },
     {
@@ -11727,7 +11796,9 @@
         347,
         348,
         349,
-        350
+        350,
+        351,
+        352
       ]
     },
     {
@@ -11968,7 +12039,9 @@
         347,
         348,
         349,
-        350
+        350,
+        351,
+        352
       ]
     },
     {
@@ -12212,7 +12285,9 @@
         347,
         348,
         349,
-        350
+        350,
+        351,
+        352
       ]
     }
   ],

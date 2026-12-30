@@ -68,7 +68,7 @@ cp "$repo_root/validation/selection-lag-probe/README.md" "$bundle_root/README.md
     turboism-agent.jar \
     plugins/parameter.jar \
     plugins/selection-lag-probe.jar \
-    README.md > SHA256SUMS.txt
+    README.md >SHA256SUMS.txt
 )
 
 printf '[package] selection-lag validation bundle: %s\n' "$bundle_root"

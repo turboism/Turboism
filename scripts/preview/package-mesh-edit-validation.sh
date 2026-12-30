@@ -28,7 +28,10 @@ modeling_class="WindowsModelingSelectionBrushProbe"
 descriptor="$repo_root/scripts/preview/mesh-edit-validation-plugin.json"
 
 for required in "$agent_jar" "$mesh_enhance_jar" "$selection_brush_jar" "$test_classes/$class_dir/$main_class.class" "$test_classes/$class_dir/$host_close_class.class" "$test_classes/$class_dir/$modeling_class.class" "$descriptor"; do
-  [ -f "$required" ] || { printf 'error: required artifact not found: %s\n' "$required" >&2; exit 1; }
+  [ -f "$required" ] || {
+    printf 'error: required artifact not found: %s\n' "$required" >&2
+    exit 1
+  }
 done
 
 rm -rf "$bundle_root"
@@ -36,7 +39,7 @@ mkdir -p "$bundle_root/plugins" "$bundle_root/logs" "$bundle_root/state" "$bundl
 cp "$agent_jar" "$bundle_root/turboism-agent.jar"
 cp "$mesh_enhance_jar" "$bundle_root/plugins/mesh-edit-mirror-axis-enhance.jar"
 cp "$selection_brush_jar" "$bundle_root/plugins/selection-brush.jar"
-cat > "$bundle_root/home-config.json" <<JSON
+cat >"$bundle_root/home-config.json" <<JSON
 {
   "format": "turboism.runtime.config",
   "schemaVersion": 1,
@@ -69,12 +72,15 @@ cp "$descriptor" "$probe_tmp/META-INF/turboism/plugin.json"
 printf '%s\n' \
   'plugin.name=Windows Mesh Edit Validation Probe' \
   'plugin.description=Manual-test-only direct mesh edit validation.' \
-  > "$probe_tmp/META-INF/turboism/i18n/messages.properties"
+  >"$probe_tmp/META-INF/turboism/i18n/messages.properties"
 (
   cd "$probe_tmp"
   mapfile -t classes < <(find "$class_dir" -maxdepth 1 -type f \
     \( -name "$main_class*.class" -o -name "$host_close_class*.class" -o -name "$modeling_class*.class" -o -name 'WindowsProbeHarness*.class' \) -printf '%p\n' | LC_ALL=C sort)
-  [ "${#classes[@]}" -gt 1 ] || { printf 'error: validation probe nested classes were not packaged\n' >&2; exit 1; }
+  [ "${#classes[@]}" -gt 1 ] || {
+    printf 'error: validation probe nested classes were not packaged\n' >&2
+    exit 1
+  }
   jar --create --file "$bundle_root/plugins/mesh-edit-validation-probe.jar" \
     "${classes[@]}" META-INF/turboism/plugin.json META-INF/turboism/i18n/messages.properties
 )
@@ -82,14 +88,14 @@ if jar tf "$bundle_root/plugins/mesh-edit-validation-probe.jar" | grep -Eq 'Wind
   printf 'error: probe package contains test/source artifacts\n' >&2
   exit 1
 fi
-if ! jar tf "$bundle_root/plugins/mesh-edit-validation-probe.jar" \
-  | grep -Fxq 'META-INF/turboism/i18n/messages.properties'; then
+if ! jar tf "$bundle_root/plugins/mesh-edit-validation-probe.jar" |
+  grep -Fxq 'META-INF/turboism/i18n/messages.properties'; then
   printf 'error: probe package is missing its declared base i18n catalog\n' >&2
   exit 1
 fi
 (
   cd "$bundle_root"
-  sha256sum turboism-agent.jar plugins/mesh-edit-mirror-axis-enhance.jar plugins/mesh-edit-validation-probe.jar plugins/selection-brush.jar home-config.json > SHA256SUMS.txt
+  sha256sum turboism-agent.jar plugins/mesh-edit-mirror-axis-enhance.jar plugins/mesh-edit-validation-probe.jar plugins/selection-brush.jar home-config.json >SHA256SUMS.txt
 )
 printf '[package] mesh edit validation bundle: %s\n' "$bundle_root"
 find "$bundle_root" -maxdepth 3 -type f -printf '  %P (%s bytes)\n' | LC_ALL=C sort

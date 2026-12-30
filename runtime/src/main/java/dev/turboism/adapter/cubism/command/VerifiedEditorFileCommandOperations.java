@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.adapter.cubism.command.batch.StagedVideoScene;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
@@ -367,7 +368,7 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
     final java.util.function.Supplier<AnimationResourceLifecycleEvents> animationResourceLifecycleEventsSupplier;
 
     private final VerifiedPartPackageCommandExecutor partPackages = new VerifiedPartPackageCommandExecutor(this);
-    private final VerifiedMotionCommandExecutor motions = new VerifiedMotionCommandExecutor(this);
+    final VerifiedMotionCommandExecutor motions = new VerifiedMotionCommandExecutor(this);
     private final VerifiedMediaExportCommandExecutor mediaExports = new VerifiedMediaExportCommandExecutor(this);
     private final VerifiedSnapshotCommandExecutor snapshots = new VerifiedSnapshotCommandExecutor(this);
 
@@ -746,13 +747,15 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
             int startFrame,
             int sceneTotalFrames,
             EditorVideoExportOptions options,
-            List<VideoAudioTrackSnapshot> audioTracks) {
+            List<VideoAudioTrackSnapshot> audioTracks,
+            List<StagedVideoScene<VideoAudioTrackSnapshot>> batchScenes) {
         VideoRenderStaging {
             audioTracks = audioTracks == null ? List.of() : List.copyOf(audioTracks);
+            batchScenes = batchScenes == null ? List.of() : List.copyOf(batchScenes);
         }
 
         static VideoRenderStaging immediate(final EditorCommandResult result) {
-            return new VideoRenderStaging(result, null, 0.0, 0.0, 0, 0, null, List.of());
+            return new VideoRenderStaging(result, null, 0.0, 0.0, 0, 0, null, List.of(), List.of());
         }
     }
 
@@ -815,31 +818,7 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
         final Object animation = sceneContext.animation(sceneDoc);
         if (animation == null) return null;
         final Object scene = callSites(resolver).fileAnimationCurrentScene().invoke(animation);
-        if (scene == null) return null;
-        final Object rawTracks = callSites(resolver).fileSceneAllTracks().invoke(scene);
-        if (!(rawTracks instanceof List<?> tracks)) return null;
-        final List<Object> modelTracks = new ArrayList<>();
-        for (Object track : tracks) {
-            if (track != null
-                    && callSites(resolver).classByAlias(trackClassAlias).isInstance(track)) {
-                modelTracks.add(track);
-            }
-        }
-        if (modelTracks.isEmpty()) return null;
-        if (target == null || (target.trackIndex().isEmpty() && target.trackId().isEmpty())) {
-            return modelTracks.get(0);
-        }
-        if (target.trackIndex().isPresent()) {
-            final int idx = target.trackIndex().getAsInt();
-            return idx >= 0 && idx < modelTracks.size() ? modelTracks.get(idx) : null;
-        }
-        final String wanted = target.trackId().orElseThrow();
-        for (Object track : modelTracks) {
-            if (matchesTrackId(track, wanted)) {
-                return track;
-            }
-        }
-        return null;
+        return VerifiedMotionCommandExecutor.resolveTrackByClassInScene(this, scene, trackClassAlias, target);
     }
 
     boolean matchesTrackId(final Object track, final String wanted) {
@@ -1072,6 +1051,7 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
         final List<AutoCloseable> toClose = new ArrayList<>();
         toClose.addAll(motionImportCallSitesByResolver.values());
         toClose.addAll(callSitesByResolver.values());
+        toClose.add(motions);
         toClose.add(sceneContext);
         motionImportCallSitesByResolver.clear();
         callSitesByResolver.clear();

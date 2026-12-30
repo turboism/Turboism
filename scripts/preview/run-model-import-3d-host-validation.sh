@@ -8,15 +8,30 @@ if [[ "${1:-}" == --help ]]; then
   printf 'Requires TURBOISM_MI3D_BUILD_RUN: explicit build-host.py run directory, not newest discovery.\n'
   exit 0
 fi
-[[ $# -ge 2 && "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$ ]] || { echo 'invalid N2 version/run label' >&2; exit 2; }
-version="$1"; run_label="$2"; shift 2
+[[ $# -ge 2 && "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$ ]] || {
+  echo 'invalid N2 version/run label' >&2
+  exit 2
+}
+version="$1"
+run_label="$2"
+shift 2
 turboism_require_task_version model-import-3d "$version" || exit 2
 options=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --dry-run) options+=(--dry-run); shift ;;
-    --prepare-dir) [[ $# -ge 2 ]] || exit 2; options+=(--prepare-dir "$2"); shift 2 ;;
-    *) echo 'only dry-run/prepare-dir may be supplied; safety flags are fixed' >&2; exit 2 ;;
+  --dry-run)
+    options+=(--dry-run)
+    shift
+    ;;
+  --prepare-dir)
+    [[ $# -ge 2 ]] || exit 2
+    options+=(--prepare-dir "$2")
+    shift 2
+    ;;
+  *)
+    echo 'only dry-run/prepare-dir may be supplied; safety flags are fixed' >&2
+    exit 2
+    ;;
   esac
 done
 turboism_select_fixture "$version" || exit 2
@@ -28,55 +43,78 @@ mode="${TURBOISM_MI3D_MODE:-normal}"
 mode_options=()
 result_timeout=600
 case "$mode" in
-  normal) ;;
-  source-warp-candidate|source-warp-textured|canonical-warp-textured|canonical-warp-layered-textured)
-    result_timeout=3600
-    mode_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$mode") ;;
-  warp-authoring)
-    mode_options+=(--jvm-option '-Dturboism.validation.mi3d.mode=warp-authoring') ;;
-  plane-geometry|plane-seam-geometry|plane-render|plane-seam-render)
-    # Native bounded-Undo sweep measured ~751s for 1958/5841 poses.
-    # Preserve the complete inventory; allow headroom above the ~2241s estimate.
-    result_timeout=3600
-    mode_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$mode") ;;
-  sheet-geometry|sheet-render)
-    # Two evaluated meshes and 6441 poses require a separate bounded budget.
-    result_timeout=5400
-    mode_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$mode") ;;
-  whole-import)
-    mode_options+=(--jvm-option '-Dturboism.validation.mi3d.mode=whole-import') ;;
-  cube-render)
-    mode_options+=(--jvm-option '-Dturboism.validation.mi3d.mode=cube-render') ;;
-  cube-geometry)
-    mode_options+=(--jvm-option '-Dturboism.validation.mi3d.mode=cube-geometry') ;;
-  joint-pose)
-    mode_options+=(--jvm-option '-Dturboism.validation.mi3d.mode=joint-pose') ;;
-  persistence-save|cube-persistence-save)
-    mode_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$mode"
-                   --jvm-option '-Dturboism.validation.mi3d.persistenceSave=true') ;;
-  persistence-reopen|cube-persistence-reopen|cube-atlas|cube-export|cube-atlas-save|cube-atlas-reopen)
-    [[ -n "${TURBOISM_MI3D_REOPEN_CMO3:-}" && -f "$TURBOISM_MI3D_REOPEN_CMO3" ]] \
-      || { echo 'TURBOISM_MI3D_REOPEN_CMO3 must be the Job A saved .cmo3 file' >&2; exit 2; }
-    fixture_src="$TURBOISM_MI3D_REOPEN_CMO3"
-    fixture_sha256="$(sha256sum "$fixture_src" | cut -d' ' -f1)"
-    mode_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$mode")
-    if [[ "$mode" == cube-atlas-save ]]; then
-      mode_options+=(--jvm-option '-Dturboism.validation.mi3d.persistenceSave=true')
-    fi ;;
-  *) echo 'invalid TURBOISM_MI3D_MODE (normal|plane-geometry|plane-seam-geometry|plane-render|plane-seam-render|sheet-geometry|sheet-render|joint-pose|cube-geometry|cube-render|whole-import|persistence-save|persistence-reopen|cube-persistence-save|cube-persistence-reopen|cube-atlas|cube-export|cube-atlas-save|cube-atlas-reopen)' >&2; exit 2 ;;
+normal) ;;
+source-warp-candidate | source-warp-textured | canonical-warp-textured | canonical-warp-layered-textured)
+  result_timeout=3600
+  mode_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$mode")
+  ;;
+warp-authoring)
+  mode_options+=(--jvm-option '-Dturboism.validation.mi3d.mode=warp-authoring')
+  ;;
+plane-geometry | plane-seam-geometry | plane-render | plane-seam-render)
+  # Native bounded-Undo sweep measured ~751s for 1958/5841 poses.
+  # Preserve the complete inventory; allow headroom above the ~2241s estimate.
+  result_timeout=3600
+  mode_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$mode")
+  ;;
+sheet-geometry | sheet-render)
+  # Two evaluated meshes and 6441 poses require a separate bounded budget.
+  result_timeout=5400
+  mode_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$mode")
+  ;;
+whole-import)
+  mode_options+=(--jvm-option '-Dturboism.validation.mi3d.mode=whole-import')
+  ;;
+cube-render)
+  mode_options+=(--jvm-option '-Dturboism.validation.mi3d.mode=cube-render')
+  ;;
+cube-geometry)
+  mode_options+=(--jvm-option '-Dturboism.validation.mi3d.mode=cube-geometry')
+  ;;
+joint-pose)
+  mode_options+=(--jvm-option '-Dturboism.validation.mi3d.mode=joint-pose')
+  ;;
+persistence-save | cube-persistence-save)
+  mode_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$mode"
+    --jvm-option '-Dturboism.validation.mi3d.persistenceSave=true')
+  ;;
+persistence-reopen | cube-persistence-reopen | cube-atlas | cube-export | cube-atlas-save | cube-atlas-reopen)
+  [[ -n "${TURBOISM_MI3D_REOPEN_CMO3:-}" && -f "$TURBOISM_MI3D_REOPEN_CMO3" ]] ||
+    {
+      echo 'TURBOISM_MI3D_REOPEN_CMO3 must be the Job A saved .cmo3 file' >&2
+      exit 2
+    }
+  fixture_src="$TURBOISM_MI3D_REOPEN_CMO3"
+  fixture_sha256="$(sha256sum "$fixture_src" | cut -d' ' -f1)"
+  mode_options+=(--jvm-option "-Dturboism.validation.mi3d.mode=$mode")
+  if [[ "$mode" == cube-atlas-save ]]; then
+    mode_options+=(--jvm-option '-Dturboism.validation.mi3d.persistenceSave=true')
+  fi
+  ;;
+*)
+  echo 'invalid TURBOISM_MI3D_MODE (normal|plane-geometry|plane-seam-geometry|plane-render|plane-seam-render|sheet-geometry|sheet-render|joint-pose|cube-geometry|cube-render|whole-import|persistence-save|persistence-reopen|cube-persistence-save|cube-persistence-reopen|cube-atlas|cube-export|cube-atlas-save|cube-atlas-reopen)' >&2
+  exit 2
+  ;;
 esac
 # T014/r23: opt-in official-BAT return-code witness for the persistence legs.
 # Only an explicit =1 passes through as --windows-env; every other value and
 # non-persistence modes are rejected before any runner or host work starts.
 case "${TURBOISM_MI3D_EXIT_DIAGNOSTIC:-}" in
-  '') ;;
-  1)
-    case "$mode" in
-      plane-geometry|plane-seam-geometry|plane-render|plane-seam-render|sheet-geometry|sheet-render|persistence-save|persistence-reopen|cube-persistence-save|cube-persistence-reopen|cube-atlas|cube-export|cube-atlas-save|cube-atlas-reopen) ;;
-      *) echo 'TURBOISM_MI3D_EXIT_DIAGNOSTIC requires TURBOISM_MI3D_MODE persistence-save or persistence-reopen' >&2; exit 2 ;;
-    esac
-    mode_options+=(--windows-env 'TURBOISM_MI3D_EXIT_DIAGNOSTIC=1') ;;
-  *) echo 'invalid TURBOISM_MI3D_EXIT_DIAGNOSTIC (unset or exactly 1)' >&2; exit 2 ;;
+'') ;;
+1)
+  case "$mode" in
+  plane-geometry | plane-seam-geometry | plane-render | plane-seam-render | sheet-geometry | sheet-render | persistence-save | persistence-reopen | cube-persistence-save | cube-persistence-reopen | cube-atlas | cube-export | cube-atlas-save | cube-atlas-reopen) ;;
+  *)
+    echo 'TURBOISM_MI3D_EXIT_DIAGNOSTIC requires TURBOISM_MI3D_MODE persistence-save or persistence-reopen' >&2
+    exit 2
+    ;;
+  esac
+  mode_options+=(--windows-env 'TURBOISM_MI3D_EXIT_DIAGNOSTIC=1')
+  ;;
+*)
+  echo 'invalid TURBOISM_MI3D_EXIT_DIAGNOSTIC (unset or exactly 1)' >&2
+  exit 2
+  ;;
 esac
 # Validate immutable build inputs before the Runner can prepare or execute anything.
 PYTHONDONTWRITEBYTECODE=1 python3 "$repo_root/validation/model-import-3d-host-probe/verify-host.py" \

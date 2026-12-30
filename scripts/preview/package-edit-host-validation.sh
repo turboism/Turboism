@@ -29,14 +29,14 @@ rm -rf "$bundle_root"
 mkdir -p "$bundle_root/plugins" "$bundle_root/logs" "$bundle_root/state"
 cp "$preview_root/turboism-agent.jar" "$bundle_root/turboism-agent.jar"
 cp "$probe_jar" "$bundle_root/plugins/edit-host-validation-probe.jar"
-printf '# Edit Session Host Validation\n\nTask-local bundle for the exact-host validation of the external-application edit session port (spec 046 T7) on Cubism 5.2.03/5.3.02/5.3.03.\n' > "$bundle_root/README.md"
+printf '# Edit Session Host Validation\n\nTask-local bundle for the exact-host validation of the external-application edit session port (spec 046 T7) on Cubism 5.2.03/5.3.02/5.3.03.\n' >"$bundle_root/README.md"
 
 (
   cd "$bundle_root"
   sha256sum \
     turboism-agent.jar \
     plugins/edit-host-validation-probe.jar \
-    README.md > SHA256SUMS.txt
+    README.md >SHA256SUMS.txt
 )
 
 printf '[package] Windows edit-session validation bundle: %s\n' "$bundle_root"

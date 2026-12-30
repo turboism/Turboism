@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs shellcheck over every tracked shell script in the repository:
+# Runs shellcheck and shfmt over tracked shell scripts in the repository:
 #   - all tracked *.sh and *.command files (including packaging/java-installer/uninstall.command)
 #   - all tracked extensionless/other files with a POSIX/Bash shebang (e.g. .githooks/*, gradlew)
 #
@@ -7,19 +7,39 @@
 #   1. `shellcheck -S error` is hard-blocking (0 errors allowed).
 #   2. `shellcheck -S warning -f json1` is ratcheted against scripts/shellcheck-warning-baseline.json
 #      so per-file warning counts may only decrease and new files must have 0 warnings.
+#   3. `shfmt -i 2 -d` enforces canonical 2-space indentation on managed shell scripts
+#      (excluding upstream `gradlew` and historical `validation/` scripts).
+#      Pass `--format` (or run `./gradlew formatShell`) to reformat managed scripts in place.
 #
-# A missing shellcheck binary fails the gate: an unavailable linter cannot prove
-# the shell scripts are error-clean, so skipping would be a fail-open pass.
-# Install it with `apt-get install shellcheck` (Debian/Ubuntu) or
-# `brew install shellcheck` (macOS); CI installs it via apt.
+# Missing shellcheck, shfmt, or python3 binaries fail the gate: an unavailable linter or
+# formatter cannot prove the shell scripts are clean, so skipping would be a fail-open pass.
+# Install them with `apt-get install shellcheck shfmt` (Debian/Ubuntu) or
+# `brew install shellcheck shfmt` (macOS); CI installs them via apt.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 SHELLCHECK_BIN="${SHELLCHECK_BIN:-shellcheck}"
+SHFMT_BIN="${SHFMT_BIN:-shfmt}"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 WARNING_BASELINE="${SHELLCHECK_WARNING_BASELINE:-scripts/shellcheck-warning-baseline.json}"
+SHFMT_FLAGS=(-i 2)
+
+MODE="check"
+case "${1:-}" in
+"") ;;
+--list-files)
+  MODE="list-files"
+  ;;
+--format)
+  MODE="format"
+  ;;
+*)
+  echo "error: unknown option '${1}' (expected --list-files or --format)." >&2
+  exit 2
+  ;;
+esac
 
 if ! command -v "$PYTHON_BIN" >/dev/null 2>&1; then
   echo "error: python3 ('${PYTHON_BIN}') is required by checkShellLint for script discovery and warning ratchet checks, but was not found on PATH." >&2
@@ -64,20 +84,39 @@ for rel in sorted(set(found)):
 PY
 }
 
-if [ "${1:-}" = "--list-files" ]; then
+require_shfmt() {
+  if ! command -v "$SHFMT_BIN" >/dev/null 2>&1; then
+    echo "error: shfmt ('${SHFMT_BIN}') is required by checkShellLint for shell formatting checks, but was not found on PATH." >&2
+    echo "error: install it (apt-get install shfmt / brew install shfmt) or set SHFMT_BIN to its path." >&2
+    exit 1
+  fi
+  local shfmt_version
+  if ! shfmt_version="$("$SHFMT_BIN" --version 2>&1)"; then
+    echo "error: shfmt ('${SHFMT_BIN}') failed to report its version: ${shfmt_version}" >&2
+    exit 1
+  fi
+  shfmt_version="${shfmt_version%%$'\n'*}"
+  if [[ ! "$shfmt_version" =~ ^v?3\. ]]; then
+    echo "error: shfmt ('${SHFMT_BIN}') version '${shfmt_version}' is unsupported; shfmt 3.x is required to prevent local/CI formatting drift." >&2
+    exit 1
+  fi
+}
+
+filter_shfmt_targets() {
+  format_files=()
+  local rel
+  for rel in "$@"; do
+    # Exclude upstream Gradle wrapper and historical validation probes from shfmt reformatting.
+    if [[ "$rel" == "gradlew" || "$rel" == validation/* ]]; then
+      continue
+    fi
+    format_files+=("$rel")
+  done
+}
+
+if [ "$MODE" = "list-files" ]; then
   discover_shell_scripts
   exit 0
-fi
-
-if ! command -v "$SHELLCHECK_BIN" >/dev/null 2>&1; then
-  echo "error: shellcheck ('${SHELLCHECK_BIN}') is required by checkShellLint but was not found on PATH." >&2
-  echo "error: install it (apt-get install shellcheck / brew install shellcheck) or set SHELLCHECK_BIN to its path." >&2
-  exit 1
-fi
-
-if [ ! -f "$WARNING_BASELINE" ]; then
-  echo "error: shellcheck warning baseline not found: ${WARNING_BASELINE}" >&2
-  exit 1
 fi
 
 mapfile -d '' -t files < <(discover_shell_scripts)
@@ -87,7 +126,40 @@ if [ "${#files[@]}" -eq 0 ]; then
   exit 1
 fi
 
+filter_shfmt_targets "${files[@]}"
+
+if [ "${#format_files[@]}" -eq 0 ]; then
+  echo "error: no shfmt-managed shell scripts found after exclusions." >&2
+  exit 1
+fi
+
+if [ "$MODE" = "format" ]; then
+  require_shfmt
+  "$SHFMT_BIN" "${SHFMT_FLAGS[@]}" -w -- "${format_files[@]}"
+  echo "OK: shfmt formatted ${#format_files[@]} managed shell script(s) (excluding gradlew and validation/)."
+  exit 0
+fi
+
+if ! command -v "$SHELLCHECK_BIN" >/dev/null 2>&1; then
+  echo "error: shellcheck ('${SHELLCHECK_BIN}') is required by checkShellLint but was not found on PATH." >&2
+  echo "error: install it (apt-get install shellcheck / brew install shellcheck) or set SHELLCHECK_BIN to its path." >&2
+  exit 1
+fi
+
+require_shfmt
+
+if [ ! -f "$WARNING_BASELINE" ]; then
+  echo "error: shellcheck warning baseline not found: ${WARNING_BASELINE}" >&2
+  exit 1
+fi
+
 "$SHELLCHECK_BIN" -S error -- "${files[@]}"
+
+if ! "$SHFMT_BIN" "${SHFMT_FLAGS[@]}" -d -- "${format_files[@]}"; then
+  echo "error: shfmt formatting check failed." >&2
+  echo "Run './gradlew formatShell' (or 'bash scripts/check_shell_lint.sh --format') to format managed shell scripts." >&2
+  exit 1
+fi
 
 warning_json="$(mktemp "${TMPDIR:-/tmp}/turboism-shellcheck-warnings.XXXXXX")"
 trap 'rm -f "$warning_json"' EXIT
@@ -95,7 +167,7 @@ trap 'rm -f "$warning_json"' EXIT
 warning_rc=0
 "$SHELLCHECK_BIN" -S warning -f json1 -- "${files[@]}" >"$warning_json" || warning_rc=$?
 
-"$PYTHON_BIN" - "$WARNING_BASELINE" "$warning_json" "$warning_rc" "${#files[@]}" <<'PY'
+"$PYTHON_BIN" - "$WARNING_BASELINE" "$warning_json" "$warning_rc" "${#files[@]}" "${#format_files[@]}" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -104,6 +176,7 @@ baseline_path = Path(sys.argv[1])
 report_path = Path(sys.argv[2])
 warning_rc = int(sys.argv[3])
 script_count = int(sys.argv[4])
+formatted_count = int(sys.argv[5])
 
 baseline_data = json.loads(baseline_path.read_text(encoding="utf-8"))
 ceilings: dict[str, int] = baseline_data.get("maxWarningsByFile", {})
@@ -164,7 +237,7 @@ if violations:
 total_warnings = sum(counts.values())
 total_ceiling = sum(ceilings.values())
 print(
-    f"OK: shellcheck -S error clean and warning ratchet clean "
-    f"({total_warnings}/{total_ceiling} warnings) over {script_count} script(s)."
+    f"OK: shellcheck -S error clean, shfmt clean ({formatted_count} managed script(s)), "
+    f"and warning ratchet clean ({total_warnings}/{total_ceiling} warnings) over {script_count} script(s)."
 )
 PY
