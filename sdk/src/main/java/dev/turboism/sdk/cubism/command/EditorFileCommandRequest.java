@@ -52,19 +52,21 @@ public record EditorFileCommandRequest(
         if (file.mode() != command.mode()) {
             throw new IllegalArgumentException("file grant mode does not match command");
         }
-        final boolean requiresBundle =
-                command == EditorFileCommand.EXPORT_EMBEDDED_MODEL || command == EditorFileCommand.EXPORT_PNG_SEQUENCE;
+        if (options.isPresent() && !options.get().supports(command)) {
+            throw new IllegalArgumentException(
+                    "options " + options.get().getClass().getSimpleName() + " are not valid for command " + command);
+        }
+        final boolean multiSceneBatch = isMultiSceneBatchExport(command, options);
+        final boolean requiresBundle = command == EditorFileCommand.EXPORT_EMBEDDED_MODEL
+                || command == EditorFileCommand.EXPORT_PNG_SEQUENCE
+                || multiSceneBatch;
         final boolean allowsBundle = requiresBundle || command == EditorFileCommand.EXPORT_COLLECTED_ANIMATION;
         if (requiresBundle && !file.isBundleGrant()) {
             throw new IllegalArgumentException(command + " requires a bundle-scoped write grant");
         }
         if (!allowsBundle && file.isBundleGrant()) {
             throw new IllegalArgumentException(
-                    "bundle-scoped write grant is only valid for EXPORT_EMBEDDED_MODEL, EXPORT_PNG_SEQUENCE, and EXPORT_COLLECTED_ANIMATION");
-        }
-        if (options.isPresent() && !options.get().supports(command)) {
-            throw new IllegalArgumentException(
-                    "options " + options.get().getClass().getSimpleName() + " are not valid for command " + command);
+                    "bundle-scoped write grant is only valid for EXPORT_EMBEDDED_MODEL, EXPORT_PNG_SEQUENCE, EXPORT_COLLECTED_ANIMATION, and multi-scene animation exports");
         }
         if (command == EditorFileCommand.EXPORT_COLLECTED_ANIMATION
                 && options.isPresent()
@@ -78,6 +80,27 @@ public record EditorFileCommandRequest(
                         "Directory collected animation export requires a bundle-scoped write grant");
             }
         }
+    }
+
+    private static boolean isMultiSceneBatchExport(
+            final EditorFileCommand command, final Optional<EditorFileCommandOptions> options) {
+        if (options.isEmpty()) {
+            return false;
+        }
+        final EditorFileCommandOptions value = options.get();
+        return switch (command) {
+            case EXPORT_MOTION ->
+                value instanceof EditorMotionExportOptions m && m.sceneScope().isMultiScene();
+            case EXPORT_PNG_SEQUENCE ->
+                value instanceof EditorPngSequenceExportOptions p
+                        && p.sceneScope().isMultiScene();
+            case EXPORT_ANIMATED_GIF ->
+                value instanceof EditorAnimatedGifExportOptions g
+                        && g.sceneScope().isMultiScene();
+            case EXPORT_VIDEO ->
+                value instanceof EditorVideoExportOptions v && v.sceneScope().isMultiScene();
+            default -> false;
+        };
     }
 
     /** @return the host command identifier of the requested file command, for logging and dispatch */
