@@ -26,10 +26,6 @@ import java.util.Optional;
 
 /** Official exporter boundary. No native objects or borrowed texture arrays escape. */
 public final class EditorMocExportAccess implements AutoCloseable {
-    private static final String INSTANCES = "cubism.editor-model.model-source.model-instances";
-    private static final String CURRENT = "cubism.editor-model.model-source.current-instance";
-    private static final String MANAGER = "cubism.texture-atlas.model-source.texture-manager";
-    private static final String ATLASES = "cubism.texture-atlas.texture-manager.atlases";
     private static final String FORMAT_300 = "cubism.editor-model.official-export.format-300";
     private static final String FORMAT_330 = "cubism.editor-model.official-export.format-330";
     private static final String FORMAT_400 = "cubism.editor-model.official-export.format-400";
@@ -39,52 +35,20 @@ public final class EditorMocExportAccess implements AutoCloseable {
     private static final String SET_INVISIBLE_ALIAS = "cubism.editor-model.official-export.set-invisible-alias";
     private static final String SET_EXTEND_EDGE = "cubism.editor-model.official-export.set-extend-edge";
     private static final String EXPORTED_MODEL = "cubism.editor-model.official-export.exported-model";
-    private static final String DISPLAY_INFO_CREATE = "cubism.editor-model.official-export.display-info-create";
     private static final String DISPLAY_INFO_FORMAT = "cubism.editor-model.official-export.display-info-format";
-    private static final String MODEL_JSON_CREATE = "cubism.editor-model.official-export.model-json-create";
-    private static final String MODEL_JSON_FORMAT_V3 = "cubism.editor-model.official-export.model-json-format-v3";
-    private static final String MODEL_JSON_SET_FORMAT = "cubism.editor-model.official-export.model-json-set-format";
-    private static final String MODEL_JSON_SET_MOC = "cubism.editor-model.official-export.model-json-set-moc";
-    private static final String MODEL_JSON_TEXTURES = "cubism.editor-model.official-export.model-json-textures";
-    private static final String MODEL_JSON_SET_PHYSICS = "cubism.editor-model.official-export.model-json-set-physics";
-    private static final String MODEL_JSON_SET_DISPLAY_INFO =
-            "cubism.editor-model.official-export.model-json-set-display-info";
-    private static final String MODEL_JSON_SET_USER_DATA =
-            "cubism.editor-model.official-export.model-json-set-user-data";
     private static final String MODEL_JSON_SET_EFFECT_GROUPS =
             "cubism.editor-model.official-export.model-json-set-effect-groups";
     private static final String MODEL_JSON_SET_MOTION_SYNC =
             "cubism.editor-model.official-export.model-json-set-motion-sync";
-    private static final String MODEL_JSON_FORMAT = "cubism.editor-model.official-export.model-json-format";
     private static final String MODEL_INFO = "cubism.editor-model.model-source.model-info";
     private static final String EFFECT_PARAMETER_GROUPS = "cubism.editor-model.model-info.effect-parameter-groups";
-    private static final String USER_DATA_JSON_CREATE = "cubism.editor-model.official-export.user-data-json-create";
-    private static final String USER_DATA_JSON_FORMAT = "cubism.editor-model.official-export.user-data-json-format";
     private static final String HIT_AREAS_ALL_ART_MESHES =
             EditorMocExportSelectorContract.HIT_AREAS_ALL_ART_MESHES_ALIAS;
     private static final String HIT_AREAS_OBJECT_ID = EditorMocExportSelectorContract.HIT_AREAS_OBJECT_ID_ALIAS;
     private static final String HIT_AREAS_ID_VALUE = EditorMocExportSelectorContract.HIT_AREAS_ID_VALUE_ALIAS;
     private static final String HIT_AREAS_OBJECT_NAME = EditorMocExportSelectorContract.HIT_AREAS_OBJECT_NAME_ALIAS;
-    private static final String PHYSICS_SETTINGS_SET = "cubism.editor-model.official-export.physics-settings-set";
-    private static final String PHYSICS_VERIFIED_SET = "cubism.editor-model.official-export.physics-verified-set";
-    private static final String PHYSICS_JSON_CREATE = "cubism.editor-model.official-export.physics-json-create";
-    private static final String PHYSICS_JSON_FORMAT = "cubism.editor-model.official-export.physics-json-format";
-    private static final String MOTION_SYNC_SETTINGS_SET =
-            "cubism.editor-model.model-source.motion-sync-setting-source-set";
-    private static final String MOTION_SYNC_VERIFIED_SOURCES =
-            "cubism.editor-model.motion-sync-set.verified-sources-for-sdk";
-    private static final String MOTION_SYNC_JSON_INSTANCE =
-            "cubism.editor-model.official-export.motion-sync-json-instance";
-    private static final String MOTION_SYNC_JSON_FORMAT = "cubism.editor-model.official-export.motion-sync-json-format";
-    private static final String WRITABLE_IMAGE_CREATE_REDUCED = "cubism.editor-model.writable-image.create-reduced";
-    private static final String WRITABLE_IMAGE_FLUSH = "cubism.editor-model.writable-image.flush";
     private static final String EXPORT_TYPE_SDK = "cubism.editor-model.official-export.export-type-sdk";
     private static final String EXPORT_TYPE_NIZIMA = "cubism.editor-model.official-export.export-type-nizima";
-    private static final String MODEL_VIEWER_SETTING = "cubism.editor-model.official-export.model-viewer-setting";
-    private static final String TRACK_CURSOR_SETTINGS = "cubism.editor-model.official-export.track-cursor-settings";
-    private static final String TRACK_CURSOR_GUID = "cubism.editor-model.official-export.track-cursor-guid";
-    private static final String TRACK_CURSOR_VALUE = "cubism.editor-model.official-export.track-cursor-value";
-    private static final String TRACK_CURSOR_WEIGHT = "cubism.editor-model.official-export.track-cursor-weight";
     private static final String PARAMETER_SOURCE_SET = EditorMocExportSelectorContract.PARAMETER_SOURCE_SET_ALIAS;
     private static final String PARAMETER_SOURCE_SET_GET =
             EditorMocExportSelectorContract.PARAMETER_SOURCE_SET_GET_ALIAS;

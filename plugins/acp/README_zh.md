@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.37
+version: 0.68.38
 kind: feature
 status: preview
 delivery: store-candidate
@@ -21,7 +21,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.37` |
+| 版本 | `0.68.38` |
 | 插件 ID | `dev.turboism.plugin.acp` |
 | 分类 | `integration` |
 | 标签 | automation, acp, agent |
@@ -159,6 +159,10 @@ OpenCode 1.15.13 在模型接口返回鉴权错误时，可能只返回 `end_tur
 - **无法加载会话**：保存的持久会话可能已失效；插件会自动回退到新会话。
 
 ## 更新日志
+
+### 0.68.38
+
+- 将 `AcpProcessTransport` 中的后台子进程轮询与退出宽限轮询替换为 POSIX 进程组隔离和事件驱动终止。
 
 ### 0.68.37
 

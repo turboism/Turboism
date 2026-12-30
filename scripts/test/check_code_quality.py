@@ -185,12 +185,15 @@ PYTHON_DOCSTRING_BACKLOG_BY_DIR: dict[str, int] = {
     "compat_matrix": 15,
     "dev": 116,
     "monitor": 13,
+    "packaging": 50,
+    "plugins": 22,
     "preview": 340,
     "python_sdk_gen": 0,
     "python_sdk_template": 0,
     "release": 180,
     "reviewed_releases": 32,
     "sdk-api": 0,
+    "testing": 51,
     "turboism_dev": 0,
 }
 PYTHON_DOCSTRING_BACKLOG_MAXIMUM = sum(PYTHON_DOCSTRING_BACKLOG_BY_DIR.values())
