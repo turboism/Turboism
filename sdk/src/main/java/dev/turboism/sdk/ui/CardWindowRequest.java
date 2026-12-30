@@ -19,9 +19,15 @@ import java.util.Objects;
  * @param navigation localized tooltips and accessible names for card controls
  * @param pages ordered non-empty list of pages to display
  * @param onDismissed optional callback invoked at most once when the user closes or finishes the card
+ * @param modalExcluded {@code true} to keep the window interactive alongside application-modal host dialogs
  */
 public record CardWindowRequest(
-        String id, String windowTitle, NavigationLabels navigation, List<Page> pages, Runnable onDismissed) {
+        String id,
+        String windowTitle,
+        NavigationLabels navigation,
+        List<Page> pages,
+        Runnable onDismissed,
+        boolean modalExcluded) {
 
     private static final int MAX_PAGES = 64;
     private static final int MAX_PARAGRAPHS = 64;
@@ -38,6 +44,7 @@ public record CardWindowRequest(
      * @param navigation localized tooltips and accessible names for card controls
      * @param pages ordered non-empty list of pages to display
      * @param onDismissed optional callback invoked at most once when the user closes or finishes the card
+     * @param modalExcluded {@code true} to exclude the window from application-modal blocking
      * @throws NullPointerException when required fields or list elements are {@code null}
      * @throws IllegalArgumentException when {@code pages} is empty or bounds are exceeded
      */
@@ -52,7 +59,7 @@ public record CardWindowRequest(
     }
 
     /**
-     * Creates a card window descriptor without a dismissal listener.
+     * Creates a card window descriptor without a dismissal listener or modal exclusion.
      *
      * @param id caller-chosen card window identity
      * @param windowTitle localized title shown in the card header
@@ -61,7 +68,25 @@ public record CardWindowRequest(
      */
     public CardWindowRequest(
             final String id, final String windowTitle, final NavigationLabels navigation, final List<Page> pages) {
-        this(id, windowTitle, navigation, pages, null);
+        this(id, windowTitle, navigation, pages, null, false);
+    }
+
+    /**
+     * Creates a card window descriptor without modal exclusion.
+     *
+     * @param id caller-chosen card window identity
+     * @param windowTitle localized title shown in the card header
+     * @param navigation localized tooltips for navigation controls
+     * @param pages ordered non-empty list of pages
+     * @param onDismissed optional callback invoked at most once when the user closes or finishes the card
+     */
+    public CardWindowRequest(
+            final String id,
+            final String windowTitle,
+            final NavigationLabels navigation,
+            final List<Page> pages,
+            final Runnable onDismissed) {
+        this(id, windowTitle, navigation, pages, onDismissed, false);
     }
 
     /**
@@ -72,7 +97,17 @@ public record CardWindowRequest(
      */
     public CardWindowRequest withOnDismissed(final Runnable onDismissed) {
         return new CardWindowRequest(
-                id, windowTitle, navigation, pages, Objects.requireNonNull(onDismissed, "onDismissed"));
+                id, windowTitle, navigation, pages, Objects.requireNonNull(onDismissed, "onDismissed"), modalExcluded);
+    }
+
+    /**
+     * Returns a copy of this request with application-modal exclusion configured.
+     *
+     * @param modalExcluded {@code true} to keep the card interactive alongside application-modal host dialogs
+     * @return updated card window request
+     */
+    public CardWindowRequest withModalExcluded(final boolean modalExcluded) {
+        return new CardWindowRequest(id, windowTitle, navigation, pages, onDismissed, modalExcluded);
     }
 
     /**

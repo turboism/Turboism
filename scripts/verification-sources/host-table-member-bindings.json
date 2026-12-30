@@ -16731,6 +16731,36 @@
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/ui/menu/CCheckMenuItem;"
       },
+      "viewerPhysicsGroupRefreshField": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel",
+        "memberKind": "field",
+        "descriptor": "Lkotlin/jvm/functions/Function1;"
+      },
+      "viewerPhysicsOutputPanelField": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel",
+        "memberKind": "field",
+        "descriptor": "Ljava/lang/Object;"
+      },
+      "viewerPhysicsPendulumPanelField": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel",
+        "memberKind": "field",
+        "descriptor": "Ljava/lang/Object;"
+      },
+      "viewerPhysicsPendulumTablePanelField": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel",
+        "memberKind": "field",
+        "descriptor": "Ljava/lang/Object;"
+      },
+      "viewerPhysicsRefreshTablesMethod": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel",
+        "memberKind": "method",
+        "descriptor": "()V"
+      },
+      "viewerPhysicsTableField": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel",
+        "memberKind": "field",
+        "descriptor": "Ljavax/swing/JTable;"
+      },
       "viewerPreviewModeField": {
         "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
         "memberKind": "field",
