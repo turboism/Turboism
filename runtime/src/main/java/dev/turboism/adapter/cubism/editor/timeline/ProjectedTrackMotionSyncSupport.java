@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.editor.timeline;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncBridge;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
@@ -23,27 +22,6 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** Track-scoped temporary MotionSync read, write, and async bake helpers for {@link ProjectedTrack}. */
 final class ProjectedTrackMotionSyncSupport {
-
-    private static final String ALIAS_ATTR_F_VALUE_DATA = "cubism.editor-model.attr-f.value-data";
-    private static final String ALIAS_ATTR_F_SET_VALUE_DATA = "cubism.editor-model.attr-f.set-value-data";
-    private static final String ALIAS_MUTABLE_SEQ_CLASS = "cubism.editor-model.mutable-sequence.class";
-    private static final String ALIAS_MUTABLE_SEQ_COMPANION = "cubism.editor-model.mutable-sequence.companion";
-    private static final String ALIAS_MUTABLE_SEQ_OPTIMIZE_CURVE =
-            "cubism.editor-model.mutable-sequence.optimize-curve";
-    private static final String ALIAS_MUTABLE_SEQ_SIMPLIFY_CURVE =
-            "cubism.editor-model.mutable-sequence.simplify-curve";
-    private static final String ALIAS_MUTABLE_SEQ_FORCE_UPDATE = "cubism.editor-model.mutable-sequence.force-update";
-    private static final String ALIAS_TRACK_START = "cubism.editor-model.track-source.start";
-    private static final String ALIAS_TRACK_SET_START = "cubism.editor-model.track-source.set-start";
-    private static final String ALIAS_TRACK_DURATION = "cubism.editor-model.track-source.duration";
-    private static final String ALIAS_TRACK_SET_DURATION = "cubism.editor-model.track-source.set-duration";
-    private static final String ALIAS_SCENE_MOVIE_INFO = "cubism.editor-model.scene-source.movie-info";
-    private static final String ALIAS_MOVIE_DURATION = "cubism.editor-model.movie-info.duration";
-    private static final String ALIAS_MOVIE_SET_DURATION = "cubism.editor-model.movie-info.set-duration";
-    private static final String ALIAS_MOVIE_WS_START = "cubism.editor-model.movie-info.workspace-start";
-    private static final String ALIAS_MOVIE_SET_WS_START = "cubism.editor-model.movie-info.set-workspace-start";
-    private static final String ALIAS_MOVIE_WS_END = "cubism.editor-model.movie-info.workspace-end";
-    private static final String ALIAS_MOVIE_SET_WS_END = "cubism.editor-model.movie-info.set-workspace-end";
 
     private ProjectedTrackMotionSyncSupport() {}
 
@@ -288,21 +266,21 @@ final class ProjectedTrackMotionSyncSupport {
             final List<Object> undoTargets = new ArrayList<>();
             final IdentityHashMap<Object, Boolean> seenTargets = new IdentityHashMap<>();
 
+            final GeneratedTimelineTrackCurveCallSites tc = core.handles().trackCurve();
+            final TimelineSceneMovieCallSites sm = core.handles().sceneMovie();
             final boolean adjustLength = options.adjustTrackLength();
             final int requiredEnd = startFrame + frameCount;
-            final boolean hasTrackStart = hasMethodAlias(core, ALIAS_TRACK_START);
-            final boolean hasTrackSetStart = hasMethodAlias(core, ALIAS_TRACK_SET_START);
-            final boolean hasTrackDuration = hasMethodAlias(core, ALIAS_TRACK_DURATION);
-            final boolean hasTrackSetDuration = hasMethodAlias(core, ALIAS_TRACK_SET_DURATION);
+            final boolean hasTrackStart = tc.hasTrackSourceStart();
+            final boolean hasTrackSetStart = tc.hasTrackSourceSetStart();
+            final boolean hasTrackDuration = tc.hasTrackSourceDuration();
+            final boolean hasTrackSetDuration = tc.hasTrackSourceSetDuration();
             final int currentTrackStart = adjustLength && hasTrackStart
                     ? core.intValue(
-                            core.handles().trackCurve().trackSourceStart().invoke(track.trackSource),
-                            "Editor animation track start frame")
+                            tc.trackSourceStart().invoke(track.trackSource), "Editor animation track start frame")
                     : track.startFrame();
             final int currentTrackDuration = adjustLength && hasTrackDuration
                     ? core.intValue(
-                            core.handles().trackCurve().trackSourceDuration().invoke(track.trackSource),
-                            "Editor animation track duration")
+                            tc.trackSourceDuration().invoke(track.trackSource), "Editor animation track duration")
                     : track.durationFrames();
             final int targetTrackStart =
                     adjustLength && hasTrackSetStart ? Math.min(currentTrackStart, startFrame) : currentTrackStart;
@@ -315,40 +293,30 @@ final class ProjectedTrackMotionSyncSupport {
             final boolean updateTrackDuration =
                     adjustLength && hasTrackSetDuration && targetTrackDuration != currentTrackDuration;
 
-            final boolean hasSceneMovieInfo = hasMethodAlias(core, ALIAS_SCENE_MOVIE_INFO);
+            final boolean hasSceneMovieInfo = sm.sceneSourceMovieInfo != null;
             final Object movieInfo = adjustLength && hasSceneMovieInfo
-                    ? core.handles().sceneMovie().sceneSourceMovieInfo().invoke(track.sceneSource)
+                    ? sm.sceneSourceMovieInfo().invoke(track.sceneSource)
                     : null;
-            final boolean canUpdateSceneDuration = movieInfo != null
-                    && hasMethodAlias(core, ALIAS_MOVIE_DURATION)
-                    && hasMethodAlias(core, ALIAS_MOVIE_SET_DURATION);
+            final boolean canUpdateSceneDuration =
+                    movieInfo != null && sm.movieInfoDuration != null && sm.movieInfoSetDuration != null;
             final int currentSceneDuration = canUpdateSceneDuration
-                    ? core.intValue(
-                            core.handles().sceneMovie().movieInfoDuration().invoke(movieInfo),
-                            "Editor animation scene duration")
+                    ? core.intValue(sm.movieInfoDuration().invoke(movieInfo), "Editor animation scene duration")
                     : 0;
             final int targetSceneDuration =
                     canUpdateSceneDuration ? Math.max(currentSceneDuration, requiredEnd) : currentSceneDuration;
-            final boolean canUpdateWorkspaceStart = movieInfo != null
-                    && hasMethodAlias(core, ALIAS_MOVIE_WS_START)
-                    && hasMethodAlias(core, ALIAS_MOVIE_SET_WS_START);
+            final boolean canUpdateWorkspaceStart =
+                    movieInfo != null && sm.movieInfoWorkspaceStart != null && sm.movieInfoSetWorkspaceStart != null;
             final int currentWorkspaceStart = canUpdateWorkspaceStart
                     ? core.intValue(
-                            core.handles()
-                                    .sceneMovie()
-                                    .movieInfoWorkspaceStart()
-                                    .invoke(movieInfo),
-                            "Editor animation scene workspace start")
+                            sm.movieInfoWorkspaceStart().invoke(movieInfo), "Editor animation scene workspace start")
                     : 0;
             final int targetWorkspaceStart =
                     canUpdateWorkspaceStart ? Math.min(currentWorkspaceStart, startFrame) : currentWorkspaceStart;
-            final boolean canUpdateWorkspaceEnd = movieInfo != null
-                    && hasMethodAlias(core, ALIAS_MOVIE_WS_END)
-                    && hasMethodAlias(core, ALIAS_MOVIE_SET_WS_END);
+            final boolean canUpdateWorkspaceEnd =
+                    movieInfo != null && sm.movieInfoWorkspaceEnd != null && sm.movieInfoSetWorkspaceEnd != null;
             final int currentWorkspaceEnd = canUpdateWorkspaceEnd
                     ? core.intValue(
-                            core.handles().sceneMovie().movieInfoWorkspaceEnd().invoke(movieInfo),
-                            "Editor animation scene workspace end")
+                            sm.movieInfoWorkspaceEnd().invoke(movieInfo), "Editor animation scene workspace end")
                     : 0;
             final int targetWorkspaceEnd =
                     canUpdateWorkspaceEnd ? Math.max(currentWorkspaceEnd, requiredEnd) : currentWorkspaceEnd;
@@ -477,56 +445,40 @@ final class ProjectedTrackMotionSyncSupport {
 
     private static void applyNativeCurvePostProcess(
             final EditorTimelineAccessCore core, final Object nativeAttr, final boolean makingCurve) {
-        if (!hasMethodAlias(core, ALIAS_ATTR_F_VALUE_DATA)
-                || !hasClassAlias(core, ALIAS_MUTABLE_SEQ_CLASS)
-                || !hasFieldAlias(core, ALIAS_MUTABLE_SEQ_COMPANION)) {
+        final GeneratedTimelineTrackCurveCallSites tc = core.handles().trackCurve();
+        if (!tc.hasAttrFValueData() || !tc.hasMutableSequenceClass() || !tc.hasMutableSequenceCompanion()) {
             return;
         }
-        final Object sequence = core.resolver.invoke(ALIAS_ATTR_F_VALUE_DATA, nativeAttr);
-        if (sequence == null || !core.resolver.isInstance(ALIAS_MUTABLE_SEQ_CLASS, sequence)) {
+        final Object sequence = tc.attrFValueData().invoke(nativeAttr);
+        if (sequence == null || !tc.mutableSequenceClass().isInstance(sequence)) {
             return;
         }
-        final Object companion = core.resolver.readStaticField(ALIAS_MUTABLE_SEQ_COMPANION);
+        final Object companion = tc.mutableSequenceCompanion().readStatic();
         if (companion == null) {
             return;
         }
         if (makingCurve) {
-            if (hasMethodAlias(core, ALIAS_MUTABLE_SEQ_OPTIMIZE_CURVE)) {
-                core.resolver.invoke(ALIAS_MUTABLE_SEQ_OPTIMIZE_CURVE, companion, sequence, null);
-                if (hasMethodAlias(core, ALIAS_MUTABLE_SEQ_FORCE_UPDATE)) {
-                    core.resolver.invoke(ALIAS_MUTABLE_SEQ_FORCE_UPDATE, sequence);
+            if (tc.hasMutableSequenceOptimizeCurve()) {
+                tc.mutableSequenceOptimizeCurve().invoke(companion, sequence, null);
+                if (tc.hasMutableSequenceForceUpdate()) {
+                    tc.mutableSequenceForceUpdate().invoke(sequence);
                 }
             }
             return;
         }
-        if (hasMethodAlias(core, ALIAS_MUTABLE_SEQ_SIMPLIFY_CURVE)) {
-            final Object simplified = core.resolver.invoke(ALIAS_MUTABLE_SEQ_SIMPLIFY_CURVE, companion, sequence);
+        if (tc.hasMutableSequenceSimplifyCurve()) {
+            final Object simplified = tc.mutableSequenceSimplifyCurve().invoke(companion, sequence);
             final Object activeSequence;
-            if (simplified != null && simplified != sequence && hasMethodAlias(core, ALIAS_ATTR_F_SET_VALUE_DATA)) {
-                core.resolver.invoke(ALIAS_ATTR_F_SET_VALUE_DATA, nativeAttr, simplified);
+            if (simplified != null && simplified != sequence && tc.hasAttrFSetValueData()) {
+                tc.attrFSetValueData().invoke(nativeAttr, simplified);
                 activeSequence = simplified;
             } else {
                 activeSequence = sequence;
             }
-            if (hasMethodAlias(core, ALIAS_MUTABLE_SEQ_FORCE_UPDATE)) {
-                core.resolver.invoke(ALIAS_MUTABLE_SEQ_FORCE_UPDATE, activeSequence);
+            if (tc.hasMutableSequenceForceUpdate()) {
+                tc.mutableSequenceForceUpdate().invoke(activeSequence);
             }
         }
-    }
-
-    private static boolean hasMethodAlias(final EditorTimelineAccessCore core, final String alias) {
-        return core.resolver.hasAlias(alias)
-                && core.resolver.verifiedSelector(alias).kind() == StaticSelector.Kind.METHOD;
-    }
-
-    private static boolean hasFieldAlias(final EditorTimelineAccessCore core, final String alias) {
-        return core.resolver.hasAlias(alias)
-                && core.resolver.verifiedSelector(alias).kind() == StaticSelector.Kind.FIELD;
-    }
-
-    private static boolean hasClassAlias(final EditorTimelineAccessCore core, final String alias) {
-        return core.resolver.hasAlias(alias)
-                && core.resolver.verifiedSelector(alias).kind() == StaticSelector.Kind.CLASS;
     }
 
     private static int countPersistedKeyframesInRange(
