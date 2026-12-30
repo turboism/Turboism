@@ -91,7 +91,8 @@ public final class IkOverlaySceneBuilder {
             joints.add(new JointMarker(id, name, pivot, locked, i == 0));
         }
 
-        final Optional<Point2> effectorCanvas = resolveEffectorCanvasPosition(model, chainState, previewResult, joints);
+        final Optional<Point2> effectorCanvas =
+                resolveEffectorCanvasPosition(model, chainState, previewResult, snapshotsById, joints);
         final List<BoneSegment> segments = new ArrayList<>();
         for (int i = 0; i < joints.size() - 1; i++) {
             final Point2 start = joints.get(i).canvasPosition();
@@ -130,29 +131,39 @@ public final class IkOverlaySceneBuilder {
         if (solved != null) {
             return solved;
         }
+        if (snapshot != null) {
+            return snapshot.worldPivot();
+        }
         if (model != null) {
             final Optional<Deformer> deformer = findDeformer(model, id);
             if (deformer.isPresent()) {
                 return deformer.get().transformLocalToCanvas(LOCAL_ORIGIN);
             }
         }
-        return snapshot != null ? snapshot.worldPivot() : LOCAL_ORIGIN;
+        return LOCAL_ORIGIN;
     }
 
     private static Optional<Point2> resolveEffectorCanvasPosition(
             final CubismModel model,
             final DiscoveredChainState chainState,
             final Optional<PoseSolveResult> previewResult,
+            final Map<DeformerId, ChainNodeSnapshot> snapshotsById,
             final List<JointMarker> joints) {
         if (previewResult.isPresent()
                 && previewResult.get().solvedEffectorCanvas().isPresent()) {
             return previewResult.get().solvedEffectorCanvas();
         }
-        if (model != null && chainState.effectorDeformerId().isPresent()) {
-            final Optional<Deformer> effector =
-                    findDeformer(model, chainState.effectorDeformerId().get());
-            if (effector.isPresent()) {
-                return Optional.of(effector.get().transformLocalToCanvas(LOCAL_ORIGIN));
+        if (chainState.effectorDeformerId().isPresent()) {
+            final DeformerId effectorId = chainState.effectorDeformerId().get();
+            final ChainNodeSnapshot effectorSnapshot = snapshotsById.get(effectorId);
+            if (effectorSnapshot != null) {
+                return Optional.of(effectorSnapshot.worldPivot());
+            }
+            if (model != null) {
+                final Optional<Deformer> effector = findDeformer(model, effectorId);
+                if (effector.isPresent()) {
+                    return Optional.of(effector.get().transformLocalToCanvas(LOCAL_ORIGIN));
+                }
             }
         }
         if (model != null
