@@ -191,6 +191,193 @@ class ReviewedMethodShapeTest {
     }
 
     @Test
+    void dispatchChainReusesOriginalShapesForUnmodifiedMethodsAndReparsesModifiedMethodOnDemand() {
+        ReviewedMethodShape.clearCacheForTests();
+        final byte[] original = multiMethodClassBytes(OWNER, 6);
+        final byte[] step1 = rewriteMethodBodyAddConstant(original, OWNER, "m1", "(I)I", 42);
+        final byte[] step2 = rewriteMethodBodyAddConstant(step1, OWNER, "m3", "(I)I", 77);
+
+        final long parsesBefore = ReviewedMethodShape.parseCountForTests();
+        final long fingerprintsBefore = ReviewedMethodShape.fingerprintCountForTests();
+        final long singleParsesBefore = ReviewedMethodShape.singleMethodParseCountForTests();
+
+        try (ReviewedMethodShape.DispatchChainScope scope = ReviewedMethodShape.beginDispatchChain(OWNER, original)) {
+            final ReviewedMethodShape.ClassShapes initialView = ReviewedMethodShape.inspectClass(original, OWNER);
+            final List<String> originalM1 = initialView.read("m1", "(I)I");
+            assertNotNull(originalM1);
+            assertEquals(1L, ReviewedMethodShape.parseCountForTests() - parsesBefore);
+            assertEquals(1L, ReviewedMethodShape.fingerprintCountForTests() - fingerprintsBefore);
+            assertEquals(1, ReviewedMethodShape.cachedClassCountForTests());
+
+            scope.advance(step1);
+            final ReviewedMethodShape.ClassShapes afterStep1 = ReviewedMethodShape.inspectClass(step1, OWNER);
+            assertEquals(
+                    1L,
+                    ReviewedMethodShape.parseCountForTests() - parsesBefore,
+                    "chained retransform must not trigger a full-class ASM re-parse");
+            assertEquals(
+                    1L,
+                    ReviewedMethodShape.fingerprintCountForTests() - fingerprintsBefore,
+                    "chained retransform must not fingerprint intermediate byte arrays");
+            assertEquals(
+                    1,
+                    ReviewedMethodShape.cachedClassCountForTests(),
+                    "intermediate chained byte arrays must not pollute CLASS_SHAPES");
+
+            // Unmodified methods hit original shapes with zero single-method re-parses.
+            for (final String untouched : List.of("m0", "m2", "m3", "m4", "m5")) {
+                assertEquals(
+                        legacySingleMethodParse(step1, OWNER, untouched, "(I)I"),
+                        afterStep1.read(untouched, "(I)I"),
+                        "unmodified method " + untouched + " must match legacy shape");
+            }
+            assertEquals(0L, ReviewedMethodShape.singleMethodParseCountForTests() - singleParsesBefore);
+
+            // Modified method m1 triggers targeted single-method re-parse on demand and caches in overlay.
+            final List<String> updatedM1 = afterStep1.read("m1", "(I)I");
+            assertEquals(legacySingleMethodParse(step1, OWNER, "m1", "(I)I"), updatedM1);
+            assertTrue(!originalM1.equals(updatedM1), "modified method must reflect new bytecode shape");
+            assertEquals(1L, ReviewedMethodShape.singleMethodParseCountForTests() - singleParsesBefore);
+            assertEquals(updatedM1, afterStep1.read("m1", "(I)I"));
+            assertEquals(
+                    1L,
+                    ReviewedMethodShape.singleMethodParseCountForTests() - singleParsesBefore,
+                    "repeated read of modified method in same step must hit overlay cache");
+
+            // Second chained transform modifies m3 while preserving original m0/m2/m4/m5.
+            scope.advance(step2);
+            final ReviewedMethodShape.ClassShapes afterStep2 = ReviewedMethodShape.inspectClass(step2, OWNER);
+            assertEquals(1L, ReviewedMethodShape.parseCountForTests() - parsesBefore);
+            assertEquals(1, ReviewedMethodShape.cachedClassCountForTests());
+            for (final String untouched : List.of("m0", "m2", "m4", "m5")) {
+                assertEquals(
+                        legacySingleMethodParse(step2, OWNER, untouched, "(I)I"), afterStep2.read(untouched, "(I)I"));
+            }
+            assertEquals(legacySingleMethodParse(step2, OWNER, "m1", "(I)I"), afterStep2.read("m1", "(I)I"));
+            assertEquals(legacySingleMethodParse(step2, OWNER, "m3", "(I)I"), afterStep2.read("m3", "(I)I"));
+            assertEquals(1L, ReviewedMethodShape.parseCountForTests() - parsesBefore);
+        }
+    }
+
+    @Test
+    void dispatchChainFailsClosedToFullParseWhenConstantPoolIsRebuilt() {
+        ReviewedMethodShape.clearCacheForTests();
+        final byte[] original = multiMethodClassBytes(OWNER, 4);
+        // Rebuild from scratch with a fresh ClassWriter (no ClassReader CP copy) so CP indices diverge.
+        final ClassWriter freshWriter = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        freshWriter.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, OWNER, null, "java/lang/Object", null);
+        // Insert an extra field first to shift CP entries.
+        freshWriter
+                .visitField(Opcodes.ACC_PRIVATE, "extraShift", "Ljava/lang/String;", null, "shift")
+                .visitEnd();
+        for (int i = 0; i < 4; i++) {
+            final MethodVisitor mv = freshWriter.visitMethod(Opcodes.ACC_PUBLIC, "m" + i, "(I)I", null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ILOAD, 1);
+            mv.visitIntInsn(Opcodes.BIPUSH, i + 10);
+            mv.visitInsn(Opcodes.IADD);
+            mv.visitInsn(Opcodes.IRETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        freshWriter.visitEnd();
+        final byte[] rebuilt = freshWriter.toByteArray();
+
+        final long parsesBefore = ReviewedMethodShape.parseCountForTests();
+        try (ReviewedMethodShape.DispatchChainScope scope = ReviewedMethodShape.beginDispatchChain(OWNER, original)) {
+            assertNotNull(ReviewedMethodShape.inspectClass(original, OWNER).read("m0", "(I)I"));
+            assertEquals(1L, ReviewedMethodShape.parseCountForTests() - parsesBefore);
+
+            scope.advance(rebuilt);
+            final ReviewedMethodShape.ClassShapes fallback = ReviewedMethodShape.inspectClass(rebuilt, OWNER);
+            assertEquals(
+                    2L,
+                    ReviewedMethodShape.parseCountForTests() - parsesBefore,
+                    "rebuilt constant pool must fail closed to full-class ASM parse");
+            for (int i = 0; i < 4; i++) {
+                assertEquals(legacySingleMethodParse(rebuilt, OWNER, "m" + i, "(I)I"), fallback.read("m" + i, "(I)I"));
+            }
+        }
+    }
+
+    @Test
+    void dispatchChainNestedScopesRestorePreviousScopeCleanly() {
+        ReviewedMethodShape.clearCacheForTests();
+        final String outerOwner = OWNER;
+        final String innerOwner = "dev/turboism/synthetic/InnerNestedSample";
+        final byte[] outerOriginal = multiMethodClassBytes(outerOwner, 3);
+        final byte[] outerStep1 = rewriteMethodBodyAddConstant(outerOriginal, outerOwner, "m0", "(I)I", 99);
+        final byte[] innerOriginal = multiMethodClassBytes(innerOwner, 2);
+
+        final long parsesBefore = ReviewedMethodShape.parseCountForTests();
+        try (ReviewedMethodShape.DispatchChainScope outer =
+                ReviewedMethodShape.beginDispatchChain(outerOwner, outerOriginal)) {
+            assertNotNull(
+                    ReviewedMethodShape.inspectClass(outerOriginal, outerOwner).read("m0", "(I)I"));
+            outer.advance(outerStep1);
+
+            try (ReviewedMethodShape.DispatchChainScope inner =
+                    ReviewedMethodShape.beginDispatchChain(innerOwner, innerOriginal)) {
+                assertNotNull(ReviewedMethodShape.inspectClass(innerOriginal, innerOwner)
+                        .read("m0", "(I)I"));
+            }
+
+            // Outer scope must be restored after inner scope closes.
+            final long parsesBeforeOuterReuse = ReviewedMethodShape.parseCountForTests();
+            final ReviewedMethodShape.ClassShapes restoredOuter =
+                    ReviewedMethodShape.inspectClass(outerStep1, outerOwner);
+            assertEquals(
+                    parsesBeforeOuterReuse,
+                    ReviewedMethodShape.parseCountForTests(),
+                    "restored outer scope must continue reusing original shapes without full re-parse");
+            assertEquals(
+                    legacySingleMethodParse(outerStep1, outerOwner, "m1", "(I)I"), restoredOuter.read("m1", "(I)I"));
+            assertEquals(
+                    legacySingleMethodParse(outerStep1, outerOwner, "m0", "(I)I"), restoredOuter.read("m0", "(I)I"));
+        }
+        assertEquals(2L, ReviewedMethodShape.parseCountForTests() - parsesBefore);
+    }
+
+    private static byte[] rewriteMethodBodyAddConstant(
+            final byte[] bytes,
+            final String owner,
+            final String methodName,
+            final String descriptor,
+            final int constantToAdd) {
+        final ClassReader reader = HostClassWriters.newClassReader(bytes);
+        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9, writer) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String desc,
+                            final String signature,
+                            final String[] exceptions) {
+                        final MethodVisitor delegate = super.visitMethod(access, name, desc, signature, exceptions);
+                        if (!methodName.equals(name) || !descriptor.equals(desc)) {
+                            return delegate;
+                        }
+                        return new MethodVisitor(Opcodes.ASM9) {
+                            @Override
+                            public void visitCode() {
+                                delegate.visitCode();
+                                delegate.visitVarInsn(Opcodes.ILOAD, 1);
+                                delegate.visitIntInsn(Opcodes.BIPUSH, constantToAdd);
+                                delegate.visitInsn(Opcodes.IADD);
+                                delegate.visitInsn(Opcodes.IRETURN);
+                                delegate.visitMaxs(0, 0);
+                                delegate.visitEnd();
+                            }
+                        };
+                    }
+                },
+                0);
+        return writer.toByteArray();
+    }
+
+    @Test
     void matchesLegacySingleMethodParserAcrossReviewedCubismJarsWhenAvailable() throws Exception {
         final Path root = resolveCubismArtifactRoot();
         if (root == null) {
