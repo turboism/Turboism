@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
-import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecodeContext;
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;

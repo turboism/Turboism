@@ -4,7 +4,6 @@ import static dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotSu
 
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecodeResult;
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
-import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecodeContext;
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -845,8 +844,8 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             final int entryIndex = entries.size();
             final boolean settled = !groupActive && entryIndex < resolvedPosition - 1;
             final EditorHistoryMetadataRegistry.EntryMetadata metadata = EditorHistoryMetadataRegistry.metadata(edit);
-            final SwingUndoDecoderRegistry.SwingDecodeResult decoded =
-                    resolveSwingDecode(swingResolver, edit, metadata, settled);
+            final SwingUndoDecoderRegistry.SwingDecodeResult decoded = EditorHistorySnapshotSupport.resolveSwingDecode(
+                    swingResolver, swingDecoders, swingDecodeCount, edit, metadata, settled);
             final boolean observedFromSwing = metadata.observedSwing()
                     .flatMap(previous -> metadata.observedDetail().filter(previous.detail()::equals))
                     .isPresent();
@@ -876,31 +875,6 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 canRedo,
                 scopeId,
                 managerId);
-    }
-
-    private SwingUndoDecoderRegistry.SwingDecodeResult resolveSwingDecode(
-            final VerifiedMemberResolver swingResolver,
-            final Object edit,
-            final EditorHistoryMetadataRegistry.EntryMetadata metadata,
-            final boolean settled) {
-        final Optional<SwingUndoDecoderRegistry.SwingDecodeResult> cached = metadata.observedSwing();
-        final boolean undoObservedSinceCache =
-                metadata.observedSwingUndoGeneration() != EditorHistoryMetadataRegistry.swingUndoGeneration();
-        if (cached.isPresent()
-                && swingObservedUsable(swingResolver, edit, cached.orElseThrow(), settled, undoObservedSinceCache)) {
-            return cached.orElseThrow();
-        }
-        swingDecodeCount.incrementAndGet();
-        final SwingUndoDecoderRegistry.SwingDecodeResult decoded =
-                swingDecoders.decode(swingResolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
-        if (decoded.detail()
-                .degradationCode()
-                .filter("history.swing.decoder-failed"::equals)
-                .isEmpty()) {
-            EditorHistoryMetadataRegistry.cacheSwingDecode(edit, decoded);
-            return EditorHistoryMetadataRegistry.observedSwing(edit).orElse(decoded);
-        }
-        return decoded;
     }
 
     private static final Set<String> LEGACY_HISTORY_READ_ALIASES =
