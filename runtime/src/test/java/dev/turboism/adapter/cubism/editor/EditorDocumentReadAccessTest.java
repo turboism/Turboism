@@ -48,7 +48,11 @@ import org.junit.jupiter.params.provider.ValueSource;
  * Read-only Editor document projections: auto-Yure evaluations, physics
  * settings documents, and animation file-content documents.
  */
-class EditorDocumentReadAccessTest {
+public class EditorDocumentReadAccessTest {
+
+    public static VerifiedMemberResolver writeResolverForTests(final String version) {
+        return writeResolver(version);
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"5.2.03", "5.3.02"})
@@ -1212,6 +1216,111 @@ class EditorDocumentReadAccessTest {
         scene.removeTrack(added.guid());
         assertEquals(
                 4, model.animationDocuments().get(0).scenes().get(0).tracks().size());
+    }
+
+    @Test
+    void sceneDimensionsReadAndWriteUseSceneDocumentAsSourceOfTruthWithUndoRedo() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final SceneDocument sceneDoc = sceneDocument(fixture, 0);
+        final SceneSource sceneSource = sceneDoc.sceneSource();
+
+        // Simulate native inspector resizing CSceneDocument / CImageCanvas to 1600x900
+        // while legacy CMvMovieInfo remains stale at 1920x1080.
+        sceneSource.movieInfo().setWidth(1920);
+        sceneSource.movieInfo().setHeight(1080);
+        sceneDoc.setWidth(1600);
+        sceneDoc.setHeight(900);
+
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.05"), "session-a").active();
+        final AnimationScene initial =
+                model.animationDocuments().get(0).scenes().get(0);
+        assertEquals(1600, initial.width());
+        assertEquals(900, initial.height());
+
+        // Single-axis semantics: fixAspect does not implicitly couple setWidth/setHeight.
+        initial.setFixAspect(true);
+        sceneDoc.modified = false;
+        final int projectUpdatesBefore = sceneDoc.completePack.projectUpdates;
+        final int repaintsBefore = sceneDoc.completePack.repaints;
+
+        initial.setWidth(2560);
+        assertEquals(2560, sceneDoc.getWidth());
+        assertEquals(900, sceneDoc.getHeight());
+        assertEquals(1920, sceneSource.movieInfo().width());
+        assertTrue(sceneDoc.modified);
+        assertEquals(projectUpdatesBefore + 1, sceneDoc.completePack.projectUpdates);
+        assertEquals(repaintsBefore + 1, sceneDoc.completePack.repaints);
+
+        initial.setHeight(1440);
+        assertEquals(2560, sceneDoc.getWidth());
+        assertEquals(1440, sceneDoc.getHeight());
+        assertEquals(1080, sceneSource.movieInfo().height());
+
+        final AnimationScene updated =
+                model.animationDocuments().get(0).scenes().get(0);
+        assertEquals(2560, updated.width());
+        assertEquals(1440, updated.height());
+
+        // Event-driven Undo restores canvas height back to 900 and triggers completePack refresh.
+        final int projectUpdatesBeforeUndo = sceneDoc.completePack.projectUpdates;
+        final int repaintsBeforeUndo = sceneDoc.completePack.repaints;
+        sceneDoc.editMode.lastCommitted.undo();
+        assertEquals(2560, sceneDoc.getWidth());
+        assertEquals(900, sceneDoc.getHeight());
+        assertEquals(900, model.animationDocuments().get(0).scenes().get(0).height());
+        assertEquals(projectUpdatesBeforeUndo + 1, sceneDoc.completePack.projectUpdates);
+        assertEquals(repaintsBeforeUndo + 1, sceneDoc.completePack.repaints);
+
+        // Event-driven Redo restores canvas height back to 1440 and triggers completePack refresh.
+        sceneDoc.editMode.lastCommitted.redo();
+        assertEquals(2560, sceneDoc.getWidth());
+        assertEquals(1440, sceneDoc.getHeight());
+        assertEquals(1440, model.animationDocuments().get(0).scenes().get(0).height());
+        assertEquals(projectUpdatesBeforeUndo + 2, sceneDoc.completePack.projectUpdates);
+        assertEquals(repaintsBeforeUndo + 2, sceneDoc.completePack.repaints);
+    }
+
+    @Test
+    void sceneDimensionsFallBackToMovieInfoWhenSceneDocumentIsUnavailable() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+
+        // Add an offline/unopened scene that exists in Animation.scenes() but has no open CSceneDocument.
+        final SceneSource detachedScene = new SceneSource(
+                "Detached Scene",
+                "scene-guid-detached",
+                null,
+                new java.util.LinkedHashMap<>(),
+                new MovieInfo(0, 60, 30.0, 640, 360, false, 0, 60),
+                new GroupTrack("track-root-detached", "Root"));
+        Host.instance().currentProject().animation().animation().rawScenes().add(detachedScene);
+
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.05"), "session-a").active();
+        final AnimationScene detached = model.animationDocuments().get(0).scenes().stream()
+                .filter(s -> "scene-guid-detached".equals(s.guid()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(640, detached.width());
+        assertEquals(360, detached.height());
+
+        // Writing width/height falls back to CMvMovieInfo inside the active file's undo envelope.
+        detached.setWidth(1280);
+        detached.setHeight(720);
+        assertEquals(1280, detachedScene.movieInfo().width());
+        assertEquals(720, detachedScene.movieInfo().height());
+
+        final AnimationScene refreshed = model.animationDocuments().get(0).scenes().stream()
+                .filter(s -> "scene-guid-detached".equals(s.guid()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(1280, refreshed.width());
+        assertEquals(720, refreshed.height());
+
+        // Undo restores the CMvMovieInfo fallback height cleanly.
+        final SceneDocument activeDoc = sceneDocument(fixture, 0);
+        activeDoc.editMode.lastCommitted.undo();
+        assertEquals(360, detachedScene.movieInfo().height());
     }
 
     @Test
@@ -3581,6 +3690,8 @@ class EditorDocumentReadAccessTest {
         values.add(method("cubism.editor-model.movie-info.fps", MovieInfo.class, "fps", "()D"));
         values.add(method("cubism.editor-model.movie-info.width", MovieInfo.class, "width", "()I"));
         values.add(method("cubism.editor-model.movie-info.height", MovieInfo.class, "height", "()I"));
+        values.add(method("cubism.editor-model.scene-document.width", SceneDocument.class, "getWidth", "()I"));
+        values.add(method("cubism.editor-model.scene-document.height", SceneDocument.class, "getHeight", "()I"));
         values.add(method("cubism.editor-model.movie-info.loop-motion", MovieInfo.class, "isLoopMotion", "()Z"));
         values.add(method("cubism.editor-model.movie-info.workspace-start", MovieInfo.class, "workspaceStart", "()I"));
         values.add(method("cubism.editor-model.movie-info.workspace-end", MovieInfo.class, "workspaceEnd", "()I"));
@@ -4659,6 +4770,8 @@ class EditorDocumentReadAccessTest {
         values.add(method("cubism.editor-model.movie-info.set-fps", MovieInfo.class, "setFps", "(D)V"));
         values.add(method("cubism.editor-model.movie-info.set-width", MovieInfo.class, "setWidth", "(I)V"));
         values.add(method("cubism.editor-model.movie-info.set-height", MovieInfo.class, "setHeight", "(I)V"));
+        values.add(method("cubism.editor-model.scene-document.set-width", SceneDocument.class, "setWidth", "(I)V"));
+        values.add(method("cubism.editor-model.scene-document.set-height", SceneDocument.class, "setHeight", "(I)V"));
         values.add(method("cubism.editor-model.movie-info.set-loop-motion", MovieInfo.class, "setLoopMotion", "(Z)V"));
         values.add(method(
                 "cubism.editor-model.movie-info.set-workspace-start", MovieInfo.class, "setWorkspaceStart", "(I)V"));

@@ -5,7 +5,9 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
+import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * {@link EditorAuthoringWriter} scoped to a target animation {@code CSceneDocument}.
@@ -19,6 +21,16 @@ import java.util.Objects;
  */
 final class SceneDocumentAuthoringWriter implements EditorAuthoringWriter {
 
+    private static final String ALIAS_ANIMATION_FILE_CONTENT_CLASS = "cubism.editor-model.animation-file-content.class";
+    private static final String ALIAS_ANIMATION_FILE_CONTENT_SCENE_DOCS =
+            "cubism.editor-model.animation-file-content.scene-docs";
+    private static final String ALIAS_SCENE_DOCUMENT_CLASS = "cubism.editor-model.scene-document.class";
+    private static final String ALIAS_SCENE_DOCUMENT_SCENE_SOURCE = "cubism.editor-model.scene-document.scene-source";
+    private static final String ALIAS_SCENE_DOCUMENT_WIDTH = "cubism.editor-model.scene-document.width";
+    private static final String ALIAS_SCENE_DOCUMENT_HEIGHT = "cubism.editor-model.scene-document.height";
+    private static final String ALIAS_SCENE_DOCUMENT_SET_WIDTH = "cubism.editor-model.scene-document.set-width";
+    private static final String ALIAS_SCENE_DOCUMENT_SET_HEIGHT = "cubism.editor-model.scene-document.set-height";
+
     private final EditorTimelineAccessCore core;
     private final Object fileContent;
     private final Object sceneSource;
@@ -28,6 +40,145 @@ final class SceneDocumentAuthoringWriter implements EditorAuthoringWriter {
         this.core = Objects.requireNonNull(core, "core");
         this.fileContent = Objects.requireNonNull(fileContent, "fileContent");
         this.sceneSource = Objects.requireNonNull(sceneSource, "sceneSource");
+    }
+
+    static Object findSceneDocument(
+            final EditorTimelineAccessCore core, final Object fileContent, final Object sceneSource) {
+        if (fileContent == null
+                || sceneSource == null
+                || !core.resolver.hasAlias(ALIAS_ANIMATION_FILE_CONTENT_CLASS)
+                || !core.resolver.hasAlias(ALIAS_ANIMATION_FILE_CONTENT_SCENE_DOCS)
+                || !core.resolver.hasAlias(ALIAS_SCENE_DOCUMENT_CLASS)
+                || !core.resolver.hasAlias(ALIAS_SCENE_DOCUMENT_SCENE_SOURCE)) {
+            return null;
+        }
+        final TimelineSceneMovieCallSites sceneMovie = core.handles().sceneMovie();
+        if (!sceneMovie.animationFileContentClass().isInstance(fileContent)) {
+            return null;
+        }
+        final Object rawDocs = sceneMovie.animationFileContentSceneDocs().invoke(fileContent);
+        if (!(rawDocs instanceof List<?> docs)) {
+            return null;
+        }
+        for (final Object candidate : docs) {
+            if (sceneMovie.sceneDocumentClass().isInstance(candidate)
+                    && sceneMovie.sceneDocumentSceneSource().invoke(candidate) == sceneSource) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    static int resolveSceneWidth(
+            final EditorTimelineAccessCore core, final Object sceneDocument, final Object movieInfo) {
+        if (sceneDocument != null && core.resolver.hasAlias(ALIAS_SCENE_DOCUMENT_WIDTH)) {
+            return core.intValue(
+                    core.handles().sceneMovie().sceneDocumentWidth().invoke(sceneDocument),
+                    "Editor animation scene width");
+        }
+        return core.intValue(
+                core.handles().animation().movieInfoWidth().invoke(movieInfo), "Editor animation scene width");
+    }
+
+    static int resolveSceneHeight(
+            final EditorTimelineAccessCore core, final Object sceneDocument, final Object movieInfo) {
+        if (sceneDocument != null && core.resolver.hasAlias(ALIAS_SCENE_DOCUMENT_HEIGHT)) {
+            return core.intValue(
+                    core.handles().sceneMovie().sceneDocumentHeight().invoke(sceneDocument),
+                    "Editor animation scene height");
+        }
+        return core.intValue(
+                core.handles().animation().movieInfoHeight().invoke(movieInfo), "Editor animation scene height");
+    }
+
+    static void setSceneWidth(
+            final EditorTimelineAccessCore core,
+            final Object fileContent,
+            final Object sceneSource,
+            final Supplier<Object> movieInfoSupplier,
+            final int newWidth) {
+        EditorHostThread.dispatch("Cubism animation scene write", () -> {
+            core.requireSceneEditAuthorization();
+            core.requireCurrent();
+            final Object targetSceneDocument = findSceneDocument(core, fileContent, sceneSource);
+            final Object undoSceneDocument =
+                    targetSceneDocument != null ? targetSceneDocument : core.anySceneDocument(fileContent);
+            final boolean useSceneDocument = targetSceneDocument != null
+                    && core.resolver.hasAlias(ALIAS_SCENE_DOCUMENT_SET_WIDTH)
+                    && core.resolver.hasAlias(ALIAS_SCENE_DOCUMENT_WIDTH);
+            core.writeWithSceneBasicDataUndo(
+                    undoSceneDocument,
+                    sceneSource,
+                    "Turboism: Set Scene Width",
+                    () -> {
+                        if (useSceneDocument) {
+                            core.handles().sceneMovie().sceneDocumentSetWidth().invoke(targetSceneDocument, newWidth);
+                        } else {
+                            core.handles().sceneMovie().movieInfoSetWidth().invoke(movieInfoSupplier.get(), newWidth);
+                        }
+                    },
+                    () -> useSceneDocument
+                            ? core.intValue(
+                                            core.handles()
+                                                    .sceneMovie()
+                                                    .sceneDocumentWidth()
+                                                    .invoke(targetSceneDocument),
+                                            "Editor animation scene width")
+                                    == newWidth
+                            : core.intValue(
+                                            core.handles()
+                                                    .sceneMovie()
+                                                    .movieInfoWidth()
+                                                    .invoke(movieInfoSupplier.get()),
+                                            "Editor animation scene width")
+                                    == newWidth);
+            return null;
+        });
+    }
+
+    static void setSceneHeight(
+            final EditorTimelineAccessCore core,
+            final Object fileContent,
+            final Object sceneSource,
+            final Supplier<Object> movieInfoSupplier,
+            final int newHeight) {
+        EditorHostThread.dispatch("Cubism animation scene write", () -> {
+            core.requireSceneEditAuthorization();
+            core.requireCurrent();
+            final Object targetSceneDocument = findSceneDocument(core, fileContent, sceneSource);
+            final Object undoSceneDocument =
+                    targetSceneDocument != null ? targetSceneDocument : core.anySceneDocument(fileContent);
+            final boolean useSceneDocument = targetSceneDocument != null
+                    && core.resolver.hasAlias(ALIAS_SCENE_DOCUMENT_SET_HEIGHT)
+                    && core.resolver.hasAlias(ALIAS_SCENE_DOCUMENT_HEIGHT);
+            core.writeWithSceneBasicDataUndo(
+                    undoSceneDocument,
+                    sceneSource,
+                    "Turboism: Set Scene Height",
+                    () -> {
+                        if (useSceneDocument) {
+                            core.handles().sceneMovie().sceneDocumentSetHeight().invoke(targetSceneDocument, newHeight);
+                        } else {
+                            core.handles().sceneMovie().movieInfoSetHeight().invoke(movieInfoSupplier.get(), newHeight);
+                        }
+                    },
+                    () -> useSceneDocument
+                            ? core.intValue(
+                                            core.handles()
+                                                    .sceneMovie()
+                                                    .sceneDocumentHeight()
+                                                    .invoke(targetSceneDocument),
+                                            "Editor animation scene height")
+                                    == newHeight
+                            : core.intValue(
+                                            core.handles()
+                                                    .sceneMovie()
+                                                    .movieInfoHeight()
+                                                    .invoke(movieInfoSupplier.get()),
+                                            "Editor animation scene height")
+                                    == newHeight);
+            return null;
+        });
     }
 
     @Override

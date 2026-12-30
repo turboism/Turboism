@@ -828,13 +828,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
         if (newWidth <= 0) {
             throw new IllegalArgumentException("width must be > 0");
         }
-        editSceneBasicData(
-                "Turboism: Set Scene Width",
-                () -> core.handles().sceneMovie().movieInfoSetWidth().invoke(movieInfo(), newWidth),
-                () -> core.intValue(
-                                core.handles().sceneMovie().movieInfoWidth().invoke(movieInfo()),
-                                "Editor animation scene width")
-                        == newWidth);
+        SceneDocumentAuthoringWriter.setSceneWidth(core, fileContent, sceneSource, this::movieInfo, newWidth);
     }
 
     @Override
@@ -842,13 +836,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
         if (newHeight <= 0) {
             throw new IllegalArgumentException("height must be > 0");
         }
-        editSceneBasicData(
-                "Turboism: Set Scene Height",
-                () -> core.handles().sceneMovie().movieInfoSetHeight().invoke(movieInfo(), newHeight),
-                () -> core.intValue(
-                                core.handles().sceneMovie().movieInfoHeight().invoke(movieInfo()),
-                                "Editor animation scene height")
-                        == newHeight);
+        SceneDocumentAuthoringWriter.setSceneHeight(core, fileContent, sceneSource, this::movieInfo, newHeight);
     }
 
     @Override

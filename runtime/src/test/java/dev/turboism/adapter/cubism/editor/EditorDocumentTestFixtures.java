@@ -12,14 +12,18 @@ import java.util.TreeMap;
 public final class EditorDocumentTestFixtures {
     private EditorDocumentTestFixtures() {}
 
-    static final class Fixture {
-        final Document document = new Document();
+    public static final class Fixture {
+        public final Document document = new Document();
     }
 
     public static final class Host {
         static final Host INSTANCE = new Host();
         static Document document;
         static Project project;
+
+        public static void setDocument(final Document doc) {
+            document = doc;
+        }
 
         public static Host instance() {
             return INSTANCE;
@@ -54,7 +58,7 @@ public final class EditorDocumentTestFixtures {
             return List.of(document, animation, decoy);
         }
 
-        AnimationFileContent animation() {
+        public AnimationFileContent animation() {
             return animation;
         }
     }
@@ -456,6 +460,26 @@ public final class EditorDocumentTestFixtures {
         public void updateModified() {
             modified = true;
         }
+
+        public int getWidth() {
+            return sceneSource.canvasPixelWidth;
+        }
+
+        public int getHeight() {
+            return sceneSource.canvasPixelHeight;
+        }
+
+        public void setWidth(final int width) {
+            sceneSource.canvasPixelWidth = width;
+        }
+
+        public void setHeight(final int height) {
+            sceneSource.canvasPixelHeight = height;
+        }
+
+        public MovieInfo movieInfo() {
+            return sceneSource.movieInfo();
+        }
     }
 
     public static class EditModeBase {
@@ -481,6 +505,12 @@ public final class EditorDocumentTestFixtures {
             }
             current = null;
             return true;
+        }
+
+        public void undoLastCommitted() {
+            if (lastCommitted != null) {
+                lastCommitted.undo();
+            }
         }
     }
 
@@ -656,12 +686,18 @@ public final class EditorDocumentTestFixtures {
         public void undo() {
             this.afterSnapshot = scene.snapshotBasic();
             scene.restoreBasic(snapshot);
+            for (final Listener listener : listeners) {
+                listener.changed(this);
+            }
         }
 
         @Override
         public void redo() {
             if (afterSnapshot != null) {
                 scene.restoreBasic(afterSnapshot);
+                for (final Listener listener : listeners) {
+                    listener.changed(this);
+                }
             }
         }
     }
@@ -932,9 +968,14 @@ public final class EditorDocumentTestFixtures {
             this.tag = tag;
             this.marker = marker;
             this.movieInfo = movieInfo;
+            this.canvasPixelWidth = movieInfo.width;
+            this.canvasPixelHeight = movieInfo.height;
             this.rootTrack = rootTrack;
             this.sceneInstance = new SceneInstance(this);
         }
+
+        int canvasPixelWidth;
+        int canvasPixelHeight;
 
         public SceneSource deepCopy(final Object unused) {
             return new SceneSource(
@@ -1082,7 +1123,9 @@ public final class EditorDocumentTestFixtures {
                 exportMotionFile,
                 loopMotionEditAssist,
                 targetVersion,
-                movieInfo.snapshot()
+                movieInfo.snapshot(),
+                canvasPixelWidth,
+                canvasPixelHeight
             };
         }
 
@@ -1100,6 +1143,8 @@ public final class EditorDocumentTestFixtures {
             this.loopMotionEditAssist = (Boolean) arr[8];
             this.targetVersion = (HostAnimTargetVersion) arr[9];
             this.movieInfo.restore(arr[10]);
+            this.canvasPixelWidth = (Integer) arr[11];
+            this.canvasPixelHeight = (Integer) arr[12];
         }
     }
 

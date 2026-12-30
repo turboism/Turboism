@@ -1941,6 +1941,14 @@ final class EditorSceneTrackParameterControllerProjectionTest {
             return scene;
         }
 
+        public int getWidth() {
+            return scene.movieInfo.getWidth();
+        }
+
+        public int getHeight() {
+            return scene.movieInfo.getHeight();
+        }
+
         public FakeCompletePack getCompletePack() {
             return completePack;
         }
@@ -2487,6 +2495,10 @@ final class EditorSceneTrackParameterControllerProjectionTest {
                     FakeSceneDoc.class,
                     "getSceneSource",
                     "()L" + EditorTestFixtures.internal(FakeScene.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.scene-document.width", FakeSceneDoc.class, "getWidth", "()I"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.scene-document.height", FakeSceneDoc.class, "getHeight", "()I"));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.scene-document.complete-pack",
                     FakeSceneDoc.class,
