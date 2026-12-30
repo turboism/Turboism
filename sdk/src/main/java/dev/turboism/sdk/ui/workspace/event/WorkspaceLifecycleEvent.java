@@ -1,7 +1,11 @@
-package dev.turboism.sdk.ui.workspace;
+package dev.turboism.sdk.ui.workspace.event;
 
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.TurboismEvent;
+import dev.turboism.sdk.ui.workspace.WorkspaceId;
+import dev.turboism.sdk.ui.workspace.WorkspaceOperationResult;
+import dev.turboism.sdk.ui.workspace.WorkspaceService;
+import dev.turboism.sdk.ui.workspace.WorkspaceStatus;
 import java.util.Objects;
 import java.util.Optional;
 

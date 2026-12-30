@@ -219,7 +219,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 - `sdk.ui.table` scene-table events (`SceneTableHeaderClickEvent`,
   `SceneTableItemOrderEvent`, `SceneTableSnapshotEvent`) — header clicks, item
   order, snapshots; requires `turboism.ui.scene-table.observe`.
-- `sdk.ui.workspace.WorkspaceLifecycleEvent` — four-phase lifecycle for
+- `sdk.ui.workspace.event.WorkspaceLifecycleEvent` — four-phase lifecycle for
   `WorkspaceService` write operations (`SWITCH`, `UPDATE_DEFAULT`,
   `RESET_DEFAULT`) with synchronous pre-mutation `BeforeVeto`, synchronous
   read-only `Before`, and asynchronous `On`/`After` phases carrying the

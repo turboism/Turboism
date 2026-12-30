@@ -94,7 +94,7 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 | `TextureAtlasLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `WarpDeformerGridEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
 | `PluginLifecycleEvent` | `dev.turboism.sdk.runtime` | Synchronous observation (`publishRuntimeSync`) |
-| `WorkspaceLifecycleEvent` | `dev.turboism.sdk.ui.workspace` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
+| `WorkspaceLifecycleEvent` | `dev.turboism.sdk.ui.workspace.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 
 ### Tier 2: Single-Point Fact / Telemetry / Carrier Events
 

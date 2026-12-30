@@ -235,7 +235,6 @@ palette.error.project-open-failed
 palette.error.project-service-unavailable
 palette.error.selection-service-unavailable
 palette.error.workspace-failed
-palette.error.workspace-vetoed
 palette.error.workspace-no-change-reset
 palette.error.workspace-no-change-switch
 palette.error.workspace-no-change-update
@@ -244,6 +243,7 @@ palette.error.workspace-permission-denied
 palette.error.workspace-service-unavailable
 palette.error.workspace-unavailable
 palette.error.workspace-update-failed
+palette.error.workspace-vetoed
 palette.footer.hints
 palette.hint
 palette.section.all

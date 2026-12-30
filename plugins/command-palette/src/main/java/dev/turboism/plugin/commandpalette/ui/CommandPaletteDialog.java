@@ -421,6 +421,14 @@ public final class CommandPaletteDialog {
         scheduleEntityRefreshIfDirty();
     }
 
+    /** Refreshes workspace entries when the active workspace changes while the palette is open. */
+    public void refreshFromWorkspace() {
+        if (!showing || dialog == null || disposed) {
+            return;
+        }
+        refreshWorkspacesAsync();
+    }
+
     private void refreshWorkspacesAsync() {
         final long generation = ++workspaceRefreshGeneration;
         CommandCatalog.workspacesAsync(context).whenComplete((loaded, failure) -> {

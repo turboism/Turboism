@@ -742,17 +742,17 @@ final class PythonSdkSyncContractDispatchTest {
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
             // 26. WorkspaceLifecycleEvent.BeforeVeto
-            testedVetoTypes.add(dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.BeforeVeto.class);
+            testedVetoTypes.add(dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.BeforeVeto.class);
             cancelReasonToApply.set("workspace-vetoed");
-            final var workspaceTransition = new dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent(
-                    dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.Operation.SWITCH,
+            final var workspaceTransition = new dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent(
+                    dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.Operation.SWITCH,
                     Optional.of(new dev.turboism.sdk.ui.workspace.WorkspaceId("animation")),
                     new dev.turboism.sdk.ui.workspace.WorkspaceStatus(
                             dev.turboism.sdk.ui.workspace.WorkspaceStatus.Availability.UNAVAILABLE,
                             Optional.empty(),
                             List.of(),
                             Optional.empty()));
-            try (var cb = dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.BeforeVeto.openCallback(
+            try (var cb = dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.BeforeVeto.openCallback(
                     workspaceTransition)) {
                 consumer.accept(cb.event());
                 assertEquals(callerThread, callbackThread.get());
@@ -1235,9 +1235,9 @@ final class PythonSdkSyncContractDispatchTest {
                                 Optional.of("hero.cmo3"),
                                 Optional.empty(),
                                 Optional.empty())),
-                new dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.Before(
-                        new dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent(
-                                dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.Operation.SWITCH,
+                new dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.Before(
+                        new dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent(
+                                dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.Operation.SWITCH,
                                 Optional.of(new dev.turboism.sdk.ui.workspace.WorkspaceId("animation")),
                                 new dev.turboism.sdk.ui.workspace.WorkspaceStatus(
                                         dev.turboism.sdk.ui.workspace.WorkspaceStatus.Availability.UNAVAILABLE,

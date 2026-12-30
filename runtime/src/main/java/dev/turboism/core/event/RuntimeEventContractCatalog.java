@@ -69,7 +69,7 @@ import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.sdk.ui.table.SceneTableHeaderClickEvent;
 import dev.turboism.sdk.ui.table.SceneTableItemOrderEvent;
 import dev.turboism.sdk.ui.table.SceneTableSnapshotEvent;
-import dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent;
+import dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

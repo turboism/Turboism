@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: launcher, commands, shortcut
-turboismApi: "[0.70.19,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
 interface: swing
 ---
@@ -42,7 +42,7 @@ Opens a Ctrl+K launcher over the Editor's supported menu commands and other plug
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.19,)`.
+- **SDK API range:** `[0.70.20,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.2.03`, `5.3.02`, and `5.3.03`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
@@ -84,6 +84,7 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 | `turboism.cubism.project.read` | `application` | Reads available Cubism workspaces and active workspace status for the Command Palette. |
 | `turboism.cubism.recent-file.read` | `application` | Indexes recently opened Cubism projects in the Command Palette and opens the selected project. |
 | `turboism.ui.workspace.modify` | `application` | Switches workspaces, saves the default workspace layout, and resets the default workspace layout from the Command Palette. |
+| `turboism.ui.workspace.observe` | `application` | Refreshes Command Palette workspace entries when the active workspace changes while the palette is open. |
 | `turboism.file.read` | `application` | Loads recently executed commands from plugin storage. |
 | `turboism.file.write` | `application` | Allows the SAVE Editor command and persists recently executed commands in plugin storage. |
 | `turboism.network.fetch` | `application` | Allows the palette to launch Editor commands that open Live2D web pages. |
@@ -151,7 +152,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 ### 0.68.9
 
 - Index recent `.cmo3` and `.can3` projects in the Command Palette with fuzzy display-name and path matching, pinning (`Alt+P`), and one-step launch.
-- Raise the minimum Turboism API to `[0.70.19,)` for `RecentFileService.open(RecentFileId)`.
+- Raise the minimum Turboism API to `[0.70.20,)` for `RecentFileService.open(RecentFileId)`.
 
 ### 0.68.8
 

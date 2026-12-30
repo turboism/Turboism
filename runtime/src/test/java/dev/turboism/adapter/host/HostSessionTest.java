@@ -158,22 +158,22 @@ class HostSessionTest {
         final java.util.List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
         final Registration r1 = broker.subscribeInternal(
                 broker.pluginOwner("test-session-ws-veto"),
-                dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.event.EventPriority.NORMAL,
                 event -> phases.add("BeforeVeto:" + event.transition().operation()));
         final Registration r2 = broker.subscribeInternal(
                 broker.pluginOwner("test-session-ws-before"),
-                dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.Before.class,
+                dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.Before.class,
                 dev.turboism.sdk.event.EventPriority.NORMAL,
                 event -> phases.add("Before:" + event.transition().operation()));
         final Registration r3 = broker.subscribeInternal(
                 broker.pluginOwner("test-session-ws-on"),
-                dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.On.class,
+                dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.On.class,
                 dev.turboism.sdk.event.EventPriority.NORMAL,
                 event -> phases.add("On:" + event.transition().operation()));
         final Registration r4 = broker.subscribeInternal(
                 broker.pluginOwner("test-session-ws-after"),
-                dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.After.class,
+                dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.After.class,
                 dev.turboism.sdk.event.EventPriority.NORMAL,
                 event -> phases.add("After:" + event.transition().operation()));
         try {

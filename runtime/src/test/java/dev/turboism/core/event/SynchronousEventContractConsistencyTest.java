@@ -138,7 +138,7 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.BeforeVeto.class);
-        expectedInterceptEvents.add(dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.BeforeVeto.class);
 
         final Set<Class<?>> expectedLifecycleBarriers = Set.of(
                 EditorExitEvent.Before.class,
@@ -179,7 +179,7 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.Before.class,
                 TemporaryDeformLifecycleEvent.Before.class,
                 TextureAtlasLifecycleEvent.Before.class,
-                dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.Before.class);
+                dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.Before.class);
 
         final Set<Class<?>> expectedAllSyncEvents = new LinkedHashSet<>(expectedInterceptEvents);
         expectedAllSyncEvents.addAll(expectedLifecycleBarriers);
@@ -276,11 +276,11 @@ final class SynchronousEventContractConsistencyTest {
         assertEquals(
                 RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
                 RuntimeEventContractCatalog.deliveryLane(
-                        dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.On.class));
+                        dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.On.class));
         assertEquals(
                 RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
                 RuntimeEventContractCatalog.deliveryLane(
-                        dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.After.class));
+                        dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.After.class));
 
         final Path coverageDoc = locateDoc("sdk/event-coverage.md");
         final String coverageText = Files.readString(coverageDoc);

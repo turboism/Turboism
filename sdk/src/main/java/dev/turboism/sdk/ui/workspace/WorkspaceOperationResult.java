@@ -48,7 +48,7 @@ public record WorkspaceOperationResult(Outcome outcome, WorkspaceStatus status, 
         NOT_FOUND,
         /** Failed option. */
         FAILED,
-        /** Operation was synchronously vetoed by a {@link WorkspaceLifecycleEvent.BeforeVeto} subscriber. */
+        /** Operation was synchronously vetoed by a {@code WorkspaceLifecycleEvent.BeforeVeto} subscriber. */
         VETOED
     }
 }
