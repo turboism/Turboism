@@ -588,9 +588,7 @@ public final class NativeEditIngress implements AutoCloseable {
     }
 
     private static boolean isObservedDetailWorthPersisting(final HistoryEntryDetail detail) {
-        return detail.degradationCode()
-                .filter("history.detail.post-state-unavailable"::equals)
-                .isEmpty();
+        return !EditorHistorySnapshotSupport.containsPendingPostState(detail);
     }
 
     private void publish(

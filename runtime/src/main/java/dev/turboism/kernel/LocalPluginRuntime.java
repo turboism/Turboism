@@ -752,11 +752,9 @@ public final class LocalPluginRuntime implements AutoCloseable {
         if (cleanup == null) {
             cleanup = new dev.turboism.cleanup.RetryableCleanup(
                     "Local plugin runtime cleanup failed",
-                    () -> {
-                        // Stop intercepting host key dispatch first so later teardown steps
-                        // cannot be raced by shortcut-triggered plugin work.
-                        keybindingService.close();
-                    },
+                    // Stop intercepting host key dispatch first so later teardown steps
+                    // cannot be raced by shortcut-triggered plugin work.
+                    keybindingService::close,
                     // Immediate non-blocking fence of every live plugin before any close wait:
                     // leaves no plugin able to admit new work while teardown drains.
                     () -> shutdown.fence(loaded),
@@ -782,6 +780,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
                         retention.retire(lifecycleLane::shutdown);
                     },
                     updateService::close,
+                    pluginManagement::close,
                     this::closeJvmSettings,
                     archiveLifecycleCleanup::close,
                     contextFactory::close,
