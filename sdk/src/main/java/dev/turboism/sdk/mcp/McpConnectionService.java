@@ -34,8 +34,8 @@ public interface McpConnectionService {
     /**
      * Subscribes to connection changes under the same read permission as {@link #current()}.
      * The listener first receives the current snapshot (possibly empty) before this method
-     * returns, then every subsequent publish and revoke. Listeners are invoked synchronously on
-     * the publisher's thread and must return quickly without calling back into this service.
+     * returns, then every subsequent publish and revoke dispatched through the runtime event bus
+     * to each plugin owner rather than synchronously inline on the publisher's thread.
      *
      * @param listener receives the detached connection snapshots; empty signals revocation
      * @return idempotent unsubscription handle

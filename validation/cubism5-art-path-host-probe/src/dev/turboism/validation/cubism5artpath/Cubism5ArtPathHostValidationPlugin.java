@@ -97,19 +97,19 @@ public final class Cubism5ArtPathHostValidationPlugin implements TurboismPlugin 
 
     private void exercise(final CubismModel model, final StringBuilder report) {
         final ArtPaths artPaths = model.artPaths();
-        assertions.record("artPaths.handle", true, artPaths != null, artPaths != null ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+        assertions.record(
+                "artPaths.handle", true, artPaths != null, artPaths != null ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         if (artPaths == null) {
             return;
         }
         final List<ArtPath> all = artPaths.all();
         final Optional<String> providerVersion = artPaths.providerVersion();
         report.append("artPaths.count=").append(all.size()).append('\n');
-        report.append("artPaths.providerVersion=").append(providerVersion.orElse("<none>")).append('\n');
+        report.append("artPaths.providerVersion=")
+                .append(providerVersion.orElse("<none>"))
+                .append('\n');
         assertions.record(
-                "artPaths.all.readable",
-                ">=0",
-                all.size(),
-                all != null ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+                "artPaths.all.readable", ">=0", all.size(), all != null ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
         assertions.record(
                 "artPaths.providerVersion.present",
                 true,
@@ -125,8 +125,20 @@ public final class Cubism5ArtPathHostValidationPlugin implements TurboismPlugin 
         final CubismHistory history = context.cubism().history();
         final ArtPathGeometry probeGeometry = new ArtPathGeometry(
                 List.of(
-                        new ArtPathPoint(Optional.empty(), new Point2(-20.0f, 0.0f), 4.0f, 1.0f, ArtPathPoint.DEFAULT_COLOR, false),
-                        new ArtPathPoint(Optional.empty(), new Point2(20.0f, 0.0f), 4.0f, 1.0f, ArtPathPoint.DEFAULT_COLOR, false)),
+                        new ArtPathPoint(
+                                Optional.empty(),
+                                new Point2(-20.0f, 0.0f),
+                                4.0f,
+                                1.0f,
+                                ArtPathPoint.DEFAULT_COLOR,
+                                false),
+                        new ArtPathPoint(
+                                Optional.empty(),
+                                new Point2(20.0f, 0.0f),
+                                4.0f,
+                                1.0f,
+                                ArtPathPoint.DEFAULT_COLOR,
+                                false)),
                 false,
                 Optional.empty(),
                 Optional.empty());
@@ -176,11 +188,14 @@ public final class Cubism5ArtPathHostValidationPlugin implements TurboismPlugin 
                     Optional.of("ProbeBrushId"),
                     Optional.of("SIMPLE"),
                     Optional.of(1.5f),
-                    Optional.of(new ArtPathBrushPreset.TextureUvData(0.0f, 0.25f, 0.5f, 0.75f, 1.0f, 0.0f, 0.2f, 0.8f, 1.0f)),
+                    Optional.of(new ArtPathBrushPreset.TextureUvData(
+                            0.0f, 0.25f, 0.5f, 0.75f, 1.0f, 0.0f, 0.2f, 0.8f, 1.0f)),
                     Optional.of(new ArtPathBrushPreset.FixWidthData(0.1f, 0.2f)),
                     Optional.empty()));
             undoSteps++;
-            report.append("artPaths.probeBrushGuid=").append(createdBrush.guid()).append('\n');
+            report.append("artPaths.probeBrushGuid=")
+                    .append(createdBrush.guid())
+                    .append('\n');
             assertions.record(
                     "artPaths.brush.create",
                     "ProbeBrush",
@@ -225,12 +240,10 @@ public final class Cubism5ArtPathHostValidationPlugin implements TurboismPlugin 
             undoSteps++;
             artPaths.removeBrush(createdBrush.guid());
             undoSteps++;
-            final boolean removed = artPaths.brushes().stream().noneMatch(b -> b.guid().equals(createdBrush.guid()));
+            final boolean removed =
+                    artPaths.brushes().stream().noneMatch(b -> b.guid().equals(createdBrush.guid()));
             assertions.record(
-                    "artPaths.brush.remove",
-                    true,
-                    removed,
-                    removed ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+                    "artPaths.brush.remove", true, removed, removed ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
             history.undo(1);
             undoSteps--;

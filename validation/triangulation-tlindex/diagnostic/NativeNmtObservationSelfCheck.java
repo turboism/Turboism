@@ -1,10 +1,11 @@
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
-import java.nio.charset.StandardCharsets;
 
 public final class NativeNmtObservationSelfCheck {
     private NativeNmtObservationSelfCheck() {}
+
     public static void main(String[] args) throws Exception {
         if (args[0].equals("disabled")) {
             try {
@@ -15,7 +16,8 @@ public final class NativeNmtObservationSelfCheck {
             }
             return;
         }
-        Path run = Path.of(args[0]); Files.createDirectories(run);
+        Path run = Path.of(args[0]);
+        Files.createDirectories(run);
         var snapshot = NativeNmtObservation.capture();
         assert snapshot.epochEndMillis() >= snapshot.epochStartMillis();
         assert snapshot.nanoEnd() >= snapshot.nanoStart();
@@ -27,11 +29,14 @@ public final class NativeNmtObservationSelfCheck {
         assert fields.length == 8;
         assert new String(Base64.getDecoder().decode(fields[6]), StandardCharsets.UTF_8).equals(snapshot.summary());
         assert new String(Base64.getDecoder().decode(fields[7]), StandardCharsets.UTF_8).equals(snapshot.heapInfo());
-        Path invalid = run.resolve("invalid"); Files.createDirectories(invalid.resolve("native-nmt-summary.tsv"));
+        Path invalid = run.resolve("invalid");
+        Files.createDirectories(invalid.resolve("native-nmt-summary.tsv"));
         try {
             NativeNmtObservation.persist(invalid, "mesh-baseline-start", 0, snapshot);
             throw new AssertionError("non-file NMT output accepted");
-        } catch (IllegalStateException expected) { /* fail closed */ }
+        } catch (IllegalStateException expected) {
+            /* fail closed */
+        }
         System.out.println("PASS_REAL_IN_PROCESS_NMT_SUMMARY_WITH_ATTACH_DISABLED");
     }
 }

@@ -21,13 +21,11 @@ public final class MeshHashAgentJvmHarness {
     private static final String MESH = "com.live2d.graphics3d.editableMesh.GEditableMesh2";
     private static final String INPUT = "com.live2d.util.j.a";
 
-    private MeshHashAgentJvmHarness() {
-    }
+    private MeshHashAgentJvmHarness() {}
 
     public static void main(final String[] args) throws Exception {
         if (args.length != 2) {
-            throw new IllegalStateException(
-                "usage: MeshHashAgentJvmHarness <mode> <evidence.properties>");
+            throw new IllegalStateException("usage: MeshHashAgentJvmHarness <mode> <evidence.properties>");
         }
         final String mode = args[0];
         final Path evidence = Path.of(args[1]);
@@ -55,7 +53,7 @@ public final class MeshHashAgentJvmHarness {
         final Object base = newTriple(triple, new Object[] {p1, p2, p3});
         final Object permuted = newTriple(triple, new Object[] {p3, p1, p2});
         final boolean sameHash = (int) triple.getMethod("hashCode").invoke(base)
-            == (int) triple.getMethod("hashCode").invoke(permuted);
+                == (int) triple.getMethod("hashCode").invoke(permuted);
 
         // Drive the instrumented mesh method so the probe records at least one capture.
         final Object meshInstance = mesh.getConstructor().newInstance();
@@ -70,43 +68,43 @@ public final class MeshHashAgentJvmHarness {
         final String blocked = recorded.getProperty("blocked", "NONE");
 
         System.out.println("AGENT_HARNESS mode=" + mode
-            + " distinctHashes=" + constant
-            + " permutationHashEqual=" + sameHash
-            + " tripleState=" + tripleState
-            + " meshHook=" + meshHook
-            + " captures=" + captures
-            + " digest=" + digest
-            + " blocked=" + blocked);
+                + " distinctHashes=" + constant
+                + " permutationHashEqual=" + sameHash
+                + " tripleState=" + tripleState
+                + " meshHook=" + meshHook
+                + " captures=" + captures
+                + " digest=" + digest
+                + " blocked=" + blocked);
 
         final boolean ok;
         if ("fix".equals(mode)) {
-            ok = constant > 1 && sameHash
-                && "PATCHED".equals(tripleState)
-                && "HOOKED".equals(meshHook)
-                && Integer.parseInt(captures) >= 2
-                && "NONE".equals(blocked);
+            ok = constant > 1
+                    && sameHash
+                    && "PATCHED".equals(tripleState)
+                    && "HOOKED".equals(meshHook)
+                    && Integer.parseInt(captures) >= 2
+                    && "NONE".equals(blocked);
         } else {
-            ok = constant == 1 && sameHash
-                && "SEEN_UNPATCHED".equals(tripleState)
-                && "HOOKED".equals(meshHook)
-                && Integer.parseInt(captures) >= 2
-                && "NONE".equals(blocked);
+            ok = constant == 1
+                    && sameHash
+                    && "SEEN_UNPATCHED".equals(tripleState)
+                    && "HOOKED".equals(meshHook)
+                    && Integer.parseInt(captures) >= 2
+                    && "NONE".equals(blocked);
         }
-        System.out.println(ok
-            ? "MESH_HASH_AGENT_HARNESS PASS mode=" + mode
-            : "MESH_HASH_AGENT_HARNESS FAIL mode=" + mode);
+        System.out.println(
+                ok ? "MESH_HASH_AGENT_HARNESS PASS mode=" + mode : "MESH_HASH_AGENT_HARNESS FAIL mode=" + mode);
         if (!ok) System.exit(1);
     }
 
-    private static Object newPoint(final Class<?> point, final float x, final float y,
-                                   final int index) throws Exception {
+    private static Object newPoint(final Class<?> point, final float x, final float y, final int index)
+            throws Exception {
         return point.getConstructor(float.class, float.class, int.class).newInstance(x, y, index);
     }
 
     private static Object newTriple(final Class<?> triple, final Object[] points) throws Exception {
         final Class<?> point = Class.forName(POINT, false, triple.getClassLoader());
-        return triple.getConstructor(point, point, point)
-            .newInstance(points[0], points[1], points[2]);
+        return triple.getConstructor(point, point, point).newInstance(points[0], points[1], points[2]);
     }
 
     private static Properties load(final Path path) throws Exception {
@@ -118,5 +116,4 @@ public final class MeshHashAgentJvmHarness {
         }
         return properties;
     }
-
 }

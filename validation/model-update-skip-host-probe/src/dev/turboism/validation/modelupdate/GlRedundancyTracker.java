@@ -41,9 +41,9 @@ final class GlRedundancyTracker {
 
     private static final int ALL = (1 << D_COUNT) - 1;
     // Targeted invalidations above the domain mask.
-    private static final int I_ELEMENT = 1 << 16;   // ELEMENT_ARRAY_BUFFER slot
-    private static final int I_CAP = 1 << 17;       // cap slot keyed by args[0]
-    private static final int I_TARGET = 1 << 18;    // buffer-target slot keyed by args[0]
+    private static final int I_ELEMENT = 1 << 16; // ELEMENT_ARRAY_BUFFER slot
+    private static final int I_CAP = 1 << 17; // cap slot keyed by args[0]
+    private static final int I_TARGET = 1 << 18; // buffer-target slot keyed by args[0]
 
     private static final int ELEMENT_ARRAY_BUFFER = 34963;
     private static final int ARRAY_BUFFER = 34962;
@@ -95,12 +95,12 @@ final class GlRedundancyTracker {
 
     /** One table entry; all storage is preallocated at construction. */
     private static final class Slot {
-        long key;           // 0 = empty
-        int gen = -1;       // domain generation when written
-        Object context;     // GL context identity when written
+        long key; // 0 = empty
+        int gen = -1; // domain generation when written
+        Object context; // GL context identity when written
         long v0, v1, v2, v3, v4, v5; // scalar payload
-        long meta;          // form extras (component count / transpose)
-        int fvLen = -1;     // >=0 → fv[] payload, scalars ignored
+        long meta; // form extras (component count / transpose)
+        int fvLen = -1; // >=0 → fv[] payload, scalars ignored
         final float[] fv = new float[MAX_COMPONENTS]; // buffer payload as raw bits
     }
 
@@ -126,7 +126,9 @@ final class GlRedundancyTracker {
         for (int i = 0; i < uniformSlots.length; i++) uniformSlots[i] = new Slot();
     }
 
-    long invalidations() { return invalidations; }
+    long invalidations() {
+        return invalidations;
+    }
 
     /** Invalidates everything; used at collection boundaries. */
     void invalidateAll() {
@@ -141,34 +143,38 @@ final class GlRedundancyTracker {
      */
     static int classify(Method method) {
         String n = method.getName();
-        Integer kind = switch (n) {
-            case "glBindBuffer" -> sig(method, int.class, int.class) ? K_BIND_BUFFER : null;
-            case "glBindTexture" -> sig(method, int.class, int.class) ? K_BIND_TEXTURE : null;
-            case "glActiveTexture" -> sig(method, int.class) ? K_ACTIVE_TEXTURE : null;
-            case "glBindSampler" -> sig(method, int.class, int.class) ? K_BIND_SAMPLER : null;
-            case "glUseProgram" -> sig(method, int.class) ? K_USE_PROGRAM : null;
-            case "glEnable" -> sig(method, int.class) ? K_ENABLE : null;
-            case "glDisable" -> sig(method, int.class) ? K_DISABLE : null;
-            case "glBlendFunc" -> sig(method, int.class, int.class) ? K_BLENDFUNC : null;
-            case "glBlendFuncSeparate" -> sig(method, int.class, int.class, int.class, int.class) ? K_BLENDFUNC_SEPARATE : null;
-            case "glBlendEquation" -> sig(method, int.class) ? K_BLENDEQUATION : null;
-            case "glBlendEquationSeparate" -> sig(method, int.class, int.class) ? K_BLENDEQUATION_SEPARATE : null;
-            case "glCullFace" -> sig(method, int.class) ? K_CULLFACE : null;
-            case "glFrontFace" -> sig(method, int.class) ? K_FRONTFACE : null;
-            case "glDepthMask" -> sig(method, boolean.class) ? K_DEPTHMASK : null;
-            case "glDepthFunc" -> sig(method, int.class) ? K_DEPTHFUNC : null;
-            case "glColorMask" -> sig(method, boolean.class, boolean.class, boolean.class, boolean.class) ? K_COLORMASK : null;
-            case "glStencilFunc" -> sig(method, int.class, int.class, int.class) ? K_STENCILFUNC : null;
-            case "glStencilOp" -> sig(method, int.class, int.class, int.class) ? K_STENCILOP : null;
-            case "glStencilMask" -> sig(method, int.class) ? K_STENCILMASK : null;
-            case "glViewport" -> sig(method, int.class, int.class, int.class, int.class) ? K_VIEWPORT : null;
-            case "glScissor" -> sig(method, int.class, int.class, int.class, int.class) ? K_SCISSOR : null;
-            case "glPixelStorei" -> sig(method, int.class, int.class) ? K_PIXELSTORE : null;
-            case "glEnableVertexAttribArray" -> sig(method, int.class) ? K_ATTRIB_ON : null;
-            case "glDisableVertexAttribArray" -> sig(method, int.class) ? K_ATTRIB_OFF : null;
-            case "glVertexAttribPointer" -> attribPointerSpec(method);
-            default -> null;
-        };
+        Integer kind =
+                switch (n) {
+                    case "glBindBuffer" -> sig(method, int.class, int.class) ? K_BIND_BUFFER : null;
+                    case "glBindTexture" -> sig(method, int.class, int.class) ? K_BIND_TEXTURE : null;
+                    case "glActiveTexture" -> sig(method, int.class) ? K_ACTIVE_TEXTURE : null;
+                    case "glBindSampler" -> sig(method, int.class, int.class) ? K_BIND_SAMPLER : null;
+                    case "glUseProgram" -> sig(method, int.class) ? K_USE_PROGRAM : null;
+                    case "glEnable" -> sig(method, int.class) ? K_ENABLE : null;
+                    case "glDisable" -> sig(method, int.class) ? K_DISABLE : null;
+                    case "glBlendFunc" -> sig(method, int.class, int.class) ? K_BLENDFUNC : null;
+                    case "glBlendFuncSeparate" ->
+                        sig(method, int.class, int.class, int.class, int.class) ? K_BLENDFUNC_SEPARATE : null;
+                    case "glBlendEquation" -> sig(method, int.class) ? K_BLENDEQUATION : null;
+                    case "glBlendEquationSeparate" ->
+                        sig(method, int.class, int.class) ? K_BLENDEQUATION_SEPARATE : null;
+                    case "glCullFace" -> sig(method, int.class) ? K_CULLFACE : null;
+                    case "glFrontFace" -> sig(method, int.class) ? K_FRONTFACE : null;
+                    case "glDepthMask" -> sig(method, boolean.class) ? K_DEPTHMASK : null;
+                    case "glDepthFunc" -> sig(method, int.class) ? K_DEPTHFUNC : null;
+                    case "glColorMask" ->
+                        sig(method, boolean.class, boolean.class, boolean.class, boolean.class) ? K_COLORMASK : null;
+                    case "glStencilFunc" -> sig(method, int.class, int.class, int.class) ? K_STENCILFUNC : null;
+                    case "glStencilOp" -> sig(method, int.class, int.class, int.class) ? K_STENCILOP : null;
+                    case "glStencilMask" -> sig(method, int.class) ? K_STENCILMASK : null;
+                    case "glViewport" -> sig(method, int.class, int.class, int.class, int.class) ? K_VIEWPORT : null;
+                    case "glScissor" -> sig(method, int.class, int.class, int.class, int.class) ? K_SCISSOR : null;
+                    case "glPixelStorei" -> sig(method, int.class, int.class) ? K_PIXELSTORE : null;
+                    case "glEnableVertexAttribArray" -> sig(method, int.class) ? K_ATTRIB_ON : null;
+                    case "glDisableVertexAttribArray" -> sig(method, int.class) ? K_ATTRIB_OFF : null;
+                    case "glVertexAttribPointer" -> attribPointerSpec(method);
+                    default -> null;
+                };
         if (kind != null) return pack(kind, 0);
         if (n.startsWith("glUniform") || n.startsWith("glProgramUniform")) {
             return uniformSpec(n, method);
@@ -176,21 +182,36 @@ final class GlRedundancyTracker {
         return pack(K_NONE, invalidationMask(n));
     }
 
-    static int kindOf(int spec) { return (spec >>> 20) - 1; }
-    static int maskOf(int spec) { return spec & 0xFFFFF; }
+    static int kindOf(int spec) {
+        return (spec >>> 20) - 1;
+    }
+
+    static int maskOf(int spec) {
+        return spec & 0xFFFFF;
+    }
 
     /** Uniform kinds aggregate under {@code uniformRedundant} in the report. */
     static boolean uniformKind(int kind) {
         return kind >= K_UNIFORM_S1 && kind <= K_PROGUNIFORM_M;
     }
 
-    private static int pack(int kind, int mask) { return ((kind + 1) << 20) | (mask & 0xFFFFF); }
-    private static int tracked(int kind) { return pack(kind, 0); }
+    private static int pack(int kind, int mask) {
+        return ((kind + 1) << 20) | (mask & 0xFFFFF);
+    }
+
+    private static int tracked(int kind) {
+        return pack(kind, 0);
+    }
 
     private static Integer attribPointerSpec(Method m) {
         Class<?>[] p = m.getParameterTypes();
-        if (p.length == 6 && p[0] == int.class && p[1] == int.class && p[2] == int.class
-            && p[3] == boolean.class && p[4] == int.class && p[5] == long.class) {
+        if (p.length == 6
+                && p[0] == int.class
+                && p[1] == int.class
+                && p[2] == int.class
+                && p[3] == boolean.class
+                && p[4] == int.class
+                && p[5] == long.class) {
             return K_ATTRIB_POINTER;
         }
         // Client-memory Buffer form or any drift: a pointer change we cannot
@@ -208,9 +229,12 @@ final class GlRedundancyTracker {
         }
         if (suffix.startsWith("Matrix")) {
             // glUniformMatrixNfv(loc, count, transpose, FloatBuffer)
-            if (suffix.endsWith("fv") && p.length == 4 + shift
-                && p[shift] == int.class && p[shift + 1] == int.class
-                && p[shift + 2] == boolean.class && Buffer.class.isAssignableFrom(p[shift + 3])) {
+            if (suffix.endsWith("fv")
+                    && p.length == 4 + shift
+                    && p[shift] == int.class
+                    && p[shift + 1] == int.class
+                    && p[shift + 2] == boolean.class
+                    && Buffer.class.isAssignableFrom(p[shift + 3])) {
                 return tracked(program ? K_PROGUNIFORM_M : K_UNIFORM_M);
             }
             return pack(K_NONE, 1 << D_UNIFORM);
@@ -222,15 +246,18 @@ final class GlRedundancyTracker {
         String type = suffix.substring(1);
         boolean vector = type.endsWith("v");
         String base = vector ? type.substring(0, type.length() - 1) : type;
-        Class<?> component = switch (base) {
-            case "i", "ui" -> int.class;
-            case "f" -> float.class;
-            default -> null;
-        };
+        Class<?> component =
+                switch (base) {
+                    case "i", "ui" -> int.class;
+                    case "f" -> float.class;
+                    default -> null;
+                };
         if (component == null) return pack(K_NONE, 1 << D_UNIFORM);
         if (vector) {
-            if (p.length == 3 + shift && p[shift] == int.class && p[shift + 1] == int.class
-                && Buffer.class.isAssignableFrom(p[shift + 2])) {
+            if (p.length == 3 + shift
+                    && p[shift] == int.class
+                    && p[shift + 1] == int.class
+                    && Buffer.class.isAssignableFrom(p[shift + 2])) {
                 return tracked(program ? K_PROGUNIFORM_V : K_UNIFORM_V);
             }
             return pack(K_NONE, 1 << D_UNIFORM);
@@ -251,45 +278,55 @@ final class GlRedundancyTracker {
      * so an unmapped mutator can never leave stale "known" entries behind.
      */
     private static int invalidationMask(String n) {
-        int mask = switch (n) {
-            case "glDeleteBuffers" -> (1 << D_BUFFER) | (1 << D_ATTRIB_POINTER);
-            case "glDeleteTextures" -> 1 << D_TEXTURE;
-            case "glDeleteSamplers" -> 1 << D_SAMPLER;
-            case "glDeleteProgram", "glDeletePrograms", "glDeleteProgramPipelines" ->
-                (1 << D_PROGRAM) | (1 << D_UNIFORM);
-            case "glDeleteVertexArrays" ->
-                (1 << D_ATTRIB_ON) | (1 << D_ATTRIB_POINTER) | I_ELEMENT;
-            case "glLinkProgram" -> 1 << D_UNIFORM;
-            case "glBindVertexArray" ->
-                (1 << D_ATTRIB_ON) | (1 << D_ATTRIB_POINTER) | I_ELEMENT;
-            case "glVertexArrayElementBuffer" -> I_ELEMENT;
-            case "glBindBufferBase", "glBindBufferRange", "glBindBuffersBase",
-                 "glBindBuffersRange" -> I_TARGET;
-            case "glEnablei", "glDisablei" -> I_CAP;
-            case "glStencilFuncSeparate", "glStencilOpSeparate", "glStencilMaskSeparate" ->
-                1 << D_RASTER;
-            case "glBlendEquationi", "glBlendEquationSeparatei",
-                 "glBlendFunci", "glBlendFuncSeparatei" -> 1 << D_BLEND;
-            case "glScissorIndexed", "glScissorIndexedv", "glViewportIndexedf",
-                 "glViewportIndexedfv", "glViewportArrayv", "glScissorArrayv",
-                 "glDepthRangeIndexed", "glDepthRangeArrayv" -> 1 << D_VIEWPORT;
-            case "glPixelStoref" -> 1 << D_PIXELSTORE;
-            case "glUseProgramStages", "glActiveShaderProgram", "glBindProgramPipeline" ->
-                (1 << D_PROGRAM) | (1 << D_UNIFORM);
-            case "glEnableVertexArrayAttrib", "glDisableVertexArrayAttrib" -> 1 << D_ATTRIB_ON;
-            case "glBindVertexBuffer", "glBindVertexBuffers", "glVertexAttribBinding",
-                 "glVertexAttribFormat", "glVertexAttribIFormat", "glVertexAttribLFormat",
-                 "glVertexAttribDivisor", "glVertexAttribIPointer", "glVertexAttribLPointer",
-                 "glVertexArrayAttribFormat", "glVertexArrayAttribIFormat",
-                 "glVertexArrayAttribLFormat", "glVertexArrayAttribBinding",
-                 "glVertexArrayVertexBuffer", "glVertexArrayVertexBuffers" ->
-                1 << D_ATTRIB_POINTER;
-            case "glPushAttrib", "glPopAttrib", "glPushClientAttrib", "glPopClientAttrib" -> ALL;
-            // glVertexAttribPointer's client-memory Buffer form cannot be
-            // compared; its tracked long-offset form never reaches this table.
-            case "glVertexAttribPointer" -> 1 << D_ATTRIB_POINTER;
-            default -> 0;
-        };
+        int mask =
+                switch (n) {
+                    case "glDeleteBuffers" -> (1 << D_BUFFER) | (1 << D_ATTRIB_POINTER);
+                    case "glDeleteTextures" -> 1 << D_TEXTURE;
+                    case "glDeleteSamplers" -> 1 << D_SAMPLER;
+                    case "glDeleteProgram", "glDeletePrograms", "glDeleteProgramPipelines" ->
+                        (1 << D_PROGRAM) | (1 << D_UNIFORM);
+                    case "glDeleteVertexArrays" -> (1 << D_ATTRIB_ON) | (1 << D_ATTRIB_POINTER) | I_ELEMENT;
+                    case "glLinkProgram" -> 1 << D_UNIFORM;
+                    case "glBindVertexArray" -> (1 << D_ATTRIB_ON) | (1 << D_ATTRIB_POINTER) | I_ELEMENT;
+                    case "glVertexArrayElementBuffer" -> I_ELEMENT;
+                    case "glBindBufferBase", "glBindBufferRange", "glBindBuffersBase", "glBindBuffersRange" -> I_TARGET;
+                    case "glEnablei", "glDisablei" -> I_CAP;
+                    case "glStencilFuncSeparate", "glStencilOpSeparate", "glStencilMaskSeparate" -> 1 << D_RASTER;
+                    case "glBlendEquationi", "glBlendEquationSeparatei", "glBlendFunci", "glBlendFuncSeparatei" ->
+                        1 << D_BLEND;
+                    case "glScissorIndexed",
+                            "glScissorIndexedv",
+                            "glViewportIndexedf",
+                            "glViewportIndexedfv",
+                            "glViewportArrayv",
+                            "glScissorArrayv",
+                            "glDepthRangeIndexed",
+                            "glDepthRangeArrayv" -> 1 << D_VIEWPORT;
+                    case "glPixelStoref" -> 1 << D_PIXELSTORE;
+                    case "glUseProgramStages", "glActiveShaderProgram", "glBindProgramPipeline" ->
+                        (1 << D_PROGRAM) | (1 << D_UNIFORM);
+                    case "glEnableVertexArrayAttrib", "glDisableVertexArrayAttrib" -> 1 << D_ATTRIB_ON;
+                    case "glBindVertexBuffer",
+                            "glBindVertexBuffers",
+                            "glVertexAttribBinding",
+                            "glVertexAttribFormat",
+                            "glVertexAttribIFormat",
+                            "glVertexAttribLFormat",
+                            "glVertexAttribDivisor",
+                            "glVertexAttribIPointer",
+                            "glVertexAttribLPointer",
+                            "glVertexArrayAttribFormat",
+                            "glVertexArrayAttribIFormat",
+                            "glVertexArrayAttribLFormat",
+                            "glVertexArrayAttribBinding",
+                            "glVertexArrayVertexBuffer",
+                            "glVertexArrayVertexBuffers" -> 1 << D_ATTRIB_POINTER;
+                    case "glPushAttrib", "glPopAttrib", "glPushClientAttrib", "glPopClientAttrib" -> ALL;
+                    // glVertexAttribPointer's client-memory Buffer form cannot be
+                    // compared; its tracked long-offset form never reaches this table.
+                    case "glVertexAttribPointer" -> 1 << D_ATTRIB_POINTER;
+                    default -> 0;
+                };
         if (mask != 0) return mask;
         // State-write families we did not map precisely invalidate everything.
         // Query/draw/upload/payload names never reach this list.
@@ -300,10 +337,27 @@ final class GlRedundancyTracker {
     }
 
     private static final String[] MUTATOR_PREFIXES = {
-        "glBind", "glUse", "glEnable", "glDisable", "glVertex", "glProgram",
-        "glUniform", "glDelete", "glLink", "glPush", "glPop",
-        "glBlend", "glStencil", "glDepth", "glColor", "glCullFace", "glFrontFace",
-        "glViewport", "glScissor", "glPixelStore", "glActive"
+        "glBind",
+        "glUse",
+        "glEnable",
+        "glDisable",
+        "glVertex",
+        "glProgram",
+        "glUniform",
+        "glDelete",
+        "glLink",
+        "glPush",
+        "glPop",
+        "glBlend",
+        "glStencil",
+        "glDepth",
+        "glColor",
+        "glCullFace",
+        "glFrontFace",
+        "glViewport",
+        "glScissor",
+        "glPixelStore",
+        "glActive"
     };
 
     private static boolean sig(Method m, Class<?>... expected) {
@@ -313,9 +367,18 @@ final class GlRedundancyTracker {
         return true;
     }
 
-    private static int in(Object[] args, int i) { return ((Number) args[i]).intValue(); }
-    private static long ln(Object[] args, int i) { return ((Number) args[i]).longValue(); }
-    private static long bool(Object[] args, int i) { return Boolean.TRUE.equals(args[i]) ? 1L : 0L; }
+    private static int in(Object[] args, int i) {
+        return ((Number) args[i]).intValue();
+    }
+
+    private static long ln(Object[] args, int i) {
+        return ((Number) args[i]).longValue();
+    }
+
+    private static long bool(Object[] args, int i) {
+        return Boolean.TRUE.equals(args[i]) ? 1L : 0L;
+    }
+
     private static long fbits(Object[] args, int i) {
         return Float.floatToRawIntBits(((Number) args[i]).floatValue()) & 0xFFFFFFFFL;
     }
@@ -327,70 +390,201 @@ final class GlRedundancyTracker {
      * delegate call; the scratch it fills is consumed by {@link #apply}.
      */
     boolean evaluate(int kind, Object[] args) {
-        sKnown = true; sHasKey = true; sFvLen = -1;
+        sKnown = true;
+        sHasKey = true;
+        sFvLen = -1;
         sV0 = sV1 = sV2 = sV3 = sV4 = sV5 = sMeta = 0;
-        sD0 = sD1 = 0; sSlot = null;
+        sD0 = sD1 = 0;
+        sSlot = null;
         sContext = context();
         try {
             extract(kind, args);
         } catch (Throwable failure) {
             // Extraction failure can never prove redundancy: treat the call as
             // an opaque state write that invalidates every domain.
-            sKnown = false; sHasKey = false; sDomain = -1;
+            sKnown = false;
+            sHasKey = false;
+            sDomain = -1;
             return false;
         }
         if (!sHasKey) return false;
         // The primary discriminator packs into 24 key bits; anything wider is
         // unrepresentable and falls back to a domain invalidation.
-        if (sD0 < 0 || sD0 > 0xFFFFFF) { sKnown = false; sHasKey = false; return false; }
+        if (sD0 < 0 || sD0 > 0xFFFFFF) {
+            sKnown = false;
+            sHasKey = false;
+            return false;
+        }
         sKey = key(sDomain, sD0, sD1);
-        if (sKey == 0) { sHasKey = false; return false; }
+        if (sKey == 0) {
+            sHasKey = false;
+            return false;
+        }
         sSlot = locate(tableFor(sDomain), sKey);
-        return sKnown && sSlot != null && sSlot.key == sKey
-            && sSlot.gen == domainGen[sDomain] && sSlot.context == sContext && valuesEqual(sSlot);
+        return sKnown
+                && sSlot != null
+                && sSlot.key == sKey
+                && sSlot.gen == domainGen[sDomain]
+                && sSlot.context == sContext
+                && valuesEqual(sSlot);
     }
 
     private void extract(int kind, Object[] args) {
         switch (kind) {
-            case K_BIND_BUFFER -> { sDomain = D_BUFFER; sD0 = in(args, 0); sV0 = in(args, 1); }
+            case K_BIND_BUFFER -> {
+                sDomain = D_BUFFER;
+                sD0 = in(args, 0);
+                sV0 = in(args, 1);
+            }
             case K_BIND_TEXTURE -> {
                 long unit = activeUnit();
-                if (unit < 0) { sKnown = false; sHasKey = false; sDomain = D_TEXTURE; return; }
-                sDomain = D_TEXTURE; sD0 = (int) unit; sD1 = in(args, 0); sV0 = in(args, 1);
+                if (unit < 0) {
+                    sKnown = false;
+                    sHasKey = false;
+                    sDomain = D_TEXTURE;
+                    return;
+                }
+                sDomain = D_TEXTURE;
+                sD0 = (int) unit;
+                sD1 = in(args, 0);
+                sV0 = in(args, 1);
             }
-            case K_ACTIVE_TEXTURE -> { sDomain = D_ATEX; sV0 = in(args, 0); }
-            case K_BIND_SAMPLER -> { sDomain = D_SAMPLER; sD0 = in(args, 0); sV0 = in(args, 1); }
-            case K_USE_PROGRAM -> { sDomain = D_PROGRAM; sV0 = in(args, 0); }
-            case K_ENABLE -> { sDomain = D_CAP; sD0 = in(args, 0); sV0 = 1; }
-            case K_DISABLE -> { sDomain = D_CAP; sD0 = in(args, 0); sV0 = 0; }
-            case K_BLENDFUNC -> { sDomain = D_BLEND; sD0 = 1; sV0 = in(args, 0); sV1 = in(args, 1); }
-            case K_BLENDFUNC_SEPARATE -> { sDomain = D_BLEND; sD0 = 2;
-                sV0 = in(args, 0); sV1 = in(args, 1); sV2 = in(args, 2); sV3 = in(args, 3); }
-            case K_BLENDEQUATION -> { sDomain = D_BLEND; sD0 = 3; sV0 = in(args, 0); }
-            case K_BLENDEQUATION_SEPARATE -> { sDomain = D_BLEND; sD0 = 4; sV0 = in(args, 0); sV1 = in(args, 1); }
-            case K_CULLFACE -> { sDomain = D_RASTER; sD0 = 1; sV0 = in(args, 0); }
-            case K_FRONTFACE -> { sDomain = D_RASTER; sD0 = 2; sV0 = in(args, 0); }
-            case K_DEPTHMASK -> { sDomain = D_RASTER; sD0 = 3; sV0 = bool(args, 0); }
-            case K_DEPTHFUNC -> { sDomain = D_RASTER; sD0 = 4; sV0 = in(args, 0); }
-            case K_COLORMASK -> { sDomain = D_RASTER; sD0 = 5;
-                sV0 = bool(args, 0); sV1 = bool(args, 1); sV2 = bool(args, 2); sV3 = bool(args, 3); }
-            case K_STENCILFUNC -> { sDomain = D_RASTER; sD0 = 6;
-                sV0 = in(args, 0); sV1 = in(args, 1); sV2 = in(args, 2); }
-            case K_STENCILOP -> { sDomain = D_RASTER; sD0 = 7;
-                sV0 = in(args, 0); sV1 = in(args, 1); sV2 = in(args, 2); }
-            case K_STENCILMASK -> { sDomain = D_RASTER; sD0 = 8; sV0 = in(args, 0); }
-            case K_VIEWPORT -> { sDomain = D_VIEWPORT; sD0 = 1;
-                sV0 = in(args, 0); sV1 = in(args, 1); sV2 = in(args, 2); sV3 = in(args, 3); }
-            case K_SCISSOR -> { sDomain = D_VIEWPORT; sD0 = 2;
-                sV0 = in(args, 0); sV1 = in(args, 1); sV2 = in(args, 2); sV3 = in(args, 3); }
-            case K_PIXELSTORE -> { sDomain = D_PIXELSTORE; sD0 = in(args, 0); sV0 = in(args, 1); }
-            case K_ATTRIB_ON -> { sDomain = D_ATTRIB_ON; sD0 = in(args, 0); sV0 = 1; }
-            case K_ATTRIB_OFF -> { sDomain = D_ATTRIB_ON; sD0 = in(args, 0); sV0 = 0; }
+            case K_ACTIVE_TEXTURE -> {
+                sDomain = D_ATEX;
+                sV0 = in(args, 0);
+            }
+            case K_BIND_SAMPLER -> {
+                sDomain = D_SAMPLER;
+                sD0 = in(args, 0);
+                sV0 = in(args, 1);
+            }
+            case K_USE_PROGRAM -> {
+                sDomain = D_PROGRAM;
+                sV0 = in(args, 0);
+            }
+            case K_ENABLE -> {
+                sDomain = D_CAP;
+                sD0 = in(args, 0);
+                sV0 = 1;
+            }
+            case K_DISABLE -> {
+                sDomain = D_CAP;
+                sD0 = in(args, 0);
+                sV0 = 0;
+            }
+            case K_BLENDFUNC -> {
+                sDomain = D_BLEND;
+                sD0 = 1;
+                sV0 = in(args, 0);
+                sV1 = in(args, 1);
+            }
+            case K_BLENDFUNC_SEPARATE -> {
+                sDomain = D_BLEND;
+                sD0 = 2;
+                sV0 = in(args, 0);
+                sV1 = in(args, 1);
+                sV2 = in(args, 2);
+                sV3 = in(args, 3);
+            }
+            case K_BLENDEQUATION -> {
+                sDomain = D_BLEND;
+                sD0 = 3;
+                sV0 = in(args, 0);
+            }
+            case K_BLENDEQUATION_SEPARATE -> {
+                sDomain = D_BLEND;
+                sD0 = 4;
+                sV0 = in(args, 0);
+                sV1 = in(args, 1);
+            }
+            case K_CULLFACE -> {
+                sDomain = D_RASTER;
+                sD0 = 1;
+                sV0 = in(args, 0);
+            }
+            case K_FRONTFACE -> {
+                sDomain = D_RASTER;
+                sD0 = 2;
+                sV0 = in(args, 0);
+            }
+            case K_DEPTHMASK -> {
+                sDomain = D_RASTER;
+                sD0 = 3;
+                sV0 = bool(args, 0);
+            }
+            case K_DEPTHFUNC -> {
+                sDomain = D_RASTER;
+                sD0 = 4;
+                sV0 = in(args, 0);
+            }
+            case K_COLORMASK -> {
+                sDomain = D_RASTER;
+                sD0 = 5;
+                sV0 = bool(args, 0);
+                sV1 = bool(args, 1);
+                sV2 = bool(args, 2);
+                sV3 = bool(args, 3);
+            }
+            case K_STENCILFUNC -> {
+                sDomain = D_RASTER;
+                sD0 = 6;
+                sV0 = in(args, 0);
+                sV1 = in(args, 1);
+                sV2 = in(args, 2);
+            }
+            case K_STENCILOP -> {
+                sDomain = D_RASTER;
+                sD0 = 7;
+                sV0 = in(args, 0);
+                sV1 = in(args, 1);
+                sV2 = in(args, 2);
+            }
+            case K_STENCILMASK -> {
+                sDomain = D_RASTER;
+                sD0 = 8;
+                sV0 = in(args, 0);
+            }
+            case K_VIEWPORT -> {
+                sDomain = D_VIEWPORT;
+                sD0 = 1;
+                sV0 = in(args, 0);
+                sV1 = in(args, 1);
+                sV2 = in(args, 2);
+                sV3 = in(args, 3);
+            }
+            case K_SCISSOR -> {
+                sDomain = D_VIEWPORT;
+                sD0 = 2;
+                sV0 = in(args, 0);
+                sV1 = in(args, 1);
+                sV2 = in(args, 2);
+                sV3 = in(args, 3);
+            }
+            case K_PIXELSTORE -> {
+                sDomain = D_PIXELSTORE;
+                sD0 = in(args, 0);
+                sV0 = in(args, 1);
+            }
+            case K_ATTRIB_ON -> {
+                sDomain = D_ATTRIB_ON;
+                sD0 = in(args, 0);
+                sV0 = 1;
+            }
+            case K_ATTRIB_OFF -> {
+                sDomain = D_ATTRIB_ON;
+                sD0 = in(args, 0);
+                sV0 = 0;
+            }
             case K_ATTRIB_POINTER -> {
                 long buffer = boundBuffer(ARRAY_BUFFER);
-                sDomain = D_ATTRIB_POINTER; sD0 = in(args, 0);
-                sV0 = in(args, 1); sV1 = in(args, 2); sV2 = bool(args, 3);
-                sV3 = in(args, 4); sV4 = ln(args, 5); sV5 = buffer;
+                sDomain = D_ATTRIB_POINTER;
+                sD0 = in(args, 0);
+                sV0 = in(args, 1);
+                sV1 = in(args, 2);
+                sV2 = bool(args, 3);
+                sV3 = in(args, 4);
+                sV4 = ln(args, 5);
+                sV5 = buffer;
                 if (buffer < 0) sKnown = false;
             }
             default -> uniformExtract(kind, args);
@@ -405,22 +599,48 @@ final class GlRedundancyTracker {
             program = in(args, 0);
         } else {
             program = currentProgram();
-            if (program < 0) { sKnown = false; sHasKey = false; sDomain = D_UNIFORM; return; }
+            if (program < 0) {
+                sKnown = false;
+                sHasKey = false;
+                sDomain = D_UNIFORM;
+                return;
+            }
         }
         sDomain = D_UNIFORM;
         sD0 = (int) program;
         sD1 = in(args, shift);
         switch (kind) {
-            case K_UNIFORM_S1, K_PROGUNIFORM_S1 -> { sMeta = 1; sV0 = scalar(args, shift + 1); }
-            case K_UNIFORM_S2, K_PROGUNIFORM_S2 -> { sMeta = 2; sV0 = scalar(args, shift + 1); sV1 = scalar(args, shift + 2); }
-            case K_UNIFORM_S3, K_PROGUNIFORM_S3 -> { sMeta = 3; sV0 = scalar(args, shift + 1); sV1 = scalar(args, shift + 2); sV2 = scalar(args, shift + 3); }
-            case K_UNIFORM_S4, K_PROGUNIFORM_S4 -> { sMeta = 4; sV0 = scalar(args, shift + 1); sV1 = scalar(args, shift + 2); sV2 = scalar(args, shift + 3); sV3 = scalar(args, shift + 4); }
+            case K_UNIFORM_S1, K_PROGUNIFORM_S1 -> {
+                sMeta = 1;
+                sV0 = scalar(args, shift + 1);
+            }
+            case K_UNIFORM_S2, K_PROGUNIFORM_S2 -> {
+                sMeta = 2;
+                sV0 = scalar(args, shift + 1);
+                sV1 = scalar(args, shift + 2);
+            }
+            case K_UNIFORM_S3, K_PROGUNIFORM_S3 -> {
+                sMeta = 3;
+                sV0 = scalar(args, shift + 1);
+                sV1 = scalar(args, shift + 2);
+                sV2 = scalar(args, shift + 3);
+            }
+            case K_UNIFORM_S4, K_PROGUNIFORM_S4 -> {
+                sMeta = 4;
+                sV0 = scalar(args, shift + 1);
+                sV1 = scalar(args, shift + 2);
+                sV2 = scalar(args, shift + 3);
+                sV3 = scalar(args, shift + 4);
+            }
             case K_UNIFORM_V, K_PROGUNIFORM_V -> vectorPayload(args, shift + 1, shift + 2);
             case K_UNIFORM_M, K_PROGUNIFORM_M -> {
                 sMeta = bool(args, shift + 2);
                 vectorPayload(args, shift + 1, shift + 3);
             }
-            default -> { sKnown = false; sHasKey = false; }
+            default -> {
+                sKnown = false;
+                sHasKey = false;
+            }
         }
     }
 
@@ -433,14 +653,19 @@ final class GlRedundancyTracker {
         sMeta |= (long) in(args, countIndex) << 32;
         Buffer buffer = (Buffer) args[bufferIndex];
         int n = buffer.remaining();
-        if (n > MAX_COMPONENTS) { sKnown = false; sFvLen = -2; return; }
+        if (n > MAX_COMPONENTS) {
+            sKnown = false;
+            sFvLen = -2;
+            return;
+        }
         sFvLen = n;
         if (buffer instanceof FloatBuffer fb) {
             for (int i = 0; i < n; i++) sFv[i] = fb.get(fb.position() + i);
         } else if (buffer instanceof IntBuffer ib) {
             for (int i = 0; i < n; i++) sFv[i] = Float.intBitsToFloat(ib.get(ib.position() + i));
         } else {
-            sKnown = false; sFvLen = -2;
+            sKnown = false;
+            sFvLen = -2;
         }
     }
 
@@ -452,8 +677,7 @@ final class GlRedundancyTracker {
             }
             return true;
         }
-        return s.v0 == sV0 && s.v1 == sV1 && s.v2 == sV2
-            && s.v3 == sV3 && s.v4 == sV4 && s.v5 == sV5;
+        return s.v0 == sV0 && s.v1 == sV1 && s.v2 == sV2 && s.v3 == sV3 && s.v4 == sV4 && s.v5 == sV5;
     }
 
     /**
@@ -470,7 +694,12 @@ final class GlRedundancyTracker {
                     if (s.key == 0) s.key = sKey;
                     s.gen = domainGen[sDomain];
                     s.context = sContext;
-                    s.v0 = sV0; s.v1 = sV1; s.v2 = sV2; s.v3 = sV3; s.v4 = sV4; s.v5 = sV5;
+                    s.v0 = sV0;
+                    s.v1 = sV1;
+                    s.v2 = sV2;
+                    s.v3 = sV3;
+                    s.v4 = sV4;
+                    s.v5 = sV5;
                     s.meta = sMeta;
                     s.fvLen = sFvLen;
                     if (sFvLen >= 0) System.arraycopy(sFv, 0, s.fv, 0, sFvLen);
@@ -501,12 +730,17 @@ final class GlRedundancyTracker {
 
     private void invalidateSlot(int domain, long key) {
         Slot s = locate(tableFor(domain), key);
-        if (s != null && s.key == key) { s.key = 0; s.gen = -1; }
+        if (s != null && s.key == key) {
+            s.key = 0;
+            s.gen = -1;
+        }
     }
 
     // ---- table mechanics ---------------------------------------------------
 
-    private Slot[] tableFor(int domain) { return domain == D_UNIFORM ? uniformSlots : slots; }
+    private Slot[] tableFor(int domain) {
+        return domain == D_UNIFORM ? uniformSlots : slots;
+    }
 
     private static long key(int domain, long d0, long d1) {
         return ((long) domain << 56) | ((d0 & 0xFFFFFFL) << 32) | (d1 & 0xFFFFFFFFL);
@@ -524,26 +758,25 @@ final class GlRedundancyTracker {
     }
 
     private static long mix(long k) {
-        k ^= k >>> 33; k *= 0xff51afd7ed558ccdL; k ^= k >>> 33;
+        k ^= k >>> 33;
+        k *= 0xff51afd7ed558ccdL;
+        k ^= k >>> 33;
         return k;
     }
 
     private long activeUnit() {
         Slot s = locate(slots, key(D_ATEX, 0, 0));
-        return s != null && s.key != 0 && s.gen == domainGen[D_ATEX] && s.context == sContext
-            ? s.v0 : -1;
+        return s != null && s.key != 0 && s.gen == domainGen[D_ATEX] && s.context == sContext ? s.v0 : -1;
     }
 
     private long boundBuffer(int target) {
         Slot s = locate(slots, key(D_BUFFER, target, 0));
-        return s != null && s.key != 0 && s.gen == domainGen[D_BUFFER] && s.context == sContext
-            ? s.v0 : -1;
+        return s != null && s.key != 0 && s.gen == domainGen[D_BUFFER] && s.context == sContext ? s.v0 : -1;
     }
 
     private long currentProgram() {
         Slot s = locate(slots, key(D_PROGRAM, 0, 0));
-        return s != null && s.key != 0 && s.gen == domainGen[D_PROGRAM] && s.context == sContext
-            ? s.v0 : -1;
+        return s != null && s.key != 0 && s.gen == domainGen[D_PROGRAM] && s.context == sContext ? s.v0 : -1;
     }
 
     private Object context() {

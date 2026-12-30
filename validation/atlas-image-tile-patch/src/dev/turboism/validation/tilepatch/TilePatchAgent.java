@@ -27,56 +27,54 @@ public final class TilePatchAgent {
     public static final String OUTPUT_PROP = "turboism.validation.tilePatch.output";
     public static final String MODE_PROP = "turboism.validation.tilePatch.mode";
 
-    private TilePatchAgent() {
-    }
+    private TilePatchAgent() {}
 
     public static void premain(final String args, final Instrumentation inst) {
         final String token = System.getProperty(OPT_IN_PROP, "");
         if (!OPT_IN_TOKEN.equals(token)) {
-            System.err.println("[tilepatch] not opted in ("
-                + (token.isEmpty() ? "missing" : "bad token") + ") — inactive");
+            System.err.println(
+                    "[tilepatch] not opted in (" + (token.isEmpty() ? "missing" : "bad token") + ") — inactive");
             return;
         }
         final String out = System.getProperty(OUTPUT_PROP, "");
         if (!out.isEmpty()) TilePatchProbe.setOutputDir(Path.of(out));
         final String mode = System.getProperty(MODE_PROP, "tiled");
         final boolean patchKernel = mode.equals("tiled");
-        System.err.println("[tilepatch] mode=" + mode
-            + (patchKernel ? " (kernel delegate enabled)" : " (hash-only reference)"));
+        System.err.println(
+                "[tilepatch] mode=" + mode + (patchKernel ? " (kernel delegate enabled)" : " (hash-only reference)"));
 
         inst.addTransformer(new ClassFileTransformer() {
             @Override
-            public byte[] transform(final Module module, final ClassLoader loader,
-                                    final String className, final Class<?> classBeingRedefined,
-                                    final ProtectionDomain protectionDomain,
-                                    final byte[] classfileBuffer) {
+            public byte[] transform(
+                    final Module module,
+                    final ClassLoader loader,
+                    final String className,
+                    final Class<?> classBeingRedefined,
+                    final ProtectionDomain protectionDomain,
+                    final byte[] classfileBuffer) {
                 if (TilePatchTransformer.ATLAS_OWNER.equals(className)) {
-                    byte[] out = TilePatchTransformer.instrumentPageHash(
-                        classfileBuffer, className);
+                    byte[] out = TilePatchTransformer.instrumentPageHash(classfileBuffer, className);
                     if (out != null) {
                         System.err.println("[tilepatch] page-hash hook installed on " + className
-                            + " loader=" + String.valueOf(loader)
-                            + " retransform=" + (classBeingRedefined != null)
-                            + " inSha=" + Integer.toHexString(
-                                java.util.Arrays.hashCode(classfileBuffer))
-                            + " outSha=" + Integer.toHexString(java.util.Arrays.hashCode(out)));
+                                + " loader=" + String.valueOf(loader)
+                                + " retransform=" + (classBeingRedefined != null)
+                                + " inSha=" + Integer.toHexString(java.util.Arrays.hashCode(classfileBuffer))
+                                + " outSha=" + Integer.toHexString(java.util.Arrays.hashCode(out)));
                         // Same evidence channel as the production transformer: when a
                         // definition bypasses earlier transformers only the call stack
                         // says which host path triggered it.
-                        final String ev = System.getProperty(
-                            "turboism.atlasCacheReuse.evidenceFile");
+                        final String ev = System.getProperty("turboism.atlasCacheReuse.evidenceFile");
                         if (ev != null && !ev.isEmpty()) {
                             try {
                                 final java.io.StringWriter sink = new java.io.StringWriter();
                                 new Throwable("tilepatch define-stack "
-                                    + Integer.toHexString(
-                                        java.util.Arrays.hashCode(classfileBuffer)))
-                                    .printStackTrace(new java.io.PrintWriter(sink));
+                                                + Integer.toHexString(java.util.Arrays.hashCode(classfileBuffer)))
+                                        .printStackTrace(new java.io.PrintWriter(sink));
                                 java.nio.file.Files.writeString(
-                                    java.nio.file.Path.of(ev),
-                                    sink + System.lineSeparator(),
-                                    java.nio.file.StandardOpenOption.CREATE,
-                                    java.nio.file.StandardOpenOption.APPEND);
+                                        java.nio.file.Path.of(ev),
+                                        sink + System.lineSeparator(),
+                                        java.nio.file.StandardOpenOption.CREATE,
+                                        java.nio.file.StandardOpenOption.APPEND);
                             } catch (Throwable ignored) {
                                 // Diagnostics only.
                             }
@@ -84,24 +82,26 @@ public final class TilePatchAgent {
                     }
                     return out;
                 }
-                if (!patchKernel || !(TilePatchTransformer.OWNER.equals(className)
-                        || TilePatchTransformer.OWNER_5203.equals(className)))
-                    return null;
-                TilePatchTransformer.Outcome out =
-                    TilePatchTransformer.patch(classfileBuffer, className);
+                if (!patchKernel
+                        || !(TilePatchTransformer.OWNER.equals(className)
+                                || TilePatchTransformer.OWNER_5203.equals(className))) return null;
+                TilePatchTransformer.Outcome out = TilePatchTransformer.patch(classfileBuffer, className);
                 if (!out.patched()) {
-                    System.err.println("[tilepatch] shape gate FAILED on " + className
-                        + " anchors=" + out.anchors() + " — class left unmodified");
+                    System.err.println("[tilepatch] shape gate FAILED on " + className + " anchors=" + out.anchors()
+                            + " — class left unmodified");
                     return null;
                 }
-                System.err.println("[tilepatch] patched " + className
-                    + " private workaround -> bbox delegate; anchors=" + out.anchors());
+                System.err.println("[tilepatch] patched " + className + " private workaround -> bbox delegate; anchors="
+                        + out.anchors());
                 return out.bytes();
             }
         });
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            if (!out.isEmpty()) TilePatchProbe.writeSummary(Path.of(out));
-        }, "tilepatch-summary"));
+        Runtime.getRuntime()
+                .addShutdownHook(new Thread(
+                        () -> {
+                            if (!out.isEmpty()) TilePatchProbe.writeSummary(Path.of(out));
+                        },
+                        "tilepatch-summary"));
         System.err.println("[tilepatch] active");
     }
 }

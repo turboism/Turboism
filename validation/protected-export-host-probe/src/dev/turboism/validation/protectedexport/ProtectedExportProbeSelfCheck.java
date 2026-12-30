@@ -3,7 +3,6 @@ package dev.turboism.validation.protectedexport;
 import java.awt.Component;
 import java.util.List;
 import javax.swing.AbstractAction;
-import javax.swing.AbstractButton;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JPanel;
@@ -18,8 +17,7 @@ import javax.swing.JPanel;
  */
 public final class ProtectedExportProbeSelfCheck {
 
-    private ProtectedExportProbeSelfCheck() {
-    }
+    private ProtectedExportProbeSelfCheck() {}
 
     public static void main(final String[] args) {
         exactClassIsolatesTheInjectedCheckBox();
@@ -47,9 +45,9 @@ public final class ProtectedExportProbeSelfCheck {
         require(found.size() == 1, "expected exactly one injected check box, found " + found.size());
         require(found.get(0) == injected, "injected check box identity mismatch");
         require(
-            ProtectedExportHostProbeAgent.allComponents(root).size() == 6,
-            "unexpected component count " + ProtectedExportHostProbeAgent.allComponents(root).size()
-        );
+                ProtectedExportHostProbeAgent.allComponents(root).size() == 6,
+                "unexpected component count "
+                        + ProtectedExportHostProbeAgent.allComponents(root).size());
     }
 
     /**
@@ -77,26 +75,22 @@ public final class ProtectedExportProbeSelfCheck {
         root.add(row);
 
         require(
-            ProtectedExportHostProbeAgent.confirmButton(root) == confirm,
-            "button-row lookup did not return the confirm button"
-        );
+                ProtectedExportHostProbeAgent.confirmButton(root) == confirm,
+                "button-row lookup did not return the confirm button");
         require(
-            ProtectedExportHostProbeAgent.cancelButton(root) == cancel,
-            "button-row lookup did not return the cancel button"
-        );
+                ProtectedExportHostProbeAgent.cancelButton(root) == cancel,
+                "button-row lookup did not return the cancel button");
 
         final JPanel lone = new JPanel();
         final JButton single = new JButton("OK");
         single.setAction(new ConfirmAction());
         lone.add(single);
         require(
-            ProtectedExportHostProbeAgent.confirmButton(lone) == null,
-            "a single action button must not be treated as the pair's confirm"
-        );
+                ProtectedExportHostProbeAgent.confirmButton(lone) == null,
+                "a single action button must not be treated as the pair's confirm");
         require(
-            ProtectedExportHostProbeAgent.cancelButton(lone) == null,
-            "a single action button must not be treated as the pair's cancel"
-        );
+                ProtectedExportHostProbeAgent.cancelButton(lone) == null,
+                "a single action button must not be treated as the pair's cancel");
     }
 
     /**
@@ -105,50 +99,42 @@ public final class ProtectedExportProbeSelfCheck {
      */
     private static void optionsPeerDispatchesOnExactHostVersion() {
         for (final String version : new String[] {
-            "5000", "5001", "5002", "5003", "5004", "5005", "5006",
-            "5100", "5101", "5102", "5103",
-            "5200", "5201", "5202", "5203",
-            "5300", "5301", "5302", "5303", "5304",
-            "", "9999"
+            "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201",
+            "5202", "5203", "5300", "5301", "5302", "5303", "5304", "", "9999"
         }) {
             require(
-                "com.live2d.ui.swingImpl.u".equals(
-                    ProtectedExportHostProbeAgent.optionsContainerPeer(version)),
-                "options peer for " + version + " must be swingImpl.u"
-            );
+                    "com.live2d.ui.swingImpl.u".equals(ProtectedExportHostProbeAgent.optionsContainerPeer(version)),
+                    "options peer for " + version + " must be swingImpl.u");
         }
     }
 
     /** A subclassed check box is a native leaf; the exact class is the injected row. */
     private static void nativeLeafIsolatesTheHostCheckBox() {
         require(
-            ProtectedExportHostProbeAgent.isNativeCheckBoxLeaf(new NativeLikeCheckBox("native")),
-            "a JCheckBox subclass must count as a native leaf"
-        );
+                ProtectedExportHostProbeAgent.isNativeCheckBoxLeaf(new NativeLikeCheckBox("native")),
+                "a JCheckBox subclass must count as a native leaf");
         require(
-            !ProtectedExportHostProbeAgent.isNativeCheckBoxLeaf(new JCheckBox("injected")),
-            "a plain JCheckBox must never count as a native leaf"
-        );
+                !ProtectedExportHostProbeAgent.isNativeCheckBoxLeaf(new JCheckBox("injected")),
+                "a plain JCheckBox must never count as a native leaf");
         require(
-            !ProtectedExportHostProbeAgent.isNativeCheckBoxLeaf(new JButton("button")),
-            "a non-check-box must never count as a native leaf"
-        );
+                !ProtectedExportHostProbeAgent.isNativeCheckBoxLeaf(new JButton("button")),
+                "a non-check-box must never count as a native leaf");
     }
 
     /** Traversal must terminate on a genuine cycle and refuse to recurse without bound. */
     private static void traversalTerminatesOnCyclesAndDepth() {
         require(
-            ProtectedExportHostProbeAgent.allComponents(new SelfReferencingPanel()).size() == 1,
-            "a self-referencing container must be visited exactly once"
-        );
+                ProtectedExportHostProbeAgent.allComponents(new SelfReferencingPanel())
+                                .size()
+                        == 1,
+                "a self-referencing container must be visited exactly once");
         final JPanel shared = new JPanel();
         final JPanel diamond = new JPanel();
         diamond.add(shared);
         diamond.add(shared);
         require(
-            ProtectedExportHostProbeAgent.allComponents(diamond).size() == 2,
-            "a shared child reachable by two paths must be visited once"
-        );
+                ProtectedExportHostProbeAgent.allComponents(diamond).size() == 2,
+                "a shared child reachable by two paths must be visited once");
 
         JPanel deep = new JPanel();
         final JPanel top = deep;
@@ -157,10 +143,7 @@ public final class ProtectedExportProbeSelfCheck {
             deep.add(child);
             deep = child;
         }
-        require(
-            ProtectedExportHostProbeAgent.allComponents(top).size() == 41,
-            "depth guard misbehaved"
-        );
+        require(ProtectedExportHostProbeAgent.allComponents(top).size() == 41, "depth guard misbehaved");
     }
 
     /**
@@ -170,27 +153,19 @@ public final class ProtectedExportProbeSelfCheck {
      */
     private static void vetoKeyExtractionIsolatesTheKeyLine() {
         require(
-            "protected-export.preflight-failed".equals(
-                ProtectedExportHostProbeAgent.vetoKeyFromMessage(
-                    "The export was stopped by a Turboism export option.\n\n"
-                        + "protected-export.preflight-failed\n"
-                        + "protected-export.unpinnable-structure:art-path=1")),
-            "session failure key was not extracted"
-        );
+                "protected-export.preflight-failed"
+                        .equals(ProtectedExportHostProbeAgent.vetoKeyFromMessage(
+                                "The export was stopped by a Turboism export option.\n\n"
+                                        + "protected-export.preflight-failed\n"
+                                        + "protected-export.unpinnable-structure:art-path=1")),
+                "session failure key was not extracted");
         require(
-            "custom.reason".equals(
-                ProtectedExportHostProbeAgent.vetoKeyFromMessage("custom.reason")),
-            "a bare plugin key must resolve"
-        );
+                "custom.reason".equals(ProtectedExportHostProbeAgent.vetoKeyFromMessage("custom.reason")),
+                "a bare plugin key must resolve");
         require(
-            "".equals(ProtectedExportHostProbeAgent.vetoKeyFromMessage(
-                "No key line here.")),
-            "a message without a key line must yield empty"
-        );
-        require(
-            "".equals(ProtectedExportHostProbeAgent.vetoKeyFromMessage("")),
-            "an empty message must yield empty"
-        );
+                "".equals(ProtectedExportHostProbeAgent.vetoKeyFromMessage("No key line here.")),
+                "a message without a key line must yield empty");
+        require("".equals(ProtectedExportHostProbeAgent.vetoKeyFromMessage("")), "an empty message must yield empty");
     }
 
     private static void require(final boolean condition, final String message) {
@@ -205,7 +180,7 @@ public final class ProtectedExportProbeSelfCheck {
 
         @Override
         public Component[] getComponents() {
-            return new Component[] { this };
+            return new Component[] {this};
         }
     }
 

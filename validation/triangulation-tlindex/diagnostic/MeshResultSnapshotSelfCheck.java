@@ -4,6 +4,7 @@ import javax.swing.SwingUtilities;
 /** Snapshot integrity checks only; does not establish native command execution. */
 public final class MeshResultSnapshotSelfCheck {
     private static int checks;
+
     private MeshResultSnapshotSelfCheck() {}
 
     public static void main(String[] args) throws Exception {
@@ -11,10 +12,12 @@ public final class MeshResultSnapshotSelfCheck {
         int[] indices = {0, 1, 2};
         MeshResultSnapshot.Result original = MeshResultSnapshot.snapshot(3, 7, xy, indices);
         require(original.equals(MeshResultSnapshot.snapshot(3, 7, xy.clone(), indices.clone())));
-        require(!original.indicesSha256().equals(
-            MeshResultSnapshot.snapshot(3, 7, xy, new int[] {2, 1, 0}).indicesSha256()));
+        require(!original.indicesSha256()
+                .equals(MeshResultSnapshot.snapshot(3, 7, xy, new int[] {2, 1, 0})
+                        .indicesSha256()));
         xy[0] = -0.0f;
-        require(!original.positionsSha256().equals(MeshResultSnapshot.snapshot(3, 7, xy, indices).positionsSha256()));
+        require(!original.positionsSha256()
+                .equals(MeshResultSnapshot.snapshot(3, 7, xy, indices).positionsSha256()));
         require(original.positionValues() == 6 && original.indexValues() == 3);
         reject(() -> MeshResultSnapshot.snapshot(3, 0, new float[5], indices));
         reject(() -> MeshResultSnapshot.snapshot(3, 0, new float[] {Float.NaN, 0, 1, 0, 0, 1}, indices));
@@ -33,8 +36,8 @@ public final class MeshResultSnapshotSelfCheck {
                     MeshResultSnapshot.capture(mesh);
                     throw new AssertionError("expected cache rejection");
                 } catch (MeshResultSnapshot.CacheNotReady expected) {
-                    require(expected.getMessage().equals(
-                        "native mesh cache is stale: edge=7 indexCache=-1 position=4 vertexCache=4"));
+                    require(expected.getMessage()
+                            .equals("native mesh cache is stale: edge=7 indexCache=-1 position=4 vertexCache=4"));
                 }
                 require(mesh.arrayReads == reads);
                 mesh.stale = false;
@@ -43,8 +46,8 @@ public final class MeshResultSnapshotSelfCheck {
                     MeshResultSnapshot.capture(mesh);
                     throw new AssertionError("expected vertex cache rejection");
                 } catch (MeshResultSnapshot.CacheNotReady expected) {
-                    require(expected.getMessage().equals(
-                        "native mesh cache is stale: edge=7 indexCache=7 position=4 vertexCache=-1"));
+                    require(expected.getMessage()
+                            .equals("native mesh cache is stale: edge=7 indexCache=7 position=4 vertexCache=-1"));
                 }
                 require(mesh.arrayReads == reads);
                 mesh.vertexStale = false;
@@ -73,16 +76,33 @@ public final class MeshResultSnapshotSelfCheck {
         boolean throwGetter;
         int arrayReads;
         int version = 7;
-        public int get_edge_edit_version() { return version; }
-        public int getCache_version_gl_indices$core() { return stale ? -1 : version; }
-        public int get_postion_edit_version() { return 4; }
-        public int getCache_version_gl_vertex$core() { return vertexStale ? -1 : 4; }
-        public int getPointCount() { return 3; }
+
+        public int get_edge_edit_version() {
+            return version;
+        }
+
+        public int getCache_version_gl_indices$core() {
+            return stale ? -1 : version;
+        }
+
+        public int get_postion_edit_version() {
+            return 4;
+        }
+
+        public int getCache_version_gl_vertex$core() {
+            return vertexStale ? -1 : 4;
+        }
+
+        public int getPointCount() {
+            return 3;
+        }
+
         public float[] getCached_positions$core() {
             arrayReads++;
             if (throwGetter) throw new UnsupportedOperationException("native getter error");
             return new float[] {0, 0, 1, 0, 0, 1};
         }
+
         public int[] getCached_indices$core() {
             arrayReads++;
             if (changeDuringRead) version++;
@@ -90,7 +110,10 @@ public final class MeshResultSnapshotSelfCheck {
         }
     }
 
-    private interface Action { void run() throws Exception; }
+    private interface Action {
+        void run() throws Exception;
+    }
+
     private static void reject(Action action) throws Exception {
         try {
             action.run();
@@ -100,6 +123,7 @@ public final class MeshResultSnapshotSelfCheck {
         }
         throw new AssertionError("expected rejection");
     }
+
     private static void require(boolean condition) {
         if (!condition) throw new AssertionError("failed check");
         checks++;
