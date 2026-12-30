@@ -25,6 +25,10 @@ class ClipMaskViewerStateTest {
         assertEquals(3, state.maskUsers().size());
         assertEquals(1, state.dupeBuckets().size());
         assertEquals(1, state.countOrderConflicts());
+        assertEquals(1, state.orderConflictGroups().size());
+        assertEquals(1, state.normalizationPlan().affectedCount());
+        assertEquals(
+                "user-2", state.normalizationPlan().entries().get(0).target().guid());
         assertEquals(3, state.countUniqueMasks());
         assertEquals(3, state.countWithMasks());
     }
