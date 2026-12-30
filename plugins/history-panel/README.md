@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.18
+version: 0.68.19
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Projects the active document's native Undo history into a toolbar flyout with tr
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.18` |
+| Version | `0.68.19` |
 | Plugin ID | `dev.turboism.plugin.historypanel` |
 | Category | `workflow` |
 | Tags | history, navigation, floating-window |
@@ -124,10 +124,14 @@ The plugin logs lifecycle events, refresh operations, and errors. Turboism and C
 
 ## Changelog
 
+### 0.68.19
+
+- Sync localized messages and documentation packaged in the plugin release.
 
 ### 0.68.18
 
-- Sync localized messages and documentation packaged in the plugin release.
+- Add localized labels for animation scene fade-in/fade-out history entries (`history.property.scene-fade` and `history.value.movie-scene.fade`).
+
 ### 0.68.17
 
 - Name the Plugin Market delivery in the install-and-enable section alongside the bundled installer.

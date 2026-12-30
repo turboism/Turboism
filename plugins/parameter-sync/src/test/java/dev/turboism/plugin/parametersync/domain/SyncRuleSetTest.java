@@ -45,4 +45,76 @@ class SyncRuleSetTest {
         assertTrue(ruleSet.synchronizedIds().isEmpty());
         assertFalse(ruleSet.isGlobalEnabled());
     }
+
+    @Test
+    void multiGroupCrudPreservesOrderAndIndependentEnablement() {
+        final SyncRuleSet ruleSet = new SyncRuleSet();
+        final SyncRule hands = ruleSet.createRule("Hands Mirror");
+        final SyncRule headBody = ruleSet.createRule("Head Body Link");
+
+        ruleSet.upsertRuleMember(hands.id(), SyncGroupMember.of("ParamHandL", SyncMode.NORMALIZED_RANGE));
+        ruleSet.upsertRuleMember(hands.id(), SyncGroupMember.of("ParamHandR", SyncMode.NORMALIZED_INVERTED));
+        ruleSet.upsertRuleMember(headBody.id(), SyncGroupMember.of("ParamAngleX", SyncMode.NORMALIZED_RANGE));
+        ruleSet.upsertRuleMember(headBody.id(), new SyncGroupMember("ParamBodyAngleX", SyncMode.RATIO, 0.5f, 0.25f));
+
+        assertEquals(2, ruleSet.ruleCount());
+        assertEquals(
+                java.util.List.of(hands.id(), headBody.id()),
+                ruleSet.allRules().stream().map(SyncRule::id).toList());
+
+        // Rename preserves group order
+        assertTrue(ruleSet.renameRule(hands.id(), "Left-Right Hands").isPresent());
+        assertEquals("Left-Right Hands", ruleSet.allRules().get(0).name());
+        assertEquals(headBody.id(), ruleSet.allRules().get(1).id());
+
+        // Independent per-group enable toggle
+        assertTrue(ruleSet.setRuleEnabled(hands.id(), false).isPresent());
+        assertTrue(ruleSet.findActiveRulesForParameter("ParamHandL").isEmpty());
+        assertEquals(1, ruleSet.findActiveRulesForParameter("ParamAngleX").size());
+        assertEquals(
+                headBody.id(),
+                ruleSet.findActiveRulesForParameter("ParamAngleX").get(0).id());
+
+        // Member-level mode update replaces member in place
+        ruleSet.upsertRuleMember(headBody.id(), new SyncGroupMember("ParamBodyAngleX", SyncMode.DIRECT, 1.0f, 0.0f));
+        final SyncGroupMember updatedBody = ruleSet.findRule(headBody.id())
+                .orElseThrow()
+                .member("ParamBodyAngleX")
+                .orElseThrow();
+        assertEquals(SyncMode.DIRECT, updatedBody.mode());
+
+        // Remove group
+        assertTrue(ruleSet.removeRule(hands.id()));
+        assertFalse(ruleSet.removeRule("non-existent"));
+        assertEquals(1, ruleSet.ruleCount());
+        assertEquals(headBody.id(), ruleSet.allRules().get(0).id());
+    }
+
+    @Test
+    void multiGroupApplyLoadedStateRespectsLocallyModifiedGuard() {
+        final SyncRuleSet ruleSet = new SyncRuleSet();
+        final SyncRule persistedA = new SyncRule(
+                "g1",
+                "Group A",
+                java.util.List.of(
+                        SyncGroupMember.of("ParamA"), SyncGroupMember.of("ParamB", SyncMode.NORMALIZED_INVERTED)),
+                true);
+        final SyncRule persistedB = new SyncRule(
+                "g2",
+                "Group B",
+                java.util.List.of(
+                        SyncGroupMember.of("ParamC"), new SyncGroupMember("ParamD", SyncMode.RATIO, 0.5f, 0.1f)),
+                false);
+
+        assertTrue(ruleSet.applyLoadedState(java.util.List.of(persistedA, persistedB), true));
+        assertEquals(2, ruleSet.ruleCount());
+        assertFalse(ruleSet.isLocallyModified());
+
+        // Operator edits one group; subsequent late load must be rejected
+        ruleSet.setRuleEnabled("g2", true);
+        assertTrue(ruleSet.isLocallyModified());
+        assertFalse(ruleSet.applyLoadedState(java.util.List.of(), false));
+        assertEquals(2, ruleSet.ruleCount());
+        assertTrue(ruleSet.findRule("g2").orElseThrow().enabled());
+    }
 }

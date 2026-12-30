@@ -350,7 +350,7 @@
         "cubism/editor/bridge/NativeParameterControllerBridge.java": 1096,
         "cubism/editor/deformer/NativeDeformPathBridge.java": 1570,
         "cubism/editor/deformer/NativeSkinningBridge.java": 1151,
-        "cubism/editor/history/EditorHistorySnapshotProvider.java": 1684,
+        "cubism/editor/history/EditorHistorySnapshotProvider.java": 1664,
         "cubism/editor/history/NativeEditIngressSession.java": 1028,
         "cubism/editor/history/decoder/BasicDataUndoDecoder.java": 1425,
         "cubism/editor/history/decoder/HistoryDecoderCallSites.java": 1082,
@@ -456,7 +456,7 @@
         "cubism/warpalt/NativeArtMeshSymmetryBridge.java": 1810,
         "cubism/warpalt/NativeWarpAltMirrorBridge.java": 1421,
         "cubism/warpalt/NativeWarpAltReflectionOps.java": 1218,
-        "cubism/workspace/PreviewCaptureHostOperations.java": 1307,
+        "cubism/workspace/PreviewCaptureHostOperations.java": 1231,
         "host/VerifiedHostAdapterConnector.java": 1865
       }
     },

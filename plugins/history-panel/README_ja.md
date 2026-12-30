@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.18
+version: 0.68.19
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.18` |
+| バージョン | `0.68.19` |
 | プラグイン ID | `dev.turboism.plugin.historypanel` |
 | カテゴリ | `workflow` |
 | タグ | history, navigation, floating-window |
@@ -118,10 +118,14 @@ interface: embedded
 
 ## 変更履歴
 
+### 0.68.19
+
+- プラグインリリースに含まれるローカライズメッセージとドキュメントを同期しました。
 
 ### 0.68.18
 
-- プラグインリリースに含まれるローカライズメッセージとドキュメントを同期しました。
+- アニメーションシーンのフェードイン／フェードアウト履歴項目向けのローカライズ文言（`history.property.scene-fade`、`history.value.movie-scene.fade`）を追加しました。
+
 ### 0.68.17
 
 - 「インストールと有効化」に、同梱インストーラーと並べてプラグインマーケット配信を明記しました。

@@ -1,0 +1,362 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "appCtrl": {
+      "default": "@cubism.CEAppCtrl"
+    },
+    "completePack": {
+      "default": "@cubism.pack.CECompletePack"
+    },
+    "sharedDrawablePanel": {
+      "default": "@graphics3d.view.glWrapper.GLJPanelWrapper.b"
+    },
+    "sharedDrawableWrapper": {
+      "default": "@graphics3d.view.glWrapper.GLJPanelWrapper"
+    },
+    "entity": {
+      "default": "@graphics3d.entity.GEntity"
+    },
+    "widget": {
+      "default": "@ui.CWidget"
+    },
+    "menuItem": {
+      "default": "@ui.menu.CMenuItem"
+    },
+    "glAutoDrawable": {
+      "default": "com/jogamp/opengl/GLAutoDrawable",
+      "external": true
+    },
+    "glRunnable": {
+      "default": "com/jogamp/opengl/GLRunnable",
+      "external": true
+    },
+    "glEventListener": {
+      "default": "com/jogamp/opengl/GLEventListener",
+      "external": true
+    },
+    "gl": {
+      "default": "com/jogamp/opengl/GL",
+      "external": true
+    },
+    "gl2es3": {
+      "default": "com/jogamp/opengl/GL2ES3",
+      "external": true
+    },
+    "gl2": {
+      "default": "com/jogamp/opengl/GL2",
+      "external": true
+    }
+  },
+  "bindings": {
+    "appGetCompletePack": {
+      "owner": "@class:appCtrl",
+      "kind": "virtual",
+      "member": "getCompletePack",
+      "descriptor": "()Lcom/live2d/cubism/pack/CECompletePack;"
+    },
+    "completePackGetMainViewPanel": {
+      "owner": "@class:completePack",
+      "kind": "virtual",
+      "member": "getMainViewPanel",
+      "descriptor": "()Lcom/live2d/graphics3d/view/glWrapper/GLJPanelWrapper;"
+    },
+    "sharedDrawableWrapperField": {
+      "owner": "@class:sharedDrawablePanel",
+      "kind": "getter",
+      "member": "b",
+      "descriptor": "Lcom/live2d/graphics3d/view/glWrapper/GLJPanelWrapper;"
+    },
+    "wrapperGetSharedDrawable": {
+      "owner": "@class:sharedDrawableWrapper",
+      "kind": "virtual",
+      "member": "getSharedDrawable",
+      "descriptor": "()Lcom/jogamp/opengl/GLAutoDrawable;"
+    },
+    "entitySetEnabled": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "setEnabled",
+      "descriptor": "(Z)V"
+    },
+    "entitySetSkipDrawing": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "setSkipDrawing_testImpl",
+      "descriptor": "(Z)V"
+    },
+    "entityGetChildren": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "getChildren",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/Entities;"
+    },
+    "widgetGetJComponent": {
+      "owner": "@class:widget",
+      "kind": "virtual",
+      "member": "getJComponent",
+      "descriptor": "()Ljavax/swing/JComponent;"
+    },
+    "menuItemGetJMenuItem": {
+      "owner": "@class:menuItem",
+      "kind": "virtual",
+      "member": "getJMenuItem",
+      "descriptor": "()Ljavax/swing/JMenuItem;"
+    },
+    "drawableAddGLEventListener": {
+      "owner": "@class:glAutoDrawable",
+      "kind": "virtual",
+      "member": "addGLEventListener",
+      "descriptor": "(Lcom/jogamp/opengl/GLEventListener;)V"
+    },
+    "drawableRemoveGLEventListener": {
+      "owner": "@class:glAutoDrawable",
+      "kind": "virtual",
+      "member": "removeGLEventListener",
+      "descriptor": "(Lcom/jogamp/opengl/GLEventListener;)Lcom/jogamp/opengl/GLEventListener;"
+    },
+    "drawableDisplay": {
+      "owner": "@class:glAutoDrawable",
+      "kind": "virtual",
+      "member": "display",
+      "descriptor": "()V"
+    },
+    "drawableInvoke": {
+      "owner": "@class:glAutoDrawable",
+      "kind": "virtual",
+      "member": "invoke",
+      "descriptor": "(ZLcom/jogamp/opengl/GLRunnable;)Z"
+    },
+    "drawableGetGl": {
+      "owner": "@class:glAutoDrawable",
+      "kind": "virtual",
+      "member": "getGL",
+      "descriptor": "()Lcom/jogamp/opengl/GL;"
+    },
+    "drawableGetSurfaceWidth": {
+      "owner": "@class:glAutoDrawable",
+      "kind": "virtual",
+      "member": "getSurfaceWidth",
+      "descriptor": "()I"
+    },
+    "drawableGetSurfaceHeight": {
+      "owner": "@class:glAutoDrawable",
+      "kind": "virtual",
+      "member": "getSurfaceHeight",
+      "descriptor": "()I"
+    },
+    "glGetError": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glGetError",
+      "descriptor": "()I"
+    },
+    "glGetIntegerv": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glGetIntegerv",
+      "descriptor": "(I[II)V"
+    },
+    "glReadPixels": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glReadPixels",
+      "descriptor": "(IIIIIILjava/nio/Buffer;)V"
+    },
+    "gl2es3ReadBuffer": {
+      "owner": "@class:gl2es3",
+      "kind": "virtual",
+      "member": "glReadBuffer",
+      "descriptor": "(I)V",
+      "optional": true
+    },
+    "gl2ReadBuffer": {
+      "owner": "@class:gl2",
+      "kind": "virtual",
+      "member": "glReadBuffer",
+      "descriptor": "(I)V",
+      "optional": true
+    },
+    "glReadBuffer": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glReadBuffer",
+      "descriptor": "(I)V",
+      "optional": true
+    },
+    "glGenFramebuffers": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glGenFramebuffers",
+      "descriptor": "(I[II)V"
+    },
+    "glBindFramebuffer": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glBindFramebuffer",
+      "descriptor": "(II)V"
+    },
+    "glGenTextures": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glGenTextures",
+      "descriptor": "(I[II)V"
+    },
+    "glBindTexture": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glBindTexture",
+      "descriptor": "(II)V"
+    },
+    "glTexImage2D": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glTexImage2D",
+      "descriptor": "(IIIIIIIILjava/nio/Buffer;)V"
+    },
+    "glFramebufferTexture2D": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glFramebufferTexture2D",
+      "descriptor": "(IIIII)V"
+    },
+    "glBlitFramebuffer": {
+      "owner": "@class:gl2es3",
+      "kind": "virtual",
+      "member": "glBlitFramebuffer",
+      "descriptor": "(IIIIIIIIII)V",
+      "optional": true
+    },
+    "glCheckFramebufferStatus": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glCheckFramebufferStatus",
+      "descriptor": "(I)I"
+    },
+    "glDeleteFramebuffers": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glDeleteFramebuffers",
+      "descriptor": "(I[II)V"
+    },
+    "glDeleteTextures": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glDeleteTextures",
+      "descriptor": "(I[II)V"
+    },
+    "constFramebufferBinding": {
+      "owner": "@class:gl",
+      "kind": "getter",
+      "member": "GL_FRAMEBUFFER_BINDING",
+      "descriptor": "I",
+      "optional": true
+    },
+    "constColorAttachment0": {
+      "owner": "@class:gl",
+      "kind": "getter",
+      "member": "GL_COLOR_ATTACHMENT0",
+      "descriptor": "I",
+      "optional": true
+    },
+    "constBack": {
+      "owner": "@class:gl",
+      "kind": "getter",
+      "member": "GL_BACK",
+      "descriptor": "I",
+      "optional": true
+    },
+    "constRgba": {
+      "owner": "@class:gl",
+      "kind": "getter",
+      "member": "GL_RGBA",
+      "descriptor": "I",
+      "optional": true
+    },
+    "constUnsignedByte": {
+      "owner": "@class:gl",
+      "kind": "getter",
+      "member": "GL_UNSIGNED_BYTE",
+      "descriptor": "I",
+      "optional": true
+    },
+    "constReadBuffer": {
+      "owner": "@class:gl2es3",
+      "kind": "getter",
+      "member": "GL_READ_BUFFER",
+      "descriptor": "I",
+      "optional": true
+    },
+    "constFramebuffer": {
+      "owner": "@class:gl",
+      "kind": "getter",
+      "member": "GL_FRAMEBUFFER",
+      "descriptor": "I",
+      "optional": true
+    },
+    "constReadFramebuffer": {
+      "owner": "@class:gl",
+      "kind": "getter",
+      "member": "GL_READ_FRAMEBUFFER",
+      "descriptor": "I",
+      "optional": true
+    },
+    "constDrawFramebuffer": {
+      "owner": "@class:gl",
+      "kind": "getter",
+      "member": "GL_DRAW_FRAMEBUFFER",
+      "descriptor": "I",
+      "optional": true
+    },
+    "constTexture2d": {
+      "owner": "@class:gl",
+      "kind": "getter",
+      "member": "GL_TEXTURE_2D",
+      "descriptor": "I",
+      "optional": true
+    },
+    "constRgba8": {
+      "owner": "@class:gl",
+      "kind": "getter",
+      "member": "GL_RGBA8",
+      "descriptor": "I",
+      "optional": true
+    },
+    "constColorBufferBit": {
+      "owner": "@class:gl",
+      "kind": "getter",
+      "member": "GL_COLOR_BUFFER_BIT",
+      "descriptor": "I",
+      "optional": true
+    },
+    "constNearest": {
+      "owner": "@class:gl",
+      "kind": "getter",
+      "member": "GL_NEAREST",
+      "descriptor": "I",
+      "optional": true
+    },
+    "constFramebufferComplete": {
+      "owner": "@class:gl",
+      "kind": "getter",
+      "member": "GL_FRAMEBUFFER_COMPLETE",
+      "descriptor": "I",
+      "optional": true
+    },
+    "constReadFramebufferBinding": {
+      "owner": "@class:gl",
+      "kind": "getter",
+      "member": "GL_READ_FRAMEBUFFER_BINDING",
+      "descriptor": "I",
+      "optional": true
+    },
+    "constTextureBinding2d": {
+      "owner": "@class:gl",
+      "kind": "getter",
+      "member": "GL_TEXTURE_BINDING_2D",
+      "descriptor": "I",
+      "optional": true
+    }
+  }
+}

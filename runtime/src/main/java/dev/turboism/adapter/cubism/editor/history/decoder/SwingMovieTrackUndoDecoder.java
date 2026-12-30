@@ -6,11 +6,14 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.invoke;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isLazyPrimitiveAfterPopulated;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalHostId;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.Tier2Decode;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -109,37 +112,58 @@ final class SwingMovieTrackUndoDecoder {
                 "history.swing.movie.attr-partial");
     }
 
+    private static final Set<String> TRACK_START_LIVE_ALIASES =
+            Set.of(EditorSwingHistorySliceLoader.MOVIE_TRACK_START_METHOD_ALIAS);
+    private static final Set<String> TRACK_DURATION_LIVE_ALIASES =
+            Set.of(EditorSwingHistorySliceLoader.MOVIE_TRACK_DURATION_METHOD_ALIAS);
+    private static final Set<String> TRACK_BOUNDS_LIVE_ALIASES = Set.of(
+            EditorSwingHistorySliceLoader.MOVIE_TRACK_START_METHOD_ALIAS,
+            EditorSwingHistorySliceLoader.MOVIE_TRACK_INTERNAL_OFFSET_METHOD_ALIAS,
+            EditorSwingHistorySliceLoader.MOVIE_TRACK_DURATION_METHOD_ALIAS);
+    private static final Set<String> TRACK_STATE_LIVE_ALIASES = Set.of(
+            EditorSwingHistorySliceLoader.MOVIE_TRACK_VISIBLE_METHOD_ALIAS,
+            EditorSwingHistorySliceLoader.MOVIE_TRACK_EDITABLE_METHOD_ALIAS);
+    private static final Set<String> TRACK_STATE_SNAPSHOT_ALIASES = Set.of(
+            EditorSwingHistorySliceLoader.MOVIE_TRACK_STATE_SNAPSHOT_VISIBLE_ALIAS,
+            EditorSwingHistorySliceLoader.MOVIE_TRACK_STATE_SNAPSHOT_EDITABLE_ALIAS);
+
     void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
-        registrar.register(
+        registrar.registerContextual(
                 EditorSwingHistorySliceLoader.MOVIE_START_EDIT_CLASS_ALIAS,
                 START_ALIASES,
-                (resolver, edit, label) -> Optional.of(decodeTrackScalarChange(
+                (resolver, edit, label, context) -> Optional.of(decodeLazyTrackPrimitiveChange(
                         resolver,
                         edit,
                         label,
+                        context,
                         EditorSwingHistorySliceLoader.MOVIE_START_EDIT_TRACK_ALIAS,
                         EditorSwingHistorySliceLoader.MOVIE_START_EDIT_BEFORE_ALIAS,
                         EditorSwingHistorySliceLoader.MOVIE_START_EDIT_AFTER_ALIAS,
+                        EditorSwingHistorySliceLoader.MOVIE_TRACK_DURATION_METHOD_ALIAS,
+                        TRACK_DURATION_LIVE_ALIASES,
                         "trackStart",
                         HistoryChange.Operation.MOVE,
                         "history.swing.movie.start-partial")));
-        registrar.register(
+        registrar.registerContextual(
                 EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_CLASS_ALIAS,
                 DURATION_ALIASES,
-                (resolver, edit, label) -> Optional.of(decodeTrackScalarChange(
+                (resolver, edit, label, context) -> Optional.of(decodeLazyTrackPrimitiveChange(
                         resolver,
                         edit,
                         label,
+                        context,
                         EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_TRACK_ALIAS,
                         EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_BEFORE_ALIAS,
                         EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_AFTER_ALIAS,
+                        EditorSwingHistorySliceLoader.MOVIE_TRACK_START_METHOD_ALIAS,
+                        TRACK_START_LIVE_ALIASES,
                         "trackDuration",
                         HistoryChange.Operation.SET,
                         "history.swing.movie.duration-partial")));
-        registrar.register(
+        registrar.registerContextual(
                 EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_CLASS_ALIAS,
                 BOUNDS_ALIASES,
-                (resolver, edit, label) -> Optional.of(decodeBounds(resolver, edit, label)));
+                (resolver, edit, label, context) -> Optional.of(decodeBounds(resolver, edit, label, context)));
         registrar.register(
                 EditorSwingHistorySliceLoader.MOVIE_MEMBERSHIP_EDIT_CLASS_ALIAS,
                 MEMBERSHIP_ALIASES,
@@ -157,63 +181,69 @@ final class SwingMovieTrackUndoDecoder {
                         "trackName",
                         HistoryChange.Operation.SET,
                         "history.swing.movie.rename-partial")));
-        registrar.register(
+        registrar.registerContextual(
                 EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_CLASS_ALIAS,
                 MARKER_ALIASES,
-                (resolver, edit, label) -> Optional.of(decodeTrackScalarChange(
-                        resolver,
-                        edit,
-                        label,
-                        EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_TRACK_ALIAS,
-                        EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_BEFORE_ALIAS,
-                        EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_AFTER_ALIAS,
-                        "trackMarker",
-                        HistoryChange.Operation.SET,
-                        "history.swing.movie.marker-partial")));
-        registrar.register(
+                (resolver, edit, label, context) -> Optional.of(decodeTrackState(resolver, edit, label, context)));
+        registrar.registerContextual(
                 EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_CLASS_ALIAS,
                 ATTR_ALIASES,
-                (resolver, edit, label) -> Optional.of(decodeAttr(resolver, edit, label)));
+                (resolver, edit, label, context) -> Optional.of(decodeAttr(resolver, edit, label, context)));
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
+        return decode(resolver, edit, label, SwingUndoDecodeContext.SNAPSHOT_PROJECTION)
+                .map(Tier2Decode::detail);
+    }
+
+    Optional<Tier2Decode> decode(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
         if (authorized(resolver, START_ALIASES)
                 && isExactInstance(resolver, EditorSwingHistorySliceLoader.MOVIE_START_EDIT_CLASS_ALIAS, edit)) {
-            return Optional.of(decodeTrackScalarChange(
+            return Optional.of(decodeLazyTrackPrimitiveChange(
                     resolver,
                     edit,
                     label,
+                    context,
                     EditorSwingHistorySliceLoader.MOVIE_START_EDIT_TRACK_ALIAS,
                     EditorSwingHistorySliceLoader.MOVIE_START_EDIT_BEFORE_ALIAS,
                     EditorSwingHistorySliceLoader.MOVIE_START_EDIT_AFTER_ALIAS,
+                    EditorSwingHistorySliceLoader.MOVIE_TRACK_DURATION_METHOD_ALIAS,
+                    TRACK_DURATION_LIVE_ALIASES,
                     "trackStart",
                     HistoryChange.Operation.MOVE,
                     "history.swing.movie.start-partial"));
         }
         if (authorized(resolver, DURATION_ALIASES)
                 && isExactInstance(resolver, EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_CLASS_ALIAS, edit)) {
-            return Optional.of(decodeTrackScalarChange(
+            return Optional.of(decodeLazyTrackPrimitiveChange(
                     resolver,
                     edit,
                     label,
+                    context,
                     EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_TRACK_ALIAS,
                     EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_BEFORE_ALIAS,
                     EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_AFTER_ALIAS,
+                    EditorSwingHistorySliceLoader.MOVIE_TRACK_START_METHOD_ALIAS,
+                    TRACK_START_LIVE_ALIASES,
                     "trackDuration",
                     HistoryChange.Operation.SET,
                     "history.swing.movie.duration-partial"));
         }
         if (authorized(resolver, BOUNDS_ALIASES)
                 && isExactInstance(resolver, EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_CLASS_ALIAS, edit)) {
-            return Optional.of(decodeBounds(resolver, edit, label));
+            return Optional.of(decodeBounds(resolver, edit, label, context));
         }
         if (authorized(resolver, MEMBERSHIP_ALIASES)
                 && isExactInstance(resolver, EditorSwingHistorySliceLoader.MOVIE_MEMBERSHIP_EDIT_CLASS_ALIAS, edit)) {
-            return Optional.of(decodeMembership(resolver, edit, label));
+            return Optional.of(Tier2Decode.of(decodeMembership(resolver, edit, label)));
         }
         if (authorized(resolver, RENAME_ALIASES)
                 && isExactInstance(resolver, EditorSwingHistorySliceLoader.MOVIE_RENAME_EDIT_CLASS_ALIAS, edit)) {
-            return Optional.of(decodeTrackScalarChange(
+            return Optional.of(Tier2Decode.of(decodeTrackScalarChange(
                     resolver,
                     edit,
                     label,
@@ -222,24 +252,128 @@ final class SwingMovieTrackUndoDecoder {
                     EditorSwingHistorySliceLoader.MOVIE_RENAME_EDIT_AFTER_ALIAS,
                     "trackName",
                     HistoryChange.Operation.SET,
-                    "history.swing.movie.rename-partial"));
+                    "history.swing.movie.rename-partial")));
         }
         if (authorized(resolver, MARKER_ALIASES)
                 && isExactInstance(resolver, EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_CLASS_ALIAS, edit)) {
-            return Optional.of(decodeTrackScalarChange(
-                    resolver,
-                    edit,
-                    label,
-                    EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_TRACK_ALIAS,
-                    EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_BEFORE_ALIAS,
-                    EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_AFTER_ALIAS,
-                    "trackMarker",
-                    HistoryChange.Operation.SET,
-                    "history.swing.movie.marker-partial"));
+            return Optional.of(decodeTrackState(resolver, edit, label, context));
         }
         if (authorized(resolver, ATTR_ALIASES)
                 && isExactInstance(resolver, EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_CLASS_ALIAS, edit)) {
-            return Optional.of(decodeAttr(resolver, edit, label));
+            return Optional.of(decodeAttr(resolver, edit, label, context));
+        }
+        return Optional.empty();
+    }
+
+    private Tier2Decode decodeLazyTrackPrimitiveChange(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context,
+            final String trackAlias,
+            final String beforeAlias,
+            final String afterAlias,
+            final String liveGetterAlias,
+            final Set<String> liveAliases,
+            final String property,
+            final HistoryChange.Operation operation,
+            final String partialReason) {
+        final Optional<Object> trackObj = readField(resolver, trackAlias, edit);
+        final HistoryTarget target = trackTarget(resolver, trackObj);
+        final Optional<String> before =
+                readField(resolver, beforeAlias, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+        Optional<String> after = Optional.empty();
+        if (isLazyPrimitiveAfterPopulated(edit)) {
+            after = readField(resolver, afterAlias, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+        } else if (context.allowLiveTargetPostState() && authorized(resolver, liveAliases)) {
+            after = trackObj.flatMap(t -> invoke(resolver, liveGetterAlias, t))
+                    .flatMap(SwingUndoDecoderSupport::formatScalar);
+        }
+        final boolean full = before.isPresent() && after.isPresent();
+        final HistoryChange change =
+                new HistoryChange(operation, Optional.of(0), Optional.of(property), before, after, OBJECT_CONTEXT);
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
+                summary(label),
+                full ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(change),
+                Optional.empty(),
+                full ? Optional.empty() : Optional.of(partialReason));
+        return new Tier2Decode(detail, after.isEmpty());
+    }
+
+    private Tier2Decode decodeTrackState(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
+        final Optional<Object> trackObj =
+                readField(resolver, EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_TRACK_ALIAS, edit);
+        final HistoryTarget target = trackTarget(resolver, trackObj);
+        final Optional<String> before = formatTrackState(
+                resolver, readField(resolver, EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_BEFORE_ALIAS, edit));
+        final Optional<Object> afterField =
+                readField(resolver, EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_AFTER_ALIAS, edit);
+        Optional<String> after = formatTrackState(resolver, afterField);
+        if (afterField.isEmpty()
+                && context.allowLiveTargetPostState()
+                && authorized(resolver, TRACK_STATE_LIVE_ALIASES)) {
+            after = formatLiveTrackState(resolver, trackObj);
+        }
+        final boolean full = before.isPresent() && after.isPresent();
+        final HistoryChange change = new HistoryChange(
+                HistoryChange.Operation.SET, Optional.of(0), Optional.of("trackMarker"), before, after, OBJECT_CONTEXT);
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
+                summary(label),
+                full ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(change),
+                Optional.empty(),
+                full ? Optional.empty() : Optional.of("history.swing.movie.marker-partial"));
+        return new Tier2Decode(detail, after.isEmpty());
+    }
+
+    private static Optional<String> formatTrackState(
+            final VerifiedMemberResolver resolver, final Optional<Object> stateObj) {
+        if (stateObj.isEmpty()) {
+            return Optional.empty();
+        }
+        final Object raw = stateObj.orElseThrow();
+        final Optional<String> scalar = SwingUndoDecoderSupport.formatScalar(raw);
+        if (scalar.isPresent()) {
+            return scalar;
+        }
+        if (!authorized(resolver, TRACK_STATE_SNAPSHOT_ALIASES)) {
+            return Optional.empty();
+        }
+        final Optional<String> visible = readField(
+                        resolver, EditorSwingHistorySliceLoader.MOVIE_TRACK_STATE_SNAPSHOT_VISIBLE_ALIAS, raw)
+                .flatMap(SwingUndoDecoderSupport::formatScalar);
+        final Optional<String> editable = readField(
+                        resolver, EditorSwingHistorySliceLoader.MOVIE_TRACK_STATE_SNAPSHOT_EDITABLE_ALIAS, raw)
+                .flatMap(SwingUndoDecoderSupport::formatScalar);
+        if (visible.isPresent() && editable.isPresent()) {
+            return Optional.of(visible.orElseThrow() + "," + editable.orElseThrow());
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> formatLiveTrackState(
+            final VerifiedMemberResolver resolver, final Optional<Object> trackObj) {
+        if (trackObj.isEmpty()) {
+            return Optional.empty();
+        }
+        final Object track = trackObj.orElseThrow();
+        final Optional<String> visible = invoke(
+                        resolver, EditorSwingHistorySliceLoader.MOVIE_TRACK_VISIBLE_METHOD_ALIAS, track)
+                .flatMap(SwingUndoDecoderSupport::formatScalar);
+        final Optional<String> editable = invoke(
+                        resolver, EditorSwingHistorySliceLoader.MOVIE_TRACK_EDITABLE_METHOD_ALIAS, track)
+                .flatMap(SwingUndoDecoderSupport::formatScalar);
+        if (visible.isPresent() && editable.isPresent()) {
+            return Optional.of(visible.orElseThrow() + "," + editable.orElseThrow());
         }
         return Optional.empty();
     }
@@ -272,26 +406,35 @@ final class SwingMovieTrackUndoDecoder {
                 full ? Optional.empty() : Optional.of(partialReason));
     }
 
-    private HistoryEntryDetail decodeBounds(
-            final VerifiedMemberResolver resolver, final Object edit, final String label) {
-        final HistoryTarget target = trackTarget(
-                resolver, readField(resolver, EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_TRACK_ALIAS, edit));
+    private Tier2Decode decodeBounds(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
+        final Optional<Object> trackObj =
+                readField(resolver, EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_TRACK_ALIAS, edit);
+        final HistoryTarget target = trackTarget(resolver, trackObj);
         final Optional<String> before = formatBounds(
                 resolver,
                 edit,
                 EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_BEFORE_START_ALIAS,
                 EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_BEFORE_OFFSET_ALIAS,
                 EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_BEFORE_DURATION_ALIAS);
-        final Optional<String> after = formatBounds(
-                resolver,
-                edit,
-                EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_AFTER_START_ALIAS,
-                EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_AFTER_OFFSET_ALIAS,
-                EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_AFTER_DURATION_ALIAS);
+        Optional<String> after = Optional.empty();
+        if (isLazyPrimitiveAfterPopulated(edit)) {
+            after = formatBounds(
+                    resolver,
+                    edit,
+                    EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_AFTER_START_ALIAS,
+                    EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_AFTER_OFFSET_ALIAS,
+                    EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_AFTER_DURATION_ALIAS);
+        } else if (context.allowLiveTargetPostState() && authorized(resolver, TRACK_BOUNDS_LIVE_ALIASES)) {
+            after = formatLiveBounds(resolver, trackObj);
+        }
         final boolean full = before.isPresent() && after.isPresent();
         final HistoryChange change = new HistoryChange(
                 HistoryChange.Operation.SET, Optional.of(0), Optional.of("trackBounds"), before, after, OBJECT_CONTEXT);
-        return new HistoryEntryDetail(
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
                 summary(label),
                 full ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
                 HistoryOrigin.hostUnattributed(),
@@ -299,6 +442,29 @@ final class SwingMovieTrackUndoDecoder {
                 List.of(change),
                 Optional.empty(),
                 full ? Optional.empty() : Optional.of("history.swing.movie.bounds-partial"));
+        return new Tier2Decode(detail, after.isEmpty());
+    }
+
+    private static Optional<String> formatLiveBounds(
+            final VerifiedMemberResolver resolver, final Optional<Object> trackObj) {
+        if (trackObj.isEmpty()) {
+            return Optional.empty();
+        }
+        final Object track = trackObj.orElseThrow();
+        final Optional<String> start = invoke(
+                        resolver, EditorSwingHistorySliceLoader.MOVIE_TRACK_START_METHOD_ALIAS, track)
+                .flatMap(SwingUndoDecoderSupport::formatScalar);
+        final Optional<String> offset = invoke(
+                        resolver, EditorSwingHistorySliceLoader.MOVIE_TRACK_INTERNAL_OFFSET_METHOD_ALIAS, track)
+                .flatMap(SwingUndoDecoderSupport::formatScalar);
+        final Optional<String> duration = invoke(
+                        resolver, EditorSwingHistorySliceLoader.MOVIE_TRACK_DURATION_METHOD_ALIAS, track)
+                .flatMap(SwingUndoDecoderSupport::formatScalar);
+        if (start.isEmpty() || offset.isEmpty() || duration.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(HistoryVocabulary.encodeValueToken(
+                "MOVIE_TRACK_BOUNDS", start.orElseThrow(), offset.orElseThrow(), duration.orElseThrow()));
     }
 
     private HistoryEntryDetail decodeMembership(
@@ -329,22 +495,29 @@ final class SwingMovieTrackUndoDecoder {
                 full ? Optional.empty() : Optional.of("history.swing.movie.membership-partial"));
     }
 
-    private HistoryEntryDetail decodeAttr(
-            final VerifiedMemberResolver resolver, final Object edit, final String label) {
+    private Tier2Decode decodeAttr(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
         final Optional<Object> targetObj =
                 readField(resolver, EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_TARGET_ALIAS, edit);
         final Optional<Object> beforeObj =
                 readField(resolver, EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_BEFORE_ALIAS, edit);
-        final Optional<Object> afterObj =
+        Optional<Object> afterObj =
                 readField(resolver, EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_AFTER_ALIAS, edit);
+        if (afterObj.isEmpty() && context.allowLiveTargetPostState()) {
+            afterObj = targetObj;
+        }
+        final Optional<Object> effectiveAfter = afterObj;
         final HistoryTarget target =
-                attrTarget(resolver, targetObj.or(() -> afterObj).or(() -> beforeObj));
+                attrTarget(resolver, targetObj.or(() -> effectiveAfter).or(() -> beforeObj));
         final Optional<String> before = formatAttrValue(resolver, beforeObj);
-        final Optional<String> after = formatAttrValue(resolver, afterObj);
+        final Optional<String> after = formatAttrValue(resolver, effectiveAfter);
         final boolean full = before.isPresent() && after.isPresent();
         final HistoryChange change = new HistoryChange(
                 HistoryChange.Operation.SET, Optional.of(0), Optional.of("movieAttr"), before, after, OBJECT_CONTEXT);
-        return new HistoryEntryDetail(
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
                 summary(label),
                 full ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
                 HistoryOrigin.hostUnattributed(),
@@ -352,6 +525,7 @@ final class SwingMovieTrackUndoDecoder {
                 List.of(change),
                 Optional.empty(),
                 full ? Optional.empty() : Optional.of("history.swing.movie.attr-partial"));
+        return new Tier2Decode(detail, after.isEmpty());
     }
 
     private static Optional<String> formatBounds(
