@@ -395,7 +395,11 @@ class ReviewedMethodShapeTest {
         if (jars.isEmpty()) {
             return;
         }
-        assertEquals(21, jars.size(), "expected 21 reviewed Cubism JARs under " + root);
+        assertEquals(
+                dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions()
+                        .size(),
+                jars.size(),
+                "expected all reviewed Cubism JARs under " + root);
 
         int classesChecked = 0;
         int methodsChecked = 0;

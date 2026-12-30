@@ -1823,7 +1823,12 @@ class McpAnimationDomainTest {
         for (String toolName : List.of(McpAnimationDomain.BOOKMARK_READ, McpAnimationDomain.BOOKMARK_WRITE)) {
             final var registration = fixture.catalog.registration(toolName);
             assertEquals(McpExecutionAffinity.UI_THREAD, registration.affinity(), toolName + " affinity");
-            assertEquals(21, registration.versionSupport().supportedVersions().size(), toolName + " versions");
+            assertEquals(
+                    dev.turboism.plugin.mcp.support.ReviewedVersions.since("5.0.00").stream()
+                            .sorted()
+                            .toList(),
+                    registration.versionSupport().supportedVersions(),
+                    toolName + " versions");
             assertTrue(registration.versionSupport().supportedVersions().contains("5.0.00"), toolName);
             assertTrue(registration.versionSupport().supportedVersions().contains("5.1.03"), toolName);
             assertTrue(registration.versionSupport().supportedVersions().contains("5.2.00"), toolName);

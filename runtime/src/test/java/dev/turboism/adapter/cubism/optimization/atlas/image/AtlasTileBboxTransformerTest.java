@@ -95,7 +95,10 @@ final class AtlasTileBboxTransformerTest {
                             ? "com/live2d/util/f/g"
                             : version.compareTo("5.0.03") < 0 ? "com/live2d/util/d/g" : "com/live2d/util/e/g");
         }
-        assertEquals(21, reviewed.size());
+        assertEquals(
+                dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions()
+                        .size(),
+                reviewed.size());
         assertEquals(
                 new java.util.LinkedHashSet<>(reviewed.values()),
                 java.util.Arrays.stream(AtlasTileBboxTarget.REVIEWED)

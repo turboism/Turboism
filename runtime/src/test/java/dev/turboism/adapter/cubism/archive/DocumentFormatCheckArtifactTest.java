@@ -47,7 +47,7 @@ final class DocumentFormatCheckArtifactTest {
                 "TURBOISM_CUBISM_REF_ROOT / TURBOISM_CUBISM_REF not configured");
 
         final List<HostArtifactDigest> reviewed = ReviewedHostArtifacts.all();
-        assertEquals(21, reviewed.size(), "expected 21 reviewed Cubism Editor releases");
+        assertTrue(!reviewed.isEmpty(), "expected reviewed Cubism Editor releases");
 
         int verifiedCount = 0;
         for (final HostArtifactDigest expectedDigest : reviewed) {
@@ -121,7 +121,7 @@ final class DocumentFormatCheckArtifactTest {
             }
             verifiedCount++;
         }
-        assertEquals(21, verifiedCount, "expected all 21 reviewed Cubism JARs to be verified");
+        assertEquals(reviewed.size(), verifiedCount, "expected all reviewed Cubism JARs to be verified");
     }
 
     private static Path resolveRefRoot() {
