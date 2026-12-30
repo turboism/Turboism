@@ -22,6 +22,12 @@ import re
 import sys
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from turboism_dev.java_source import strip_java_comments_and_strings
+
 CUBISM_JAR_ASSUMPTION_MARKERS: tuple[str, ...] = (
     "TURBOISM_CUBISM_REF",
     "cubism-host-artifacts",
@@ -96,68 +102,6 @@ EXCLUDED_COVERAGE_TEST_FILES: frozenset[str] = frozenset(
 )
 
 
-def _strip_java_comments_and_strings(text: str) -> str:
-    """Strip Java comments, text blocks, and string/char literals while preserving structure."""
-    out: list[str] = []
-    idx = 0
-    length = len(text)
-    while idx < length:
-        ch = text[idx]
-        nxt = text[idx + 1] if idx + 1 < length else ""
-        if ch == "/" and nxt == "/":
-            idx += 2
-            while idx < length and text[idx] != "\n":
-                idx += 1
-            out.append(" ")
-        elif ch == "/" and nxt == "*":
-            idx += 2
-            while idx + 1 < length and not (text[idx] == "*" and text[idx + 1] == "/"):
-                if text[idx] == "\n":
-                    out.append("\n")
-                idx += 1
-            idx += 2
-            out.append(" ")
-        elif text[idx : idx + 3] == '"""':
-            idx += 3
-            out.append('""')
-            while idx < length:
-                if text[idx] == "\\" and idx + 1 < length:
-                    idx += 2
-                elif text[idx : idx + 3] == '"""':
-                    idx += 3
-                    break
-                else:
-                    if text[idx] == "\n":
-                        out.append("\n")
-                    idx += 1
-        elif ch == '"':
-            idx += 1
-            out.append('""')
-            while idx < length:
-                if text[idx] == "\\" and idx + 1 < length:
-                    idx += 2
-                elif text[idx] == '"':
-                    idx += 1
-                    break
-                else:
-                    idx += 1
-        elif ch == "'":
-            idx += 1
-            out.append("''")
-            while idx < length:
-                if text[idx] == "\\" and idx + 1 < length:
-                    idx += 2
-                elif text[idx] == "'":
-                    idx += 1
-                    break
-                else:
-                    idx += 1
-        else:
-            out.append(ch)
-            idx += 1
-    return "".join(out)
-
-
 def _strip_java_imports(text: str) -> str:
     """Remove Java import statements so imported names cannot trigger false matches."""
     return re.sub(r"^\s*import\s+[^;]+;\s*$", "", text, flags=re.MULTILINE)
@@ -165,7 +109,7 @@ def _strip_java_imports(text: str) -> str:
 
 def _sanitize_java_source(text: str) -> str:
     """Strip comments, string/char literals, and import statements from Java source."""
-    return _strip_java_imports(_strip_java_comments_and_strings(text))
+    return _strip_java_imports(strip_java_comments_and_strings(text))
 
 
 def _find_annotated_declaration_open_brace(cleaned: str, start_idx: int) -> int | None:
