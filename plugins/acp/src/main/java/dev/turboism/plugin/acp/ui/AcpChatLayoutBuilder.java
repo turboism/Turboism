@@ -898,7 +898,7 @@ final class AcpChatLayoutBuilder {
     }
 
     JFrame frame(final String titleKey) {
-        final JFrame frame = TurboismWindowFactory.frame(window.localization.text(titleKey));
+        final JFrame frame = TurboismWindowFactory.frame(window.localization.text(titleKey), true);
         if (frame == null) throw new IllegalStateException("Swing is unavailable in a headless JVM");
         return frame;
     }
