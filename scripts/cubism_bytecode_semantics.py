@@ -3,8 +3,9 @@
 
 Verifies semantic invariants beyond structural class/member existence for:
 1. ``CubismIdConverter`` To21/To30 dispatch targets in ``-editor-command-extended.json``.
-2. Movie-track start/duration/bounds edits and anime scene fade-in/fade-out edits in
-   ``-editor-swing-history.json``.
+2. Movie-track start/duration/bounds edits, anime scene fade-in/fade-out edits,
+   Morph Editor texture deletion (``morphEditor/a/a``), and point-shape add/remove
+   edits (``view/event/aj$a``) in ``-editor-swing-history.json``.
 """
 
 from __future__ import annotations
@@ -84,6 +85,47 @@ _ANIME_FADE_FIELD_SPECS = (
         "setFadeOutMSec",
         3,
     ),
+)
+
+_TEXTURE_MANAGER_OWNER = "jp/live2d/cubism/ui/morphEditor/TextureManager"
+_TEXTURE_IMAGE_DESC = "Ljp/live2d/cubism/ui/morphEditor/TextureImage;"
+_MORPH_TEXTURE_REMOVE_CLASS_ALIAS = (
+    "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.class"
+)
+_MORPH_TEXTURE_REMOVE_MANAGER_ALIAS = (
+    "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.manager"
+)
+_MORPH_TEXTURE_REMOVE_TEXTURE_ALIAS = (
+    "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.texture"
+)
+_MORPH_TEXTURE_REMOVE_INDEX_ALIAS = (
+    "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-editor-a-a.index"
+)
+
+_POINT_SHAPE_FILL_OWNER = "jp/noids/model3Dp/parts/draw/data/DDPointShapeFill"
+_POINT_SHAPE_FILL_POINT_DESC = "Ljp/noids/model3Dp/parts/draw/data/DDPointShapeFill$a;"
+_TYPE_EDITOR_POINT_DESC = "Ljp/live2d/type_editor/g;"
+_POINT_SHAPE_INSERT_DESC = (
+    f"({_TYPE_EDITOR_POINT_DESC}FZZ{_POINT_SHAPE_FILL_POINT_DESC}){_POINT_SHAPE_FILL_POINT_DESC}"
+)
+_POINT_SHAPE_DELETE_DESC = f"([{_POINT_SHAPE_FILL_POINT_DESC})Z"
+_AJ_A_CLASS_ALIAS = (
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.class"
+)
+_AJ_A_TARGET_FILL_ALIAS = (
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-0.target"
+)
+_AJ_A_TARGET_POINT_ALIAS = (
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-1.target"
+)
+_AJ_A_ANCHOR_ALIAS = (
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-2.count"
+)
+_AJ_A_COORD_ALIAS = (
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-3.count"
+)
+_AJ_A_ADD_FLAG_ALIAS = (
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-view-event-aj-a.slot-6.add-flag"
 )
 
 _JVM_OP_LENGTH_2 = frozenset(
@@ -229,8 +271,10 @@ def _parse_class_method_code(
     return methods, cp, None
 
 
-def _decode_method_instructions(code_bytes: bytes, cp: list[Any]) -> list[tuple[int, Any]]:
-    """Decode JVM bytecode into (opcode, resolved_operand) tuples."""
+def _decode_method_instructions_with_pc(
+    code_bytes: bytes, cp: list[Any]
+) -> list[tuple[int, int, Any]]:
+    """Decode JVM bytecode into (pc, opcode, resolved_operand) tuples."""
 
     def utf8(idx: int) -> str:
         """Return the UTF-8 string entry at constant-pool index ``idx``."""
@@ -242,54 +286,65 @@ def _decode_method_instructions(code_bytes: bytes, cp: list[Any]) -> list[tuple[
         _, n_idx, d_idx = cp[nt_idx]
         return utf8(cp[c_idx][1]), utf8(n_idx), utf8(d_idx)
 
-    instructions: list[tuple[int, Any]] = []
+    instructions: list[tuple[int, int, Any]] = []
     pc = 0
     end = len(code_bytes)
     while pc < end:
         op = code_bytes[pc]
         if op in (0xB2, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8):
             (idx,) = struct.unpack_from(">H", code_bytes, pc + 1)
-            instructions.append((op, member_ref(idx)))
+            instructions.append((pc, op, member_ref(idx)))
             pc += 3
         elif op == 0xB9:  # invokeinterface
             (idx,) = struct.unpack_from(">H", code_bytes, pc + 1)
-            instructions.append((op, member_ref(idx)))
+            instructions.append((pc, op, member_ref(idx)))
             pc += 5
+        elif op in (0x99, 0x9A, 0xA7):  # ifeq, ifne, goto
+            (offset,) = struct.unpack_from(">h", code_bytes, pc + 1)
+            instructions.append((pc, op, pc + offset))
+            pc += 3
         elif op == 0x15:  # iload <index>
-            instructions.append((op, code_bytes[pc + 1]))
+            instructions.append((pc, op, code_bytes[pc + 1]))
             pc += 2
         elif op == 0xC4:  # wide
             sub_op = code_bytes[pc + 1]
-            instructions.append((op, sub_op))
+            instructions.append((pc, op, sub_op))
             pc += 6 if sub_op == 0x84 else 4
         elif op == 0xC5:  # multianewarray
-            instructions.append((op, None))
+            instructions.append((pc, op, None))
             pc += 4
         elif op == 0xAA:  # tableswitch
             pad = (4 - ((pc + 1) % 4)) % 4
             base = pc + 1 + pad
             _default, low, high = struct.unpack_from(">iii", code_bytes, base)
-            instructions.append((op, None))
+            instructions.append((pc, op, None))
             pc = base + 12 + (high - low + 1) * 4
         elif op == 0xAB:  # lookupswitch
             pad = (4 - ((pc + 1) % 4)) % 4
             base = pc + 1 + pad
             _default, npairs = struct.unpack_from(">ii", code_bytes, base)
-            instructions.append((op, None))
+            instructions.append((pc, op, None))
             pc = base + 8 + npairs * 8
         elif op in _JVM_OP_LENGTH_2:
-            instructions.append((op, None))
+            instructions.append((pc, op, None))
             pc += 2
         elif op in _JVM_OP_LENGTH_3:
-            instructions.append((op, None))
+            instructions.append((pc, op, None))
             pc += 3
         elif op in _JVM_OP_LENGTH_5:
-            instructions.append((op, None))
+            instructions.append((pc, op, None))
             pc += 5
         else:
-            instructions.append((op, None))
+            instructions.append((pc, op, None))
             pc += 1
     return instructions
+
+
+def _decode_method_instructions(code_bytes: bytes, cp: list[Any]) -> list[tuple[int, Any]]:
+    """Decode JVM bytecode into (opcode, resolved_operand) tuples."""
+    return [
+        (op, operand) for _pc, op, operand in _decode_method_instructions_with_pc(code_bytes, cp)
+    ]
 
 
 def _extract_id_converter_dispatch_targets(
@@ -415,6 +470,37 @@ def _extract_getter_setter_field_bindings(
     return getter_to_fields, field_to_setters, iload_to_fields, invokes
 
 
+def _require_field_selector(
+    by_alias: dict[str, dict[str, Any]],
+    alias: str,
+    expected_owner: str,
+    expected_descriptor: str,
+    filename: str,
+    version: str,
+    failures: list[str],
+) -> str | None:
+    """Validate that a field selector exists with expected_owner and expected_descriptor."""
+    sel = by_alias.get(alias)
+    if sel is None:
+        failures.append(f"{filename}: missing required selector {alias!r} on {version}")
+        return None
+    if (
+        sel.get("ownerInternalName") != expected_owner
+        or sel.get("descriptor") != expected_descriptor
+    ):
+        failures.append(
+            f"{filename}: selector {alias!r} on {version} declares "
+            f"{sel.get('ownerInternalName')}.{sel.get('memberName')}:{sel.get('descriptor')}, "
+            f"expected owner {expected_owner} with descriptor {expected_descriptor}"
+        )
+        return None
+    member = sel.get("memberName")
+    if not isinstance(member, str) or not member:
+        failures.append(f"{filename}: selector {alias!r} on {version} has empty memberName")
+        return None
+    return member
+
+
 def _require_int_field_selector(
     by_alias: dict[str, dict[str, Any]],
     alias: str,
@@ -424,22 +510,65 @@ def _require_int_field_selector(
     failures: list[str],
 ) -> str | None:
     """Validate that an integer field selector exists and belongs to expected_owner."""
-    sel = by_alias.get(alias)
-    if sel is None:
-        failures.append(f"{filename}: missing required selector {alias!r} on {version}")
-        return None
-    if sel.get("ownerInternalName") != expected_owner or sel.get("descriptor") != "I":
-        failures.append(
-            f"{filename}: selector {alias!r} on {version} declares "
-            f"{sel.get('ownerInternalName')}.{sel.get('memberName')}:{sel.get('descriptor')}, "
-            f"expected owner {expected_owner} with descriptor I"
-        )
-        return None
-    member = sel.get("memberName")
-    if not isinstance(member, str) or not member:
-        failures.append(f"{filename}: selector {alias!r} on {version} has empty memberName")
-        return None
-    return member
+    return _require_field_selector(
+        by_alias, alias, expected_owner, "I", filename, version, failures
+    )
+
+
+def _extract_flag_branch_invokes(
+    code_bytes: bytes,
+    cp: list[Any],
+    owner_internal_name: str,
+    flag_field: str,
+    methods: dict[tuple[str, str], bytes],
+) -> tuple[set[tuple[str, str, str]], set[tuple[str, str, str]]] | None:
+    """Extract invoked method refs on the true/false branches of ``getfield <flag_field>:Z``."""
+    instrs = _decode_method_instructions_with_pc(code_bytes, cp)
+    flag_ref = (owner_internal_name, flag_field, "Z")
+
+    def collect_invokes(start_pc: int, stop_pc: int | None) -> set[tuple[str, str, str]]:
+        """Collect method calls from start_pc until stop_pc, goto, or return, inlining 1-hop owner helpers."""
+        found: set[tuple[str, str, str]] = set()
+        for pc, op, operand in instrs:
+            if pc < start_pc:
+                continue
+            if stop_pc is not None and pc >= stop_pc:
+                break
+            if op in (0xA7, 0xB1):  # goto or return terminates branch
+                break
+            if op in (0xB6, 0xB7, 0xB8, 0xB9) and isinstance(operand, tuple):
+                found.add(operand)
+                if operand[0] == owner_internal_name and operand[2] == "()V":
+                    helper_code = methods.get((operand[1], operand[2]))
+                    if helper_code is not None:
+                        _, _, _, helper_invokes = _extract_getter_setter_field_bindings(
+                            helper_code, cp, owner_internal_name
+                        )
+                        found.update(helper_invokes)
+        return found
+
+    for idx in range(len(instrs) - 1):
+        _pc, op, operand = instrs[idx]
+        next_pc, next_op, next_operand = instrs[idx + 1]
+        if (
+            op == 0xB4
+            and operand == flag_ref
+            and next_op in (0x99, 0x9A)
+            and isinstance(next_operand, int)
+        ):
+            fallthrough_pc = next_pc + 3
+            jumped_pc = next_operand
+            merge_pc: int | None = None
+            for pc, b_op, b_operand in instrs:
+                if fallthrough_pc <= pc < jumped_pc and b_op == 0xA7 and isinstance(b_operand, int):
+                    merge_pc = b_operand
+                    break
+            fallthrough_invokes = collect_invokes(fallthrough_pc, jumped_pc)
+            jumped_invokes = collect_invokes(jumped_pc, merge_pc)
+            if next_op == 0x99:  # ifeq: jump when false, fallthrough when true
+                return fallthrough_invokes, jumped_invokes
+            return jumped_invokes, fallthrough_invokes
+    return None
 
 
 def verify_editor_swing_history_undo_semantics(
@@ -538,82 +667,295 @@ def verify_editor_swing_history_undo_semantics(
 
     check_track_edit("movie-track.bounds-edit", _BOUNDS_EDIT_CLASS_ALIAS, _BOUNDS_EDIT_FIELD_SPECS)
 
-    # Verify anime scene fade-in/fade-out edit (jp/live2d/anime/ctrl/a/f)
-    anime_cls_sel = by_alias.get(_ANIME_FADE_CLASS_ALIAS)
-    if anime_cls_sel is None:
-        failures.append(
-            f"{filename}: missing required selector {_ANIME_FADE_CLASS_ALIAS!r} on {version}"
-        )
-        return failures
-    anime_owner = anime_cls_sel.get("ownerInternalName")
-    if not isinstance(anime_owner, str) or not anime_owner:
-        failures.append(
-            f"{filename}: selector {_ANIME_FADE_CLASS_ALIAS!r} has empty ownerInternalName on {version}"
-        )
-        return failures
-    anime_methods, anime_cp, anime_error = _parse_class_method_code(jar_index, anime_owner)
-    if anime_error is not None:
-        failures.append(
-            f"{filename}: anime.scene-fade semantic check failed on {version}: {anime_error}"
-        )
-        return failures
-    anime_init = anime_methods.get(("<init>", "(Ljp/noids/movie/scene/MvScene;II)V"))
-    anime_redo = anime_methods.get(("redo", "()V"))
-    anime_undo = anime_methods.get(("undo", "()V"))
-    if anime_init is None or anime_redo is None or anime_undo is None:
-        failures.append(
-            f"{filename}: anime.scene-fade ({anime_owner}) on {version} missing "
-            "<init>(MvScene,int,int), redo(), or undo()"
-        )
-        return failures
-    _, _, anime_init_iloads, anime_init_invokes = _extract_getter_setter_field_bindings(
-        anime_init, anime_cp, anime_owner
-    )
-    anime_redo_getters, anime_redo_setters, _, _ = _extract_getter_setter_field_bindings(
-        anime_redo, anime_cp, anime_owner
-    )
-    anime_undo_getters, anime_undo_setters, _, _ = _extract_getter_setter_field_bindings(
-        anime_undo, anime_cp, anime_owner
-    )
-    if (anime_owner, "redo", "()V") not in anime_init_invokes:
-        failures.append(
-            f"{filename}: anime.scene-fade ({anime_owner}) on {version} <init> does not invoke redo()"
-        )
-    for before_alias, after_alias, getter_name, setter_name, param_slot in _ANIME_FADE_FIELD_SPECS:
-        before_field = _require_int_field_selector(
-            by_alias, before_alias, anime_owner, filename, version, failures
-        )
-        after_field = _require_int_field_selector(
-            by_alias, after_alias, anime_owner, filename, version, failures
-        )
-        if before_field is None or after_field is None:
-            continue
-        getter_ref = (_MV_MOVIE_INFO_OWNER, getter_name, "()I")
-        setter_ref = (_MV_MOVIE_INFO_OWNER, setter_name, "(I)V")
-        if after_field not in anime_init_iloads.get(param_slot, set()):
+    def check_anime_fade() -> None:
+        """Verify anime scene fade-in/fade-out edit (jp/live2d/anime/ctrl/a/f)."""
+        anime_cls_sel = by_alias.get(_ANIME_FADE_CLASS_ALIAS)
+        if anime_cls_sel is None:
             failures.append(
-                f"{filename}: anime.scene-fade ({anime_owner}) on {version} <init> does not store "
-                f"param slot {param_slot} into {after_alias!r} (field {after_field!r})"
+                f"{filename}: missing required selector {_ANIME_FADE_CLASS_ALIAS!r} on {version}"
             )
-        if before_field not in anime_redo_getters.get(getter_ref, set()):
+            return
+        anime_owner = anime_cls_sel.get("ownerInternalName")
+        if not isinstance(anime_owner, str) or not anime_owner:
             failures.append(
-                f"{filename}: anime.scene-fade ({anime_owner}) on {version} redo() does not store "
-                f"MvMovieInfo.{getter_name}() into {before_alias!r} (field {before_field!r})"
+                f"{filename}: selector {_ANIME_FADE_CLASS_ALIAS!r} has empty ownerInternalName on {version}"
             )
-        if setter_ref not in anime_redo_setters.get(after_field, set()):
+            return
+        anime_methods, anime_cp, anime_error = _parse_class_method_code(jar_index, anime_owner)
+        if anime_error is not None:
             failures.append(
-                f"{filename}: anime.scene-fade ({anime_owner}) on {version} redo() does not pass "
-                f"{after_alias!r} (field {after_field!r}) to MvMovieInfo.{setter_name}(I)"
+                f"{filename}: anime.scene-fade semantic check failed on {version}: {anime_error}"
             )
-        if after_field not in anime_undo_getters.get(getter_ref, set()):
+            return
+        anime_init = anime_methods.get(("<init>", "(Ljp/noids/movie/scene/MvScene;II)V"))
+        anime_redo = anime_methods.get(("redo", "()V"))
+        anime_undo = anime_methods.get(("undo", "()V"))
+        if anime_init is None or anime_redo is None or anime_undo is None:
             failures.append(
-                f"{filename}: anime.scene-fade ({anime_owner}) on {version} undo() does not store "
-                f"MvMovieInfo.{getter_name}() into {after_alias!r} (field {after_field!r})"
+                f"{filename}: anime.scene-fade ({anime_owner}) on {version} missing "
+                "<init>(MvScene,int,int), redo(), or undo()"
             )
-        if setter_ref not in anime_undo_setters.get(before_field, set()):
+            return
+        _, _, anime_init_iloads, anime_init_invokes = _extract_getter_setter_field_bindings(
+            anime_init, anime_cp, anime_owner
+        )
+        anime_redo_getters, anime_redo_setters, _, _ = _extract_getter_setter_field_bindings(
+            anime_redo, anime_cp, anime_owner
+        )
+        anime_undo_getters, anime_undo_setters, _, _ = _extract_getter_setter_field_bindings(
+            anime_undo, anime_cp, anime_owner
+        )
+        if (anime_owner, "redo", "()V") not in anime_init_invokes:
             failures.append(
-                f"{filename}: anime.scene-fade ({anime_owner}) on {version} undo() does not pass "
-                f"{before_alias!r} (field {before_field!r}) to MvMovieInfo.{setter_name}(I)"
+                f"{filename}: anime.scene-fade ({anime_owner}) on {version} <init> does not invoke redo()"
             )
+        for (
+            before_alias,
+            after_alias,
+            getter_name,
+            setter_name,
+            param_slot,
+        ) in _ANIME_FADE_FIELD_SPECS:
+            before_field = _require_int_field_selector(
+                by_alias, before_alias, anime_owner, filename, version, failures
+            )
+            after_field = _require_int_field_selector(
+                by_alias, after_alias, anime_owner, filename, version, failures
+            )
+            if before_field is None or after_field is None:
+                continue
+            getter_ref = (_MV_MOVIE_INFO_OWNER, getter_name, "()I")
+            setter_ref = (_MV_MOVIE_INFO_OWNER, setter_name, "(I)V")
+            if after_field not in anime_init_iloads.get(param_slot, set()):
+                failures.append(
+                    f"{filename}: anime.scene-fade ({anime_owner}) on {version} <init> does not store "
+                    f"param slot {param_slot} into {after_alias!r} (field {after_field!r})"
+                )
+            if before_field not in anime_redo_getters.get(getter_ref, set()):
+                failures.append(
+                    f"{filename}: anime.scene-fade ({anime_owner}) on {version} redo() does not store "
+                    f"MvMovieInfo.{getter_name}() into {before_alias!r} (field {before_field!r})"
+                )
+            if setter_ref not in anime_redo_setters.get(after_field, set()):
+                failures.append(
+                    f"{filename}: anime.scene-fade ({anime_owner}) on {version} redo() does not pass "
+                    f"{after_alias!r} (field {after_field!r}) to MvMovieInfo.{setter_name}(I)"
+                )
+            if after_field not in anime_undo_getters.get(getter_ref, set()):
+                failures.append(
+                    f"{filename}: anime.scene-fade ({anime_owner}) on {version} undo() does not store "
+                    f"MvMovieInfo.{getter_name}() into {after_alias!r} (field {after_field!r})"
+                )
+            if setter_ref not in anime_undo_setters.get(before_field, set()):
+                failures.append(
+                    f"{filename}: anime.scene-fade ({anime_owner}) on {version} undo() does not pass "
+                    f"{before_alias!r} (field {before_field!r}) to MvMovieInfo.{setter_name}(I)"
+                )
+
+    def check_morph_texture_remove() -> None:
+        """Verify Morph Editor texture deletion edit (jp/live2d/cubism/ui/morphEditor/a/a)."""
+        cls_sel = by_alias.get(_MORPH_TEXTURE_REMOVE_CLASS_ALIAS)
+        if cls_sel is None:
+            failures.append(
+                f"{filename}: missing required selector {_MORPH_TEXTURE_REMOVE_CLASS_ALIAS!r} on {version}"
+            )
+            return
+        owner = cls_sel.get("ownerInternalName")
+        if not isinstance(owner, str) or not owner:
+            failures.append(
+                f"{filename}: selector {_MORPH_TEXTURE_REMOVE_CLASS_ALIAS!r} has empty ownerInternalName on {version}"
+            )
+            return
+        _require_field_selector(
+            by_alias,
+            _MORPH_TEXTURE_REMOVE_MANAGER_ALIAS,
+            owner,
+            f"L{_TEXTURE_MANAGER_OWNER};",
+            filename,
+            version,
+            failures,
+        )
+        _require_field_selector(
+            by_alias,
+            _MORPH_TEXTURE_REMOVE_TEXTURE_ALIAS,
+            owner,
+            _TEXTURE_IMAGE_DESC,
+            filename,
+            version,
+            failures,
+        )
+        index_field = _require_int_field_selector(
+            by_alias, _MORPH_TEXTURE_REMOVE_INDEX_ALIAS, owner, filename, version, failures
+        )
+        if index_field is None:
+            return
+        methods, cp, error = _parse_class_method_code(jar_index, owner)
+        if error is not None:
+            failures.append(
+                f"{filename}: morph-editor.texture-remove semantic check failed on {version}: {error}"
+            )
+            return
+        redo_code = methods.get(("redo", "()V"))
+        undo_code = methods.get(("undo", "()V"))
+        if redo_code is None or undo_code is None:
+            failures.append(
+                f"{filename}: morph-editor.texture-remove ({owner}) on {version} missing redo() or undo()"
+            )
+            return
+        redo_getters, _, _, redo_invokes = _extract_getter_setter_field_bindings(
+            redo_code, cp, owner
+        )
+        _, undo_setters, _, undo_invokes = _extract_getter_setter_field_bindings(
+            undo_code, cp, owner
+        )
+        get_no_ref = (_TEXTURE_MANAGER_OWNER, "getTextureImageNo", f"({_TEXTURE_IMAGE_DESC})I")
+        delete_ref = (_TEXTURE_MANAGER_OWNER, "deleteTextureImage", f"({_TEXTURE_IMAGE_DESC})Z")
+        insert_ref = (_TEXTURE_MANAGER_OWNER, "insertTextureImage", f"({_TEXTURE_IMAGE_DESC}I)I")
+        if index_field not in redo_getters.get(get_no_ref, set()):
+            failures.append(
+                f"{filename}: morph-editor.texture-remove ({owner}) on {version} redo() does not store "
+                f"TextureManager.getTextureImageNo() into {_MORPH_TEXTURE_REMOVE_INDEX_ALIAS!r} "
+                f"(field {index_field!r})"
+            )
+        if delete_ref not in redo_invokes:
+            failures.append(
+                f"{filename}: morph-editor.texture-remove ({owner}) on {version} redo() does not call "
+                "TextureManager.deleteTextureImage(TextureImage)"
+            )
+        if insert_ref in redo_invokes:
+            failures.append(
+                f"{filename}: morph-editor.texture-remove ({owner}) on {version} redo() unexpectedly calls "
+                "TextureManager.insertTextureImage"
+            )
+        if insert_ref not in undo_setters.get(index_field, set()):
+            failures.append(
+                f"{filename}: morph-editor.texture-remove ({owner}) on {version} undo() does not pass "
+                f"{_MORPH_TEXTURE_REMOVE_INDEX_ALIAS!r} (field {index_field!r}) to "
+                "TextureManager.insertTextureImage(TextureImage, int)"
+            )
+        if delete_ref in undo_invokes:
+            failures.append(
+                f"{filename}: morph-editor.texture-remove ({owner}) on {version} undo() unexpectedly calls "
+                "TextureManager.deleteTextureImage"
+            )
+
+    def check_point_shape_add_remove() -> None:
+        """Verify point-shape add/remove dual-mode edit (jp/live2d/cubism/view/event/aj$a)."""
+        cls_sel = by_alias.get(_AJ_A_CLASS_ALIAS)
+        if cls_sel is None:
+            failures.append(
+                f"{filename}: missing required selector {_AJ_A_CLASS_ALIAS!r} on {version}"
+            )
+            return
+        owner = cls_sel.get("ownerInternalName")
+        if not isinstance(owner, str) or not owner:
+            failures.append(
+                f"{filename}: selector {_AJ_A_CLASS_ALIAS!r} has empty ownerInternalName on {version}"
+            )
+            return
+        _require_field_selector(
+            by_alias,
+            _AJ_A_TARGET_FILL_ALIAS,
+            owner,
+            f"L{_POINT_SHAPE_FILL_OWNER};",
+            filename,
+            version,
+            failures,
+        )
+        _require_field_selector(
+            by_alias,
+            _AJ_A_TARGET_POINT_ALIAS,
+            owner,
+            _POINT_SHAPE_FILL_POINT_DESC,
+            filename,
+            version,
+            failures,
+        )
+        _require_field_selector(
+            by_alias,
+            _AJ_A_ANCHOR_ALIAS,
+            owner,
+            _POINT_SHAPE_FILL_POINT_DESC,
+            filename,
+            version,
+            failures,
+        )
+        _require_field_selector(
+            by_alias,
+            _AJ_A_COORD_ALIAS,
+            owner,
+            _TYPE_EDITOR_POINT_DESC,
+            filename,
+            version,
+            failures,
+        )
+        add_flag_field = _require_field_selector(
+            by_alias,
+            _AJ_A_ADD_FLAG_ALIAS,
+            owner,
+            "Z",
+            filename,
+            version,
+            failures,
+        )
+        if add_flag_field is None:
+            return
+        methods, cp, error = _parse_class_method_code(jar_index, owner)
+        if error is not None:
+            failures.append(
+                f"{filename}: legacy-ui.aj$a semantic check failed on {version}: {error}"
+            )
+            return
+        redo_code = methods.get(("redo", "()V"))
+        undo_code = methods.get(("undo", "()V"))
+        if redo_code is None or undo_code is None:
+            failures.append(
+                f"{filename}: legacy-ui.aj$a ({owner}) on {version} missing redo() or undo()"
+            )
+            return
+        insert_point_ref = (_POINT_SHAPE_FILL_OWNER, "insertNewPoint", _POINT_SHAPE_INSERT_DESC)
+        delete_points_ref = (_POINT_SHAPE_FILL_OWNER, "deletePoints", _POINT_SHAPE_DELETE_DESC)
+
+        redo_branches = _extract_flag_branch_invokes(redo_code, cp, owner, add_flag_field, methods)
+        if redo_branches is None:
+            failures.append(
+                f"{filename}: legacy-ui.aj$a ({owner}) on {version} redo() does not branch on "
+                f"{_AJ_A_ADD_FLAG_ALIAS!r} (field {add_flag_field!r})"
+            )
+        else:
+            redo_true, redo_false = redo_branches
+            if insert_point_ref not in redo_true or delete_points_ref in redo_true:
+                failures.append(
+                    f"{filename}: legacy-ui.aj$a ({owner}) on {version} redo() true-branch for "
+                    f"{add_flag_field!r} must invoke DDPointShapeFill.insertNewPoint (not deletePoints)"
+                )
+            if delete_points_ref not in redo_false or insert_point_ref in redo_false:
+                failures.append(
+                    f"{filename}: legacy-ui.aj$a ({owner}) on {version} redo() false-branch for "
+                    f"{add_flag_field!r} must invoke DDPointShapeFill.deletePoints (not insertNewPoint)"
+                )
+
+        undo_branches = _extract_flag_branch_invokes(undo_code, cp, owner, add_flag_field, methods)
+        if undo_branches is None:
+            failures.append(
+                f"{filename}: legacy-ui.aj$a ({owner}) on {version} undo() does not branch on "
+                f"{_AJ_A_ADD_FLAG_ALIAS!r} (field {add_flag_field!r})"
+            )
+        else:
+            undo_true, undo_false = undo_branches
+            if delete_points_ref not in undo_true or insert_point_ref in undo_true:
+                failures.append(
+                    f"{filename}: legacy-ui.aj$a ({owner}) on {version} undo() true-branch for "
+                    f"{add_flag_field!r} must invoke DDPointShapeFill.deletePoints (not insertNewPoint)"
+                )
+            if insert_point_ref not in undo_false or delete_points_ref in undo_false:
+                failures.append(
+                    f"{filename}: legacy-ui.aj$a ({owner}) on {version} undo() false-branch for "
+                    f"{add_flag_field!r} must invoke DDPointShapeFill.insertNewPoint (not deletePoints)"
+                )
+
+    check_anime_fade()
+    check_morph_texture_remove()
+    check_point_shape_add_remove()
 
     return failures
