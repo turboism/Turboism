@@ -477,11 +477,10 @@ public final class McpServerLauncher {
         final AuthoringTransactionService authoringTransactions = optionalAuthoringTransactions(checked.cubism());
         final McpMeshEditDomain meshEdit =
                 new McpMeshEditDomain(checked.meshEdit(), authoringTransactions, execution, storedAuthoring::context);
-        final McpBlendShapeDomain blendShapes =
-                new McpBlendShapeDomain(checked.cubism(), execution, storedAuthoring::context);
+        final var blendShapes = new McpBlendShapeDomain(cubism, execution, storedAuthoring::context);
         final McpParameterInterpolationDomain parameterInterpolation =
-                new McpParameterInterpolationDomain(checked.cubism(), execution, storedAuthoring::context);
-        final McpSkinningDomain skinning = new McpSkinningDomain(checked.cubism(), execution);
+                new McpParameterInterpolationDomain(cubism, execution, storedAuthoring::context);
+        final McpSkinningDomain skinning = new McpSkinningDomain(cubism, execution);
         final McpDeformPathDomain deformPaths =
                 new McpDeformPathDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpModelTemplateDomain templates =
