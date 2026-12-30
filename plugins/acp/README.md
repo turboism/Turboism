@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.38
+version: 0.68.39
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.38` |
+| Version | `0.68.39` |
 | Plugin ID | `dev.turboism.plugin.acp` |
 | Category | `integration` |
 | Tags | automation, acp, agent |
@@ -159,11 +159,15 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 
 ## Changelog
 
-### 0.68.38
+### 0.68.39
 
 - Require confirmation before deleting a session from the context menu or swipe-left action, showing a pinned-session warning when applicable and defaulting to Cancel.
 - Prompt before overwriting an existing file when exporting a session transcript to Markdown.
 - Add a **Clear search** button to the sidebar search empty state so users can quickly reset a non-matching query.
+
+### 0.68.38
+
+- Replace background descendant polling and grace-period polling in `AcpProcessTransport` with POSIX process-group isolation and event-driven teardown.
 
 ### 0.68.37
 

@@ -20,10 +20,7 @@ import java.util.Set;
  */
 final class PropertyUndoDecoder implements NativeHistoryDecoder {
 
-    private static final String NAME = "cubism.editor-history.semantic.property.name";
     private static final String OBJECT = "cubism.editor-history.semantic.property.object";
-    private static final String PREVIOUS = "cubism.editor-history.semantic.property.previous";
-    private static final String POST = "cubism.editor-history.semantic.property.post";
 
     private static final String PARAMETER_CLASS = "cubism.editor-model.parameter-source.class";
     private static final String PARAMETER_ID = "cubism.editor-model.parameter-source.id";

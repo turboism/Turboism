@@ -15,20 +15,14 @@ import java.util.Optional;
 final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
 
     private static final String ADD_CLASS = "cubism.editor-history.semantic.morph-target-add.class";
-    private static final String ADD_OBJ = "cubism.editor-history.semantic.morph-target-add.obj";
-    private static final String ADD_IS_ADD = "cubism.editor-history.semantic.morph-target-add.is-add";
 
     private static final String PARAM_CLASS = "cubism.editor-history.semantic.morph-target-param.class";
-    private static final String PARAM_OLD = "cubism.editor-history.semantic.morph-target-param.old-value";
-    private static final String PARAM_NEW = "cubism.editor-history.semantic.morph-target-param.new-value";
     private static final String PARAM_MORPH_TARGET = "cubism.editor-history.semantic.morph-target-param.morph-target";
     private static final String MORPH_TARGET_OWNER = "cubism.editor-model.morph-target.owner";
     private static final String CONTROLLABLE_ID = "cubism.editor-model.parameter-controllable-source.id";
     private static final String ID_VALUE = "cubism.editor-model.id.value";
 
     private static final String BASE_MAP_CLASS = "cubism.editor-history.semantic.morph-target-base-param.class";
-    private static final String BASE_MAP_OLD = "cubism.editor-history.semantic.morph-target-base-param.old-entries";
-    private static final String BASE_MAP_NEW = "cubism.editor-history.semantic.morph-target-base-param.new-entries";
 
     private static final String TYPE_MORPH_TARGET = "MORPH_TARGET";
     private static final String TYPE_DRAWABLE_MORPH_TARGET = "DRAWABLE_MORPH_TARGET";
