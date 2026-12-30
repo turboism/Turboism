@@ -6,6 +6,8 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.event.LifecycleOperationVetoedException;
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.io.WriteOptions;
@@ -626,12 +628,11 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         Objects.requireNonNull(request, "request");
         final ParsedTemplateId parsedId = parseTemplateId(request.templateId());
         final String canonicalId = parsedId.canonicalId();
-        final Optional<String> vetoReason =
-                lifecycleEvents.veto(ModelTemplateLifecycleEvent.Operation.APPLY, canonicalId);
-        if (vetoReason.isPresent()) {
-            throw new IllegalStateException("Model template apply was vetoed: " + vetoReason.orElseThrow());
-        }
-        lifecycleEvents.before(ModelTemplateLifecycleEvent.Operation.APPLY, canonicalId);
+        final var op = ModelTemplateLifecycleEvent.Operation.APPLY;
+        lifecycleEvents.veto(op, canonicalId).ifPresent(reason -> {
+            throw new IllegalStateException("Model template apply was vetoed: " + reason);
+        });
+        lifecycleEvents.before(op, canonicalId);
         boolean succeeded = false;
         try {
             final HostContext ctx = hostContext();
@@ -657,8 +658,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     }
 
     /**
-     * Applies a user-chosen {@code .cmo3} template file directly to the active modeling document
-     * through the session authoring writer without opening dialogs or replacing the active document.
+     * Applies a {@code .cmo3} template file directly to the active modeling document without dialogs.
      *
      * @param templateModelFile the {@code .cmo3} template file to merge into the active modeling document
      * @return the template application result summarizing merged items and mapping counts
@@ -666,36 +666,36 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     public ModelTemplateService.ApplyResult applyFile(final File templateModelFile) {
         requireUi();
         Objects.requireNonNull(templateModelFile, "templateModelFile");
-        if (!templateModelFile.isFile()) {
-            throw new IllegalArgumentException(TEMPLATE_NOT_FOUND);
-        }
+        if (!templateModelFile.isFile()) throw new IllegalArgumentException(TEMPLATE_NOT_FOUND);
         final String fileName = templateModelFile.getName();
-        final Optional<String> vetoReason =
-                lifecycleEvents.veto(ModelTemplateLifecycleEvent.Operation.APPLY_FILE, fileName);
-        if (vetoReason.isPresent()) {
-            throw new IllegalStateException("Model template file apply was vetoed: " + vetoReason.orElseThrow());
-        }
-        lifecycleEvents.before(ModelTemplateLifecycleEvent.Operation.APPLY_FILE, fileName);
-        boolean succeeded = false;
-        try {
-            final HostContext ctx = hostContext();
-            final ModelTemplateService.ApplyResult result = applyResolvedFile(
-                    ctx,
-                    fileName,
-                    templateModelFile,
-                    List.of(),
-                    List.of(),
-                    false,
-                    ModelTemplateService.IdMergeMode.OVERWRITE,
-                    ModelTemplateService.MergeOptions.defaults());
-            succeeded = true;
-            lifecycleEvents.on(ModelTemplateLifecycleEvent.Operation.APPLY_FILE, fileName);
-            return result;
-        } catch (ReflectiveOperationException | LinkageError failure) {
-            throw new UnsupportedOperationException(UNAVAILABLE, failure);
-        } finally {
-            lifecycleEvents.after(ModelTemplateLifecycleEvent.Operation.APPLY_FILE, fileName, succeeded);
-        }
+        final var op = ModelTemplateLifecycleEvent.Operation.APPLY_FILE;
+        lifecycleEvents.veto(op, fileName).ifPresent(reason -> {
+            throw new LifecycleOperationVetoedException("Model template file apply", reason);
+        });
+        return DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    lifecycleEvents.before(op, fileName);
+                    boolean succeeded = false;
+                    try {
+                        final ModelTemplateService.ApplyResult result = applyResolvedFile(
+                                hostContext(),
+                                fileName,
+                                templateModelFile,
+                                List.of(),
+                                List.of(),
+                                false,
+                                ModelTemplateService.IdMergeMode.OVERWRITE,
+                                ModelTemplateService.MergeOptions.defaults());
+                        succeeded = true;
+                        lifecycleEvents.on(op, fileName);
+                        return result;
+                    } catch (ReflectiveOperationException | LinkageError failure) {
+                        throw new UnsupportedOperationException(UNAVAILABLE, failure);
+                    } finally {
+                        lifecycleEvents.after(op, fileName, succeeded);
+                    }
+                },
+                Objects::nonNull);
     }
 
     private ModelTemplateService.ApplyResult applyResolvedFile(

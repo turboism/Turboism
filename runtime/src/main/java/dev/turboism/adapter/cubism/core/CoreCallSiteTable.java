@@ -1,9 +1,24 @@
 package dev.turboism.adapter.cubism.core;
 
+import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.exactBooleanArray;
+import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.exactByteArray;
+import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.exactFloatArray;
+import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.exactIndexArray;
+import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.exactIntArray;
+import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.exactKeyValues;
+import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.exactNestedFloatArrays;
+import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.exactNestedIntArrays;
+import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.exactNestedShortArrays;
+import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.exactNonNegativeIntArray;
+import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.exactObjectArray;
+import static dev.turboism.adapter.cubism.core.composition.CoreArrayValidation.exactStringArray;
+
+import dev.turboism.adapter.cubism.core.composition.CoreBlendModeDecoder;
+import dev.turboism.adapter.cubism.core.composition.CoreOffscreenRenderingDefinition;
+import dev.turboism.adapter.cubism.core.composition.CoreOffscreenRenderingReader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.CorePublicApiSelectorContract;
-import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -75,33 +90,42 @@ final class CoreCallSiteTable implements AutoCloseable {
             throw invalid("Core Deformer and Glue call sites are incomplete.");
         }
 
-        final CoreCanvasSnapshot canvasSnapshot = readCanvas(canvas);
-        final List<CoreParameterDefinition> parameterDefinitions = readParameters(parameters);
-        final List<CorePartDefinition> partDefinitions = readParts(parts);
-        final List<CoreDrawableDefinition> drawableDefinitions = readDrawables(rawModel, drawables);
-        final List<CoreDeformerDefinition> deformerDefinitions = deformersSite.isPresent()
-                ? readDeformers(requireObject(deformersSite.get().invoke(rawModel), "Core deformers are unavailable."))
-                : List.of();
-        final List<CoreGlueDefinition> glueDefinitions = gluesSite.isPresent()
-                ? readGlues(requireObject(gluesSite.get().invoke(rawModel), "Core glues are unavailable."))
-                : List.of();
-        validateReferences(
-                parameterDefinitions.size(),
-                partDefinitions.size(),
-                drawableDefinitions,
-                deformerDefinitions,
-                glueDefinitions);
-        return new CoreStructuralSnapshot(
-                generation,
-                modelIdentity,
-                providerId,
-                artifactProfile,
-                canvasSnapshot,
-                parameterDefinitions,
-                partDefinitions,
-                drawableDefinitions,
-                deformerDefinitions,
-                glueDefinitions);
+        try {
+            final CoreCanvasSnapshot canvasSnapshot = readCanvas(canvas);
+            final List<CoreParameterDefinition> parameterDefinitions = readParameters(parameters);
+            final List<CorePartDefinition> partDefinitions = readParts(parts);
+            final List<CoreDrawableDefinition> drawableDefinitions = readDrawables(rawModel, drawables);
+            final List<CoreDeformerDefinition> deformerDefinitions = deformersSite.isPresent()
+                    ? readDeformers(
+                            requireObject(deformersSite.get().invoke(rawModel), "Core deformers are unavailable."))
+                    : List.of();
+            final List<CoreGlueDefinition> glueDefinitions = gluesSite.isPresent()
+                    ? readGlues(requireObject(gluesSite.get().invoke(rawModel), "Core glues are unavailable."))
+                    : List.of();
+            final List<CoreOffscreenRenderingDefinition> offscreenDefinitions =
+                    CoreOffscreenRenderingReader.read(callSites, rawModel);
+            validateReferences(
+                    parameterDefinitions.size(),
+                    partDefinitions.size(),
+                    drawableDefinitions,
+                    deformerDefinitions,
+                    glueDefinitions,
+                    offscreenDefinitions);
+            return new CoreStructuralSnapshot(
+                    generation,
+                    modelIdentity,
+                    providerId,
+                    artifactProfile,
+                    canvasSnapshot,
+                    parameterDefinitions,
+                    partDefinitions,
+                    drawableDefinitions,
+                    deformerDefinitions,
+                    glueDefinitions,
+                    offscreenDefinitions);
+        } catch (IllegalArgumentException exception) {
+            throw invalid(exception.getMessage());
+        }
     }
 
     private CoreCanvasSnapshot readCanvas(final Object canvas) {
@@ -124,21 +148,34 @@ final class CoreCallSiteTable implements AutoCloseable {
     }
 
     CoreCanvasSnapshot projectCanvas(final Object rawModel) {
-        return readCanvas(requireObject(
-                callSite(CorePublicApiSelectorContract.MODEL_GET_CANVAS_INFO).invoke(rawModel),
-                "Core canvas information is unavailable."));
+        try {
+            return readCanvas(requireObject(
+                    callSite(CorePublicApiSelectorContract.MODEL_GET_CANVAS_INFO)
+                            .invoke(rawModel),
+                    "Core canvas information is unavailable."));
+        } catch (IllegalArgumentException exception) {
+            throw invalid(exception.getMessage());
+        }
     }
 
     List<CoreParameterDefinition> projectParameters(final Object rawModel) {
-        return readParameters(requireObject(
-                callSite(CorePublicApiSelectorContract.MODEL_GET_PARAMETERS).invoke(rawModel),
-                "Core parameters are unavailable."));
+        try {
+            return readParameters(requireObject(
+                    callSite(CorePublicApiSelectorContract.MODEL_GET_PARAMETERS).invoke(rawModel),
+                    "Core parameters are unavailable."));
+        } catch (IllegalArgumentException exception) {
+            throw invalid(exception.getMessage());
+        }
     }
 
     List<CorePartDefinition> projectParts(final Object rawModel) {
-        return readParts(requireObject(
-                callSite(CorePublicApiSelectorContract.MODEL_GET_PARTS).invoke(rawModel),
-                "Core parts are unavailable."));
+        try {
+            return readParts(requireObject(
+                    callSite(CorePublicApiSelectorContract.MODEL_GET_PARTS).invoke(rawModel),
+                    "Core parts are unavailable."));
+        } catch (IllegalArgumentException exception) {
+            throw invalid(exception.getMessage());
+        }
     }
 
     private List<CoreParameterDefinition> readParameters(final Object parameters) {
@@ -371,11 +408,13 @@ final class CoreCallSiteTable implements AutoCloseable {
         final List<CoreDrawableDefinition> values = new ArrayList<>(count);
         for (int index = 0; index < count; index++) {
             validateFlags(constantFlags[index], dynamicFlags[index]);
+            final CoreBlendModeDecoder.DecodedBlendMode decoded = CoreBlendModeDecoder.decodeDrawable(
+                    blendModes[index], constantFlags[index], blendModeCallSite.isPresent());
             values.add(new CoreDrawableDefinition(
                     ids[index],
                     constantFlags[index],
                     dynamicFlags[index],
-                    blendMode(blendModes[index], constantFlags[index], blendModeCallSite.isPresent()),
+                    decoded.blendMode(),
                     textureIndices[index],
                     drawOrders[index],
                     renderOrders[index],
@@ -388,7 +427,9 @@ final class CoreCallSiteTable implements AutoCloseable {
                     color(screenColors[index]),
                     parentParts[index],
                     parentDeformers[index],
-                    ints(parameters[index])));
+                    ints(parameters[index]),
+                    decoded.colorComposition(),
+                    decoded.alphaComposition()));
         }
         return List.copyOf(values);
     }
@@ -460,7 +501,8 @@ final class CoreCallSiteTable implements AutoCloseable {
             final int partCount,
             final List<CoreDrawableDefinition> drawables,
             final List<CoreDeformerDefinition> deformers,
-            final List<CoreGlueDefinition> glues) {
+            final List<CoreGlueDefinition> glues,
+            final List<CoreOffscreenRenderingDefinition> offscreenRenderings) {
         for (CoreDrawableDefinition drawable : drawables) {
             requireOptionalIndex(
                     drawable.parentPartIndex(), partCount, "Core Drawable parent Part index is out of range.");
@@ -490,6 +532,7 @@ final class CoreCallSiteTable implements AutoCloseable {
                     .forEach(
                             index -> requireIndex(index, parameterCount, "Core Glue parameter index is out of range."));
         }
+        CoreOffscreenRenderingReader.validateReferences(offscreenRenderings, partCount, drawables.size());
     }
 
     @Override
@@ -537,117 +580,6 @@ final class CoreCallSiteTable implements AutoCloseable {
 
     private Optional<VerifiedMethodCallSite> optionalCallSite(final String alias) {
         return Optional.ofNullable(callSites.get(alias));
-    }
-
-    private static float[] exactFloatArray(final Object value, final int expectedLength, final String message) {
-        if (!(value instanceof float[] array) || array.length != expectedLength) {
-            throw invalid(message);
-        }
-        final float[] copy = array.clone();
-        for (float element : copy) {
-            if (!Float.isFinite(element)) {
-                throw invalid(message);
-            }
-        }
-        return copy;
-    }
-
-    private static int[] exactIntArray(final Object value, final int expectedLength, final String message) {
-        if (!(value instanceof int[] array) || array.length != expectedLength) {
-            throw invalid(message);
-        }
-        return array.clone();
-    }
-
-    private static int[] exactNonNegativeIntArray(final Object value, final int expectedLength, final String message) {
-        final int[] copy = exactIntArray(value, expectedLength, message);
-        for (int element : copy) if (element < 0) throw invalid(message);
-        return copy;
-    }
-
-    private static int[] exactIndexArray(final Object value, final int expectedLength, final String message) {
-        final int[] copy = exactIntArray(value, expectedLength, message);
-        for (int element : copy) if (element < -1) throw invalid(message);
-        return copy;
-    }
-
-    private static byte[] exactByteArray(final Object value, final int expectedLength, final String message) {
-        if (!(value instanceof byte[] array) || array.length != expectedLength) throw invalid(message);
-        return array.clone();
-    }
-
-    private static int[][] exactNestedIntArrays(
-            final Object value, final int count, final int[] lengths, final String message) {
-        if (!(value instanceof int[][] arrays) || arrays.length != count) throw invalid(message);
-        final int[][] copy = new int[count][];
-        for (int index = 0; index < count; index++) {
-            if (arrays[index] == null || arrays[index].length != lengths[index]) throw invalid(message);
-            copy[index] = arrays[index].clone();
-            for (int element : copy[index]) if (element < 0) throw invalid(message);
-        }
-        return copy;
-    }
-
-    private static short[][] exactNestedShortArrays(
-            final Object value, final int count, final int[] lengths, final String message) {
-        if (!(value instanceof short[][] arrays) || arrays.length != count) throw invalid(message);
-        final short[][] copy = new short[count][];
-        for (int index = 0; index < count; index++) {
-            if (arrays[index] == null || arrays[index].length != lengths[index]) throw invalid(message);
-            copy[index] = arrays[index].clone();
-            for (short element : copy[index]) if (element < 0) throw invalid(message);
-        }
-        return copy;
-    }
-
-    private static float[][] exactNestedFloatArrays(
-            final Object value, final int count, final int[] lengths, final String message) {
-        if (!(value instanceof float[][] arrays) || arrays.length != count) throw invalid(message);
-        final float[][] copy = new float[count][];
-        for (int index = 0; index < count; index++)
-            copy[index] = exactFloatArray(arrays[index], lengths[index], message);
-        return copy;
-    }
-
-    private static boolean[] exactBooleanArray(final Object value, final int expectedLength, final String message) {
-        if (!(value instanceof boolean[] array) || array.length != expectedLength) {
-            throw invalid(message);
-        }
-        return array.clone();
-    }
-
-    private static String[] exactStringArray(final Object value, final int expectedLength, final String message) {
-        if (!(value instanceof String[] array) || array.length != expectedLength) {
-            throw invalid(message);
-        }
-        return array.clone();
-    }
-
-    private static Object[] exactObjectArray(final Object value, final int expectedLength, final String message) {
-        if (!(value instanceof Object[] array) || array.length != expectedLength) {
-            throw invalid(message);
-        }
-        return array.clone();
-    }
-
-    private static float[][] exactKeyValues(final Object value, final int expectedLength, final int[] keyCounts) {
-        if (!(value instanceof float[][] rows) || rows.length != expectedLength) {
-            throw invalid("Core parameter key values have an invalid representation.");
-        }
-        final float[][] copy = new float[expectedLength][];
-        for (int index = 0; index < expectedLength; index++) {
-            final float[] row = rows[index];
-            if (row == null || row.length != keyCounts[index]) {
-                throw invalid("Core parameter key values do not match their declared counts.");
-            }
-            copy[index] = row.clone();
-            for (float element : copy[index]) {
-                if (!Float.isFinite(element)) {
-                    throw invalid("Core parameter key values have an invalid representation.");
-                }
-            }
-        }
-        return copy;
     }
 
     private static Object requireObject(final Object value, final String message) {
@@ -728,26 +660,6 @@ final class CoreCallSiteTable implements AutoCloseable {
         if ((flags & 0x03) == 0x03) {
             throw invalid("Core Drawable blend flags are contradictory.");
         }
-    }
-
-    private static BlendMode blendMode(final int value, final byte constantFlags, final boolean hasBlendModes) {
-        if (!hasBlendModes) {
-            // Exact Core public ConstantFlag values: BLEND_ADDITIVE=1, BLEND_MULTIPLICATIVE=2,
-            // IS_DOUBLE_SIDED=4, and IS_INVERTED_MASK=8.
-            final int flags = Byte.toUnsignedInt(constantFlags);
-            final boolean additive = (flags & 1) != 0;
-            final boolean multiplicative = (flags & 2) != 0;
-            if (additive && multiplicative) {
-                throw invalid("Core Drawable blend flags are contradictory.");
-            }
-            return additive ? BlendMode.ADDITIVE : multiplicative ? BlendMode.MULTIPLICATIVE : BlendMode.NORMAL;
-        }
-        return switch (value) {
-            case 0 -> BlendMode.NORMAL;
-            case 1 -> BlendMode.ADDITIVE;
-            case 2 -> BlendMode.MULTIPLICATIVE;
-            default -> throw invalid("Core Drawable blend mode contains an unknown value.");
-        };
     }
 
     private static void closeReverse(final List<VerifiedMethodCallSite> callSites) {

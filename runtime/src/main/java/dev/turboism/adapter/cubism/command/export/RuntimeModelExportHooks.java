@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.command.export;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.DocumentArchiveExportVetoedException;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -128,11 +129,25 @@ public final class RuntimeModelExportHooks {
                 return false;
             }
         } else {
-            final Path parent = effectiveMocPath.getParent();
-            if (parent != null && !Files.exists(parent)) {
-                Files.createDirectories(parent);
+            final AtomicReference<IOException> ioFailure = new AtomicReference<>();
+            DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> {
+                        try {
+                            final Path parent = effectiveMocPath.getParent();
+                            if (parent != null && !Files.exists(parent)) {
+                                Files.createDirectories(parent);
+                            }
+                            Files.write(effectiveMocPath, moc3Payload);
+                            return Boolean.TRUE;
+                        } catch (IOException error) {
+                            ioFailure.set(error);
+                            return Boolean.FALSE;
+                        }
+                    },
+                    Boolean::booleanValue);
+            if (ioFailure.get() != null) {
+                throw ioFailure.get();
             }
-            Files.write(effectiveMocPath, moc3Payload);
         }
         for (Map.Entry<Path, byte[]> entry : companionOutputs.entrySet()) {
             final Path outputPath = entry.getKey();

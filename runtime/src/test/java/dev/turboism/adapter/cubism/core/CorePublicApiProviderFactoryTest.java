@@ -248,6 +248,50 @@ class CorePublicApiProviderFactoryTest {
         assertThrows(IllegalArgumentException.class, () -> new CoreRuntimeVersion(-1, 0, 0));
     }
 
+    @Test
+    void reportsExactCapabilityMatrixAcrossAllTwentyOneReviewedProfiles() {
+        final CoreVersionExpectation expectation = CoreVersionExpectation.exact(11, 12, 13);
+        int extendedBlendCount = 0;
+        int offscreenCount = 0;
+        int partialUpdateCount = 0;
+        int parameterRepeatCount = 0;
+
+        for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+            final CorePublicApiProvider provider = CorePublicApiProviderFactory.admit(resolver(version), expectation)
+                    .value()
+                    .orElseThrow();
+            final var capabilities = provider.capabilities();
+            final boolean is52OrLater = version.compareTo("5.2.00") >= 0;
+            final boolean is53OrLater = version.compareTo("5.3.00") >= 0;
+
+            assertEquals(is53OrLater, capabilities.parameterRepeat(), version + ": parameterRepeat");
+            assertEquals(is53OrLater, capabilities.extendedBlendModes(), version + ": extendedBlendModes");
+            assertEquals(is53OrLater, capabilities.offscreenRendering(), version + ": offscreenRendering");
+            assertEquals(is52OrLater, capabilities.partialUpdate(), version + ": partialUpdate");
+            assertTrue(capabilities.drawableTypedFlags(), version + ": drawableTypedFlags");
+            assertTrue(capabilities.mocInspection(), version + ": mocInspection");
+
+            if (capabilities.parameterRepeat()) parameterRepeatCount++;
+            if (capabilities.extendedBlendModes()) extendedBlendCount++;
+            if (capabilities.offscreenRendering()) offscreenCount++;
+            if (capabilities.partialUpdate()) partialUpdateCount++;
+        }
+
+        assertEquals(21, ReviewedHostArtifacts.reviewedCubismVersions().size());
+        assertEquals(6, parameterRepeatCount);
+        assertEquals(6, extendedBlendCount);
+        assertEquals(6, offscreenCount);
+        assertEquals(10, partialUpdateCount);
+
+        final var safeCaps = CorePublicApiProvider.safeMode().capabilities();
+        assertFalse(safeCaps.parameterRepeat());
+        assertFalse(safeCaps.drawableTypedFlags());
+        assertFalse(safeCaps.mocInspection());
+        assertFalse(safeCaps.extendedBlendModes());
+        assertFalse(safeCaps.offscreenRendering());
+        assertFalse(safeCaps.partialUpdate());
+    }
+
     private static CoreProviderFailure.Code failureCode(final CoreProviderResult<?> result) {
         return result.failure().orElseThrow().code();
     }

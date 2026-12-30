@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -30,7 +31,8 @@ import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 
 /** Invokes only enabled exact-version native menu items from the verified top-menu root. */
-public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter, AutoCloseable {
+public final class VerifiedEditorCommandAdapter
+        implements EditorCommandAdapter, AutoCloseable, DeferredSemanticLifecycleScope.VetoGuarded {
     private static final String APP_INSTANCE = "cubism.ui-top-menu.app-controller.instance";
 
     private final VerifiedMemberResolver resolver;
@@ -1036,10 +1038,7 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter,
             final java.util.function.Function<CollectedAnimationExporter.CollectedAnimationStaging, EditorCommandResult>
                     exportOffEdt) {
         final CollectedAnimationExporter.CollectedAnimationStaging staging = onEdt(prepareOnEdt);
-        if (staging.immediateResult() != null) {
-            return staging.immediateResult();
-        }
-        return exportOffEdt.apply(staging);
+        return staging.immediateResult() != null ? staging.immediateResult() : exportOffEdt.apply(staging);
     }
 
     private static <T> T onEdt(final Operation<T> operation) {
