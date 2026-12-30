@@ -101,7 +101,7 @@ public final class CorePluginContext implements PluginContext, SdkBoundaryNarrow
             this.scriptService = env.scriptService();
         }
         if (env.mcpConnectionService() != null) {
-            this.mcpConnectionService = env.mcpConnectionService();
+            this.mcpConnectionService = boundaryProxy.wrap(env.mcpConnectionService(), McpConnectionService.class);
         }
         installServiceDirectory();
     }
@@ -128,7 +128,9 @@ public final class CorePluginContext implements PluginContext, SdkBoundaryNarrow
                 () -> disposableScope().isSealed() ? null : autoMeshAlgorithms.current());
         serviceDirectory.install(PluginService.SCRIPTS, () -> scriptService, ScriptService::unavailable);
         serviceDirectory.install(
-                PluginService.MCP_CONNECTIONS, () -> mcpConnectionService, McpConnectionService::unavailable);
+                PluginService.MCP_CONNECTIONS,
+                () -> disposableScope().isSealed() ? McpConnectionService.unavailable() : mcpConnectionService,
+                McpConnectionService::unavailable);
         serviceDirectory.install(PluginService.CONFIG, dependencies::config, PluginConfigRegistry::unavailable);
         serviceDirectory.installAlways(PluginService.PERFORMANCE_STATS, this::performanceProbeService);
         serviceDirectory.install(
@@ -262,7 +264,8 @@ public final class CorePluginContext implements PluginContext, SdkBoundaryNarrow
      * @param service permission-scoped MCP connection service bound to this context
      */
     public void installMcpConnectionService(final McpConnectionService service) {
-        this.mcpConnectionService = Objects.requireNonNull(service, "service");
+        this.mcpConnectionService =
+                boundaryProxy.wrap(Objects.requireNonNull(service, "service"), McpConnectionService.class);
     }
 
     @Override
