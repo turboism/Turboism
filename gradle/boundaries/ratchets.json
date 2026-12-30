@@ -566,7 +566,7 @@
       "maxFileLines": 1000,
       "legacyFileLimits": {
         "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1498,
-        "dev/turboism/plugin/mcp/domain/animation/McpAnimationProjection.java": 1106,
+        "dev/turboism/plugin/mcp/domain/animation/McpAnimationProjection.java": 1097,
         "dev/turboism/plugin/mcp/domain/common/McpKeyformWritePlan.java": 1101,
         "dev/turboism/plugin/mcp/domain/common/McpTransactionDomain.java": 1078,
         "dev/turboism/plugin/mcp/domain/keyform/McpKeyformHead3dProjector.java": 1061,
@@ -575,7 +575,6 @@
         "dev/turboism/plugin/mcp/domain/mesh/McpArtMeshGeometrySchemas.java": 1125,
         "dev/turboism/plugin/mcp/domain/mesh/McpArtPathDomain.java": 1175,
         "dev/turboism/plugin/mcp/domain/mesh/McpAtlasDomain.java": 1084,
-        "dev/turboism/plugin/mcp/domain/mesh/McpDrawableDomain.java": 1013,
         "dev/turboism/plugin/mcp/domain/session/McpHistoryCommandDomain.java": 1079,
         "dev/turboism/plugin/mcp/domain/session/McpParameterControllerDomain.java": 1014,
         "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1197,
