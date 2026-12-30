@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.45
+version: 0.68.46
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.45` |
+| 版本 | `0.68.46` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 236 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -637,7 +637,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 - **状态：** 预览。
 - 稳定默认端口为 `43123`。仅在显式设置 `turboism.mcp.port=0` 时选择临时端口。`turboism.mcp.requestsPerMinute` 是高级速率限制系统属性。`turboism.mcp.requireAuthForRead`（`true`/`false`，默认 `false`）使读操作 `tools/call`、`resources/read` 以及发现方法（`resources/list`、`resources/templates/list`、`tools/list`、`prompts/list` 和 `prompts/get`）同样需要 Bearer 令牌。
 - 已支持 `GET /mcp` SSE 流、`resources/subscribe` / `resources/unsubscribe`、`notifications/resources/updated`、`notifications/resources/list_changed`、`Last-Event-ID` 回放（`EVENT_GAP`）以及异步任务 `notifications/turboism/job_completed` / `awaitTimeoutMs`；进度通知、`tools`/`prompts` 列表变更通知和 MCP Tasks 尚未实现。
-- 工作区切换和默认布局变更被有意设为不可用，因为运行时当前以 `turboism.host.unsafe` 对它们进行门控。
+- 由于 MCP 插件未声明 `turboism.ui.workspace.modify`，工作区切换和默认布局变更在 MCP 中被有意设为不可用。
 - 基于句柄的 `EditorFileCommandRequest` 工作流（打开 `.cmo3`/`.can3`、导入 PSD、另存为、CSV 导入/导出、模板导入/导出、物理设置导出、通过包范围写入授权导出嵌入式 MOC3、导入动画场景、导出动作和替换模型）通过专用的 `turboism.documents.*` 工具公开，使用 `turboism.files.request_grant` 颁发的一次性 `UserFileHandle` 授权而不接受原始文件路径；其中 `turboism.documents.import_scene_from_animation` 会包裹在单个动画文档 Undo 组内，而外部文件副作用不可撤销（Undo），且原生 `EXECUTED` 不构成磁盘持久化或重新打开验证的证明。
 - 不公开通用 SDK 调用、反射、任意原生成员、shell 执行、原始路径、对话框自动化和生命周期注册 API。
 - 性能采样、画布/配置文件、纹理像素导入、屏幕截图和二进制资源仍是独立的未来能力，具有各自的权限和精确宿主证据要求。纹理库增删、物理模拟/预设、动画编辑/导出和图集布局规划/应用已由上述类型化工具提供。
@@ -653,6 +653,10 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.46
+
+- 针对 `turboism.ui.workspace.modify` 权限（83 个规范 `PermissionIds`）更新内置插件开发指南与 MCP 帮助目录。
 
 ### 0.68.45
 
