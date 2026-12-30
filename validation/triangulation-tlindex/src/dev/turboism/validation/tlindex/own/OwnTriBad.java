@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
-
 import kotlin.jvm.internal.Intrinsics;
 
 /**
@@ -21,15 +20,19 @@ public final class OwnTriBad {
 
         public final boolean a(OwnTri.L l) {
             Intrinsics.checkNotNullParameter(l, "");
-            boolean first = b.add(l);     // site 1
-            if (l == null) b.add(l);      // site 2 (dead code, still a site)
+            boolean first = b.add(l); // site 1
+            if (l == null) b.add(l); // site 2 (dead code, still a site)
             return first;
         }
+
         public final boolean b(OwnTri.L l) {
             Intrinsics.checkNotNullParameter(l, "");
             return b.remove(l);
         }
-        public final void c() { b.clear(); }
+
+        public final void c() {
+            b.clear();
+        }
 
         public final List<OwnTri.L> a(OwnTri.E e) {
             // MISSING the checkNotNullParameter prologue
@@ -41,6 +44,9 @@ public final class OwnTriBad {
             return out;
         }
 
-        @Override public Iterator<OwnTri.L> iterator() { return b.iterator(); }
+        @Override
+        public Iterator<OwnTri.L> iterator() {
+            return b.iterator();
+        }
     }
 }

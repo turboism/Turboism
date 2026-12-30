@@ -138,24 +138,32 @@ public final class f$b extends JDialog {
             };
         }
         if ("UNMATCHABLE".equals(mode)) {
-            final Thread releaser = new Thread(() -> {
-                try {
-                    Thread.sleep(2_000L);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                }
-                javax.swing.SwingUtilities.invokeLater(() -> {
-                    for (final Window window : Window.getWindows()) {
-                        if (window instanceof JDialog dialog && dialog.isModal()) dialog.dispose();
-                    }
-                });
-            }, "offline-exit-prompt-release");
+            final Thread releaser = new Thread(
+                    () -> {
+                        try {
+                            Thread.sleep(2_000L);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                        javax.swing.SwingUtilities.invokeLater(() -> {
+                            for (final Window window : Window.getWindows()) {
+                                if (window instanceof JDialog dialog && dialog.isModal()) dialog.dispose();
+                            }
+                        });
+                    },
+                    "offline-exit-prompt-release");
             releaser.setDaemon(true);
             releaser.start();
         }
-        javax.swing.JOptionPane.showOptionDialog(owner, "offline-exit-prompt", "offline-exit",
-            javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.QUESTION_MESSAGE,
-            null, options, options[0]);
+        javax.swing.JOptionPane.showOptionDialog(
+                owner,
+                "offline-exit-prompt",
+                "offline-exit",
+                javax.swing.JOptionPane.DEFAULT_OPTION,
+                javax.swing.JOptionPane.QUESTION_MESSAGE,
+                null,
+                options,
+                options[0]);
     }
 
     private static JButton exitOption(final String key, final String suffix) {
@@ -163,8 +171,7 @@ public final class f$b extends JDialog {
         final String base = label == null ? key : label;
         // Some locales already carry the mnemonic suffix (e.g. zh_CN "否(N)"); a second one
         // would defeat the driver's single-suffix label normalization.
-        final JButton button = new JButton(
-            base.endsWith(")") || base.endsWith("）") ? base : base + suffix);
+        final JButton button = new JButton(base.endsWith(")") || base.endsWith("）") ? base : base + suffix);
         button.addActionListener(event -> {
             EXIT_PROMPT_CLICKS.incrementAndGet();
             for (final Window window : Window.getWindows()) {
@@ -176,8 +183,7 @@ public final class f$b extends JDialog {
 
     /** A window that exists only after the scene acted; the post-baseline fail-closed stand-in. */
     private static void showStray() {
-        final JDialog stray = new JDialog((Frame) null, "offline-stray",
-            Dialog.ModalityType.APPLICATION_MODAL);
+        final JDialog stray = new JDialog((Frame) null, "offline-stray", Dialog.ModalityType.APPLICATION_MODAL);
         stray.setSize(60, 40);
         STRAY_DIALOG = stray;
         stray.setVisible(true);
@@ -188,22 +194,23 @@ public final class f$b extends JDialog {
      * finishes from another thread. The driver must wait this out instead of failing on first sight.
      */
     private void runProgress(final long progressMillis) {
-        final JDialog progress = new JDialog(this, "offline-progress",
-            Dialog.ModalityType.APPLICATION_MODAL);
+        final JDialog progress = new JDialog(this, "offline-progress", Dialog.ModalityType.APPLICATION_MODAL);
         progress.add(new javax.swing.JProgressBar());
         progress.pack();
         PROGRESS_DIALOG = progress;
-        final Thread worker = new Thread(() -> {
-            try {
-                Thread.sleep(progressMillis);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-            }
-            javax.swing.SwingUtilities.invokeLater(() -> {
-                progress.dispose();
-                dispose();
-            });
-        }, "offline-atlas-apply");
+        final Thread worker = new Thread(
+                () -> {
+                    try {
+                        Thread.sleep(progressMillis);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                    javax.swing.SwingUtilities.invokeLater(() -> {
+                        progress.dispose();
+                        dispose();
+                    });
+                },
+                "offline-atlas-apply");
         worker.setDaemon(true);
         worker.start();
         progress.setVisible(true);

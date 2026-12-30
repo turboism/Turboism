@@ -19,8 +19,7 @@ public final class FusionBytecodePrototype implements Opcodes {
     private static final String OWNER = PACKAGE + "h";
     private static final String LIST = PACKAGE + "TriangleList";
     private static final String ARG = "(L" + PACKAGE + "l;)Z";
-    private static final String METHOD = "(L" + PACKAGE + "l;L" + PACKAGE + "l;L"
-            + PACKAGE + "j;)Ljava/util/List;";
+    private static final String METHOD = "(L" + PACKAGE + "l;L" + PACKAGE + "l;L" + PACKAGE + "j;)Ljava/util/List;";
     private static final Set<String> PINS = Set.of(
             "ef4a5eb2f0e1b0ac0295f76146a513a326729cfe4526884104cbb27978c52543",
             "5aa7031e3726355fde25d6d4412f0a295a3725cb8e510a3076007f3270445f0d");
@@ -40,7 +39,8 @@ public final class FusionBytecodePrototype implements Opcodes {
         new ClassReader(bytes).accept(type, ClassReader.EXPAND_FRAMES);
         require(OWNER.equals(type.name), "owner");
         List<MethodNode> methods = type.methods.stream()
-                .filter(m -> m.name.equals("a") && m.desc.equals(METHOD)).toList();
+                .filter(m -> m.name.equals("a") && m.desc.equals(METHOD))
+                .toList();
         require(methods.size() == 1, "method count");
         MethodNode method = methods.get(0);
         require(method.access == (ACC_PUBLIC | ACC_FINAL), "method access");
@@ -106,8 +106,12 @@ public final class FusionBytecodePrototype implements Opcodes {
     }
 
     private static boolean call(AbstractInsnNode node, String name) {
-        return node instanceof MethodInsnNode m && m.getOpcode() == INVOKEVIRTUAL
-                && !m.itf && m.owner.equals(LIST) && m.name.equals(name) && m.desc.equals(ARG);
+        return node instanceof MethodInsnNode m
+                && m.getOpcode() == INVOKEVIRTUAL
+                && !m.itf
+                && m.owner.equals(LIST)
+                && m.name.equals(name)
+                && m.desc.equals(ARG);
     }
 
     private static void require(boolean condition, String message) {
@@ -123,8 +127,10 @@ public final class FusionBytecodePrototype implements Opcodes {
         Path output = Path.of(args[1]);
         Files.createDirectory(output); // never overwrite prior evidence
         Files.write(output.resolve("h.class"), patched);
-        Files.writeString(output.resolve("pins.txt"), "original=" + sha(original)
-                + "\npatched=" + sha(patched) + "\nstatus=OFFLINE_PROTOTYPE_NOT_INSTALLED\n");
+        Files.writeString(
+                output.resolve("pins.txt"),
+                "original=" + sha(original) + "\npatched=" + sha(patched)
+                        + "\nstatus=OFFLINE_PROTOTYPE_NOT_INSTALLED\n");
         System.out.println("PROTOTYPE_EMITTED " + output + " bytes=" + patched.length);
     }
 }

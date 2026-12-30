@@ -1,22 +1,26 @@
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 
 /** A single native command scope. Returned evidence contains no mesh, mode, document or Throwable. */
 final class NativeProducerAutoConnect {
     private NativeProducerAutoConnect() {}
-    record Observation(boolean nativeCommandReturned, boolean complete,
-                       List<MeshProducerRecorder.Event> events, String failure) {}
-    interface Command { void run() throws Exception; }
+
+    record Observation(
+            boolean nativeCommandReturned, boolean complete, List<MeshProducerRecorder.Event> events, String failure) {}
+
+    interface Command {
+        void run() throws Exception;
+    }
 
     static List<String> enter(Object controller, NativeAutoConnect.Binding binding) throws Exception {
         // Native entry already verifies exact selected/edit-data object identities.
         // The editor can reorder that complete list. Freeze its actual order once
         // on this same EDT dispatch, then require it to stay unchanged per command.
         List<String> selectedIds = NativeAutoConnect.enter(controller, binding);
-        Object mode = NativeAutoConnect.invokeNamed(NativeAutoConnect.boundDocument(controller, binding),
-            "getCurrentEditMode");
+        Object mode = NativeAutoConnect.invokeNamed(
+                NativeAutoConnect.boundDocument(controller, binding), "getCurrentEditMode");
         return nativeSourceOrder(mode, selectedIds);
     }
 
@@ -28,24 +32,27 @@ final class NativeProducerAutoConnect {
             Object source = NativeAutoConnect.invokeNamed(data, "a");
             nativeIds.add(NativeAutoConnect.invokeNamed(source, "getId").toString());
         }
-        require(!selectedIds.isEmpty() && new HashSet<>(selectedIds).size() == selectedIds.size()
-                && nativeIds.size() == selectedIds.size()
-                && new HashSet<>(nativeIds).equals(new HashSet<>(selectedIds)),
-            "native edit data differs from complete selected source set");
+        require(
+                !selectedIds.isEmpty()
+                        && new HashSet<>(selectedIds).size() == selectedIds.size()
+                        && nativeIds.size() == selectedIds.size()
+                        && new HashSet<>(nativeIds).equals(new HashSet<>(selectedIds)),
+                "native edit data differs from complete selected source set");
         IdentityHashMap<Object, String> checked = bindings(mode, nativeIds);
         checked.clear();
         return List.copyOf(nativeIds);
     }
 
-    static Observation connect(Object controller, NativeAutoConnect.Binding binding,
-            List<String> expectedIds, int cycle) throws Exception {
+    static Observation connect(
+            Object controller, NativeAutoConnect.Binding binding, List<String> expectedIds, int cycle)
+            throws Exception {
         Object doc = NativeAutoConnect.boundDocument(controller, binding);
         Object mode = NativeAutoConnect.invokeNamed(doc, "getCurrentEditMode");
-        require(mode.getClass().getName().equals("com.live2d.cubism.doc.modeling.CModelingEditMode_MeshEditor"),
-            "producer scope requires native mesh mode");
+        require(
+                mode.getClass().getName().equals("com.live2d.cubism.doc.modeling.CModelingEditMode_MeshEditor"),
+                "producer scope requires native mesh mode");
         IdentityHashMap<Object, String> sources = bindings(mode, expectedIds);
-        return observe(cycle, expectedIds, sources,
-            () -> NativeAutoConnect.connect(controller, binding, true, true));
+        return observe(cycle, expectedIds, sources, () -> NativeAutoConnect.connect(controller, binding, true, true));
     }
 
     static IdentityHashMap<Object, String> bindings(Object mode, List<String> expectedIds) throws Exception {
@@ -65,8 +72,8 @@ final class NativeProducerAutoConnect {
     }
 
     /** Ordinary observation/native-command failures are emitted before the driver stops the diagnostic. */
-    static Observation observe(int cycle, List<String> expectedIds, IdentityHashMap<Object, String> sources,
-            Command command) {
+    static Observation observe(
+            int cycle, List<String> expectedIds, IdentityHashMap<Object, String> sources, Command command) {
         boolean returned = false;
         try (var scope = MeshProducerRecorder.begin(cycle, expectedIds, sources)) {
             try {
@@ -74,13 +81,17 @@ final class NativeProducerAutoConnect {
                 returned = true;
                 return new Observation(true, true, scope.finish(), "");
             } catch (Exception | LinkageError failure) {
-                return new Observation(returned, false, scope.events(), failure.getClass().getName() + ":"
-                    + java.util.Objects.toString(failure.getMessage(), ""));
+                return new Observation(
+                        returned,
+                        false,
+                        scope.events(),
+                        failure.getClass().getName() + ":" + java.util.Objects.toString(failure.getMessage(), ""));
             }
         } finally {
             sources.clear();
         }
     }
+
     private static void require(boolean condition, String message) {
         if (!condition) throw new IllegalStateException(message);
     }

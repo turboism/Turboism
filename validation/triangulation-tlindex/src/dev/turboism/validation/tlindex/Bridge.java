@@ -6,7 +6,6 @@ import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 
 /**
  * T029-TLINDEX candidate: edge-indexed TriangleList.a(j) with surgical
@@ -43,7 +42,7 @@ import java.util.Map;
  *    insertion order, arg.equals(stored) comparison) - removes it via the
  *    iterator, then deindexes e by e's OWN recorded keys. O(T), the same
  *    class as the official remove (l.hashCode() == 0 makes every Linked-
-     *    HashSet op an O(T) equals scan anyway).
+ *    HashSet op an O(T) equals scan anyway).
  *  - rebuild() detects elements lacking recorded keys (an unweaved add
  *    path) -> state becomes `dead` -> tryQuery returns null forever -> the
  *    original body answers every query at baseline cost.
@@ -53,7 +52,7 @@ import java.util.Map;
  *    is AbstractSet's O(T) element-sum and equals() is O(T^2) set equality;
  *    keying by value would reintroduce the scan we are removing.
  */
-@SuppressWarnings({"rawtypes", "unchecked"})  // the woven descriptors ARE raw
+@SuppressWarnings({"rawtypes", "unchecked"}) // the woven descriptors ARE raw
 public final class Bridge {
     private Bridge() {}
 
@@ -75,7 +74,10 @@ public final class Bridge {
 
     static St st(LinkedHashSet s) {
         St t = STATES.get(s);
-        if (t == null) { t = new St(); STATES.put(s, t); }
+        if (t == null) {
+            t = new St();
+            STATES.put(s, t);
+        }
         return t;
     }
 
@@ -113,23 +115,37 @@ public final class Bridge {
         boolean removed = false;
         for (Iterator<?> it = s.iterator(); it.hasNext(); ) {
             Object e = it.next();
-            if (tri == e || tri.equals(e)) { victim = e; it.remove(); removed = true; break; }
+            if (tri == e || tri.equals(e)) {
+                victim = e;
+                it.remove();
+                removed = true;
+                break;
+            }
         }
         if (!removed) return false;
         try {
             St t = st(s);
             long[] ks = t.keys.remove(victim);
             if (ks == null || t.dead || t.dirty) {
-                t.dirty = true;                       // unknown keys -> resync
+                t.dirty = true; // unknown keys -> resync
             } else {
                 for (int i = 0; i < 3; i++) {
                     if (i > 0 && (ks[i] == ks[0] || (i == 2 && ks[2] == ks[1]))) continue;
                     ArrayList<Object> bkt = t.byKey.get(ks[i]);
-                    if (bkt == null) { t.dirty = true; break; }
+                    if (bkt == null) {
+                        t.dirty = true;
+                        break;
+                    }
                     int at = -1;
                     for (int j = 0; j < bkt.size(); j++)
-                        if (bkt.get(j) == victim) { at = j; break; }   // identity!
-                    if (at < 0) { t.dirty = true; break; }
+                        if (bkt.get(j) == victim) {
+                            at = j;
+                            break;
+                        } // identity!
+                    if (at < 0) {
+                        t.dirty = true;
+                        break;
+                    }
                     bkt.remove(at);
                     if (bkt.isEmpty()) t.byKey.remove(ks[i]);
                 }
@@ -146,28 +162,38 @@ public final class Bridge {
         s.clear();
         try {
             St t = st(s);
-            t.byKey.clear(); t.keys.clear();
-            t.sz = 0; t.dirty = false;
-        } catch (Throwable ignore) { /* empty set needs no index */ }
+            t.byKey.clear();
+            t.keys.clear();
+            t.sz = 0;
+            t.dirty = false;
+        } catch (Throwable ignore) {
+            /* empty set needs no index */
+        }
     }
 
     /** Woven into a(j) ahead of the original body. Returns the insertion-
      *  ordered hit list, or null meaning "run the original scan". */
     public static List tryQuery(LinkedHashSet s, int ja, int jb) {
         St t;
-        try { t = st(s); }
-        catch (Throwable e) { return null; }
+        try {
+            t = st(s);
+        } catch (Throwable e) {
+            return null;
+        }
         if (t.dead) return null;
         try {
             if (t.dirty || t.sz != s.size()) {
-                if (!rebuild(t, s)) { t.dead = true; return null; }
+                if (!rebuild(t, s)) {
+                    t.dead = true;
+                    return null;
+                }
             }
             ArrayList<Object> bucket = t.byKey.get(key(ja, jb));
             ArrayList<Object> out = new ArrayList<>(bucket == null ? 4 : bucket.size());
             if (bucket != null) out.addAll(bucket);
             return out;
         } catch (Throwable e) {
-            t.dead = true;          // never trust a crashed index again
+            t.dead = true; // never trust a crashed index again
             return null;
         }
     }
@@ -184,16 +210,19 @@ public final class Bridge {
         IdentityHashMap<Object, Boolean> live = new IdentityHashMap<>();
         for (Object o : s) {
             long[] ks = t.keys.get(o);
-            if (ks == null) return false;          // unweaved-add element
+            if (ks == null) return false; // unweaved-add element
             live.put(o, Boolean.TRUE);
             long k1 = ks[0], k2 = ks[1], k3 = ks[2];
             m.computeIfAbsent(k1, x -> new ArrayList<>()).add(o);
             if (k2 != k1) m.computeIfAbsent(k2, x -> new ArrayList<>()).add(o);
-            if (k3 != k1 && k3 != k2) m.computeIfAbsent(k3, x -> new ArrayList<>()).add(o);
+            if (k3 != k1 && k3 != k2)
+                m.computeIfAbsent(k3, x -> new ArrayList<>()).add(o);
         }
-        t.byKey.clear(); t.byKey.putAll(m);
+        t.byKey.clear();
+        t.byKey.putAll(m);
         t.keys.keySet().retainAll(live.keySet());
-        t.sz = s.size(); t.dirty = false;
+        t.sz = s.size();
+        t.dirty = false;
         return true;
     }
 }

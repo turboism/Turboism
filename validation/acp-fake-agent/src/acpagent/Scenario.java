@@ -1,6 +1,5 @@
 package acpagent;
 
-import dev.turboism.sdk.json.Json;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -55,7 +54,9 @@ final class Scenario {
                 path(properties.getProperty("resultFile"), workingDirectory.resolve("agent-result.properties")),
                 path(
                         properties.getProperty("tokenFile"),
-                        workingDirectory.resolve("../dev.turboism.plugin.mcp/mcp.token").normalize()),
+                        workingDirectory
+                                .resolve("../dev.turboism.plugin.mcp/mcp.token")
+                                .normalize()),
                 blankToNull(properties.getProperty("objectKind")),
                 properties.getProperty("newNamePrefix", "ACP-Validated-Rename"),
                 positive(properties.getProperty("stepTimeoutSeconds"), 120L),

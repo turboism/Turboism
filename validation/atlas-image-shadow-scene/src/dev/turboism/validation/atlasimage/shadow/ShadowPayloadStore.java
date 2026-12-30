@@ -3,8 +3,8 @@ package dev.turboism.validation.atlasimage.shadow;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -38,10 +38,15 @@ final class ShadowPayloadStore {
 
     private ShadowPayloadStore() {}
 
-    static Persisted persist(final Path run, final String runId, final String scene,
-                             final String profile, final String fixtureName,
-                             final String fixtureSha256,
-                             final Map<String, String> freeze) throws Exception {
+    static Persisted persist(
+            final Path run,
+            final String runId,
+            final String scene,
+            final String profile,
+            final String fixtureName,
+            final String fixtureSha256,
+            final Map<String, String> freeze)
+            throws Exception {
         final Map<String, String> expected = new TreeMap<>();
         expected.put("payloadSchemaVersion", "1");
         expected.put("scene", scene);
@@ -63,16 +68,23 @@ final class ShadowPayloadStore {
         return new Persisted(target, hash);
     }
 
-    static void publishComplete(final Path result, final String runId, final String scene,
-                                final String payloadSha256) throws Exception {
+    static void publishComplete(final Path result, final String runId, final String scene, final String payloadSha256)
+            throws Exception {
         final byte[] bytes = completeBytes(runId, scene, payloadSha256);
-        atomicCreate(result, bytes, temporary -> verifyCompleteCanonical(temporary, bytes),
-            (channel, buffer) -> channel.write(buffer));
+        atomicCreate(
+                result,
+                bytes,
+                temporary -> verifyCompleteCanonical(temporary, bytes),
+                (channel, buffer) -> channel.write(buffer));
     }
 
-    static void publishCompleteForSelfCheck(final Path result, final String runId,
-                                            final String scene, final String payloadSha256,
-                                            final ChannelWriter writer) throws Exception {
+    static void publishCompleteForSelfCheck(
+            final Path result,
+            final String runId,
+            final String scene,
+            final String payloadSha256,
+            final ChannelWriter writer)
+            throws Exception {
         final byte[] bytes = completeBytes(runId, scene, payloadSha256);
         atomicCreate(result, bytes, temporary -> verifyCompleteCanonical(temporary, bytes), writer);
     }
@@ -81,26 +93,24 @@ final class ShadowPayloadStore {
         verifyCompleteCanonical(temporary, expected);
     }
 
-    static byte[] completeBytesForSelfCheck(final String runId, final String scene,
-                                            final String payloadSha256) {
+    static byte[] completeBytesForSelfCheck(final String runId, final String scene, final String payloadSha256) {
         return completeBytes(runId, scene, payloadSha256);
     }
 
-    private static byte[] completeBytes(final String runId, final String scene,
-                                        final String payloadSha256) {
+    private static byte[] completeBytes(final String runId, final String scene, final String payloadSha256) {
         final String content = "collectionStatus=COMPLETE\n"
-            + "scene=" + scene + "\n"
-            + "runId=" + runId + "\n"
-            + "payloadSha256=" + payloadSha256 + "\n";
+                + "scene=" + scene + "\n"
+                + "runId=" + runId + "\n"
+                + "payloadSha256=" + payloadSha256 + "\n";
         return content.getBytes(StandardCharsets.UTF_8);
     }
 
-    static void publishFailed(final Path result, final String runId, final String scene,
-                              final String reason) throws Exception {
+    static void publishFailed(final Path result, final String runId, final String scene, final String reason)
+            throws Exception {
         final String content = "collectionStatus=FAILED\n"
-            + "scene=" + scene + "\n"
-            + "runId=" + runId + "\n"
-            + "reason=" + safeReason(reason) + "\n";
+                + "scene=" + scene + "\n"
+                + "runId=" + runId + "\n"
+                + "reason=" + safeReason(reason) + "\n";
         atomicCreate(result, content.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -120,8 +130,8 @@ final class ShadowPayloadStore {
         return values;
     }
 
-    private static void verifyReopen(final Path target, final Map<String, String> expected,
-                                     final String expectedHash) throws Exception {
+    private static void verifyReopen(final Path target, final Map<String, String> expected, final String expectedHash)
+            throws Exception {
         final byte[] bytes = Files.readAllBytes(target);
         if (!expectedHash.equals(sha256(bytes))) throw new IllegalStateException("payload hash changed on reopen");
         final Properties values = loadProperties(target);
@@ -143,7 +153,8 @@ final class ShadowPayloadStore {
         verifyExactBytes(path, expected);
         final Properties actual = loadProperties(path);
         final Properties expectedValues = loadProperties(expected);
-        if (actual.size() != 4 || expectedValues.size() != 4
+        if (actual.size() != 4
+                || expectedValues.size() != 4
                 || !"COMPLETE".equals(actual.getProperty("collectionStatus"))) {
             throw new IllegalStateException("pre-publish canonical COMPLETE is incomplete");
         }
@@ -157,8 +168,10 @@ final class ShadowPayloadStore {
     private static byte[] encode(final Map<String, String> values) {
         final StringBuilder text = new StringBuilder(256 + values.size() * 48);
         for (Map.Entry<String, String> entry : values.entrySet()) {
-            text.append(escape(entry.getKey(), true)).append('=')
-                .append(escape(entry.getValue(), false)).append('\n');
+            text.append(escape(entry.getKey(), true))
+                    .append('=')
+                    .append(escape(entry.getValue(), false))
+                    .append('\n');
         }
         return text.toString().getBytes(StandardCharsets.UTF_8);
     }
@@ -184,13 +197,16 @@ final class ShadowPayloadStore {
     }
 
     private static void atomicCreate(final Path target, final byte[] bytes) throws Exception {
-        atomicCreate(target, bytes, temporary -> verifyExactBytes(temporary, bytes),
-            (channel, buffer) -> channel.write(buffer));
+        atomicCreate(
+                target,
+                bytes,
+                temporary -> verifyExactBytes(temporary, bytes),
+                (channel, buffer) -> channel.write(buffer));
     }
 
-    private static void atomicCreate(final Path target, final byte[] bytes,
-                                     final PrePublishVerifier verifier,
-                                     final ChannelWriter writer) throws Exception {
+    private static void atomicCreate(
+            final Path target, final byte[] bytes, final PrePublishVerifier verifier, final ChannelWriter writer)
+            throws Exception {
         final Path parent = target.getParent();
         if (parent == null) throw new IllegalArgumentException("target has no parent");
         Files.createDirectories(parent);
@@ -216,8 +232,8 @@ final class ShadowPayloadStore {
         }
     }
 
-    private static void writeFully(final FileChannel channel, final ByteBuffer buffer,
-                                   final ChannelWriter writer) throws IOException {
+    private static void writeFully(final FileChannel channel, final ByteBuffer buffer, final ChannelWriter writer)
+            throws IOException {
         int zeroProgress = 0;
         while (buffer.hasRemaining()) {
             final int before = buffer.position();
@@ -253,8 +269,10 @@ final class ShadowPayloadStore {
         final StringBuilder safe = new StringBuilder(64);
         for (int index = 0; index < value.length() && safe.length() < 64; index++) {
             final char character = value.charAt(index);
-            safe.append(Character.isLetterOrDigit(character) || character == '_' || character == '-'
-                || character == '.' ? character : '_');
+            safe.append(
+                    Character.isLetterOrDigit(character) || character == '_' || character == '-' || character == '.'
+                            ? character
+                            : '_');
         }
         return safe.length() == 0 ? "UNSPECIFIED" : safe.toString();
     }

@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Deterministic offline regressions for reporting and partial arming failures. */
 public final class AtlasImageLifecycleSelfCheck {
     private static int checks;
+
     private AtlasImageLifecycleSelfCheck() {}
 
     public static void main(final String[] args) throws Exception {
@@ -27,13 +28,15 @@ public final class AtlasImageLifecycleSelfCheck {
         try {
             retryAfterFilesystemFailure(root.resolve("retry"));
             concurrentFinish(root.resolve("concurrent"));
-            for (String stage : new String[]{"IDENTITY", "TRANSFORMER", "LOADED_SCAN", "SHUTDOWN_HOOK",
-                    "REPORTER", "START_THEN_FAIL"}) armingFailure(root.resolve(stage), stage);
+            for (String stage : new String[] {
+                "IDENTITY", "TRANSFORMER", "LOADED_SCAN", "SHUTDOWN_HOOK", "REPORTER", "START_THEN_FAIL"
+            }) armingFailure(root.resolve(stage), stage);
             successfulArming(root.resolve("success"));
             System.out.println("ATLAS_IMAGE_LIFECYCLE_SELFCHECK PASS checks=" + checks + " hostExecuted=false");
         } finally {
             try (var paths = Files.walk(root)) {
-                for (Path file : paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(file);
+                for (Path file :
+                        paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(file);
             }
         }
     }
@@ -48,8 +51,12 @@ public final class AtlasImageLifecycleSelfCheck {
         final var completion = new ReportCompletion(recorder, run, AtlasImageLoadProbeAgent::write);
         Files.createDirectory(run.resolve("result.properties"));
         Files.writeString(run.resolve("result.properties/block"), "block atomic replace");
-        try { completion.finish("EXPLICIT_FINISH"); throw new AssertionError("write unexpectedly succeeded"); }
-        catch (IOException expected) { checks++; }
+        try {
+            completion.finish("EXPLICIT_FINISH");
+            throw new AssertionError("write unexpectedly succeeded");
+        } catch (IOException expected) {
+            checks++;
+        }
         check(recorder.finished() && completion.frozen() && !completion.persisted(), "frozen is not persisted");
         recorder.reject("AFTER_FREEZE_MUST_NOT_REPLACE_OBSERVATIONS");
         Files.delete(run.resolve("result.properties/block"));
@@ -71,17 +78,27 @@ public final class AtlasImageLifecycleSelfCheck {
         final AtomicInteger writes = new AtomicInteger();
         final AtomicReference<Throwable> failure = new AtomicReference<>();
         final var completion = new ReportCompletion(recorder(), run, (path, properties) -> {
-            writes.incrementAndGet(); writing.countDown();
+            writes.incrementAndGet();
+            writing.countDown();
             if (!release.await(5, TimeUnit.SECONDS)) throw new AssertionError("writer release timed out");
             AtlasImageLoadProbeAgent.write(path, properties);
         });
         final Thread reporter = new Thread(() -> {
-            try { completion.finish("EXPLICIT_FINISH"); } catch (Throwable error) { failure.set(error); }
+            try {
+                completion.finish("EXPLICIT_FINISH");
+            } catch (Throwable error) {
+                failure.set(error);
+            }
         });
         final Thread shutdown = new Thread(() -> {
             shutdownStarted.countDown();
-            try { completion.finish("JVM_SHUTDOWN"); } catch (Throwable error) { failure.set(error); }
-            finally { shutdownReturned.countDown(); }
+            try {
+                completion.finish("JVM_SHUTDOWN");
+            } catch (Throwable error) {
+                failure.set(error);
+            } finally {
+                shutdownReturned.countDown();
+            }
         });
         reporter.start();
         try {
@@ -92,10 +109,13 @@ public final class AtlasImageLifecycleSelfCheck {
             while (shutdown.getState() != Thread.State.BLOCKED && shutdown.isAlive() && System.nanoTime() < deadline) {
                 Thread.onSpinWait();
             }
-            check(shutdown.getState() == Thread.State.BLOCKED && shutdownReturned.getCount() == 1,
-                "shutdown cannot mistake frozen for persisted");
+            check(
+                    shutdown.getState() == Thread.State.BLOCKED && shutdownReturned.getCount() == 1,
+                    "shutdown cannot mistake frozen for persisted");
         } finally {
-            release.countDown(); reporter.join(5000); shutdown.join(5000);
+            release.countDown();
+            reporter.join(5000);
+            shutdown.join(5000);
         }
         check(!reporter.isAlive() && !shutdown.isAlive() && failure.get() == null, "both completion requests exit");
         check(writes.get() == 1 && completion.persisted(), "one successful write");
@@ -128,8 +148,9 @@ public final class AtlasImageLifecycleSelfCheck {
         final var recorder = recorder();
         final var session = new ObservationSession(host.instrumentation(), recorder, run, host);
         check(!session.start(new Properties()), "arming rejects " + failingStage);
-        check(recorder.finished() && host.transformer == null && host.hook == null,
-            "partial resources removed " + failingStage);
+        check(
+                recorder.finished() && host.transformer == null && host.hook == null,
+                "partial resources removed " + failingStage);
         check(host.reporter == null || !host.reporter.isAlive(), "reporter stopped " + failingStage);
         final Properties result = load(run.resolve("result.properties"));
         check("BLOCKED".equals(result.getProperty("status")), "arming failure never passes " + failingStage);
@@ -139,8 +160,9 @@ public final class AtlasImageLifecycleSelfCheck {
         Files.createDirectory(run);
         final FakeHost host = new FakeHost("");
         final var recorder = recorder();
-        check(new ObservationSession(host.instrumentation(), recorder, run, host).start(new Properties()),
-            "session arms");
+        check(
+                new ObservationSession(host.instrumentation(), recorder, run, host).start(new Properties()),
+                "session arms");
         Files.createFile(run.resolve("finish.request"));
         check(host.resultWritten.await(5, TimeUnit.SECONDS), "explicit finish persists");
         host.hook.run();
@@ -151,7 +173,9 @@ public final class AtlasImageLifecycleSelfCheck {
 
     private static Properties load(final Path file) throws Exception {
         final Properties result = new Properties();
-        try (var in = Files.newInputStream(file)) { result.load(in); }
+        try (var in = Files.newInputStream(file)) {
+            result.load(in);
+        }
         return result;
     }
 
@@ -162,46 +186,65 @@ public final class AtlasImageLifecycleSelfCheck {
         private Thread reporter;
         private final CountDownLatch resultWritten = new CountDownLatch(1);
         private final AtomicInteger resultWrites = new AtomicInteger();
-        FakeHost(final String failingStage) { this.failingStage = failingStage; }
-        Instrumentation instrumentation() {
-            return (Instrumentation) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[]{Instrumentation.class}, (proxy, method, args) -> switch (method.getName()) {
-                    case "addTransformer" -> {
-                        transformer = (ClassFileTransformer) args[0];
-                        if (failingStage.equals("TRANSFORMER")) throw new IllegalStateException("injected registration");
-                        yield null;
-                    }
-                    case "getAllLoadedClasses" -> {
-                        if (failingStage.equals("LOADED_SCAN")) throw new IllegalStateException("injected scan");
-                        yield new Class<?>[0];
-                    }
-                    case "removeTransformer" -> {
-                        boolean matches = transformer == args[0];
-                        transformer = null; yield matches;
-                    }
-                    default -> throw new AssertionError("unexpected instrumentation call: " + method.getName());
-                });
+
+        FakeHost(final String failingStage) {
+            this.failingStage = failingStage;
         }
-        @Override public void addHook(final Thread value) {
+
+        Instrumentation instrumentation() {
+            return (Instrumentation) Proxy.newProxyInstance(
+                    getClass().getClassLoader(),
+                    new Class<?>[] {Instrumentation.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "addTransformer" -> {
+                            transformer = (ClassFileTransformer) args[0];
+                            if (failingStage.equals("TRANSFORMER"))
+                                throw new IllegalStateException("injected registration");
+                            yield null;
+                        }
+                        case "getAllLoadedClasses" -> {
+                            if (failingStage.equals("LOADED_SCAN")) throw new IllegalStateException("injected scan");
+                            yield new Class<?>[0];
+                        }
+                        case "removeTransformer" -> {
+                            boolean matches = transformer == args[0];
+                            transformer = null;
+                            yield matches;
+                        }
+                        default -> throw new AssertionError("unexpected instrumentation call: " + method.getName());
+                    });
+        }
+
+        @Override
+        public void addHook(final Thread value) {
             if (failingStage.equals("SHUTDOWN_HOOK")) throw new IllegalStateException("injected hook");
             hook = value;
         }
-        @Override public boolean removeHook(final Thread value) {
-            boolean matches = hook == value; hook = null; return matches;
+
+        @Override
+        public boolean removeHook(final Thread value) {
+            boolean matches = hook == value;
+            hook = null;
+            return matches;
         }
-        @Override public void startReporter(final Thread value) {
+
+        @Override
+        public void startReporter(final Thread value) {
             reporter = value;
             if (failingStage.equals("REPORTER")) throw new IllegalStateException("injected reporter");
             reporter.start();
             if (failingStage.equals("START_THEN_FAIL")) throw new IllegalStateException("injected after start");
         }
-        @Override public void write(final Path path, final Properties values) throws Exception {
+
+        @Override
+        public void write(final Path path, final Properties values) throws Exception {
             if (path.getFileName().toString().equals("identity.properties") && failingStage.equals("IDENTITY")) {
                 throw new IOException("injected identity write");
             }
             AtlasImageLoadProbeAgent.write(path, values);
             if (path.getFileName().toString().equals("result.properties")) {
-                resultWrites.incrementAndGet(); resultWritten.countDown();
+                resultWrites.incrementAndGet();
+                resultWritten.countDown();
             }
         }
     }

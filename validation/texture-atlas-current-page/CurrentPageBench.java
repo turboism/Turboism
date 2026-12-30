@@ -20,8 +20,8 @@ public final class CurrentPageBench {
         Random random = new Random(51);
         var items = new ArrayList<TextureAtlasLayoutItem>();
         for (int i = 0; i < count; i++) {
-            items.add(new TextureAtlasLayoutItem(String.format(Locale.ROOT, "item-%05d", i),
-                16 + random.nextInt(81), 16 + random.nextInt(81)));
+            items.add(new TextureAtlasLayoutItem(
+                    String.format(Locale.ROOT, "item-%05d", i), 16 + random.nextInt(81), 16 + random.nextInt(81)));
         }
         var constraints = TextureAtlasLayoutConstraints.currentPage(side, side, margin, rotate, requestedScale);
         var planner = new CurrentPageTextureAtlasPlanner();
@@ -35,10 +35,20 @@ public final class CurrentPageBench {
             if (requestedScale > 0 && plan.scale() != requestedScale) throw new AssertionError("fixed scale");
             if (requestedScale == 0 && plan.scale() > 1) throw new AssertionError("automatic enlargement");
             if (iteration >= 3) samples[iteration - 3] = elapsed;
-            System.out.printf(Locale.ROOT,
-                "n=%d side=%d parallel=%s requested=%s rotate=%s margin=%d iteration=%d ms=%.3f placed=%d overflow=%d scale=%.9f%n",
-                count, side, parallel, requestedScale, rotate, margin, iteration, elapsed,
-                plan.placements().size(), count - plan.placements().size(), plan.scale());
+            System.out.printf(
+                    Locale.ROOT,
+                    "n=%d side=%d parallel=%s requested=%s rotate=%s margin=%d iteration=%d ms=%.3f placed=%d overflow=%d scale=%.9f%n",
+                    count,
+                    side,
+                    parallel,
+                    requestedScale,
+                    rotate,
+                    margin,
+                    iteration,
+                    elapsed,
+                    plan.placements().size(),
+                    count - plan.placements().size(),
+                    plan.scale());
         }
         Arrays.sort(samples);
         System.out.printf(Locale.ROOT, "warm_median_ms=%.3f warm_max_ms=%.3f%n", samples[3], samples[6]);
