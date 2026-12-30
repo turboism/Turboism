@@ -14,13 +14,9 @@ import static org.objectweb.asm.Opcodes.ISTORE;
 import static org.objectweb.asm.Opcodes.NEW;
 import static org.objectweb.asm.Opcodes.RETURN;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.Set;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 
@@ -46,7 +42,6 @@ final class PsdLayerDecodePatcher {
     private static final String PSD_DOC = "com/live2d/graphics/psd/CPsdDocument";
     private static final String LDIMAGE = OptimizationAtlasHostNames.LDIMAGE;
     private static final String EDGE_CLEAN_HOST = OptimizationAtlasHostNames.EDGE_CLEAN_HOST;
-    private static final String WRITABLE_IMAGE = "com/live2d/graphics/CWritableImage";
 
     private static final Set<String> TARGETS =
             Set.of(LAYER_INFO_READER, LAYER_MODERN, LAYER_LEGACY, LAYERED_IMAGE, LAYER_ENTRY);
@@ -74,7 +69,7 @@ final class PsdLayerDecodePatcher {
             return patchLayerInfoReader(loader, classfileBuffer);
         }
         if (LAYER_MODERN.equals(internalName) || LAYER_LEGACY.equals(internalName)) {
-            return patchLayerAssembly(internalName, loader, classfileBuffer);
+            return patchLayerAssembly(loader, classfileBuffer);
         }
         if (LAYERED_IMAGE.equals(internalName)) {
             return patchLayeredImageCtor(loader, classfileBuffer);
@@ -86,383 +81,261 @@ final class PsdLayerDecodePatcher {
     }
 
     private static byte[] patchLayerInfoReader(final ClassLoader loader, final byte[] classfileBuffer) {
-        final ClassReader reader = HostClassWriters.newClassReader(classfileBuffer);
-        if (hasCallToOwner(reader, LAYER_BRIDGE)) {
-            return null;
-        }
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
-        final boolean[] patched = new boolean[1];
-        final ClassVisitor visitor =
-                new ClassVisitor(ASM9, HostClassWriters.preservingClassVersion(classfileBuffer, writer)) {
+        return PsdAsmPatchSupport.patchClass(
+                loader,
+                classfileBuffer,
+                K_A_METHOD,
+                K_A_DESC,
+                (mv, markPatched) -> new MethodVisitor(ASM9, mv) {
+                    private boolean sawLayerRecordsLog;
+                    private boolean sawPreLoopIndent;
+                    private int loopIndexVar = -1;
+                    private boolean loop2Patched;
+
                     @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-                        if (!K_A_METHOD.equals(name) || !K_A_DESC.equals(desc)) {
-                            return mv;
+                    public void visitLdcInsn(final Object value) {
+                        if (LAYER_RECORDS_LOG.equals(value)) {
+                            sawLayerRecordsLog = true;
                         }
-                        return new MethodVisitor(ASM9, mv) {
-                            private boolean sawLayerRecordsLog;
-                            private boolean sawPreLoopIndent;
-                            private int loopIndexVar = -1;
-                            private boolean loop2Patched;
-
-                            @Override
-                            public void visitLdcInsn(final Object value) {
-                                if (LAYER_RECORDS_LOG.equals(value)) {
-                                    sawLayerRecordsLog = true;
-                                }
-                                super.visitLdcInsn(value);
-                            }
-
-                            @Override
-                            public void visitMethodInsn(
-                                    final int opcode,
-                                    final String owner,
-                                    final String mName,
-                                    final String mDesc,
-                                    final boolean isInterface) {
-                                super.visitMethodInsn(opcode, owner, mName, mDesc, isInterface);
-                                if (sawLayerRecordsLog
-                                        && !sawPreLoopIndent
-                                        && opcode == INVOKEVIRTUAL
-                                        && PSD_READER.equals(owner)
-                                        && OptimizationAtlasHostNames.PSD_LAYER_DECODE_METHOD_E.equals(mName)
-                                        && "(I)V".equals(mDesc)) {
-                                    sawPreLoopIndent = true;
-                                }
-                            }
-
-                            @Override
-                            public void visitVarInsn(final int opcode, final int varIndex) {
-                                if (sawPreLoopIndent && !loop2Patched && loopIndexVar < 0 && opcode == ISTORE) {
-                                    loopIndexVar = varIndex;
-                                }
-                                super.visitVarInsn(opcode, varIndex);
-                            }
-
-                            @Override
-                            public void visitJumpInsn(final int opcode, final Label label) {
-                                super.visitJumpInsn(opcode, label);
-                                if (sawPreLoopIndent
-                                        && !loop2Patched
-                                        && loopIndexVar >= 0
-                                        && opcode == org.objectweb.asm.Opcodes.IF_ICMPGT) {
-                                    loop2Patched = true;
-                                    patched[0] = true;
-                                    final Label sequentialLoop = new Label();
-                                    super.visitVarInsn(ILOAD, loopIndexVar);
-                                    super.visitJumpInsn(IFNE, sequentialLoop);
-                                    super.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 2); // k
-                                    super.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 1); // b
-                                    super.visitMethodInsn(
-                                            INVOKESTATIC,
-                                            LAYER_BRIDGE,
-                                            "tryDecodeAllLayersParallel",
-                                            "(Ljava/lang/Object;Ljava/lang/Object;)Z",
-                                            false);
-                                    super.visitJumpInsn(IFNE, label);
-                                    super.visitLabel(sequentialLoop);
-                                }
-                            }
-                        };
+                        super.visitLdcInsn(value);
                     }
-                };
-        reader.accept(visitor, ClassReader.EXPAND_FRAMES);
-        return patched[0] ? writer.toByteArray() : null;
+
+                    @Override
+                    public void visitMethodInsn(
+                            final int opcode,
+                            final String owner,
+                            final String mName,
+                            final String mDesc,
+                            final boolean isInterface) {
+                        super.visitMethodInsn(opcode, owner, mName, mDesc, isInterface);
+                        if (sawLayerRecordsLog
+                                && !sawPreLoopIndent
+                                && opcode == INVOKEVIRTUAL
+                                && PSD_READER.equals(owner)
+                                && OptimizationAtlasHostNames.PSD_LAYER_DECODE_METHOD_E.equals(mName)
+                                && "(I)V".equals(mDesc)) {
+                            sawPreLoopIndent = true;
+                        }
+                    }
+
+                    @Override
+                    public void visitVarInsn(final int opcode, final int varIndex) {
+                        if (sawPreLoopIndent && !loop2Patched && loopIndexVar < 0 && opcode == ISTORE) {
+                            loopIndexVar = varIndex;
+                        }
+                        super.visitVarInsn(opcode, varIndex);
+                    }
+
+                    @Override
+                    public void visitJumpInsn(final int opcode, final Label label) {
+                        super.visitJumpInsn(opcode, label);
+                        if (sawPreLoopIndent
+                                && !loop2Patched
+                                && loopIndexVar >= 0
+                                && opcode == org.objectweb.asm.Opcodes.IF_ICMPGT) {
+                            loop2Patched = true;
+                            markPatched.run();
+                            final Label sequentialLoop = new Label();
+                            super.visitVarInsn(ILOAD, loopIndexVar);
+                            super.visitJumpInsn(IFNE, sequentialLoop);
+                            super.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 2); // k
+                            super.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 1); // b
+                            super.visitMethodInsn(
+                                    INVOKESTATIC,
+                                    LAYER_BRIDGE,
+                                    "tryDecodeAllLayersParallel",
+                                    "(Ljava/lang/Object;Ljava/lang/Object;)Z",
+                                    false);
+                            super.visitJumpInsn(IFNE, label);
+                            super.visitLabel(sequentialLoop);
+                        }
+                    }
+                },
+                LAYER_BRIDGE);
     }
 
-    private static byte[] patchLayerAssembly(
-            final String internalName, final ClassLoader loader, final byte[] classfileBuffer) {
-        final ClassReader reader = HostClassWriters.newClassReader(classfileBuffer);
-        if (hasCallToOwner(reader, LAYER_BRIDGE) || hasCallToOwner(reader, IMAGE_OPS)) {
-            return null;
-        }
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
-        final boolean[] patched = new boolean[1];
-        final ClassVisitor visitor =
-                new ClassVisitor(ASM9, HostClassWriters.preservingClassVersion(classfileBuffer, writer)) {
+    private static byte[] patchLayerAssembly(final ClassLoader loader, final byte[] classfileBuffer) {
+        return PsdAsmPatchSupport.patchClass(
+                loader,
+                classfileBuffer,
+                LAYER_ASSEMBLE_METHOD,
+                LAYER_ASSEMBLE_DESC,
+                (mv, markPatched) -> new MethodVisitor(ASM9, mv) {
+                    private boolean pendingNewLdImage;
+                    private boolean suppressingDupForLdImage;
+
                     @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-                        if (!LAYER_ASSEMBLE_METHOD.equals(name) || !LAYER_ASSEMBLE_DESC.equals(desc)) {
-                            return mv;
+                    public void visitMethodInsn(
+                            final int opcode,
+                            final String owner,
+                            final String mName,
+                            final String mDesc,
+                            final boolean isInterface) {
+                        if (opcode == INVOKESTATIC
+                                && EDGE_CLEAN_HOST.equals(owner)
+                                && OptimizationAtlasHostNames.PSD_LAYER_DECODE_METHOD_A.equals(mName)
+                                && "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;".equals(mDesc)) {
+                            markPatched.run();
+                            super.visitMethodInsn(
+                                    INVOKESTATIC,
+                                    IMAGE_OPS,
+                                    "cleanEdgesThreadSafe",
+                                    "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;",
+                                    false);
+                            return;
                         }
-                        return new MethodVisitor(ASM9, mv) {
-                            private boolean pendingNewLdImage;
-                            private boolean suppressingDupForLdImage;
-
-                            @Override
-                            public void visitMethodInsn(
-                                    final int opcode,
-                                    final String owner,
-                                    final String mName,
-                                    final String mDesc,
-                                    final boolean isInterface) {
-                                if (opcode == INVOKESTATIC
-                                        && EDGE_CLEAN_HOST.equals(owner)
-                                        && OptimizationAtlasHostNames.PSD_LAYER_DECODE_METHOD_A.equals(mName)
-                                        && "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;"
-                                                .equals(mDesc)) {
-                                    patched[0] = true;
-                                    super.visitMethodInsn(
-                                            INVOKESTATIC,
-                                            IMAGE_OPS,
-                                            "cleanEdgesThreadSafe",
-                                            "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;",
-                                            false);
-                                    return;
-                                }
-                                if (suppressingDupForLdImage
-                                        && opcode == INVOKESPECIAL
-                                        && LDIMAGE.equals(owner)
-                                        && "<init>".equals(mName)
-                                        && "(Ljava/awt/image/BufferedImage;)V".equals(mDesc)) {
-                                    suppressingDupForLdImage = false;
-                                    patched[0] = true;
-                                    super.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
-                                    super.visitMethodInsn(
-                                            INVOKESTATIC,
-                                            LAYER_BRIDGE,
-                                            "createOrCaptureWorkerLdImage",
-                                            "(Ljava/awt/image/BufferedImage;Ljava/lang/Object;)Ljava/lang/Object;",
-                                            false);
-                                    super.visitTypeInsn(CHECKCAST, LDIMAGE);
-                                    return;
-                                }
-                                flushPendingNewLdImage();
-                                super.visitMethodInsn(opcode, owner, mName, mDesc, isInterface);
-                            }
-
-                            @Override
-                            public void visitTypeInsn(final int opcode, final String type) {
-                                flushPendingNewLdImage();
-                                if (!suppressingDupForLdImage && opcode == NEW && LDIMAGE.equals(type)) {
-                                    pendingNewLdImage = true;
-                                    return;
-                                }
-                                super.visitTypeInsn(opcode, type);
-                            }
-
-                            @Override
-                            public void visitInsn(final int opcode) {
-                                if (pendingNewLdImage && opcode == DUP) {
-                                    pendingNewLdImage = false;
-                                    suppressingDupForLdImage = true;
-                                    return;
-                                }
-                                flushPendingNewLdImage();
-                                super.visitInsn(opcode);
-                            }
-
-                            @Override
-                            public void visitVarInsn(final int opcode, final int varIndex) {
-                                flushPendingNewLdImage();
-                                super.visitVarInsn(opcode, varIndex);
-                            }
-
-                            @Override
-                            public void visitFieldInsn(
-                                    final int opcode, final String owner, final String fName, final String fDesc) {
-                                flushPendingNewLdImage();
-                                super.visitFieldInsn(opcode, owner, fName, fDesc);
-                            }
-
-                            @Override
-                            public void visitLabel(final Label label) {
-                                flushPendingNewLdImage();
-                                super.visitLabel(label);
-                            }
-
-                            @Override
-                            public void visitJumpInsn(final int opcode, final Label label) {
-                                flushPendingNewLdImage();
-                                super.visitJumpInsn(opcode, label);
-                            }
-
-                            private void flushPendingNewLdImage() {
-                                if (pendingNewLdImage) {
-                                    pendingNewLdImage = false;
-                                    super.visitTypeInsn(NEW, LDIMAGE);
-                                }
-                            }
-                        };
+                        if (suppressingDupForLdImage
+                                && opcode == INVOKESPECIAL
+                                && LDIMAGE.equals(owner)
+                                && "<init>".equals(mName)
+                                && "(Ljava/awt/image/BufferedImage;)V".equals(mDesc)) {
+                            suppressingDupForLdImage = false;
+                            markPatched.run();
+                            super.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
+                            super.visitMethodInsn(
+                                    INVOKESTATIC,
+                                    LAYER_BRIDGE,
+                                    "createOrCaptureWorkerLdImage",
+                                    "(Ljava/awt/image/BufferedImage;Ljava/lang/Object;)Ljava/lang/Object;",
+                                    false);
+                            super.visitTypeInsn(CHECKCAST, LDIMAGE);
+                            return;
+                        }
+                        flushPendingNewLdImage();
+                        super.visitMethodInsn(opcode, owner, mName, mDesc, isInterface);
                     }
-                };
-        reader.accept(visitor, ClassReader.EXPAND_FRAMES);
-        return patched[0] ? writer.toByteArray() : null;
+
+                    @Override
+                    public void visitTypeInsn(final int opcode, final String type) {
+                        flushPendingNewLdImage();
+                        if (!suppressingDupForLdImage && opcode == NEW && LDIMAGE.equals(type)) {
+                            pendingNewLdImage = true;
+                            return;
+                        }
+                        super.visitTypeInsn(opcode, type);
+                    }
+
+                    @Override
+                    public void visitInsn(final int opcode) {
+                        if (pendingNewLdImage && opcode == DUP) {
+                            pendingNewLdImage = false;
+                            suppressingDupForLdImage = true;
+                            return;
+                        }
+                        flushPendingNewLdImage();
+                        super.visitInsn(opcode);
+                    }
+
+                    @Override
+                    public void visitVarInsn(final int opcode, final int varIndex) {
+                        flushPendingNewLdImage();
+                        super.visitVarInsn(opcode, varIndex);
+                    }
+
+                    @Override
+                    public void visitFieldInsn(
+                            final int opcode, final String owner, final String fName, final String fDesc) {
+                        flushPendingNewLdImage();
+                        super.visitFieldInsn(opcode, owner, fName, fDesc);
+                    }
+
+                    @Override
+                    public void visitLabel(final Label label) {
+                        flushPendingNewLdImage();
+                        super.visitLabel(label);
+                    }
+
+                    @Override
+                    public void visitJumpInsn(final int opcode, final Label label) {
+                        flushPendingNewLdImage();
+                        super.visitJumpInsn(opcode, label);
+                    }
+
+                    private void flushPendingNewLdImage() {
+                        if (pendingNewLdImage) {
+                            pendingNewLdImage = false;
+                            super.visitTypeInsn(NEW, LDIMAGE);
+                        }
+                    }
+                },
+                LAYER_BRIDGE,
+                IMAGE_OPS);
     }
 
     private static byte[] patchLayeredImageCtor(final ClassLoader loader, final byte[] classfileBuffer) {
-        final ClassReader reader = HostClassWriters.newClassReader(classfileBuffer);
-        if (hasCallToOwner(reader, LAYER_BRIDGE)) {
-            return null;
-        }
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
-        final boolean[] patched = new boolean[1];
-        final ClassVisitor visitor =
-                new ClassVisitor(ASM9, HostClassWriters.preservingClassVersion(classfileBuffer, writer)) {
+        return PsdAsmPatchSupport.patchClass(
+                loader,
+                classfileBuffer,
+                "<init>",
+                LAYERED_IMAGE_CTOR_DESC,
+                (mv, markPatched) -> new MethodVisitor(ASM9, mv) {
+                    private final Label tryStart = new Label();
+                    private final Label tryEnd = new Label();
+                    private final Label catchHandler = new Label();
+                    private boolean tryStarted;
+
                     @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-                        if (!"<init>".equals(name) || !LAYERED_IMAGE_CTOR_DESC.equals(desc)) {
-                            return mv;
+                    public void visitMethodInsn(
+                            final int opcode,
+                            final String owner,
+                            final String mName,
+                            final String mDesc,
+                            final boolean isInterface) {
+                        super.visitMethodInsn(opcode, owner, mName, mDesc, isInterface);
+                        if (opcode == INVOKEVIRTUAL
+                                && PSD_DOC.equals(owner)
+                                && OptimizationAtlasHostNames.PSD_LAYER_DECODE_METHOD_H.equals(mName)
+                                && mDesc != null
+                                && mDesc.startsWith("()[L")) {
+                            markPatched.run();
+                            super.visitInsn(DUP);
+                            super.visitMethodInsn(
+                                    INVOKESTATIC, LAYER_BRIDGE, "prepareLayerIcons", "([Ljava/lang/Object;)V", false);
+                            if (!tryStarted) {
+                                tryStarted = true;
+                                super.visitLabel(tryStart);
+                            }
                         }
-                        return new MethodVisitor(ASM9, mv) {
-                            private final Label tryStart = new Label();
-                            private final Label tryEnd = new Label();
-                            private final Label catchHandler = new Label();
-                            private boolean tryStarted;
-
-                            @Override
-                            public void visitMethodInsn(
-                                    final int opcode,
-                                    final String owner,
-                                    final String mName,
-                                    final String mDesc,
-                                    final boolean isInterface) {
-                                super.visitMethodInsn(opcode, owner, mName, mDesc, isInterface);
-                                if (opcode == INVOKEVIRTUAL
-                                        && PSD_DOC.equals(owner)
-                                        && OptimizationAtlasHostNames.PSD_LAYER_DECODE_METHOD_H.equals(mName)
-                                        && mDesc != null
-                                        && mDesc.startsWith("()[L")) {
-                                    patched[0] = true;
-                                    super.visitInsn(DUP);
-                                    super.visitMethodInsn(
-                                            INVOKESTATIC,
-                                            LAYER_BRIDGE,
-                                            "prepareLayerIcons",
-                                            "([Ljava/lang/Object;)V",
-                                            false);
-                                    if (!tryStarted) {
-                                        tryStarted = true;
-                                        super.visitLabel(tryStart);
-                                    }
-                                }
-                            }
-
-                            @Override
-                            public void visitInsn(final int opcode) {
-                                if (opcode == RETURN) {
-                                    super.visitMethodInsn(
-                                            INVOKESTATIC, LAYER_BRIDGE, "clearPreparedLayerIcons", "()V", false);
-                                }
-                                super.visitInsn(opcode);
-                            }
-
-                            @Override
-                            public void visitMaxs(final int maxStack, final int maxLocals) {
-                                if (tryStarted) {
-                                    super.visitLabel(tryEnd);
-                                    super.visitLabel(catchHandler);
-                                    super.visitFrame(F_NEW, 0, new Object[0], 1, new Object[] {THROWABLE_INTERNAL});
-                                    super.visitMethodInsn(
-                                            INVOKESTATIC, LAYER_BRIDGE, "clearPreparedLayerIcons", "()V", false);
-                                    super.visitInsn(ATHROW);
-                                    super.visitTryCatchBlock(tryStart, tryEnd, catchHandler, null);
-                                }
-                                super.visitMaxs(maxStack, maxLocals);
-                            }
-                        };
                     }
-                };
-        reader.accept(visitor, ClassReader.EXPAND_FRAMES);
-        return patched[0] ? writer.toByteArray() : null;
+
+                    @Override
+                    public void visitInsn(final int opcode) {
+                        if (opcode == RETURN) {
+                            super.visitMethodInsn(INVOKESTATIC, LAYER_BRIDGE, "clearPreparedLayerIcons", "()V", false);
+                        }
+                        super.visitInsn(opcode);
+                    }
+
+                    @Override
+                    public void visitMaxs(final int maxStack, final int maxLocals) {
+                        if (tryStarted) {
+                            super.visitLabel(tryEnd);
+                            super.visitLabel(catchHandler);
+                            super.visitFrame(F_NEW, 0, new Object[0], 1, new Object[] {THROWABLE_INTERNAL});
+                            super.visitMethodInsn(INVOKESTATIC, LAYER_BRIDGE, "clearPreparedLayerIcons", "()V", false);
+                            super.visitInsn(ATHROW);
+                            super.visitTryCatchBlock(tryStart, tryEnd, catchHandler, null);
+                        }
+                        super.visitMaxs(maxStack, maxLocals);
+                    }
+                },
+                LAYER_BRIDGE);
     }
 
     private static byte[] patchLayerSetupIcon(final ClassLoader loader, final byte[] classfileBuffer) {
-        final ClassReader reader = HostClassWriters.newClassReader(classfileBuffer);
-        if (hasCallToOwner(reader, LAYER_BRIDGE)) {
-            return null;
-        }
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
-        final boolean[] patched = new boolean[1];
-        final ClassVisitor visitor =
-                new ClassVisitor(ASM9, HostClassWriters.preservingClassVersion(classfileBuffer, writer)) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-                        if (!SETUP_ICON_METHOD.equals(name) || !SETUP_ICON_DESC.equals(desc)) {
-                            return mv;
-                        }
-                        return new MethodVisitor(ASM9, mv) {
-                            @Override
-                            public void visitMethodInsn(
-                                    final int opcode,
-                                    final String owner,
-                                    final String mName,
-                                    final String mDesc,
-                                    final boolean isInterface) {
-                                if (opcode == INVOKEVIRTUAL
-                                        && WRITABLE_IMAGE.equals(owner)
-                                        && CREATE_FIT_METHOD.equals(mName)
-                                        && CREATE_FIT_DESC.equals(mDesc)) {
-                                    patched[0] = true;
-                                    super.visitMethodInsn(
-                                            INVOKESTATIC,
-                                            LAYER_BRIDGE,
-                                            "consumeOrCreateFit",
-                                            "(Ljava/lang/Object;IILjava/lang/Object;)Ljava/lang/Object;",
-                                            false);
-                                    super.visitTypeInsn(CHECKCAST, WRITABLE_IMAGE);
-                                    return;
-                                }
-                                super.visitMethodInsn(opcode, owner, mName, mDesc, isInterface);
-                            }
-                        };
-                    }
-                };
-        reader.accept(visitor, ClassReader.EXPAND_FRAMES);
-        return patched[0] ? writer.toByteArray() : null;
-    }
-
-    static boolean hasCallToOwner(final ClassReader reader, final String expectedOwner) {
-        final boolean[] found = new boolean[1];
-        reader.accept(
-                new ClassVisitor(ASM9) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        return new MethodVisitor(ASM9) {
-                            @Override
-                            public void visitMethodInsn(
-                                    final int opcode,
-                                    final String owner,
-                                    final String mName,
-                                    final String mDesc,
-                                    final boolean isInterface) {
-                                if (expectedOwner.equals(owner)) {
-                                    found[0] = true;
-                                }
-                            }
-                        };
-                    }
-                },
-                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        return found[0];
+        return PsdAsmPatchSupport.patchClass(
+                loader,
+                classfileBuffer,
+                SETUP_ICON_METHOD,
+                SETUP_ICON_DESC,
+                (mv, markPatched) -> PsdAsmPatchSupport.replaceWritableImageVirtualCall(
+                        mv,
+                        markPatched,
+                        CREATE_FIT_METHOD,
+                        CREATE_FIT_DESC,
+                        LAYER_BRIDGE,
+                        "consumeOrCreateFit",
+                        "(Ljava/lang/Object;IILjava/lang/Object;)Ljava/lang/Object;"),
+                LAYER_BRIDGE);
     }
 }
