@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.editor.artpath.EditorArtPathReadViews;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
+import dev.turboism.adapter.cubism.editor.object.rename.EditorObjectBatchRenameAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
@@ -60,6 +61,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             core,
             clipMasks,
             bindingReads,
+            batchRenames,
             ownsObjectCallSites ? objectCallSites : null,
             ownsCoreCallSites ? coreCallSites : null
         }) {
@@ -275,6 +277,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
                 this.objectCallSites);
         this.clipMasks = new EditorObjectClipMaskAccess(resolver, currentGuard, core, writes, this.objectCallSites);
         this.bindingReads = new EditorObjectBindingReadAccess(resolver, morphTargetAccess, core, this.objectCallSites);
+        this.batchRenames = new EditorObjectBatchRenameAccess(resolver, currentGuard, authoringWriter);
         this.hierarchyEditAccess = hierarchyEditAccess;
         this.authoringCoordinator = authoringCoordinator;
         this.authoringBinding = authoringBinding;
@@ -498,6 +501,133 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
                     ref.id(), ref.source(), rename.expectedName(), rename.replacementName()));
         }
         hierarchyEditAccess.renameAll(identity, modelSource, model, targets, "Deformer");
+    }
+
+    /**
+     * Applies one conditional multi-object rename batch across Parts, Deformers, ArtMeshes, and
+     * Parameters as one Editor edit.
+     *
+     * @param identity the current model binding identity
+     * @param modelSource the model source the objects belong to
+     * @param model the model instance the objects belong to
+     * @param renames the conditional renames to apply
+     * @throws IllegalArgumentException when an object appears more than once
+     * @throws IllegalStateException when any target's expected name no longer matches
+     */
+    void renameObjects(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final List<dev.turboism.sdk.cubism.model.rename.ObjectRename> renames) {
+        final List<dev.turboism.sdk.cubism.model.rename.ObjectRename> batch =
+                dev.turboism.sdk.cubism.model.rename.ObjectRename.requireUnique(renames);
+        if (batch.isEmpty()) return;
+        core.requireAuthorized();
+        currentGuard.requireCurrent(identity, model);
+
+        boolean needsParts = false;
+        boolean needsDeformers = false;
+        boolean needsArtMeshes = false;
+        boolean needsParameters = false;
+        for (dev.turboism.sdk.cubism.model.rename.ObjectRename rename : batch) {
+            switch (rename.kind()) {
+                case PART -> needsParts = true;
+                case DEFORMER -> needsDeformers = true;
+                case ART_MESH -> needsArtMeshes = true;
+                case PARAMETER -> needsParameters = true;
+            }
+        }
+
+        final java.util.HashMap<String, Object> partsById = new java.util.HashMap<>();
+        if (needsParts) {
+            final List<?> partSources = EditorObjectReadCore.list(
+                    coreHandles().modelSourceParts().invoke(modelSource), "Editor Part source collection");
+            for (Object partSource : partSources) {
+                if (!coreHandles().partSourceClass().isInstance(partSource)) {
+                    throw unavailable("Editor Part source type is invalid.");
+                }
+                final String id = EditorObjectReadCore.text(
+                        coreHandles()
+                                .partIdValue()
+                                .invoke(coreHandles().partSourceId().invoke(partSource)),
+                        "Editor Part ID");
+                partsById.put(id, partSource);
+            }
+        }
+
+        final java.util.HashMap<String, EditorObjectReadCore.DeformerRef> deformersById = new java.util.HashMap<>();
+        if (needsDeformers) {
+            for (EditorObjectReadCore.DeformerRef ref : core.deformerRefs(identity, modelSource, model)) {
+                deformersById.put(ref.id(), ref);
+            }
+        }
+
+        final java.util.HashMap<String, EditorObjectReadCore.ObjectRef> artMeshesById = new java.util.HashMap<>();
+        if (needsArtMeshes) {
+            for (EditorObjectReadCore.ObjectRef ref : core.artMeshes(identity, modelSource, model)) {
+                artMeshesById.put(ref.id(), ref);
+            }
+        }
+
+        final java.util.HashMap<String, Object> parameterSourcesById = new java.util.HashMap<>();
+        if (needsParameters) {
+            final Object parameterSet = coreHandles().modelParameterSet().invoke(model);
+            final List<?> parameters = EditorObjectReadCore.list(
+                    coreHandles().parameterSetParameters().invoke(parameterSet), "Editor parameter collection");
+            for (Object parameter : parameters) {
+                if (!coreHandles().parameterClass().isInstance(parameter)) {
+                    throw unavailable("Editor parameter collection contains an invalid value.");
+                }
+                final String id = EditorObjectReadCore.text(
+                        coreHandles()
+                                .idValue()
+                                .invoke(coreHandles().parameterId().invoke(parameter)),
+                        "Editor parameter ID");
+                final Object parameterSource = coreHandles().parameterSource().invoke(parameter);
+                if (parameterSource == null) {
+                    throw unavailable("Editor parameter source is unavailable: " + id);
+                }
+                parameterSourcesById.put(id, parameterSource);
+            }
+        }
+
+        final ArrayList<EditorObjectBatchRenameAccess.ObjectRenameTarget> targets = new ArrayList<>(batch.size());
+        for (dev.turboism.sdk.cubism.model.rename.ObjectRename rename : batch) {
+            final Object targetSource =
+                    switch (rename.kind()) {
+                        case PART -> {
+                            final Object partSource = partsById.get(rename.objectId());
+                            if (partSource == null) {
+                                throw unavailable("Rename target Part is outside the active model.");
+                            }
+                            yield partSource;
+                        }
+                        case DEFORMER -> {
+                            final EditorObjectReadCore.DeformerRef ref = deformersById.get(rename.objectId());
+                            if (ref == null) {
+                                throw unavailable("Rename target Deformer is outside the active model.");
+                            }
+                            yield ref.source();
+                        }
+                        case ART_MESH -> {
+                            final EditorObjectReadCore.ObjectRef ref = artMeshesById.get(rename.objectId());
+                            if (ref == null) {
+                                throw unavailable("Rename target ArtMesh is outside the active model.");
+                            }
+                            yield ref.source();
+                        }
+                        case PARAMETER -> {
+                            final Object paramSource = parameterSourcesById.get(rename.objectId());
+                            if (paramSource == null) {
+                                throw unavailable("Rename target Parameter is outside the active model.");
+                            }
+                            yield paramSource;
+                        }
+                    };
+            targets.add(new EditorObjectBatchRenameAccess.ObjectRenameTarget(
+                    rename.kind(), rename.objectId(), targetSource, rename.expectedName(), rename.replacementName()));
+        }
+        batchRenames.renameObjects(identity, modelSource, model, targets);
     }
 
     public Deformers deformers(final String identity, final Object source, final Object model) {

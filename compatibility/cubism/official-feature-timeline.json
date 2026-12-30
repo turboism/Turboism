@@ -445,12 +445,12 @@
    "nameEn": "Deformation brush expand/shrink and circle/square/line brush shapes",
    "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/",
    "relatedCapabilities": [
-    "cubism.modeling-tool.selection-brush"
+    "cubism.deform-brush.expansion-and-shapes"
    ],
    "relatedSdkApis": [
-    "dev.turboism.sdk.cubism.modeling.ModelingBrush",
-    "dev.turboism.sdk.cubism.modeling.ModelingToolContext",
-    "dev.turboism.sdk.cubism.modeling.ModelingToolRegistry"
+    "dev.turboism.sdk.cubism.deformbrush.DeformBrushService",
+    "dev.turboism.sdk.cubism.deformbrush.DeformBrushShape",
+    "dev.turboism.sdk.cubism.deformbrush.DeformBrushKind"
    ]
   },
   {
@@ -466,15 +466,29 @@
   {
    "id": "move-param-after-target-and-default-value",
    "introducedIn": "5.3.03",
-   "nameZh": "参数“设为移动目标”后可移动及重置当前参数为默认值",
-   "nameEn": "Move parameters after setting move target and reset current parameter to default",
+   "nameZh": "将当前参数值设为默认值",
+   "nameEn": "Set current parameter value as default",
    "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/",
    "relatedCapabilities": [
     "cubism.editor-model.edit.parameter-structure.move-parameter",
     "cubism.editor-model.parameter-structure.write"
    ],
    "relatedCommands": [
-    "EditorCommand.SET_DEFAULT_PARAMETERS"
+    "EditorCommand.SET_CURRENT_PARAMETER_AS_DEFAULT"
+   ]
+  },
+  {
+   "id": "palette-move-target-commands",
+   "introducedIn": "5.3.04",
+   "nameZh": "调色板“设为移动目标”与“移动到此处”命令",
+   "nameEn": "Palette Set Move Target and Move Here commands",
+   "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/",
+   "relatedCapabilities": [
+    "cubism.editor-model.edit.parameter-structure.move-parameter"
+   ],
+   "relatedCommands": [
+    "EditorCommand.PALETTE_SET_MOVE_TARGET",
+    "EditorCommand.PALETTE_MOVE_HERE"
    ]
   },
   {
@@ -484,17 +498,16 @@
    "nameEn": "Deformation brush available in mesh edit mode",
    "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/",
    "relatedCapabilities": [
-    "cubism.mesh-tool.session",
-    "cubism.mesh.custom-tools",
-    "cubism.mesh.mirror-axis-angle"
+    "cubism.deform-brush.mesh-editor"
+   ],
+   "relatedCommands": [
+    "EditorCommand.TOOL_MODE_MESH_EDIT_DEFORM_BRUSH"
    ],
    "relatedSdkApis": [
-    "dev.turboism.sdk.cubism.mesh.MeshBrush",
-    "dev.turboism.sdk.cubism.mesh.MeshToolContext",
-    "dev.turboism.sdk.cubism.mesh.MeshToolRegistry",
-    "dev.turboism.sdk.cubism.mesh.MeshMirrorToolEligibility"
+    "dev.turboism.sdk.cubism.deformbrush.DeformBrushService",
+    "dev.turboism.sdk.cubism.deformbrush.DeformBrushKind"
    ],
-   "notes": "CMD_TOOL_MODE_MESH_EDIT_DEFORM_BRUSH added in 5.3.04."
+   "notes": "CMD_TOOL_MODE_MESH_EDIT_DEFORM_BRUSH and MeshEditorDeformBrushSetting added in 5.3.04."
   },
   {
    "id": "apply-deformer-to-children-blend-shape",

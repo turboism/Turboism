@@ -8683,6 +8683,14 @@
         "descriptor": "()Lcom/live2d/ui/CWidget;"
       } ]
     },
+    "cubism.view.palette.tool.toolMode.deformBrush.DeformBrushSetting": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "getBrushSize",
+        "descriptor": "()F"
+      } ]
+    },
     "cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual.a": {
       "expectedSuperName": "java/lang/Enum",
       "requiredMembers": [ {

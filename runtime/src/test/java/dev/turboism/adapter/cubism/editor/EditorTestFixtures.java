@@ -69,7 +69,7 @@ public final class EditorTestFixtures {
 
     public static final class CopyContext {}
 
-    public static final class SimpleUndo {
+    public static final class SimpleUndo extends Undo {
         public final Action redo;
         public final Action undo;
         public final UpdateAction updated;
@@ -78,6 +78,7 @@ public final class EditorTestFixtures {
         public Object restored;
 
         public SimpleUndo(final String name, final Copyable target, final Object copyParam) {
+            super();
             this.target = target;
             this.snapshot = target != null ? target.snapshot() : null;
             this.redo = () -> {
@@ -93,19 +94,24 @@ public final class EditorTestFixtures {
         }
 
         public SimpleUndo(final Action redo, final Action undo, final UpdateAction updated) {
+            super();
             this.redo = redo;
             this.undo = undo;
             this.updated = updated;
         }
 
+        @Override
         public void undo() {
             if (undo != null) undo.run();
             if (updated != null) updated.run(null);
+            listeners.forEach(listener -> listener.changed(null));
         }
 
+        @Override
         public void redo() {
             if (redo != null) redo.run();
             if (updated != null) updated.run(null);
+            listeners.forEach(listener -> listener.changed(null));
         }
     }
 
@@ -424,18 +430,29 @@ public final class EditorTestFixtures {
             combined = value;
         }
 
+        private record ParameterSnapshot(boolean combined, String name) {}
+
         @Override
         public Object snapshot() {
-            return Boolean.valueOf(combined);
+            return new ParameterSnapshot(combined, name);
         }
 
         @Override
         public void restore(final Object snapshot) {
-            combined = (Boolean) snapshot;
+            if (snapshot instanceof ParameterSnapshot s) {
+                combined = s.combined;
+                name = s.name;
+            } else if (snapshot instanceof Boolean b) {
+                combined = b;
+            }
         }
 
         public String name() {
             return name != null ? name : id.value;
+        }
+
+        public void setName(final String value) {
+            this.name = value;
         }
 
         public boolean isRepeat() {
@@ -3044,6 +3061,17 @@ public final class EditorTestFixtures {
             childPart.addChildCalls = 0;
             return warpTargetSource;
         }
+
+        public ParameterSource attachParameter(final String id, final String name) {
+            final ParameterSource parameter = new ParameterSource(id);
+            parameter.name = name;
+            source.parameters.add(parameter);
+            if (source.model.parameterSet == null) {
+                source.model.parameterSet = new ParameterSet();
+            }
+            source.model.parameterSet.parameters.add(new Parameter(id, 0.0F, parameter));
+            return parameter;
+        }
     }
 
     public static List<StaticSelector> hierarchySelectors() {
@@ -3571,6 +3599,31 @@ public final class EditorTestFixtures {
                 "(L" + internal(Id.class) + ";)V"));
         selectors.add(StaticSelector.constructor(
                 "cubism.editor-model.part-guid.create", internal(Id.class), "()V", StaticSelector.ACCESS_PUBLIC));
+        selectors.add(method(
+                "cubism.editor-model.model-source.all-parameters",
+                ModelSource.class,
+                "allParameters",
+                "()Ljava/util/List;"));
+        selectors.add(
+                method("cubism.editor-model.parameter.source", Parameter.class, "source", desc(ParameterSource.class)));
+        selectors.add(method(
+                "cubism.editor-model.parameter-source.id", ParameterSource.class, "id", desc(HostParameterId.class)));
+        selectors.add(method(
+                "cubism.editor-model.parameter-id.value", HostParameterId.class, "value", "()Ljava/lang/String;"));
+        selectors.add(method(
+                "cubism.editor-model.parameter-source.name", ParameterSource.class, "name", "()Ljava/lang/String;"));
+        selectors.add(method(
+                "cubism.editor-model.parameter-source.set-name",
+                ParameterSource.class,
+                "setName",
+                "(Ljava/lang/String;)V"));
+        selectors.add(StaticSelector.constructor(
+                "cubism.editor-model.simple-undo.create",
+                internal(SimpleUndo.class),
+                "(Ljava/lang/String;" + type(Copyable.class) + "Ljava/lang/Object;)V",
+                StaticSelector.ACCESS_PUBLIC));
+        selectors.add(method(
+                "cubism.editor-model.complete-pack.update-parameter", CompletePack.class, "updateParameter", "(Z)V"));
 
         return selectors;
     }

@@ -5821,6 +5821,14 @@
                 "return_annotation": "_sdk_cubism_core.CoreRuntimeInfo"
               }
             ],
+            "deform_brush": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_deformbrush.DeformBrushService"
+              }
+            ],
             "deform_paths": [
               {
                 "is_async": false,
@@ -7452,6 +7460,7 @@
         "clipmask",
         "command",
         "core",
+        "deformbrush",
         "deformpath",
         "edit",
         "event",
@@ -11669,6 +11678,24 @@
                 "BIND_ART_PATH_POINT_TO_ARTMESH_EXTENSION_TO_ALL"
               ]
             },
+            "BRUSH_COMMON_SHAPE_NEXT": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 207,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "BRUSH_COMMON_SHAPE_NEXT"
+              ]
+            },
+            "BRUSH_COMMON_SHAPE_PREV": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 208,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "BRUSH_COMMON_SHAPE_PREV"
+              ]
+            },
             "CALIBRATE_ART_PATH_CTRL_POINT": {
               "annotation": "EditorCommand",
               "has_default": false,
@@ -11757,6 +11784,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.command.EditorCommand",
                 "COPY_SHAPE"
+              ]
+            },
+            "CREATE_ALIAS": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 209,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "CREATE_ALIAS"
               ]
             },
             "CREATE_ARTMESH_FOR_HIT_TEST": {
@@ -11876,6 +11912,15 @@
                 "CUT"
               ]
             },
+            "DEFORMER_PALETTE_RESTRICT_DRAG_AND_DROP": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 199,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "DEFORMER_PALETTE_RESTRICT_DRAG_AND_DROP"
+              ]
+            },
             "DEFORM_PATH_SKINNING": {
               "annotation": "EditorCommand",
               "has_default": false,
@@ -11937,6 +11982,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.command.EditorCommand",
                 "DESELECT_INVISIBLE_AND_LOCK_OBJECTS"
+              ]
+            },
+            "DRAW_ORDER_RULER_EDITABLE": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 200,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "DRAW_ORDER_RULER_EDITABLE"
               ]
             },
             "EDIT_LEVEL_1": {
@@ -12443,6 +12497,33 @@
                 "OPEN_STORE_PAGE"
               ]
             },
+            "PALETTE_MOVE_HERE": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 219,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "PALETTE_MOVE_HERE"
+              ]
+            },
+            "PALETTE_SET_MOVE_TARGET": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 220,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "PALETTE_SET_MOVE_TARGET"
+              ]
+            },
+            "PARAMETER_PALETTE_RESTRICT_DRAG_AND_DROP": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 201,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "PARAMETER_PALETTE_RESTRICT_DRAG_AND_DROP"
+              ]
+            },
             "PARAM_CONTROLLER_CONVERT_TO_LINE_PARAM_CTRL": {
               "annotation": "EditorCommand",
               "has_default": false,
@@ -12488,6 +12569,15 @@
                 "PART_PALETTE_CMD_CHANGE_VISIBLE_GUIDE_IMAGE"
               ]
             },
+            "PART_PALETTE_RESTRICT_DRAG_AND_DROP": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 202,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "PART_PALETTE_RESTRICT_DRAG_AND_DROP"
+              ]
+            },
             "PASTE": {
               "annotation": "EditorCommand",
               "has_default": false,
@@ -12495,6 +12585,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.command.EditorCommand",
                 "PASTE"
+              ]
+            },
+            "PASTE_AS_COPIED_SHAPE": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 214,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "PASTE_AS_COPIED_SHAPE"
               ]
             },
             "PASTE_PARAM_SET": {
@@ -12540,6 +12639,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.command.EditorCommand",
                 "PICK_ART_MESH_LINE_INFO"
+              ]
+            },
+            "PLAY_OR_STOP_RANDOM_POSE": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 215,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "PLAY_OR_STOP_RANDOM_POSE"
               ]
             },
             "PLAY_STOP": {
@@ -12731,6 +12839,60 @@
                 "RESTORE_ORIGINAL_SHAPE"
               ]
             },
+            "REVERSE_ENABLE_DRAW_INDICATOR_FRAME_RANGE": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 210,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "REVERSE_ENABLE_DRAW_INDICATOR_FRAME_RANGE"
+              ]
+            },
+            "REVERSE_TIMELINE_DISPLAY_FRAMESTEP": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 203,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "REVERSE_TIMELINE_DISPLAY_FRAMESTEP"
+              ]
+            },
+            "REVERSE_TIMELINE_ENABLE_SCROLL_TO_PARAM_CTRL": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 216,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "REVERSE_TIMELINE_ENABLE_SCROLL_TO_PARAM_CTRL"
+              ]
+            },
+            "REVERSE_TIMELINE_FOCUS_ROW_ON_CLICK": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 204,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "REVERSE_TIMELINE_FOCUS_ROW_ON_CLICK"
+              ]
+            },
+            "REVERSE_TIMELINE_FRAMESTEP_IGNORE_ADDORREMOVE": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 205,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "REVERSE_TIMELINE_FRAMESTEP_IGNORE_ADDORREMOVE"
+              ]
+            },
+            "REVERSE_TIMELINE_OPERATION_OUTSIDE_DURATION": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 206,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "REVERSE_TIMELINE_OPERATION_OUTSIDE_DURATION"
+              ]
+            },
             "SAVE": {
               "annotation": "EditorCommand",
               "has_default": false,
@@ -12837,6 +12999,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.command.EditorCommand",
                 "SET_ALL_VIEWS_TO_SAME_DISPLAY_POSITION"
+              ]
+            },
+            "SET_CURRENT_PARAMETER_AS_DEFAULT": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 217,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "SET_CURRENT_PARAMETER_AS_DEFAULT"
               ]
             },
             "SET_DEFAULT_PARAMETERS": {
@@ -13145,6 +13316,24 @@
                 "SHOW_VERTEX_INDEX"
               ]
             },
+            "SOLO_ENABLE_APPLY_COLOR": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 211,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "SOLO_ENABLE_APPLY_COLOR"
+              ]
+            },
+            "SOLO_ENABLE_APPLY_OPACITY": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 212,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "SOLO_ENABLE_APPLY_OPACITY"
+              ]
+            },
             "START_OR_END_MESH_EDITOR": {
               "annotation": "EditorCommand",
               "has_default": false,
@@ -13262,6 +13451,15 @@
                 "TOGGLE_DISPLAY_BOUNDINGBOX"
               ]
             },
+            "TOOL_MODE_DEFORM_BRUSH_EXPANSION_BRUSH": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 213,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "TOOL_MODE_DEFORM_BRUSH_EXPANSION_BRUSH"
+              ]
+            },
             "TOOL_MODE_MESH_EDIT_ARROW": {
               "annotation": "EditorCommand",
               "has_default": false,
@@ -13332,6 +13530,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.command.EditorCommand",
                 "TOOL_MODE_MESH_EDIT_SUBDIVIDE_MESH"
+              ]
+            },
+            "TOOL_MODE_PARAM_CTRL_TARGET_EDIT": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 218,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "TOOL_MODE_PARAM_CTRL_TARGET_EDIT"
               ]
             },
             "TWICE_COLUMN_WARP_HANDLER": {
@@ -17612,6 +17819,15 @@
                 "OPEN_PASTE_BLEND_SETTING_DIALOG"
               ]
             },
+            "OPEN_RANDOM_POSE_SETTING": {
+              "annotation": "EditorParameterizedCommand",
+              "has_default": false,
+              "order": 67,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorParameterizedCommand",
+                "OPEN_RANDOM_POSE_SETTING"
+              ]
+            },
             "PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG": {
               "annotation": "EditorParameterizedCommand",
               "has_default": false,
@@ -20442,6 +20658,606 @@
         "OwnedParameter",
         "OwnedPart",
         "OwnedPartialUpdateRequest",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.deformbrush": {
+      "classes": {
+        "DeformBrushCapabilities": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "cubism_version": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "deform_brush_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "expansion_brush_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "mesh_editor_deform_brush_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "reshape_warp_deformer_brush_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "shape_and_rotation_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformBrushKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "DeformBrushCapabilities"
+              }
+            ]
+          }
+        },
+        "DeformBrushKind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "DEFORM": {
+              "annotation": "DeformBrushKind",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.deformbrush.DeformBrushKind",
+                "DEFORM"
+              ]
+            },
+            "EXPANSION": {
+              "annotation": "DeformBrushKind",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.deformbrush.DeformBrushKind",
+                "EXPANSION"
+              ]
+            },
+            "MESH_EDITOR_DEFORM": {
+              "annotation": "DeformBrushKind",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.deformbrush.DeformBrushKind",
+                "MESH_EDITOR_DEFORM"
+              ]
+            },
+            "RESHAPE_WARP_DEFORMER": {
+              "annotation": "DeformBrushKind",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.deformbrush.DeformBrushKind",
+                "RESHAPE_WARP_DEFORMER"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "DeformBrushService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "capabilities": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "DeformBrushCapabilities"
+              }
+            ],
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "read": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformBrushKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsSnapshot"
+              }
+            ],
+            "read_all": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "dict[DeformBrushKind, DeformBrushSettingsSnapshot]"
+              }
+            ],
+            "set_rotation_degrees": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformBrushKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "rotation_degrees"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsSnapshot"
+              }
+            ],
+            "set_shape": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformBrushKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "DeformBrushShape",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "shape"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsSnapshot"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "DeformBrushService"
+              }
+            ],
+            "update": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformBrushKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "DeformBrushSettingsUpdate",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "update"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsSnapshot"
+              }
+            ]
+          }
+        },
+        "DeformBrushSettingsSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "hardness": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "kind": {
+              "annotation": "DeformBrushKind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "level": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "pressure_adjusts_size": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "rotation_degrees": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "shape": {
+              "annotation": "DeformBrushShape | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "shape_and_rotation_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "size": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformBrushSettingsUpdate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "MAX_HARDNESS": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 9,
+              "value": 1.0
+            },
+            "MAX_LEVEL": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 11,
+              "value": 1.0
+            },
+            "MAX_ROTATION_DEGREES": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 13,
+              "value": 180.0
+            },
+            "MAX_SIZE": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 7,
+              "value": 10000.0
+            },
+            "MIN_HARDNESS": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 8,
+              "value": 0.0
+            },
+            "MIN_LEVEL": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 10,
+              "value": 0.009999999776482582
+            },
+            "MIN_ROTATION_DEGREES": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 12,
+              "value": -180.0
+            },
+            "MIN_SIZE": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 6,
+              "value": 0.10000000149011612
+            },
+            "hardness": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "level": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "pressure_adjusts_size": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "rotation_degrees": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "shape": {
+              "annotation": "DeformBrushShape | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "size": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "builder": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "DeformBrushSettingsUpdate.Builder"
+              }
+            ],
+            "is_empty": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "requires_shape_and_rotation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "DeformBrushSettingsUpdate.Builder": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "build": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "DeformBrushSettingsUpdate"
+              }
+            ],
+            "hardness": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "hardness"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsUpdate.Builder"
+              }
+            ],
+            "level": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "level"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsUpdate.Builder"
+              }
+            ],
+            "pressure_adjusts_size": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "pressure_adjusts_size"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsUpdate.Builder"
+              }
+            ],
+            "rotation_degrees": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "rotation_degrees"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsUpdate.Builder"
+              }
+            ],
+            "shape": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformBrushShape",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "shape"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsUpdate.Builder"
+              }
+            ],
+            "size": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "size"
+                  }
+                ],
+                "return_annotation": "DeformBrushSettingsUpdate.Builder"
+              }
+            ]
+          }
+        },
+        "DeformBrushShape": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CIRCLE": {
+              "annotation": "DeformBrushShape",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.deformbrush.DeformBrushShape",
+                "CIRCLE"
+              ]
+            },
+            "LINE": {
+              "annotation": "DeformBrushShape",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.deformbrush.DeformBrushShape",
+                "LINE"
+              ]
+            },
+            "SQUARE": {
+              "annotation": "DeformBrushShape",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.deformbrush.DeformBrushShape",
+                "SQUARE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        }
+      },
+      "constants": {},
+      "exports": [
+        "ClosableSdkObject",
+        "DeformBrushCapabilities",
+        "DeformBrushKind",
+        "DeformBrushService",
+        "DeformBrushSettingsSnapshot",
+        "DeformBrushSettingsUpdate",
+        "DeformBrushShape",
         "SdkEnum",
         "SdkException",
         "SdkObject",
@@ -71116,6 +71932,21 @@
                 "return_annotation": "None"
               }
             ],
+            "rename_objects": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_model_rename.ObjectRename]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "renames"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "render_pixels": [
               {
                 "is_async": false,
@@ -90013,7 +90844,243 @@
         "WeightLimit",
         "WriteTargetKind",
         "YureDeformConfig",
-        "YureRootDirection"
+        "YureRootDirection",
+        "rename"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.model.rename": {
+      "classes": {
+        "ObjectRename": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "MAX_NAME_LENGTH": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4,
+              "value": 256
+            },
+            "expected_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "kind": {
+              "annotation": "ObjectRename.Kind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "object_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "replacement_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "art_mesh": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ArtMeshId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "art_mesh_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expected_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "replacement_name"
+                  }
+                ],
+                "return_annotation": "ObjectRename"
+              }
+            ],
+            "deformer": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.DeformerId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "deformer_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expected_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "replacement_name"
+                  }
+                ],
+                "return_annotation": "ObjectRename"
+              }
+            ],
+            "parameter": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ParameterId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "parameter_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expected_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "replacement_name"
+                  }
+                ],
+                "return_annotation": "ObjectRename"
+              }
+            ],
+            "part": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "part_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expected_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "replacement_name"
+                  }
+                ],
+                "return_annotation": "ObjectRename"
+              }
+            ],
+            "require_unique": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[ObjectRename]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "renames"
+                  }
+                ],
+                "return_annotation": "list[ObjectRename]"
+              }
+            ]
+          }
+        },
+        "ObjectRename.Kind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ART_MESH": {
+              "annotation": "ObjectRename.Kind",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.rename.ObjectRename$Kind",
+                "ART_MESH"
+              ]
+            },
+            "DEFORMER": {
+              "annotation": "ObjectRename.Kind",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.rename.ObjectRename$Kind",
+                "DEFORMER"
+              ]
+            },
+            "PARAMETER": {
+              "annotation": "ObjectRename.Kind",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.model.rename.ObjectRename$Kind",
+                "PARAMETER"
+              ]
+            },
+            "PART": {
+              "annotation": "ObjectRename.Kind",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.rename.ObjectRename$Kind",
+                "PART"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "Kind": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "ClosableSdkObject",
+        "Kind",
+        "ObjectRename",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord"
       ],
       "functions": {}
     },
@@ -114242,18 +115309,18 @@
             "KNOWN_IDS": {
               "annotation": "Final[set[str] | list[str]]",
               "has_default": false,
-              "order": 83
+              "order": 85
             },
             "TURBOISM_ACTION_INVOCATION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 58,
+              "order": 60,
               "value": "turboism.action.invocation.intercept"
             },
             "TURBOISM_ACTION_INVOCATION_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 57,
+              "order": 59,
               "value": "turboism.action.invocation.observe"
             },
             "TURBOISM_ACTION_INVOKE": {
@@ -114271,343 +115338,343 @@
             "TURBOISM_CONFIG_PLUGIN_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 21,
+              "order": 23,
               "value": "turboism.config.plugin.read"
             },
             "TURBOISM_CONFIG_PLUGIN_WRITE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 22,
+              "order": 24,
               "value": "turboism.config.plugin.write"
             },
             "TURBOISM_CUBISM_ANIMATION_PARAMETER_BOOKMARK_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 75,
+              "order": 77,
               "value": "turboism.cubism.animation-parameter-bookmark.intercept"
             },
             "TURBOISM_CUBISM_ANIMATION_RESOURCE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 46,
+              "order": 48,
               "value": "turboism.cubism.animation-resource.intercept"
             },
             "TURBOISM_CUBISM_ARCHIVE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 82,
+              "order": 84,
               "value": "turboism.cubism.archive.intercept"
             },
             "TURBOISM_CUBISM_ARCHIVE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 80,
+              "order": 82,
               "value": "turboism.cubism.archive.read"
             },
             "TURBOISM_CUBISM_ARCHIVE_WRITE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 81,
+              "order": 83,
               "value": "turboism.cubism.archive.write"
             },
             "TURBOISM_CUBISM_AUTHORING_TRANSACTION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 40,
+              "order": 42,
               "value": "turboism.cubism.authoring-transaction.intercept"
             },
             "TURBOISM_CUBISM_BACKUP_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 50,
+              "order": 52,
               "value": "turboism.cubism.backup.intercept"
             },
             "TURBOISM_CUBISM_BACKUP_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 49,
+              "order": 51,
               "value": "turboism.cubism.backup.observe"
             },
             "TURBOISM_CUBISM_CLIPBOARD_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 35,
+              "order": 37,
               "value": "turboism.cubism.clipboard.intercept"
             },
             "TURBOISM_CUBISM_EDIT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 28,
+              "order": 30,
               "value": "turboism.cubism.edit"
             },
             "TURBOISM_CUBISM_EDITOR_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 25,
+              "order": 27,
               "value": "turboism.cubism.editor.intercept"
             },
             "TURBOISM_CUBISM_EDIT_SESSION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 37,
+              "order": 39,
               "value": "turboism.cubism.edit-session.intercept"
             },
             "TURBOISM_CUBISM_EXPORT_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 52,
+              "order": 54,
               "value": "turboism.cubism.export.intercept"
             },
             "TURBOISM_CUBISM_EXPORT_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 51,
+              "order": 53,
               "value": "turboism.cubism.export.observe"
             },
             "TURBOISM_CUBISM_EXTERNAL_APP_LINK_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 73,
+              "order": 75,
               "value": "turboism.cubism.external-app-link.intercept"
             },
             "TURBOISM_CUBISM_HISTORY_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 34,
+              "order": 36,
               "value": "turboism.cubism.history.intercept"
             },
             "TURBOISM_CUBISM_LOG_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 55,
+              "order": 57,
               "value": "turboism.cubism.log.observe"
             },
             "TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 31,
+              "order": 33,
               "value": "turboism.cubism.mesh.automesh.contribute"
             },
             "TURBOISM_CUBISM_MESH_EDIT_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 44,
+              "order": 46,
               "value": "turboism.cubism.mesh-edit.intercept"
             },
             "TURBOISM_CUBISM_MESH_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 30,
+              "order": 32,
               "value": "turboism.cubism.mesh.read"
             },
             "TURBOISM_CUBISM_MIRROR_RELATION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 76,
+              "order": 78,
               "value": "turboism.cubism.mirror-relation.intercept"
             },
             "TURBOISM_CUBISM_MODEL_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 33,
+              "order": 35,
               "value": "turboism.cubism.model.intercept"
             },
             "TURBOISM_CUBISM_MODEL_OBJECT_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 39,
+              "order": 41,
               "value": "turboism.cubism.model-object.intercept"
             },
             "TURBOISM_CUBISM_MODEL_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 32,
+              "order": 34,
               "value": "turboism.cubism.model.observe"
             },
             "TURBOISM_CUBISM_MODEL_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 26,
+              "order": 28,
               "value": "turboism.cubism.model.read"
             },
             "TURBOISM_CUBISM_MODEL_TEMPLATE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 43,
+              "order": 45,
               "value": "turboism.cubism.model-template.intercept"
             },
             "TURBOISM_CUBISM_MODEL_WRITE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 27,
+              "order": 29,
               "value": "turboism.cubism.model.write"
             },
             "TURBOISM_CUBISM_OW_VIEWER_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 48,
+              "order": 50,
               "value": "turboism.cubism.ow-viewer.intercept"
             },
             "TURBOISM_CUBISM_PARAMETER_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 29,
+              "order": 31,
               "value": "turboism.cubism.parameter.read"
             },
             "TURBOISM_CUBISM_PARAMETER_STRUCTURE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 47,
+              "order": 49,
               "value": "turboism.cubism.parameter-structure.intercept"
             },
             "TURBOISM_CUBISM_PHYSICS_BAKE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 42,
+              "order": 44,
               "value": "turboism.cubism.physics-bake.intercept"
             },
             "TURBOISM_CUBISM_PHYSICS_SETTINGS_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 41,
+              "order": 43,
               "value": "turboism.cubism.physics-settings.intercept"
             },
             "TURBOISM_CUBISM_PROJECT_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 24,
+              "order": 26,
               "value": "turboism.cubism.project.intercept"
             },
             "TURBOISM_CUBISM_PROJECT_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 23,
+              "order": 25,
               "value": "turboism.cubism.project.read"
             },
             "TURBOISM_CUBISM_PSD_REPLACE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 45,
+              "order": 47,
               "value": "turboism.cubism.psd-replace.intercept"
             },
             "TURBOISM_CUBISM_RECENT_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 63,
+              "order": 65,
               "value": "turboism.cubism.recent-file.read"
             },
             "TURBOISM_CUBISM_SELECTION_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 53,
+              "order": 55,
               "value": "turboism.cubism.selection.observe"
             },
             "TURBOISM_CUBISM_SHAPE_COPY_PASTE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 74,
+              "order": 76,
               "value": "turboism.cubism.shape-copy-paste.intercept"
             },
             "TURBOISM_CUBISM_TEMPORARY_DEFORM_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 38,
+              "order": 40,
               "value": "turboism.cubism.temporary-deform.intercept"
             },
             "TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 36,
+              "order": 38,
               "value": "turboism.cubism.texture-atlas.intercept"
             },
             "TURBOISM_EVENT_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 66,
+              "order": 68,
               "value": "turboism.event.publish"
             },
             "TURBOISM_EVENT_SUBSCRIBE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 67,
+              "order": 69,
               "value": "turboism.event.subscribe"
             },
             "TURBOISM_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 68,
+              "order": 70,
               "value": "turboism.file.read"
             },
             "TURBOISM_FILE_WRITE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 69,
+              "order": 71,
               "value": "turboism.file.write"
             },
             "TURBOISM_HOST_UNSAFE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 71,
+              "order": 73,
               "value": "turboism.host.unsafe"
             },
             "TURBOISM_MCP_CONNECTION_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 79,
+              "order": 81,
               "value": "turboism.mcp.connection.publish"
             },
             "TURBOISM_MCP_CONNECTION_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 78,
+              "order": 80,
               "value": "turboism.mcp.connection.read"
             },
             "TURBOISM_NETWORK": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 72,
+              "order": 74,
               "value": "turboism.network.fetch"
             },
             "TURBOISM_PERFORMANCE_SAMPLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 56,
+              "order": 58,
               "value": "turboism.performance.sample.observe"
             },
             "TURBOISM_PERFORMANCE_STATS_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 70,
+              "order": 72,
               "value": "turboism.performance.stats.read"
             },
             "TURBOISM_PLUGIN_CATALOG_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 60,
+              "order": 62,
               "value": "turboism.plugin.catalog.read"
             },
             "TURBOISM_PLUGIN_DEV_RELOAD": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 62,
+              "order": 64,
               "value": "turboism.plugin.dev.reload"
             },
             "TURBOISM_PLUGIN_LIFECYCLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 59,
+              "order": 61,
               "value": "turboism.plugin.lifecycle.observe"
             },
             "TURBOISM_PLUGIN_PACKAGE_INSPECT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 61,
+              "order": 63,
               "value": "turboism.plugin.package.inspect"
             },
             "TURBOISM_PROCESS": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 77,
+              "order": 79,
               "value": "turboism.process.run"
             },
             "TURBOISM_UI_APPEARANCE_MODIFY": {
@@ -114679,19 +115746,19 @@
             "TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 64,
+              "order": 66,
               "value": "turboism.ui.recent-preview.contribute"
             },
             "TURBOISM_UI_RECENT_PREVIEW_MANAGE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 65,
+              "order": 67,
               "value": "turboism.ui.recent-preview.manage"
             },
             "TURBOISM_UI_SCENE_TABLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 54,
+              "order": 56,
               "value": "turboism.ui.scene-table.observe"
             },
             "TURBOISM_UI_SETTINGS_CONTRIBUTE": {
@@ -114736,11 +115803,23 @@
               "order": 10,
               "value": "turboism.ui.viewport.read"
             },
+            "TURBOISM_UI_WORKSPACE_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 22,
+              "value": "turboism.ui.workspace.intercept"
+            },
             "TURBOISM_UI_WORKSPACE_MODIFY": {
               "annotation": "Final[str]",
               "has_default": false,
               "order": 20,
               "value": "turboism.ui.workspace.modify"
+            },
+            "TURBOISM_UI_WORKSPACE_OBSERVE": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 21,
+              "value": "turboism.ui.workspace.observe"
             }
           },
           "is_dataclass": false,
@@ -137663,6 +138742,15 @@
                 "dev.turboism.sdk.ui.workspace.WorkspaceOperationResult$Outcome",
                 "UNAVAILABLE"
               ]
+            },
+            "VETOED": {
+              "annotation": "WorkspaceOperationResult.Outcome",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.ui.workspace.WorkspaceOperationResult$Outcome",
+                "VETOED"
+              ]
             }
           },
           "is_dataclass": false,
@@ -137889,7 +138977,309 @@
         "WorkspaceOperationResult",
         "WorkspaceService",
         "WorkspaceStatus",
+        "event",
         "layout"
+      ],
+      "functions": {}
+    },
+    "turboism.ui.workspace.event": {
+      "classes": {
+        "WorkspaceLifecycleEvent": {
+          "bases": [
+            "SdkRecord",
+            "TurboismEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "before_status": {
+              "annotation": "_sdk_ui_workspace.WorkspaceStatus",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "WorkspaceLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "target_workspace_id": {
+              "annotation": "_sdk_ui_workspace.WorkspaceId | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "WorkspaceLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "Family"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "duration_nanos": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "result": {
+              "annotation": "_sdk_ui_workspace.WorkspaceOperationResult",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "transition": {
+              "annotation": "WorkspaceLifecycleEvent",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "WorkspaceLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "Family"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "transition": {
+              "annotation": "WorkspaceLifecycleEvent",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "WorkspaceLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "Family",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "WorkspaceLifecycleEvent",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "transition"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "WorkspaceLifecycleEvent",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "transition"
+                  }
+                ],
+                "return_annotation": "WorkspaceLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "transition": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "WorkspaceLifecycleEvent"
+              }
+            ]
+          }
+        },
+        "WorkspaceLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "WorkspaceLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "WorkspaceLifecycleEvent.Family": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "WorkspaceLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "Family"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "transition": {
+              "annotation": "WorkspaceLifecycleEvent",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "WorkspaceLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "RESET_DEFAULT": {
+              "annotation": "WorkspaceLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent$Operation",
+                "RESET_DEFAULT"
+              ]
+            },
+            "SWITCH": {
+              "annotation": "WorkspaceLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent$Operation",
+                "SWITCH"
+              ]
+            },
+            "UPDATE_DEFAULT": {
+              "annotation": "WorkspaceLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent$Operation",
+                "UPDATE_DEFAULT"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "BeforeVeto": {
+          "annotation": null
+        },
+        "Callback": {
+          "annotation": null
+        },
+        "Family": {
+          "annotation": null
+        },
+        "Operation": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "BeforeVeto",
+        "Callback",
+        "CancellableEvent",
+        "ClosableSdkObject",
+        "Family",
+        "Operation",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord",
+        "TurboismEvent",
+        "WorkspaceLifecycleEvent"
       ],
       "functions": {}
     },

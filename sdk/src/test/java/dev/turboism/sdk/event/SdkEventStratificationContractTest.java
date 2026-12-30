@@ -86,7 +86,8 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent",
             "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent",
             "dev.turboism.sdk.cubism.event.WarpDeformerGridEvent",
-            "dev.turboism.sdk.runtime.PluginLifecycleEvent");
+            "dev.turboism.sdk.runtime.PluginLifecycleEvent",
+            "dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent");
 
     private static final Set<String> TIER_2_SINGLE_POINT_BUS_EVENTS = Set.of(
             "dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent",

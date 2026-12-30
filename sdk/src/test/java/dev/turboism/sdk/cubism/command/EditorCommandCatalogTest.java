@@ -46,4 +46,48 @@ class EditorCommandCatalogTest {
                 EditorCommandResult.Status.UNAVAILABLE,
                 service.execute(EditorCommand.NEXT_FRAME).status());
     }
+
+    @Test
+    void admitsAndRejectsCubism52And53CommandsAtExactVersionBoundaries() {
+        // 5.0.00 command semantics remain backward compatible.
+        assertTrue(EditorCommand.SET_DEFAULT_PARAMETERS.supports("5.0.00"));
+        assertTrue(EditorCommand.SET_DEFAULT_PARAMETERS.supports("5.3.05"));
+
+        // 5.2.03 commands
+        assertFalse(EditorCommand.DRAW_ORDER_RULER_EDITABLE.supports("5.2.02"));
+        assertTrue(EditorCommand.DRAW_ORDER_RULER_EDITABLE.supports("5.2.03"));
+        assertFalse(EditorCommand.DEFORMER_PALETTE_RESTRICT_DRAG_AND_DROP.supports("5.2.02"));
+        assertTrue(EditorCommand.DEFORMER_PALETTE_RESTRICT_DRAG_AND_DROP.supports("5.2.03"));
+
+        // 5.3.00 commands
+        assertFalse(EditorCommand.BRUSH_COMMON_SHAPE_NEXT.supports("5.2.03"));
+        assertTrue(EditorCommand.BRUSH_COMMON_SHAPE_NEXT.supports("5.3.00"));
+        assertFalse(EditorCommand.CREATE_ALIAS.supports("5.2.03"));
+        assertTrue(EditorCommand.CREATE_ALIAS.supports("5.3.00"));
+        assertFalse(EditorCommand.TOOL_MODE_DEFORM_BRUSH_EXPANSION_BRUSH.supports("5.2.03"));
+        assertTrue(EditorCommand.TOOL_MODE_DEFORM_BRUSH_EXPANSION_BRUSH.supports("5.3.00"));
+
+        // 5.3.03 commands (no-arg + parameterized)
+        assertFalse(EditorCommand.SET_CURRENT_PARAMETER_AS_DEFAULT.supports("5.3.02"));
+        assertTrue(EditorCommand.SET_CURRENT_PARAMETER_AS_DEFAULT.supports("5.3.03"));
+        assertFalse(EditorCommand.PASTE_AS_COPIED_SHAPE.supports("5.3.02"));
+        assertTrue(EditorCommand.PASTE_AS_COPIED_SHAPE.supports("5.3.03"));
+        assertFalse(EditorCommand.PLAY_OR_STOP_RANDOM_POSE.supports("5.3.02"));
+        assertTrue(EditorCommand.PLAY_OR_STOP_RANDOM_POSE.supports("5.3.03"));
+        assertFalse(EditorCommand.REVERSE_TIMELINE_ENABLE_SCROLL_TO_PARAM_CTRL.supports("5.3.02"));
+        assertTrue(EditorCommand.REVERSE_TIMELINE_ENABLE_SCROLL_TO_PARAM_CTRL.supports("5.3.03"));
+        assertFalse(EditorCommand.TOOL_MODE_PARAM_CTRL_TARGET_EDIT.supports("5.3.02"));
+        assertTrue(EditorCommand.TOOL_MODE_PARAM_CTRL_TARGET_EDIT.supports("5.3.03"));
+        assertFalse(EditorParameterizedCommand.OPEN_RANDOM_POSE_SETTING.supports("5.3.02"));
+        assertTrue(EditorParameterizedCommand.OPEN_RANDOM_POSE_SETTING.supports("5.3.03"));
+        assertEquals(
+                EditorParameterizedCommand.Availability.EVIDENCE_REQUIRED,
+                EditorParameterizedCommand.OPEN_RANDOM_POSE_SETTING.availability());
+
+        // 5.3.04 palette move target commands
+        assertFalse(EditorCommand.PALETTE_SET_MOVE_TARGET.supports("5.3.03"));
+        assertTrue(EditorCommand.PALETTE_SET_MOVE_TARGET.supports("5.3.04"));
+        assertFalse(EditorCommand.PALETTE_MOVE_HERE.supports("5.3.03"));
+        assertTrue(EditorCommand.PALETTE_MOVE_HERE.supports("5.3.04"));
+    }
 }

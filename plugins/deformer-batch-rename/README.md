@@ -1,26 +1,26 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.deformer-batch-rename
-version: 0.68.9
+version: 0.69.0
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: deformer, rename, batch-edit
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
 interface: swing
 ---
 
-# Batch Rename Deformers
+# Batch Rename
 
 > **Official Turboism plugin** · **Status: Preview**
 
-Generate name suggestions for Warp and Rotation Deformers in the current model from descendant names and bound parameters. Review and select changes before applying the batch.
+Preview and batch rename Parts, Deformers, ArtMeshes, and Parameters with composable rules or deformer auto-derivation.
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.9` |
+| Version | `0.69.0` |
 | Plugin ID | `dev.turboism.plugin.deformer-batch-rename` |
 | Category | `modeling` |
 | Tags | deformer, rename, batch-edit |
@@ -34,7 +34,7 @@ Generate name suggestions for Warp and Rotation Deformers in the current model f
 
 ## Requirements and compatibility
 
-Requires Turboism 0.67.0 or later and a Cubism model. The generated block below describes SDK-derived compatibility, not real-host validation.
+Requires Turboism 0.70.20 or later and a Cubism model. The generated block below describes SDK-derived compatibility, not real-host validation.
 
 <!-- compatibility:begin -->
 **Cubism Editor version support (generated):** all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions).
@@ -99,6 +99,11 @@ Open a model first. If you switch models or change hierarchy, names or parameter
 
 ## Changelog
 
+### 0.69.0
+
+- Upgrade into a unified multi-object batch rename workbench supporting Parts, Deformers, ArtMeshes, and Parameters with composable rules alongside deformer auto-derivation.
+- Raise the minimum Turboism API to `[0.70.20,)` for the multi-object batch rename SDK and window factory APIs.
+
 ### 0.68.9
 
 - Refresh the install-and-enable section so it states the current bundled and Plugin Market delivery.
@@ -125,7 +130,7 @@ Open a model first. If you switch models or change hierarchy, names or parameter
 
 ### 0.68.1
 
-- Raised the minimum Turboism API to [0.70.0,), matching the SDK members this plugin uses.
+- Raised the minimum Turboism API to [0.70.20,), matching the SDK members this plugin uses.
 
 ### 0.1.0
 

@@ -39,6 +39,17 @@ public interface CubismFacade {
     }
 
     /**
+     * Returns the optional native deformation brush settings service covering Cubism's four native
+     * deformation brush models and {@code 5.3.00+} brush shape/rotation controls.
+     *
+     * @return the native deform brush service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.deformbrush.DeformBrushService deformBrush() {
+        return dev.turboism.sdk.cubism.deformbrush.DeformBrushService.unavailable();
+    }
+
+    /**
      * Returns the optional native Model Template service.
      *
      * @return the templates
