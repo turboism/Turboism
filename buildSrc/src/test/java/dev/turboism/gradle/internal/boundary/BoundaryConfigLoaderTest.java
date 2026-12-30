@@ -27,7 +27,7 @@ class BoundaryConfigLoaderTest {
         assertEquals(1000, ratchets.defaultMaxFileLines());
         assertEquals(36, ratchets.runtimeTopPackages().size());
         assertEquals(6, ratchets.moduleRatchets().size());
-        assertEquals(49, ratchets.deployablePlugins().size());
+        assertEquals(50, ratchets.deployablePlugins().size());
         assertEquals(4, ratchets.sharedPluginLibraries().size());
         long totalRuntimeLegacy = ratchets.runtimeTopPackages().values().stream()
                 .mapToLong(r -> r.legacyFileLimits().size())

@@ -229,6 +229,7 @@ TASK_PLUGIN_ALIASES = {
     "physics-gif-recorder": "physics-gif-recorder",
     "physics-runtime-parameter-monitor": "physics-runtime-parameter-monitor",
     "parameter-sync": "parameter-sync",
+    "canvas-breadcrumb-bar": "canvas-breadcrumb-bar",
     "command-palette": "command-palette",
     "cubism-tab-filter": "cubism-tab-filter",
     "demo": "demo",
