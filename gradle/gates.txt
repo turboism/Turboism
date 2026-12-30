@@ -104,6 +104,8 @@ member devCheck :bootstrap:javadoc
 member devCheck :runtime:javadoc
 member devCheck :runtime:checkToolingJavadoc
 member devCheck checkBuildSrcJavadoc
+member devCheck :testing:test-support:javadoc
+member devCheck checkInstallerListenerJavadoc
 member devCheck @shared-plugin-javadoc
 member devCheck :bootstrap:test
 member devCheck :testing:integration-tests:admissionUnitTests
@@ -144,6 +146,8 @@ member checkCompletedCommit :compatibility-policy:javadoc
 member checkCompletedCommit :event-processor:javadoc
 member checkCompletedCommit :bootstrap:javadoc
 member checkCompletedCommit :runtime:javadoc
+member checkCompletedCommit :testing:test-support:javadoc
+member checkCompletedCommit checkInstallerListenerJavadoc
 member checkCompletedCommit @all-plugin-javadoc
 member checkCompletedCommit checkOfficialPluginI18nCompleteness
 member checkCompletedCommit checkOfficialPluginReadmes
