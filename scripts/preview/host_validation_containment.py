@@ -961,7 +961,7 @@ def start(
                 "--property=Delegate=yes",
                 "--",
                 sys.executable,
-                "-I",
+                "-IB",  # -I ignores PYTHONDONTWRITEBYTECODE; -B keeps snapshots immutable.
                 str(Path(__file__).resolve()),
                 "--_enter",
                 str(request_path),
