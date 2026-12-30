@@ -484,57 +484,6 @@ final class McpVisualInspectSupport {
         return List.copyOf(points);
     }
 
-    static List<McpRasterPickTypes.PickQueryRect> parsePickRects(final Object raw) {
-        if (!(raw instanceof List<?> list) || list.isEmpty()) {
-            throw new IllegalArgumentException("rects must be a non-empty array of {minX, minY, maxX, maxY} objects");
-        }
-        if (list.size() > McpVisualInspectSchemas.MAX_PICK_RECTS) {
-            throw new McpDomainSupport.Budget(
-                    "rects exceeds maximum count of " + McpVisualInspectSchemas.MAX_PICK_RECTS);
-        }
-        final List<McpRasterPickTypes.PickQueryRect> rects = new ArrayList<>(list.size());
-        for (Object item : list) {
-            final Map<String, Object> map =
-                    McpDomainSupport.requireObject(item, "rect", Set.of("minX", "minY", "maxX", "maxY"));
-            if (!map.keySet().equals(Set.of("minX", "minY", "maxX", "maxY"))) {
-                throw new IllegalArgumentException("each rect requires minX, minY, maxX, and maxY");
-            }
-            final double minX = McpDomainSupport.number(map.get("minX"));
-            final double minY = McpDomainSupport.number(map.get("minY"));
-            final double maxX = McpDomainSupport.number(map.get("maxX"));
-            final double maxY = McpDomainSupport.number(map.get("maxY"));
-            if (maxX <= minX || maxY <= minY) {
-                throw new IllegalArgumentException("each rect must satisfy maxX > minX and maxY > minY");
-            }
-            rects.add(new McpRasterPickTypes.PickQueryRect(minX, minY, maxX, maxY));
-        }
-        return List.copyOf(rects);
-    }
-
-    static Map<String, Float> parsePoseParameters(final Object raw) {
-        if (raw == null) {
-            return null;
-        }
-        if (!(raw instanceof Map<?, ?> map)) {
-            throw new IllegalArgumentException("parameters must be an object mapping parameter IDs to finite numbers");
-        }
-        if (map.size() > McpVisualInspectSchemas.MAX_POSE_PARAMETERS) {
-            throw new McpDomainSupport.Budget(
-                    "parameters exceeds maximum count of " + McpVisualInspectSchemas.MAX_POSE_PARAMETERS);
-        }
-        final Map<String, Float> parsed = new java.util.LinkedHashMap<>(map.size());
-        for (Map.Entry<?, ?> entry : map.entrySet()) {
-            final String id = McpDomainSupport.text(entry.getKey(), MAX_ID_LENGTH);
-            final double value = McpDomainSupport.number(entry.getValue());
-            final float floatVal = (float) value;
-            if (!Float.isFinite(floatVal)) {
-                throw new IllegalArgumentException("parameter '" + id + "' must be a finite number");
-            }
-            parsed.put(id, floatVal);
-        }
-        return Map.copyOf(parsed);
-    }
-
     static McpMeshRasterizer.ViewTransform parseTransform(final Object raw) {
         final Map<String, Object> map = McpDomainSupport.requireObject(
                 raw,

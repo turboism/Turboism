@@ -11,8 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Point picking and triangle hit-testing helpers for {@link McpMeshRasterizer}. */
-final class McpMeshRasterizerPicker {
+/** Point and rectangle picking and triangle hit-testing helpers for {@link McpMeshRasterizer}. */
+public final class McpMeshRasterizerPicker {
 
     private McpMeshRasterizerPicker() {}
 
@@ -513,6 +513,19 @@ final class McpMeshRasterizerPicker {
     /**
      * Resolves CPU triangle-vs-rectangle hit-picking with clipping-mask coverage modulation and
      * optional target ArtMesh filtering, returning ordered front-to-back ArtMesh hits.
+     *
+     * @param meshes evaluated ArtMesh snapshots
+     * @param extraMaskMeshes hidden referenced mask meshes
+     * @param targetArtMeshIds optional target ArtMesh ID filter
+     * @param deformerNodes deformer metadata by ID
+     * @param deformerParents deformer parent ID map
+     * @param partNodes part metadata by ID
+     * @param partParents part parent ID map
+     * @param queryRects query rectangles in pixel or model space
+     * @param transform optional pixel-to-model view transform
+     * @param includeTransparent whether zero-alpha hits are included
+     * @param maxHitsPerRect maximum hits returned per rectangle
+     * @return ordered rectangle hit results
      */
     public static List<PickRectResult> pickRects(
             final List<PickMesh> meshes,

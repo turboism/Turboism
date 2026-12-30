@@ -4,6 +4,7 @@ import static dev.turboism.plugin.mcp.domain.visual.McpVisualInspectDomain.*;
 
 import dev.turboism.plugin.mcp.geometry.McpBoundsUtils;
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.geometry.McpMeshRasterizerPicker;
 import dev.turboism.plugin.mcp.geometry.McpRasterInspectTypes;
 import dev.turboism.plugin.mcp.geometry.McpRasterPickTypes;
 import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
@@ -71,7 +72,7 @@ final class McpVisualInspectPickHandler {
             final List<McpRasterPickTypes.PickQueryPoint> points =
                     hasPoints ? McpVisualInspectSupport.parsePickPoints(arguments.get("points")) : List.of();
             final List<McpRasterPickTypes.PickQueryRect> rects =
-                    hasRects ? McpVisualInspectSupport.parsePickRects(arguments.get("rects")) : List.of();
+                    hasRects ? parsePickRects(arguments.get("rects")) : List.of();
             final boolean hasTransform =
                     arguments.containsKey("modelToPixelTransform") && arguments.get("modelToPixelTransform") != null;
             final McpMeshRasterizer.ViewTransform transform = hasTransform
@@ -135,8 +136,7 @@ final class McpVisualInspectPickHandler {
                     McpVisualInspectSchemas.MAX_HITS_PER_RECT);
             final List<String> targetIds = McpVisualInspectSupport.optionalIdList(
                     arguments, "targetIds", McpVisualInspectSchemas.MAX_TARGET_ART_MESHES);
-            final Map<String, Float> poseParameters =
-                    McpVisualInspectSupport.parsePoseParameters(arguments.get("parameters"));
+            final Map<String, Float> poseParameters = parsePoseParameters(arguments.get("parameters"));
             final Object expectedState = arguments.get("expectedState");
             return new McpRegisteredTool.PrepareResult.Ready<>(new PickRequest(
                     points,
@@ -459,7 +459,7 @@ final class McpVisualInspectPickHandler {
                     }
                     resolvedPoseValues.put(paramId, value);
                 }
-                targetArtMeshIds = poseSnapshot.resolvePickTargetArtMeshIds(request.targetIds());
+                targetArtMeshIds = McpRasterPickTypes.resolvePickTargetArtMeshIds(poseSnapshot, request.targetIds());
                 final McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiled =
                         McpSoftwarePoseEvaluator.compile(poseSnapshot);
                 final McpSoftwarePoseEvaluator.EvaluatedScene scene =
@@ -518,10 +518,10 @@ final class McpVisualInspectPickHandler {
                 pickMeshes = List.copyOf(evaluatedPickMeshes);
                 extraMaskMeshes = Map.copyOf(evaluatedExtraMasks);
                 evaluatedMeshCount = meshCount;
-                deformerNodes = poseSnapshot.deformerChainNodes();
-                deformerParents = poseSnapshot.deformerParentIds();
-                partNodes = poseSnapshot.partChainNodes();
-                partParents = poseSnapshot.partParentIds();
+                deformerNodes = McpRasterPickTypes.deformerChainNodes(poseSnapshot);
+                deformerParents = McpRasterPickTypes.deformerParentIds(poseSnapshot);
+                partNodes = McpRasterPickTypes.partChainNodes(poseSnapshot);
+                partParents = McpRasterPickTypes.partParentIds(poseSnapshot);
             } else {
                 effectiveState = snapshot.state();
                 pickMeshes = snapshot.meshes();
@@ -566,7 +566,7 @@ final class McpVisualInspectPickHandler {
                             .map(McpRasterPickTypes.PickPointResult::toMap)
                             .toList());
             if (!request.rects().isEmpty()) {
-                final List<McpRasterPickTypes.PickRectResult> rectResults = McpMeshRasterizer.pickRects(
+                final List<McpRasterPickTypes.PickRectResult> rectResults = McpMeshRasterizerPicker.pickRects(
                         pickMeshes,
                         extraMaskMeshes,
                         targetArtMeshIds,
@@ -630,5 +630,56 @@ final class McpVisualInspectPickHandler {
 
     static McpRasterInspectTypes.InspectOverlays parseOverlays(final Object raw) {
         return McpVisualInspectSupport.parseOverlays(raw);
+    }
+
+    private static List<McpRasterPickTypes.PickQueryRect> parsePickRects(final Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            throw new IllegalArgumentException("rects must be a non-empty array of {minX, minY, maxX, maxY} objects");
+        }
+        if (list.size() > McpVisualInspectSchemas.MAX_PICK_RECTS) {
+            throw new McpDomainSupport.Budget(
+                    "rects exceeds maximum count of " + McpVisualInspectSchemas.MAX_PICK_RECTS);
+        }
+        final List<McpRasterPickTypes.PickQueryRect> rects = new ArrayList<>(list.size());
+        for (Object item : list) {
+            final Map<String, Object> map =
+                    McpDomainSupport.requireObject(item, "rect", Set.of("minX", "minY", "maxX", "maxY"));
+            if (!map.keySet().equals(Set.of("minX", "minY", "maxX", "maxY"))) {
+                throw new IllegalArgumentException("each rect requires minX, minY, maxX, and maxY");
+            }
+            final double minX = McpDomainSupport.number(map.get("minX"));
+            final double minY = McpDomainSupport.number(map.get("minY"));
+            final double maxX = McpDomainSupport.number(map.get("maxX"));
+            final double maxY = McpDomainSupport.number(map.get("maxY"));
+            if (maxX <= minX || maxY <= minY) {
+                throw new IllegalArgumentException("each rect must satisfy maxX > minX and maxY > minY");
+            }
+            rects.add(new McpRasterPickTypes.PickQueryRect(minX, minY, maxX, maxY));
+        }
+        return List.copyOf(rects);
+    }
+
+    private static Map<String, Float> parsePoseParameters(final Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException("parameters must be an object mapping parameter IDs to finite numbers");
+        }
+        if (map.size() > McpVisualInspectSchemas.MAX_POSE_PARAMETERS) {
+            throw new McpDomainSupport.Budget(
+                    "parameters exceeds maximum count of " + McpVisualInspectSchemas.MAX_POSE_PARAMETERS);
+        }
+        final Map<String, Float> parsed = new LinkedHashMap<>(map.size());
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            final String id = McpDomainSupport.text(entry.getKey(), MAX_ID_LENGTH);
+            final double value = McpDomainSupport.number(entry.getValue());
+            final float floatVal = (float) value;
+            if (!Float.isFinite(floatVal)) {
+                throw new IllegalArgumentException("parameter '" + id + "' must be a finite number");
+            }
+            parsed.put(id, floatVal);
+        }
+        return Map.copyOf(parsed);
     }
 }
