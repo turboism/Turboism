@@ -36,6 +36,7 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import NoReturn
 
 DEFAULT_PACKAGE = Path(__file__).resolve().parent
 INSTALLER_LOCALES = ("en", "zh_Hans", "ja", "ko")
@@ -71,7 +72,7 @@ SYNTHETIC_STAGE_FILES = (
 SYNTHETIC_BASE_LIBRARIES = ("sdk-0.0.0.jar",)
 
 
-def fail(message: str) -> NoReturn:  # noqa: F821 - string annotation keeps py3.10 compatibility
+def fail(message: str) -> NoReturn:
     print(f"error: {message}", file=sys.stderr)
     raise SystemExit(1)
 
