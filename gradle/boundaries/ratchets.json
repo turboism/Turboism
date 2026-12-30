@@ -729,8 +729,8 @@
         "maxIncoming": 12
       },
       "dev.turboism.sdk.cubism.model": {
-        "maxOutgoing": 16,
-        "maxIncoming": 23
+        "maxOutgoing": 17,
+        "maxIncoming": 24
       },
       "dev.turboism.sdk.plugin": {
         "maxOutgoing": 51,

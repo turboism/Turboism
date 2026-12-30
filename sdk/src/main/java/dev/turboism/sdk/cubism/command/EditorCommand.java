@@ -447,7 +447,9 @@ public enum EditorCommand {
     /** Palette move here option. */
     PALETTE_MOVE_HERE(ReviewedVersions.since("5.3.04")),
     /** Palette set move target option. */
-    PALETTE_SET_MOVE_TARGET(ReviewedVersions.since("5.3.04"));
+    PALETTE_SET_MOVE_TARGET(ReviewedVersions.since("5.3.04")),
+    /** Solo display mode toggle option. */
+    SOLO(ReviewedVersions.since("5.0.00"));
 
     private final Set<String> supportedVersions;
 

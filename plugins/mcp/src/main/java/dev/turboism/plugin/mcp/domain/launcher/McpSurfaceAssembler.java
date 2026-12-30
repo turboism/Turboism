@@ -69,6 +69,7 @@ import dev.turboism.plugin.mcp.domain.session.McpReferenceTransfers;
 import dev.turboism.plugin.mcp.domain.session.McpRuntimeDiagnostics;
 import dev.turboism.plugin.mcp.domain.session.McpSpatialSummaryDomain;
 import dev.turboism.plugin.mcp.domain.session.McpTools;
+import dev.turboism.plugin.mcp.domain.session.modeling.McpModelingSoloDomain;
 import dev.turboism.plugin.mcp.domain.validation.McpGeometryValidationDomain;
 import dev.turboism.plugin.mcp.domain.validation.McpValidationDomain;
 import dev.turboism.plugin.mcp.domain.visual.McpCaptureCompareDomain;
@@ -607,6 +608,7 @@ public final class McpSurfaceAssembler {
         final McpHistoryCommandDomain historyCommands =
                 new McpHistoryCommandDomain(checked.history(), checked.editorCommands(), execution);
         final McpExternalAppLinkDomain externalAppLink = new McpExternalAppLinkDomain(checked.cubism(), execution);
+        final McpModelingSoloDomain modelingSolo = new McpModelingSoloDomain(checked.cubism(), execution);
         final McpPluginDevDomain pluginDev =
                 new McpPluginDevDomain(checked.pluginCatalog(), checked.pluginDevReload(), fileGrants, execution);
         final McpRuntimeDiagnostics runtimeDiagnostics = new McpRuntimeDiagnostics();
@@ -637,6 +639,7 @@ public final class McpSurfaceAssembler {
                         documents.tools(),
                         historyCommands.tools(),
                         externalAppLink.tools(),
+                        modelingSolo.tools(),
                         glues.tools(),
                         artPaths.tools(),
                         textures.tools(execution),
@@ -707,6 +710,7 @@ public final class McpSurfaceAssembler {
                 parameterResources,
                 historyCommands.resources(),
                 externalAppLink.resources(),
+                modelingSolo.resources(),
                 pluginDev.resources(),
                 McpGuideResources.catalog()));
         final McpConnectionHistory history = new McpConnectionHistory();

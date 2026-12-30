@@ -35,9 +35,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
 
-/**
- * Composition root for assembling the MCP domain graph and launching {@link McpHttpServer}.
- */
+/** Composition root for assembling the MCP domain graph and launching {@link McpHttpServer}. */
 public final class McpServerLauncher {
 
     /** Constant or field for port property. */
