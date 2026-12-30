@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry.WriterFootprint;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -61,12 +62,29 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
                 FRAME_CLASS,
                 EditorHistorySemanticSelectorContract.FORM_ANIMATION_REQUIRED_ALIASES,
                 (entry, label, context, depth, registry) ->
-                        decodeSingleFrame(context, entry, context.boundedLabel(label)));
+                        decodeSingleFrame(context, entry, context.boundedLabel(label)),
+                WriterFootprint.writer((resolver, handles, entry, collector) ->
+                        collectFormAnimationTarget(handles, entry, FRAME_FORM_ANIMATION_SET, collector)));
         registrar.register(
                 ALL_FRAMES_CLASS,
                 EditorHistorySemanticSelectorContract.FORM_ANIMATION_ALL_REQUIRED_ALIASES,
                 (entry, label, context, depth, registry) ->
-                        decodeAllFrames(context, entry, context.boundedLabel(label)));
+                        decodeAllFrames(context, entry, context.boundedLabel(label)),
+                WriterFootprint.writer((resolver, handles, entry, collector) ->
+                        collectFormAnimationTarget(handles, entry, ALL_FRAMES_FORM_ANIMATION_SET, collector)));
+    }
+
+    private static void collectFormAnimationTarget(
+            final HistoryDecoderCallSites handles,
+            final Object entry,
+            final String targetAlias,
+            final WriterFootprint.TargetCollector collector) {
+        final Object target = handles.methodByAlias(targetAlias).invoke(entry);
+        if (target == null) {
+            collector.abortScan();
+            return;
+        }
+        collector.recordTarget(target, WriterFootprint.TargetScope.DEFAULT);
     }
 
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {

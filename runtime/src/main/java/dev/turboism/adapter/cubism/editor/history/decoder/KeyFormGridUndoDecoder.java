@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry.WriterFootprint;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
@@ -22,7 +23,27 @@ final class KeyFormGridUndoDecoder implements NativeHistoryDecoder {
     private static final String DIAGNOSTIC_POST_UNAVAILABLE = "history.detail.post-state-unavailable";
 
     void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
-        registrar.register(CLASS_ALIAS, EditorHistorySemanticSelectorContract.KEYFORM_GRID_REQUIRED_ALIASES, this);
+        registrar.register(
+                CLASS_ALIAS,
+                EditorHistorySemanticSelectorContract.KEYFORM_GRID_REQUIRED_ALIASES,
+                this,
+                WriterFootprint.writer(KeyFormGridUndoDecoder::collectWriterTargets));
+    }
+
+    private static void collectWriterTargets(
+            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
+            final Object entry,
+            final WriterFootprint.TargetCollector collector) {
+        final Object target = keyformGridUndoTarget(handles).invoke(entry);
+        final Object keyformsList =
+                target == null ? null : controllableSourceKeyforms(handles).invoke(target);
+        if (target == null || !(keyformsList instanceof List<?>)) {
+            collector.abortScan();
+            return;
+        }
+        collector.recordTarget(target, WriterFootprint.TargetScope.KEYFORM_GRID);
+        collector.recordKeyformGridKeyformsList(keyformsList);
     }
 
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {

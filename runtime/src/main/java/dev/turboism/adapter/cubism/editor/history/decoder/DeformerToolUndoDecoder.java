@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry.WriterFootprint;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -87,23 +88,68 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         registrar.register(
                 AUTO_FACE_CLASS,
                 EditorHistorySemanticSelectorContract.AUTO_FACE_SLIDER_REQUIRED_ALIASES,
-                (entry, label, context, depth, registry) ->
-                        decodeAutoFace(entry, context.boundedLabel(label), context, depth));
+                (entry, label, context, depth, registry) -> decodeAutoFace(entry, context.boundedLabel(label), context),
+                WriterFootprint.writer(DeformerToolUndoDecoder::collectAutoFaceWriterTargets));
         registrar.register(
                 AUTO_YURE_MANAGER_CLASS,
                 EditorHistorySemanticSelectorContract.AUTO_YURE_MANAGER_REQUIRED_ALIASES,
                 (entry, label, context, depth, registry) ->
-                        decodeAutoYureManager(context.resolver(), entry, context.boundedLabel(label)));
+                        decodeAutoYureManager(context.resolver(), entry, context.boundedLabel(label)),
+                WriterFootprint.knownLeaf());
         registrar.register(
                 AUTO_YURE_STATUS_CLASS,
                 EditorHistorySemanticSelectorContract.AUTO_YURE_STATUS_REQUIRED_ALIASES,
                 (entry, label, context, depth, registry) ->
-                        decodeAutoYureStatus(context.resolver(), entry, context.boundedLabel(label)));
+                        decodeAutoYureStatus(context.resolver(), entry, context.boundedLabel(label)),
+                WriterFootprint.knownLeaf());
         registrar.register(
                 ORIGINAL_SHAPE_CLASS,
                 EditorHistorySemanticSelectorContract.DEFORMER_ORIGINAL_SHAPE_REQUIRED_ALIASES,
                 (entry, label, context, depth, registry) ->
-                        decodeOriginalShape(entry, context.boundedLabel(label), context, depth));
+                        decodeOriginalShape(entry, context.boundedLabel(label), context),
+                WriterFootprint.writer(DeformerToolUndoDecoder::collectOriginalShapeWriterTargets));
+    }
+
+    private static void collectAutoFaceWriterTargets(
+            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
+            final Object entry,
+            final WriterFootprint.TargetCollector collector) {
+        if (!resolver.hasAlias(AUTO_FACE_OBJ)) {
+            collector.withholdSelf();
+            return;
+        }
+        final Object controller;
+        try {
+            controller = handles.methodByAlias(AUTO_FACE_OBJ).invoke(entry);
+        } catch (RuntimeException unavailable) {
+            collector.withholdSelf();
+            return;
+        }
+        if (controller == null) {
+            collector.withholdSelf();
+            return;
+        }
+        collector.recordTarget(controller, WriterFootprint.TargetScope.AUTO_FACE_SLIDER);
+    }
+
+    private static void collectOriginalShapeWriterTargets(
+            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
+            final Object entry,
+            final WriterFootprint.TargetCollector collector) {
+        final Object deformer;
+        try {
+            deformer = handles.methodByAlias(ORIGINAL_SHAPE_DEFORMER).invoke(entry);
+        } catch (RuntimeException unavailable) {
+            collector.withholdSelf();
+            return;
+        }
+        if (deformer == null) {
+            collector.withholdSelf();
+            return;
+        }
+        collector.recordTarget(deformer, WriterFootprint.TargetScope.ORIGINAL_SHAPE);
     }
 
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
@@ -123,7 +169,7 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         final VerifiedMemberResolver resolver = context.resolver();
         final String boundedLabel = context.boundedLabel(label);
         if (isAutoFace(resolver, entry)) {
-            return decodeAutoFace(entry, boundedLabel, context, depth);
+            return decodeAutoFace(entry, boundedLabel, context);
         }
         if (isAutoYureManager(resolver, entry)) {
             return decodeAutoYureManager(resolver, entry, boundedLabel);
@@ -131,11 +177,11 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         if (isAutoYureStatus(resolver, entry)) {
             return decodeAutoYureStatus(resolver, entry, boundedLabel);
         }
-        return decodeOriginalShape(entry, boundedLabel, context, depth);
+        return decodeOriginalShape(entry, boundedLabel, context);
     }
 
     private static NativeHistoryDecodeResult decodeAutoFace(
-            final Object entry, final String label, final NativeHistoryDecodeContext context, final int depth) {
+            final Object entry, final String label, final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
         return HistoryDecoderCallSites.withHandles(resolver, handles -> {
             final Object rawBefore = handles.autoFaceSliderBefore().invoke(entry);
@@ -145,7 +191,7 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
             final Optional<String> after;
             if (rawAfter instanceof Integer value) {
                 after = Optional.of(Integer.toString(value));
-            } else if (depth == 0 && context.mayReadLiveTarget(entry)) {
+            } else if (context.mayReadLiveTarget(entry)) {
                 after = readLiveAutoFaceSliderValue(resolver, handles, entry);
             } else {
                 after = Optional.empty();
@@ -218,7 +264,7 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static NativeHistoryDecodeResult decodeOriginalShape(
-            final Object entry, final String label, final NativeHistoryDecodeContext context, final int depth) {
+            final Object entry, final String label, final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
         final Object rawDeformerSource = safeInvoke(resolver, ORIGINAL_SHAPE_DEFORMER, entry);
         final Optional<HistoryTarget> resolved = safeResolveModelTarget(resolver, rawDeformerSource);
@@ -230,7 +276,7 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         final Object postState;
         if (rawAfter != null) {
             postState = rawAfter;
-        } else if (depth == 0 && context.mayReadLiveTarget(entry)) {
+        } else if (context.mayReadLiveTarget(entry)) {
             postState = readLiveOriginalShape(resolver, rawDeformerSource);
         } else {
             postState = null;

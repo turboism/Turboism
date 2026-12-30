@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry.WriterFootprint;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -10,7 +11,10 @@ import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 
@@ -36,7 +40,8 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
         final ArrayList<HistoryEntryDetail> children = new ArrayList<>();
         boolean truncated = count != nativeChildren.size();
         final int projectedCount = Math.min(nativeChildren.size(), MAX_GROUP_CHILDREN);
-        withholdEarlierWriters(resolver, handles, entry, nativeChildren, projectedCount, depth, count, context);
+        withholdEarlierWriters(
+                resolver, handles, registry, entry, nativeChildren, projectedCount, depth, count, context);
         int noChangeCount = 0;
         int selectionOnlyCount = 0;
         for (int index = 0; index < projectedCount; index++) {
@@ -205,84 +210,72 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
     private static void withholdEarlierWriters(
             final VerifiedMemberResolver resolver,
             final HistoryDecoderCallSites handles,
+            final NativeHistoryDecoderRegistry registry,
             final Object root,
             final List<?> nativeChildren,
             final int projectedCount,
             final int depth,
             final int count,
             final NativeHistoryDecodeContext context) {
-        final boolean propertyAuthorized = NativeHistoryDecoderRegistry.authorized(
-                resolver, EditorHistorySemanticSelectorContract.PROPERTY_REQUIRED_ALIASES);
-        final boolean simpleAuthorized = NativeHistoryDecoderRegistry.authorized(
-                resolver, EditorHistorySemanticSelectorContract.SIMPLE_REQUIRED_ALIASES);
-        final boolean listAuthorized = NativeHistoryDecoderRegistry.authorized(
-                resolver, EditorHistorySemanticSelectorContract.LIST_REQUIRED_ALIASES);
-        final boolean keyformGridAuthorized = NativeHistoryDecoderRegistry.authorized(
-                resolver, EditorHistorySemanticSelectorContract.KEYFORM_GRID_REQUIRED_ALIASES);
-        final boolean formAnimationAuthorized = NativeHistoryDecoderRegistry.authorized(
-                resolver, EditorHistorySemanticSelectorContract.FORM_ANIMATION_REQUIRED_ALIASES);
-        final boolean formAnimationAllAuthorized = NativeHistoryDecoderRegistry.authorized(
-                resolver, EditorHistorySemanticSelectorContract.FORM_ANIMATION_ALL_REQUIRED_ALIASES);
-        if (!propertyAuthorized
-                && !simpleAuthorized
-                && !listAuthorized
-                && !keyformGridAuthorized
-                && !formAnimationAuthorized
-                && !formAnimationAllAuthorized) {
+        final Map<String, NativeHistoryDecoderRegistry.ExactRoute> exactRoutes = registry.exactDispatchTable(resolver);
+        boolean anyWriterAuthorized = false;
+        for (final NativeHistoryDecoderRegistry.ExactRoute route : exactRoutes.values()) {
+            if (route.writerFootprint().kind() == WriterFootprint.Kind.WRITER
+                    && NativeHistoryDecoderRegistry.authorized(resolver, route.requiredAliases())) {
+                anyWriterAuthorized = true;
+                break;
+            }
+        }
+        if (!anyWriterAuthorized) {
             return;
         }
 
-        final WriterScan scan = new WriterScan(
-                resolver,
-                handles,
-                propertyAuthorized,
-                simpleAuthorized,
-                listAuthorized,
-                keyformGridAuthorized,
-                formAnimationAuthorized,
-                formAnimationAllAuthorized);
+        final WriterScan scan = new WriterScan(resolver, handles, exactRoutes);
         scan.root(root, nativeChildren, projectedCount, depth, count);
         if (!scan.complete()) {
             // A bounded scan that cannot prove the complete writer order must not allow any
-            // discovered SimpleUndo, ListUndo, KeyFormGridUndo, or FormAnimationUndo* to read live state: an unseen
-            // writer may be later in the truncated or unknown portion of the graph.
+            // discovered writer to read live state: an unseen writer may be later in the truncated
+            // or unknown portion of the graph.
             for (final Object writerEntry : scan.writerEntries()) {
                 context.withholdLivePostState(writerEntry);
             }
             return;
         }
+        for (final Object selfWithheld : scan.selfWithheldEntries()) {
+            context.withholdLivePostState(selfWithheld);
+        }
         for (final WriterScan.Writer writer : scan.writers()) {
-            // An unreadable-but-positioned node (for example the host's selection undo child)
+            // An unreadable-but-positioned node (for example an unrecognized host undo child)
             // only threatens writers visited before it: writes execute in child order, so
             // an earlier-positioned node cannot be a later writer of the same target. Nodes
             // after it stay readable; the live value provably remains their own result.
-            final boolean laterUnknownNode = scan.hasUnknownNodeAfter(scan.writerVisitOrdinal(writer.entry()));
+            final Integer visitOrdinal = scan.writerVisitOrdinal(writer.entry());
+            final boolean laterUnknownNode = scan.hasUnknownNodeAfter(visitOrdinal);
             final Object allowedLastWriter = scan.allowedLastWriter(writer.entry(), writer.target());
-            if (laterUnknownNode || scan.lastWriter(writer.target()) != allowedLastWriter) {
+            final boolean sameScopeConflict = scan.lastWriter(writer.target()) != allowedLastWriter;
+            final boolean crossScopeConflict = scan.hasLaterCrossScopeWriter(writer.target(), visitOrdinal);
+            if (laterUnknownNode || sameScopeConflict || crossScopeConflict) {
                 context.withholdLivePostState(writer.entry());
             }
         }
     }
 
-    /** Bounded, selector-only writer scan over one top-level group and its nested descendants. */
+    /** Bounded, declarative-footprint writer scan over one group and its nested descendants. */
     private static final class WriterScan {
         private final VerifiedMemberResolver resolver;
         private final HistoryDecoderCallSites handles;
-        private final boolean propertyAuthorized;
-        private final boolean simpleAuthorized;
-        private final boolean listAuthorized;
-        private final boolean keyformGridAuthorized;
-        private final boolean formAnimationAuthorized;
-        private final boolean formAnimationAllAuthorized;
-        private final java.util.IdentityHashMap<Object, Boolean> visited = new java.util.IdentityHashMap<>();
-        private final java.util.IdentityHashMap<Object, Object> lastWriters = new java.util.IdentityHashMap<>();
-        private final java.util.IdentityHashMap<Object, Object> keyformGridKeyformsLists =
-                new java.util.IdentityHashMap<>();
-        private final java.util.IdentityHashMap<Object, Object> companionListUndos = new java.util.IdentityHashMap<>();
+        private final Map<String, NativeHistoryDecoderRegistry.ExactRoute> exactRoutes;
+        private final IdentityHashMap<Object, Boolean> visited = new IdentityHashMap<>();
+        private final Map<ScopedTarget, Object> lastWriters = new HashMap<>();
+        private final IdentityHashMap<Object, Integer> maxDefaultWriterOrdinal = new IdentityHashMap<>();
+        private final IdentityHashMap<Object, Integer> maxDefaultConflictingScopedWriterOrdinal =
+                new IdentityHashMap<>();
+        private final IdentityHashMap<Object, Object> keyformGridKeyformsLists = new IdentityHashMap<>();
+        private final IdentityHashMap<Object, Object> companionListUndos = new IdentityHashMap<>();
         private final List<Writer> writers = new ArrayList<>();
         private final List<Object> writerEntries = new ArrayList<>();
-        private final java.util.IdentityHashMap<Object, Integer> writerVisitOrdinals =
-                new java.util.IdentityHashMap<>();
+        private final List<Object> selfWithheldEntries = new ArrayList<>();
+        private final IdentityHashMap<Object, Integer> writerVisitOrdinals = new IdentityHashMap<>();
         private int maxUnknownVisitOrdinal = -1;
         private int visits;
         private int nodes;
@@ -291,20 +284,10 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
         private WriterScan(
                 final VerifiedMemberResolver resolver,
                 final HistoryDecoderCallSites handles,
-                final boolean propertyAuthorized,
-                final boolean simpleAuthorized,
-                final boolean listAuthorized,
-                final boolean keyformGridAuthorized,
-                final boolean formAnimationAuthorized,
-                final boolean formAnimationAllAuthorized) {
+                final Map<String, NativeHistoryDecoderRegistry.ExactRoute> exactRoutes) {
             this.resolver = resolver;
             this.handles = handles;
-            this.propertyAuthorized = propertyAuthorized;
-            this.simpleAuthorized = simpleAuthorized;
-            this.listAuthorized = listAuthorized;
-            this.keyformGridAuthorized = keyformGridAuthorized;
-            this.formAnimationAuthorized = formAnimationAuthorized;
-            this.formAnimationAllAuthorized = formAnimationAllAuthorized;
+            this.exactRoutes = exactRoutes;
         }
 
         private void root(
@@ -324,193 +307,75 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             if (!enter(entry, depth)) return false;
             final int visitOrdinal = visits++;
 
-            if (propertyAuthorized) {
-                final boolean propertyUndo;
-                try {
-                    propertyUndo = handles.isExactClass("cubism.editor-history.semantic.property.class", entry);
-                } catch (RuntimeException unavailable) {
-                    maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
+            final NativeHistoryDecoderRegistry.ExactRoute route = exactRouteFor(entry);
+            if (route == null) {
+                if (isCustomEmptyUndo(entry)) {
                     return false;
                 }
-                if (propertyUndo) {
-                    writerEntries.add(entry);
-                    writerVisitOrdinals.put(entry, visitOrdinal);
-                    final Object target;
-                    try {
-                        target = handles.propertyObject().invoke(entry);
-                    } catch (RuntimeException unavailable) {
-                        complete = false;
-                        return false;
-                    }
-                    if (target == null) {
-                        complete = false;
-                    } else {
-                        writers.add(new Writer(entry, target));
-                        lastWriters.put(target, entry);
-                    }
-                    return false;
-                }
-            }
-
-            if (simpleAuthorized) {
-                final boolean simple;
-                try {
-                    simple = handles.isExactClass("cubism.editor-history.semantic.simple.class", entry);
-                } catch (RuntimeException unavailable) {
-                    maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
-                    return false;
-                }
-                if (simple) {
-                    writerEntries.add(entry);
-                    writerVisitOrdinals.put(entry, visitOrdinal);
-                    final Object target;
-                    try {
-                        target = handles.simpleTarget().invoke(entry);
-                    } catch (RuntimeException unavailable) {
-                        complete = false;
-                        return false;
-                    }
-                    if (target == null) {
-                        complete = false;
-                    } else {
-                        final Writer writer = new Writer(entry, target);
-                        writers.add(writer);
-                        lastWriters.put(target, entry);
-                    }
-                    return false;
-                }
-            }
-
-            if (keyformGridAuthorized) {
-                final boolean keyformGridUndo;
-                try {
-                    keyformGridUndo =
-                            handles.isExactClass("cubism.editor-history.semantic.keyform-grid-undo.class", entry);
-                } catch (RuntimeException unavailable) {
-                    maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
-                    return false;
-                }
-                if (keyformGridUndo) {
-                    writerEntries.add(entry);
-                    writerVisitOrdinals.put(entry, visitOrdinal);
-                    final Object target;
-                    final Object keyformsList;
-                    try {
-                        target = KeyFormGridUndoDecoder.keyformGridUndoTarget(handles)
-                                .invoke(entry);
-                        keyformsList = target == null
-                                ? null
-                                : KeyFormGridUndoDecoder.controllableSourceKeyforms(handles)
-                                        .invoke(target);
-                    } catch (RuntimeException unavailable) {
-                        complete = false;
-                        return false;
-                    }
-                    if (target == null || !(keyformsList instanceof List<?>)) {
-                        complete = false;
-                        return false;
-                    }
-                    writers.add(new Writer(entry, target));
-                    lastWriters.put(target, entry);
-                    writers.add(new Writer(entry, keyformsList));
-                    lastWriters.put(keyformsList, entry);
-                    keyformGridKeyformsLists.put(entry, keyformsList);
-                    return true;
-                }
-            }
-
-            if (listAuthorized) {
-                final boolean listUndo;
-                try {
-                    listUndo = handles.isExactClass("cubism.editor-history.semantic.list.class", entry);
-                } catch (RuntimeException unavailable) {
-                    maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
-                    return false;
-                }
-                if (listUndo) {
-                    writerEntries.add(entry);
-                    writerVisitOrdinals.put(entry, visitOrdinal);
-                    final Object targetList;
-                    try {
-                        targetList = handles.listTarget().invoke(entry);
-                    } catch (RuntimeException unavailable) {
-                        complete = false;
-                        return false;
-                    }
-                    if (!(targetList instanceof List<?> targets)
-                            || targets.size() > NativeHistoryDecodeContext.MAX_NODES) {
-                        complete = false;
-                        return false;
-                    }
-                    if (precedingKeyformGridEntry != null
-                            && keyformGridKeyformsLists.get(precedingKeyformGridEntry) == targetList) {
-                        companionListUndos.put(precedingKeyformGridEntry, entry);
-                    }
-                    writers.add(new Writer(entry, targetList));
-                    lastWriters.put(targetList, entry);
-                    for (final Object element : targets) {
-                        if (element != null) {
-                            writers.add(new Writer(entry, element));
-                            lastWriters.put(element, entry);
-                        }
-                    }
-                    return false;
-                }
-            }
-
-            if (formAnimationAuthorized
-                    && scanFormAnimationWriter(
-                            entry,
-                            visitOrdinal,
-                            "cubism.editor-history.semantic.form-animation.class",
-                            "cubism.editor-history.semantic.form-animation.form-animation-set")) {
-                return false;
-            }
-
-            if (formAnimationAllAuthorized
-                    && scanFormAnimationWriter(
-                            entry,
-                            visitOrdinal,
-                            "cubism.editor-history.semantic.form-animation-all.class",
-                            "cubism.editor-history.semantic.form-animation-all.form-animation-set")) {
-                return false;
-            }
-
-            if (NativeHistoryDecoderRegistry.authorized(
-                    resolver, EditorHistorySemanticSelectorContract.SELECTION_REQUIRED_ALIASES)) {
-                try {
-                    if (handles.isExactClass("cubism.editor-history.semantic.selection.class", entry)) {
-                        return false;
-                    }
-                } catch (RuntimeException unavailable) {
-                    // Fall through to normal classification when selection selector is unavailable.
-                }
-            }
-
-            if (NativeHistoryDecoderRegistry.authorized(
-                    resolver, EditorHistorySemanticSelectorContract.CUSTOM_EMPTY_UNDO_REQUIRED_ALIASES)) {
-                try {
-                    if (handles.isExactClass("cubism.editor-history.semantic.custom-empty-undo.class", entry)) {
-                        return false;
-                    }
-                } catch (RuntimeException unavailable) {
-                    // Fall through to normal classification when custom-empty-undo selector is unavailable.
-                }
-            }
-
-            final boolean group;
-            try {
-                group = handles.isExactClass("cubism.editor-history.semantic.group.class", entry);
-            } catch (RuntimeException unavailable) {
-                maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
-                return false;
-            }
-            if (!group) {
                 // An unknown leaf class is positioned in child order even without a mapping;
                 // it only withholds writers visited before it (see withholdEarlierWriters).
                 maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
                 return false;
             }
+
+            final WriterFootprint footprint = route.writerFootprint();
+            return switch (footprint.kind()) {
+                case KNOWN_LEAF -> false;
+                case UNKNOWN -> {
+                    maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
+                    yield false;
+                }
+                case GROUP -> {
+                    scanGroupChildren(entry, depth);
+                    yield false;
+                }
+                case WRITER -> scanWriter(entry, visitOrdinal, precedingKeyformGridEntry, footprint.extractor());
+            };
+        }
+
+        private NativeHistoryDecoderRegistry.ExactRoute exactRouteFor(final Object entry) {
+            final Class<?> entryClass = entry.getClass();
+            if (entryClass.getClassLoader() != resolver.hostClassLoader()) {
+                return null;
+            }
+            final NativeHistoryDecoderRegistry.ExactRoute route = exactRoutes.get(entryClass.getName());
+            if (route == null || !NativeHistoryDecoderRegistry.authorized(resolver, route.requiredAliases())) {
+                return null;
+            }
+            return route;
+        }
+
+        private boolean isCustomEmptyUndo(final Object entry) {
+            if (!NativeHistoryDecoderRegistry.authorized(
+                    resolver, EditorHistorySemanticSelectorContract.CUSTOM_EMPTY_UNDO_REQUIRED_ALIASES)) {
+                return false;
+            }
+            try {
+                return handles.isExactClass("cubism.editor-history.semantic.custom-empty-undo.class", entry);
+            } catch (RuntimeException unavailable) {
+                return false;
+            }
+        }
+
+        private boolean scanWriter(
+                final Object entry,
+                final int visitOrdinal,
+                final Object precedingKeyformGridEntry,
+                final WriterFootprint.TargetExtractor extractor) {
+            writerEntries.add(entry);
+            writerVisitOrdinals.put(entry, visitOrdinal);
+            final EntryTargetCollector collector =
+                    new EntryTargetCollector(entry, visitOrdinal, precedingKeyformGridEntry);
+            try {
+                extractor.collect(resolver, handles, entry, collector);
+            } catch (RuntimeException unavailable) {
+                complete = false;
+                return false;
+            }
+            return collector.isKeyformGridEntry();
+        }
+
+        private void scanGroupChildren(final Object entry, final int depth) {
             final Object rawChildren;
             final Object rawCount;
             try {
@@ -518,48 +383,32 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                 rawCount = handles.groupCount().invoke(entry);
             } catch (RuntimeException unavailable) {
                 complete = false;
-                return false;
+                return;
             }
             if (!(rawChildren instanceof List<?> children) || !(rawCount instanceof Integer count)) {
                 complete = false;
-                return false;
+                return;
             }
             final int projectedCount = Math.min(children.size(), MAX_GROUP_CHILDREN);
             scanChildren(children, projectedCount, depth);
             if (count != children.size() || children.size() > MAX_GROUP_CHILDREN) {
                 complete = false;
             }
-            return false;
         }
 
-        private boolean scanFormAnimationWriter(
-                final Object entry, final int visitOrdinal, final String classAlias, final String targetAlias) {
-            final boolean matches;
-            try {
-                matches = handles.isExactClass(classAlias, entry);
-            } catch (RuntimeException unavailable) {
-                maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
-                return true;
+        private void recordScopedTarget(
+                final Object entry,
+                final int visitOrdinal,
+                final Object target,
+                final WriterFootprint.TargetScope scope) {
+            final ScopedTarget scoped = new ScopedTarget(target, scope);
+            writers.add(new Writer(entry, scoped));
+            lastWriters.put(scoped, entry);
+            if (scope == WriterFootprint.TargetScope.DEFAULT) {
+                maxDefaultWriterOrdinal.merge(target, visitOrdinal, Math::max);
+            } else if (scope.conflictsWithDefaultScope()) {
+                maxDefaultConflictingScopedWriterOrdinal.merge(target, visitOrdinal, Math::max);
             }
-            if (!matches) {
-                return false;
-            }
-            writerEntries.add(entry);
-            writerVisitOrdinals.put(entry, visitOrdinal);
-            final Object target;
-            try {
-                target = handles.methodByAlias(targetAlias).invoke(entry);
-            } catch (RuntimeException unavailable) {
-                complete = false;
-                return true;
-            }
-            if (target == null) {
-                complete = false;
-            } else {
-                writers.add(new Writer(entry, target));
-                lastWriters.put(target, entry);
-            }
-            return true;
         }
 
         private void scanChildren(final List<?> children, final int projectedCount, final int parentDepth) {
@@ -596,6 +445,10 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             return writerEntries;
         }
 
+        private List<Object> selfWithheldEntries() {
+            return selfWithheldEntries;
+        }
+
         private Integer writerVisitOrdinal(final Object writerEntry) {
             return writerVisitOrdinals.get(writerEntry);
         }
@@ -604,12 +457,28 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             return ordinal != null && maxUnknownVisitOrdinal > ordinal;
         }
 
-        private Object lastWriter(final Object target) {
+        private Object lastWriter(final ScopedTarget target) {
             return lastWriters.get(target);
         }
 
-        private Object allowedLastWriter(final Object writerEntry, final Object target) {
-            if (keyformGridKeyformsLists.get(writerEntry) == target) {
+        private boolean hasLaterCrossScopeWriter(final ScopedTarget target, final Integer ordinal) {
+            if (ordinal == null) {
+                return false;
+            }
+            if (target.scope() == WriterFootprint.TargetScope.DEFAULT) {
+                final Integer laterScoped = maxDefaultConflictingScopedWriterOrdinal.get(target.target());
+                return laterScoped != null && laterScoped > ordinal;
+            }
+            if (target.scope().conflictsWithDefaultScope()) {
+                final Integer laterDefault = maxDefaultWriterOrdinal.get(target.target());
+                return laterDefault != null && laterDefault > ordinal;
+            }
+            return false;
+        }
+
+        private Object allowedLastWriter(final Object writerEntry, final ScopedTarget target) {
+            if (target.scope() == WriterFootprint.TargetScope.DEFAULT
+                    && keyformGridKeyformsLists.get(writerEntry) == target.target()) {
                 final Object companion = companionListUndos.get(writerEntry);
                 if (companion != null) {
                     return companion;
@@ -618,7 +487,94 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             return writerEntry;
         }
 
-        private record Writer(Object entry, Object target) {}
+        private final class EntryTargetCollector implements WriterFootprint.TargetCollector {
+            private final Object entry;
+            private final int visitOrdinal;
+            private final Object precedingKeyformGridEntry;
+            private boolean keyformGridEntry;
+
+            private EntryTargetCollector(
+                    final Object entry, final int visitOrdinal, final Object precedingKeyformGridEntry) {
+                this.entry = entry;
+                this.visitOrdinal = visitOrdinal;
+                this.precedingKeyformGridEntry = precedingKeyformGridEntry;
+            }
+
+            @Override
+            public void recordTarget(final Object target, final WriterFootprint.TargetScope scope) {
+                if (target != null && scope != null) {
+                    recordScopedTarget(entry, visitOrdinal, target, scope);
+                }
+            }
+
+            @Override
+            public void recordKeyformGridKeyformsList(final Object keyformsList) {
+                if (keyformsList != null) {
+                    recordScopedTarget(entry, visitOrdinal, keyformsList, WriterFootprint.TargetScope.DEFAULT);
+                    keyformGridKeyformsLists.put(entry, keyformsList);
+                    keyformGridEntry = true;
+                }
+            }
+
+            @Override
+            public void recordCompanionListCandidate(final Object targetList) {
+                if (precedingKeyformGridEntry != null
+                        && keyformGridKeyformsLists.get(precedingKeyformGridEntry) == targetList) {
+                    companionListUndos.put(precedingKeyformGridEntry, entry);
+                }
+            }
+
+            @Override
+            public void withholdSelf() {
+                selfWithheldEntries.add(entry);
+            }
+
+            @Override
+            public void abortScan() {
+                complete = false;
+            }
+
+            private boolean isKeyformGridEntry() {
+                return keyformGridEntry;
+            }
+        }
+
+        /** Identity-based conflict key pairing a live host object reference with an orthogonal state scope. */
+        private static final class ScopedTarget {
+            private final Object target;
+            private final WriterFootprint.TargetScope scope;
+
+            private ScopedTarget(final Object target, final WriterFootprint.TargetScope scope) {
+                this.target = target;
+                this.scope = scope;
+            }
+
+            private Object target() {
+                return target;
+            }
+
+            private WriterFootprint.TargetScope scope() {
+                return scope;
+            }
+
+            @Override
+            public boolean equals(final Object other) {
+                if (this == other) {
+                    return true;
+                }
+                if (!(other instanceof ScopedTarget that)) {
+                    return false;
+                }
+                return this.target == that.target && this.scope == that.scope;
+            }
+
+            @Override
+            public int hashCode() {
+                return 31 * System.identityHashCode(target) + scope.ordinal();
+            }
+        }
+
+        private record Writer(Object entry, ScopedTarget target) {}
     }
 
     private static String childLabel(
