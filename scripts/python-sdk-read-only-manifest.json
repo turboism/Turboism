@@ -5807,6 +5807,14 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+    "method": "analyzeAudioHeadless",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+    "method": "analyzeAudioHeadlessAsync",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
     "method": "controlOwAudio",
     "readOnly": false
   }, {
@@ -5834,6 +5842,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
     "method": "exportPresetsXml",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+    "method": "headlessEngineInfo",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
