@@ -3151,6 +3151,85 @@ def case_python_docstrings_covers_all_scripts_module_docstrings_and_ratchet(root
     assert "refusing to raise PYTHON_DOCSTRING_BACKLOG_BY_DIR['<root>']" in refused.stdout
 
 
+def case_python_docstrings_covers_packaging_plugins_testing(root: Path) -> None:
+    """Verify python-runtime-docstrings covers packaging/, plugins/, and testing/ while excluding validation/."""
+    # validation/ remains excluded from active docstring scans.
+    write(root, "validation/legacy_probe.py", "def ignored_probe() -> int:\n    return 1\n")
+
+    # Missing module docstring in packaging/ fails closed in both strict and --ratchet modes.
+    write(
+        root,
+        "packaging/windows-installer/no_mod_doc.py",
+        'def documented_fn() -> int:\n    """Has doc."""\n    return 1\n',
+    )
+    ratchet_mod = run(
+        root,
+        "python-runtime-docstrings",
+        ["--ratchet", "--python-docstring-backlog-maximums", '{"packaging": 0}'],
+    )
+    assert ratchet_mod.returncode == 1, (
+        f"missing module docstring in packaging/ must fail in --ratchet mode:\n{ratchet_mod.stdout}"
+    )
+    assert (
+        "missing Python module docstring: packaging/windows-installer/no_mod_doc.py:1"
+        in ratchet_mod.stdout
+    )
+
+    # Add module docstrings + 1 undocumented public function in each of packaging/, plugins/, testing/.
+    write(
+        root,
+        "packaging/windows-installer/no_mod_doc.py",
+        '"""Installer helper."""\n\ndef undoc_pkg_fn() -> int:\n    return 1\n',
+    )
+    write(
+        root,
+        "plugins/sample-plugin/artwork/gen.py",
+        '"""Plugin artwork."""\n\ndef undoc_plugin_fn() -> int:\n    return 1\n',
+    )
+    write(
+        root,
+        "testing/host-validation/bench.py",
+        '"""Benchmark helper."""\n\ndef undoc_testing_fn() -> int:\n    return 1\n',
+    )
+
+    hold = run(
+        root,
+        "python-runtime-docstrings",
+        [
+            "--ratchet",
+            "--python-docstring-backlog-maximums",
+            '{"packaging": 1, "plugins": 1, "testing": 1}',
+        ],
+    )
+    assert hold.returncode == 0, (
+        f"expected ratchet pass at exact counts:\n{hold.stdout}\n{hold.stderr}"
+    )
+
+    exceed = run(
+        root,
+        "python-runtime-docstrings",
+        [
+            "--ratchet",
+            "--python-docstring-backlog-maximums",
+            '{"packaging": 1, "plugins": 0, "testing": 1}',
+        ],
+    )
+    assert exceed.returncode == 1, f"expected ratchet failure on overflow:\n{exceed.stdout}"
+    assert "plugins/" in exceed.stdout
+
+    stale = run(
+        root,
+        "python-runtime-docstrings",
+        [
+            "--ratchet",
+            "--python-docstring-backlog-maximums",
+            '{"packaging": 2, "plugins": 1, "testing": 1}',
+        ],
+    )
+    assert stale.returncode == 1, f"expected ratchet failure on stale ceiling:\n{stale.stdout}"
+    assert "PYTHON_DOCSTRING_BACKLOG_BY_DIR['packaging']" in stale.stdout
+
+
 def case_shared_utils_rejects_python_duplicate_helpers(root: Path) -> None:
     """Verify shared-utils rejects duplicate Python sha256, comment-stripping, and JSON helpers."""
     write(
@@ -3271,6 +3350,7 @@ CASES = (
     case_shared_utils_allowlist_and_stale_entry_rejection,
     case_python_docstrings_covers_turboism_dev_and_sdk_api,
     case_python_docstrings_covers_all_scripts_module_docstrings_and_ratchet,
+    case_python_docstrings_covers_packaging_plugins_testing,
     case_shared_utils_rejects_python_duplicate_helpers,
 )
 

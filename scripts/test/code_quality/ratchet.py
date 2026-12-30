@@ -38,14 +38,27 @@ def _facade_module():
     return facade
 
 
+_TOP_LEVEL_PYTHON_DOCSTRING_DIRS: frozenset[str] = frozenset({"packaging", "plugins", "testing"})
+
+
 def _python_docstring_dir_for_finding(finding: str) -> str:
-    """Extract the top-level ``scripts/`` directory bucket for a python-runtime-docstrings finding."""
-    match = re.search(r":\s*(scripts/[^:\s]+):\d+\s*$", finding)
+    """Extract the directory bucket for a python-runtime-docstrings finding."""
+    match = re.search(r":\s*((?:scripts|packaging|plugins|testing)/[^:\s]+):\d+\s*$", finding)
     if not match:
         return "<unknown>"
-    rel = match.group(1).removeprefix("scripts/")
-    parts = rel.split("/")
-    return "<root>" if len(parts) == 1 else parts[0]
+    rel_path = match.group(1)
+    if rel_path.startswith("scripts/"):
+        rel = rel_path.removeprefix("scripts/")
+        parts = rel.split("/")
+        return "<root>" if len(parts) == 1 else parts[0]
+    return rel_path.split("/", 1)[0]
+
+
+def _format_python_docstring_dir(bucket: str) -> str:
+    """Format a python-runtime-docstrings directory bucket for diagnostic messages."""
+    if bucket in _TOP_LEVEL_PYTHON_DOCSTRING_DIRS:
+        return f"{bucket}/"
+    return f"scripts/{bucket}"
 
 
 def _is_missing_module_docstring(finding: str) -> bool:
@@ -142,7 +155,9 @@ def main() -> int:
                         d = _python_docstring_dir_for_finding(failure)
                         dir_counts[d] = dir_counts.get(d, 0) + 1
                 for d in sorted(dir_counts):
-                    print(f"  scripts/{d}: {dir_counts[d]}/{py_ceilings.get(d, 0)}")
+                    print(
+                        f"  {_format_python_docstring_dir(d)}: {dir_counts[d]}/{py_ceilings.get(d, 0)}"
+                    )
         return 0
 
     if args.tighten_ratchet:
@@ -230,7 +245,7 @@ def _ratchet(
                     exceeded = True
                     added = len(dir_findings) - dir_ceiling
                     print(
-                        f"FAIL: {added} new {rule} finding(s) in scripts/{d}: "
+                        f"FAIL: {added} new {rule} finding(s) in {_format_python_docstring_dir(d)}: "
                         f"{len(dir_findings)} findings exceeds the recorded backlog of "
                         f"{dir_ceiling}"
                     )
@@ -239,7 +254,8 @@ def _ratchet(
                 elif len(dir_findings) < dir_ceiling:
                     lowered = True
                     print(
-                        f"FAIL: {rule} backlog in scripts/{d} is down to {len(dir_findings)}; "
+                        f"FAIL: {rule} backlog in {_format_python_docstring_dir(d)} is down to "
+                        f"{len(dir_findings)}; "
                         f"lower {py_const_name}[{d!r}] to {len(dir_findings)} "
                         "so the ratchet keeps holding"
                     )
