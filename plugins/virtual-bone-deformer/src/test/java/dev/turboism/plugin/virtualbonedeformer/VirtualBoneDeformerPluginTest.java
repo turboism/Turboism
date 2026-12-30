@@ -53,6 +53,7 @@ import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginServices;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.storage.PluginStorage;
+import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.OverlayContribution;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.StatusNotification;
@@ -85,7 +86,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -1202,6 +1205,587 @@ final class VirtualBoneDeformerPluginTest {
     }
 
     @Test
+    void inspectorConstraintToggleAndRemoveUpdatesRigSolverAndView() {
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final String modelGuid = "model-constraints-lifecycle";
+        final TestHarness harness =
+                new TestHarness(storage, modelGuid, List.of(), List.of(), bundleLocalization(Locale.ENGLISH));
+        final VirtualBoneDeformerPlugin plugin = new VirtualBoneDeformerPlugin();
+        plugin.init(harness.context);
+        plugin.enable();
+
+        final BoneDefinition upper = new BoneDefinition(
+                "upper",
+                "UpperArm",
+                Optional.empty(),
+                100.0,
+                BoneTransform.IDENTITY,
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of());
+        final BoneDefinition lower = new BoneDefinition(
+                "lower",
+                "LowerArm",
+                Optional.of("upper"),
+                100.0,
+                new BoneTransform(100.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0),
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of());
+        final IkConstraintDefinition ik = new IkConstraintDefinition(
+                "ik_arm",
+                "ArmIK",
+                0,
+                "upper",
+                Optional.of("lower"),
+                Optional.empty(),
+                0.0,
+                140.0,
+                1,
+                1.0,
+                0.0,
+                false,
+                false,
+                false,
+                true);
+        final TransformConstraintDefinition tc = new TransformConstraintDefinition(
+                "tc_arm",
+                "ArmFollow",
+                0,
+                "upper",
+                List.of("lower"),
+                0.0,
+                0.0,
+                45.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                false,
+                false,
+                true);
+        plugin.upsertRig(new VirtualBoneRig(
+                "rig-c",
+                modelGuid,
+                "ArmRig",
+                Optional.empty(),
+                List.of(upper, lower),
+                List.of(ik),
+                List.of(tc),
+                List.of(),
+                List.of(),
+                List.of(),
+                true));
+
+        final String lowerNodeId = VirtualBoneDeformerPlugin.encodeNodeId("rig-c", "lower");
+        final PartsTreeCustomObject lowerNode = harness.upsertedObjects.get(modelGuid + "|" + lowerNodeId);
+        final var handler = harness.registeredType.get().handler();
+
+        // Inspector shows toggles and remove buttons for both IK and Transform constraints.
+        final PanelView initialView = handler.buildInspectorView(lowerNode).orElseThrow();
+        final List<PanelView.Toggle> initialToggles = collectNodes(initialView, PanelView.Toggle.class);
+        final List<PanelView.Button> initialButtons = collectNodes(initialView, PanelView.Button.class);
+        assertTrue(initialToggles.stream()
+                .anyMatch(t -> (VirtualBoneInspectorView.ACTION_TOGGLE_IK_PREFIX + "ik_arm").equals(t.actionId())
+                        && t.selected()));
+        assertTrue(initialButtons.stream()
+                .anyMatch(b -> (VirtualBoneInspectorView.ACTION_REMOVE_IK_PREFIX + "ik_arm").equals(b.actionId())));
+        assertTrue(initialToggles.stream()
+                .anyMatch(t -> (VirtualBoneInspectorView.ACTION_TOGGLE_TRANSFORM_PREFIX + "tc_arm").equals(t.actionId())
+                        && t.selected()));
+        assertTrue(initialButtons.stream()
+                .anyMatch(b ->
+                        (VirtualBoneInspectorView.ACTION_REMOVE_TRANSFORM_PREFIX + "tc_arm").equals(b.actionId())));
+
+        final BoneOverlayScene sceneEnabled =
+                plugin.overlaySceneForModel(modelGuid).orElseThrow();
+        final float upperTipYWithIk = sceneEnabled.bones().stream()
+                .filter(b -> "upper".equals(b.boneId()))
+                .findFirst()
+                .orElseThrow()
+                .tip()
+                .y();
+        assertTrue(Math.abs(upperTipYWithIk) > 1.0f, "Active IK should bend upper arm off the X axis");
+
+        // Toggle IK off -> solver skips IK, badge drops IK, Inspector toggle reflects false.
+        handler.onInspectorAction(
+                lowerNode,
+                VirtualBoneInspectorView.ACTION_TOGGLE_IK_PREFIX + "ik_arm",
+                Optional.of(UiActionEvent.toggle("vbone.inspector.ik.enabled.ik_arm", false)));
+        assertFalse(plugin.rigsForModel(modelGuid).get(0).ikConstraints().get(0).enabled());
+        assertEquals(
+                "FK", harness.upsertedObjects.get(modelGuid + "|" + lowerNodeId).statusBadge());
+        final BoneOverlayScene sceneIkDisabled =
+                plugin.overlaySceneForModel(modelGuid).orElseThrow();
+        final float upperTipYWithoutIk = sceneIkDisabled.bones().stream()
+                .filter(b -> "upper".equals(b.boneId()))
+                .findFirst()
+                .orElseThrow()
+                .tip()
+                .y();
+        assertEquals(0.0f, upperTipYWithoutIk, 1e-2f, "Disabled IK must not bend upper arm");
+
+        // Toggle Transform constraint off -> model reflects disabled.
+        handler.onInspectorAction(
+                lowerNode,
+                VirtualBoneInspectorView.ACTION_TOGGLE_TRANSFORM_PREFIX + "tc_arm",
+                Optional.of(UiActionEvent.toggle("vbone.inspector.transform.enabled.tc_arm", false)));
+        assertFalse(plugin.rigsForModel(modelGuid)
+                .get(0)
+                .transformConstraints()
+                .get(0)
+                .enabled());
+
+        // Remove both IK and Transform constraints -> rig lists become empty and Inspector shows None.
+        handler.onInspectorAction(
+                lowerNode, VirtualBoneInspectorView.ACTION_REMOVE_IK_PREFIX + "ik_arm", Optional.empty());
+        handler.onInspectorAction(
+                lowerNode, VirtualBoneInspectorView.ACTION_REMOVE_TRANSFORM_PREFIX + "tc_arm", Optional.empty());
+        final VirtualBoneRig afterRemoval = plugin.rigsForModel(modelGuid).get(0);
+        assertTrue(afterRemoval.ikConstraints().isEmpty());
+        assertTrue(afterRemoval.transformConstraints().isEmpty());
+        assertTrue(
+                plugin.overlaySceneForModel(modelGuid).orElseThrow().ikTargets().isEmpty());
+        final PanelView viewAfterRemoval = handler.buildInspectorView(lowerNode).orElseThrow();
+        assertTrue(collectRenderedStrings(viewAfterRemoval).contains("None"));
+
+        plugin.disable();
+    }
+
+    @Test
+    void inspectorPhysicsEnableToggleRemoveAndDuplicateTreeNotice() {
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final String modelGuid = "model-physics-lifecycle";
+        final TestHarness harness =
+                new TestHarness(storage, modelGuid, List.of(), List.of(), bundleLocalization(Locale.ENGLISH));
+        final VirtualBoneDeformerPlugin plugin = new VirtualBoneDeformerPlugin();
+        plugin.init(harness.context);
+        plugin.enable();
+
+        final BoneDefinition root = new BoneDefinition(
+                "b_hair",
+                "HairStrand",
+                Optional.empty(),
+                70.0,
+                BoneTransform.IDENTITY,
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of());
+        plugin.upsertRig(new VirtualBoneRig(
+                "rig-p",
+                modelGuid,
+                "HairRig",
+                Optional.empty(),
+                List.of(root),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                true));
+
+        final String nodeId = VirtualBoneDeformerPlugin.encodeNodeId("rig-p", "b_hair");
+        final PartsTreeCustomObject node = harness.upsertedObjects.get(modelGuid + "|" + nodeId);
+        final var handler = harness.registeredType.get().handler();
+
+        // Unconfigured physics: Inspector shows Enable button and disables all 5 physics text inputs.
+        final PanelView unconfiguredView = handler.buildInspectorView(node).orElseThrow();
+        assertTrue(collectNodes(unconfiguredView, PanelView.Button.class).stream()
+                .anyMatch(b -> VirtualBoneInspectorView.ACTION_ENABLE_PHYSICS.equals(b.actionId()) && b.enabled()));
+        final List<PanelView.TextInput> unconfiguredPhysicsInputs =
+                collectNodes(unconfiguredView, PanelView.TextInput.class).stream()
+                        .filter(i -> i.actionId().startsWith("vbone.inspector.set-physics-"))
+                        .toList();
+        assertEquals(5, unconfiguredPhysicsInputs.size());
+        assertTrue(unconfiguredPhysicsInputs.stream().noneMatch(PanelView.TextInput::enabled));
+
+        // Enable physics from Inspector -> physics config added, inputs enabled, toggle & remove shown.
+        handler.onInspectorAction(node, VirtualBoneInspectorView.ACTION_ENABLE_PHYSICS, Optional.empty());
+        assertEquals(1, plugin.rigsForModel(modelGuid).get(0).physicsConfigs().size());
+        assertTrue(plugin.rigsForModel(modelGuid).get(0).physicsConfigs().get(0).enabled());
+
+        final PanelView configuredView = handler.buildInspectorView(node).orElseThrow();
+        assertTrue(collectNodes(configuredView, PanelView.Toggle.class).stream()
+                .anyMatch(t ->
+                        VirtualBoneInspectorView.ACTION_TOGGLE_PHYSICS_ENABLED.equals(t.actionId()) && t.selected()));
+        assertTrue(collectNodes(configuredView, PanelView.Button.class).stream()
+                .anyMatch(b -> VirtualBoneInspectorView.ACTION_REMOVE_PHYSICS.equals(b.actionId())));
+        assertTrue(collectNodes(configuredView, PanelView.TextInput.class).stream()
+                .filter(i -> i.actionId().startsWith("vbone.inspector.set-physics-"))
+                .allMatch(PanelView.TextInput::enabled));
+
+        // Duplicate tree menu NODE_ACTION_CONFIGURE_PHYSICS emits INFO status notice instead of silent no-op.
+        harness.notifications.clear();
+        handler.onAction(node, VirtualBoneDeformerPlugin.NODE_ACTION_CONFIGURE_PHYSICS);
+        assertEquals(1, harness.notifications.size());
+        assertEquals("INFO", harness.lastNotification().severity());
+        assertTrue(harness.lastNotification().message().contains("HairStrand"));
+        assertFalse(harness.lastNotification().message().contains("{0}"));
+
+        // Toggle physics off -> config remains but disabled, badge drops 4DOF.
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_TOGGLE_PHYSICS_ENABLED,
+                Optional.of(UiActionEvent.toggle("vbone.inspector.physics.enabled", false)));
+        assertFalse(
+                plugin.rigsForModel(modelGuid).get(0).physicsConfigs().get(0).enabled());
+        assertEquals("FK", harness.upsertedObjects.get(modelGuid + "|" + nodeId).statusBadge());
+
+        // Remove physics -> physicsConfigs becomes empty and Inspector returns to unconfigured state.
+        handler.onInspectorAction(node, VirtualBoneInspectorView.ACTION_REMOVE_PHYSICS, Optional.empty());
+        assertTrue(plugin.rigsForModel(modelGuid).get(0).physicsConfigs().isEmpty());
+        final PanelView afterRemoveView = handler.buildInspectorView(node).orElseThrow();
+        assertTrue(collectNodes(afterRemoveView, PanelView.Button.class).stream()
+                .anyMatch(b -> VirtualBoneInspectorView.ACTION_ENABLE_PHYSICS.equals(b.actionId())));
+
+        plugin.disable();
+    }
+
+    @Test
+    void inspectorUnifiedValidationWarnsAndRefreshesWithoutMutatingRig() {
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final String modelGuid = "model-validation";
+        final TestHarness harness =
+                new TestHarness(storage, modelGuid, List.of(), List.of(), bundleLocalization(Locale.ENGLISH));
+        final VirtualBoneDeformerPlugin plugin = new VirtualBoneDeformerPlugin();
+        plugin.init(harness.context);
+        plugin.enable();
+
+        final BoneDefinition root = new BoneDefinition(
+                "b_val",
+                "Spine",
+                Optional.empty(),
+                80.0,
+                BoneTransform.IDENTITY,
+                new BoneTransform(10.0, 20.0, 30.0, 1.2, 0.8, 0.0, 0.0),
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of());
+        final VirtualBoneRig initialRig = new VirtualBoneRig(
+                "rig-val",
+                modelGuid,
+                "ValRig",
+                Optional.empty(),
+                List.of(root),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                true);
+        plugin.upsertRig(initialRig);
+
+        final String nodeId = VirtualBoneDeformerPlugin.encodeNodeId("rig-val", "b_val");
+        final PartsTreeCustomObject node = harness.upsertedObjects.get(modelGuid + "|" + nodeId);
+        final var handler = harness.registeredType.get().handler();
+
+        // Direct action outcome checks verify ValidationWarning is returned for every non-physics field.
+        assertTrue(VirtualBoneInspectorActions.apply(
+                        initialRig,
+                        root,
+                        VirtualBoneInspectorView.ACTION_RENAME,
+                        Optional.of(UiActionEvent.text("vbone.inspector.name", "   ")))
+                .warning()
+                .isPresent());
+        assertTrue(VirtualBoneInspectorActions.apply(
+                        initialRig,
+                        root,
+                        VirtualBoneInspectorView.ACTION_SET_LENGTH,
+                        Optional.of(UiActionEvent.text("vbone.inspector.length", "-5.0")))
+                .warning()
+                .isPresent());
+
+        harness.notifications.clear();
+        final int upsertsBefore = harness.partsTreeUpsertCount.get();
+
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_RENAME,
+                Optional.of(UiActionEvent.text("vbone.inspector.name", "   ")));
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_X,
+                Optional.of(UiActionEvent.text("vbone.inspector.x", "abc")));
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_Y,
+                Optional.of(UiActionEvent.text("vbone.inspector.y", "NaN")));
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_ROTATION,
+                Optional.of(UiActionEvent.text("vbone.inspector.rotation", "Infinity")));
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_SCALE_X,
+                Optional.of(UiActionEvent.text("vbone.inspector.scaleX", "nope")));
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_SCALE_Y,
+                Optional.of(UiActionEvent.text("vbone.inspector.scaleY", "-Infinity")));
+        handler.onInspectorAction(
+                node,
+                VirtualBoneInspectorView.ACTION_SET_LENGTH,
+                Optional.of(UiActionEvent.text("vbone.inspector.length", "-12.5")));
+
+        // Rig must remain completely unchanged.
+        assertEquals(initialRig, plugin.rigsForModel(modelGuid).get(0));
+        // All 7 rejected inputs must emit WARNING notifications with resolved field names and trigger tree refresh.
+        assertEquals(7, harness.notifications.size());
+        assertTrue(harness.notifications.stream().allMatch(n -> "WARNING".equals(n.severity())));
+        assertTrue(harness.notifications.stream().noneMatch(n -> n.message().contains("{0}")));
+        assertTrue(
+                harness.partsTreeUpsertCount.get() >= upsertsBefore + 7,
+                "Each validation warning must trigger tree/Inspector refresh to revert dirty input");
+
+        plugin.disable();
+    }
+
+    @Test
+    void destructiveDeleteAndClearNativeChildrenRequireConfirmationAndFailClosed() {
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final String modelGuid = "model-confirm-guards";
+        final TestHarness harness =
+                new TestHarness(storage, modelGuid, List.of(), List.of(), bundleLocalization(Locale.ENGLISH));
+        final VirtualBoneDeformerPlugin plugin = new VirtualBoneDeformerPlugin();
+        plugin.init(harness.context);
+        plugin.enable();
+
+        final BoneDefinition root = new BoneDefinition(
+                "b_root",
+                "RootBone",
+                Optional.empty(),
+                80.0,
+                BoneTransform.IDENTITY,
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of(),
+                Optional.empty(),
+                List.of("guid-mesh-1", "guid-mesh-2"));
+        final BoneDefinition child = new BoneDefinition(
+                "b_child",
+                "ChildBone",
+                Optional.of("b_root"),
+                50.0,
+                new BoneTransform(80.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0),
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of());
+        plugin.upsertRig(new VirtualBoneRig(
+                "rig-guard",
+                modelGuid,
+                "GuardRig",
+                Optional.empty(),
+                List.of(root, child),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                true));
+
+        final String rootNodeId = VirtualBoneDeformerPlugin.encodeNodeId("rig-guard", "b_root");
+        final String childNodeId = VirtualBoneDeformerPlugin.encodeNodeId("rig-guard", "b_child");
+        final DeformerTreeCustomObject rootNode = harness.upsertedDeformerObjects.get(modelGuid + "|" + rootNodeId);
+        final DeformerTreeCustomObject childNode = harness.upsertedDeformerObjects.get(modelGuid + "|" + childNodeId);
+        final var handler = harness.registeredDeformerType.get().handler();
+
+        final String initialSidecar = storage.readUtf8(VirtualBoneRigStore.storagePathForModel(modelGuid), 1024 * 1024)
+                .toCompletableFuture()
+                .join()
+                .value()
+                .orElseThrow();
+
+        // 1) Cancelling confirmation prevents clearNativeChildren (both tree menu and Inspector) and deleteBoneNode.
+        harness.confirmDialogHandler = req -> false;
+        handler.onAction(rootNode, VirtualBoneDeformerPlugin.NODE_ACTION_CLEAR_NATIVE_CHILDREN);
+        handler.onInspectorAction(rootNode, VirtualBoneInspectorView.ACTION_CLEAR_NATIVE_CHILDREN, Optional.empty());
+        handler.onAction(childNode, VirtualBoneDeformerPlugin.NODE_ACTION_DELETE);
+
+        assertEquals(3, harness.confirmedDialogs.size());
+        assertEquals(2, plugin.rigsForModel(modelGuid).get(0).bones().size());
+        assertEquals(
+                List.of("guid-mesh-1", "guid-mesh-2"),
+                plugin.rigsForModel(modelGuid)
+                        .get(0)
+                        .findBone("b_root")
+                        .orElseThrow()
+                        .childNativeObjectGuids());
+        assertEquals(
+                initialSidecar,
+                storage.readUtf8(VirtualBoneRigStore.storagePathForModel(modelGuid), 1024 * 1024)
+                        .toCompletableFuture()
+                        .join()
+                        .value()
+                        .orElseThrow(),
+                "Cancelled destructive actions must not modify sidecar JSON");
+
+        // 2) Unavailable dialog service fails closed and emits ERROR notification.
+        harness.notifications.clear();
+        harness.confirmDialogHandler = req -> {
+            throw new UnsupportedOperationException("dialog service unavailable");
+        };
+        handler.onAction(childNode, VirtualBoneDeformerPlugin.NODE_ACTION_DELETE);
+        assertEquals(2, plugin.rigsForModel(modelGuid).get(0).bones().size());
+        assertEquals("ERROR", harness.lastNotification().severity());
+
+        // 3) Confirming clearNativeChildren and deleteBoneNode executes cleanly, including last-bone dialog.
+        harness.confirmedDialogs.clear();
+        harness.confirmDialogHandler = req -> true;
+        handler.onInspectorAction(rootNode, VirtualBoneInspectorView.ACTION_CLEAR_NATIVE_CHILDREN, Optional.empty());
+        assertTrue(plugin.rigsForModel(modelGuid)
+                .get(0)
+                .findBone("b_root")
+                .orElseThrow()
+                .childNativeObjectGuids()
+                .isEmpty());
+
+        handler.onAction(childNode, VirtualBoneDeformerPlugin.NODE_ACTION_DELETE);
+        assertEquals(1, plugin.rigsForModel(modelGuid).get(0).bones().size());
+        assertEquals(
+                "virtual-bone-deformer.confirm.delete-bone",
+                harness.confirmedDialogs
+                        .get(harness.confirmedDialogs.size() - 1)
+                        .id());
+
+        // Cancel deleting last bone -> rig stays intact in memory and sidecar.
+        final String singleBoneSidecar = storage.readUtf8(
+                        VirtualBoneRigStore.storagePathForModel(modelGuid), 1024 * 1024)
+                .toCompletableFuture()
+                .join()
+                .value()
+                .orElseThrow();
+        harness.confirmDialogHandler = req -> false;
+        handler.onAction(rootNode, VirtualBoneDeformerPlugin.NODE_ACTION_DELETE);
+        assertEquals(1, plugin.rigsForModel(modelGuid).size());
+        assertEquals(
+                "virtual-bone-deformer.confirm.delete-last-bone",
+                harness.confirmedDialogs
+                        .get(harness.confirmedDialogs.size() - 1)
+                        .id());
+        assertTrue(harness.confirmedDialogs
+                .get(harness.confirmedDialogs.size() - 1)
+                .body()
+                .contains("GuardRig"));
+        assertEquals(
+                singleBoneSidecar,
+                storage.readUtf8(VirtualBoneRigStore.storagePathForModel(modelGuid), 1024 * 1024)
+                        .toCompletableFuture()
+                        .join()
+                        .value()
+                        .orElseThrow());
+
+        // Confirm deleting last bone -> entire rig is removed.
+        harness.confirmDialogHandler = req -> true;
+        handler.onAction(rootNode, VirtualBoneDeformerPlugin.NODE_ACTION_DELETE);
+        assertTrue(plugin.rigsForModel(modelGuid).isEmpty());
+
+        plugin.disable();
+    }
+
+    @Test
+    void inspectorActionsDisableNoOpButtonsAndHideBackingDeformerId() {
+        final PluginLocalization en = bundleLocalization(Locale.ENGLISH);
+        final BoneDefinition rootWithoutChildren = new BoneDefinition(
+                "b_root",
+                "RootBone",
+                Optional.empty(),
+                80.0,
+                BoneTransform.IDENTITY,
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of(),
+                Optional.empty(),
+                List.of(),
+                Optional.of("turboism_bone_deformer_secret_id"));
+        final BoneDefinition childWithNativeChildren = new BoneDefinition(
+                "b_child",
+                "ChildBone",
+                Optional.of("b_root"),
+                50.0,
+                new BoneTransform(80.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0),
+                BoneTransform.IDENTITY,
+                BoneInheritMode.NORMAL,
+                true,
+                false,
+                List.of(),
+                Optional.empty(),
+                List.of("guid-mesh-1"),
+                Optional.of("turboism_bone_deformer_child_secret"));
+        final VirtualBoneRig rig = new VirtualBoneRig(
+                "rig-ui",
+                "model-ui",
+                "UiRig",
+                Optional.empty(),
+                List.of(rootWithoutChildren, childWithNativeChildren),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                true);
+
+        final PanelView rootView = VirtualBoneInspectorView.build(rig, rootWithoutChildren, en);
+        final List<String> rootStrings = collectRenderedStrings(rootView);
+        assertTrue(
+                rootStrings.stream().noneMatch(s -> s.contains("turboism_bone_deformer_secret_id")),
+                "Inspector must not expose internal backingDeformerId");
+        assertTrue(
+                rootStrings.stream().noneMatch(s -> s.contains("Backing Deformer ID")),
+                "Inspector must not render Backing Deformer ID label");
+
+        final List<PanelView.Button> rootButtons = collectNodes(rootView, PanelView.Button.class);
+        assertFalse(
+                rootButtons.stream()
+                        .filter(b -> VirtualBoneInspectorView.ACTION_DETACH_PARENT.equals(b.actionId()))
+                        .findFirst()
+                        .orElseThrow()
+                        .enabled(),
+                "Root bone Detach from Parent button must be disabled");
+        assertFalse(
+                rootButtons.stream()
+                        .filter(b -> VirtualBoneInspectorView.ACTION_CLEAR_NATIVE_CHILDREN.equals(b.actionId()))
+                        .findFirst()
+                        .orElseThrow()
+                        .enabled(),
+                "Childless bone Clear Attached Native Children button must be disabled");
+
+        final PanelView childView = VirtualBoneInspectorView.build(rig, childWithNativeChildren, en);
+        final List<PanelView.Button> childButtons = collectNodes(childView, PanelView.Button.class);
+        assertTrue(
+                childButtons.stream()
+                        .filter(b -> VirtualBoneInspectorView.ACTION_DETACH_PARENT.equals(b.actionId()))
+                        .findFirst()
+                        .orElseThrow()
+                        .enabled(),
+                "Child bone Detach from Parent button must be enabled");
+        assertTrue(
+                childButtons.stream()
+                        .filter(b -> VirtualBoneInspectorView.ACTION_CLEAR_NATIVE_CHILDREN.equals(b.actionId()))
+                        .findFirst()
+                        .orElseThrow()
+                        .enabled(),
+                "Bone with native children Clear Attached Native Children button must be enabled");
+    }
+
+    @Test
     void productionSourcesContainZeroTimersOrPollingLoops() throws IOException {
         final Path mainSrc = Path.of("src/main/java");
         final List<String> forbiddenTokens = List.of(
@@ -1346,13 +1930,42 @@ final class VirtualBoneDeformerPluginTest {
         }
     }
 
+    private static <T extends PanelView> List<T> collectNodes(final PanelView view, final Class<T> type) {
+        final List<T> out = new ArrayList<>();
+        collectNodes(view, type, out);
+        return out;
+    }
+
+    private static <T extends PanelView> void collectNodes(
+            final PanelView view, final Class<T> type, final List<T> out) {
+        if (type.isInstance(view)) {
+            out.add(type.cast(view));
+        }
+        if (view instanceof PanelView.Column column) {
+            for (final PanelView child : column.children()) {
+                collectNodes(child, type, out);
+            }
+        } else if (view instanceof PanelView.Row row) {
+            for (final PanelView child : row.children()) {
+                collectNodes(child, type, out);
+            }
+        } else if (view instanceof PanelView.CollapsibleSection section) {
+            for (final PanelView child : section.children()) {
+                collectNodes(child, type, out);
+            }
+        }
+    }
+
     private static final class TestHarness {
         final Map<String, PartsTreeCustomObject> upsertedObjects = new LinkedHashMap<>();
         final Map<String, DeformerTreeCustomObject> upsertedDeformerObjects = new LinkedHashMap<>();
+        final AtomicInteger partsTreeUpsertCount = new AtomicInteger();
         final Map<String, ActionRegistry.Action> registeredActions = new LinkedHashMap<>();
         final List<String> createdWarpIds = new ArrayList<>();
         final List<OverlayContribution> overlays = new ArrayList<>();
         final List<StatusNotification> notifications = new ArrayList<>();
+        final List<DialogRequest> confirmedDialogs = new ArrayList<>();
+        Function<DialogRequest, Boolean> confirmDialogHandler = req -> true;
         final List<SkinningService.ApplyRequest> appliedSkinningRequests = new ArrayList<>();
         final AtomicReference<PartsTreeCustomObjectType> registeredType = new AtomicReference<>();
         final AtomicReference<DeformerTreeCustomObjectType> registeredDeformerType = new AtomicReference<>();
@@ -1475,6 +2088,7 @@ final class VirtualBoneDeformerPluginTest {
                         case "upsertObject" -> {
                             final PartsTreeCustomObject obj = (PartsTreeCustomObject) args[0];
                             upsertedObjects.put(obj.modelGuid() + "|" + obj.objectId(), obj);
+                            partsTreeUpsertCount.incrementAndGet();
                             yield null;
                         }
                         case "removeObject" -> upsertedObjects.remove(args[0] + "|" + args[1]) != null;
@@ -1513,6 +2127,11 @@ final class VirtualBoneDeformerPluginTest {
                         case "notifyStatus" -> {
                             notifications.add((StatusNotification) args[0]);
                             yield (Registration) () -> {};
+                        }
+                        case "confirmDialog" -> {
+                            final DialogRequest req = (DialogRequest) args[0];
+                            confirmedDialogs.add(req);
+                            yield confirmDialogHandler.apply(req);
                         }
                         default -> null;
                     });

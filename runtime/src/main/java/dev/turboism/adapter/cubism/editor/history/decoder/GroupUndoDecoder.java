@@ -211,6 +211,8 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             final int depth,
             final int count,
             final NativeHistoryDecodeContext context) {
+        final boolean propertyAuthorized = NativeHistoryDecoderRegistry.authorized(
+                resolver, EditorHistorySemanticSelectorContract.PROPERTY_REQUIRED_ALIASES);
         final boolean simpleAuthorized = NativeHistoryDecoderRegistry.authorized(
                 resolver, EditorHistorySemanticSelectorContract.SIMPLE_REQUIRED_ALIASES);
         final boolean listAuthorized = NativeHistoryDecoderRegistry.authorized(
@@ -221,7 +223,8 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                 resolver, EditorHistorySemanticSelectorContract.FORM_ANIMATION_REQUIRED_ALIASES);
         final boolean formAnimationAllAuthorized = NativeHistoryDecoderRegistry.authorized(
                 resolver, EditorHistorySemanticSelectorContract.FORM_ANIMATION_ALL_REQUIRED_ALIASES);
-        if (!simpleAuthorized
+        if (!propertyAuthorized
+                && !simpleAuthorized
                 && !listAuthorized
                 && !keyformGridAuthorized
                 && !formAnimationAuthorized
@@ -232,6 +235,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
         final WriterScan scan = new WriterScan(
                 resolver,
                 handles,
+                propertyAuthorized,
                 simpleAuthorized,
                 listAuthorized,
                 keyformGridAuthorized,
@@ -264,6 +268,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
     private static final class WriterScan {
         private final VerifiedMemberResolver resolver;
         private final HistoryDecoderCallSites handles;
+        private final boolean propertyAuthorized;
         private final boolean simpleAuthorized;
         private final boolean listAuthorized;
         private final boolean keyformGridAuthorized;
@@ -286,6 +291,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
         private WriterScan(
                 final VerifiedMemberResolver resolver,
                 final HistoryDecoderCallSites handles,
+                final boolean propertyAuthorized,
                 final boolean simpleAuthorized,
                 final boolean listAuthorized,
                 final boolean keyformGridAuthorized,
@@ -293,6 +299,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                 final boolean formAnimationAllAuthorized) {
             this.resolver = resolver;
             this.handles = handles;
+            this.propertyAuthorized = propertyAuthorized;
             this.simpleAuthorized = simpleAuthorized;
             this.listAuthorized = listAuthorized;
             this.keyformGridAuthorized = keyformGridAuthorized;
@@ -316,6 +323,34 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
         private boolean scanEntry(final Object entry, final int depth, final Object precedingKeyformGridEntry) {
             if (!enter(entry, depth)) return false;
             final int visitOrdinal = visits++;
+
+            if (propertyAuthorized) {
+                final boolean propertyUndo;
+                try {
+                    propertyUndo = handles.isExactClass("cubism.editor-history.semantic.property.class", entry);
+                } catch (RuntimeException unavailable) {
+                    maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
+                    return false;
+                }
+                if (propertyUndo) {
+                    writerEntries.add(entry);
+                    writerVisitOrdinals.put(entry, visitOrdinal);
+                    final Object target;
+                    try {
+                        target = handles.propertyObject().invoke(entry);
+                    } catch (RuntimeException unavailable) {
+                        complete = false;
+                        return false;
+                    }
+                    if (target == null) {
+                        complete = false;
+                    } else {
+                        writers.add(new Writer(entry, target));
+                        lastWriters.put(target, entry);
+                    }
+                    return false;
+                }
+            }
 
             if (simpleAuthorized) {
                 final boolean simple;

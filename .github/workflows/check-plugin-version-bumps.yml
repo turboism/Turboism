@@ -95,6 +95,10 @@ jobs:
           non_plugin_shared_exact = {
               "sdk/src/main/resources/dev/turboism/sdk/cubism/history/history-vocabulary.json",
           }
+          non_plugin_sdk_exact = {
+              "sdk/event-coverage.md",
+              "sdk/plugin-author-guide.md",
+          }
           non_plugin_shared_prefixes = (
               "gradle/boundaries/",
               "sdk/api-contracts/",
@@ -104,6 +108,7 @@ jobs:
               if (
                   path in non_plugin_gradle_exact
                   or path in non_plugin_shared_exact
+                  or path in non_plugin_sdk_exact
                   or any(path.startswith(prefix) for prefix in non_plugin_shared_prefixes)
               ):
                   return False
