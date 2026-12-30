@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.adapter.cubism.physics.PhysicsEditorCoordinator;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator;
 import dev.turboism.adapter.host.connect.DynamicDeformBrushService;
@@ -88,7 +89,9 @@ final class HostSessionCoordinators {
      */
     private final dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress =
             new dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession(
-                    editorObjectLifecycle.semantic()::publishObserved,
+                    dev.turboism.adapter.cubism.editor.history.NativeEditIngress.Publisher.of(
+                            editorObjectLifecycle.semantic()::publishObserved,
+                            SemanticOperationLifecycleCoordinator::isActiveOnCurrentThread),
                     editorObjectLifecycle.semantic()::publishObservedStart,
                     javax.swing.SwingUtilities::invokeLater,
                     editorObjectLifecycle.historyEvents(),

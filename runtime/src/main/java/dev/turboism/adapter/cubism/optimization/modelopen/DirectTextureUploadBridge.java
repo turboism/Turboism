@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import dev.turboism.adapter.cubism.optimization.modelopen.glstate.DirectTextureGlStateCache;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -53,7 +54,6 @@ public final class DirectTextureUploadBridge {
 
     private static final int BYTES_PER_PIXEL = 4;
     private static final int BORDER_ZERO = 0;
-    private static final int UNPACK_ALIGNMENT_ONE = 1;
     private static final int UNPACK_ALIGNMENT_EIGHT = 8;
     private static final int UNPACK_ZERO = 0;
     private static final int TEX_COUNT_ONE = 1;
@@ -331,6 +331,11 @@ public final class DirectTextureUploadBridge {
         boolean consumedPrepacked = false;
         boolean uploadSucceeded = false;
         try {
+            DirectTextureGlStateCache.preparePendingGlErrorCheck(
+                    shader,
+                    gl3,
+                    ModelOpenFlowBridge.isLoadSessionActive(),
+                    ModelOpenFlowBridge.loadSessionGeneration());
             final long poolGeneration = DirectTextureRgbaPacker.poolReleaseGeneration();
             final int requiredBytes = dstW * dstH * BYTES_PER_PIXEL;
             final GlCapabilities caps = resolveGlCapabilities(handles, gl3);
@@ -392,6 +397,11 @@ public final class DirectTextureUploadBridge {
             } finally {
                 DirectTextureRgbaPacker.returnDirectBuffer(pooled, poolGeneration);
             }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            DirectTextureGlStateCache.invalidateCurrentThreadUnpackStateCache();
+            DirectTextureGlStateCache.flushPendingGlErrorCheck();
+            throw failure;
         } finally {
             exitGlUpload();
             if (uploadSucceeded) {
@@ -410,6 +420,7 @@ public final class DirectTextureUploadBridge {
             final boolean mipmap,
             final ByteBuffer view)
             throws Throwable {
+        DirectTextureGlStateCache.invalidateCurrentThreadUnpackStateCache();
         final Object profile = handles.getGlProfile.invokeExact(gl3);
         final Object textureData = handles.newTextureData.invokeExact(
                 profile,
@@ -425,17 +436,17 @@ public final class DirectTextureUploadBridge {
                 (Buffer) view,
                 (Object) null);
         final Object texture = handles.newTexture.invokeExact(gl3, textureData);
-        if (handles.checkGlError != null) {
-            handles.checkGlError.invokeExact(shader, gl3, MSG_CREATE_TEXTURE, false);
-        }
+        final boolean sessionActive = ModelOpenFlowBridge.isLoadSessionActive();
+        final long sessionGeneration = ModelOpenFlowBridge.loadSessionGeneration();
+        DirectTextureGlStateCache.recordOrCheckGlError(
+                handles.checkGlError, shader, gl3, MSG_CREATE_TEXTURE, sessionActive, sessionGeneration);
         final boolean autoMipmap = (boolean) handles.isUsingAutoMipmapGeneration.invokeExact(texture);
         if (mipmap && !autoMipmap && caps.isGl3) {
             final int rawTexObj = (int) handles.getTextureObjectNoArg.invokeExact(texture);
             handles.glBindTexture.invokeExact(gl3, GL_TEXTURE_2D, rawTexObj);
             handles.glGenerateMipmap.invokeExact(gl3, GL_TEXTURE_2D);
-            if (handles.checkGlError != null) {
-                handles.checkGlError.invokeExact(shader, gl3, MSG_GENERATE_MIPMAP_GL3, false);
-            }
+            DirectTextureGlStateCache.recordOrCheckGlError(
+                    handles.checkGlError, shader, gl3, MSG_GENERATE_MIPMAP_GL3, sessionActive, sessionGeneration);
         }
         handles.enableTexture.invokeExact(texture, gl3);
         handles.bindTexture.invokeExact(texture, gl3);
@@ -467,8 +478,14 @@ public final class DirectTextureUploadBridge {
             final int prevSkipPixels = caps.isGl2Gl3 ? scratch[SCRATCH_UNPACK_SKIP_PIXELS] : UNPACK_ZERO;
             final boolean changeAlignment = needsAlignmentReset(prevAlignment, dstW);
             try {
-                applyUploadUnpackState(
-                        handles, gl3, changeAlignment, caps.isGl2Gl3, prevRowLength, prevSkipRows, prevSkipPixels);
+                DirectTextureGlStateCache.applyUploadUnpackState(
+                        handles.glPixelStorei,
+                        gl3,
+                        changeAlignment,
+                        caps.isGl2Gl3,
+                        prevRowLength,
+                        prevSkipRows,
+                        prevSkipPixels);
                 handles.glTexImage2D.invokeExact(
                         gl3,
                         GL_TEXTURE_2D,
@@ -481,8 +498,8 @@ public final class DirectTextureUploadBridge {
                         GL_UNSIGNED_BYTE,
                         (Buffer) pixels);
             } finally {
-                restoreUnpackState(
-                        handles,
+                DirectTextureGlStateCache.restoreUnpackState(
+                        handles.glPixelStorei,
                         gl3,
                         changeAlignment,
                         prevAlignment,
@@ -496,6 +513,8 @@ public final class DirectTextureUploadBridge {
             return texId;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            DirectTextureGlStateCache.invalidateCurrentThreadUnpackStateCache();
+            DirectTextureGlStateCache.flushPendingGlErrorCheck();
             cleanupFailedTexture(handles, gl3, scratch, texId, failure);
             throw failure;
         }
@@ -514,15 +533,16 @@ public final class DirectTextureUploadBridge {
         handles.glTexParameteri.invokeExact(gl3, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         handles.glTexParameteri.invokeExact(gl3, GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, caps.wrapMode);
         handles.glTexParameteri.invokeExact(gl3, GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, caps.wrapMode);
-        if (handles.checkGlError != null) {
-            handles.checkGlError.invokeExact(shader, gl3, MSG_CREATE_TEXTURE, false);
-        }
-        if (mipmap) {
-            handles.glGenerateMipmap.invokeExact(gl3, GL_TEXTURE_2D);
-            if (handles.checkGlError != null) {
-                handles.checkGlError.invokeExact(shader, gl3, MSG_GENERATE_MIPMAP_GL3, false);
-            }
-        }
+        DirectTextureGlStateCache.finalizeDirectGl3ErrorChecks(
+                handles.checkGlError,
+                handles.glGenerateMipmap,
+                shader,
+                gl3,
+                mipmap,
+                MSG_CREATE_TEXTURE,
+                MSG_GENERATE_MIPMAP_GL3,
+                ModelOpenFlowBridge.isLoadSessionActive(),
+                ModelOpenFlowBridge.loadSessionGeneration());
         // Match JOGL Texture.enable(gl) / bind(gl): enable only outside core profile, leave texture bound.
         if (!caps.isGlCore && handles.glEnable != null) {
             handles.glEnable.invokeExact(gl3, GL_TEXTURE_2D);
@@ -571,6 +591,8 @@ public final class DirectTextureUploadBridge {
             return texId;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            DirectTextureGlStateCache.invalidateCurrentThreadUnpackStateCache();
+            DirectTextureGlStateCache.flushPendingGlErrorCheck();
             cleanupFailedTexture(handles, gl3, scratch, texId, failure);
             throw failure;
         }
@@ -597,8 +619,14 @@ public final class DirectTextureUploadBridge {
         final long poolGeneration = DirectTextureRgbaPacker.poolReleaseGeneration();
         final ByteBuffer stripBuffer = DirectTextureRgbaPacker.borrowDirectBuffer(stripBufferBytes);
         try {
-            applyUploadUnpackState(
-                    handles, gl3, changeAlignment, caps.isGl2Gl3, prevRowLength, prevSkipRows, prevSkipPixels);
+            DirectTextureGlStateCache.applyUploadUnpackState(
+                    handles.glPixelStorei,
+                    gl3,
+                    changeAlignment,
+                    caps.isGl2Gl3,
+                    prevRowLength,
+                    prevSkipRows,
+                    prevSkipPixels);
             for (int y = 0; y < dstH; y += stripRows) {
                 final int bandRows = Math.min(stripRows, dstH - y);
                 if (!packRgbaPremultipliedBand(image, dstW, dstH, y, bandRows, flipY, stripBuffer)) {
@@ -621,8 +649,8 @@ public final class DirectTextureUploadBridge {
             }
         } finally {
             DirectTextureRgbaPacker.returnDirectBuffer(stripBuffer, poolGeneration);
-            restoreUnpackState(
-                    handles,
+            DirectTextureGlStateCache.restoreUnpackState(
+                    handles.glPixelStorei,
                     gl3,
                     changeAlignment,
                     prevAlignment,
@@ -635,70 +663,26 @@ public final class DirectTextureUploadBridge {
 
     private static void readUnpackState(
             final JoglHandles handles, final Object gl3, final boolean isGl2Gl3, final int[] scratch) throws Throwable {
-        handles.glGetIntegerv.invokeExact(gl3, GL_UNPACK_ALIGNMENT, scratch, SCRATCH_UNPACK_ALIGNMENT);
-        if (isGl2Gl3) {
-            handles.glGetIntegerv.invokeExact(gl3, GL_UNPACK_ROW_LENGTH, scratch, SCRATCH_UNPACK_ROW_LENGTH);
-            handles.glGetIntegerv.invokeExact(gl3, GL_UNPACK_SKIP_ROWS, scratch, SCRATCH_UNPACK_SKIP_ROWS);
-            handles.glGetIntegerv.invokeExact(gl3, GL_UNPACK_SKIP_PIXELS, scratch, SCRATCH_UNPACK_SKIP_PIXELS);
-        }
+        DirectTextureGlStateCache.readUnpackState(
+                handles.glGetIntegerv,
+                gl3,
+                isGl2Gl3,
+                scratch,
+                SCRATCH_UNPACK_ALIGNMENT,
+                SCRATCH_UNPACK_ROW_LENGTH,
+                SCRATCH_UNPACK_SKIP_ROWS,
+                SCRATCH_UNPACK_SKIP_PIXELS,
+                ModelOpenFlowBridge.isLoadSessionActive(),
+                ModelOpenFlowBridge.loadSessionGeneration(),
+                ModelOpenFlowBridge::isLoadSessionActive);
+    }
+
+    static void flushPendingGlErrorCheck() {
+        DirectTextureGlStateCache.flushPendingGlErrorCheck();
     }
 
     private static boolean needsAlignmentReset(final int prevAlignment, final int dstW) {
         return prevAlignment == UNPACK_ALIGNMENT_EIGHT && (dstW & 1) != 0;
-    }
-
-    private static void applyUploadUnpackState(
-            final JoglHandles handles,
-            final Object gl3,
-            final boolean changeAlignment,
-            final boolean isGl2Gl3,
-            final int prevRowLength,
-            final int prevSkipRows,
-            final int prevSkipPixels)
-            throws Throwable {
-        if (changeAlignment) {
-            handles.glPixelStorei.invokeExact(gl3, GL_UNPACK_ALIGNMENT, UNPACK_ALIGNMENT_ONE);
-        }
-        if (isGl2Gl3) {
-            if (prevRowLength != UNPACK_ZERO) {
-                handles.glPixelStorei.invokeExact(gl3, GL_UNPACK_ROW_LENGTH, UNPACK_ZERO);
-            }
-            if (prevSkipRows != UNPACK_ZERO) {
-                handles.glPixelStorei.invokeExact(gl3, GL_UNPACK_SKIP_ROWS, UNPACK_ZERO);
-            }
-            if (prevSkipPixels != UNPACK_ZERO) {
-                handles.glPixelStorei.invokeExact(gl3, GL_UNPACK_SKIP_PIXELS, UNPACK_ZERO);
-            }
-        }
-    }
-
-    private static void restoreUnpackState(
-            final JoglHandles handles,
-            final Object gl3,
-            final boolean changeAlignment,
-            final int prevAlignment,
-            final boolean isGl2Gl3,
-            final int prevRowLength,
-            final int prevSkipRows,
-            final int prevSkipPixels) {
-        try {
-            if (changeAlignment) {
-                handles.glPixelStorei.invokeExact(gl3, GL_UNPACK_ALIGNMENT, prevAlignment);
-            }
-            if (isGl2Gl3) {
-                if (prevRowLength != UNPACK_ZERO) {
-                    handles.glPixelStorei.invokeExact(gl3, GL_UNPACK_ROW_LENGTH, prevRowLength);
-                }
-                if (prevSkipRows != UNPACK_ZERO) {
-                    handles.glPixelStorei.invokeExact(gl3, GL_UNPACK_SKIP_ROWS, prevSkipRows);
-                }
-                if (prevSkipPixels != UNPACK_ZERO) {
-                    handles.glPixelStorei.invokeExact(gl3, GL_UNPACK_SKIP_PIXELS, prevSkipPixels);
-                }
-            }
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        }
     }
 
     private static void cleanupFailedTexture(
@@ -1015,6 +999,7 @@ public final class DirectTextureUploadBridge {
     }
 
     private static void clearPrepackedCache(final boolean recycleToPool) {
+        DirectTextureGlStateCache.incrementGlStateEpoch();
         final ModelOpenMemoryBudget budget = ModelOpenMemoryBudget.shared();
         final List<ByteBuffer> evictedBuffers;
         final long poolGeneration;
