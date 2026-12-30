@@ -281,7 +281,7 @@
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1070,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1168,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1390,
-        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1853,
+        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1852,
         "cubism/customtree/CustomTreeAdapterCore.java": 1681,
         "cubism/edit/SessionPartObjectOps.java": 1322,
         "cubism/editor/bridge/NativeParameterControllerBridge.java": 1096,

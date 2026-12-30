@@ -3,6 +3,7 @@ package dev.turboism.adapter.host;
 import dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteHostBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
+import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.PasteBlendSettingsSnapshot;
 import java.util.Objects;
@@ -112,6 +113,7 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
     private final VerifiedMemberResolver topMenuResolver;
     private final VerifiedMemberResolver extendedCommandResolver;
     private final String cubismVersion;
+    private volatile VerifiedClassCheck formAnimationViewClass;
 
     HostShapeCopyPasteModelingSessionAccess(
             final VerifiedMemberResolver editorModelResolver,
@@ -372,7 +374,7 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
         if (viewContext == null || !topMenuResolver.isInstance(CANVAS_MODELING_VIEW, viewContext)) {
             throw new IllegalStateException("No active modeling view context is open");
         }
-        if (topMenuResolver.isInstance(CANVAS_FORM_ANIMATION_VIEW, viewContext)) {
+        if (formAnimationViewClass().isInstance(viewContext)) {
             throw new IllegalStateException("Modeling session access is unavailable in Form Animation view");
         }
         final Object document = topMenuResolver.invoke(CANVAS_MODELING_DOC, viewContext);
@@ -387,6 +389,15 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
             throw new IllegalStateException("Active model or model source is unavailable");
         }
         return new ModelingContext(document, editMode, modelSource, model);
+    }
+
+    private VerifiedClassCheck formAnimationViewClass() {
+        VerifiedClassCheck check = formAnimationViewClass;
+        if (check == null) {
+            check = topMenuResolver.bindClass(CANVAS_FORM_ANIMATION_VIEW);
+            formAnimationViewClass = check;
+        }
+        return check;
     }
 
     private void rollbackEdit(final Object editMode, final int undoPosBefore) {
