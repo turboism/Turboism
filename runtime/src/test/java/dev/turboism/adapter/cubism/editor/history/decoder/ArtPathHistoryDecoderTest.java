@@ -816,6 +816,13 @@ class ArtPathHistoryDecoderTest {
                 "object",
                 "()Ljava/lang/Object;"));
         selectors.add(method(
+                "cubism.editor-history.semantic.property.property",
+                PropertyEntry.class,
+                "property",
+                "()Lkotlin/reflect/KMutableProperty1;"));
+        selectors.add(
+                method("cubism.editor-history.semantic.property.can-redo", PropertyEntry.class, "canRedo", "()Z"));
+        selectors.add(method(
                 "cubism.editor-history.semantic.property.previous",
                 PropertyEntry.class,
                 "previous",
@@ -1614,14 +1621,28 @@ class ArtPathHistoryDecoderTest {
     static final class PropertyEntry {
         private final String name;
         private final Object object;
+        private final kotlin.reflect.KMutableProperty1<?, ?> property;
         private final Object previous;
         private final Object post;
+        private final boolean canRedo;
 
-        PropertyEntry(final String name, final Object object, final Object previous, final Object post) {
+        PropertyEntry(final String propertyName, final Object object, final Object previous, final Object post) {
+            this("Setting", object, TestKotlinMutableProperty.nameOnly(propertyName), previous, post, true);
+        }
+
+        PropertyEntry(
+                final String name,
+                final Object object,
+                final kotlin.reflect.KMutableProperty1<?, ?> property,
+                final Object previous,
+                final Object post,
+                final boolean canRedo) {
             this.name = name;
             this.object = object;
+            this.property = property;
             this.previous = previous;
             this.post = post;
+            this.canRedo = canRedo;
         }
 
         public String name() {
@@ -1630,6 +1651,14 @@ class ArtPathHistoryDecoderTest {
 
         public Object object() {
             return object;
+        }
+
+        public kotlin.reflect.KMutableProperty1<?, ?> property() {
+            return property;
+        }
+
+        public boolean canRedo() {
+            return canRedo;
         }
 
         public Object previous() {

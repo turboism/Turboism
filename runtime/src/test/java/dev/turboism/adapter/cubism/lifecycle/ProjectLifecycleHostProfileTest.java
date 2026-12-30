@@ -2,47 +2,61 @@ package dev.turboism.adapter.cubism.lifecycle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
-import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.test.Stubs;
-import java.net.URLClassLoader;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactRoots;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
+import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.stream.Stream;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import org.junit.jupiter.api.Test;
-import org.objectweb.asm.Type;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
-@HostAppLibArtifactTest(
-        reason = "Requires legacy Cubism evidence directory (TURBOISM_LEGACY_CUBISM_REF) outside the 21-JAR archive")
+@ReviewedCubismArtifactTest
 class ProjectLifecycleHostProfileTest {
 
-    private static final Path PROJECT_ROOT = locateProjectRoot();
-    private static final Path LEGACY_EVIDENCE = locateLegacyEvidence();
+    private static final String CUBISM_JAR = "Live2D_Cubism.jar";
+    private static final String CLASS_SUFFIX = ".class";
 
     @Test
     void exactLifecycleSelectorsExistInBothReviewedCubismArtifacts() throws Exception {
-        assumeTrue(
-                LEGACY_EVIDENCE != null,
-                "legacy Cubism evidence is not staged on this machine; exact-artifact verification skips");
+        final Map<String, Path> jars = discoverReviewedJars();
+        assumeFalse(
+                jars.isEmpty(),
+                "reviewed Cubism reference archive is not staged on this machine; 21-JAR verification skips");
+        assertEquals(
+                ReviewedHostArtifacts.reviewedCubismVersions().size(),
+                jars.size(),
+                "expected all 21 reviewed Cubism Editor JARs");
 
-        for (String version : List.of("Cubism-5.2", "Cubism-5.3.02")) {
-            final Path artifact = LEGACY_EVIDENCE.resolve(version + "/jars/Live2D_Cubism.jar");
+        for (final Map.Entry<String, Path> entry : jars.entrySet()) {
+            final String version = entry.getKey();
+            final Path artifact = entry.getValue();
             final ProjectLifecycleHostProfile profile = ProjectLifecycleHostProfile.forArtifact(
                             HostArtifactDigest.from(artifact))
-                    .orElseThrow();
+                    .orElseThrow(() -> new AssertionError("missing profile for reviewed Cubism " + version));
             assertEquals(7, profile.bindings().size());
-            try (URLClassLoader loader = loader(artifact)) {
-                for (ProjectLifecycleNativeMethodTransformer.Binding binding : profile.bindings()) {
-                    final Class<?> owner =
-                            Class.forName(binding.ownerInternalName().replace('/', '.'), false, loader);
+            try (JarFile jar = new JarFile(artifact.toFile(), false)) {
+                for (final ProjectLifecycleNativeMethodTransformer.Binding binding : profile.bindings()) {
+                    final Set<String> declaredMethods = readDeclaredMethods(jar, binding.ownerInternalName());
                     assertTrue(
-                            Stream.of(owner.getDeclaredMethods())
-                                    .anyMatch(method -> method.getName().equals(binding.methodName())
-                                            && Type.getMethodDescriptor(method).equals(binding.descriptor())),
+                            declaredMethods.contains(binding.methodName() + binding.descriptor()),
                             version + " missing selector " + binding);
                 }
             }
@@ -51,49 +65,131 @@ class ProjectLifecycleHostProfileTest {
 
     @Test
     void reviewedJarTypesSeparateProjectContentFromEditorDocuments() throws Exception {
-        assumeTrue(
-                LEGACY_EVIDENCE != null,
-                "legacy Cubism evidence is not staged on this machine; exact-artifact verification skips");
+        final Map<String, Path> jars = discoverReviewedJars();
+        assumeFalse(
+                jars.isEmpty(),
+                "reviewed Cubism reference archive is not staged on this machine; 21-JAR verification skips");
+        assertEquals(
+                ReviewedHostArtifacts.reviewedCubismVersions().size(),
+                jars.size(),
+                "expected all 21 reviewed Cubism Editor JARs");
 
-        final Path artifact = LEGACY_EVIDENCE.resolve("Cubism-5.3.02/jars/Live2D_Cubism.jar");
-        try (URLClassLoader loader = loader(artifact)) {
-            final Class<?> document = Class.forName("com.live2d.cubism.doc.IDocument", false, loader);
-            final Class<?> fileContent = Class.forName("com.live2d.cubism.doc.IFileContent", false, loader);
-            final Class<?> model = Class.forName("com.live2d.cubism.doc.modeling.CModelingDocument", false, loader);
-            final Class<?> scene = Class.forName("com.live2d.cubism.doc.animation.CSceneDocument", false, loader);
-            final Class<?> animation =
-                    Class.forName("com.live2d.cubism.doc.animation.CAnimationFileContent", false, loader);
-            final Class<?> imageDocument = Class.forName("com.live2d.cubism.doc.resources.g", false, loader);
-            final Class<?> imageEntry =
-                    Class.forName("com.live2d.cubism.doc.resources.CImageDocumentProjectEntry", false, loader);
+        final String document = "com/live2d/cubism/doc/IDocument";
+        final String fileContent = "com/live2d/cubism/doc/IFileContent";
+        final String model = "com/live2d/cubism/doc/modeling/CModelingDocument";
+        final String scene = "com/live2d/cubism/doc/animation/CSceneDocument";
+        final String animation = "com/live2d/cubism/doc/animation/CAnimationFileContent";
+        final String imageDocument = "com/live2d/cubism/doc/resources/g";
+        final String imageEntry = "com/live2d/cubism/doc/resources/CImageDocumentProjectEntry";
 
-            assertTrue(document.isAssignableFrom(model));
-            assertTrue(fileContent.isAssignableFrom(model));
-            assertTrue(document.isAssignableFrom(scene));
-            assertFalse(fileContent.isAssignableFrom(scene));
-            assertTrue(fileContent.isAssignableFrom(animation));
-            assertFalse(document.isAssignableFrom(animation));
-            assertTrue(document.isAssignableFrom(imageDocument));
-            assertFalse(fileContent.isAssignableFrom(imageDocument));
-            assertFalse(document.isAssignableFrom(imageEntry));
-            assertFalse(fileContent.isAssignableFrom(imageEntry));
+        for (final Map.Entry<String, Path> entry : jars.entrySet()) {
+            final String version = entry.getKey();
+            try (JarFile jar = new JarFile(entry.getValue().toFile(), false)) {
+                assertTrue(isAssignableFrom(jar, document, model), version + " model implements IDocument");
+                assertTrue(isAssignableFrom(jar, fileContent, model), version + " model implements IFileContent");
+                assertTrue(isAssignableFrom(jar, document, scene), version + " scene implements IDocument");
+                assertFalse(isAssignableFrom(jar, fileContent, scene), version + " scene is not IFileContent");
+                assertTrue(
+                        isAssignableFrom(jar, fileContent, animation), version + " animation implements IFileContent");
+                assertFalse(isAssignableFrom(jar, document, animation), version + " animation is not IDocument");
+                assertTrue(
+                        isAssignableFrom(jar, document, imageDocument),
+                        version + " imageDocument implements IDocument");
+                assertFalse(
+                        isAssignableFrom(jar, fileContent, imageDocument),
+                        version + " imageDocument is not IFileContent");
+                assertFalse(isAssignableFrom(jar, document, imageEntry), version + " imageEntry is not IDocument");
+                assertFalse(
+                        isAssignableFrom(jar, fileContent, imageEntry), version + " imageEntry is not IFileContent");
+            }
         }
     }
 
-    private static Path locateProjectRoot() {
-        return Stubs.locateProjectRoot();
+    private static Map<String, Path> discoverReviewedJars() {
+        final Path root = ReviewedCubismArtifactRoots.resolveOrDefault(
+                Path.of(System.getProperty("user.home"), "cubism-host-artifacts"));
+        if (!Files.isDirectory(root)) {
+            return Map.of();
+        }
+        final Map<String, Path> jars = new LinkedHashMap<>();
+        for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+            final Path candidate = root.resolve(version).resolve(CUBISM_JAR);
+            if (Files.isRegularFile(candidate)) {
+                jars.put(version, candidate);
+            }
+        }
+        return jars;
     }
 
-    private static Path locateLegacyEvidence() {
-        final String configured = System.getenv("TURBOISM_LEGACY_EVIDENCE");
-        final List<Path> candidates = new java.util.ArrayList<>();
-        if (configured != null && !configured.isBlank()) candidates.add(Path.of(configured));
-        candidates.add(PROJECT_ROOT.resolve("../turboism-legacy/cubism-ref").normalize());
-        candidates.add(Path.of("/workspace/projects/turboism-legacy/cubism-ref"));
-        return candidates.stream().filter(Files::isDirectory).findFirst().orElse(null);
+    private static Set<String> readDeclaredMethods(final JarFile jar, final String ownerInternalName)
+            throws IOException {
+        final byte[] bytes = readClassBytes(jar, ownerInternalName);
+        assertNotNull(bytes, "missing class " + ownerInternalName + " in " + jar.getName());
+        final Set<String> methods = new HashSet<>();
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                methods.add(name + descriptor);
+                                return null;
+                            }
+                        },
+                        ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return methods;
     }
 
-    private static URLClassLoader loader(final Path artifact) throws Exception {
-        return Stubs.jarClassLoader(artifact);
+    private static boolean isAssignableFrom(
+            final JarFile jar, final String targetInternalName, final String candidateInternalName) throws IOException {
+        if (targetInternalName.equals(candidateInternalName)) {
+            return true;
+        }
+        final Set<String> visited = new HashSet<>();
+        final Deque<String> queue = new ArrayDeque<>();
+        queue.add(candidateInternalName);
+        while (!queue.isEmpty()) {
+            final String current = queue.poll();
+            if (!visited.add(current)) {
+                continue;
+            }
+            final byte[] bytes = readClassBytes(jar, current);
+            if (bytes == null) {
+                continue;
+            }
+            final ClassReader reader = new ClassReader(bytes);
+            final String superName = reader.getSuperName();
+            if (superName != null) {
+                if (targetInternalName.equals(superName)) {
+                    return true;
+                }
+                if (!visited.contains(superName)) {
+                    queue.add(superName);
+                }
+            }
+            for (final String iface : reader.getInterfaces()) {
+                if (targetInternalName.equals(iface)) {
+                    return true;
+                }
+                if (!visited.contains(iface)) {
+                    queue.add(iface);
+                }
+            }
+        }
+        return false;
+    }
+
+    private static byte[] readClassBytes(final JarFile jar, final String internalName) throws IOException {
+        final JarEntry entry = jar.getJarEntry(internalName + CLASS_SUFFIX);
+        if (entry == null) {
+            return null;
+        }
+        try (InputStream in = jar.getInputStream(entry)) {
+            return in.readAllBytes();
+        }
     }
 }

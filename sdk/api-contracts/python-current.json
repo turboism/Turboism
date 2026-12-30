@@ -28892,6 +28892,15 @@
                 "UPDATE_ART_PATH_BRUSH"
               ]
             },
+            "UPDATE_ART_PATH_POINT_BINDINGS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 163,
+              "value": [
+                "dev.turboism.sdk.cubism.event.CubismOperation",
+                "UPDATE_ART_PATH_POINT_BINDINGS"
+              ]
+            },
             "UPDATE_AUTO_YURE_BINDING": {
               "annotation": "CubismOperation",
               "has_default": false,

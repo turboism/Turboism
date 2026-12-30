@@ -179,6 +179,35 @@ public record SkeletalPhysicsConfig(
                 enabled);
     }
 
+    /**
+     * Returns a copy of this configuration with updated enabled state.
+     *
+     * @param newEnabled new enabled flag
+     * @return updated physics configuration
+     */
+    public SkeletalPhysicsConfig withEnabled(final boolean newEnabled) {
+        return new SkeletalPhysicsConfig(
+                id,
+                name,
+                order,
+                boneId,
+                xInfluence,
+                yInfluence,
+                rotateInfluence,
+                scaleXInfluence,
+                shearXInfluence,
+                inertia,
+                strength,
+                damping,
+                massInverse,
+                wind,
+                gravity,
+                mix,
+                limit,
+                stepRate,
+                newEnabled);
+    }
+
     private static void requireFinite(final double value, final String name) {
         if (!Double.isFinite(value)) {
             throw new IllegalArgumentException(name + " must be finite, got " + value);
