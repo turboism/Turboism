@@ -56,7 +56,7 @@ public final class ModelPreviewPanel extends JPanel implements AutoCloseable {
                 text,
                 log,
                 GlbViewerLoader::load,
-                (value, yaw, pitch, zoom, geometry) -> renderer.render(value, 256, 240, yaw, pitch, zoom * .65));
+                ModelViewerController.softwareRenderer(renderer, 256, 240, .65));
         MouseAdapter mouse = new MouseAdapter() {
             int x, y;
 

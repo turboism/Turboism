@@ -59,7 +59,7 @@ public final class RuntimeWorkspaceService implements WorkspaceService, AutoClos
     public CompletionStage<WorkspaceOperationResult> switchTo(final WorkspaceId workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
         if (closed) return CompletableFuture.completedFuture(UNAVAILABLE_RESULT);
-        permissionChecker.check(PermissionIds.TURBOISM_HOST_UNSAFE, "ui.workspace.switch");
+        permissionChecker.check(PermissionIds.TURBOISM_UI_WORKSPACE_MODIFY, "ui.workspace.switch");
         return CompletableFuture.completedFuture(admitOnEdt(() -> {
             if (closed) return UNAVAILABLE_RESULT;
             return coordinator.switchTo(workspaceId);
@@ -69,7 +69,7 @@ public final class RuntimeWorkspaceService implements WorkspaceService, AutoClos
     @Override
     public CompletionStage<WorkspaceOperationResult> updateDefault() {
         if (closed) return CompletableFuture.completedFuture(UNAVAILABLE_RESULT);
-        permissionChecker.check(PermissionIds.TURBOISM_HOST_UNSAFE, "ui.workspace.update-default");
+        permissionChecker.check(PermissionIds.TURBOISM_UI_WORKSPACE_MODIFY, "ui.workspace.update-default");
         return CompletableFuture.completedFuture(admitOnEdt(() -> {
             if (closed) return UNAVAILABLE_RESULT;
             return coordinator.updateDefault();
@@ -79,7 +79,7 @@ public final class RuntimeWorkspaceService implements WorkspaceService, AutoClos
     @Override
     public CompletionStage<WorkspaceOperationResult> resetToDefault() {
         if (closed) return CompletableFuture.completedFuture(UNAVAILABLE_RESULT);
-        permissionChecker.check(PermissionIds.TURBOISM_HOST_UNSAFE, "ui.workspace.reset-default");
+        permissionChecker.check(PermissionIds.TURBOISM_UI_WORKSPACE_MODIFY, "ui.workspace.reset-default");
         return CompletableFuture.completedFuture(admitOnEdt(() -> {
             if (closed) return UNAVAILABLE_RESULT;
             return coordinator.resetToDefault();
