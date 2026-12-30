@@ -991,6 +991,51 @@
       "alias": "cubism.editor-command.extended.undoable.add-listener",
       "kind": "method",
       "optional": true
+    },
+    "extendedModelHandlerValidateId": {
+      "alias": "cubism.editor-command.extended.model-handler.validate-id",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedModelHandlerGetIdMap": {
+      "alias": "cubism.editor-command.extended.model-handler.get-id-map",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedModelHandlerIdCheckOk": {
+      "alias": "cubism.editor-command.extended.model-handler.id-check-ok",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedModelSourceUpdateParamInstance": {
+      "alias": "cubism.editor-command.extended.model-source.update-param-instance",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedMorphTargetUtilsInstance": {
+      "alias": "cubism.editor-command.extended.morph-target-utils.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedMorphTargetUtilsIsSupported": {
+      "alias": "cubism.editor-command.extended.morph-target-utils.is-supported",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedMorphTargetParameterUtilsInstance": {
+      "alias": "cubism.editor-command.extended.morph-target-parameter-utils.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "extendedMorphTargetParameterUtilsHasMorphTarget": {
+      "alias": "cubism.editor-command.extended.morph-target-parameter-utils.has-morph-target",
+      "kind": "method",
+      "optional": true
+    },
+    "extendedMorphConstraintCreateUndoDefault": {
+      "alias": "cubism.editor-command.extended.morph-constraint-set.create-undo-default",
+      "kind": "staticMethod",
+      "optional": true
     }
   }
 }

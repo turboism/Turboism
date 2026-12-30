@@ -26,8 +26,8 @@ final class PaletteCatalogLoader {
         this.entityIndex = Objects.requireNonNull(entityIndex, "entityIndex");
     }
 
-    List<CommandMatcher.Entry> loadInitialEntries() {
-        baseEntries = CommandCatalog.baseEntries(context);
+    List<CommandMatcher.Entry> loadInitialEntries(final List<CommandMatcher.Entry> workspaceEntries) {
+        baseEntries = CommandCatalog.baseEntries(context, workspaceEntries);
         if (!entityIndex.isDirty()) {
             return CommandCatalog.mergeEntries(
                     baseEntries, entityIndex.cachedSnapshot().entries());
