@@ -2,7 +2,9 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
+import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorConvertIdModelRequest;
 import dev.turboism.sdk.cubism.command.EditorDeformerValidationResult;
@@ -29,6 +31,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -94,34 +97,34 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
     private static final List<ScopeSpec> CONVERT_ID_SCOPES = List.of(
             new ScopeSpec(
                     EditorConvertIdModelRequest.TargetScope.PARAMETER,
-                    Aliases.EXTENDED_PARAMETER_GET_ID,
-                    Aliases.EXTENDED_PARAMETER_SET_ID,
-                    Aliases.EXTENDED_PARAMETER_ID_CTOR),
+                    GeneratedCommandExtendedCallSites::extendedParameterGetId,
+                    GeneratedCommandExtendedCallSites::extendedParameterSetId,
+                    GeneratedCommandExtendedCallSites::extendedParameterIdCtor),
             new ScopeSpec(
                     EditorConvertIdModelRequest.TargetScope.PART,
-                    Aliases.EXTENDED_PART_GET_ID,
-                    Aliases.EXTENDED_PART_SET_ID,
-                    Aliases.EXTENDED_PART_ID_CTOR),
+                    GeneratedCommandExtendedCallSites::extendedPartGetId,
+                    GeneratedCommandExtendedCallSites::extendedPartSetId,
+                    GeneratedCommandExtendedCallSites::extendedPartIdCtor),
             new ScopeSpec(
                     EditorConvertIdModelRequest.TargetScope.DEFORMER,
-                    Aliases.EXTENDED_DEFORMER_GET_ID,
-                    Aliases.EXTENDED_DEFORMER_SET_ID,
-                    Aliases.EXTENDED_DEFORMER_ID_CTOR),
+                    GeneratedCommandExtendedCallSites::extendedDeformerGetId,
+                    GeneratedCommandExtendedCallSites::extendedDeformerSetId,
+                    GeneratedCommandExtendedCallSites::extendedDeformerIdCtor),
             new ScopeSpec(
                     EditorConvertIdModelRequest.TargetScope.ART_MESH,
-                    Aliases.EXTENDED_DRAWABLE_GET_ID,
-                    Aliases.EXTENDED_DRAWABLE_SET_ID,
-                    Aliases.EXTENDED_DRAWABLE_ID_CTOR),
+                    GeneratedCommandExtendedCallSites::extendedDrawableGetId,
+                    GeneratedCommandExtendedCallSites::extendedDrawableSetId,
+                    GeneratedCommandExtendedCallSites::extendedDrawableIdCtor),
             new ScopeSpec(
                     EditorConvertIdModelRequest.TargetScope.ART_PATH,
-                    Aliases.EXTENDED_DRAWABLE_GET_ID,
-                    Aliases.EXTENDED_DRAWABLE_SET_ID,
-                    Aliases.EXTENDED_DRAWABLE_ID_CTOR),
+                    GeneratedCommandExtendedCallSites::extendedDrawableGetId,
+                    GeneratedCommandExtendedCallSites::extendedDrawableSetId,
+                    GeneratedCommandExtendedCallSites::extendedDrawableIdCtor),
             new ScopeSpec(
                     EditorConvertIdModelRequest.TargetScope.PARAMETER_GROUP,
-                    Aliases.EXTENDED_PARAMETER_GROUP_GET_ID,
-                    Aliases.EXTENDED_PARAMETER_GROUP_SET_ID,
-                    Aliases.EXTENDED_PARAMETER_GROUP_ID_CTOR));
+                    GeneratedCommandExtendedCallSites::extendedParameterGroupGetId,
+                    GeneratedCommandExtendedCallSites::extendedParameterGroupSetId,
+                    GeneratedCommandExtendedCallSites::extendedParameterGroupIdCtor));
     private static final Set<String> MODELING_STATISTICS_ALIASES =
             Set.of(Aliases.EXTENDED_MODELING_STATISTICS_SET_AUTO_UPDATE);
     private static final Set<String> SHOW_VIEWER_REORGANIZE_ALIASES = Set.of(
@@ -319,9 +322,10 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         if (modelHandler == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final String convertAlias = request.direction() == EditorConvertIdModelRequest.Direction.TO_21
-                ? Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_TO_21
-                : Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_TO_30;
+        final Function<GeneratedCommandExtendedCallSites, VerifiedMethodCallSite> convertCallSite =
+                request.direction() == EditorConvertIdModelRequest.Direction.TO_21
+                        ? GeneratedCommandExtendedCallSites::extendedIdConverterEngineConvertTo21
+                        : GeneratedCommandExtendedCallSites::extendedIdConverterEngineConvertTo30;
         final Map<EditorConvertIdModelRequest.TargetScope, List<?>> scopeItems =
                 loadModelScopeItems(extended, context.modelSource());
         final Object idMap =
@@ -340,7 +344,7 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                     scopeItems.getOrDefault(spec.scope(), List.of()),
                     spec,
                     request.direction(),
-                    convertAlias));
+                    convertCallSite));
         }
         if (plannedChanges.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
@@ -353,26 +357,23 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                 request.commandId(),
                 "Convert Model IDs",
                 undoRegistrar -> {
+                    final GeneratedCommandExtendedCallSites extendedSites = support.extendedCallSites(extended);
                     for (PlannedIdChange change : plannedChanges) {
                         undoRegistrar.admit(change.target());
-                        support.extendedCallSites(extended)
-                                .methodByAlias(change.setIdAlias())
-                                .invoke(change.target(), change.newId());
+                        change.setId().apply(extendedSites).invoke(change.target(), change.newId());
                         appliedChanges.add(change);
                         modifiedScopes.add(change.scope());
                     }
-                    support.extendedCallSites(extended)
-                            .extendedModelSourceUpdateInstances()
-                            .invoke(context.modelSource());
+                    extendedSites.extendedModelSourceUpdateInstances().invoke(context.modelSource());
                     refreshPanelsAfterIdConversion(extended, context.viewContext(), modifiedScopes);
                 },
                 () -> {
                     if (!appliedChanges.isEmpty()) {
+                        final GeneratedCommandExtendedCallSites extendedSites = support.extendedCallSites(extended);
                         for (int index = appliedChanges.size() - 1; index >= 0; index--) {
                             final PlannedIdChange change = appliedChanges.get(index);
-                            final Object observedIdObj = support.extendedCallSites(extended)
-                                    .methodByAlias(change.getIdAlias())
-                                    .invoke(change.target());
+                            final Object observedIdObj =
+                                    change.getId().apply(extendedSites).invoke(change.target());
                             final Object observedId = observedIdObj == null
                                     ? null
                                     : support.extendedCallSites(extended)
@@ -448,15 +449,14 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
             final EditorConvertIdModelRequest.Direction direction,
             final Set<EditorConvertIdModelRequest.TargetScope> requestedScopes,
             final Object idMap) {
+        final GeneratedCommandExtendedCallSites extendedSites = support.extendedCallSites(extended);
         for (ScopeSpec spec : CONVERT_ID_SCOPES) {
             final boolean inScope = requestedScopes.contains(spec.scope());
             for (Object item : scopeItems.getOrDefault(spec.scope(), List.of())) {
                 if (item == null) {
                     continue;
                 }
-                final Object idObj = support.extendedCallSites(extended)
-                        .methodByAlias(spec.getIdAlias())
-                        .invoke(item);
+                final Object idObj = spec.getId().apply(extendedSites).invoke(item);
                 if (idObj == null) {
                     continue;
                 }
@@ -481,54 +481,45 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
             final List<?> items,
             final ScopeSpec spec,
             final EditorConvertIdModelRequest.Direction direction,
-            final String convertAlias) {
+            final Function<GeneratedCommandExtendedCallSites, VerifiedMethodCallSite> convertCallSite) {
         if (items.isEmpty()) {
             return List.of();
         }
+        final GeneratedCommandExtendedCallSites extendedSites = support.extendedCallSites(extended);
         final List<PlannedIdChange> changes = new ArrayList<>();
         for (Object item : items) {
             if (item == null) {
                 continue;
             }
-            final Object oldIdObj = support.extendedCallSites(extended)
-                    .methodByAlias(spec.getIdAlias())
-                    .invoke(item);
+            final Object oldIdObj = spec.getId().apply(extendedSites).invoke(item);
             if (oldIdObj == null) {
                 continue;
             }
-            final Object rawOldId =
-                    support.extendedCallSites(extended).extendedIdGetIdString().invoke(oldIdObj);
+            final Object rawOldId = extendedSites.extendedIdGetIdString().invoke(oldIdObj);
             if (!(rawOldId instanceof String oldId) || oldId.isEmpty() || isReservedSentinelId(oldId)) {
                 continue;
             }
             if (!needsDirectionConversion(direction, oldId)) {
                 continue;
             }
-            final Object rawConverted = support.extendedCallSites(extended)
-                    .methodByAlias(convertAlias)
-                    .invoke(converter, oldId, false);
+            final Object rawConverted = convertCallSite.apply(extendedSites).invoke(converter, oldId, false);
             if (!(rawConverted instanceof String converted) || converted.isEmpty() || converted.equals(oldId)) {
-                support.extendedCallSites(extended).extendedIdMapRegister().invoke(idMap, oldIdObj);
+                extendedSites.extendedIdMapRegister().invoke(idMap, oldIdObj);
                 continue;
             }
-            final Object candidateIdObj = support.extendedCallSites(extended)
-                    .constructorByAlias(spec.idCtorAlias())
-                    .construct(converted);
-            final Object uniqueIdObj = support.extendedCallSites(extended)
-                    .extendedModelHandlerCreateUniqueId()
-                    .invoke(modelHandler, candidateIdObj, idMap);
+            final Object candidateIdObj = spec.idCtor().apply(extendedSites).construct(converted);
+            final Object uniqueIdObj =
+                    extendedSites.extendedModelHandlerCreateUniqueId().invoke(modelHandler, candidateIdObj, idMap);
             if (uniqueIdObj == null) {
-                support.extendedCallSites(extended).extendedIdMapRegister().invoke(idMap, oldIdObj);
+                extendedSites.extendedIdMapRegister().invoke(idMap, oldIdObj);
                 continue;
             }
-            final Object rawUniqueId =
-                    support.extendedCallSites(extended).extendedIdGetIdString().invoke(uniqueIdObj);
+            final Object rawUniqueId = extendedSites.extendedIdGetIdString().invoke(uniqueIdObj);
             if (!(rawUniqueId instanceof String uniqueId) || uniqueId.isEmpty() || uniqueId.equals(oldId)) {
-                support.extendedCallSites(extended).extendedIdMapRegister().invoke(idMap, oldIdObj);
+                extendedSites.extendedIdMapRegister().invoke(idMap, oldIdObj);
                 continue;
             }
-            changes.add(new PlannedIdChange(
-                    spec.scope(), spec.getIdAlias(), spec.setIdAlias(), item, oldIdObj, uniqueIdObj));
+            changes.add(new PlannedIdChange(spec.scope(), spec.getId(), spec.setId(), item, oldIdObj, uniqueIdObj));
         }
         return changes;
     }
@@ -738,12 +729,15 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
     private record TrackCursorSnapshot(Object guid, Object value, int weightBits) {}
 
     private record ScopeSpec(
-            EditorConvertIdModelRequest.TargetScope scope, String getIdAlias, String setIdAlias, String idCtorAlias) {}
+            EditorConvertIdModelRequest.TargetScope scope,
+            Function<GeneratedCommandExtendedCallSites, VerifiedMethodCallSite> getId,
+            Function<GeneratedCommandExtendedCallSites, VerifiedMethodCallSite> setId,
+            Function<GeneratedCommandExtendedCallSites, VerifiedConstructorCallSite> idCtor) {}
 
     private record PlannedIdChange(
             EditorConvertIdModelRequest.TargetScope scope,
-            String getIdAlias,
-            String setIdAlias,
+            Function<GeneratedCommandExtendedCallSites, VerifiedMethodCallSite> getId,
+            Function<GeneratedCommandExtendedCallSites, VerifiedMethodCallSite> setId,
             Object target,
             Object oldId,
             Object newId) {}

@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.textureatlas;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutConstraints;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutItem;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlan;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -53,6 +54,25 @@ public record TextureAtlasAuthoringState(
                 throw new IllegalArgumentException("Duplicate texture atlas item ID: " + value.textureId());
             }
         }
+    }
+
+    private static final String DEFAULT_PAGE_PREFIX = "Atlas ";
+
+    static List<String> deduplicatePageNames(final List<String> rawNames) {
+        if (rawNames == null || rawNames.isEmpty()) return List.of();
+        final List<String> unique = new ArrayList<>(rawNames.size());
+        final Set<String> seen = new HashSet<>(rawNames.size() * 2);
+        for (int index = 0; index < rawNames.size(); index++) {
+            final String raw = rawNames.get(index);
+            final String base = raw == null || raw.isBlank() ? DEFAULT_PAGE_PREFIX + (index + 1) : raw.strip();
+            String candidate = base;
+            int suffix = 2;
+            while (!seen.add(candidate)) {
+                candidate = base + " (" + suffix++ + ")";
+            }
+            unique.add(candidate);
+        }
+        return List.copyOf(unique);
     }
 
     private static String requireText(final String value, final String name) {

@@ -128,6 +128,12 @@ final class AcpSessionPresenter {
         } finally {
             window.applyingOptions = false;
         }
+        if (window.connected && !window.prompting && window.currentStatusTone == StatusTone.ERROR) {
+            window.currentStatusTone = StatusTone.CONNECTED;
+            setStatusText(
+                    window.localization.text("status.connected"),
+                    AcpWindowThemeSupport.statusColor(StatusTone.CONNECTED));
+        }
     }
 
     void showConfigUpdating(final String optionId) {
@@ -136,17 +142,15 @@ final class AcpSessionPresenter {
         window.composerOptionButtons.values().forEach(button -> button.setEnabled(false));
     }
 
-    void showConfigFailure(final String optionId, final List<AcpConfigOption> confirmedOptions) {
+    void showConfigFailure(final String optionId, final List<AcpConfigOption> confirmedOptions, final String detail) {
         if (!window.acceptingEvents.get()) return;
         window.configUpdating = false;
         window.applyingOptions = false;
         showConfigOptions(confirmedOptions);
-        if (window.prompting) {
-            window.transcriptRenderer.appendError(window.localization.text("status.config-failed"));
-            setConversationControls(window.connected, true);
-        } else {
-            showSessionFailure("status.config-failed");
-        }
+        final String summary = window.localization.text("status.config-failed");
+        final String errorText = detail == null || detail.isBlank() ? summary : summary + "\n" + detail;
+        window.transcriptRenderer.appendError(errorText);
+        setConversationControls(window.connected, window.prompting);
     }
 
     void showSessions(
@@ -743,11 +747,10 @@ final class AcpSessionPresenter {
             if (window.detectedPaths.getOrDefault(item.id(), "").isBlank()) continue;
             // Every entry here is detected, and the menu paints its own selection check.
             agentMenu.addChoice(agentName(item), item.id().equals(selected), AcpAgentIcons.icon(item.id()), () -> {
-                if (window.connecting
-                        || window.prompting
+                if (window.prompting
                         || window.applyingOptions
                         || window.configUpdating
-                        || (window.connected && item.id().equals(window.agentId()))) return;
+                        || ((window.connected || window.connecting) && item.id().equals(window.agentId()))) return;
                 window.agentSelector.setSelectedItem(item);
                 if (AgentCatalog.CUSTOM_AGENT_ID.equals(item.id())
                         && window.customCommand().isBlank()) window.layout.showAgentManager();
@@ -848,7 +851,7 @@ final class AcpSessionPresenter {
         if (!busy) restoreFollowUps();
         updateSendEnabled();
         window.attach.setEnabled(!busy && window.attachmentLoads == 0);
-        window.composerAgent.setEnabled(!window.connecting && !busy);
+        window.composerAgent.setEnabled(!busy);
         window.composerPermissionMode.setEnabled(true);
         window.newSession.setEnabled(connectionReady && !busy && !creatingSession);
         window.reloadSession.setEnabled(connectionReady && !busy && window.durableSessionsAvailable);

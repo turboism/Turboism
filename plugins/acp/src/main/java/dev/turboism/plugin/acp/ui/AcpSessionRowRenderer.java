@@ -7,6 +7,7 @@ import java.awt.Component;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GridLayout;
 import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
@@ -20,8 +21,9 @@ import javax.swing.SwingConstants;
  * relative activity stamp while sharing one font family across CJK and Latin glyphs.
  */
 class AcpSessionRowRenderer extends JPanel implements ListCellRenderer<AcpChatWindow.SessionItem> {
-    private static final int SESSION_TEXT_PADDING = 6;
+    private static final int SESSION_ROW_VERTICAL_INSET = 3;
     private static final int SESSION_TITLE_PADDING = 8;
+    private static final int HEADER_HORIZONTAL_GAP = 8;
 
     /** One family draws both scripts, so Chinese and Latin read at the same visual size. */
     private static final String[] CJK_FAMILIES = {
@@ -48,28 +50,32 @@ class AcpSessionRowRenderer extends JPanel implements ListCellRenderer<AcpChatWi
     }
 
     AcpSessionRowRenderer(final String pinnedBadge) {
-        super(new BorderLayout(8, 0));
+        super(new GridLayout(2, 1, 0, 0));
         this.pinnedBadge = pinnedBadge == null || pinnedBadge.isBlank() ? "Pinned" : pinnedBadge;
         setBorder(BorderFactory.createEmptyBorder(
-                SESSION_TEXT_PADDING, SESSION_TITLE_PADDING, SESSION_TEXT_PADDING, SESSION_TITLE_PADDING));
+                SESSION_ROW_VERTICAL_INSET, SESSION_TITLE_PADDING, SESSION_ROW_VERTICAL_INSET, SESSION_TITLE_PADDING));
         for (JLabel label : List.of(title, model, stamp)) {
             label.putClientProperty("html.disable", true);
         }
         title.setIconTextGap(5);
+        title.setVerticalAlignment(SwingConstants.CENTER);
         title.setFont(rowFont(title.getFont(), Font.PLAIN, title.getFont().getSize2D() + 0.5F));
+        model.setVerticalAlignment(SwingConstants.CENTER);
         model.setFont(rowFont(
                 model.getFont(), Font.PLAIN, Math.max(10.5F, model.getFont().getSize2D() - 0.5F)));
         stamp.setFont(rowFont(
                 stamp.getFont(), Font.PLAIN, Math.max(10F, stamp.getFont().getSize2D() - 1F)));
         stamp.setHorizontalAlignment(SwingConstants.TRAILING);
-        stamp.setVerticalAlignment(SwingConstants.TOP);
-        stamp.setBorder(BorderFactory.createEmptyBorder(2, 0, 0, 0));
-        final JPanel text = new JPanel(new BorderLayout(0, 1));
-        text.setOpaque(false);
-        text.add(title, BorderLayout.NORTH);
-        text.add(model, BorderLayout.CENTER);
-        add(text, BorderLayout.CENTER);
-        add(stamp, BorderLayout.EAST);
+        stamp.setVerticalAlignment(SwingConstants.CENTER);
+        final JPanel topHalf = new JPanel(new BorderLayout(HEADER_HORIZONTAL_GAP, 0));
+        topHalf.setOpaque(false);
+        topHalf.add(title, BorderLayout.CENTER);
+        topHalf.add(stamp, BorderLayout.EAST);
+        final JPanel bottomHalf = new JPanel(new BorderLayout());
+        bottomHalf.setOpaque(false);
+        bottomHalf.add(model, BorderLayout.CENTER);
+        add(topHalf);
+        add(bottomHalf);
     }
 
     private static Font rowFont(final Font base, final int style, final float size) {
@@ -123,8 +129,9 @@ class AcpSessionRowRenderer extends JPanel implements ListCellRenderer<AcpChatWi
         }
         final String modelName = value.model();
         final boolean hasModel = !modelName.isBlank();
-        final Color secondary = selected ? list.getSelectionForeground() : AcpChatTheme.secondaryInk();
         final Color titleColor = selected ? list.getSelectionForeground() : list.getForeground();
+        final Color stampColor = selected ? list.getSelectionForeground() : AcpChatTheme.secondaryInk();
+        final Color modelColor = selected ? list.getSelectionBackground() : AcpChatTheme.secondaryInk();
         title.setText(value.label());
         title.setIcon(value.pinned() ? AcpIcons.pin(selected ? titleColor : AcpChatTheme.accent()) : null);
         model.setVisible(hasModel);
@@ -133,8 +140,8 @@ class AcpSessionRowRenderer extends JPanel implements ListCellRenderer<AcpChatWi
         setOpaque(!(list instanceof AcpAnimatedSessionList));
         setBackground(selected ? list.getSelectionBackground() : list.getBackground());
         title.setForeground(titleColor);
-        model.setForeground(secondary);
-        stamp.setForeground(secondary);
+        model.setForeground(modelColor);
+        stamp.setForeground(stampColor);
         setToolTipText((value.pinned() ? pinnedBadge + " · " : "")
                 + value.label()
                 + (hasModel ? " · " + modelName : "")

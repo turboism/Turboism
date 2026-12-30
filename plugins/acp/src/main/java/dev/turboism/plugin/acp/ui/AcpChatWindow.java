@@ -594,7 +594,13 @@ public final class AcpChatWindow implements AcpChatController.View {
 
     @Override
     public void showConfigFailure(final String optionId, final List<AcpConfigOption> confirmedOptions) {
-        sessionPresenter.showConfigFailure(optionId, confirmedOptions);
+        sessionPresenter.showConfigFailure(optionId, confirmedOptions, null);
+    }
+
+    @Override
+    public void showConfigFailure(
+            final String optionId, final List<AcpConfigOption> confirmedOptions, final String detail) {
+        sessionPresenter.showConfigFailure(optionId, confirmedOptions, detail);
     }
 
     @Override
@@ -808,12 +814,13 @@ public final class AcpChatWindow implements AcpChatController.View {
     }
 
     /**
-     * Sets the quick-command plugin settings.
+     * Sets the plugin settings used by composer quick commands and custom models.
      *
      * @param settings the plugin settings
      */
     public void setQuickCommandSettings(final AcpPluginSettings settings) {
         composerInput.setQuickCommandSettings(settings);
+        composerOptionsPresenter.setSettings(settings);
     }
 
     boolean runQuickCommand(final String text) {
@@ -919,12 +926,6 @@ public final class AcpChatWindow implements AcpChatController.View {
         ERROR,
         TOOL,
         THINKING
-    }
-
-    enum StatusTone {
-        CONNECTED,
-        WORKING,
-        ERROR
     }
 
     /** Selector item carrying the profile id; the label is rendered from the catalog. */

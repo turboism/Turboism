@@ -1,0 +1,63 @@
+{
+  "format": "turboism.editor-history-writer-targets/v1",
+  "schemaVersion": 1,
+  "wrappers": [ {
+    "classAlias": "cubism.editor-history.semantic.art-mesh-topology.class",
+    "originalAlias": "cubism.editor-history.semantic.art-mesh-topology.original"
+  }, {
+    "classAlias": "cubism.editor-history.semantic.basic-data.art-mesh.class",
+    "originalAlias": "cubism.editor-history.semantic.basic-data.original"
+  }, {
+    "classAlias": "cubism.editor-history.semantic.basic-data.art-path.class",
+    "originalAlias": "cubism.editor-history.semantic.basic-data.original"
+  }, {
+    "classAlias": "cubism.editor-history.semantic.basic-data.warp.class",
+    "originalAlias": "cubism.editor-history.semantic.basic-data.original"
+  }, {
+    "classAlias": "cubism.editor-history.semantic.basic-data.rotation.class",
+    "originalAlias": "cubism.editor-history.semantic.basic-data.original"
+  }, {
+    "classAlias": "cubism.editor-history.semantic.basic-data.part.class",
+    "originalAlias": "cubism.editor-history.semantic.basic-data.original"
+  }, {
+    "classAlias": "cubism.editor-history.semantic.basic-data.glue.class",
+    "originalAlias": "cubism.editor-history.semantic.basic-data.original"
+  }, {
+    "classAlias": "cubism.editor-history.semantic.basic-data.alias.class",
+    "originalAlias": "cubism.editor-history.semantic.basic-data.original"
+  }, {
+    "classAlias": "cubism.editor-history.semantic.basic-data.drawable.class",
+    "originalAlias": "cubism.editor-history.semantic.basic-data.original"
+  }, {
+    "classAlias": "cubism.editor-history.semantic.basic-data.deformer.class",
+    "originalAlias": "cubism.editor-history.semantic.basic-data.original"
+  }, {
+    "classAlias": "cubism.editor-history.semantic.basic-data.affecter.class",
+    "originalAlias": "cubism.editor-history.semantic.basic-data.original"
+  }, {
+    "classAlias": "cubism.editor-history.semantic.basic-data.class",
+    "originalAlias": "cubism.editor-history.semantic.basic-data.original"
+  }, {
+    "classAlias": "cubism.editor-history.semantic.art-path-brush-undo.class",
+    "originalAlias": "cubism.editor-history.semantic.art-path-brush-undo.original"
+  }, {
+    "classAlias": "cubism.editor-history.semantic.scene-basic-data.class",
+    "originalAlias": "cubism.editor-history.semantic.scene-basic-data.original"
+  }, {
+    "classAlias": "cubism.editor-history.semantic.scene-selection-info.class",
+    "originalAlias": "cubism.editor-history.semantic.scene-selection-info.original",
+    "secondaryLiveHosts": [ {
+      "methodAlias": "cubism.editor-model.scene-source.timeline-info"
+    } ]
+  }, {
+    "classAlias": "cubism.editor-history.semantic.track-basic-data.class",
+    "originalAlias": "cubism.editor-history.semantic.track-basic-data.original"
+  }, {
+    "classAlias": "cubism.editor-history.semantic.track-form-animation.class",
+    "originalAlias": "cubism.editor-history.semantic.track-form-animation.original",
+    "secondaryLiveHosts": [ {
+      "guardClassAlias": "cubism.editor-model.track-model.class",
+      "methodAlias": "cubism.editor-model.track-model.form-animation-set"
+    } ]
+  } ]
+}
