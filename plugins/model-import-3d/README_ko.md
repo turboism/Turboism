@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.model-import-3d
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.11` |
+| 버전 | `0.68.12` |
 | 플러그인 ID | `dev.turboism.plugin.model-import-3d` |
 | 카테고리 | `workflow` |
 | 태그 | 3d, glb, gltf, obj, import |
@@ -125,6 +125,10 @@ Warp 경로는 고밀도 파라미터 샘플링을 사용합니다. 직접 원�
 메뉴가 표시되지 않으면 이 개발 JAR이 설치되고 활성화되어 있는지 확인하십시오. 가져오기가 거부되면 위의 캔버스 크기, 파일 크기, 지원되는 지오메트리/머티리얼 제한을 확인하십시오. 문서를 전환한 뒤에는 대상 모델을 열고 다시 시작하십시오. 0 / 0 각도에서는 두 각도 파라미터를 모두 조절해야 옆면이 보입니다. 파일 선택을 취소하면 모델은 변경되지 않습니다.
 
 ## 변경 이력
+
+### 0.68.12
+
+- 3D 미리보기 소프트웨어 렌더러 파이프라인(역깊이 버퍼, 머티리얼/텍스처 사전 해석, 특화 래스터화 루프, 기본 배열 기반 투명 삼각형 버퍼)을 최적화하고 미리보기 프레임 버퍼를 재사용하도록 개선했습니다.
 
 ### 0.68.11
 

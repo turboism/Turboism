@@ -2,17 +2,14 @@ package dev.turboism.plugin.mcp.domain.keyform;
 
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
-import dev.turboism.plugin.mcp.domain.common.McpAuthoringProjection;
 import dev.turboism.plugin.mcp.domain.common.McpAuthoringSnapshotStore;
 import dev.turboism.plugin.mcp.domain.common.McpDomainConstants;
 import dev.turboism.plugin.mcp.domain.common.McpHead3dLibrary;
 import dev.turboism.plugin.mcp.domain.common.McpKeyformWritePlan;
 import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
-import dev.turboism.plugin.mcp.domain.common.McpStoredSnapshotVerification;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
 import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
-import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
@@ -20,9 +17,7 @@ import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
-import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
-import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -30,8 +25,6 @@ import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.cubism.transaction.*;
-import dev.turboism.sdk.json.Json;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.Supplier;
 
@@ -45,7 +38,6 @@ public final class McpKeyformWriteDomain {
     /** Cross-package constant or field for manage. */
     public static final String MANAGE = McpDomainConstants.KEYFORM_MANAGE_TOOL;
 
-    static final int MAX_OPERATIONS = 256;
     static final int MAX_MANAGE_OPERATIONS = 256;
     static final int MAX_TARGETS = 32;
     static final float COORD_EPSILON = 1e-4F;
@@ -70,12 +62,10 @@ public final class McpKeyformWriteDomain {
     static final String PARAM_ANGLE_Z = "ParamAngleZ";
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
-    private final McpAuthoringSnapshotStore snapshots;
     private final Supplier<McpStoredAuthoringDomain.Context> context;
     private final McpHead3dLibrary head3d;
     private final McpKeyformHead3dProjector head3dProjector;
     private final McpPreCommitGeometryGate geometryGate = new McpPreCommitGeometryGate();
-    private final Map<OperationKey, Operation> operations = new HashMap<>();
 
     /**
      * Creates a new {@code McpKeyformWriteDomain} instance.
@@ -110,7 +100,7 @@ public final class McpKeyformWriteDomain {
             McpHead3dLibrary head3d) {
         this.cubism = Objects.requireNonNull(cubism);
         this.execution = Objects.requireNonNull(execution);
-        this.snapshots = Objects.requireNonNull(snapshots);
+        Objects.requireNonNull(snapshots);
         this.context = Objects.requireNonNull(context);
         this.head3d = Objects.requireNonNull(head3d);
         this.head3dProjector = new McpKeyformHead3dProjector(this.head3d);
@@ -143,188 +133,12 @@ public final class McpKeyformWriteDomain {
                 this::manage)));
     }
 
-    private Map<String, Object> preview(Map<String, Object> args) {
-        try {
-            requireWriteArgs(args);
-            String id = identity(args.get("operationId"), 128), session = McpRequestRegistry.currentSessionId();
-            requireUnusedOperation(session, id);
-            var prepared = prepare(args, session);
-            var targets = new ArrayList<Map<String, Object>>();
-            for (int i = 0; i < prepared.targets().size(); i++) {
-                var target = prepared.targets().get(i);
-                var row = new LinkedHashMap<>(prepared.summaries().get(i));
-                row.put("snapshotId", target.snapshot().snapshotId());
-                row.putAll(McpKeyformPreview.summary(target.plan()));
-                targets.add(Collections.unmodifiableMap(row));
-            }
-            var output = Map.<String, Object>of(
-                    "ok",
-                    true,
-                    "applied",
-                    false,
-                    "operationId",
-                    id,
-                    "requestHash",
-                    McpDigests.canonicalJsonSha256Hex(args),
-                    "state",
-                    prepared.context().binding(),
-                    "requestedForms",
-                    prepared.forms(),
-                    "budgetedPoints",
-                    prepared.points(),
-                    "targets",
-                    List.copyOf(targets),
-                    "writeAdmission",
-                    "NOT_CHECKED",
-                    "reservedByPreview",
-                    false);
-            if (Json.stringify(output).getBytes(StandardCharsets.UTF_8).length > 240 * 1024)
-                throw new IllegalArgumentException("Preview budget");
-            verify(prepared.context(), prepared.targets(), false, !prepared.allowHistoryAdvance());
-            requireUnusedOperation(session, id);
-            return envelope(output);
-        } catch (RuntimeException failure) {
-            return envelope(Map.of(
-                    "ok",
-                    false,
-                    "error",
-                    failure instanceof AlreadyAdmitted ? "OPERATION_ID_ALREADY_ADMITTED" : classify(failure)));
-        }
-    }
-
-    private void requireUnusedOperation(String session, String id) {
-        synchronized (operations) {
-            if (operations.containsKey(new OperationKey(session, id))) throw new AlreadyAdmitted();
-        }
-    }
-
-    private Prepared prepare(Map<String, Object> args, String session) {
-        var current = context.get();
-        identity(current.binding().get("historyDocumentBinding"), 4096);
-        identity(current.binding().get("historyManagerBinding"), 4096);
-        if (!identity(args.get("documentId"), 4096).equals(current.binding().get("documentId"))
-                || !identity(args.get("modelId"), 4096).equals(current.binding().get("modelId")))
-            throw new McpDomainSupport.Stale();
-        if (!(args.get("targets") instanceof List<?> rawTargets)
-                || rawTargets.isEmpty()
-                || rawTargets.size() > MAX_TARGETS) throw new IllegalArgumentException("Target budget");
-        if (Json.stringify(args).getBytes(StandardCharsets.UTF_8).length > 768 * 1024)
-            throw new IllegalArgumentException("Request byte budget");
-        var plans = new ArrayList<Target>();
-        var seen = new HashSet<String>();
-        int edits = 0, points = 0;
-        final boolean allowHistoryAdvance = Boolean.TRUE.equals(args.get("allowHistoryAdvance"));
-        for (Object value : rawTargets) {
-            var target = fields(value, "kind", "objectId", "snapshotId", "edits");
-            String kind = identity(target.get("kind"), 32), objectId = identity(target.get("objectId"), 4096);
-            // Warp and Rotation share the deformer ID namespace.
-            String namespace =
-                    switch (kind) {
-                        case "art_mesh" -> "mesh:";
-                        case "glue" -> "glue:";
-                        case "part" -> "part:";
-                        case "alias" -> "alias:";
-                        default -> "deformer:";
-                    };
-            if (!seen.add(namespace + objectId)) throw new IllegalArgumentException("Duplicate object target");
-            var snapshot = snapshots.get(identity(target.get("snapshotId"), 128), session);
-            boolean bindingValid = allowHistoryAdvance
-                    ? McpDomainSupport.sameScope(snapshot.binding(), current.binding())
-                    : snapshot.binding().equals(current.binding());
-            if (!snapshot.kind().equals(kind) || !snapshot.objectId().equals(objectId) || !bindingValid)
-                throw new McpDomainSupport.Stale();
-            identity(snapshot.sourceGuid(), 4096);
-            var plan = McpKeyformWritePlan.prepare(snapshot.nativeSnapshot(), target.get("edits"));
-            if (plan instanceof McpKeyformWritePlan.Mesh m) {
-                edits += Math.max(
-                        m.values().size(),
-                        Math.max(m.edits().size(), m.drawOrders().size()));
-                points += m.edits().stream().mapToInt(e -> e.positions().size()).sum();
-            } else if (plan instanceof McpKeyformWritePlan.Warp w) {
-                edits += Math.max(w.values().size(), w.edits().size());
-                points += w.edits().stream()
-                        .mapToInt(e -> e.controlPoints().size())
-                        .sum();
-            } else if (plan instanceof McpKeyformWritePlan.Rotation r)
-                edits += Math.max(r.values().size(), r.edits().size());
-            else if (plan instanceof McpKeyformWritePlan.Glue g)
-                edits += g.values().size();
-            else if (plan instanceof McpKeyformWritePlan.Part p)
-                edits += p.values().size();
-            else if (plan instanceof McpKeyformWritePlan.Alias a)
-                edits += a.values().size();
-            if (edits > McpKeyformWritePlan.MAX_EDITS || points > McpKeyformWritePlan.MAX_POINTS)
-                throw new IllegalArgumentException("Aggregate write budget");
-            plans.add(new Target(snapshot, plan));
-        }
-        verify(current, plans, false, !allowHistoryAdvance);
-        var plannedSummaries = summaries(plans, false);
-        if (Json.stringify(plannedSummaries).getBytes(StandardCharsets.UTF_8).length > 96 * 1024)
-            throw new IllegalArgumentException("Result summary byte budget");
-        return new Prepared(current, List.copyOf(plans), plannedSummaries, edits, points, allowHistoryAdvance);
-    }
-
     /**
      * Releases every retained operation of a closed or expired session.
      *
      * @param session the session
      */
-    public void dropSession(String session) {
-        synchronized (operations) {
-            operations.keySet().removeIf(key -> key.session().equals(session));
-        }
-    }
-
-    private void verify(McpStoredAuthoringDomain.Context initial, List<Target> plans, boolean after, boolean history) {
-        var now = context.get();
-        if (history
-                ? !initial.binding().equals(now.binding())
-                : !McpDomainSupport.sameScope(initial.binding(), now.binding())) throw new McpDomainSupport.Stale();
-        for (var target : plans) {
-            var snapshot = target.snapshot();
-            Object actual;
-            Optional<String> parentPart, parentDeformer;
-            if (target.plan() instanceof McpKeyformWritePlan.Mesh m) {
-                var object = now.model().drawables().find(m.before().artMeshId());
-                actual = object.authoringSnapshot();
-                parentPart = object.parentPartId().map(v -> v.value());
-                parentDeformer = object.parentDeformerId().map(v -> v.value());
-            } else if (target.plan() instanceof McpKeyformWritePlan.Glue g) {
-                var object = now.model().glues().find(g.before().glueId());
-                actual = object.authoringSnapshot();
-                parentPart = Optional.empty();
-                parentDeformer = Optional.empty();
-            } else if (target.plan() instanceof McpKeyformWritePlan.Part p) {
-                var object = now.model().parts().find(p.before().partId());
-                actual = object.authoringSnapshot();
-                parentPart = object.parentId().map(PartId::value);
-                parentDeformer = Optional.empty();
-            } else if (target.plan() instanceof McpKeyformWritePlan.Alias a) {
-                var object = now.model().aliases().find(a.before().aliasId());
-                actual = object.authoringSnapshot();
-                parentPart = object.parentPartId().map(PartId::value);
-                parentDeformer = Optional.empty();
-            } else {
-                var object = now.model().deformers().find(new DeformerId(snapshot.objectId()));
-                if (target.plan() instanceof McpKeyformWritePlan.Warp && object instanceof WarpDeformer warp)
-                    actual = warp.authoringSnapshot();
-                else if (target.plan() instanceof McpKeyformWritePlan.Rotation
-                        && object instanceof RotationDeformer rotation) actual = rotation.authoringSnapshot();
-                else throw new McpDomainSupport.Stale();
-                parentPart = object.parentPartId().map(v -> v.value());
-                parentDeformer = object.parentDeformerId().map(v -> v.value());
-            }
-            if (!Objects.equals(after ? target.plan().after() : target.plan().before(), actual))
-                throw new McpDomainSupport.Stale();
-            McpStoredSnapshotVerification.verifyParentSpace(
-                    snapshot, parentPart.orElse(null), parentDeformer.orElse(null));
-        }
-        var end = context.get();
-        if (!now.binding().equals(end.binding())) throw new McpDomainSupport.Stale();
-        if (history
-                ? !initial.binding().equals(end.binding())
-                : !McpDomainSupport.sameScope(initial.binding(), end.binding())) throw new McpDomainSupport.Stale();
-    }
+    public void dropSession(String session) {}
 
     static void apply(CubismModel model, McpKeyformWritePlan.Plan plan) {
         if (plan.before().equals(plan.after())) return;
@@ -362,160 +176,11 @@ public final class McpKeyformWriteDomain {
         return McpKeyformGeometryGateSupport.applyWithGeometryGate(model, plans, gate, policy);
     }
 
-    static List<Map<String, Object>> summaries(List<Target> targets, boolean verified) {
-        return targets.stream()
-                .map(t -> Map.<String, Object>of(
-                        "kind",
-                        t.snapshot().kind(),
-                        "objectId",
-                        t.snapshot().objectId(),
-                        "sourceGuid",
-                        t.snapshot().sourceGuid(),
-                        "beforeHash",
-                        snapshotHash(t.plan().before()),
-                        "expectedAfterHash",
-                        snapshotHash(t.plan().after()),
-                        "readbackVerified",
-                        verified))
-                .toList();
-    }
-
-    static String snapshotHash(Object value) {
-        if (value instanceof ArtMeshAuthoringSnapshot m)
-            return McpDigests.canonicalJsonSha256Hex(Map.of(
-                    "kind",
-                    "art_mesh",
-                    "objectId",
-                    m.artMeshId().value(),
-                    "sourceGuid",
-                    m.sourceGuid(),
-                    "rows",
-                    McpAuthoringProjection.mesh(m)));
-        if (value instanceof WarpAuthoringSnapshot w)
-            return McpDigests.canonicalJsonSha256Hex(Map.of(
-                    "kind",
-                    "warp_deformer",
-                    "objectId",
-                    w.deformerId().value(),
-                    "sourceGuid",
-                    w.sourceGuid(),
-                    "rows",
-                    McpAuthoringProjection.warp(w)));
-        if (value instanceof RotationAuthoringSnapshot r)
-            return McpDigests.canonicalJsonSha256Hex(Map.of(
-                    "kind",
-                    "rotation_deformer",
-                    "objectId",
-                    r.deformerId().value(),
-                    "sourceGuid",
-                    r.sourceGuid(),
-                    "rows",
-                    McpAuthoringProjection.rotation(r)));
-        if (value instanceof ArtPathAuthoringSnapshot p)
-            return McpDigests.canonicalJsonSha256Hex(Map.of(
-                    "kind",
-                    "art_path",
-                    "objectId",
-                    p.artPathId().value(),
-                    "sourceGuid",
-                    p.sourceGuid(),
-                    "rows",
-                    McpAuthoringProjection.artPath(p)));
-        if (value instanceof GlueAuthoringSnapshot g)
-            return McpDigests.canonicalJsonSha256Hex(Map.of(
-                    "kind",
-                    "glue",
-                    "objectId",
-                    g.glueId().value(),
-                    "sourceGuid",
-                    g.sourceGuid(),
-                    "rows",
-                    McpAuthoringProjection.glue(g)));
-        if (value instanceof PartAuthoringSnapshot p)
-            return McpDigests.canonicalJsonSha256Hex(Map.of(
-                    "kind",
-                    "part",
-                    "objectId",
-                    p.partId().value(),
-                    "sourceGuid",
-                    p.sourceGuid(),
-                    "rows",
-                    McpAuthoringProjection.part(p)));
-        if (value instanceof AliasAuthoringSnapshot a)
-            return McpDigests.canonicalJsonSha256Hex(Map.of(
-                    "kind",
-                    "alias",
-                    "objectId",
-                    a.aliasId().value(),
-                    "sourceGuid",
-                    a.sourceGuid(),
-                    "rows",
-                    McpAuthoringProjection.alias(a)));
-        throw new IllegalArgumentException("Unsupported snapshot");
-    }
-
-    static Map<String, Object> receipt(AuthoringTransactionReceipt value) {
-        var result = new LinkedHashMap<String, Object>();
-        result.put("transactionId", value.transactionId());
-        result.put("label", value.label());
-        result.put("historyEntryId", value.historyEntryId().orElse(null));
-        result.put("historyBefore", history(value.historyBefore()));
-        result.put("historyAfter", history(value.historyAfter()));
-        return Collections.unmodifiableMap(result);
-    }
-
-    static Map<String, Object> history(HistorySnapshot value) {
-        return Map.of(
-                "availability",
-                value.availability().name(),
-                "generation",
-                value.generation(),
-                "revision",
-                value.revision(),
-                "position",
-                value.position(),
-                "documentBindingId",
-                value.documentBindingId(),
-                "managerBindingId",
-                value.managerBindingId());
-    }
-
-    static Map<String, Object> output(
-            String id,
-            String outcome,
-            String code,
-            String message,
-            String transactionOutcome,
-            Map<String, Object> receipt,
-            List<Map<String, Object>> targets) {
-        var result = new LinkedHashMap<String, Object>();
-        result.put(
-                "ok",
-                Set.of("APPLIED", "NO_CHANGE", "APPLIED_WITH_READBACK_WARNING").contains(outcome));
-        result.put("operationId", id);
-        result.put("outcome", outcome);
-        result.put("code", code);
-        result.put("message", message);
-        result.put("diagnosticId", null);
-        result.put("transactionOutcome", transactionOutcome);
-        result.put("receipt", receipt);
-        result.put("targets", targets);
-        return Collections.unmodifiableMap(result);
-    }
-
     static String classify(RuntimeException e) {
         if (e instanceof McpPreCommitGeometryGate.GeometrySafetyRejectedException) {
             return McpPreCommitGeometryGate.ERROR_CODE;
         }
         return McpDomainSupport.errorCode(e, "PREFLIGHT_FAILED");
-    }
-
-    static Map<String, Object> fields(Object raw, String... fields) {
-        if (!(raw instanceof Map<?, ?> map) || !map.keySet().equals(Set.of(fields)))
-            throw new IllegalArgumentException("Closed request required");
-        var result = new LinkedHashMap<String, Object>();
-        map.forEach((k, v) -> result.put((String) k, v));
-        return result;
     }
 
     static String identity(Object raw, int max) {
@@ -1011,33 +676,4 @@ public final class McpKeyformWriteDomain {
         }
         return true;
     }
-
-    static void requireWriteArgs(final Map<String, Object> args) {
-        final var allowed =
-                Set.of("documentId", "modelId", "operationId", "targets", "allowHistoryAdvance", "geometrySafety");
-        final var required = Set.of("documentId", "modelId", "operationId", "targets");
-        if (!args.keySet().containsAll(required) || !allowed.containsAll(args.keySet())) {
-            throw new IllegalArgumentException("Closed request required");
-        }
-        if (args.containsKey("allowHistoryAdvance") && !(args.get("allowHistoryAdvance") instanceof Boolean)) {
-            throw new IllegalArgumentException("allowHistoryAdvance must be a boolean");
-        }
-        McpPreCommitGeometryGate.Policy.parse(args.get("geometrySafety"));
-    }
-
-    record Prepared(
-            McpStoredAuthoringDomain.Context context,
-            List<Target> targets,
-            List<Map<String, Object>> summaries,
-            int forms,
-            int points,
-            boolean allowHistoryAdvance) {}
-
-    static final class AlreadyAdmitted extends IllegalStateException {}
-
-    record Target(McpAuthoringSnapshotStore.Entry snapshot, McpKeyformWritePlan.Plan plan) {}
-
-    record OperationKey(String session, String id) {}
-
-    record Operation(String fingerprint, Map<String, Object> output) {}
 }

@@ -419,9 +419,9 @@
     "distribution": { },
     "exportsettings": {
       "legacyFileLimits": {
-        "ProtectedExportHardener.java": 1171,
-        "ProtectedExportOrchestrator.java": 1424,
-        "ProtectedExportStaging.java": 1669,
+        "ProtectedExportHardener.java": 1158,
+        "ProtectedExportOrchestrator.java": 1416,
+        "ProtectedExportStaging.java": 1632,
         "RuntimeExportSettingsAuthority.java": 1159,
         "VerifiedProtectedExportHostOperations.java": 1185,
         "orchestration/ProtectedExportHostPort.java": 1034
@@ -442,7 +442,7 @@
     "kernel": {
       "legacyFileLimits": {
         "KernelRuntime.java": 1147,
-        "LocalPluginRuntime.java": 1189
+        "LocalPluginRuntime.java": 1188
       }
     },
     "keybinding": {
@@ -570,7 +570,6 @@
         "dev/turboism/plugin/mcp/domain/common/McpKeyformWritePlan.java": 1101,
         "dev/turboism/plugin/mcp/domain/common/McpTransactionDomain.java": 1077,
         "dev/turboism/plugin/mcp/domain/keyform/McpKeyformHead3dProjector.java": 1061,
-        "dev/turboism/plugin/mcp/domain/keyform/McpKeyformWriteDomain.java": 1043,
         "dev/turboism/plugin/mcp/domain/mesh/McpArtMeshGeometryDomain.java": 1129,
         "dev/turboism/plugin/mcp/domain/mesh/McpArtMeshGeometrySchemas.java": 1125,
         "dev/turboism/plugin/mcp/domain/mesh/McpArtPathDomain.java": 1175,

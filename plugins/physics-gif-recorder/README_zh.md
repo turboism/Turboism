@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-gif-recorder
-version: 0.1.2
+version: 0.1.3
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.1.2` |
+| 版本 | `0.1.3` |
 | 插件 ID | `dev.turboism.plugin.physics-gif-recorder` |
 | 分类 | `modeling` |
 | 标签 | physics, simulation, recording |
@@ -111,6 +111,10 @@ interface: swing
 | 因磁盘或权限错误导致导出失败 | 选择可写的输出目录；在丢弃或关闭预览前，已捕获帧会一直保留以便重试。 |
 
 ## 更新日志
+
+### 0.1.3
+
+- 优化 `ApngEncoder`：复用每帧工作缓冲区，为索引色与打包整型帧新增直接光栅读取快速路径，并在不复制压缩帧缓冲区的情况下写入 `fdAT` 块。
 
 ### 0.1.2
 

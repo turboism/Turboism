@@ -1395,6 +1395,68 @@ class ProtectedExportOrchestratorTest {
     }
 
     @Test
+    void watermarkPreVerificationAvoidsStagingPngRedecodeDuringOrchestration() throws Exception {
+        final Fixture fixture = new Fixture(tempDir.resolve("preverify-orch"));
+        fixture.host.stagedMocBytes = Moc3HardeningAndWatermarkTest.buildDenseGeometryMoc3(6, 120);
+
+        final int dim = 64;
+        final int[] pixels = new int[dim * dim];
+        for (int y = 0; y < dim; y++) {
+            for (int x = 0; x < dim; x++) {
+                pixels[y * dim + x] = 0xFF000000 | ((x * 3) << 16) | ((y * 3) << 8) | ((x + y) & 0xFF);
+            }
+        }
+        final Path seedPng = tempDir.resolve("seed-texture.png");
+        ProtectedExportTextureEncoder.FAST_PNG_WRITER.write(seedPng, dim, dim, pixels);
+        fixture.host.stagedTexturePngBytes = Files.readAllBytes(seedPng);
+
+        final java.util.concurrent.atomic.AtomicInteger stagingPngDecodes =
+                new java.util.concurrent.atomic.AtomicInteger();
+        fixture.textureWatermarkExtractor = path -> {
+            stagingPngDecodes.incrementAndGet();
+            return ProtectedExportWatermark.extractFromPng(path);
+        };
+
+        final ProtectedExportHardeningPolicy wmPolicy = new ProtectedExportHardeningPolicy(
+                false,
+                false,
+                ProtectedExportHardeningPolicy.CdiMode.KEEP,
+                false,
+                false,
+                false,
+                false,
+                ProtectedExportHardeningPolicy.DeformerMode.STRICT_FLATTEN,
+                128,
+                true,
+                "order:orch-preverify",
+                "orch-secret",
+                java.util.Set.of(),
+                java.util.Set.of());
+        final ProtectedExportOrchestrator orchestrator = fixture.orchestrator(() -> wmPolicy);
+
+        assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
+        final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
+
+        assertNull(report.failureKey(), "expected publish: " + report.failureKey() + " " + report.failureDetail());
+        assertTrue(report.published());
+        assertEquals(0, stagingPngDecodes.get(), "staging validation must reuse pre-verified texture receipt");
+
+        final Path publishedMoc = report.publishedFiles().stream()
+                .filter(p -> p.getFileName().toString().endsWith(".moc3"))
+                .findFirst()
+                .orElseThrow();
+        final Path publishedPng = report.publishedFiles().stream()
+                .filter(p -> p.getFileName().toString().endsWith(".png"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(ProtectedExportWatermark.extractFromMoc3(Files.readAllBytes(publishedMoc))
+                .matches("order:orch-preverify", "orch-secret", ProtectedExportWatermark.FLAG_RECIPIENT));
+        assertTrue(ProtectedExportWatermark.extractFromPng(publishedPng)
+                .matches("order:orch-preverify", "orch-secret", ProtectedExportWatermark.FLAG_RECIPIENT));
+        orchestrator.close();
+    }
+
+    @Test
     void watermarkPromptCancelAbortsCleanlyAndDisabledPromptSkipsDialog() throws Exception {
         // When prompt-on-export is checked and user cancels, abort cleanly with EXPORT_CANCELLED_KEY.
         final Fixture cancelFixture = new Fixture(tempDir.resolve("cancel-case"));

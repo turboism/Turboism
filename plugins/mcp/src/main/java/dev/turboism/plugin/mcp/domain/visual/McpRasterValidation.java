@@ -26,6 +26,8 @@ final class McpRasterValidation {
             int[] high,
             int tolerance) {}
 
+    private record FramePixels(int[] argb, int width) {}
+
     static Map<String, Object> analyze(
             Map<String, Object> args, Map<String, Object> scan, List<Map<String, Object>> images) {
         fields(args, "operationId", "checks");
@@ -120,27 +122,47 @@ final class McpRasterValidation {
         }
         if (pixels > McpRenderDomain.MAX_PIXELS || bytes > McpRenderDomain.MAX_PNG_BYTES) throw fail("BUDGET_EXCEEDED");
         var rasters = new HashMap<Integer, BufferedImage>();
+        var pixelCache = new HashMap<Integer, FramePixels>();
         try {
             for (int index : used) {
                 var frame = byIndex.get(index);
-                rasters.put(index, decode(frame, images.get(integer(frame.get("imageContentIndex"), 1, 9) - 1)));
+                var decoded = decode(frame, images.get(integer(frame.get("imageContentIndex"), 1, 9) - 1));
+                rasters.put(index, decoded);
+                pixelCache.put(index, new FramePixels(McpInterpolationImages.argbPixels(decoded), decoded.getWidth()));
             }
             var results = new ArrayList<Map<String, Object>>();
             for (var check : checks) {
-                var image = rasters.get(check.frame());
-                var reference = check.reference() == null ? null : rasters.get(check.reference());
+                var framePixels = pixelCache.get(check.frame());
+                var referencePixels = check.reference() == null ? null : pixelCache.get(check.reference());
+                int[] frameArgb = framePixels.argb();
+                int width = framePixels.width();
+                int left = check.region().x();
+                int right = left + check.region().width();
+                int top = check.region().y();
+                int bottom = top + check.region().height();
                 long count = 0;
-                for (int y = check.region().y();
-                        y < check.region().y() + check.region().height();
-                        y++)
-                    for (int x = check.region().x();
-                            x < check.region().x() + check.region().width();
-                            x++) {
-                        int pixel = image.getRGB(x, y);
-                        if (reference == null
-                                ? matches(pixel, check.low(), check.high())
-                                : differs(pixel, reference.getRGB(x, y), check.tolerance())) count++;
+                if (referencePixels == null) {
+                    int[] low = check.low();
+                    int[] high = check.high();
+                    for (int y = top; y < bottom; y++) {
+                        int rowOffset = y * width;
+                        for (int x = left; x < right; x++) {
+                            if (matches(frameArgb[rowOffset + x], low, high)) count++;
+                        }
                     }
+                } else {
+                    int[] refArgb = referencePixels.argb();
+                    int tolerance = check.tolerance();
+                    for (int y = top; y < bottom; y++) {
+                        int rowOffset = y * width;
+                        for (int x = left; x < right; x++) {
+                            int idx = rowOffset + x;
+                            int pixel = frameArgb[idx];
+                            int refPixel = refArgb[idx];
+                            if (pixel != refPixel && differs(pixel, refPixel, tolerance)) count++;
+                        }
+                    }
+                }
                 long total = (long) check.region().width() * check.region().height();
                 // Compare exact counts to caller thresholds; rounding the returned fraction cannot alter pass/fail.
                 var totalDecimal = BigDecimal.valueOf(total);
