@@ -17,14 +17,14 @@ import dev.turboism.ui.contribution.EditorUiContribution;
 import dev.turboism.ui.contribution.EditorUiContributionIdentity;
 import dev.turboism.ui.contribution.EditorUiProviderAdmission;
 import dev.turboism.ui.host.EditorUiFamily;
+import dev.turboism.ui.resource.NativeIconPreview;
+import dev.turboism.ui.resource.RuntimeUiResourceService;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
@@ -235,44 +235,17 @@ final class HorizontalPanelStripRendererTest {
             return;
         }
         final BiConsumer<String, Optional<UiActionEvent>> noop = (id, ev) -> {};
-        final BiFunction<UiIconRef, Boolean, Optional<Icon>> sampleIcons = (ref, disabled) -> {
-            final Color color =
-                    switch (ref.icon()) {
-                        case ROTATION_DEFORMER -> new Color(0x4FC3F7);
-                        case WARP_DEFORMER -> new Color(0x81C784);
-                        case ART_MESH -> new Color(0xFFB74D);
-                        default -> new Color(0xB0BEC5);
-                    };
-            return Optional.of(new Icon() {
-                @Override
-                public void paintIcon(final Component c, final Graphics g, final int x, final int y) {
-                    final Graphics2D g2 = (Graphics2D) g.create();
-                    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                    g2.setColor(color);
-                    if (ref.icon() == CubismIcon.ROTATION_DEFORMER) {
-                        g2.drawOval(x + 2, y + 2, 10, 10);
-                        g2.fillOval(x + 5, y + 5, 4, 4);
-                    } else if (ref.icon() == CubismIcon.WARP_DEFORMER) {
-                        g2.drawRect(x + 2, y + 2, 10, 10);
-                        g2.drawLine(x + 7, y + 2, x + 7, y + 12);
-                        g2.drawLine(x + 2, y + 7, x + 12, y + 7);
-                    } else {
-                        g2.drawPolygon(new int[] {x + 7, x + 12, x + 2}, new int[] {y + 2, y + 12, y + 12}, 3);
-                    }
-                    g2.dispose();
-                }
+        try (var resources = NativeIconPreview.open()) {
+            writePreview(outPath, noop, resources);
+        }
+    }
 
-                @Override
-                public int getIconWidth() {
-                    return 14;
-                }
-
-                @Override
-                public int getIconHeight() {
-                    return 14;
-                }
-            });
-        };
+    private static void writePreview(
+            final String outPath,
+            final BiConsumer<String, Optional<UiActionEvent>> noop,
+            final RuntimeUiResourceService resources) throws Exception {
+        final BiFunction<UiIconRef, Boolean, Optional<Icon>> sampleIcons =
+                (ref, disabled) -> Optional.of(resources.resolve(ref, disabled).orElseThrow());
 
         final HorizontalStripView standardBar = new HorizontalStripView(List.of(
                 new HorizontalStripView.ChipButton(
