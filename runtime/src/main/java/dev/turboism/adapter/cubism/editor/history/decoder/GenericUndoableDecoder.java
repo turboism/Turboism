@@ -41,7 +41,6 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
     private static final String LOCAL_SIMPLE_ON_REDO = "cubism.editor-history.semantic.local-simple-undo.on-redo";
     private static final String CUSTOM_EMPTY_CLASS = "cubism.editor-history.semantic.custom-empty-undo.class";
     private static final String CUSTOM_EMPTY_ID = "cubism.editor-history.semantic.custom-empty-undo.custom-id";
-    private static final String UNDOABLE_BASE_CLASS = "cubism.editor-history.semantic.undoable.class";
     private static final String PRE_SELECTION = "cubism.editor-history.semantic.entry.pre-selection";
     private static final String POST_SELECTION = "cubism.editor-history.semantic.entry.post-selection";
 
