@@ -18,21 +18,21 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
  * Captures one direct native hierarchy relation around a verified object-hierarchy mutation.
  *
- * <p>The helper deliberately knows only exact resolver aliases. It freezes the child and old
- * direct parent before mutation, then obtains the after endpoint from the native direct getter
- * after mutation. The requested parent is an admission operand and is never used as the after
- * fact.</p>
+ * <p>The helper dispatches exclusively through declarative prebound handles in
+ * {@link GeneratedHierarchyRelationCaptureCallSites}. It freezes the child and old direct parent
+ * before mutation, then obtains the after endpoint from the native direct getter after mutation.
+ * The requested parent is an admission operand and is never used as the after fact.</p>
  */
 public final class HierarchyRelationCapture {
     private static final String OPERATION_ID = "history.relation.set-parent";
     private static final String PART_CHILDREN_ALIAS = "cubism.editor-model.part-source.children";
-    private static final String ART_PATH_CLASS_ALIAS = "cubism.editor-model.art-path-source.class";
-    private static final String ALL_ART_PATHS_ALIAS = "cubism.editor-model.model-source.all-art-paths";
 
     private HierarchyRelationCapture() {}
 
@@ -86,27 +86,109 @@ public final class HierarchyRelationCapture {
             throw new IllegalArgumentException("an object cannot be its own parent");
         }
 
-        final ObjectType childType = objectType(checkedResolver, childSource);
-        final ObjectType requestedParentType = objectType(checkedResolver, requestedParentSource);
-        validateParenting(childType, requestedParentType, parentIsDeformer);
-        requireActive(checkedResolver, modelSource, childSource, childType, "child");
-        requireActive(checkedResolver, modelSource, requestedParentSource, requestedParentType, "parent");
+        return withHandles(checkedResolver, sites -> {
+            final ObjectType childType = objectType(sites, childSource);
+            final ObjectType requestedParentType = objectType(sites, requestedParentSource);
+            validateParenting(childType, requestedParentType, parentIsDeformer);
+            requireActive(sites, modelSource, childSource, childType, "child");
+            requireActive(sites, modelSource, requestedParentSource, requestedParentType, "parent");
 
-        final HistoryTarget childTarget = target(checkedResolver, childSource, childType);
-        final HistoryTarget requestedParentTarget = target(checkedResolver, requestedParentSource, requestedParentType);
-        rejectSelfTarget(childTarget, requestedParentTarget, "requested parent");
+            final HistoryTarget childTarget = target(sites, childSource, childType);
+            final HistoryTarget requestedParentTarget = target(sites, requestedParentSource, requestedParentType);
+            rejectSelfTarget(childTarget, requestedParentTarget, "requested parent");
 
-        final Family requestedFamily = parentIsDeformer ? Family.DEFORMER_PARENT : Family.PART_MEMBERSHIP;
-        final DirectRelation before = directRelation(checkedResolver, modelSource, childSource, requestedFamily, true);
-        if (before.family() == Family.UNKNOWN) {
-            if (requestedFamily != Family.DEFORMER_PARENT) {
-                // Part-root normalization is intentionally not guessed: the host exposes an
-                // internal __RootPart__ next to a genuine "no parent" state, so the legacy writer
-                // stays the fallback there.
+            final Family requestedFamily = parentIsDeformer ? Family.DEFORMER_PARENT : Family.PART_MEMBERSHIP;
+            final DirectRelation before =
+                    directRelation(checkedResolver, sites, modelSource, childSource, requestedFamily, true);
+            if (before.family() == Family.UNKNOWN) {
+                if (requestedFamily != Family.DEFORMER_PARENT) {
+                    // Part-root normalization is intentionally not guessed: the host exposes an
+                    // internal __RootPart__ next to a genuine "no parent" state, so the legacy
+                    // writer stays the fallback there.
+                    return Optional.empty();
+                }
+                // A child with no direct Deformer parent is exactly at the Deformer root, so the
+                // attach is captured as ROOT -> TARGET.
+                return Optional.of(new Plan(
+                        Decision.CAPTURE,
+                        checkedResolver,
+                        checkedBinding,
+                        checkedSupplier,
+                        modelSource,
+                        childSource,
+                        requestedParentSource,
+                        requestedIndex,
+                        checkedKindLabel,
+                        childTarget,
+                        null,
+                        before,
+                        relationKind(requestedFamily)));
+            }
+            if (before.family() == Family.PART_MEMBERSHIP && before.index() < 0) {
+                // A Part compensation must preserve its exact old child position. Do not use a
+                // guessed index when the exact children getter is not admitted by this resolver.
                 return Optional.empty();
             }
-            // A child with no direct Deformer parent is exactly at the Deformer root, so the
-            // attach is captured as ROOT -> TARGET.
+
+            final HistoryTarget beforeTarget = target(sites, before.parent(), objectType(sites, before.parent()));
+            rejectSelfTarget(childTarget, beforeTarget, "old parent");
+
+            if (before.parent() == requestedParentSource) {
+                if (before.family() != requestedFamily) {
+                    throw new IllegalStateException("native direct parent families disagree");
+                }
+                if (requestedFamily == Family.DEFORMER_PARENT) {
+                    return Optional.of(new Plan(
+                            Decision.NO_CHANGE,
+                            checkedResolver,
+                            checkedBinding,
+                            checkedSupplier,
+                            modelSource,
+                            childSource,
+                            requestedParentSource,
+                            requestedIndex,
+                            checkedKindLabel,
+                            childTarget,
+                            beforeTarget,
+                            before,
+                            relationKind(requestedFamily)));
+                }
+                final List<?> children = children(checkedResolver, sites, requestedParentSource);
+                if (children == null) return Optional.empty();
+                final int effectiveIndex = effectiveIndex(children, childSource, requestedIndex);
+                if (before.index() == effectiveIndex) {
+                    return Optional.of(new Plan(
+                            Decision.NO_CHANGE,
+                            checkedResolver,
+                            checkedBinding,
+                            checkedSupplier,
+                            modelSource,
+                            childSource,
+                            requestedParentSource,
+                            requestedIndex,
+                            checkedKindLabel,
+                            childTarget,
+                            beforeTarget,
+                            before,
+                            relationKind(requestedFamily)));
+                }
+                return Optional.of(new Plan(
+                        Decision.REORDER,
+                        checkedResolver,
+                        checkedBinding,
+                        checkedSupplier,
+                        modelSource,
+                        childSource,
+                        requestedParentSource,
+                        requestedIndex,
+                        checkedKindLabel,
+                        childTarget,
+                        beforeTarget,
+                        before,
+                        relationKind(requestedFamily)));
+            }
+
+            final HistoryRelationChange.Kind relationKind = relationKind(requestedFamily);
             return Optional.of(new Plan(
                     Decision.CAPTURE,
                     checkedResolver,
@@ -118,90 +200,10 @@ public final class HierarchyRelationCapture {
                     requestedIndex,
                     checkedKindLabel,
                     childTarget,
-                    null,
-                    before,
-                    relationKind(requestedFamily)));
-        }
-        if (before.family() == Family.PART_MEMBERSHIP && before.index() < 0) {
-            // A Part compensation must preserve its exact old child position. Do not use a
-            // guessed index when the exact children getter is not admitted by this resolver.
-            return Optional.empty();
-        }
-
-        final HistoryTarget beforeTarget =
-                target(checkedResolver, before.parent(), objectType(checkedResolver, before.parent()));
-        rejectSelfTarget(childTarget, beforeTarget, "old parent");
-
-        if (before.parent() == requestedParentSource) {
-            if (before.family() != requestedFamily) {
-                throw new IllegalStateException("native direct parent families disagree");
-            }
-            if (requestedFamily == Family.DEFORMER_PARENT) {
-                return Optional.of(new Plan(
-                        Decision.NO_CHANGE,
-                        checkedResolver,
-                        checkedBinding,
-                        checkedSupplier,
-                        modelSource,
-                        childSource,
-                        requestedParentSource,
-                        requestedIndex,
-                        checkedKindLabel,
-                        childTarget,
-                        beforeTarget,
-                        before,
-                        relationKind(requestedFamily)));
-            }
-            final List<?> children = children(checkedResolver, requestedParentSource);
-            if (children == null) return Optional.empty();
-            final int effectiveIndex = effectiveIndex(children, childSource, requestedIndex);
-            if (before.index() == effectiveIndex) {
-                return Optional.of(new Plan(
-                        Decision.NO_CHANGE,
-                        checkedResolver,
-                        checkedBinding,
-                        checkedSupplier,
-                        modelSource,
-                        childSource,
-                        requestedParentSource,
-                        requestedIndex,
-                        checkedKindLabel,
-                        childTarget,
-                        beforeTarget,
-                        before,
-                        relationKind(requestedFamily)));
-            }
-            return Optional.of(new Plan(
-                    Decision.REORDER,
-                    checkedResolver,
-                    checkedBinding,
-                    checkedSupplier,
-                    modelSource,
-                    childSource,
-                    requestedParentSource,
-                    requestedIndex,
-                    checkedKindLabel,
-                    childTarget,
                     beforeTarget,
                     before,
-                    relationKind(requestedFamily)));
-        }
-
-        final HistoryRelationChange.Kind relationKind = relationKind(requestedFamily);
-        return Optional.of(new Plan(
-                Decision.CAPTURE,
-                checkedResolver,
-                checkedBinding,
-                checkedSupplier,
-                modelSource,
-                childSource,
-                requestedParentSource,
-                requestedIndex,
-                checkedKindLabel,
-                childTarget,
-                beforeTarget,
-                before,
-                relationKind));
+                    relationKind));
+        });
     }
 
     private static void requireSameBinding(
@@ -241,22 +243,24 @@ public final class HierarchyRelationCapture {
     }
 
     private static void requireActive(
-            final VerifiedMemberResolver resolver,
+            final GeneratedHierarchyRelationCaptureCallSites sites,
             final Object modelSource,
             final Object source,
             final ObjectType type,
             final String role) {
-        final String alias =
+        final Object raw =
                 switch (type) {
-                    case PART -> "cubism.editor-model.model-source.parts";
-                    case ART_MESH -> "cubism.editor-model.model-source.all-art-meshes";
-                    case ART_PATH -> ALL_ART_PATHS_ALIAS;
-                    case WARP_DEFORMER, ROTATION_DEFORMER -> "cubism.editor-model.model-source.all-deformers";
+                    case PART -> sites.modelSourceParts().invoke(modelSource);
+                    case ART_MESH -> sites.modelSourceAllArtMeshes().invoke(modelSource);
+                    case ART_PATH -> {
+                        if (!sites.hasModelSourceAllArtPaths()) {
+                            throw unavailable("Editor " + role + " source collection is unavailable.");
+                        }
+                        yield sites.modelSourceAllArtPaths().invoke(modelSource);
+                    }
+                    case WARP_DEFORMER, ROTATION_DEFORMER ->
+                        sites.modelSourceAllDeformers().invoke(modelSource);
                 };
-        if (type == ObjectType.ART_PATH && !resolver.hasAlias(alias)) {
-            throw unavailable("Editor " + role + " source collection is unavailable.");
-        }
-        final Object raw = resolver.invoke(alias, modelSource);
         if (!(raw instanceof List<?> sources)) {
             throw unavailable("Editor " + role + " source collection is unavailable.");
         }
@@ -267,42 +271,47 @@ public final class HierarchyRelationCapture {
 
     private static DirectRelation directRelation(
             final VerifiedMemberResolver resolver,
+            final GeneratedHierarchyRelationCaptureCallSites sites,
             final Object modelSource,
             final Object childSource,
             final Family family,
             final boolean requirePartIndex) {
         if (family == Family.PART_MEMBERSHIP) {
-            final Object partParent = resolver.invoke("cubism.editor-model.part-source.parent", childSource);
-            if (partParent != null && !resolver.isInstance("cubism.editor-model.part-source.class", partParent)) {
+            final Object partParent = sites.partSourceParent().invoke(childSource);
+            if (partParent != null && !sites.partSourceClass().isInstance(partParent)) {
                 throw unavailable("Editor direct Part parent has an invalid source type.");
             }
             if (partParent == null) return new DirectRelation(Family.UNKNOWN, null, -1);
-            final int index = requirePartIndex ? childIndex(resolver, partParent, childSource) : -1;
-            requireActive(resolver, modelSource, partParent, ObjectType.PART, "direct Part parent");
+            final int index = requirePartIndex ? childIndex(resolver, sites, partParent, childSource) : -1;
+            requireActive(sites, modelSource, partParent, ObjectType.PART, "direct Part parent");
             return new DirectRelation(Family.PART_MEMBERSHIP, partParent, index);
         }
         if (family == Family.DEFORMER_PARENT) {
-            final Object deformerParent = resolver.invoke(
-                    "cubism.editor-model.parameter-controllable-source.target-deformer-source", childSource);
-            if (deformerParent != null && !isDeformerSource(resolver, deformerParent)) {
+            final Object deformerParent =
+                    sites.parameterControllableSourceTargetDeformerSource().invoke(childSource);
+            if (deformerParent != null && !isDeformerSource(sites, deformerParent)) {
                 throw unavailable("Editor direct Deformer parent has an invalid source type.");
             }
             if (deformerParent == null) return new DirectRelation(Family.UNKNOWN, null, -1);
-            final ObjectType parentType = objectType(resolver, deformerParent);
-            requireActive(resolver, modelSource, deformerParent, parentType, "direct Deformer parent");
+            final ObjectType parentType = objectType(sites, deformerParent);
+            requireActive(sites, modelSource, deformerParent, parentType, "direct Deformer parent");
             return new DirectRelation(Family.DEFORMER_PARENT, deformerParent, -1);
         }
         throw new IllegalArgumentException("unknown direct relation family");
     }
 
-    private static boolean isDeformerSource(final VerifiedMemberResolver resolver, final Object source) {
-        return resolver.isInstance("cubism.editor-model.warp-source.class", source)
-                || resolver.isInstance("cubism.editor-model.rotation-source.class", source);
+    private static boolean isDeformerSource(
+            final GeneratedHierarchyRelationCaptureCallSites sites, final Object source) {
+        return sites.warpSourceClass().isInstance(source)
+                || sites.rotationSourceClass().isInstance(source);
     }
 
     private static int childIndex(
-            final VerifiedMemberResolver resolver, final Object partSource, final Object childSource) {
-        final List<?> children = children(resolver, partSource);
+            final VerifiedMemberResolver resolver,
+            final GeneratedHierarchyRelationCaptureCallSites sites,
+            final Object partSource,
+            final Object childSource) {
+        final List<?> children = children(resolver, sites, partSource);
         if (children == null) return -1;
         int found = -1;
         for (int index = 0; index < children.size(); index++) {
@@ -319,9 +328,12 @@ public final class HierarchyRelationCapture {
         return found;
     }
 
-    private static List<?> children(final VerifiedMemberResolver resolver, final Object partSource) {
+    private static List<?> children(
+            final VerifiedMemberResolver resolver,
+            final GeneratedHierarchyRelationCaptureCallSites sites,
+            final Object partSource) {
         if (!childrenAuthorized(resolver)) return null;
-        final Object raw = resolver.invoke(PART_CHILDREN_ALIAS, partSource);
+        final Object raw = sites.partSourceChildren().invoke(partSource);
         if (!(raw instanceof List<?> values)) {
             throw unavailable("Editor Part children are unavailable.");
         }
@@ -357,27 +369,53 @@ public final class HierarchyRelationCapture {
         return Math.min(requestedIndex, remaining);
     }
 
-    private static ObjectType objectType(final VerifiedMemberResolver resolver, final Object source) {
-        for (ObjectType type : ObjectType.values()) {
-            if ((!type.optionalAlias() || resolver.hasAlias(type.classAlias()))
-                    && resolver.isInstance(type.classAlias(), source)) {
-                return type;
-            }
+    private static ObjectType objectType(final GeneratedHierarchyRelationCaptureCallSites sites, final Object source) {
+        if (sites.partSourceClass().isInstance(source)) {
+            return ObjectType.PART;
+        }
+        if (sites.artMeshSourceClass().isInstance(source)) {
+            return ObjectType.ART_MESH;
+        }
+        if (sites.hasArtPathSourceClass() && sites.artPathSourceClass().isInstance(source)) {
+            return ObjectType.ART_PATH;
+        }
+        if (sites.warpSourceClass().isInstance(source)) {
+            return ObjectType.WARP_DEFORMER;
+        }
+        if (sites.rotationSourceClass().isInstance(source)) {
+            return ObjectType.ROTATION_DEFORMER;
         }
         throw unavailable("Editor hierarchy source has an unsupported exact type.");
     }
 
     private static HistoryTarget target(
-            final VerifiedMemberResolver resolver, final Object source, final ObjectType type) {
-        final Object id = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", source);
-        final Object rawValue = resolver.invoke("cubism.editor-model.id.value", id);
+            final GeneratedHierarchyRelationCaptureCallSites sites, final Object source, final ObjectType type) {
+        final Object id = sites.parameterControllableSourceId().invoke(source);
+        final Object rawValue = sites.idValue().invoke(id);
         if (!(rawValue instanceof String value) || value.isBlank()) {
             throw unavailable("Editor hierarchy source ID is invalid.");
         }
-        final Object rawName = resolver.invoke("cubism.editor-model.parameter-controllable-source.local-name", source);
+        final Object rawName = sites.parameterControllableSourceLocalName().invoke(source);
         final Optional<String> name =
                 rawName instanceof String nameValue && !nameValue.isBlank() ? Optional.of(nameValue) : Optional.empty();
         return new HistoryTarget(type.historyType(), Optional.of(value), name);
+    }
+
+    private static <T> T withHandles(
+            final VerifiedMemberResolver resolver,
+            final Function<GeneratedHierarchyRelationCaptureCallSites, T> action) {
+        try (GeneratedHierarchyRelationCaptureCallSites sites =
+                GeneratedHierarchyRelationCaptureCallSites.bind(resolver)) {
+            return action.apply(sites);
+        }
+    }
+
+    private static void withHandlesVoid(
+            final VerifiedMemberResolver resolver, final Consumer<GeneratedHierarchyRelationCaptureCallSites> action) {
+        try (GeneratedHierarchyRelationCaptureCallSites sites =
+                GeneratedHierarchyRelationCaptureCallSites.bind(resolver)) {
+            action.accept(sites);
+        }
     }
 
     private static void rejectSelfTarget(final HistoryTarget child, final HistoryTarget parent, final String role) {
@@ -411,32 +449,20 @@ public final class HierarchyRelationCapture {
     }
 
     private enum ObjectType {
-        PART("PART", "cubism.editor-model.part-source.class", false),
-        ART_MESH("ART_MESH", "cubism.editor-model.art-mesh-source.class", false),
-        ART_PATH("ART_PATH", ART_PATH_CLASS_ALIAS, true),
-        WARP_DEFORMER("WARP_DEFORMER", "cubism.editor-model.warp-source.class", false),
-        ROTATION_DEFORMER("ROTATION_DEFORMER", "cubism.editor-model.rotation-source.class", false);
+        PART("PART"),
+        ART_MESH("ART_MESH"),
+        ART_PATH("ART_PATH"),
+        WARP_DEFORMER("WARP_DEFORMER"),
+        ROTATION_DEFORMER("ROTATION_DEFORMER");
 
         private final String historyType;
-        private final String classAlias;
-        private final boolean optionalAlias;
 
-        ObjectType(final String historyType, final String classAlias, final boolean optionalAlias) {
+        ObjectType(final String historyType) {
             this.historyType = historyType;
-            this.classAlias = classAlias;
-            this.optionalAlias = optionalAlias;
         }
 
         String historyType() {
             return historyType;
-        }
-
-        String classAlias() {
-            return classAlias;
-        }
-
-        boolean optionalAlias() {
-            return optionalAlias;
         }
     }
 
@@ -598,29 +624,28 @@ public final class HierarchyRelationCapture {
 
         private void mutateNative() {
             requireCurrentBinding();
-            if (relationKind == HistoryRelationChange.Kind.DEFORMER_PARENT) {
-                final Object parentGuid = resolver.invoke(
-                        "cubism.editor-model.parameter-controllable-source.guid", requestedParentSource);
-                resolver.invoke(
-                        "cubism.editor-model.parameter-controllable-source.set-target-deformer-guid",
-                        childSource,
-                        parentGuid);
-            } else {
-                resolver.invoke(
-                        "cubism.editor-model.part-source.add-child",
-                        requestedParentSource,
-                        childSource,
-                        Integer.valueOf(requestedIndex));
-            }
+            withHandlesVoid(resolver, sites -> {
+                if (relationKind == HistoryRelationChange.Kind.DEFORMER_PARENT) {
+                    final Object parentGuid =
+                            sites.parameterControllableSourceGuid().invoke(requestedParentSource);
+                    sites.parameterControllableSourceSetTargetDeformerGuid().invoke(childSource, parentGuid);
+                } else {
+                    sites.partSourceAddChild()
+                            .invoke(requestedParentSource, childSource, Integer.valueOf(requestedIndex));
+                }
+            });
         }
 
         private boolean applied() {
             requireCurrentBinding();
-            final DirectRelation actual = directRelation(resolver, modelSource, childSource, readFamily(), false);
-            if (before.family() == Family.UNKNOWN) {
-                return actual.family() != Family.UNKNOWN && actual.parent() == requestedParentSource;
-            }
-            return actual.family() == before.family() && actual.parent() == requestedParentSource;
+            return withHandles(resolver, sites -> {
+                final DirectRelation actual =
+                        directRelation(resolver, sites, modelSource, childSource, readFamily(), false);
+                if (before.family() == Family.UNKNOWN) {
+                    return actual.family() != Family.UNKNOWN && actual.parent() == requestedParentSource;
+                }
+                return actual.family() == before.family() && actual.parent() == requestedParentSource;
+            });
         }
 
         /**
@@ -633,66 +658,71 @@ public final class HierarchyRelationCapture {
 
         private void compensate() {
             requireCurrentBinding();
-            switch (before.family()) {
-                case PART_MEMBERSHIP ->
-                    resolver.invoke(
-                            "cubism.editor-model.part-source.add-child",
-                            before.parent(),
-                            childSource,
-                            Integer.valueOf(before.index()));
-                case DEFORMER_PARENT -> {
-                    final Object oldGuid =
-                            resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", before.parent());
-                    resolver.invoke(
-                            "cubism.editor-model.parameter-controllable-source.set-target-deformer-guid",
-                            childSource,
-                            oldGuid);
+            withHandlesVoid(resolver, sites -> {
+                switch (before.family()) {
+                    case PART_MEMBERSHIP ->
+                        sites.partSourceAddChild()
+                                .invoke(before.parent(), childSource, Integer.valueOf(before.index()));
+                    case DEFORMER_PARENT -> {
+                        final Object oldGuid =
+                                sites.parameterControllableSourceGuid().invoke(before.parent());
+                        sites.parameterControllableSourceSetTargetDeformerGuid().invoke(childSource, oldGuid);
+                    }
+                    case UNKNOWN -> {
+                        // ROOT -> TARGET: the rollback detaches the Deformer parent again. The plain
+                        // setter mirrors the attach route, and no Undo entry is registered while a
+                        // failed contribution is being compensated.
+                        final Object companion = sites.deformerGuidCompanion().readStatic();
+                        final Object rootGuid = sites.deformerGuidRoot().invoke(companion);
+                        sites.parameterControllableSourceSetTargetDeformerGuid().invoke(childSource, rootGuid);
+                    }
                 }
-                case UNKNOWN -> {
-                    // ROOT -> TARGET: the rollback detaches the Deformer parent again. The plain
-                    // setter mirrors the attach route, and no Undo entry is registered while a
-                    // failed contribution is being compensated.
-                    final Object companion = resolver.readStaticField("cubism.editor-model.deformer-guid.companion");
-                    final Object rootGuid = resolver.invoke("cubism.editor-model.deformer-guid.root", companion);
-                    resolver.invoke(
-                            "cubism.editor-model.parameter-controllable-source.set-target-deformer-guid",
-                            childSource,
-                            rootGuid);
-                }
-            }
+            });
         }
 
         private boolean restored() {
             requireCurrentBinding();
-            final DirectRelation actual = directRelation(
-                    resolver, modelSource, childSource, readFamily(), before.family() == Family.PART_MEMBERSHIP);
-            if (actual.family() != before.family() || actual.parent() != before.parent()) return false;
-            return before.family() != Family.PART_MEMBERSHIP || actual.index() == before.index();
+            return withHandles(resolver, sites -> {
+                final DirectRelation actual = directRelation(
+                        resolver,
+                        sites,
+                        modelSource,
+                        childSource,
+                        readFamily(),
+                        before.family() == Family.PART_MEMBERSHIP);
+                if (actual.family() != before.family() || actual.parent() != before.parent()) return false;
+                return before.family() != Family.PART_MEMBERSHIP || actual.index() == before.index();
+            });
         }
 
         private HistoryEntryDetail captureAfter() {
             requireCurrentBinding();
-            final DirectRelation actual = directRelation(resolver, modelSource, childSource, readFamily(), false);
-            final HistoryRelationChange.Endpoint afterEndpoint;
-            if (actual.family() == Family.UNKNOWN) {
-                afterEndpoint = unknownEndpoint();
-            } else {
-                final ObjectType actualType = objectType(resolver, actual.parent());
-                final HistoryTarget actualTarget = target(resolver, actual.parent(), actualType);
-                afterEndpoint = new HistoryRelationChange.Endpoint(
-                        HistoryRelationChange.State.TARGET, Optional.of(actualTarget));
-            }
-            final HistoryRelationChange relation =
-                    new HistoryRelationChange(relationKind, beforeEndpoint, afterEndpoint);
-            final HistoryOrigin origin = HistoryOrigin.turboism(binding.pluginId(), OPERATION_ID);
-            final boolean full = fullRelation(childTarget, beforeEndpoint, afterEndpoint, relationKind);
-            return detail(
-                    label,
-                    origin,
-                    childTarget,
-                    relation,
-                    full ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
-                    full ? Optional.empty() : Optional.of(degradation(beforeEndpoint, afterEndpoint, relationKind)));
+            return withHandles(resolver, sites -> {
+                final DirectRelation actual =
+                        directRelation(resolver, sites, modelSource, childSource, readFamily(), false);
+                final HistoryRelationChange.Endpoint afterEndpoint;
+                if (actual.family() == Family.UNKNOWN) {
+                    afterEndpoint = unknownEndpoint();
+                } else {
+                    final ObjectType actualType = objectType(sites, actual.parent());
+                    final HistoryTarget actualTarget = target(sites, actual.parent(), actualType);
+                    afterEndpoint = new HistoryRelationChange.Endpoint(
+                            HistoryRelationChange.State.TARGET, Optional.of(actualTarget));
+                }
+                final HistoryRelationChange relation =
+                        new HistoryRelationChange(relationKind, beforeEndpoint, afterEndpoint);
+                final HistoryOrigin origin = HistoryOrigin.turboism(binding.pluginId(), OPERATION_ID);
+                final boolean full = fullRelation(childTarget, beforeEndpoint, afterEndpoint, relationKind);
+                return detail(
+                        label,
+                        origin,
+                        childTarget,
+                        relation,
+                        full ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
+                        full
+                                ? Optional.empty()
+                                : Optional.of(degradation(beforeEndpoint, afterEndpoint, relationKind)));
+            });
         }
 
         private void requireCurrentBinding() {
