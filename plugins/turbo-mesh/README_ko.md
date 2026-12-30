@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.turbo-mesh
-version: 0.1.6
+version: 0.1.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.1.6` |
+| 버전 | `0.1.7` |
 | 플러그인 ID | `dev.turboism.plugin.turbo-mesh` |
 | 카테고리 | `modeling` |
 | 태그 | mesh, artmesh, editing |
@@ -144,6 +144,10 @@ interface: embedded
 | 메시에 변화가 없음 | 메시의 삼각형 토폴로지가 유효하고 잠겨 있지 않은지 확인하세요. |
 
 ## 변경 이력
+
+### 0.1.7
+
+- 표준 확인 대화상자(`confirmDialog`)와 정확한 키폼 경고 문구를 적용하고, 다중 선택 전용 경고와 6개 로케일 진행/완료 상태 알림을 추가했습니다.
 
 ### 0.1.6
 

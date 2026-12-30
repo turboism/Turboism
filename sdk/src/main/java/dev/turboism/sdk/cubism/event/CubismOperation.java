@@ -344,7 +344,9 @@ public enum CubismOperation {
     /** Applies physics or updates model, part, or texture settings in Cubism Viewer (OW). */
     UPDATE_OW_MODEL_SETTINGS("cubism.ow.model-settings.update"),
     /** Imports model object IDs and names from CSV. */
-    IMPORT_MODEL_IDS("cubism.editor.model-ids.import");
+    IMPORT_MODEL_IDS("cubism.editor.model-ids.import"),
+    /** Updates ArtPath control-point surface bindings to ArtMeshes. */
+    UPDATE_ART_PATH_POINT_BINDINGS("cubism.model.art-path.update-point-bindings");
 
     private final String id;
 

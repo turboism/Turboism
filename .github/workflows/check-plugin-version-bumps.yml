@@ -86,6 +86,7 @@ jobs:
               "plugins/shared/",
           )
           non_plugin_gradle_exact = {
+              "gradle/architecture-governance.gradle.kts",
               "gradle/gates.txt",
               "gradle/sdk-api.gradle.kts",
               "gradle/test-skip-allowlist.txt",

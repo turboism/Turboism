@@ -24,6 +24,9 @@ import dev.turboism.sdk.cubism.model.ParameterDefinition;
 import dev.turboism.sdk.cubism.model.ParameterMetadata;
 import dev.turboism.sdk.cubism.model.ParameterType;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -72,14 +75,28 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             Aliases.EXTENDED_BOOKMARK_GET_HIDE_LABEL,
             Aliases.EXTENDED_BOOKMARK_SET_HIDE_LABEL);
 
+    private static final String EXTENDED_UNDO_LISTENER_CLASS = "cubism.editor-command.extended.undo-listener.class";
+
     private static final Set<String> PARAMETER_GROUP_ALIASES = Set.of(
             Aliases.EXTENDED_PARAMETER_GROUP_GET_NAME,
             Aliases.EXTENDED_PARAMETER_GROUP_SET_NAME,
             Aliases.EXTENDED_PARAMETER_GROUP_GET_DESCRIPTION,
             Aliases.EXTENDED_PARAMETER_GROUP_SET_DESCRIPTION,
             Aliases.EXTENDED_PARAMETER_GROUP_GET_ID,
+            Aliases.EXTENDED_PARAMETER_GROUP_SET_ID,
+            Aliases.EXTENDED_PARAMETER_GROUP_ID_CTOR,
             Aliases.EXTENDED_PARAMETER_GROUP_SET_GET_GROUPS,
             Aliases.EXTENDED_MODEL_SOURCE_GET_PARAMETER_GROUP_SET,
+            Aliases.EXTENDED_MODEL_SOURCE_GET_HANDLER,
+            "cubism.editor-command.extended.model-handler.validate-id",
+            "cubism.editor-command.extended.model-handler.get-id-map",
+            "cubism.editor-command.extended.model-handler.id-check-ok",
+            "cubism.editor-command.extended.model-source.update-param-instance",
+            Aliases.EXTENDED_VIEW_CONTEXT_GET_COMPLETE_PACK,
+            Aliases.EXTENDED_COMPLETE_PACK_GET_UPDATE_MANAGER,
+            Aliases.EXTENDED_UPDATE_MANAGER_UPDATE_PARAMETER,
+            "cubism.editor-command.extended.undoable.add-listener",
+            EXTENDED_UNDO_LISTENER_CLASS,
             Aliases.EXTENDED_ID_GET_ID_STRING);
 
     private static final Set<String> PARAMETER_SETTING_ALIASES = Set.of(
@@ -121,10 +138,18 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             Aliases.EXTENDED_MORPH_CONSTRAINT_TRY_ADD,
             Aliases.EXTENDED_MORPH_CONSTRAINT_FIND,
             Aliases.EXTENDED_MORPH_CONSTRAINT_REMOVE,
+            "cubism.editor-command.extended.morph-constraint-set.create-undo-default",
             Aliases.EXTENDED_MORPH_TARGET_SET_GET_CONSTRAINT_SET,
+            "cubism.editor-command.extended.morph-target-utils.instance",
+            "cubism.editor-command.extended.morph-target-utils.is-supported",
+            "cubism.editor-command.extended.morph-target-parameter-utils.instance",
+            "cubism.editor-command.extended.morph-target-parameter-utils.has-morph-target",
             Aliases.EXTENDED_PARAMETER_CONTROLLABLE_SOURCE_CLASS,
             Aliases.EXTENDED_PARAMETER_CONTROLLABLE_GET_MORPH_TARGET_SET,
             Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS,
+            Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES,
+            "cubism.editor-command.extended.undoable.add-listener",
+            EXTENDED_UNDO_LISTENER_CLASS,
             Aliases.EXTENDED_PARAMETER_GET_ID,
             Aliases.EXTENDED_PARAMETER_GET_GUID,
             Aliases.EXTENDED_ID_GET_ID_STRING);
@@ -501,6 +526,7 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         support.requireModelingContextSelectors();
         support.requireCanvasEditSelectors();
         support.requireSimpleUndoSelectors();
+        VerifiedCommandSupport.requireResolvable(extended, PARAMETER_GROUP_ALIASES.toArray(String[]::new));
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         if (support.isCanvasEditing(context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
@@ -509,6 +535,19 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         if (group == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
+        final String targetGroupId = request.newGroupId() != null ? request.newGroupId() : request.groupId();
+        final boolean renamingId = !targetGroupId.equals(request.groupId());
+        Object newGroupIdObj = null;
+        if (renamingId) {
+            if (!isValidAndUniqueGroupId(extended, context.modelSource(), targetGroupId)) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+            }
+            newGroupIdObj = ext(extended).extendedParameterGroupIdCtor().construct(targetGroupId);
+            if (newGroupIdObj == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+            }
+        }
+        final String oldId = parameterGroupIdString(extended, group);
         final String oldName =
                 (String) ext(extended).extendedParameterGroupGetName().invoke(group);
         final String oldDescription =
@@ -517,31 +556,43 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         try {
             final Object groupUndo = support.beginCanvasEdit(context, PARAMETER_GROUP_UNDO_LABEL);
             support.admitSimpleUndo(groupUndo, PARAMETER_GROUP_UNDO_LABEL, group);
+            registerUndoRedoSyncListener(extended, groupUndo, () -> syncParameterGroupState(extended, context));
+            if (renamingId) {
+                ext(extended).extendedParameterGroupSetId().invoke(group, newGroupIdObj);
+            }
             ext(extended).extendedParameterGroupSetName().invoke(group, request.name());
             ext(extended).extendedParameterGroupSetDescription().invoke(group, request.description());
+            final String actualId = parameterGroupIdString(extended, group);
             final String actualName =
                     (String) ext(extended).extendedParameterGroupGetName().invoke(group);
             final String actualDescription = (String)
                     ext(extended).extendedParameterGroupGetDescription().invoke(group);
-            if (!request.name().equals(actualName) || !request.description().equals(actualDescription)) {
-                throw new IllegalStateException(
-                        "Parameter group readback mismatch: name=" + actualName + " description=" + actualDescription);
+            if (!targetGroupId.equals(actualId)
+                    || !request.name().equals(actualName)
+                    || !request.description().equals(actualDescription)) {
+                throw new IllegalStateException("Parameter group readback mismatch: id=" + actualId + " name="
+                        + actualName + " description=" + actualDescription);
             }
             support.endCanvasEditAndMarkDirty(context);
+            syncParameterGroupState(extended, context);
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback and readback unified in single boundary with fatal original preserved
             throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure, () -> {
+                final String idAfter = parameterGroupIdString(extended, group);
                 final String nameAfter =
                         (String) ext(extended).extendedParameterGroupGetName().invoke(group);
                 final String descriptionAfter = (String)
                         ext(extended).extendedParameterGroupGetDescription().invoke(group);
-                if (!Objects.equals(oldName, nameAfter) || !Objects.equals(oldDescription, descriptionAfter)) {
+                if (!Objects.equals(oldId, idAfter)
+                        || !Objects.equals(oldName, nameAfter)
+                        || !Objects.equals(oldDescription, descriptionAfter)) {
                     throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
-                            "parameter group rollback unverified: name=" + nameAfter + " description="
-                                    + descriptionAfter + " expected name=" + oldName + " description="
-                                    + oldDescription,
+                            "parameter group rollback unverified: id=" + idAfter + " name=" + nameAfter
+                                    + " description=" + descriptionAfter + " expected id=" + oldId + " name=" + oldName
+                                    + " description=" + oldDescription,
                             null);
                 }
+                syncParameterGroupState(extended, context);
             });
         }
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
@@ -666,76 +717,91 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         support.requireModelingContextSelectors();
         support.requireCanvasEditSelectors();
         support.requireSimpleUndoSelectors();
-        support.requireResolvable(modeling, Aliases.MODELING_SELECTOR, Aliases.MODELING_SELECTED_OBJECTS);
+        VerifiedCommandSupport.requireResolvable(extended, MORPH_CONSTRAINT_ALIASES.toArray(String[]::new));
+        support.requireResolvable(
+                modeling,
+                Aliases.MODELING_SELECTOR,
+                Aliases.MODELING_SELECTED_OBJECTS,
+                Aliases.MODELING_UPDATE_MANAGER,
+                Aliases.MODELING_UPDATE_INSPECTOR);
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         if (support.isCanvasEditing(context.editMode())) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        final Object source = selectedParameterControllable(extended, modeling, context);
-        if (source == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        final Object morphTargetSet =
-                ext(extended).extendedParameterControllableGetMorphTargetSet().invoke(source);
-        if (morphTargetSet == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        final Object constraints =
-                ext(extended).extendedMorphTargetSetGetConstraintSet().invoke(morphTargetSet);
-        if (constraints == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         Object morphTargetGuid = null;
         Object constraintGuid = null;
         if (request.action() != EditorMorphTargetConstraintEditRequest.Action.CLEAR) {
-            morphTargetGuid = parameterGuid(extended, context.modelSource(), request.morphTargetParameterId());
-            constraintGuid = parameterGuid(extended, context.modelSource(), request.constraintParameterId());
+            final Object morphParam = parameter(extended, context.modelSource(), request.morphTargetParameterId());
+            final Object constraintParam = parameter(extended, context.modelSource(), request.constraintParameterId());
+            morphTargetGuid = morphParam == null
+                    ? null
+                    : ext(extended).extendedParameterGetGuid().invoke(morphParam);
+            constraintGuid = constraintParam == null
+                    ? null
+                    : ext(extended).extendedParameterGetGuid().invoke(constraintParam);
             if (morphTargetGuid == null || constraintGuid == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
             }
         }
-        final Object resolvedMorphTargetGuid = morphTargetGuid;
-        final Object resolvedConstraintGuid = constraintGuid;
+        final List<Object> targetConstraintSets =
+                selectedEligibleConstraintSets(extended, modeling, context, request.action(), morphTargetGuid);
+        if (targetConstraintSets.isEmpty()) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
         final int undoPosBefore = support.undoPosition(context.editMode());
+        final Runnable sync = () -> {
+            ext(extended).extendedModelSourceUpdateInstances().invoke(context.modelSource());
+            support.refreshModelingInspector(modeling);
+        };
         try {
             final Object groupUndo = support.beginCanvasEdit(context, MORPH_CONSTRAINT_UNDO_LABEL);
-            support.admitSimpleUndo(groupUndo, MORPH_CONSTRAINT_UNDO_LABEL, constraints);
-            switch (request.action()) {
-                case CLEAR -> ext(extended).extendedMorphConstraintClear().invoke(constraints);
-                case ADD -> {
-                    if (!Boolean.TRUE.equals(ext(extended)
-                            .extendedMorphConstraintTryAdd()
-                            .invoke(
-                                    constraints,
-                                    resolvedMorphTargetGuid,
-                                    resolvedConstraintGuid,
-                                    Float.valueOf(request.constraintParameterValue()),
-                                    Float.valueOf(request.blendWeight())))) {
-                        throw new VerifiedTypedEditorCommandOperations.InvalidState();
+            registerUndoRedoSyncListener(extended, groupUndo, sync);
+            boolean anyRemoved = false;
+            for (final Object constraints : targetConstraintSets) {
+                final Object undoable = ext(extended)
+                        .extendedMorphConstraintCreateUndoDefault()
+                        .invokeStatic(constraints, null, Integer.valueOf(1), null);
+                support.admitUndoable(groupUndo, MORPH_CONSTRAINT_UNDO_LABEL, undoable);
+                switch (request.action()) {
+                    case CLEAR -> ext(extended).extendedMorphConstraintClear().invoke(constraints);
+                    case ADD -> {
+                        if (!Boolean.TRUE.equals(ext(extended)
+                                .extendedMorphConstraintTryAdd()
+                                .invoke(
+                                        constraints,
+                                        morphTargetGuid,
+                                        constraintGuid,
+                                        Float.valueOf(request.constraintParameterValue()),
+                                        Float.valueOf(request.blendWeight())))) {
+                            throw new VerifiedTypedEditorCommandOperations.InvalidState();
+                        }
+                        if (!hasMatchingConstraint(extended, constraints, morphTargetGuid, constraintGuid)) {
+                            throw new IllegalStateException("Morph target constraint add readback mismatch");
+                        }
                     }
-                    if (!hasMatchingConstraint(
-                            extended, constraints, resolvedMorphTargetGuid, resolvedConstraintGuid)) {
-                        throw new IllegalStateException("Morph target constraint add readback mismatch");
-                    }
-                }
-                case REMOVE -> {
-                    final Object matched = ext(extended)
-                            .extendedMorphConstraintFind()
-                            .invoke(constraints, resolvedMorphTargetGuid, resolvedConstraintGuid);
-                    if (!(matched instanceof Iterable<?> matchedConstraints)
-                            || !matchedConstraints.iterator().hasNext()) {
-                        throw new VerifiedTypedEditorCommandOperations.InvalidState();
-                    }
-                    ext(extended).extendedMorphConstraintRemove().invoke(constraints, matchedConstraints);
-                    if (hasMatchingConstraint(extended, constraints, resolvedMorphTargetGuid, resolvedConstraintGuid)) {
-                        throw new IllegalStateException("Morph target constraint remove readback mismatch");
+                    case REMOVE -> {
+                        final Object matched = ext(extended)
+                                .extendedMorphConstraintFind()
+                                .invoke(constraints, morphTargetGuid, constraintGuid);
+                        if (matched instanceof Iterable<?> matchedConstraints
+                                && matchedConstraints.iterator().hasNext()) {
+                            ext(extended).extendedMorphConstraintRemove().invoke(constraints, matchedConstraints);
+                            if (hasMatchingConstraint(extended, constraints, morphTargetGuid, constraintGuid)) {
+                                throw new IllegalStateException("Morph target constraint remove readback mismatch");
+                            }
+                            anyRemoved = true;
+                        }
                     }
                 }
             }
+            if (request.action() == EditorMorphTargetConstraintEditRequest.Action.REMOVE && !anyRemoved) {
+                throw new VerifiedTypedEditorCommandOperations.InvalidState();
+            }
             support.endCanvasEditAndMarkDirty(context);
+            sync.run();
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback failure prioritized over ordinary failure, but fatal original preserved
-            throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure);
+            throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure, sync);
         }
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
     }
@@ -788,14 +854,61 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         return null;
     }
 
-    /** Resolves a parameter identifier to the host's parameter GUID, or null when it is absent. */
-    private Object parameterGuid(
-            final VerifiedMemberResolver extended, final Object modelSource, final String parameterId) {
-        final Object target = parameter(extended, modelSource, parameterId);
-        return target == null ? null : ext(extended).extendedParameterGetGuid().invoke(target);
+    private boolean isValidAndUniqueGroupId(
+            final VerifiedMemberResolver extended, final Object modelSource, final String candidateId) {
+        final Object modelHandler =
+                ext(extended).extendedModelSourceGetHandler().invoke(modelSource);
+        if (modelHandler == null) {
+            return false;
+        }
+        final Object idMap = ext(extended).extendedModelHandlerGetIdMap().invoke(modelHandler);
+        if (idMap == null) {
+            return false;
+        }
+        final Object okResult = ext(extended).extendedModelHandlerIdCheckOk().readStatic();
+        if (okResult == null) {
+            return false;
+        }
+        final Object checkResult =
+                ext(extended).extendedModelHandlerValidateId().invoke(modelHandler, candidateId, Boolean.FALSE, idMap);
+        return okResult.equals(checkResult);
     }
 
-    /** Reports whether the constraint set currently contains a matching parameter-pair entry. */
+    private String parameterGroupIdString(final VerifiedMemberResolver extended, final Object group) {
+        final Object idObj = ext(extended).extendedParameterGroupGetId().invoke(group);
+        return idObj == null
+                ? null
+                : (String) ext(extended).extendedIdGetIdString().invoke(idObj);
+    }
+
+    private void registerUndoRedoSyncListener(
+            final VerifiedMemberResolver extended, final Object groupUndo, final Runnable onUndoOrRedo) {
+        final Object listener = extended.createFunctionalProxy(EXTENDED_UNDO_LISTENER_CLASS, ignored -> {
+            onUndoOrRedo.run();
+            return null;
+        });
+        ext(extended).extendedUndoableAddListener().invoke(groupUndo, listener);
+    }
+
+    private void syncParameterGroupState(
+            final VerifiedMemberResolver extended, final VerifiedCommandSupport.ModelingContext context) {
+        ext(extended).extendedModelSourceUpdateParamInstance().invoke(context.modelSource(), Boolean.TRUE);
+        final Object viewContext = context.viewContext();
+        if (viewContext == null) {
+            return;
+        }
+        final Object completePack =
+                ext(extended).extendedViewContextGetCompletePack().invoke(viewContext);
+        if (completePack == null) {
+            return;
+        }
+        final Object updateManager =
+                ext(extended).extendedCompletePackGetUpdateManager().invoke(completePack);
+        if (updateManager != null) {
+            ext(extended).extendedUpdateManagerUpdateParameter().invoke(updateManager, Boolean.FALSE);
+        }
+    }
+
     private boolean hasMatchingConstraint(
             final VerifiedMemberResolver extended,
             final Object constraints,
@@ -806,16 +919,44 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         return matched instanceof Iterable<?> entries && entries.iterator().hasNext();
     }
 
-    /** Picks the first selected modeling object that is a host parameter-controllable source. */
-    private Object selectedParameterControllable(
+    private List<Object> selectedEligibleConstraintSets(
             final VerifiedMemberResolver extended,
             final VerifiedMemberResolver modeling,
-            final VerifiedCommandSupport.ModelingContext context) {
-        for (Object candidate : support.selectedObjects(modeling, context.editMode())) {
-            if (ext(extended).extendedParameterControllableSourceClass().isInstance(candidate)) {
-                return candidate;
+            final VerifiedCommandSupport.ModelingContext context,
+            final EditorMorphTargetConstraintEditRequest.Action action,
+            final Object morphTargetGuid) {
+        final Object morphTargetUtils =
+                ext(extended).extendedMorphTargetUtilsInstance().readStatic();
+        final boolean requireBound = action != EditorMorphTargetConstraintEditRequest.Action.CLEAR;
+        final Object morphParamUtils = requireBound
+                ? ext(extended).extendedMorphTargetParameterUtilsInstance().readStatic()
+                : null;
+        if (morphTargetUtils == null || (requireBound && morphParamUtils == null)) {
+            return List.of();
+        }
+        final List<Object> result = new ArrayList<>();
+        final Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (final Object candidate : support.selectedObjects(modeling, context.editMode())) {
+            if (candidate == null
+                    || !ext(extended).extendedParameterControllableSourceClass().isInstance(candidate)
+                    || !Boolean.TRUE.equals(
+                            ext(extended).extendedMorphTargetUtilsIsSupported().invoke(morphTargetUtils, candidate))
+                    || (requireBound
+                            && !Boolean.TRUE.equals(ext(extended)
+                                    .extendedMorphTargetParameterUtilsHasMorphTarget()
+                                    .invoke(morphParamUtils, candidate, morphTargetGuid)))) {
+                continue;
+            }
+            final Object morphTargetSet = ext(extended)
+                    .extendedParameterControllableGetMorphTargetSet()
+                    .invoke(candidate);
+            final Object constraints = morphTargetSet == null
+                    ? null
+                    : ext(extended).extendedMorphTargetSetGetConstraintSet().invoke(morphTargetSet);
+            if (constraints != null && seen.add(constraints)) {
+                result.add(constraints);
             }
         }
-        return null;
+        return result;
     }
 }

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.external-psd-edit
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ ArtMesh를 우클릭해 설정된 편집기 또는 시스템 기본 앱에서 �
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.9` |
+| 버전 | `0.68.10` |
 | 플러그인 ID | `dev.turboism.plugin.external-psd-edit` |
 | 카테고리 | `modeling` |
 | 태그 | psd, texture, external-edit |
@@ -122,9 +122,13 @@ Turboism 플러그인 설정에서 **외부 PSD 편집(External PSD Edit)**을 �
 
 ## 변경 이력
 
-### 0.68.9
+### 0.68.10
 
 - 외부 애플리케이션 경로 설정의 기본값(빈 문자열)을 선언하여 인라인 및 페이지 단위 초기화 컨트롤로 기본값을 복원할 수 있도록 했습니다.
+
+### 0.68.9
+
+- 업데이트된 공유 PSD UV 알파 커버리지 평가 유틸리티에 맞춰 다시 빌드했습니다.
 
 ### 0.68.8
 

@@ -115,8 +115,9 @@ final class TriangulationMembershipPatcher implements Opcodes {
         public void visitFrame(
                 final int type, final int nLocal, final Object[] local, final int nStack, final Object[] stack) {
             require(type == F_NEW, "expanded frame required");
+            final Object[] locals = java.util.Arrays.copyOf(local, nLocal);
             final Object[] operands = nStack == 0 ? new Object[0] : java.util.Arrays.copyOf(stack, nStack);
-            buffer.recordFrame(type, nLocal, local, nStack, operands);
+            buffer.recordFrame(type, nLocal, locals, nStack, operands);
         }
 
         @Override
