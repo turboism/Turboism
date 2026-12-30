@@ -200,6 +200,40 @@ class CorePluginContextAvailableServicesTest {
     }
 
     @Test
+    void mcpConnectionsServiceIsBoundaryWrappedAndUnavailableAfterScopeClose() throws Exception {
+        final CorePluginContext.Dependencies deps = dependencies(TEMP);
+        final CorePluginContext context =
+                new CorePluginContext(deps, PluginContextEnvironment.safeMode().build());
+        try {
+            context.installMcpConnectionService(new McpConnectionService() {
+                @Override
+                public Optional<McpHttpConnection> current() {
+                    return Optional.empty();
+                }
+
+                @Override
+                public Registration publish(final McpHttpConnection connection) {
+                    return () -> {};
+                }
+            });
+            assertTrue(context.services().installed().contains(PluginService.MCP_CONNECTIONS));
+            final McpConnectionService resolved =
+                    context.services().find(McpConnectionService.class).orElseThrow();
+            assertTrue(
+                    java.lang.reflect.Proxy.isProxyClass(resolved.getClass()),
+                    "MCP_CONNECTIONS must be wrapped behind SdkBoundaryProxy");
+
+            deps.disposableScope().close();
+
+            assertFalse(context.services().installed().contains(PluginService.MCP_CONNECTIONS));
+            assertTrue(context.services().find(McpConnectionService.class).isEmpty());
+        } finally {
+            deps.disposableScope().close();
+            deps.runtimeScheduler().shutdown();
+        }
+    }
+
+    @Test
     void serviceDirectoryMirrorsAccessorsAndInstalledSet() {
         final CorePluginContext context = new CorePluginContext(
                 dependencies(TEMP), PluginContextEnvironment.safeMode().build());

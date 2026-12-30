@@ -630,8 +630,8 @@
         "maxIncoming": 12
       },
       "dev.turboism.sdk.cubism.model": {
-        "maxOutgoing": 16,
-        "maxIncoming": 23
+        "maxOutgoing": 17,
+        "maxIncoming": 24
       },
       "dev.turboism.sdk.plugin": {
         "maxOutgoing": 51,
@@ -665,7 +665,7 @@
     ":plugins:mcp": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1497,
+        "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1495,
         "dev/turboism/plugin/mcp/domain/animation/McpAnimationProjection.java": 1097,
         "dev/turboism/plugin/mcp/domain/common/McpKeyformWritePlan.java": 1101,
         "dev/turboism/plugin/mcp/domain/common/McpTransactionDomain.java": 1077,

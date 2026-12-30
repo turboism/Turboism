@@ -45,6 +45,7 @@ class CompleteCubismModelReadApiContractTest {
                 "mocInfo",
                 "modelEditing",
                 "modelInstances",
+                "modelingSolo",
                 "motionSyncSettings",
                 "name",
                 "namingIndex",
