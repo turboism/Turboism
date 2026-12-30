@@ -425,16 +425,14 @@ public final class LocalPluginRuntime implements AutoCloseable {
         final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService resolvedFileChooserHistory =
                 fileChooserHistory != null
                         ? fileChooserHistory
-                        : new dev.turboism.filechooser.RuntimeFileChooserHistoryService(() -> {
-                            final dev.turboism.config.RuntimeConfigRepository config =
-                                    new dev.turboism.config.RuntimeConfigRepository(
-                                            home, diagnostic -> log.warn("config", diagnostic));
-                            return config.read()
-                                    .path("hooks")
-                                    .path("startup")
-                                    .path("separateExportSaveDirectory")
-                                    .asBoolean(false);
-                        });
+                        : new dev.turboism.filechooser.RuntimeFileChooserHistoryService(
+                                () -> new dev.turboism.config.RuntimeConfigRepository(
+                                                home, diagnostic -> log.warn("config", diagnostic))
+                                        .read()
+                                        .path("hooks")
+                                        .path("startup")
+                                        .path("separateExportSaveDirectory")
+                                        .asBoolean(false));
         final KernelPluginRuntimeResources resources = KernelPluginRuntimeResources.create(
                 home,
                 scheduler,
@@ -481,6 +479,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
                 this::pluginDisplayName,
                 message -> log.warn("keybindings", message),
                 dev.turboism.adapter.cubism.command.NativeEditorCommandIds::commandIdForNativeId);
+        this.keybindingService.attachEventBroker(contextFactory.eventBroker());
         contextFactory.bindKeybindings(
                 keybindingService, (r, q) -> !closed.get() && coreShell != null && coreShell.showKeybindings(r, q));
         this.log = log;
