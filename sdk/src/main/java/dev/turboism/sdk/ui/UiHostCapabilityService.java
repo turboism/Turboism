@@ -483,7 +483,13 @@ public interface UiHostCapabilityService {
      * @param notification validated native canvas-hint request
      * @param condition evaluated on each tick; the hint stays while it returns true
      * @return a handle that stops the watch and clears the hint
+     * @deprecated Since 0.70.20. Periodic UI-thread polling for canvas hints is deprecated.
+     *     Subscribe to state-change events and manage persistent hints with
+     *     {@link #notifyCanvasHint(CanvasHintNotification)} or
+     *     {@link #notifyDismissibleCanvasHint(CanvasHintNotification)} using
+     *     {@link CanvasHintNotification#UNTIL_DISMISSED} and {@link CanvasHintHandle#close()}.
      */
+    @Deprecated(since = "0.70.20", forRemoval = false)
     default Registration showCanvasHintWhile(
             final UiScheduler scheduler,
             final CanvasHintNotification notification,

@@ -102,6 +102,36 @@ public record TransformConstraintDefinition(
         requireMix(mixShearY, "mixShearY");
     }
 
+    /**
+     * Returns a copy with updated enabled state.
+     *
+     * @param newEnabled new enabled flag
+     * @return updated transform constraint
+     */
+    public TransformConstraintDefinition withEnabled(final boolean newEnabled) {
+        return new TransformConstraintDefinition(
+                id,
+                name,
+                order,
+                targetBoneId,
+                constrainedBoneIds,
+                offsetX,
+                offsetY,
+                offsetRotationDeg,
+                offsetScaleX,
+                offsetScaleY,
+                offsetShearY,
+                mixRotate,
+                mixX,
+                mixY,
+                mixScaleX,
+                mixScaleY,
+                mixShearY,
+                local,
+                relative,
+                newEnabled);
+    }
+
     private static void requireFinite(final double value, final String name) {
         if (!Double.isFinite(value)) {
             throw new IllegalArgumentException(name + " must be finite, got " + value);

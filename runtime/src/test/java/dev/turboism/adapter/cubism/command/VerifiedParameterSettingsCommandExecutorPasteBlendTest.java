@@ -167,6 +167,8 @@ final class VerifiedParameterSettingsCommandExecutorPasteBlendTest {
                     StaticSelector.method(
                             Aliases.CANVAS_CURRENT_VIEW_CONTEXT, app, "currentViewContext", "()L" + view + ";", PUBLIC),
                     StaticSelector.classSelector(Aliases.CANVAS_MODELING_VIEW, view),
+                    StaticSelector.classSelector(
+                            Aliases.CANVAS_FORM_ANIMATION_VIEW, internal(FakeFormAnimationViewContext.class)),
                     StaticSelector.method(Aliases.CANVAS_MODELING_DOC, view, "modelingDoc", "()L" + doc + ";", PUBLIC),
                     StaticSelector.method(Aliases.CANVAS_EDIT_MODE, doc, "editMode", "()L" + edit + ";", PUBLIC),
                     StaticSelector.classSelector(Aliases.CANVAS_EDIT_MODE_MAIN, edit),
@@ -268,17 +270,18 @@ final class VerifiedParameterSettingsCommandExecutorPasteBlendTest {
 
     public static final class FakeApp {
         public static FakeApp instance;
+        public boolean formAnimationViewActive;
 
         public static FakeApp instance() {
             return instance;
         }
 
         public FakeViewContext currentViewContext() {
-            return new FakeViewContext();
+            return formAnimationViewActive ? new FakeFormAnimationViewContext() : new FakeViewContext();
         }
     }
 
-    public static final class FakeViewContext {
+    public static class FakeViewContext {
         public FakeDocument modelingDoc() {
             return new FakeDocument();
         }
@@ -287,6 +290,8 @@ final class VerifiedParameterSettingsCommandExecutorPasteBlendTest {
             return new Object();
         }
     }
+
+    public static final class FakeFormAnimationViewContext extends FakeViewContext {}
 
     public static final class FakeDocument {
         public FakeModelSource modelSource() {
