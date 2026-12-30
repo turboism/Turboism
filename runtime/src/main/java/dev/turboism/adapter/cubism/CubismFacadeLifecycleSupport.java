@@ -196,6 +196,44 @@ final class CubismFacadeLifecycleSupport {
                         confirmedPredicate);
     }
 
+    record DeferredProgrammaticExport(
+            ExportLifecycleCoordinator coordinator, ExportLifecycleCoordinator.Invocation invocation) {}
+
+    static DeferredProgrammaticExport beginDeferredProgrammaticExport(
+            final CubismFacadeImpl facade,
+            final ExportLifecycleEvent.Kind kind,
+            final String explicitModelId,
+            final Optional<String> targetName,
+            final String commandId) {
+        final ExportLifecycleCoordinator exportLifecycle =
+                facade.editorObjectLifecycle == null ? null : facade.editorObjectLifecycle.exportLifecycle();
+        if (exportLifecycle == null || exportLifecycle.isActiveOnCurrentThread()) {
+            return null;
+        }
+        final ExportLifecycleEvent.Descriptor descriptor = buildProgrammaticExportDescriptor(
+                facade,
+                kind,
+                ExportLifecycleEvent.Origin.SDK_PROGRAMMATIC_EXPORT,
+                explicitModelId,
+                targetName,
+                commandId);
+        final ExportLifecycleCoordinator.Invocation invocation = exportLifecycle.beginDeferred(descriptor);
+        if (invocation.isCancelled()) {
+            final String reason = invocation.cancellationReason().orElse(EXPORT_CANCELLED_FALLBACK);
+            throw new IllegalStateException("Export was vetoed (" + commandId + "): " + reason);
+        }
+        return new DeferredProgrammaticExport(exportLifecycle, invocation);
+    }
+
+    static <T> T runActivatedProgrammaticExport(
+            final DeferredProgrammaticExport deferred, final Supplier<T> action, final Predicate<T> successPredicate) {
+        if (deferred == null) {
+            return action.get();
+        }
+        deferred.coordinator().activateBefore(deferred.invocation());
+        return executeProgrammaticExport(deferred.coordinator(), deferred.invocation(), action, successPredicate);
+    }
+
     static <T> T runProgrammaticExport(
             final CubismFacadeImpl facade,
             final ExportLifecycleEvent.Kind kind,
@@ -221,6 +259,14 @@ final class CubismFacadeLifecycleSupport {
             final String reason = invocation.cancellationReason().orElse(EXPORT_CANCELLED_FALLBACK);
             throw new IllegalStateException("Export was vetoed (" + commandId + "): " + reason);
         }
+        return executeProgrammaticExport(exportLifecycle, invocation, action, successPredicate);
+    }
+
+    private static <T> T executeProgrammaticExport(
+            final ExportLifecycleCoordinator exportLifecycle,
+            final ExportLifecycleCoordinator.Invocation invocation,
+            final Supplier<T> action,
+            final Predicate<T> successPredicate) {
         final T result;
         try {
             result = exportLifecycle.runWithinActiveScope(action);
