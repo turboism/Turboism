@@ -852,6 +852,7 @@ class VerifiedTypedEditorCommandAdapterTest {
                 case "scene" -> sceneView;
                 case "raw-scene-doc" -> sceneDocument;
                 case "modeling" -> view;
+                case "form-animation" -> new FakeFormAnimationView();
                 default -> new FakeView();
             };
         }
@@ -1020,6 +1021,8 @@ class VerifiedTypedEditorCommandAdapterTest {
                     "()L" + pack + ";",
                     StaticSelector.ACCESS_PUBLIC));
             selectors.add(StaticSelector.classSelector("cubism.editor-command.canvas.modeling-view", view));
+            selectors.add(StaticSelector.classSelector(
+                    "cubism.editor-command.canvas.form-animation-view", internal(FakeFormAnimationView.class)));
             selectors.add(StaticSelector.method(
                     "cubism.editor-command.canvas.modeling-doc",
                     view,
@@ -1375,6 +1378,8 @@ class VerifiedTypedEditorCommandAdapterTest {
             }
         }
 
+        final class FakeFormAnimationView extends FakeModelingView {}
+
         public static final class FakeCSize {
             private final int width;
             private final int height;
@@ -1393,7 +1398,7 @@ class VerifiedTypedEditorCommandAdapterTest {
             }
         }
 
-        final class FakeModelingView extends FakeView {
+        class FakeModelingView extends FakeView {
             public FakeModelingDocument getDoc() {
                 return FakeHost.this.document;
             }

@@ -114,6 +114,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ### 0.68.13
 
+- Expose typed configuration key default values through shared settings bindings so inline and page-level reset controls restore plugin settings.
+
+### 0.68.12
+
 - Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.11
