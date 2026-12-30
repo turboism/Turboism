@@ -4,16 +4,28 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.archive.RuntimeDocumentArchiveService;
+import dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks;
+import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
+import dev.turboism.adapter.cubism.editor.object.EditorModelObjectLifecycleSupport;
 import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
+import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
+import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.event.LifecycleOperationVetoedException;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent;
+import dev.turboism.sdk.cubism.command.EditorAutoCreateDeformersRequest;
 import dev.turboism.sdk.cubism.command.EditorCanvasSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -22,19 +34,28 @@ import dev.turboism.sdk.cubism.command.EditorExportModelAsPsdRequest;
 import dev.turboism.sdk.cubism.command.EditorExternalAppSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
+import dev.turboism.sdk.cubism.command.EditorGenerateMeshInMeshEditorModeRequest;
+import dev.turboism.sdk.cubism.command.EditorGenerateMeshInModelingModeRequest;
 import dev.turboism.sdk.cubism.command.EditorGridSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.command.EditorResizeArtMeshWithScaleRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeModelRequest;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.hook.SemanticOperationHooks;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
 import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.ui.UserFileHandle;
@@ -43,9 +64,13 @@ import dev.turboism.sdk.ui.UserFileLifetime;
 import dev.turboism.sdk.ui.UserFileMode;
 import dev.turboism.test.Stubs;
 import dev.turboism.testkit.RuntimeTestKit;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -55,6 +80,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class RuntimeEditorCommandServiceTest {
     @Test
@@ -1937,5 +1963,533 @@ class RuntimeEditorCommandServiceTest {
                 EditorCommandResult.Status.REJECTED, service.execute(request).status());
         assertEquals(callsBeforeVeto, adapterCalls.get());
         assertTrue(semanticPhases.isEmpty(), "ExportLifecycleEvent.BeforeVeto must suppress semantic lifecycle");
+    }
+
+    @Test
+    void deferredFileCommandsSuppressSemanticEventsOnDownstreamVetoAndEmitWhenAdmitted() {
+        final List<EditorFileCommand> guardedFileCommands = List.of(
+                EditorFileCommand.REIMPORT_PSD,
+                EditorFileCommand.REPLACE_MODEL,
+                EditorFileCommand.REPLACE_MODEL_RESOURCE,
+                EditorFileCommand.MODELING_TEMPLATE);
+
+        for (final EditorFileCommand command : guardedFileCommands) {
+            final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+            final SemanticOperationLifecycleCoordinator semanticCoordinator =
+                    new SemanticOperationLifecycleCoordinator();
+            semanticCoordinator.attachEventBroker(broker);
+
+            final List<String> events = new CopyOnWriteArrayList<>();
+            final RuntimeEventBroker.Owner observer = broker.admit("deferred.file." + command.name());
+            broker.subscribe(observer.key(), CubismOperationLifecycleEvent.class, event -> {
+                if (event instanceof CubismOperationLifecycleEvent.Before) {
+                    events.add("SEM_BEFORE:" + event.operation().operation());
+                } else if (event instanceof CubismOperationLifecycleEvent.On) {
+                    events.add("SEM_ON:" + event.operation().operation());
+                } else if (event instanceof CubismOperationLifecycleEvent.After after) {
+                    events.add("SEM_AFTER:" + event.operation().operation() + ":" + after.confirmed());
+                }
+            });
+            observer.activate();
+
+            final AtomicBoolean vetoDownstream = new AtomicBoolean(true);
+            final EditorCommandAdapter vetoGuardedAdapter = new VetoGuardedTestAdapter(
+                    resolved -> {
+                        if (vetoDownstream.get()) {
+                            return new EditorCommandResult(EditorCommandResult.Status.REJECTED, resolved.commandId());
+                        }
+                        return DeferredSemanticLifecycleScope.enterIfPresent(
+                                () -> {
+                                    events.add(
+                                            "DOMAIN_WORK:" + resolved.command().name());
+                                    return new EditorCommandResult(
+                                            EditorCommandResult.Status.EXECUTED, resolved.commandId());
+                                },
+                                EditorCommandResult::executed);
+                    },
+                    req -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, req.commandId()));
+
+            final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                    vetoGuardedAdapter,
+                    fullFileAndModelGate(),
+                    req -> new ResolvedEditorFileCommand(
+                            req.command(), Path.of("/tmp/" + req.file().displayName()), req.overwritePolicy(), false),
+                    () -> true,
+                    semanticCoordinator);
+
+            final EditorFileCommandRequest request = new EditorFileCommandRequest(
+                    command, handle(UserFileMode.READ, "sample.cmo3", false), EditorOverwritePolicy.REJECT_EXISTING);
+
+            // 1. Downstream veto -> REJECTED and zero CubismOperationLifecycleEvent phases
+            final EditorCommandResult vetoed = service.execute(request);
+            assertEquals(EditorCommandResult.Status.REJECTED, vetoed.status(), command.id());
+            assertTrue(events.isEmpty(), "Downstream veto must leak zero semantic events for " + command.id());
+
+            // 2. Downstream admit -> Semantic Before wraps domain work, followed by On and After(true)
+            vetoDownstream.set(false);
+            final EditorCommandResult executed = service.execute(request);
+            assertEquals(EditorCommandResult.Status.EXECUTED, executed.status(), command.id());
+            assertEquals(4, events.size(), command.id() + " -> " + events);
+            assertTrue(events.get(0).startsWith("SEM_BEFORE:"), command.id());
+            assertEquals("DOMAIN_WORK:" + command.name(), events.get(1), command.id());
+            assertTrue(events.get(2).startsWith("SEM_ON:"), command.id());
+            assertTrue(events.get(3).endsWith(":true"), command.id());
+        }
+    }
+
+    @Test
+    void modelingTemplateVetoExceptionMapsToRejectedInsteadOfInvalidState(@TempDir final Path tempDir)
+            throws IOException {
+        final Path templateFile = tempDir.resolve("tpl.cmo3");
+        Files.writeString(templateFile, "stub", StandardCharsets.UTF_8);
+
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final SemanticOperationLifecycleCoordinator semanticCoordinator = new SemanticOperationLifecycleCoordinator();
+        semanticCoordinator.attachEventBroker(broker);
+        final List<String> semanticEvents = new CopyOnWriteArrayList<>();
+        final RuntimeEventBroker.Owner observer = broker.admit("modeling-template.veto.observe");
+        broker.subscribe(observer.key(), CubismOperationLifecycleEvent.class, e -> semanticEvents.add(e.toString()));
+        observer.activate();
+
+        final VerifiedMemberResolver minimalResolver = TestVerifiedResolvers.create(
+                "5.3.05",
+                "adapter.editor-ui.file-commands",
+                Set.of("cubism.editor-ui.file-commands"),
+                List.of(EditorTestFixtures.method("dummy.method", Object.class, "toString", "()Ljava/lang/String;")),
+                RuntimeEditorCommandServiceTest.class.getClassLoader());
+        final VerifiedEditorFileCommandOperations fileOps =
+                new VerifiedEditorFileCommandOperations(minimalResolver, null, "app", null, file -> {
+                    throw new LifecycleOperationVetoedException("Model template file apply", "blocked-by-policy");
+                });
+        final VerifiedSnapshotCommandExecutor snapshotExecutor = new VerifiedSnapshotCommandExecutor(fileOps);
+        final EditorCommandAdapter vetoGuardedAdapter = new VetoGuardedTestAdapter(
+                snapshotExecutor::modelingTemplate,
+                req -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, req.commandId()));
+        final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                vetoGuardedAdapter,
+                fullFileAndModelGate(),
+                req -> new ResolvedEditorFileCommand(req.command(), templateFile, req.overwritePolicy(), false),
+                () -> true,
+                semanticCoordinator);
+        final EditorFileCommandRequest request = new EditorFileCommandRequest(
+                EditorFileCommand.MODELING_TEMPLATE,
+                handle(UserFileMode.READ, "tpl.cmo3", false),
+                EditorOverwritePolicy.REJECT_EXISTING);
+
+        final EditorCommandResult result = service.execute(request);
+        assertEquals(EditorCommandResult.Status.REJECTED, result.status());
+        assertTrue(semanticEvents.isEmpty(), "MODELING_TEMPLATE veto must leak zero semantic lifecycle events");
+    }
+
+    @Test
+    void exportEmbeddedModelCoordinatesTwoPhaseExportAndArchiveVetoWithoutLeakage(@TempDir final Path tempDir)
+            throws IOException {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final SemanticOperationLifecycleCoordinator semanticCoordinator = new SemanticOperationLifecycleCoordinator();
+        semanticCoordinator.attachEventBroker(broker);
+        final ExportLifecycleCoordinator exportCoordinator = new ExportLifecycleCoordinator(broker);
+        final RuntimeDocumentArchiveService archiveService = new RuntimeDocumentArchiveService();
+        archiveService.attachEventBroker(broker);
+
+        final List<String> trace = new CopyOnWriteArrayList<>();
+        final AtomicBoolean vetoExport = new AtomicBoolean(false);
+        final AtomicBoolean vetoArchive = new AtomicBoolean(false);
+
+        final RuntimeEventBroker.Owner vetoOwner = broker.admit("two-phase.export.veto");
+        broker.subscribe(vetoOwner.key(), ExportLifecycleEvent.BeforeVeto.class, event -> {
+            trace.add("EXPORT_BEFORE_VETO");
+            if (vetoExport.get()) {
+                event.cancel("outer-export-veto");
+            }
+        });
+        broker.subscribe(vetoOwner.key(), DocumentArchiveLifecycleEvent.BeforeVeto.class, event -> {
+            trace.add("ARCHIVE_BEFORE_VETO");
+            if (vetoArchive.get()) {
+                event.cancel("inner-archive-veto");
+            }
+        });
+        vetoOwner.activate();
+
+        final RuntimeEventBroker.Owner observer = broker.admit("two-phase.export.observe");
+        broker.subscribe(observer.key(), ExportLifecycleEvent.Before.class, e -> trace.add("EXPORT_BEFORE"));
+        broker.subscribe(observer.key(), ExportLifecycleEvent.On.class, e -> trace.add("EXPORT_ON"));
+        broker.subscribe(
+                observer.key(), ExportLifecycleEvent.After.class, e -> trace.add("EXPORT_AFTER:" + e.succeeded()));
+        broker.subscribe(observer.key(), CubismOperationLifecycleEvent.Before.class, e -> trace.add("SEM_BEFORE"));
+        broker.subscribe(observer.key(), CubismOperationLifecycleEvent.On.class, e -> trace.add("SEM_ON"));
+        broker.subscribe(
+                observer.key(),
+                CubismOperationLifecycleEvent.After.class,
+                e -> trace.add("SEM_AFTER:" + e.confirmed()));
+        broker.subscribe(observer.key(), DocumentArchiveLifecycleEvent.Before.class, e -> trace.add("ARCHIVE_BEFORE"));
+        broker.subscribe(observer.key(), DocumentArchiveLifecycleEvent.On.class, e -> trace.add("ARCHIVE_ON"));
+        broker.subscribe(
+                observer.key(),
+                DocumentArchiveLifecycleEvent.After.class,
+                e -> trace.add("ARCHIVE_AFTER:" + e.succeeded()));
+        observer.activate();
+
+        final AtomicInteger adapterCalls = new AtomicInteger();
+        final Path companionPath = tempDir.resolve("model.model3.json");
+        final EditorCommandAdapter vetoGuardedAdapter = new VetoGuardedTestAdapter(
+                resolved -> {
+                    adapterCalls.incrementAndGet();
+                    try {
+                        final Path effectivePath = RuntimeModelExportHooks.resolveEffectivePath(resolved.file());
+                        final boolean written = RuntimeModelExportHooks.writeExportBundle(
+                                "doc-embed",
+                                resolved.file(),
+                                effectivePath,
+                                new byte[] {1, 2, 3, 4},
+                                Map.of(companionPath, "{\"Version\":3}".getBytes(StandardCharsets.UTF_8)),
+                                path -> true);
+                        return new EditorCommandResult(
+                                written ? EditorCommandResult.Status.EXECUTED : EditorCommandResult.Status.REJECTED,
+                                resolved.commandId());
+                    } catch (IOException failure) {
+                        return new EditorCommandResult(EditorCommandResult.Status.FAILED, resolved.commandId());
+                    }
+                },
+                req -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, req.commandId()));
+
+        final Path moc3Target = tempDir.resolve("model.moc3");
+        final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                vetoGuardedAdapter,
+                fullFileAndModelGate(),
+                req -> new ResolvedEditorFileCommand(req.command(), moc3Target, req.overwritePolicy(), true),
+                () -> true,
+                semanticCoordinator,
+                exportCoordinator,
+                () -> new RuntimeEditorCommandService.ExportIdentity(Optional.of("doc-embed"), Optional.of("model-1")));
+        final EditorFileCommandRequest request = new EditorFileCommandRequest(
+                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                handle(UserFileMode.WRITE, "model.moc3", true),
+                EditorOverwritePolicy.REPLACE_EXISTING);
+
+        final RuntimeModelExportHooks.Hook previousHook = RuntimeModelExportHooks.active();
+        final RuntimeModelExportHooks.Hook archiveHook = new RuntimeModelExportHooks.Hook() {
+            @Override
+            public Path resolveTargetSavePath(final Path requestedPath) {
+                return requestedPath;
+            }
+
+            @Override
+            public Path exportRuntimeModel(
+                    final String documentId, final Path requestedMoc3Path, final byte[] moc3Payload)
+                    throws IOException {
+                return archiveService.exportRuntimeModel(documentId, requestedMoc3Path, moc3Payload);
+            }
+        };
+        try {
+            RuntimeModelExportHooks.set(archiveHook);
+
+            // 1. Outer ExportLifecycleEvent.BeforeVeto cancels: immediate REJECTED, adapter & archive veto never run
+            vetoExport.set(true);
+            vetoArchive.set(false);
+            assertEquals(
+                    EditorCommandResult.Status.REJECTED,
+                    service.execute(request).status());
+            assertEquals(0, adapterCalls.get());
+            assertEquals(List.of("EXPORT_BEFORE_VETO"), List.copyOf(trace));
+            assertFalse(Files.exists(moc3Target));
+            assertFalse(Files.exists(companionPath));
+
+            // 2. Inner DocumentArchiveLifecycleEvent.BeforeVeto cancels: zero Before/On/After on export, semantic, or
+            // archive; zero disk writes
+            trace.clear();
+            vetoExport.set(false);
+            vetoArchive.set(true);
+            assertEquals(
+                    EditorCommandResult.Status.REJECTED,
+                    service.execute(request).status());
+            assertEquals(1, adapterCalls.get());
+            assertEquals(List.of("EXPORT_BEFORE_VETO", "ARCHIVE_BEFORE_VETO"), List.copyOf(trace));
+            assertFalse(Files.exists(moc3Target));
+            assertFalse(Files.exists(companionPath));
+
+            // 3. Both allow: nested Before (Export -> Semantic -> Archive) and symmetric On/After(true)
+            trace.clear();
+            vetoArchive.set(false);
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(request).status());
+            assertEquals(
+                    List.of(
+                            "EXPORT_BEFORE_VETO",
+                            "ARCHIVE_BEFORE_VETO",
+                            "EXPORT_BEFORE",
+                            "SEM_BEFORE",
+                            "ARCHIVE_BEFORE",
+                            "ARCHIVE_ON",
+                            "ARCHIVE_AFTER:true",
+                            "SEM_ON",
+                            "SEM_AFTER:true",
+                            "EXPORT_ON",
+                            "EXPORT_AFTER:true"),
+                    List.copyOf(trace));
+            assertTrue(Files.exists(moc3Target));
+            assertTrue(Files.exists(companionPath));
+
+            // 4. Unbound RuntimeModelExportHooks (hook == null): still emits complete Export + Semantic lifecycle
+            Files.deleteIfExists(moc3Target);
+            Files.deleteIfExists(companionPath);
+            trace.clear();
+            RuntimeModelExportHooks.set(null);
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(request).status());
+            assertEquals(
+                    List.of(
+                            "EXPORT_BEFORE_VETO",
+                            "EXPORT_BEFORE",
+                            "SEM_BEFORE",
+                            "SEM_ON",
+                            "SEM_AFTER:true",
+                            "EXPORT_ON",
+                            "EXPORT_AFTER:true"),
+                    List.copyOf(trace));
+            assertTrue(Files.exists(moc3Target));
+            assertTrue(Files.exists(companionPath));
+        } finally {
+            RuntimeModelExportHooks.set(previousHook);
+        }
+    }
+
+    @Test
+    void deferredParameterizedCommandsSuppressSemanticEventsOnDomainVetoAndEmitWhenAdmitted() {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final SemanticOperationLifecycleCoordinator semanticCoordinator = new SemanticOperationLifecycleCoordinator();
+        semanticCoordinator.attachEventBroker(broker);
+        final MeshEditLifecycleEvents meshEvents = new MeshEditLifecycleEvents();
+        meshEvents.attachEventBroker(broker);
+        final ModelObjectLifecycleEvents objectEvents = new ModelObjectLifecycleEvents();
+        objectEvents.attachEventBroker(broker);
+
+        final List<String> trace = new CopyOnWriteArrayList<>();
+        final AtomicBoolean vetoMesh = new AtomicBoolean(true);
+        final AtomicBoolean vetoObject = new AtomicBoolean(true);
+
+        final RuntimeEventBroker.Owner vetoOwner = broker.admit("deferred.param.veto");
+        broker.subscribe(vetoOwner.key(), MeshEditLifecycleEvent.BeforeVeto.class, event -> {
+            trace.add("MESH_BEFORE_VETO:" + event.operation());
+            if (vetoMesh.get()) {
+                event.cancel("mesh-blocked");
+            }
+        });
+        broker.subscribe(vetoOwner.key(), ModelObjectLifecycleEvent.BeforeVeto.class, event -> {
+            trace.add("OBJECT_BEFORE_VETO:" + event.operation());
+            if (vetoObject.get()) {
+                event.cancel("object-blocked");
+            }
+        });
+        vetoOwner.activate();
+
+        final RuntimeEventBroker.Owner observer = broker.admit("deferred.param.observe");
+        broker.subscribe(observer.key(), CubismOperationLifecycleEvent.Before.class, e -> trace.add("SEM_BEFORE"));
+        broker.subscribe(observer.key(), CubismOperationLifecycleEvent.On.class, e -> trace.add("SEM_ON"));
+        broker.subscribe(
+                observer.key(),
+                CubismOperationLifecycleEvent.After.class,
+                e -> trace.add("SEM_AFTER:" + e.confirmed()));
+        broker.subscribe(observer.key(), MeshEditLifecycleEvent.Before.class, e -> trace.add("MESH_BEFORE"));
+        broker.subscribe(observer.key(), MeshEditLifecycleEvent.On.class, e -> trace.add("MESH_ON"));
+        broker.subscribe(
+                observer.key(), MeshEditLifecycleEvent.After.class, e -> trace.add("MESH_AFTER:" + e.succeeded()));
+        broker.subscribe(observer.key(), ModelObjectLifecycleEvent.Before.class, e -> trace.add("OBJECT_BEFORE"));
+        broker.subscribe(observer.key(), ModelObjectLifecycleEvent.On.class, e -> trace.add("OBJECT_ON"));
+        broker.subscribe(
+                observer.key(), ModelObjectLifecycleEvent.After.class, e -> trace.add("OBJECT_AFTER:" + e.succeeded()));
+        observer.activate();
+
+        final EditorCommandAdapter vetoGuardedAdapter = new VetoGuardedTestAdapter(
+                resolved -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, resolved.commandId()),
+                request -> switch (request.command()) {
+                    case RESIZE_ARTMESH_WITH_SCALE ->
+                        meshEvents.runLifecycle(
+                                MeshEditLifecycleEvent.Operation.RESIZE_WITH_SCALE,
+                                1,
+                                () -> new EditorCommandResult(EditorCommandResult.Status.REJECTED, request.commandId()),
+                                () -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId()),
+                                EditorCommandResult::executed);
+                    case GENERATE_MESH_IN_MODELING_MODE, GENERATE_MESH_IN_MESH_EDITOR_MODE ->
+                        meshEvents.runLifecycle(
+                                MeshEditLifecycleEvent.Operation.GENERATE_MESH,
+                                1,
+                                () -> new EditorCommandResult(EditorCommandResult.Status.REJECTED, request.commandId()),
+                                () -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId()),
+                                EditorCommandResult::executed);
+                    case AUTO_CREATE_DEFORMERS ->
+                        EditorModelObjectLifecycleSupport.runCreateHeterogeneousBatch(
+                                objectEvents,
+                                List.of(new EditorModelObjectLifecycleSupport.CreateRequest(
+                                        ModelObjectKind.WARP_DEFORMER, Optional.empty(), Optional.of("AutoDeformer"))),
+                                () -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId()),
+                                result -> List.of(new EditorModelObjectLifecycleSupport.CreatedObject(
+                                        ModelObjectKind.WARP_DEFORMER,
+                                        new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "D_AUTO_1"),
+                                        Optional.of("AutoDeformer"))));
+                    default -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
+                });
+
+        final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                vetoGuardedAdapter, fullFileAndModelGate(), req -> null, () -> true, semanticCoordinator);
+
+        final List<EditorParameterizedRequest> requests = List.of(
+                new EditorResizeArtMeshWithScaleRequest(1.5, 1.5),
+                new EditorGenerateMeshInModelingModeRequest(20, 20, 5),
+                new EditorGenerateMeshInMeshEditorModeRequest(20, 20, 5),
+                new EditorAutoCreateDeformersRequest(
+                        "auto", true, Map.of(new ArtMeshId("ArtMesh1"), AutoDeformerSlot.FACE)));
+
+        for (final EditorParameterizedRequest request : requests) {
+            trace.clear();
+            vetoMesh.set(true);
+            vetoObject.set(true);
+            final boolean isObject = request.command() == EditorParameterizedCommand.AUTO_CREATE_DEFORMERS;
+            final EditorCommandResult vetoed = service.execute(request);
+            assertEquals(
+                    isObject ? EditorCommandResult.Status.FAILED : EditorCommandResult.Status.REJECTED,
+                    vetoed.status(),
+                    request.commandId());
+            assertTrue(
+                    trace.stream().noneMatch(entry -> entry.startsWith("SEM_")),
+                    "Vetoed parameterized command must leak zero semantic events: " + request.commandId() + " -> "
+                            + trace);
+
+            trace.clear();
+            vetoMesh.set(false);
+            vetoObject.set(false);
+            final EditorCommandResult executed = service.execute(request);
+            assertEquals(EditorCommandResult.Status.EXECUTED, executed.status(), request.commandId());
+            assertEquals(
+                    isObject
+                            ? List.of(
+                                    "OBJECT_BEFORE_VETO:CREATE",
+                                    "SEM_BEFORE",
+                                    "OBJECT_BEFORE",
+                                    "OBJECT_ON",
+                                    "OBJECT_AFTER:true",
+                                    "SEM_ON",
+                                    "SEM_AFTER:true")
+                            : List.of(
+                                    "MESH_BEFORE_VETO:"
+                                            + (request.command() == EditorParameterizedCommand.RESIZE_ARTMESH_WITH_SCALE
+                                                    ? "RESIZE_WITH_SCALE"
+                                                    : "GENERATE_MESH"),
+                                    "SEM_BEFORE",
+                                    "MESH_BEFORE",
+                                    "MESH_ON",
+                                    "MESH_AFTER:true",
+                                    "SEM_ON",
+                                    "SEM_AFTER:true"),
+                    List.copyOf(trace),
+                    request.commandId());
+        }
+    }
+
+    @Test
+    void unclaimedDeferredScopeDefensiveFallbackEmitsLifecycleOnExecutedAndExportCoordinatorIsIdempotent() {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final SemanticOperationLifecycleCoordinator semanticCoordinator = new SemanticOperationLifecycleCoordinator();
+        semanticCoordinator.attachEventBroker(broker);
+        final ExportLifecycleCoordinator exportCoordinator = new ExportLifecycleCoordinator(broker);
+
+        final List<String> trace = new CopyOnWriteArrayList<>();
+        final RuntimeEventBroker.Owner observer = broker.admit("deferred.fallback.observe");
+        broker.subscribe(observer.key(), ExportLifecycleEvent.Before.class, e -> trace.add("EXPORT_BEFORE"));
+        broker.subscribe(observer.key(), ExportLifecycleEvent.On.class, e -> trace.add("EXPORT_ON"));
+        broker.subscribe(
+                observer.key(), ExportLifecycleEvent.After.class, e -> trace.add("EXPORT_AFTER:" + e.succeeded()));
+        broker.subscribe(observer.key(), CubismOperationLifecycleEvent.Before.class, e -> trace.add("SEM_BEFORE"));
+        broker.subscribe(observer.key(), CubismOperationLifecycleEvent.On.class, e -> trace.add("SEM_ON"));
+        broker.subscribe(
+                observer.key(),
+                CubismOperationLifecycleEvent.After.class,
+                e -> trace.add("SEM_AFTER:" + e.confirmed()));
+        observer.activate();
+
+        // 1. Defensive fallback on VetoGuarded adapter that returns EXECUTED without claiming
+        // DeferredSemanticLifecycleScope
+        final EditorCommandAdapter unclaimedAdapter = new VetoGuardedTestAdapter(
+                resolved -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, resolved.commandId()),
+                req -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, req.commandId()));
+        final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                unclaimedAdapter,
+                fullFileAndModelGate(),
+                req -> new ResolvedEditorFileCommand(
+                        req.command(), Path.of("/tmp/" + req.file().displayName()), req.overwritePolicy(), true),
+                () -> true,
+                semanticCoordinator,
+                exportCoordinator);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                service.execute(new EditorFileCommandRequest(
+                                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                                handle(UserFileMode.WRITE, "fallback.moc3", true),
+                                EditorOverwritePolicy.REPLACE_EXISTING))
+                        .status());
+        assertEquals(
+                List.of("EXPORT_BEFORE", "SEM_BEFORE", "SEM_ON", "SEM_AFTER:true", "EXPORT_ON", "EXPORT_AFTER:true"),
+                List.copyOf(trace));
+
+        // 2. ExportLifecycleCoordinator.beginDeferred: unactivated complete is no-op; activateBefore is idempotent
+        trace.clear();
+        final ExportLifecycleEvent.Descriptor descriptor = new ExportLifecycleEvent.Descriptor(
+                ExportLifecycleEvent.Kind.EMBEDDED_MODEL,
+                ExportLifecycleEvent.Origin.SDK_FILE_COMMAND,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of("a.moc3"),
+                Optional.of("export.embedded.model"));
+        final ExportLifecycleCoordinator.Invocation unactivated = exportCoordinator.beginDeferred(descriptor);
+        assertFalse(unactivated.isCancelled());
+        assertFalse(unactivated.isBeforePublished());
+        exportCoordinator.complete(unactivated, false, Optional.of("REJECTED"));
+        assertTrue(trace.isEmpty(), "Unactivated deferred export invocation must be a strict no-op on complete");
+
+        final ExportLifecycleCoordinator.Invocation activated = exportCoordinator.beginDeferred(descriptor);
+        assertTrue(exportCoordinator.activateBefore(activated));
+        assertFalse(exportCoordinator.activateBefore(activated), "activateBefore must be idempotent");
+        assertTrue(activated.isBeforePublished());
+        exportCoordinator.complete(activated, true, Optional.empty());
+        assertEquals(List.of("EXPORT_BEFORE", "EXPORT_ON", "EXPORT_AFTER:true"), List.copyOf(trace));
+
+        // 3. VerifiedEditorCommandAdapter is detected as VetoGuarded
+        assertTrue(
+                DeferredSemanticLifecycleScope.VetoGuarded.class.isAssignableFrom(VerifiedEditorCommandAdapter.class));
+    }
+
+    private static final class VetoGuardedTestAdapter
+            implements EditorCommandAdapter, DeferredSemanticLifecycleScope.VetoGuarded {
+        private final java.util.function.Function<ResolvedEditorFileCommand, EditorCommandResult> fileHandler;
+        private final java.util.function.Function<EditorParameterizedRequest, EditorCommandResult> paramHandler;
+
+        private VetoGuardedTestAdapter(
+                final java.util.function.Function<ResolvedEditorFileCommand, EditorCommandResult> fileHandler,
+                final java.util.function.Function<EditorParameterizedRequest, EditorCommandResult> paramHandler) {
+            this.fileHandler = fileHandler;
+            this.paramHandler = paramHandler;
+        }
+
+        @Override
+        public Set<EditorCommand> available() {
+            return Set.of();
+        }
+
+        @Override
+        public EditorCommandResult execute(final EditorCommand command) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.id());
+        }
+
+        @Override
+        public EditorCommandResult execute(final ResolvedEditorFileCommand command) {
+            return fileHandler.apply(command);
+        }
+
+        @Override
+        public EditorCommandResult execute(final EditorParameterizedRequest command) {
+            return paramHandler.apply(command);
+        }
     }
 }

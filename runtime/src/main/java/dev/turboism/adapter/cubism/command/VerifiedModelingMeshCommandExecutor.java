@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.modeling.VerifiedModelingScaleCallSites;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
@@ -56,7 +57,8 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
     private final VerifiedMemberResolver modelingCommandResolver;
     private VerifiedModelingScaleCallSites scaleCallSites;
     private volatile VerifiedEditorCommandAdapter.MeshEditCommandLifecycle meshEditCommandLifecycle =
-            (operation, commandId, action) -> action.get();
+            (operation, commandId, action) -> DeferredSemanticLifecycleScope.enterIfPresent(
+                    action, result -> result != null && result.executed());
 
     VerifiedModelingMeshCommandExecutor(
             final VerifiedCommandSupport support, final VerifiedMemberResolver modelingCommandResolver) {
