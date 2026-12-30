@@ -260,8 +260,7 @@ class EventFamilyPermissionContractTest {
         assertEquals(
                 Set.of(PermissionIds.WORKSPACE_OBSERVE), requiredPermissions(WorkspaceLifecycleEvent.Before.class));
         assertEquals(Set.of(PermissionIds.WORKSPACE_OBSERVE), requiredPermissions(WorkspaceLifecycleEvent.On.class));
-        assertEquals(
-                Set.of(PermissionIds.WORKSPACE_OBSERVE), requiredPermissions(WorkspaceLifecycleEvent.After.class));
+        assertEquals(Set.of(PermissionIds.WORKSPACE_OBSERVE), requiredPermissions(WorkspaceLifecycleEvent.After.class));
 
         // BeforeVeto events belong to their sealed family roots and are covered by runtimeOwnedFamilies().
         assertTrue(ActionInvocationEvent.Family.class.isAssignableFrom(ActionInvocationEvent.BeforeVeto.class));
@@ -705,8 +704,7 @@ class EventFamilyPermissionContractTest {
             final WorkspaceLifecycleEvent.On on = new WorkspaceLifecycleEvent.On(transition);
             final WorkspaceLifecycleEvent.After after = new WorkspaceLifecycleEvent.After(
                     transition,
-                    new WorkspaceOperationResult(
-                            WorkspaceOperationResult.Outcome.CHANGED, status, Optional.empty()),
+                    new WorkspaceOperationResult(WorkspaceOperationResult.Outcome.CHANGED, status, Optional.empty()),
                     1L);
             try (WorkspaceLifecycleEvent.BeforeVeto.Callback cb =
                     WorkspaceLifecycleEvent.BeforeVeto.openCallback(transition)) {

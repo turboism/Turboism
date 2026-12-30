@@ -441,7 +441,8 @@ class WorkspaceCoordinatorTest {
                 WorkspaceLifecycleEvent.After.class,
                 EventPriority.NORMAL,
                 event -> {
-                    phases.add("After:" + event.transition().operation() + ":" + event.result().outcome());
+                    phases.add("After:" + event.transition().operation() + ":"
+                            + event.result().outcome());
                     afterEvents.add(event);
                 });
         try {
@@ -469,16 +470,31 @@ class WorkspaceCoordinatorTest {
                             "After:RESET_DEFAULT:CHANGED"),
                     phases);
             assertEquals(3, afterEvents.size());
-            assertEquals(Optional.of(animationId), afterEvents.get(0).transition().targetWorkspaceId());
+            assertEquals(
+                    Optional.of(animationId), afterEvents.get(0).transition().targetWorkspaceId());
             assertEquals(Optional.empty(), afterEvents.get(1).transition().targetWorkspaceId());
             assertEquals(Optional.empty(), afterEvents.get(2).transition().targetWorkspaceId());
             assertTrue(afterEvents.get(0).durationNanos() >= 0L);
             assertEquals(
                     "modeling",
-                    afterEvents.get(0).transition().beforeStatus().current().orElseThrow().id().value());
+                    afterEvents
+                            .get(0)
+                            .transition()
+                            .beforeStatus()
+                            .current()
+                            .orElseThrow()
+                            .id()
+                            .value());
             assertEquals(
                     "animation",
-                    afterEvents.get(0).result().status().current().orElseThrow().id().value());
+                    afterEvents
+                            .get(0)
+                            .result()
+                            .status()
+                            .current()
+                            .orElseThrow()
+                            .id()
+                            .value());
         } finally {
             r1.close();
             r2.close();
@@ -528,8 +544,10 @@ class WorkspaceCoordinatorTest {
             for (final WorkspaceOperationResult result : List.of(switched, updated, reset)) {
                 assertEquals(WorkspaceOperationResult.Outcome.VETOED, result.outcome());
                 assertEquals(Optional.of("workspace.operation.vetoed"), result.diagnosticCode());
-                assertEquals(WorkspaceStatus.Availability.AVAILABLE, result.status().availability());
-                assertEquals("modeling", result.status().current().orElseThrow().id().value());
+                assertEquals(
+                        WorkspaceStatus.Availability.AVAILABLE, result.status().availability());
+                assertEquals(
+                        "modeling", result.status().current().orElseThrow().id().value());
             }
             assertEquals(0, provider.switchCount, "vetoed switch must not invoke host");
             assertEquals(0, provider.updateCount, "vetoed updateDefault must not invoke host");
@@ -586,7 +604,9 @@ class WorkspaceCoordinatorTest {
             assertEquals(WorkspaceOperationResult.Outcome.FAILED, result.outcome());
             assertEquals(Optional.of("workspace.operation.failed"), result.diagnosticCode());
             assertEquals(1, afterEvents.size());
-            assertEquals(WorkspaceOperationResult.Outcome.FAILED, afterEvents.get(0).result().outcome());
+            assertEquals(
+                    WorkspaceOperationResult.Outcome.FAILED,
+                    afterEvents.get(0).result().outcome());
             assertEquals(
                     Optional.of("workspace.operation.failed"),
                     afterEvents.get(0).result().diagnosticCode());

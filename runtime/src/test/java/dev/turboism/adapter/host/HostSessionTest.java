@@ -180,8 +180,7 @@ class HostSessionTest {
             final WorkspaceOperationResult result =
                     session.workspaceCoordinator().switchTo(new WorkspaceId("animation"));
             assertEquals(WorkspaceOperationResult.Outcome.CHANGED, result.outcome());
-            assertEquals(
-                    List.of("BeforeVeto:SWITCH", "Before:SWITCH", "On:SWITCH", "After:SWITCH"), phases);
+            assertEquals(List.of("BeforeVeto:SWITCH", "Before:SWITCH", "On:SWITCH", "After:SWITCH"), phases);
         } finally {
             r1.close();
             r2.close();

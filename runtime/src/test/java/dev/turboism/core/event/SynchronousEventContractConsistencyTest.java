@@ -275,7 +275,8 @@ final class SynchronousEventContractConsistencyTest {
                 RuntimeEventContractCatalog.deliveryLane(TextureAtlasLifecycleEvent.After.class));
         assertEquals(
                 RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
-                RuntimeEventContractCatalog.deliveryLane(dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.On.class));
+                RuntimeEventContractCatalog.deliveryLane(
+                        dev.turboism.sdk.ui.workspace.WorkspaceLifecycleEvent.On.class));
         assertEquals(
                 RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
                 RuntimeEventContractCatalog.deliveryLane(
