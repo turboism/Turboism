@@ -123,268 +123,287 @@ def _iter_direct_expr_calls(node: ast.AST) -> list[ast.Call]:
     return calls
 
 
-def _extract_python_runtime_frames(tree: ast.Module) -> dict[str, Any]:
-    """Extract sent and received runtime frames and their field sets from ``_runtime.py``."""
-    sent_sites: dict[str, list[tuple[set[str], set[str]]]] = {}
-    unclassified_sends: list[str] = []
+def _record_python_sent_frame(
+    sent_sites: dict[str, list[tuple[set[str], set[str]]]],
+    frame_type: str,
+    always_keys: set[str],
+    all_keys: set[str],
+) -> None:
+    if frame_type in _HANDSHAKE_FRAME_TYPES:
+        return
+    sent_sites.setdefault(frame_type, []).append((set(always_keys), set(all_keys)))
 
-    def _record_sent(frame_type: str, always_keys: set[str], all_keys: set[str]) -> None:
-        if frame_type in _HANDSHAKE_FRAME_TYPES:
-            return
-        sent_sites.setdefault(frame_type, []).append((set(always_keys), set(all_keys)))
 
-    def _scan_scope(stmts: list[ast.stmt], fn_name: str | None) -> None:
-        local_dicts: dict[str, dict[str, Any]] = {}
-
-        def _classify_call(call: ast.Call) -> None:
-            if not isinstance(call.func, ast.Attribute):
-                return
-            attr = call.func.attr
-            lineno = getattr(call, "lineno", 0)
-
-            if attr == "request":
-                if len(call.args) < 2:
-                    unclassified_sends.append(f"line {lineno}: request() with <2 args")
-                    return
-                op = _const_str(call.args[0])
-                if op is None:
-                    unclassified_sends.append(f"line {lineno}: request() with non-literal op")
-                    return
-                body_arg = call.args[1]
-                if isinstance(body_arg, ast.Dict):
-                    _ft, body_keys, is_dyn = _inspect_static_dict(body_arg)
-                    if is_dyn:
-                        unclassified_sends.append(
-                            f"line {lineno}: request({op!r}, ...) with dynamic dict body"
-                        )
-                        return
-                    keys = {"t", "id"} | body_keys
-                    _record_sent(op, keys, keys)
-                    return
-                if isinstance(body_arg, ast.Name) and body_arg.id in local_dicts:
-                    entry = local_dicts[body_arg.id]
-                    if entry["dynamic"]:
-                        unclassified_sends.append(
-                            f"line {lineno}: request({op!r}, {body_arg.id}) uses dynamic dict"
-                        )
-                        return
-                    _record_sent(
-                        op,
-                        {"t", "id"} | entry["always"],
-                        {"t", "id"} | entry["all"],
-                    )
-                    return
-                unclassified_sends.append(
-                    f"line {lineno}: request({op!r}, ...) with unclassified body argument"
-                )
-                return
-
-            if attr == "send_frame":
-                # Single explicit forwarding call inside BridgeConnection.request(op, body)
-                if (
-                    fn_name == "request"
-                    and len(call.args) == 1
-                    and isinstance(call.args[0], ast.Name)
-                    and call.args[0].id == "frame"
-                ):
-                    return
-                if len(call.args) != 1 or call.keywords:
-                    unclassified_sends.append(f"line {lineno}: send_frame() with unexpected args")
-                    return
-                arg = call.args[0]
-                if isinstance(arg, ast.Dict):
-                    ftype, keys, is_dyn = _inspect_static_dict(arg)
-                    if ftype is None or is_dyn:
-                        unclassified_sends.append(
-                            f"line {lineno}: send_frame({{...}}) missing literal 't' or has dynamic keys"
-                        )
-                        return
-                    _record_sent(ftype, keys, keys)
-                    return
-                if isinstance(arg, ast.Name) and arg.id in local_dicts:
-                    entry = local_dicts[arg.id]
-                    if entry["ftype"] is None or entry["dynamic"]:
-                        unclassified_sends.append(
-                            f"line {lineno}: send_frame({arg.id}) has unclassified or dynamic frame"
-                        )
-                        return
-                    _record_sent(entry["ftype"], entry["always"], entry["all"])
-                    return
-                unclassified_sends.append(
-                    f"line {lineno}: send_frame() argument cannot be statically classified"
-                )
-
-        def _apply_dict_update(var_name: str, call: ast.Call, conditional: bool) -> None:
-            entry = local_dicts[var_name]
-            if len(call.args) > 1:
+def _apply_python_dict_update(
+    local_dicts: dict[str, dict[str, Any]],
+    var_name: str,
+    call: ast.Call,
+    conditional: bool,
+) -> None:
+    entry = local_dicts[var_name]
+    if len(call.args) > 1:
+        entry["dynamic"] = True
+        return
+    if len(call.args) == 1:
+        arg0 = call.args[0]
+        if isinstance(arg0, ast.Dict):
+            ftype, keys, is_dyn = _inspect_static_dict(arg0)
+            if is_dyn:
                 entry["dynamic"] = True
-                return
-            if len(call.args) == 1:
-                arg0 = call.args[0]
-                if isinstance(arg0, ast.Dict):
-                    ftype, keys, is_dyn = _inspect_static_dict(arg0)
-                    if is_dyn:
-                        entry["dynamic"] = True
-                    else:
-                        entry["all"].update(keys)
-                        if not conditional:
-                            entry["always"].update(keys)
-                        if ftype is not None:
-                            if entry["ftype"] is not None and entry["ftype"] != ftype:
-                                entry["dynamic"] = True
-                            else:
-                                entry["ftype"] = ftype
-                else:
-                    entry["dynamic"] = True
-            for kw in call.keywords:
-                if kw.arg is None:
-                    entry["dynamic"] = True
-                    continue
-                entry["all"].add(kw.arg)
+            else:
+                entry["all"].update(keys)
                 if not conditional:
-                    entry["always"].add(kw.arg)
-                if kw.arg == "t":
-                    t_val = _const_str(kw.value)
-                    if t_val is None:
-                        entry["dynamic"] = True
-                    elif entry["ftype"] is not None and entry["ftype"] != t_val:
+                    entry["always"].update(keys)
+                if ftype is not None:
+                    if entry["ftype"] is not None and entry["ftype"] != ftype:
                         entry["dynamic"] = True
                     else:
-                        entry["ftype"] = t_val
+                        entry["ftype"] = ftype
+        else:
+            entry["dynamic"] = True
+    for kw in call.keywords:
+        if kw.arg is None:
+            entry["dynamic"] = True
+            continue
+        entry["all"].add(kw.arg)
+        if not conditional:
+            entry["always"].add(kw.arg)
+        if kw.arg == "t":
+            t_val = _const_str(kw.value)
+            if t_val is None:
+                entry["dynamic"] = True
+            elif entry["ftype"] is not None and entry["ftype"] != t_val:
+                entry["dynamic"] = True
+            else:
+                entry["ftype"] = t_val
 
-        def _scan_stmts(body: list[ast.stmt], conditional: bool) -> None:
-            for stmt in body:
-                if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                    continue
 
-                # Track local dict initialization / reassignment
-                if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
-                    var = stmt.target.id
-                    if isinstance(stmt.value, ast.Dict):
-                        ftype, init_keys, is_dyn = _inspect_static_dict(stmt.value)
-                        local_dicts[var] = {
-                            "ftype": ftype,
-                            "always": set(init_keys),
-                            "all": set(init_keys),
-                            "dynamic": is_dyn,
-                        }
-                    elif (
-                        isinstance(stmt.value, ast.Call)
-                        and isinstance(stmt.value.func, ast.Name)
-                        and stmt.value.func.id == "dict"
-                        and not stmt.value.args
-                    ):
-                        local_dicts[var] = {
-                            "ftype": None,
-                            "always": set(),
-                            "all": set(),
-                            "dynamic": False,
-                        }
-                        if stmt.value.keywords:
-                            _apply_dict_update(var, stmt.value, conditional)
-                    elif stmt.value is not None:
-                        local_dicts.pop(var, None)
-                elif (
-                    isinstance(stmt, ast.Assign)
-                    and len(stmt.targets) == 1
-                    and isinstance(stmt.targets[0], ast.Name)
-                ):
-                    var = stmt.targets[0].id
-                    if isinstance(stmt.value, ast.Dict):
-                        ftype, init_keys, is_dyn = _inspect_static_dict(stmt.value)
-                        local_dicts[var] = {
-                            "ftype": ftype,
-                            "always": set(init_keys),
-                            "all": set(init_keys),
-                            "dynamic": is_dyn,
-                        }
-                    elif (
-                        isinstance(stmt.value, ast.Call)
-                        and isinstance(stmt.value.func, ast.Name)
-                        and stmt.value.func.id == "dict"
-                        and not stmt.value.args
-                    ):
-                        local_dicts[var] = {
-                            "ftype": None,
-                            "always": set(),
-                            "all": set(),
-                            "dynamic": False,
-                        }
-                        if stmt.value.keywords:
-                            _apply_dict_update(var, stmt.value, conditional)
-                    else:
-                        local_dicts.pop(var, None)
-                elif (
-                    isinstance(stmt, ast.Assign)
-                    and len(stmt.targets) == 1
-                    and isinstance(stmt.targets[0], ast.Subscript)
-                    and isinstance(stmt.targets[0].value, ast.Name)
-                    and stmt.targets[0].value.id in local_dicts
-                ):
-                    entry = local_dicts[stmt.targets[0].value.id]
-                    sub_key = _const_str(stmt.targets[0].slice)
-                    if sub_key is None:
-                        entry["dynamic"] = True
-                    else:
-                        entry["all"].add(sub_key)
-                        if not conditional:
-                            entry["always"].add(sub_key)
-                        if sub_key == "t":
-                            t_val = _const_str(stmt.value)
-                            if t_val is None:
-                                entry["dynamic"] = True
-                            elif entry["ftype"] is not None and entry["ftype"] != t_val:
-                                entry["dynamic"] = True
-                            else:
-                                entry["ftype"] = t_val
-                elif (
-                    isinstance(stmt, ast.Expr)
-                    and isinstance(stmt.value, ast.Call)
-                    and isinstance(stmt.value.func, ast.Attribute)
-                    and isinstance(stmt.value.func.value, ast.Name)
-                    and stmt.value.func.attr == "update"
-                    and stmt.value.func.value.id in local_dicts
-                ):
-                    _apply_dict_update(stmt.value.func.value.id, stmt.value, conditional)
+def _classify_python_send_call(
+    call: ast.Call,
+    fn_name: str | None,
+    local_dicts: dict[str, dict[str, Any]],
+    sent_sites: dict[str, list[tuple[set[str], set[str]]]],
+    unclassified_sends: list[str],
+) -> None:
+    if not isinstance(call.func, ast.Attribute):
+        return
+    attr = call.func.attr
+    lineno = getattr(call, "lineno", 0)
 
-                # Classify send_frame / request calls in this statement's direct expressions
-                for call in _iter_direct_expr_calls(stmt):
-                    _classify_call(call)
+    if attr == "request":
+        if len(call.args) < 2:
+            unclassified_sends.append(f"line {lineno}: request() with <2 args")
+            return
+        op = _const_str(call.args[0])
+        if op is None:
+            unclassified_sends.append(f"line {lineno}: request() with non-literal op")
+            return
+        body_arg = call.args[1]
+        if isinstance(body_arg, ast.Dict):
+            _ft, body_keys, is_dyn = _inspect_static_dict(body_arg)
+            if is_dyn:
+                unclassified_sends.append(
+                    f"line {lineno}: request({op!r}, ...) with dynamic dict body"
+                )
+                return
+            keys = {"t", "id"} | body_keys
+            _record_python_sent_frame(sent_sites, op, keys, keys)
+            return
+        if isinstance(body_arg, ast.Name) and body_arg.id in local_dicts:
+            entry = local_dicts[body_arg.id]
+            if entry["dynamic"]:
+                unclassified_sends.append(
+                    f"line {lineno}: request({op!r}, {body_arg.id}) uses dynamic dict"
+                )
+                return
+            _record_python_sent_frame(
+                sent_sites,
+                op,
+                {"t", "id"} | entry["always"],
+                {"t", "id"} | entry["all"],
+            )
+            return
+        unclassified_sends.append(
+            f"line {lineno}: request({op!r}, ...) with unclassified body argument"
+        )
+        return
 
-                if isinstance(stmt, ast.If):
-                    _scan_stmts(stmt.body, True)
-                    _scan_stmts(stmt.orelse, True)
-                elif isinstance(stmt, (ast.For, ast.AsyncFor, ast.While)):
-                    _scan_stmts(stmt.body, True)
-                    _scan_stmts(stmt.orelse, True)
-                elif isinstance(stmt, ast.Try):
-                    _scan_stmts(stmt.body, conditional)
-                    for handler in stmt.handlers:
-                        _scan_stmts(handler.body, True)
-                    _scan_stmts(stmt.orelse, True)
-                    _scan_stmts(stmt.finalbody, conditional)
-                elif isinstance(stmt, (ast.With, ast.AsyncWith)):
-                    _scan_stmts(stmt.body, conditional)
+    if attr == "send_frame":
+        # Single explicit forwarding call inside BridgeConnection.request(op, body)
+        if (
+            fn_name == "request"
+            and len(call.args) == 1
+            and isinstance(call.args[0], ast.Name)
+            and call.args[0].id == "frame"
+        ):
+            return
+        if len(call.args) != 1 or call.keywords:
+            unclassified_sends.append(f"line {lineno}: send_frame() with unexpected args")
+            return
+        arg = call.args[0]
+        if isinstance(arg, ast.Dict):
+            ftype, keys, is_dyn = _inspect_static_dict(arg)
+            if ftype is None or is_dyn:
+                unclassified_sends.append(
+                    f"line {lineno}: send_frame({{...}}) missing literal 't' or has dynamic keys"
+                )
+                return
+            _record_python_sent_frame(sent_sites, ftype, keys, keys)
+            return
+        if isinstance(arg, ast.Name) and arg.id in local_dicts:
+            entry = local_dicts[arg.id]
+            if entry["ftype"] is None or entry["dynamic"]:
+                unclassified_sends.append(
+                    f"line {lineno}: send_frame({arg.id}) has unclassified or dynamic frame"
+                )
+                return
+            _record_python_sent_frame(sent_sites, entry["ftype"], entry["always"], entry["all"])
+            return
+        unclassified_sends.append(
+            f"line {lineno}: send_frame() argument cannot be statically classified"
+        )
 
-        _scan_stmts(stmts, False)
 
-    _scan_scope(tree.body, None)
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            _scan_scope(node.body, node.name)
-
-    sent_frames: dict[str, dict[str, list[str]]] = {}
-    for frame_type, sites in sorted(sent_sites.items()):
-        always_union_init = set(sites[0][0])
-        all_union: set[str] = set()
-        for always_k, all_k in sites:
-            always_union_init &= always_k
-            all_union |= all_k
-        sent_frames[frame_type] = {
-            "always": sorted(always_union_init),
-            "all": sorted(all_union),
+def _track_local_dict_assignment(
+    local_dicts: dict[str, dict[str, Any]],
+    var: str,
+    value: ast.expr | None,
+    conditional: bool,
+) -> None:
+    if isinstance(value, ast.Dict):
+        ftype, init_keys, is_dyn = _inspect_static_dict(value)
+        local_dicts[var] = {
+            "ftype": ftype,
+            "always": set(init_keys),
+            "all": set(init_keys),
+            "dynamic": is_dyn,
         }
+    elif (
+        isinstance(value, ast.Call)
+        and isinstance(value.func, ast.Name)
+        and value.func.id == "dict"
+        and not value.args
+    ):
+        local_dicts[var] = {
+            "ftype": None,
+            "always": set(),
+            "all": set(),
+            "dynamic": False,
+        }
+        if value.keywords:
+            _apply_python_dict_update(local_dicts, var, value, conditional)
+    elif value is not None:
+        local_dicts.pop(var, None)
 
+
+def _scan_python_send_scope(
+    stmts: list[ast.stmt],
+    fn_name: str | None,
+    sent_sites: dict[str, list[tuple[set[str], set[str]]]],
+    unclassified_sends: list[str],
+) -> None:
+    local_dicts: dict[str, dict[str, Any]] = {}
+
+    def _scan_stmts(body: list[ast.stmt], conditional: bool) -> None:
+        for stmt in body:
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+
+            # Track local dict initialization / reassignment
+            if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                _track_local_dict_assignment(local_dicts, stmt.target.id, stmt.value, conditional)
+            elif (
+                isinstance(stmt, ast.Assign)
+                and len(stmt.targets) == 1
+                and isinstance(stmt.targets[0], ast.Name)
+            ):
+                _track_local_dict_assignment(
+                    local_dicts, stmt.targets[0].id, stmt.value, conditional
+                )
+            elif (
+                isinstance(stmt, ast.Assign)
+                and len(stmt.targets) == 1
+                and isinstance(stmt.targets[0], ast.Subscript)
+                and isinstance(stmt.targets[0].value, ast.Name)
+                and stmt.targets[0].value.id in local_dicts
+            ):
+                entry = local_dicts[stmt.targets[0].value.id]
+                sub_key = _const_str(stmt.targets[0].slice)
+                if sub_key is None:
+                    entry["dynamic"] = True
+                else:
+                    entry["all"].add(sub_key)
+                    if not conditional:
+                        entry["always"].add(sub_key)
+                    if sub_key == "t":
+                        t_val = _const_str(stmt.value)
+                        if t_val is None:
+                            entry["dynamic"] = True
+                        elif entry["ftype"] is not None and entry["ftype"] != t_val:
+                            entry["dynamic"] = True
+                        else:
+                            entry["ftype"] = t_val
+            elif (
+                isinstance(stmt, ast.Expr)
+                and isinstance(stmt.value, ast.Call)
+                and isinstance(stmt.value.func, ast.Attribute)
+                and isinstance(stmt.value.func.value, ast.Name)
+                and stmt.value.func.attr == "update"
+                and stmt.value.func.value.id in local_dicts
+            ):
+                _apply_python_dict_update(
+                    local_dicts, stmt.value.func.value.id, stmt.value, conditional
+                )
+
+            # Classify send_frame / request calls in this statement's direct expressions
+            for call in _iter_direct_expr_calls(stmt):
+                _classify_python_send_call(
+                    call, fn_name, local_dicts, sent_sites, unclassified_sends
+                )
+
+            if isinstance(stmt, ast.If):
+                _scan_stmts(stmt.body, True)
+                _scan_stmts(stmt.orelse, True)
+            elif isinstance(stmt, (ast.For, ast.AsyncFor, ast.While)):
+                _scan_stmts(stmt.body, True)
+                _scan_stmts(stmt.orelse, True)
+            elif isinstance(stmt, ast.Try):
+                _scan_stmts(stmt.body, conditional)
+                for handler in stmt.handlers:
+                    _scan_stmts(handler.body, True)
+                _scan_stmts(stmt.orelse, True)
+                _scan_stmts(stmt.finalbody, conditional)
+            elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+                _scan_stmts(stmt.body, conditional)
+
+    _scan_stmts(stmts, False)
+
+
+def _matched_ftypes_from_test(test: ast.expr) -> list[str]:
+    matched: list[str] = []
+    for sub in ast.walk(test):
+        if (
+            isinstance(sub, ast.Compare)
+            and isinstance(sub.left, ast.Name)
+            and sub.left.id == "ftype"
+            and len(sub.ops) == 1
+            and len(sub.comparators) == 1
+        ):
+            op = sub.ops[0]
+            comp = sub.comparators[0]
+            if isinstance(op, ast.Eq):
+                lit = _const_str(comp)
+                if lit is not None:
+                    matched.append(lit)
+            elif isinstance(op, ast.In) and isinstance(comp, (ast.Tuple, ast.List, ast.Set)):
+                for elt in comp.elts:
+                    lit = _const_str(elt)
+                    if lit is not None:
+                        matched.append(lit)
+    return matched
+
+
+def _extract_python_received_frames(tree: ast.Module) -> dict[str, list[str]]:
     received_reads: dict[str, set[str]] = {}
 
     def _record_recv(frame_type: str, keys: set[str] | None = None) -> None:
@@ -393,29 +412,6 @@ def _extract_python_runtime_frames(tree: ast.Module) -> dict[str, Any]:
         bucket = received_reads.setdefault(frame_type, {"t"})
         if keys:
             bucket.update(keys)
-
-    def _matched_ftypes_from_test(test: ast.expr) -> list[str]:
-        matched: list[str] = []
-        for sub in ast.walk(test):
-            if (
-                isinstance(sub, ast.Compare)
-                and isinstance(sub.left, ast.Name)
-                and sub.left.id == "ftype"
-                and len(sub.ops) == 1
-                and len(sub.comparators) == 1
-            ):
-                op = sub.ops[0]
-                comp = sub.comparators[0]
-                if isinstance(op, ast.Eq):
-                    lit = _const_str(comp)
-                    if lit is not None:
-                        matched.append(lit)
-                elif isinstance(op, ast.In) and isinstance(comp, (ast.Tuple, ast.List, ast.Set)):
-                    for elt in comp.elts:
-                        lit = _const_str(elt)
-                        if lit is not None:
-                            matched.append(lit)
-        return matched
 
     func_by_name: dict[str, ast.FunctionDef] = {}
     for node in ast.walk(tree):
@@ -478,9 +474,34 @@ def _extract_python_runtime_frames(tree: ast.Module) -> dict[str, Any]:
                         if ftype in received_reads:
                             received_reads[ftype] |= branch_keys
 
+    return {k: sorted(v) for k, v in sorted(received_reads.items())}
+
+
+def _extract_python_runtime_frames(tree: ast.Module) -> dict[str, Any]:
+    """Extract sent and received runtime frames and their field sets from ``_runtime.py``."""
+    sent_sites: dict[str, list[tuple[set[str], set[str]]]] = {}
+    unclassified_sends: list[str] = []
+
+    _scan_python_send_scope(tree.body, None, sent_sites, unclassified_sends)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            _scan_python_send_scope(node.body, node.name, sent_sites, unclassified_sends)
+
+    sent_frames: dict[str, dict[str, list[str]]] = {}
+    for frame_type, sites in sorted(sent_sites.items()):
+        always_union_init = set(sites[0][0])
+        all_union: set[str] = set()
+        for always_k, all_k in sites:
+            always_union_init &= always_k
+            all_union |= all_k
+        sent_frames[frame_type] = {
+            "always": sorted(always_union_init),
+            "all": sorted(all_union),
+        }
+
     return {
         "sent": sent_frames,
-        "received": {k: sorted(v) for k, v in sorted(received_reads.items())},
+        "received": _extract_python_received_frames(tree),
         "unclassified_sends": unclassified_sends,
     }
 
@@ -514,6 +535,8 @@ PYTHON_RUNTIME_SUBMODULE_FILENAMES: tuple[str, ...] = (
     "_runtime_handles.py",
     "_runtime_streams_tx.py",
     "_runtime_events.py",
+    "_runtime_transport_codec.py",
+    "_runtime_transport_callbacks.py",
     "_runtime_transport.py",
     "_runtime_worker.py",
 )
