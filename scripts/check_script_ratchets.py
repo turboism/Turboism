@@ -3,7 +3,7 @@
 
 Enforces ``defaultMaxFileLines`` across non-test ``.py`` and ``.sh`` files under ``scripts/``
 and ``defaultMaxFunctionLines`` across top-level functions and class methods in non-test
-``.py`` files under ``scripts/``. Pre-existing oversized files and functions are locked via
+``.py`` and ``.sh`` files under ``scripts/``. Pre-existing oversized files and functions are locked via
 monotonically decreasing ``legacyFileLimits`` and ``legacyFunctionLimits`` ceilings in
 ``scripts/boundaries/script-ratchets.json``.
 """
@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -181,8 +182,164 @@ def _collect_python_function_spans(source: str, rel_path: str) -> dict[str, int]
     return spans
 
 
+_SHELL_FUNC_HEADER_RE = re.compile(
+    r"^[ \t]*(?:"
+    r"function[ \t]+(?P<name1>[A-Za-z_][A-Za-z0-9_]*)(?:[ \t]*\(\))?"
+    r"|(?P<name2>[A-Za-z_][A-Za-z0-9_]*)[ \t]*\(\)"
+    r")[ \t]*(?P<rest>.*)$"
+)
+_HEREDOC_OP_RE = re.compile(
+    r"(?<!<)<<(-?)[ \t]*(?:'([^']+)'|\"([^\"]+)\"|\\?([A-Za-z_][A-Za-z0-9_-]*))"
+)
+_SHELL_DELIMITERS = frozenset(" \t;&|(){}")
+
+
+def _scan_shell_line(
+    line: str,
+    *,
+    in_single: bool,
+    in_double: bool,
+) -> tuple[int, bool, bool, list[tuple[str, bool]]]:
+    """Scan one non-heredoc shell line for command-group brace delta and heredoc starts."""
+    brace_delta = 0
+    param_depth = 0
+    heredocs: list[tuple[str, bool]] = []
+    idx = 0
+    length = len(line)
+
+    while idx < length:
+        ch = line[idx]
+        if in_single:
+            if ch == "'":
+                in_single = False
+            idx += 1
+            continue
+
+        if ch == "\\" and idx + 1 < length:
+            idx += 2
+            continue
+
+        if in_double:
+            if ch == '"':
+                in_double = False
+            elif ch == "$" and idx + 1 < length and line[idx + 1] == "{":
+                param_depth += 1
+                idx += 2
+                continue
+            elif ch == "}" and param_depth > 0:
+                param_depth -= 1
+            idx += 1
+            continue
+
+        if ch == "#":
+            if idx == 0 or line[idx - 1] in " \t;&|({":
+                break
+            idx += 1
+            continue
+
+        if ch == "'":
+            in_single = True
+            idx += 1
+            continue
+
+        if ch == '"':
+            in_double = True
+            idx += 1
+            continue
+
+        if ch == "$" and idx + 1 < length and line[idx + 1] == "{":
+            param_depth += 1
+            idx += 2
+            continue
+
+        if ch == "}" and param_depth > 0:
+            param_depth -= 1
+            idx += 1
+            continue
+
+        if ch == "<" and idx + 1 < length and line[idx + 1] == "<":
+            if idx + 2 < length and line[idx + 2] == "<":
+                idx += 3
+                continue
+            match = _HEREDOC_OP_RE.match(line, idx)
+            if match:
+                delimiter = match.group(2) or match.group(3) or match.group(4) or ""
+                heredocs.append((delimiter, match.group(1) == "-"))
+                idx = match.end()
+                continue
+
+        if ch in ("{", "}"):
+            prev_ok = idx == 0 or line[idx - 1] in _SHELL_DELIMITERS
+            next_ok = idx + 1 == length or line[idx + 1] in _SHELL_DELIMITERS
+            if prev_ok and next_ok:
+                brace_delta += 1 if ch == "{" else -1
+        idx += 1
+
+    return brace_delta, in_single, in_double, heredocs
+
+
+def _collect_shell_function_spans(source: str, rel_path: str) -> dict[str, int]:
+    """Collect top-level Shell function line spans in ``source`` deterministically."""
+    spans: dict[str, int] = {}
+    pending_heredocs: list[tuple[str, bool]] = []
+    in_single = False
+    in_double = False
+    pending_func: tuple[str, int] | None = None
+    active_func: tuple[str, int] | None = None
+    brace_depth = 0
+
+    for lineno, line in enumerate(source.splitlines(), start=1):
+        if pending_heredocs:
+            delimiter, strip_tabs = pending_heredocs[0]
+            candidate = line.lstrip("\t") if strip_tabs else line
+            if candidate == delimiter:
+                pending_heredocs.pop(0)
+            continue
+
+        scan_text = line
+        if active_func is None and not in_single and not in_double:
+            if pending_func is not None:
+                stripped = line.lstrip(" \t")
+                if not stripped or stripped.startswith("#"):
+                    continue
+                if stripped.startswith("{"):
+                    active_func = pending_func
+                    pending_func = None
+                    scan_text = stripped
+                else:
+                    pending_func = None
+            if active_func is None:
+                match = _SHELL_FUNC_HEADER_RE.match(line)
+                if match:
+                    name = match.group("name1") or match.group("name2") or ""
+                    rest = match.group("rest").lstrip(" \t")
+                    if rest.startswith("{"):
+                        active_func = (name, lineno)
+                        scan_text = rest
+                    elif not rest or rest.startswith("#"):
+                        pending_func = (name, lineno)
+                        continue
+
+        delta, in_single, in_double, new_heredocs = _scan_shell_line(
+            scan_text, in_single=in_single, in_double=in_double
+        )
+        pending_heredocs.extend(new_heredocs)
+
+        if active_func is not None:
+            brace_depth += delta
+            if brace_depth <= 0:
+                func_name, start_lineno = active_func
+                span = lineno - start_lineno + 1
+                key = f"{rel_path}::{func_name}"
+                spans[key] = max(span, spans.get(key, 0))
+                active_func = None
+                brace_depth = 0
+
+    return spans
+
+
 def check_script_ratchets(root: Path, config_path: Path) -> list[str]:
-    """Validate script file and Python function sizes against the configured ratchet ceilings."""
+    """Validate script file and Python/Shell function sizes against the configured ratchet ceilings."""
     config = load_ratchet_config(config_path)
     violations: list[str] = []
     seen_files: set[str] = set()
@@ -213,13 +370,15 @@ def check_script_ratchets(root: Path, config_path: Path) -> list[str]:
                 f"({config.default_max_file_lines}); remove stale entry from legacyFileLimits"
             )
 
-        if file_path.suffix != ".py":
-            continue
-
-        try:
-            fn_spans = _collect_python_function_spans(source, rel_path)
-        except SyntaxError as exc:
-            violations.append(f"{rel_path}: Python syntax error prevents ratchet scan: {exc}")
+        if file_path.suffix == ".py":
+            try:
+                fn_spans = _collect_python_function_spans(source, rel_path)
+            except SyntaxError as exc:
+                violations.append(f"{rel_path}: Python syntax error prevents ratchet scan: {exc}")
+                continue
+        elif file_path.suffix == ".sh":
+            fn_spans = _collect_shell_function_spans(source, rel_path)
+        else:
             continue
 
         for fn_key, span in sorted(fn_spans.items()):

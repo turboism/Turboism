@@ -1848,6 +1848,10 @@ class PreparedStoreTest(unittest.TestCase):
         hvq_preview.mkdir(parents=True, exist_ok=True)
         for py_file in sorted((tools / "hvq").glob("*.py")):
             queue.copy_verified(py_file, hvq_preview / py_file.name)
+        turboism_dev_dir = self.source / "scripts/turboism_dev"
+        turboism_dev_dir.mkdir(parents=True, exist_ok=True)
+        for py_file in sorted((tools.parent / "turboism_dev").glob("*.py")):
+            queue.copy_verified(py_file, turboism_dev_dir / py_file.name)
         # The enqueue path now runs the bundle-linkage gate, which parses the
         # declared jars; the synthetic agent/aux input must be a real zip.
         import zipfile
