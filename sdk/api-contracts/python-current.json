@@ -19355,16 +19355,34 @@
               "order": 1,
               "value": null
             },
+            "extended_blend_modes": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
             "moc_inspection": {
               "annotation": "bool",
               "has_default": true,
               "order": 2,
               "value": null
             },
+            "offscreen_rendering": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
             "parameter_repeat": {
               "annotation": "bool",
               "has_default": true,
               "order": 0,
+              "value": null
+            },
+            "partial_update": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
               "value": null
             }
           },
@@ -19852,10 +19870,22 @@
             "slots": false
           },
           "fields": {
+            "alpha_composition": {
+              "annotation": "_sdk_cubism_model.AlphaComposition",
+              "has_default": true,
+              "order": 18,
+              "value": null
+            },
             "blend_mode": {
               "annotation": "_sdk_cubism_model.BlendMode",
               "has_default": true,
               "order": 3,
+              "value": null
+            },
+            "color_composition": {
+              "annotation": "_sdk_cubism_model.ColorComposition",
+              "has_default": true,
+              "order": 17,
               "value": null
             },
             "constant_flag": {
@@ -20103,12 +20133,35 @@
                 "return_annotation": "int"
               }
             ],
+            "offscreen_renderings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[OwnedOffscreenRendering]"
+              }
+            ],
             "parameters": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[OwnedParameter]"
+              }
+            ],
+            "partial_update": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OwnedPartialUpdateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "None"
               }
             ],
             "parts": [
@@ -20128,6 +20181,83 @@
               }
             ]
           }
+        },
+        "OwnedOffscreenRendering": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "alpha_composition": {
+              "annotation": "_sdk_cubism_model.AlphaComposition",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "blend_mode": {
+              "annotation": "_sdk_cubism_model.BlendMode",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "color_composition": {
+              "annotation": "_sdk_cubism_model.ColorComposition",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "constant_flag": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "masks": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "multiply_color": {
+              "annotation": "_sdk_cubism_model.Color",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "opacity": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "owner_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "screen_color": {
+              "annotation": "_sdk_cubism_model.Color",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "OwnedParameter": {
           "bases": [
@@ -20228,6 +20358,53 @@
           },
           "is_dataclass": true,
           "methods": {}
+        },
+        "OwnedPartialUpdateRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "deformer_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "drawable_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "glue_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "offscreen_rendering_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "part_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         }
       },
       "constants": {},
@@ -20249,8 +20426,10 @@
         "OwnedGlue",
         "OwnedMoc",
         "OwnedModel",
+        "OwnedOffscreenRendering",
         "OwnedParameter",
         "OwnedPart",
+        "OwnedPartialUpdateRequest",
         "SdkEnum",
         "SdkException",
         "SdkObject",

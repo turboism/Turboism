@@ -13967,7 +13967,16 @@
           }
         }
       },
+      "coreExtendedBlendModes.supportedSince": {
+        "kind": "literal"
+      },
+      "coreOffscreenRendering.supportedSince": {
+        "kind": "literal"
+      },
       "coreParameterRepeat.supportedSince": {
+        "kind": "literal"
+      },
+      "corePartialUpdate.supportedSince": {
         "kind": "literal"
       },
       "counterpartPoint.scale": {

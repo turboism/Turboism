@@ -567,6 +567,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/core/OwnedModel",
+    "method": "offscreenRenderings",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/core/OwnedModel",
     "method": "parameters",
     "readOnly": true
   }, {

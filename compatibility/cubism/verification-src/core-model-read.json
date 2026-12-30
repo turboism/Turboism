@@ -7998,6 +7998,1348 @@
           "id": "cubism.mapping.v5_3_04.core_model_read.method.parameters_repeats"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.model.get-offscreen-rendering",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismModel",
+        "memberName": "getOffscreenRendering",
+        "descriptor": "()Lcom/live2d/sdk/cubism/core/CubismOffscreenRendering;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.model_get_offscreen_rendering"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.model_get_offscreen_rendering"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.model_get_offscreen_rendering"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.model_get_offscreen_rendering"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.model_get_offscreen_rendering"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.offscreen-rendering.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismOffscreenRendering",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.class.offscreen_rendering_class"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.class.offscreen_rendering_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.class.offscreen_rendering_class"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.class.offscreen_rendering_class"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.class.offscreen_rendering_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.offscreen-rendering.count",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismOffscreenRendering",
+        "memberName": "getCount",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.offscreen_rendering_count"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.offscreen_rendering_count"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.offscreen_rendering_count"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.offscreen_rendering_count"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.offscreen_rendering_count"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.offscreen-rendering.blend-modes",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismOffscreenRendering",
+        "memberName": "getBlendModes",
+        "descriptor": "()[I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.offscreen_rendering_blend_modes"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.offscreen_rendering_blend_modes"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.offscreen_rendering_blend_modes"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.offscreen_rendering_blend_modes"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.offscreen_rendering_blend_modes"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.offscreen-rendering.opacities",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismOffscreenRendering",
+        "memberName": "getOpacities",
+        "descriptor": "()[F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.offscreen_rendering_opacities"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.offscreen_rendering_opacities"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.offscreen_rendering_opacities"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.offscreen_rendering_opacities"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.offscreen_rendering_opacities"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.offscreen-rendering.owner-indices",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismOffscreenRendering",
+        "memberName": "getOwnerIndices",
+        "descriptor": "()[I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.offscreen_rendering_owner_indices"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.offscreen_rendering_owner_indices"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.offscreen_rendering_owner_indices"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.offscreen_rendering_owner_indices"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.offscreen_rendering_owner_indices"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.offscreen-rendering.multiply-colors",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismOffscreenRendering",
+        "memberName": "getMultiplyColors",
+        "descriptor": "()[[F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.offscreen_rendering_multiply_colors"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.offscreen_rendering_multiply_colors"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.offscreen_rendering_multiply_colors"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.offscreen_rendering_multiply_colors"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.offscreen_rendering_multiply_colors"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.offscreen-rendering.screen-colors",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismOffscreenRendering",
+        "memberName": "getScreenColors",
+        "descriptor": "()[[F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.offscreen_rendering_screen_colors"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.offscreen_rendering_screen_colors"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.offscreen_rendering_screen_colors"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.offscreen_rendering_screen_colors"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.offscreen_rendering_screen_colors"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.offscreen-rendering.mask-counts",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismOffscreenRendering",
+        "memberName": "getMaskCounts",
+        "descriptor": "()[I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.offscreen_rendering_mask_counts"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.offscreen_rendering_mask_counts"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.offscreen_rendering_mask_counts"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.offscreen_rendering_mask_counts"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.offscreen_rendering_mask_counts"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.offscreen-rendering.masks",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismOffscreenRendering",
+        "memberName": "getMasks",
+        "descriptor": "()[[I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.offscreen_rendering_masks"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.offscreen_rendering_masks"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.offscreen_rendering_masks"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.offscreen_rendering_masks"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.offscreen_rendering_masks"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.offscreen-rendering.constant-flags",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismOffscreenRendering",
+        "memberName": "getConstantFlags",
+        "descriptor": "()[B",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.offscreen_rendering_constant_flags"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.offscreen_rendering_constant_flags"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.offscreen_rendering_constant_flags"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.offscreen_rendering_constant_flags"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.offscreen_rendering_constant_flags"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.model.create-partial-update-model-factor",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismModel",
+        "memberName": "createPartialUpdateModelFactor",
+        "descriptor": "()Lcom/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.core_model_read.method.model_create_partial_update_model_factor"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.core_model_read.method.model_create_partial_update_model_factor"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.core_model_read.method.model_create_partial_update_model_factor"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.core_model_read.method.model_create_partial_update_model_factor"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.model_create_partial_update_model_factor"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.model_create_partial_update_model_factor"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.model_create_partial_update_model_factor"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.model_create_partial_update_model_factor"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.model_create_partial_update_model_factor"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.model.partial-update",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismModel",
+        "memberName": "partialUpdate",
+        "descriptor": "(Lcom/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.core_model_read.method.model_partial_update"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.core_model_read.method.model_partial_update"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.core_model_read.method.model_partial_update"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.core_model_read.method.model_partial_update"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.model_partial_update"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.model_partial_update"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.model_partial_update"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.model_partial_update"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.model_partial_update"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.partial-update-factor.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.core_model_read.class.partial_update_factor_class"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.core_model_read.class.partial_update_factor_class"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.core_model_read.class.partial_update_factor_class"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.core_model_read.class.partial_update_factor_class"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.class.partial_update_factor_class"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.class.partial_update_factor_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.class.partial_update_factor_class"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.class.partial_update_factor_class"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.class.partial_update_factor_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.partial-update-factor.parts",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+        "memberName": "getParts",
+        "descriptor": "()[I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.core_model_read.method.partial_update_factor_parts"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.core_model_read.method.partial_update_factor_parts"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.core_model_read.method.partial_update_factor_parts"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.core_model_read.method.partial_update_factor_parts"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.partial_update_factor_parts"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.partial_update_factor_parts"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.partial_update_factor_parts"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.partial_update_factor_parts"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.partial_update_factor_parts"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.partial-update-factor.drawables",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+        "memberName": "getDrawables",
+        "descriptor": "()[I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.core_model_read.method.partial_update_factor_drawables"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.core_model_read.method.partial_update_factor_drawables"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.core_model_read.method.partial_update_factor_drawables"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.core_model_read.method.partial_update_factor_drawables"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.partial_update_factor_drawables"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.partial_update_factor_drawables"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.partial_update_factor_drawables"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.partial_update_factor_drawables"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.partial_update_factor_drawables"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.partial-update-factor.deformers",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+        "memberName": "getDeformers",
+        "descriptor": "()[I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.core_model_read.method.partial_update_factor_deformers"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.core_model_read.method.partial_update_factor_deformers"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.core_model_read.method.partial_update_factor_deformers"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.core_model_read.method.partial_update_factor_deformers"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.partial_update_factor_deformers"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.partial_update_factor_deformers"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.partial_update_factor_deformers"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.partial_update_factor_deformers"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.partial_update_factor_deformers"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.partial-update-factor.glues",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+        "memberName": "getGlues",
+        "descriptor": "()[I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.core_model_read.method.partial_update_factor_glues"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.core_model_read.method.partial_update_factor_glues"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.core_model_read.method.partial_update_factor_glues"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.core_model_read.method.partial_update_factor_glues"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.partial_update_factor_glues"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.partial_update_factor_glues"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.partial_update_factor_glues"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.partial_update_factor_glues"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.partial_update_factor_glues"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.partial-update-factor.reset-parts",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+        "memberName": "resetParts",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.core_model_read.method.partial_update_factor_reset_parts"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.core_model_read.method.partial_update_factor_reset_parts"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.core_model_read.method.partial_update_factor_reset_parts"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.core_model_read.method.partial_update_factor_reset_parts"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.partial_update_factor_reset_parts"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.partial_update_factor_reset_parts"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.partial_update_factor_reset_parts"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.partial_update_factor_reset_parts"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.partial_update_factor_reset_parts"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.partial-update-factor.reset-drawables",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+        "memberName": "resetDrawables",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.core_model_read.method.partial_update_factor_reset_drawables"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.core_model_read.method.partial_update_factor_reset_drawables"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.core_model_read.method.partial_update_factor_reset_drawables"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.core_model_read.method.partial_update_factor_reset_drawables"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.partial_update_factor_reset_drawables"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.partial_update_factor_reset_drawables"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.partial_update_factor_reset_drawables"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.partial_update_factor_reset_drawables"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.partial_update_factor_reset_drawables"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.partial-update-factor.reset-deformers",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+        "memberName": "resetDeformers",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.core_model_read.method.partial_update_factor_reset_deformers"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.core_model_read.method.partial_update_factor_reset_deformers"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.core_model_read.method.partial_update_factor_reset_deformers"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.core_model_read.method.partial_update_factor_reset_deformers"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.partial_update_factor_reset_deformers"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.partial_update_factor_reset_deformers"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.partial_update_factor_reset_deformers"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.partial_update_factor_reset_deformers"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.partial_update_factor_reset_deformers"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.partial-update-factor.reset-glues",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+        "memberName": "resetGlues",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.core_model_read.method.partial_update_factor_reset_glues"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.core_model_read.method.partial_update_factor_reset_glues"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.core_model_read.method.partial_update_factor_reset_glues"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.core_model_read.method.partial_update_factor_reset_glues"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.partial_update_factor_reset_glues"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.partial_update_factor_reset_glues"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.partial_update_factor_reset_glues"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.partial_update_factor_reset_glues"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.partial_update_factor_reset_glues"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.partial-update-factor.reset-all",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+        "memberName": "resetAll",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00",
+          "id": "cubism.mapping.v5_2_00.core_model_read.method.partial_update_factor_reset_all"
+        },
+        {
+          "versions": "5.2.01",
+          "id": "cubism.mapping.v5_2_01.core_model_read.method.partial_update_factor_reset_all"
+        },
+        {
+          "versions": "5.2.02",
+          "id": "cubism.mapping.v5_2_02.core_model_read.method.partial_update_factor_reset_all"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.core_model_read.method.partial_update_factor_reset_all"
+        },
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.partial_update_factor_reset_all"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.partial_update_factor_reset_all"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.partial_update_factor_reset_all"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.partial_update_factor_reset_all"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.partial_update_factor_reset_all"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.partial-update-factor.offscreen-rendering",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+        "memberName": "getOffscreenRendering",
+        "descriptor": "()[I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.partial_update_factor_offscreen_rendering"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.partial_update_factor_offscreen_rendering"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.partial_update_factor_offscreen_rendering"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.partial_update_factor_offscreen_rendering"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.partial_update_factor_offscreen_rendering"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.core.partial-update-factor.reset-offscreen-rendering",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/sdk/cubism/core/CubismPartialUpdateModelFactor",
+        "memberName": "resetOffscreenRendering",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00",
+          "id": "cubism.mapping.v5_3_00.core_model_read.method.partial_update_factor_reset_offscreen_rendering"
+        },
+        {
+          "versions": "5.3.01",
+          "id": "cubism.mapping.v5_3_01.core_model_read.method.partial_update_factor_reset_offscreen_rendering"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.core_model_read.method.partial_update_factor_reset_offscreen_rendering"
+        },
+        {
+          "versions": "5.3.03",
+          "id": "cubism.mapping.v5_3_03.core_model_read.method.partial_update_factor_reset_offscreen_rendering"
+        },
+        {
+          "versions": "5.3.04-5.3.05",
+          "id": "cubism.mapping.v5_3_04.core_model_read.method.partial_update_factor_reset_offscreen_rendering"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -8150,7 +9492,19 @@
         58,
         59,
         60,
-        61
+        61,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105
       ]
     },
     {
@@ -8237,7 +9591,32 @@
         58,
         59,
         60,
-        61
+        61,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107
       ]
     }
   ],
