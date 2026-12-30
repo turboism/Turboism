@@ -16,6 +16,7 @@ import java.util.Map;
 final class McpAnimationSchemas {
 
     private static final List<String> CURVE_TYPES = List.of("LINEAR", "BEZIER", "SMOOTH", "STEP", "INVERSE_STEP");
+    private static final List<String> ADAPT_TYPES = List.of("UNDEFINED", "ABSOLUTE", "RELATIVE");
     private static final List<String> EASING_PRESETS =
             Arrays.stream(AnimationEasingPreset.values()).map(Enum::name).toList();
     private static final List<String> LOOP_ANCHORS = Arrays.stream(AnimationCurveTools.LoopAnchor.values())
@@ -212,6 +213,13 @@ final class McpAnimationSchemas {
         input.put("forceFixSmoothHandle", Map.of("type", "boolean"));
         input.put("active", Map.of("type", "boolean"));
         input.put("editable", Map.of("type", "boolean"));
+        input.put("freezeMode", Map.of("type", "boolean"));
+        input.put("shyMode", Map.of("type", "boolean"));
+        input.put("adaptType", Map.of("enum", ADAPT_TYPES));
+        input.put("repeat", Map.of("type", "boolean"));
+        input.put("repeatMin", Map.of("type", "number"));
+        input.put("repeatMax", Map.of("type", "number"));
+        input.put("readOnly", Map.of("type", "boolean"));
         input.put("fadeInMillis", nullable(integer(0, Integer.MAX_VALUE)));
         input.put("fadeOutMillis", nullable(integer(0, Integer.MAX_VALUE)));
         return Map.of(

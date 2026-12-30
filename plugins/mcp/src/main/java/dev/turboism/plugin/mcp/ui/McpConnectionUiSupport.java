@@ -1,6 +1,7 @@
 package dev.turboism.plugin.mcp.ui;
 
 import dev.turboism.plugin.mcp.transport.McpCapabilityScope;
+import dev.turboism.plugin.mcp.transport.McpSessionToolPolicy;
 import dev.turboism.plugin.mcp.transport.McpToolShape;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismCardPageView;
@@ -59,23 +60,54 @@ final class McpConnectionUiSupport {
         return localization.text(
                 key,
                 switch (key) {
-                    case "status.agent-prompt-copied" -> "MCP agent prompt copied by explicit user action";
-                    case "status.client-config-copied" -> "MCP client config copied by explicit user action";
-                    case "status.endpoint-copied" -> "MCP address copied by explicit user action";
-                    case "status.stdio-config-copied" -> "MCP stdio client config copied by explicit user action";
-                    case "status.token-copied" -> "MCP access token copied by explicit user action";
-                    default -> "MCP connection value copied by explicit user action";
+                    case "status.agent-prompt-copied" -> "Agent prompt copied";
+                    case "status.client-config-copied" -> "Client config copied";
+                    case "status.endpoint-copied" -> "Address copied";
+                    case "status.stdio-config-copied" -> "Stdio config copied";
+                    case "status.token-copied" -> "Access token copied";
+                    default -> "Copied to clipboard";
                 });
+    }
+
+    static String copyAuditMessage(final String key) {
+        return switch (key) {
+            case "status.agent-prompt-copied" -> "MCP agent prompt copied by explicit user action";
+            case "status.client-config-copied" -> "MCP client config copied by explicit user action";
+            case "status.endpoint-copied" -> "MCP address copied by explicit user action";
+            case "status.stdio-config-copied" -> "MCP stdio client config copied by explicit user action";
+            case "status.token-copied" -> "MCP access token copied by explicit user action";
+            default -> "MCP connection value copied by explicit user action";
+        };
     }
 
     static String agentPrompt(
             final PluginLocalization localization, final McpConnectionWindow.McpConnectionSnapshot snapshot) {
+        final McpConnectionWindow.McpConnectionSnapshot current = Objects.requireNonNull(snapshot, "snapshot");
+        return agentPrompt(localization, current, current.defaultPolicy());
+    }
+
+    static String agentPrompt(
+            final PluginLocalization localization,
+            final McpConnectionWindow.McpConnectionSnapshot snapshot,
+            final McpSessionToolPolicy policy) {
         final PluginLocalization messages = Objects.requireNonNull(localization, "localization");
         final McpConnectionWindow.McpConnectionSnapshot current = Objects.requireNonNull(snapshot, "snapshot");
         final String address =
                 current.endpoint() == null ? "" : current.endpoint().toString();
-        final String stdio = current.stdioConfig() == null ? "" : current.stdioConfig();
-        if (address.isBlank() || stdio.isBlank()) {
+        final String fallbackStdio = current.stdioConfig() == null ? "" : current.stdioConfig();
+        if (address.isBlank() || fallbackStdio.isBlank()) {
+            return "";
+        }
+        final McpSessionToolPolicy effectivePolicy = policy != null ? policy : current.defaultPolicy();
+        final String stdio = McpClientConfigGenerator.generate(
+                McpClientConfigGenerator.ClientType.STDIO,
+                current.endpoint(),
+                current.stateDir(),
+                fallbackStdio,
+                current.accessToken(),
+                effectivePolicy,
+                false);
+        if (stdio.isBlank()) {
             return "";
         }
         return formatMessage(
@@ -114,7 +146,7 @@ final class McpConnectionUiSupport {
         final JLabel guidance = new JLabel(
                 wrapCentered(localization.text(
                         "history.empty.guidance",
-                        "Copy the stdio client config or agent prompt above to connect an MCP client, then click"
+                        "Copy a client config or the agent prompt above to connect an MCP client, then click"
                                 + " Refresh.")),
                 SwingConstants.CENTER);
         guidance.setName("turboism-mcp.history-empty-guidance");

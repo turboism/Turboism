@@ -1349,7 +1349,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         final ArrayList<WeakReference<Object>> nativeEntryRefs = new ArrayList<>(values.size());
         for (int index = 0; index < values.size(); index++) {
             final Object entry = values.get(index);
-            if (index < settledPrefixLimit && previousNativeEntries.get(index).get() == entry) {
+            if (canReuseSettledEntry(previousSnapshot, previousNativeEntries, settledPrefixLimit, index, entry)) {
                 entries.add(previousSnapshot.entries().get(index));
                 nativeEntryRefs.add(previousNativeEntries.get(index));
                 decodedDetails.touch(entry);
@@ -1511,7 +1511,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         if (authoritative.isEmpty()) {
             return HistoryEntryDetail.labelOnly(label, HistoryOrigin.hostUnattributed(), decoded.diagnosticId());
         }
-        if (settled) {
+        if (settled && !containsPendingPostState(authoritative.orElseThrow())) {
             memo.remember(
                     entry,
                     label,
