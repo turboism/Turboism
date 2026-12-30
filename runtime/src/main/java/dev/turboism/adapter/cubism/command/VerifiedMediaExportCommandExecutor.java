@@ -51,24 +51,18 @@ final class VerifiedMediaExportCommandExecutor {
             return exportSceneAsPngSequenceBatch(command, options);
         }
         if (!hasAllRenderAliases(false)) return unavailable(command);
-        final MediaExportContractCatalog.MediaExportProfile mediaProfile = mediaProfile();
+        final MediaExportContractCatalog.MediaExportProfile mediaProfile =
+                mediaProfileFor(options.applyPhysicsAndMotionSync());
         if (mediaProfile == null) return unavailable(command);
-        if (options.applyPhysicsAndMotionSync() && !mediaProfile.renderContext().hasPhysicsMotionSyncArg()) {
-            return unavailable(command);
-        }
         final Path target = command.file();
-        final Path outputDir;
-        final String baseName;
-        if (Files.isDirectory(target)) {
-            outputDir = target;
-            baseName = "frame";
-        } else {
-            outputDir = target.getParent() != null ? target.getParent() : Path.of(".");
-            baseName = stripExtension(
-                    target.getFileName() == null
-                            ? "frame"
-                            : target.getFileName().toString());
-        }
+        final boolean isDir = Files.isDirectory(target);
+        final Path outputDir = isDir ? target : (target.getParent() != null ? target.getParent() : Path.of("."));
+        final String baseName = isDir
+                ? "frame"
+                : stripExtension(
+                        target.getFileName() == null
+                                ? "frame"
+                                : target.getFileName().toString());
         final RenderSession session = EdtDispatch.call(
                 "Cubism PNG sequence export setup",
                 () -> prepareRenderSessionOnEdt(
@@ -114,9 +108,7 @@ final class VerifiedMediaExportCommandExecutor {
             pipeline.markAborted(failure);
             return failed(command);
         } finally {
-            if (!succeeded) {
-                pipeline.abortAndAwaitQuiescence();
-            }
+            if (!succeeded) pipeline.abortAndAwaitQuiescence();
             disposeRenderContextOnEdt("Cubism PNG sequence render context dispose", session.renderCtx());
         }
     }
@@ -126,11 +118,9 @@ final class VerifiedMediaExportCommandExecutor {
         if (!VerifiedMotionCommandExecutor.hasBatchSceneExportAliases(ops) || !hasAllMediaRenderAliases(false)) {
             return unavailable(command);
         }
-        final MediaExportContractCatalog.MediaExportProfile mediaProfile = mediaProfile();
+        final MediaExportContractCatalog.MediaExportProfile mediaProfile =
+                mediaProfileFor(options.applyPhysicsAndMotionSync());
         if (mediaProfile == null) return unavailable(command);
-        if (options.applyPhysicsAndMotionSync() && !mediaProfile.renderContext().hasPhysicsMotionSyncArg()) {
-            return unavailable(command);
-        }
         return EdtDispatch.call("Cubism PNG sequence batch export", () -> {
             final BatchSceneExportPlanner.PlanOutcome plan =
                     VerifiedMotionCommandExecutor.planBatchSceneExport(ops, command, options.sceneScope(), null);
@@ -264,12 +254,9 @@ final class VerifiedMediaExportCommandExecutor {
         if (!hasAllRenderAliases(true)) {
             return VideoRenderStaging.immediate(unavailable(command));
         }
-        final MediaExportContractCatalog.MediaExportProfile mediaProfile = mediaProfile();
-        if (mediaProfile == null) return VideoRenderStaging.immediate(unavailable(command));
-        if (options.applyPhysicsAndMotionSync() && !mediaProfile.renderContext().hasPhysicsMotionSyncArg()) {
-            return VideoRenderStaging.immediate(unavailable(command));
-        }
-        if (options.includeAudio() && !hasAllAudioExportAliases()) {
+        final MediaExportContractCatalog.MediaExportProfile mediaProfile =
+                mediaProfileFor(options.applyPhysicsAndMotionSync());
+        if (mediaProfile == null || (options.includeAudio() && !hasAllAudioExportAliases())) {
             return VideoRenderStaging.immediate(unavailable(command));
         }
         final RenderSession session = EdtDispatch.call(
@@ -430,6 +417,15 @@ final class VerifiedMediaExportCommandExecutor {
                 .orElse(null);
     }
 
+    private MediaExportContractCatalog.MediaExportProfile mediaProfileFor(final boolean applyPhysicsAndMotionSync) {
+        final MediaExportContractCatalog.MediaExportProfile profile = mediaProfile();
+        return profile != null
+                        && (!applyPhysicsAndMotionSync
+                                || profile.renderContext().hasPhysicsMotionSyncArg())
+                ? profile
+                : null;
+    }
+
     private static <T> T resolveOptions(
             final ResolvedEditorFileCommand command, final Class<T> type, final T defaults) {
         if (command.options().isEmpty()) return defaults;
@@ -449,19 +445,12 @@ final class VerifiedMediaExportCommandExecutor {
         if (!VerifiedMotionCommandExecutor.hasBatchSceneExportAliases(ops) || !hasAllMediaRenderAliases(true)) {
             return VideoRenderStaging.immediate(unavailable(command));
         }
-        final MediaExportContractCatalog.MediaExportProfile mediaProfile = mediaProfile();
+        final MediaExportContractCatalog.MediaExportProfile mediaProfile =
+                mediaProfileFor(options.applyPhysicsAndMotionSync());
         if (mediaProfile == null || (options.includeAudio() && !hasAllAudioExportAliases())) {
             return VideoRenderStaging.immediate(unavailable(command));
         }
-        if (options.applyPhysicsAndMotionSync() && !mediaProfile.renderContext().hasPhysicsMotionSyncArg()) {
-            return VideoRenderStaging.immediate(unavailable(command));
-        }
-        final String containerExt =
-                switch (options.format()) {
-                    case MP4 -> ".mp4";
-                    case MOV -> ".mov";
-                    case WEBM -> ".webm";
-                };
+        final String containerExt = "." + options.format().name().toLowerCase(Locale.ROOT);
         return EdtDispatch.call("Cubism video batch export staging", () -> {
             final BatchSceneExportPlanner.PlanOutcome plan = VerifiedMotionCommandExecutor.planBatchSceneExport(
                     ops, command, options.sceneScope(), containerExt);
@@ -892,13 +881,8 @@ final class VerifiedMediaExportCommandExecutor {
 
     EditorCommandResult createSceneFromSounds(final List<File> soundFiles, final Optional<String> targetModelName) {
         final String commandId = EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.id();
-        if (soundFiles == null || soundFiles.isEmpty()) {
+        if (soundFiles == null || soundFiles.isEmpty() || soundFiles.stream().anyMatch(java.util.Objects::isNull)) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
-        }
-        for (final File soundFile : soundFiles) {
-            if (soundFile == null) {
-                return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
-            }
         }
         if (!ops.sceneContext.hasSceneAnimationAliases()
                 || !ops.hasAll(
@@ -1021,9 +1005,7 @@ final class VerifiedMediaExportCommandExecutor {
     private record RenderedFrame(Object writableImage, Object bufferedImage) {}
 
     private void disposeRenderContextOnEdt(final String label, final Object renderCtx) {
-        if (renderCtx == null) {
-            return;
-        }
+        if (renderCtx == null) return;
         EdtDispatch.call(label, () -> {
             ops.callSites(ops.resolver).fileMediaRenderCtxDispose().invoke(renderCtx);
             return null;
