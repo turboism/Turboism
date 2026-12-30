@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.clipmask-viewer
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.9` |
+| 버전 | `0.68.10` |
 | 플러그인 ID | `dev.turboism.plugin.clipmask-viewer` |
 | 카테고리 | `analysis` |
 | 태그 | clip-mask, viewer, graph |
@@ -107,6 +107,10 @@ interface: swing
 | 창이 열리지 않음 | 헤드리스 환경이 아닌지, 로그에 클립 마스크 읽기 기능 불가 경고가 없는지 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.10
+
+- ArtPath, 오프스크린 Part, 오프스크린 Alias 클립 마스크 대상을 지원하고 유형 열, 그래프 노드 배지/툴팁 및 대상 유형 필터 토글을 추가했습니다.
 
 ### 0.68.9
 

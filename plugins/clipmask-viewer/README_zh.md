@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.clipmask-viewer
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.9` |
+| 版本 | `0.68.10` |
 | 插件 ID | `dev.turboism.plugin.clipmask-viewer` |
 | 类别 | `analysis` |
 | 标签 | clip-mask, viewer, graph |
@@ -109,6 +109,10 @@ interface: swing
 | 窗口未打开 | 检查日志中是否存在无头环境或不可用的裁剪蒙版读取能力。 |
 
 ## 更新日志
+
+### 0.68.10
+
+- 支持 ArtPath、离屏 Part 与离屏 Alias 裁剪蒙版目标，新增类型列、图形节点徽章/提示以及目标类型筛选开关。
 
 ### 0.68.9
 
