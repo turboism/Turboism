@@ -45,7 +45,7 @@ class BoundaryConfigLoaderTest {
         assertEquals(1, ratchets.packageEdgeRatchets().size());
         assertEquals(3, ratchets.packageEdgeRatchets().get(":sdk").size());
         assertEquals(
-                Integer.valueOf(26),
+                Integer.valueOf(27),
                 ratchets.packageEdgeRatchets()
                         .get(":sdk")
                         .get("dev.turboism.sdk.cubism")
