@@ -27,17 +27,14 @@ public final class MeshHashSelfCheck {
     private static final String POINT = "dev.turboism.validation.meshhash.fixture.PointLike";
     private static final String TRIPLE = "dev.turboism.validation.meshhash.fixture.CornerTriple";
     private static final String PAIR = "dev.turboism.validation.meshhash.fixture.PairLike";
-    private static final String TRIPLE_INTERNAL =
-        "dev/turboism/validation/meshhash/fixture/CornerTriple";
-    private static final String POINT_DESCRIPTOR =
-        "Ldev/turboism/validation/meshhash/fixture/PointLike;";
+    private static final String TRIPLE_INTERNAL = "dev/turboism/validation/meshhash/fixture/CornerTriple";
+    private static final String POINT_DESCRIPTOR = "Ldev/turboism/validation/meshhash/fixture/PointLike;";
     private static final String CHILD_PREFIX = "dev.turboism.validation.meshhash.fixture.";
     private static final int ELEMENTS = 4000;
 
     private static final List<String> FAILURES = new ArrayList<>();
 
-    private MeshHashSelfCheck() {
-    }
+    private MeshHashSelfCheck() {}
 
     public static void main(final String[] args) throws Exception {
         if (args.length != 1) {
@@ -45,15 +42,13 @@ public final class MeshHashSelfCheck {
         }
         final Path fixtureDir = Path.of(args[0]);
         final Map<String, byte[]> original = readFixture(fixtureDir);
-        final CornerTripleHashPatcher patcher =
-            new CornerTripleHashPatcher(TRIPLE_INTERNAL, POINT_DESCRIPTOR);
+        final CornerTripleHashPatcher patcher = new CornerTripleHashPatcher(TRIPLE_INTERNAL, POINT_DESCRIPTOR);
 
         final byte[] originalTriple = original.get(TRIPLE);
         check(originalTriple != null, "fixture triple class is present");
         final byte[] patchedTriple = patcher.patch(originalTriple);
         check(patchedTriple != null && patchedTriple.length > 0, "patch produced bytes");
-        check(!java.util.Arrays.equals(originalTriple, patchedTriple),
-            "patch changed the class bytes");
+        check(!java.util.Arrays.equals(originalTriple, patchedTriple), "patch changed the class bytes");
 
         checkRejections(patcher, original, patchedTriple);
         checkContract(original, patchedTriple);
@@ -62,16 +57,16 @@ public final class MeshHashSelfCheck {
         final Stats after = measure(loader(withPatchedTriple(original, patchedTriple)), ELEMENTS);
         report(before, after);
 
-        check(after.distinctHashes > 1,
-            "patched hash values are not constant");
-        check(after.maxBucket < before.maxBucket,
-            "patched bucket distribution is strictly better than the constant hash");
+        check(after.distinctHashes > 1, "patched hash values are not constant");
+        check(
+                after.maxBucket < before.maxBucket,
+                "patched bucket distribution is strictly better than the constant hash");
         // Treeified buckets are normal above the treeify threshold; what must not survive is a
         // single bucket holding every element.
-        check(after.maxBucket <= 64 && after.maxBucket < before.maxBucket / 8,
-            "patched buckets are shallow instead of holding every element");
-        check(after.lookupNanos < before.lookupNanos,
-            "patched lookups are faster on the same element count");
+        check(
+                after.maxBucket <= 64 && after.maxBucket < before.maxBucket / 8,
+                "patched buckets are shallow instead of holding every element");
+        check(after.lookupNanos < before.lookupNanos, "patched lookups are faster on the same element count");
 
         if (!FAILURES.isEmpty()) {
             System.out.println("MESH_HASH_SELFCHECK FAIL checks=" + FAILURES.size());
@@ -79,19 +74,18 @@ public final class MeshHashSelfCheck {
             System.exit(1);
         }
         System.out.println("MESH_HASH_SELFCHECK PASS"
-            + " elements=" + ELEMENTS
-            + " originalMaxBucket=" + before.maxBucket
-            + " patchedMaxBucket=" + after.maxBucket
-            + " originalTreeBuckets=" + before.treeNodeBuckets
-            + " patchedTreeBuckets=" + after.treeNodeBuckets
-            + " originalLookupMillis=" + (before.lookupNanos / 1_000_000L)
-            + " patchedLookupMillis=" + (after.lookupNanos / 1_000_000L)
-            + " hostExecuted=false officialClassLoaded=false");
+                + " elements=" + ELEMENTS
+                + " originalMaxBucket=" + before.maxBucket
+                + " patchedMaxBucket=" + after.maxBucket
+                + " originalTreeBuckets=" + before.treeNodeBuckets
+                + " patchedTreeBuckets=" + after.treeNodeBuckets
+                + " originalLookupMillis=" + (before.lookupNanos / 1_000_000L)
+                + " patchedLookupMillis=" + (after.lookupNanos / 1_000_000L)
+                + " hostExecuted=false officialClassLoaded=false");
     }
 
     /** The six permutations the host's equals accepts must all hash identically. */
-    private static void checkContract(final Map<String, byte[]> original, final byte[] patchedTriple)
-            throws Exception {
+    private static void checkContract(final Map<String, byte[]> original, final byte[] patchedTriple) throws Exception {
         final ClassLoader loader = loader(withPatchedTriple(original, patchedTriple));
         final Class<?> point = loader.loadClass(POINT);
         final Class<?> triple = loader.loadClass(TRIPLE);
@@ -108,10 +102,10 @@ public final class MeshHashSelfCheck {
         final int expected = (int) hashCode.invoke(newTriple(triple, orders[0]));
         for (final Object[] order : orders) {
             final Object instance = newTriple(triple, order);
-            check((int) hashCode.invoke(instance) == expected,
-                "permutation hashes are identical: " + java.util.Arrays.toString(order));
-            check((boolean) equals.invoke(instance, newTriple(triple, orders[0])),
-                "permutation compares equal");
+            check(
+                    (int) hashCode.invoke(instance) == expected,
+                    "permutation hashes are identical: " + java.util.Arrays.toString(order));
+            check((boolean) equals.invoke(instance, newTriple(triple, orders[0])), "permutation compares equal");
         }
 
         // The host's point equals ignores index while its point hashCode includes it. The patch must
@@ -120,25 +114,27 @@ public final class MeshHashSelfCheck {
         final Object a = newTriple(triple, new Object[] {p1, p2, p3});
         final Object b = newTriple(triple, new Object[] {sameXYDifferentIndex, p2, p3});
         check((boolean) equals.invoke(a, b), "index is not part of equality");
-        check((int) hashCode.invoke(a) == (int) hashCode.invoke(b),
-            "the patched hash ignores index, matching equals");
-        check(point.getMethod("hashCode").invoke(p1)
-                != point.getMethod("hashCode").invoke(sameXYDifferentIndex),
-            "fixture point hashCode is index-sensitive, as the host's is");
+        check((int) hashCode.invoke(a) == (int) hashCode.invoke(b), "the patched hash ignores index, matching equals");
+        check(
+                point.getMethod("hashCode").invoke(p1)
+                        != point.getMethod("hashCode").invoke(sameXYDifferentIndex),
+                "fixture point hashCode is index-sensitive, as the host's is");
     }
 
-    private static void checkRejections(final CornerTripleHashPatcher patcher,
-                                        final Map<String, byte[]> original,
-                                        final byte[] patchedTriple) throws Exception {
+    private static void checkRejections(
+            final CornerTripleHashPatcher patcher, final Map<String, byte[]> original, final byte[] patchedTriple)
+            throws Exception {
         rejects("already patched", () -> patcher.patch(patchedTriple));
-        rejects("unexpected class identity", () -> new CornerTripleHashPatcher(
-            "dev/turboism/validation/meshhash/fixture/NotTheReviewedClass", POINT_DESCRIPTOR)
-            .patch(original.get(TRIPLE)));
-        rejects("unexpected field descriptor", () -> new CornerTripleHashPatcher(
-            TRIPLE_INTERNAL, "Ljava/lang/Object;").patch(original.get(TRIPLE)));
+        rejects(
+                "unexpected class identity",
+                () -> new CornerTripleHashPatcher(
+                                "dev/turboism/validation/meshhash/fixture/NotTheReviewedClass", POINT_DESCRIPTOR)
+                        .patch(original.get(TRIPLE)));
+        rejects(
+                "unexpected field descriptor",
+                () -> new CornerTripleHashPatcher(TRIPLE_INTERNAL, "Ljava/lang/Object;").patch(original.get(TRIPLE)));
         rejects("non class bytes", () -> patcher.patch(new byte[] {1, 2, 3, 4}));
-        rejects("truncated bytes", () -> patcher.patch(java.util.Arrays.copyOf(
-            original.get(TRIPLE), 24)));
+        rejects("truncated bytes", () -> patcher.patch(java.util.Arrays.copyOf(original.get(TRIPLE), 24)));
     }
 
     private static Map<String, byte[]> readFixture(final Path dir) throws Exception {
@@ -150,8 +146,7 @@ public final class MeshHashSelfCheck {
         return classes;
     }
 
-    private static Map<String, byte[]> withPatchedTriple(final Map<String, byte[]> base,
-                                                         final byte[] patched) {
+    private static Map<String, byte[]> withPatchedTriple(final Map<String, byte[]> base, final byte[] patched) {
         final Map<String, byte[]> copy = new LinkedHashMap<>(base);
         copy.put(TRIPLE, patched);
         return copy;
@@ -161,22 +156,20 @@ public final class MeshHashSelfCheck {
         return new FixtureLoader(MeshHashSelfCheck.class.getClassLoader(), CHILD_PREFIX, classes);
     }
 
-    private static Object newPoint(final Class<?> point, final float x, final float y,
-                                   final int index) throws Exception {
+    private static Object newPoint(final Class<?> point, final float x, final float y, final int index)
+            throws Exception {
         return point.getConstructor(float.class, float.class, int.class).newInstance(x, y, index);
     }
 
-    private static Object newTriple(final Class<?> triple, final Object[] points)
-            throws Exception {
+    private static Object newTriple(final Class<?> triple, final Object[] points) throws Exception {
         return triple.getConstructor(
-            Class.forName(POINT, false, triple.getClassLoader()),
-            Class.forName(POINT, false, triple.getClassLoader()),
-            Class.forName(POINT, false, triple.getClassLoader()))
-            .newInstance(points[0], points[1], points[2]);
+                        Class.forName(POINT, false, triple.getClassLoader()),
+                        Class.forName(POINT, false, triple.getClassLoader()),
+                        Class.forName(POINT, false, triple.getClassLoader()))
+                .newInstance(points[0], points[1], points[2]);
     }
 
-    private record Stats(int distinctHashes, int maxBucket, int treeNodeBuckets, long lookupNanos) {
-    }
+    private record Stats(int distinctHashes, int maxBucket, int treeNodeBuckets, long lookupNanos) {}
 
     /**
      * Populates the host-shaped edge set — {@code Set<Pair<triple, triple>>} — and measures the
@@ -192,14 +185,11 @@ public final class MeshHashSelfCheck {
         for (int index = 0; index < elements; index++) {
             // Well-spread coordinates, so the patched hash is judged on a fair distribution.
             final Object p1 = newPoint(point, index * 8191.0f, index * 131.0f + 0.5f, index);
-            final Object p2 = newPoint(point, index * 4093.0f + 0.25f, index * 257.0f + 0.75f,
-                index + elements);
-            final Object p3 = newPoint(point, index * 2039.0f + 0.125f, index * 521.0f + 0.375f,
-                index + 2 * elements);
+            final Object p2 = newPoint(point, index * 4093.0f + 0.25f, index * 257.0f + 0.75f, index + elements);
+            final Object p3 = newPoint(point, index * 2039.0f + 0.125f, index * 521.0f + 0.375f, index + 2 * elements);
             final Object left = newTriple(triple, new Object[] {p1, p2, p3});
             final Object right = newTriple(triple, new Object[] {p3, p1, p2});
-            final Object edge = pair.getConstructor(Object.class, Object.class)
-                .newInstance(left, right);
+            final Object edge = pair.getConstructor(Object.class, Object.class).newInstance(left, right);
             hashes.add((int) left.getClass().getMethod("hashCode").invoke(left));
             set.add(edge);
             keys.add(edge);
@@ -231,23 +221,23 @@ public final class MeshHashSelfCheck {
             if (tree) treeBuckets++;
         }
         System.out.println("MESH_HASH_SAMPLE buckets=" + usedBuckets
-            + " tableLength=" + table.length
-            + " maxBucket=" + maxBucket
-            + " treeBuckets=" + treeBuckets
-            + " distinctHashes=" + hashes.size());
+                + " tableLength=" + table.length
+                + " maxBucket=" + maxBucket
+                + " treeBuckets=" + treeBuckets
+                + " distinctHashes=" + hashes.size());
         return new Stats(hashes.size(), maxBucket, treeBuckets, lookupNanos);
     }
 
     private static void report(final Stats before, final Stats after) {
         System.out.println("MESH_HASH_COMPARE"
-            + " original[distinct=" + before.distinctHashes
-            + " maxBucket=" + before.maxBucket
-            + " treeBuckets=" + before.treeNodeBuckets
-            + " lookupMillis=" + (before.lookupNanos / 1_000_000L) + "]"
-            + " patched[distinct=" + after.distinctHashes
-            + " maxBucket=" + after.maxBucket
-            + " treeBuckets=" + after.treeNodeBuckets
-            + " lookupMillis=" + (after.lookupNanos / 1_000_000L) + "]");
+                + " original[distinct=" + before.distinctHashes
+                + " maxBucket=" + before.maxBucket
+                + " treeBuckets=" + before.treeNodeBuckets
+                + " lookupMillis=" + (before.lookupNanos / 1_000_000L) + "]"
+                + " patched[distinct=" + after.distinctHashes
+                + " maxBucket=" + after.maxBucket
+                + " treeBuckets=" + after.treeNodeBuckets
+                + " lookupMillis=" + (after.lookupNanos / 1_000_000L) + "]");
     }
 
     private static Object[] backingTable(final Set<?> set) throws Exception {

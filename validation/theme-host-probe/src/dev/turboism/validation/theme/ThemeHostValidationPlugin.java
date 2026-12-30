@@ -10,12 +10,11 @@ import dev.turboism.sdk.appearance.AppearanceStatus;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.TurboismPlugin;
-
-import javax.swing.UIManager;
 import java.awt.Color;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import javax.swing.UIManager;
 
 /**
  * Task-local exerciser for the theme appearance apply/restore matrix on an exact
@@ -75,37 +74,37 @@ public final class ThemeHostValidationPlugin implements TurboismPlugin {
 
     private void awaitTrigger() {
         dev.turboism.validation.SessionGate.trigger(stateDir)
-            .timeoutMarker(FLAG_TIMEOUT_MARKER)
-            .warn(logger::warn)
-            .onTrigger(this::runMatrix)
-            .await();
+                .timeoutMarker(FLAG_TIMEOUT_MARKER)
+                .warn(logger::warn)
+                .onTrigger(this::runMatrix)
+                .await();
     }
 
     private void runMatrix() {
         final Map<String, String> before = capture();
         logger.info("THEME_MATRIX_BEFORE " + render(before));
 
-        final AppearanceStatus initial = appearance.current().toCompletableFuture().join();
+        final AppearanceStatus initial =
+                appearance.current().toCompletableFuture().join();
         logger.info("THEME_MATRIX_INITIAL status=" + initial);
 
-        final AppearanceApplyResult applied = appearance.apply(new AppearanceRequest(
-            "turboism.validation.nord",
-            AppearanceBase.DARK,
-            nordPalette(),
-            initial.revision()
-        )).toCompletableFuture().join();
+        final AppearanceApplyResult applied = appearance
+                .apply(new AppearanceRequest(
+                        "turboism.validation.nord", AppearanceBase.DARK, nordPalette(), initial.revision()))
+                .toCompletableFuture()
+                .join();
         logger.info("THEME_MATRIX_APPLY outcome=" + applied.outcome()
-            + " revision=" + applied.status().revision()
-            + " source=" + applied.status().source());
+                + " revision=" + applied.status().revision()
+                + " source=" + applied.status().source());
 
         final Map<String, String> during = capture();
         logger.info("THEME_MATRIX_AFTER " + render(during));
 
-        final AppearanceRestoreResult restored = appearance.restoreOwnedAppearance()
-            .toCompletableFuture().join();
+        final AppearanceRestoreResult restored =
+                appearance.restoreOwnedAppearance().toCompletableFuture().join();
         logger.info("THEME_MATRIX_RESTORE outcome=" + restored.outcome()
-            + " revision=" + restored.status().revision()
-            + " source=" + restored.status().source());
+                + " revision=" + restored.status().revision()
+                + " source=" + restored.status().source());
 
         final Map<String, String> after = capture();
         logger.info("THEME_MATRIX_RESTORED " + render(after));
@@ -118,13 +117,13 @@ public final class ThemeHostValidationPlugin implements TurboismPlugin {
         final boolean pass = applyOk && restoreOk && themed && reverted && baselineStable;
 
         logger.info("THEME_MATRIX_RESULT status=" + (pass ? "PASS" : "FAIL")
-            + " apply=" + applyOk
-            + " restore=" + restoreOk
-            + " themed=" + themed
-            + " reverted=" + reverted
-            + " baselineStable=" + baselineStable
-            + " applyOutcome=" + applied.outcome()
-            + " restoreOutcome=" + restored.outcome());
+                + " apply=" + applyOk
+                + " restore=" + restoreOk
+                + " themed=" + themed
+                + " reverted=" + reverted
+                + " baselineStable=" + baselineStable
+                + " applyOutcome=" + applied.outcome()
+                + " restoreOutcome=" + restored.outcome());
         try {
             Thread.sleep(3_000L);
         } catch (InterruptedException interrupted) {
@@ -138,8 +137,8 @@ public final class ThemeHostValidationPlugin implements TurboismPlugin {
         for (Map.Entry<String, String> entry : expected.entrySet()) {
             final String actual = values.get(entry.getKey());
             if (actual == null || !actual.equalsIgnoreCase(entry.getValue())) {
-                logger.warn("THEME_MATRIX_MISMATCH key=" + entry.getKey()
-                    + " expected=" + entry.getValue() + " actual=" + actual);
+                logger.warn("THEME_MATRIX_MISMATCH key=" + entry.getKey() + " expected=" + entry.getValue() + " actual="
+                        + actual);
                 return false;
             }
         }
@@ -187,15 +186,13 @@ public final class ThemeHostValidationPlugin implements TurboismPlugin {
     }
 
     private static String hex(final Color color) {
-        return String.format("#%02X%02X%02X",
-            color.getRed(), color.getGreen(), color.getBlue());
+        return String.format("#%02X%02X%02X", color.getRed(), color.getGreen(), color.getBlue());
     }
 
     private static AppearancePalette nordPalette() {
         return new AppearancePalette(
-            "#88C0D0", "#2E3440", "#3B4252", "#434C5E", "#D8DEE9",
-            "#616E88", "#5E81AC", "#ECEFF4", "#4C566A", "#242933"
-        );
+                "#88C0D0", "#2E3440", "#3B4252", "#434C5E", "#D8DEE9", "#616E88", "#5E81AC", "#ECEFF4", "#4C566A",
+                "#242933");
     }
 
     private static Map<String, String> nordDefaults() {

@@ -16,8 +16,7 @@ public final class TilePatchProbe {
     private static final AtomicLong NANOS = new AtomicLong();
     private static volatile Path OUT_DIR;
 
-    private TilePatchProbe() {
-    }
+    private TilePatchProbe() {}
 
     /** Sets the incremental digest output dir; page lines are appended
      *  immediately so a host crash cannot lose already-computed hashes. */
@@ -48,23 +47,24 @@ public final class TilePatchProbe {
         String line;
         try {
             Object res = atlas.getClass().getMethod("getCachedAtlasImage").invoke(atlas);
-            if (res == null) { line = "null"; }
-            else {
-            Object wimg = res.getClass().getMethod("getImage").invoke(res);
-            if (wimg == null) { line = "null-image"; }
-            else {
-            java.awt.image.BufferedImage bi =
-                (java.awt.image.BufferedImage) wimg.getClass()
-                    .getMethod("getJBufferedImage").invoke(wimg);
-            int[] px = ((java.awt.image.DataBufferInt) bi.getRaster().getDataBuffer()).getData();
-            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
-            java.nio.ByteBuffer bb = java.nio.ByteBuffer.allocate(px.length * 4);
-            bb.asIntBuffer().put(px);
-            byte[] d = md.digest(bb.array());
-            StringBuilder sb = new StringBuilder();
-            for (byte x : d) sb.append(String.format("%02x", x));
-            line = bi.getWidth() + "x" + bi.getHeight() + ":" + sb;
-            }
+            if (res == null) {
+                line = "null";
+            } else {
+                Object wimg = res.getClass().getMethod("getImage").invoke(res);
+                if (wimg == null) {
+                    line = "null-image";
+                } else {
+                    java.awt.image.BufferedImage bi = (java.awt.image.BufferedImage)
+                            wimg.getClass().getMethod("getJBufferedImage").invoke(wimg);
+                    int[] px = ((java.awt.image.DataBufferInt) bi.getRaster().getDataBuffer()).getData();
+                    java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                    java.nio.ByteBuffer bb = java.nio.ByteBuffer.allocate(px.length * 4);
+                    bb.asIntBuffer().put(px);
+                    byte[] d = md.digest(bb.array());
+                    StringBuilder sb = new StringBuilder();
+                    for (byte x : d) sb.append(String.format("%02x", x));
+                    line = bi.getWidth() + "x" + bi.getHeight() + ":" + sb;
+                }
             }
         } catch (Exception e) {
             line = "ERR:" + e.getClass().getSimpleName() + ":" + e.getMessage();
@@ -75,9 +75,11 @@ public final class TilePatchProbe {
             if (dir != null) {
                 try {
                     Files.createDirectories(dir);
-                    Files.writeString(dir.resolve("tilepatch-pages.txt"), line + "\n",
-                        java.nio.file.StandardOpenOption.CREATE,
-                        java.nio.file.StandardOpenOption.APPEND);
+                    Files.writeString(
+                            dir.resolve("tilepatch-pages.txt"),
+                            line + "\n",
+                            java.nio.file.StandardOpenOption.CREATE,
+                            java.nio.file.StandardOpenOption.APPEND);
                 } catch (IOException e) {
                     e.printStackTrace(System.err);
                 }
@@ -86,13 +88,13 @@ public final class TilePatchProbe {
     }
 
     private static final java.util.List<String> PAGE_HASHES =
-        java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+            java.util.Collections.synchronizedList(new java.util.ArrayList<>());
 
     public static void writeSummary(Path dir) {
         try {
             Files.createDirectories(dir);
-            try (PrintWriter w = new PrintWriter(
-                    Files.newBufferedWriter(dir.resolve("tilepatch-summary.properties")))) {
+            try (PrintWriter w =
+                    new PrintWriter(Files.newBufferedWriter(dir.resolve("tilepatch-summary.properties")))) {
                 w.println("draws=" + DRAWS.get());
                 w.println("skipped=" + SKIPPED.get());
                 w.println("bboxPx=" + BBOX_PX.get());
@@ -100,8 +102,7 @@ public final class TilePatchProbe {
                 w.println("nanos=" + NANOS.get());
                 w.println("pageHashes=" + PAGE_HASHES.size());
             }
-            try (PrintWriter w = new PrintWriter(
-                    Files.newBufferedWriter(dir.resolve("tilepatch-pages.txt")))) {
+            try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(dir.resolve("tilepatch-pages.txt")))) {
                 for (String h : PAGE_HASHES) w.println(h);
             }
         } catch (IOException e) {

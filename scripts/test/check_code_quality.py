@@ -39,8 +39,11 @@ from code_quality.common import (  # noqa: E402, F401
     RUNTIME_JAVADOC_NAMED_SUBDOMAINS,
     RUNTIME_JAVADOC_SUBDOMAINS,
     SOURCE_SCAN_ROOTS,
+    VALIDATION_GUARDRAIL_ALLOWLIST_PATH,
+    VALIDATION_ROOT,
     QualityToolError,
     java_sources,
+    load_validation_guardrail_allowlist,
 )
 from code_quality.host_mapping import (  # noqa: E402, F401
     ADAPTER_CLASS_FOR_NAME_PATTERN,

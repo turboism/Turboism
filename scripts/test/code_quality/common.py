@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -22,6 +23,8 @@ PRODUCTION_ROOTS = (
     "scripts/verification-sources/templates",
 )
 PLUGIN_ROOT = "plugins"
+VALIDATION_ROOT = "validation"
+VALIDATION_GUARDRAIL_ALLOWLIST_PATH = "scripts/test/validation-guardrail-allowlist.json"
 
 SOURCE_SCAN_ROOTS = PRODUCTION_ROOTS + (
     PLUGIN_ROOT,
@@ -152,3 +155,39 @@ def java_sources(root: Path, relative: str) -> list[Path]:
 
 class QualityToolError(Exception):
     """A required verification tool could not produce a trustworthy result."""
+
+
+def load_validation_guardrail_allowlist(root: Path, section: str) -> dict[str, dict[str, object]]:
+    """Load one ratcheted section ('hostMapping', 'reflection', or 'timers') from the validation allowlist."""
+    allowlist_file = root / VALIDATION_GUARDRAIL_ALLOWLIST_PATH
+    if not allowlist_file.is_file():
+        return {}
+    try:
+        payload = json.loads(allowlist_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise QualityToolError(
+            f"failed to parse {VALIDATION_GUARDRAIL_ALLOWLIST_PATH}: {error}"
+        ) from error
+    if not isinstance(payload, dict):
+        raise QualityToolError(f"{VALIDATION_GUARDRAIL_ALLOWLIST_PATH} must contain a JSON object")
+    entries = payload.get(section, {})
+    if not isinstance(entries, dict):
+        raise QualityToolError(
+            f"{VALIDATION_GUARDRAIL_ALLOWLIST_PATH} must contain a JSON object '{section}'"
+        )
+    validated: dict[str, dict[str, object]] = {}
+    for rel_path, meta in entries.items():
+        max_occ = meta.get("maxOccurrences") if isinstance(meta, dict) else None
+        if (
+            not isinstance(rel_path, str)
+            or not rel_path.startswith(f"{VALIDATION_ROOT}/")
+            or not isinstance(meta, dict)
+            or isinstance(max_occ, bool)
+            or not isinstance(max_occ, int)
+            or max_occ < 1
+        ):
+            raise QualityToolError(
+                f"invalid '{section}' entry in {VALIDATION_GUARDRAIL_ALLOWLIST_PATH}: {rel_path!r}"
+            )
+        validated[rel_path] = meta
+    return validated

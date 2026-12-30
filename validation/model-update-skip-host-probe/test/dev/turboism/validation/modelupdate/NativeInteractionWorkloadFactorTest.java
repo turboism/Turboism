@@ -9,7 +9,9 @@ public final class NativeInteractionWorkloadFactorTest {
         final String prior = System.getProperty(factorKey);
         try {
             final var state = Files.createTempDirectory("interaction-factor");
-            for (String factor : new String[] {"uniformHook", "matrixScratch", "uploadElision", "redundantState", "inputPath", "canvasComposite"}) {
+            for (String factor : new String[] {
+                "uniformHook", "matrixScratch", "uploadElision", "redundantState", "inputPath", "canvasComposite"
+            }) {
                 System.setProperty(factorKey, factor);
                 new NativeInteractionWorkload("fixture.cmo3", state, "pan");
                 new NativeInteractionWorkload("fixture.cmo3", state, "artmesh");
@@ -20,7 +22,8 @@ public final class NativeInteractionWorkloadFactorTest {
             checkRejects("fixture.cmo3", "", "empty interaction kind");
             System.setProperty(factorKey, "bogus");
             checkRejects("fixture.cmo3", "pan", "unknown factor");
-            System.out.println("NativeInteractionWorkloadFactorTest PASS (uniformHook, matrixScratch, uploadElision, redundantState, inputPath, canvasComposite)");
+            System.out.println(
+                    "NativeInteractionWorkloadFactorTest PASS (uniformHook, matrixScratch, uploadElision, redundantState, inputPath, canvasComposite)");
         } finally {
             if (prior == null) System.clearProperty(factorKey);
             else System.setProperty(factorKey, prior);
@@ -31,6 +34,7 @@ public final class NativeInteractionWorkloadFactorTest {
         try {
             new NativeInteractionWorkload(fixture, Files.createTempDirectory("x"), kind);
             throw new AssertionError("accepted " + label + ": " + fixture + "/" + kind);
-        } catch (IllegalArgumentException expected) { }
+        } catch (IllegalArgumentException expected) {
+        }
     }
 }

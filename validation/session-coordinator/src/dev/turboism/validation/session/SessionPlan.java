@@ -17,8 +17,13 @@ public final class SessionPlan {
     private static final Pattern SAFE_NAME = Pattern.compile("[A-Za-z0-9._-]{1,128}");
     private static final Pattern HOME_RELATIVE = Pattern.compile("[A-Za-z0-9._-][A-Za-z0-9._/-]*");
 
-    public record Step(String name, String spec, String trigger, String result,
-                       long timeoutSeconds, Map<String, String> triggerProperties) {
+    public record Step(
+            String name,
+            String spec,
+            String trigger,
+            String result,
+            long timeoutSeconds,
+            Map<String, String> triggerProperties) {
         public Step {
             if (name == null || !SAFE_NAME.matcher(name).matches()) {
                 throw new IllegalArgumentException("invalid step name: " + name);
@@ -35,16 +40,17 @@ public final class SessionPlan {
         }
 
         private static void requireHomePath(final String value, final String field) {
-            if (value == null || !HOME_RELATIVE.matcher(value).matches()
-                    || value.contains("//") || !value.startsWith("state/")) {
-                throw new IllegalArgumentException("step path field " + field
-                        + " must be a normalized state/-relative path: " + value);
+            if (value == null
+                    || !HOME_RELATIVE.matcher(value).matches()
+                    || value.contains("//")
+                    || !value.startsWith("state/")) {
+                throw new IllegalArgumentException(
+                        "step path field " + field + " must be a normalized state/-relative path: " + value);
             }
         }
     }
 
-    public record Plan(String session, String hostVersion, long startupTimeoutSeconds,
-                       List<Step> steps) {
+    public record Plan(String session, String hostVersion, long startupTimeoutSeconds, List<Step> steps) {
         public Plan {
             if (steps == null || steps.isEmpty()) {
                 throw new IllegalArgumentException("session plan has no steps");
@@ -229,8 +235,7 @@ public final class SessionPlan {
                             if (position + 4 > text.length()) {
                                 throw new IllegalArgumentException("truncated \\u escape");
                             }
-                            decoded.append((char) Integer.parseInt(
-                                    text.substring(position, position + 4), 16));
+                            decoded.append((char) Integer.parseInt(text.substring(position, position + 4), 16));
                             position += 4;
                         }
                         default -> throw new IllegalArgumentException("unsupported escape: \\" + escape);
@@ -265,8 +270,7 @@ public final class SessionPlan {
 
         private void expect(final char expected) {
             if (position >= text.length() || text.charAt(position) != expected) {
-                throw new IllegalArgumentException(
-                        "expected '" + expected + "' at offset " + position);
+                throw new IllegalArgumentException("expected '" + expected + "' at offset " + position);
             }
             position++;
         }

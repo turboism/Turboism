@@ -139,19 +139,18 @@ final class CubismFacadeExpressionAndMotionDelegate {
             public ViewerWindowState saveProjectAs(final java.nio.file.Path targetFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_PROJECT_SAVE);
                 if (!facade.source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
-                return CubismFacadeAdapters.runOwWrite(
+                return CubismFacadeAdapters.runOwWriteExport(
                         facade,
                         Operation.SAVE_EXPRESSION_POSE_PROJECT_AS,
                         CubismOperation.MANAGE_OW_EXPRESSION_POSE,
                         CubismFacadeAdapters.pathFileName(targetFile),
                         "Save Expression/Pose Project As",
-                        () -> facade.runProgrammaticExport(
-                                ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
-                                null,
-                                ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
-                                EXPRESSION_POSE_PROJECT_SAVE,
-                                () -> live.saveProjectAs(targetFile),
-                                Objects::nonNull));
+                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
+                        EXPRESSION_POSE_PROJECT_SAVE,
+                        () -> live.saveProjectAs(targetFile),
+                        Objects::nonNull);
             }
 
             @Override
@@ -161,19 +160,18 @@ final class CubismFacadeExpressionAndMotionDelegate {
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!facade.source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
                 final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
-                return CubismFacadeAdapters.runOwWrite(
+                return CubismFacadeAdapters.runOwWriteExport(
                         facade,
                         Operation.SAVE_EXPRESSION_POSE_PROJECT_AS,
                         CubismOperation.MANAGE_OW_EXPRESSION_POSE,
                         CubismFacadeAdapters.pathFileName(resolvedTarget),
                         "Save Expression/Pose Project As",
-                        () -> facade.runProgrammaticExport(
-                                ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
-                                null,
-                                ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
-                                EXPRESSION_POSE_PROJECT_SAVE,
-                                () -> live.saveProjectAs(resolvedTarget),
-                                Objects::nonNull));
+                        ExportLifecycleEvent.Kind.OW_MODEL_PROJECT,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        EXPRESSION_POSE_PROJECT_SAVE,
+                        () -> live.saveProjectAs(resolvedTarget),
+                        Objects::nonNull);
             }
 
             @Override
@@ -337,19 +335,18 @@ final class CubismFacadeExpressionAndMotionDelegate {
                     final String expressionName, final java.nio.file.Path targetFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_SAVE);
                 if (!facade.source.isHostPresent()) return unavailable.saveExpressionTo(expressionName, targetFile);
-                return CubismFacadeAdapters.runOwWrite(
+                return CubismFacadeAdapters.runOwWriteExport(
                         facade,
                         Operation.SAVE_EXPRESSION_TO,
                         CubismOperation.MANAGE_OW_EXPRESSION_POSE,
                         expressionName,
                         "Save Expression To",
-                        () -> facade.runProgrammaticExport(
-                                ExportLifecycleEvent.Kind.EXPRESSION,
-                                null,
-                                ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
-                                EXPRESSION_POSE_SAVE,
-                                () -> live.saveExpressionTo(expressionName, targetFile),
-                                Objects::nonNull));
+                        ExportLifecycleEvent.Kind.EXPRESSION,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
+                        EXPRESSION_POSE_SAVE,
+                        () -> live.saveExpressionTo(expressionName, targetFile),
+                        Objects::nonNull);
             }
 
             @Override
@@ -364,19 +361,18 @@ final class CubismFacadeExpressionAndMotionDelegate {
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!facade.source.isHostPresent()) return unavailable.saveExpressionTo(expressionName, targetFile);
                 final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
-                return CubismFacadeAdapters.runOwWrite(
+                return CubismFacadeAdapters.runOwWriteExport(
                         facade,
                         Operation.SAVE_EXPRESSION_TO,
                         CubismOperation.MANAGE_OW_EXPRESSION_POSE,
                         expressionName,
                         "Save Expression To",
-                        () -> facade.runProgrammaticExport(
-                                ExportLifecycleEvent.Kind.EXPRESSION,
-                                null,
-                                ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
-                                EXPRESSION_POSE_SAVE,
-                                () -> live.saveExpressionTo(expressionName, resolvedTarget),
-                                Objects::nonNull));
+                        ExportLifecycleEvent.Kind.EXPRESSION,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        EXPRESSION_POSE_SAVE,
+                        () -> live.saveExpressionTo(expressionName, resolvedTarget),
+                        Objects::nonNull);
             }
 
             @Override
@@ -416,19 +412,18 @@ final class CubismFacadeExpressionAndMotionDelegate {
             public PoseSnapshot savePoseTo(final java.nio.file.Path targetFile) {
                 requireExpressionPoseWrite(EXPRESSION_POSE_POSE_SAVE);
                 if (!facade.source.isHostPresent()) return unavailable.savePoseTo(targetFile);
-                return CubismFacadeAdapters.runOwWrite(
+                return CubismFacadeAdapters.runOwWriteExport(
                         facade,
                         Operation.SAVE_POSE_TO,
                         CubismOperation.MANAGE_OW_EXPRESSION_POSE,
                         CubismFacadeAdapters.pathFileName(targetFile),
                         "Save Pose To",
-                        () -> facade.runProgrammaticExport(
-                                ExportLifecycleEvent.Kind.POSE,
-                                null,
-                                ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
-                                EXPRESSION_POSE_POSE_SAVE,
-                                () -> live.savePoseTo(targetFile),
-                                result -> result != null && result.available()));
+                        ExportLifecycleEvent.Kind.POSE,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(targetFile),
+                        EXPRESSION_POSE_POSE_SAVE,
+                        () -> live.savePoseTo(targetFile),
+                        result -> result != null && result.available());
             }
 
             @Override
@@ -438,19 +433,18 @@ final class CubismFacadeExpressionAndMotionDelegate {
                 Objects.requireNonNull(targetFile, "targetFile");
                 if (!facade.source.isHostPresent()) return unavailable.savePoseTo(targetFile);
                 final java.nio.file.Path resolvedTarget = resolveExpressionPoseWriteTarget(targetFile);
-                return CubismFacadeAdapters.runOwWrite(
+                return CubismFacadeAdapters.runOwWriteExport(
                         facade,
                         Operation.SAVE_POSE_TO,
                         CubismOperation.MANAGE_OW_EXPRESSION_POSE,
                         CubismFacadeAdapters.pathFileName(resolvedTarget),
                         "Save Pose To",
-                        () -> facade.runProgrammaticExport(
-                                ExportLifecycleEvent.Kind.POSE,
-                                null,
-                                ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
-                                EXPRESSION_POSE_POSE_SAVE,
-                                () -> live.savePoseTo(resolvedTarget),
-                                result -> result != null && result.available()));
+                        ExportLifecycleEvent.Kind.POSE,
+                        null,
+                        ExportLifecycleCoordinator.sanitizeTargetName(resolvedTarget),
+                        EXPRESSION_POSE_POSE_SAVE,
+                        () -> live.savePoseTo(resolvedTarget),
+                        result -> result != null && result.available());
             }
 
             @Override

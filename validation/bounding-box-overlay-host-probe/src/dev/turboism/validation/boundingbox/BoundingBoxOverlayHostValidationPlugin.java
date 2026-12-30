@@ -7,8 +7,6 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import dev.turboism.sdk.ui.BoundingBoxOverlayButton;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
-
-import javax.imageio.ImageIO;
 import java.awt.Dialog;
 import java.awt.EventQueue;
 import java.awt.GraphicsDevice;
@@ -41,6 +39,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
+import javax.imageio.ImageIO;
 
 /**
  * Task-local exerciser for native red-box overlay buttons on an exact Cubism
@@ -137,9 +136,11 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
     static final int MIN_MAIN_WINDOW_SIDE = 480;
     /** Established 5.2.03 reference content extent used as the click reference. */
     static final int REF_WINDOW_WIDTH = 942;
+
     static final int REF_WINDOW_HEIGHT = 1012;
     /** Established fixture-specific object-tree double-click reference point (content-relative). */
     static final int REF_SELECTION_X = 110;
+
     static final int REF_SELECTION_Y = 720;
 
     private PluginLogger logger;
@@ -208,12 +209,12 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
 
     private void awaitTrigger() {
         dev.turboism.validation.SessionGate.trigger(stateDir)
-            .timeoutMarker(FLAG_TIMEOUT_MARKER)
-            .triggerMarker(TRIGGER_MARKER)
-            .log(logger::info)
-            .warn(logger::warn)
-            .onTrigger(this::runMatrix)
-            .await();
+                .timeoutMarker(FLAG_TIMEOUT_MARKER)
+                .triggerMarker(TRIGGER_MARKER)
+                .log(logger::info)
+                .warn(logger::warn)
+                .onTrigger(this::runMatrix)
+                .await();
     }
 
     // ------------------------------------------------------------------
@@ -238,28 +239,28 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
         final boolean pass = failures.isEmpty();
         writeResultFile(startedNanos, pass, failures, telemetry);
         logger.info("BOUNDING_BOX_PROBE_RESULT status=" + (pass ? "PASS" : "FAIL")
-            + " buttonA=" + BUTTON_A_ID
-            + " buttonB=" + BUTTON_B_ID
-            + " centerA=(" + centerAX + "," + centerAY + ")"
-            + " centerB=(" + centerBX + "," + centerBY + ")"
-            + " stabilityFrames=" + stabilityFrames
-            + " clickedA=" + clickedA.get()
-            + " clickedB=" + clickedB.get()
-            + " selectionGesture=" + selectionGesture
-            + " selectionPoint=" + selectionPoint
-            + " failures=" + failures.size()
-            + " durationMillis=" + ((System.nanoTime() - startedNanos) / 1_000_000L));
+                + " buttonA=" + BUTTON_A_ID
+                + " buttonB=" + BUTTON_B_ID
+                + " centerA=(" + centerAX + "," + centerAY + ")"
+                + " centerB=(" + centerBX + "," + centerBY + ")"
+                + " stabilityFrames=" + stabilityFrames
+                + " clickedA=" + clickedA.get()
+                + " clickedB=" + clickedB.get()
+                + " selectionGesture=" + selectionGesture
+                + " selectionPoint=" + selectionPoint
+                + " failures=" + failures.size()
+                + " durationMillis=" + ((System.nanoTime() - startedNanos) / 1_000_000L));
         logger.info("BOUNDING_BOX_BRIDGE_TELEMETRY"
-            + " bridgeObserved=" + telemetry.bridgeObserved()
-            + " wrapperInstalled=" + telemetry.wrapperInstalled()
-            + " callbackInvocations=" + telemetry.invocations()
-            + " callbackNullResults=" + telemetry.nullResults()
-            + " callbackNonArrayResults=" + telemetry.nonArrayResults()
-            + " callbackEmptyArrays=" + telemetry.emptyArrays()
-            + " callbackNonEmptyArrays=" + telemetry.nonEmptyArrays()
-            + " callbackMaxArrayLength=" + telemetry.maxArrayLength()
-            + " callbackThrowables=" + telemetry.throwables()
-            + " wrapperRestored=" + telemetry.wrapperRestored());
+                + " bridgeObserved=" + telemetry.bridgeObserved()
+                + " wrapperInstalled=" + telemetry.wrapperInstalled()
+                + " callbackInvocations=" + telemetry.invocations()
+                + " callbackNullResults=" + telemetry.nullResults()
+                + " callbackNonArrayResults=" + telemetry.nonArrayResults()
+                + " callbackEmptyArrays=" + telemetry.emptyArrays()
+                + " callbackNonEmptyArrays=" + telemetry.nonEmptyArrays()
+                + " callbackMaxArrayLength=" + telemetry.maxArrayLength()
+                + " callbackThrowables=" + telemetry.throwables()
+                + " wrapperRestored=" + telemetry.wrapperRestored());
         for (String failure : failures) {
             logger.warn("BOUNDING_BOX_PROBE_FAILURE " + failure);
         }
@@ -288,9 +289,8 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
         final Robot robot;
         final Rectangle screen;
         try {
-            final GraphicsDevice device = GraphicsEnvironment
-                .getLocalGraphicsEnvironment()
-                .getDefaultScreenDevice();
+            final GraphicsDevice device =
+                    GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
             robot = new Robot(device);
             screen = new Rectangle(Toolkit.getDefaultToolkit().getScreenSize());
         } catch (Exception | Error failure) {
@@ -336,15 +336,15 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
     private void runManualMatrix(final List<String> failures, final BridgeTelemetry telemetry) {
         selectionGesture = "manual";
         logger.info("BOUNDING_BOX_MANUAL_READY"
-            + " action=select-bounding-box-and-click-buttons-a-and-b"
-            + " closeFlag=" + stateDir.resolve(MANUAL_CLOSE_FLAG));
+                + " action=select-bounding-box-and-click-buttons-a-and-b"
+                + " closeFlag=" + stateDir.resolve(MANUAL_CLOSE_FLAG));
         final long clickDeadline = System.currentTimeMillis() + MANUAL_TIMEOUT_MILLIS;
         while (System.currentTimeMillis() < clickDeadline && !stopped.get()) {
             if (clickedA.get() && clickedB.get() && telemetry.nonEmptyArrays() > 0) {
                 manualClicksObserved = true;
                 logger.info("BOUNDING_BOX_MANUAL_CLICKS_OK"
-                    + " callbackInvocations=" + telemetry.invocations()
-                    + " nonEmptyArrays=" + telemetry.nonEmptyArrays());
+                        + " callbackInvocations=" + telemetry.invocations()
+                        + " nonEmptyArrays=" + telemetry.nonEmptyArrays());
                 break;
             }
             if (!sleepManualStep()) {
@@ -366,8 +366,8 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
             return;
         }
         logger.info("BOUNDING_BOX_MANUAL_REGISTRATIONS_CLOSED"
-            + " action=confirm-buttons-absent-and-native-buttons-intact"
-            + " absenceFlag=" + stateDir.resolve(MANUAL_ABSENCE_FLAG));
+                + " action=confirm-buttons-absent-and-native-buttons-intact"
+                + " absenceFlag=" + stateDir.resolve(MANUAL_ABSENCE_FLAG));
         if (!awaitManualFlag(MANUAL_ABSENCE_FLAG)) {
             failures.add("manual interaction timeout: absence confirmation was not received");
             return;
@@ -413,14 +413,18 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
         try {
             final CubismRuntimeSnapshot snapshot = context.cubism().runtime();
             logger.info("BOUNDING_BOX_SELECTION_TELEMETRY status=AVAILABLE"
-                + " modelPresent=" + snapshot.model().isPresent()
-                + " selectedCount=" + snapshot.selection().selectedObjectIds().size()
-                + " activeParameterPresent=" + snapshot.selection().activeParameterId().isPresent()
-                + " activeArtMeshPresent=" + snapshot.selection().activeArtMeshId().isPresent()
-                + " activeDeformerPresent=" + snapshot.selection().activeDeformerId().isPresent());
+                    + " modelPresent=" + snapshot.model().isPresent()
+                    + " selectedCount="
+                    + snapshot.selection().selectedObjectIds().size()
+                    + " activeParameterPresent="
+                    + snapshot.selection().activeParameterId().isPresent()
+                    + " activeArtMeshPresent="
+                    + snapshot.selection().activeArtMeshId().isPresent()
+                    + " activeDeformerPresent="
+                    + snapshot.selection().activeDeformerId().isPresent());
         } catch (RuntimeException failure) {
-            logger.info("BOUNDING_BOX_SELECTION_TELEMETRY status=UNAVAILABLE"
-                + " failureType=" + failure.getClass().getSimpleName());
+            logger.info("BOUNDING_BOX_SELECTION_TELEMETRY status=UNAVAILABLE" + " failureType="
+                    + failure.getClass().getSimpleName());
         }
     }
 
@@ -436,34 +440,32 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
      * Robot/AWT/input.
      */
     private boolean awaitModelReady(final List<String> failures) {
-        final long deadlineNanos = System.nanoTime()
-            + TimeUnit.MILLISECONDS.toNanos(MODEL_READY_TIMEOUT_MILLIS);
+        final long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(MODEL_READY_TIMEOUT_MILLIS);
         final ModelReadiness readiness = pollModelReadiness(
-            () -> context.cubism().runtime().model().isPresent(),
-            stopped::get,
-            System::nanoTime,
-            deadlineNanos,
-            MODEL_READY_STEP_MILLIS
-        );
+                () -> context.cubism().runtime().model().isPresent(),
+                stopped::get,
+                System::nanoTime,
+                deadlineNanos,
+                MODEL_READY_STEP_MILLIS);
         readinessOutcome = readiness.outcome().name().toLowerCase(Locale.ROOT);
         readinessAttempts = readiness.attempts();
         readinessDurationMillis = readiness.durationMillis();
         readinessFailureType = readiness.failureType();
         logger.info("BOUNDING_BOX_MODEL_READY outcome=" + readinessOutcome
-            + " attempts=" + readinessAttempts
-            + " durationMillis=" + readinessDurationMillis
-            + " failureType=" + readinessFailureType);
+                + " attempts=" + readinessAttempts
+                + " durationMillis=" + readinessDurationMillis
+                + " failureType=" + readinessFailureType);
         if (readiness.ready()) {
             return true;
         }
         failures.add("active-model readiness failed: outcome=" + readinessOutcome
-            + " attempts=" + readinessAttempts
-            + " durationMillis=" + readinessDurationMillis
-            + " failureType=" + readinessFailureType);
+                + " attempts=" + readinessAttempts
+                + " durationMillis=" + readinessDurationMillis
+                + " failureType=" + readinessFailureType);
         logger.warn("BOUNDING_BOX_MODEL_READY_FAILED outcome=" + readinessOutcome
-            + " attempts=" + readinessAttempts
-            + " durationMillis=" + readinessDurationMillis
-            + " failureType=" + readinessFailureType);
+                + " attempts=" + readinessAttempts
+                + " durationMillis=" + readinessDurationMillis
+                + " failureType=" + readinessFailureType);
         return false;
     }
 
@@ -478,43 +480,53 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
      * {@link #MODEL_READY_STEP_MILLIS}.
      */
     static ModelReadiness pollModelReadiness(
-        final BooleanSupplier present,
-        final BooleanSupplier stopped,
-        final LongSupplier clockNanos,
-        final long deadlineNanos,
-        final long stepMillis
-    ) {
+            final BooleanSupplier present,
+            final BooleanSupplier stopped,
+            final LongSupplier clockNanos,
+            final long deadlineNanos,
+            final long stepMillis) {
         final long startedNanos = clockNanos.getAsLong();
         int attempts = 0;
         while (true) {
             if (stopped.getAsBoolean()) {
-                return new ModelReadiness(ReadinessOutcome.STOPPED, attempts,
-                    elapsedMillis(startedNanos, clockNanos.getAsLong()), "none");
+                return new ModelReadiness(
+                        ReadinessOutcome.STOPPED,
+                        attempts,
+                        elapsedMillis(startedNanos, clockNanos.getAsLong()),
+                        "none");
             }
             attempts++;
             final boolean presentNow;
             try {
                 presentNow = present.getAsBoolean();
             } catch (RuntimeException | Error failure) {
-                return new ModelReadiness(ReadinessOutcome.SNAPSHOT_FAILED, attempts,
-                    elapsedMillis(startedNanos, clockNanos.getAsLong()),
-                    failure.getClass().getSimpleName());
+                return new ModelReadiness(
+                        ReadinessOutcome.SNAPSHOT_FAILED,
+                        attempts,
+                        elapsedMillis(startedNanos, clockNanos.getAsLong()),
+                        failure.getClass().getSimpleName());
             }
             if (presentNow) {
-                return new ModelReadiness(ReadinessOutcome.READY, attempts,
-                    elapsedMillis(startedNanos, clockNanos.getAsLong()), "none");
+                return new ModelReadiness(
+                        ReadinessOutcome.READY, attempts, elapsedMillis(startedNanos, clockNanos.getAsLong()), "none");
             }
             if (clockNanos.getAsLong() >= deadlineNanos) {
-                return new ModelReadiness(ReadinessOutcome.TIMEOUT, attempts,
-                    elapsedMillis(startedNanos, clockNanos.getAsLong()), "none");
+                return new ModelReadiness(
+                        ReadinessOutcome.TIMEOUT,
+                        attempts,
+                        elapsedMillis(startedNanos, clockNanos.getAsLong()),
+                        "none");
             }
             if (stepMillis > 0) {
                 try {
                     Thread.sleep(stepMillis);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
-                    return new ModelReadiness(ReadinessOutcome.INTERRUPTED, attempts,
-                        elapsedMillis(startedNanos, clockNanos.getAsLong()), "none");
+                    return new ModelReadiness(
+                            ReadinessOutcome.INTERRUPTED,
+                            attempts,
+                            elapsedMillis(startedNanos, clockNanos.getAsLong()),
+                            "none");
                 }
             }
         }
@@ -525,7 +537,13 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
     }
 
     /** Validation-only structured outcome of the bounded active-model readiness poll. */
-    enum ReadinessOutcome { READY, TIMEOUT, STOPPED, INTERRUPTED, SNAPSHOT_FAILED }
+    enum ReadinessOutcome {
+        READY,
+        TIMEOUT,
+        STOPPED,
+        INTERRUPTED,
+        SNAPSHOT_FAILED
+    }
 
     /** Structured readiness evidence: outcome, exact attempts, monotonic duration, failure type. */
     record ModelReadiness(ReadinessOutcome outcome, int attempts, long durationMillis, String failureType) {
@@ -536,35 +554,35 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
 
     private void registerButtons(final List<String> failures) {
         try {
-            final Registration a = context.services().find(UiHostCapabilityService.class).orElse(UiHostCapabilityService.unavailable()).contributeBoundingBoxOverlayButton(
-                new BoundingBoxOverlayButton(
-                    BUTTON_A_ID,
-                    "Turboism validation overlay button A",
-                    BoundingBoxOverlayButton.IconVariants.normal(ICON_A),
-                    10,
-                    () -> {
-                        clickedA.set(true);
-                        logger.info("BOUNDING_BOX_CLICK_EVIDENCE id=" + BUTTON_A_ID);
-                    }
-                )
-            );
+            final Registration a = context.services()
+                    .find(UiHostCapabilityService.class)
+                    .orElse(UiHostCapabilityService.unavailable())
+                    .contributeBoundingBoxOverlayButton(new BoundingBoxOverlayButton(
+                            BUTTON_A_ID,
+                            "Turboism validation overlay button A",
+                            BoundingBoxOverlayButton.IconVariants.normal(ICON_A),
+                            10,
+                            () -> {
+                                clickedA.set(true);
+                                logger.info("BOUNDING_BOX_CLICK_EVIDENCE id=" + BUTTON_A_ID);
+                            }));
             registrationA.set(a);
-            final Registration b = context.services().find(UiHostCapabilityService.class).orElse(UiHostCapabilityService.unavailable()).contributeBoundingBoxOverlayButton(
-                new BoundingBoxOverlayButton(
-                    BUTTON_B_ID,
-                    "Turboism validation overlay button B",
-                    BoundingBoxOverlayButton.IconVariants.normal(ICON_B),
-                    20,
-                    () -> {
-                        clickedB.set(true);
-                        logger.info("BOUNDING_BOX_CLICK_EVIDENCE id=" + BUTTON_B_ID);
-                    }
-                )
-            );
+            final Registration b = context.services()
+                    .find(UiHostCapabilityService.class)
+                    .orElse(UiHostCapabilityService.unavailable())
+                    .contributeBoundingBoxOverlayButton(new BoundingBoxOverlayButton(
+                            BUTTON_B_ID,
+                            "Turboism validation overlay button B",
+                            BoundingBoxOverlayButton.IconVariants.normal(ICON_B),
+                            20,
+                            () -> {
+                                clickedB.set(true);
+                                logger.info("BOUNDING_BOX_CLICK_EVIDENCE id=" + BUTTON_B_ID);
+                            }));
             registrationB.set(b);
             logger.info("BOUNDING_BOX_CONTRIBUTIONS_REGISTERED"
-                + " buttonA=" + BUTTON_A_ID + " orderA=10"
-                + " buttonB=" + BUTTON_B_ID + " orderB=20");
+                    + " buttonA=" + BUTTON_A_ID + " orderA=10"
+                    + " buttonB=" + BUTTON_B_ID + " orderB=20");
         } catch (RuntimeException | Error failure) {
             failures.add("button registration failed: " + failure.getClass().getName());
             closeRegistrations();
@@ -579,10 +597,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
      * baseline.
      */
     private BoundingBoxIconDetector.Pair awaitUniquePair(
-        final Robot robot,
-        final Rectangle screen,
-        final List<String> failures
-    ) {
+            final Robot robot, final Rectangle screen, final List<String> failures) {
         final long deadline = System.currentTimeMillis() + DETECTION_TIMEOUT_MILLIS;
         String lastReason = "no-capture-yet";
         BufferedImage lastShot = null;
@@ -606,8 +621,8 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
                 recordCenters(result.pair());
                 absenceContext = BoundingBoxIconDetector.captureContext(shot, result.pair());
                 logger.info("BOUNDING_BOX_DETECTION_OK"
-                    + " centerA=(" + centerAX + "," + centerAY + ")"
-                    + " centerB=(" + centerBX + "," + centerBY + ")");
+                        + " centerA=(" + centerAX + "," + centerAY + ")"
+                        + " centerB=(" + centerBX + "," + centerBY + ")");
                 return result.pair();
             }
             lastReason = result.reason();
@@ -634,11 +649,10 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
      * positive frame stays the absence context baseline.
      */
     private boolean awaitStable(
-        final Robot robot,
-        final Rectangle screen,
-        final BoundingBoxIconDetector.Pair first,
-        final List<String> failures
-    ) {
+            final Robot robot,
+            final Rectangle screen,
+            final BoundingBoxIconDetector.Pair first,
+            final List<String> failures) {
         BoundingBoxIconDetector.Pair previous = first;
         for (int frame = 1; frame <= 2; frame++) {
             try {
@@ -658,7 +672,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
                 return false;
             }
             if (drift(previous.a(), result.pair().a()) > STABILITY_MAX_CENTER_DRIFT
-                || drift(previous.b(), result.pair().b()) > STABILITY_MAX_CENTER_DRIFT) {
+                    || drift(previous.b(), result.pair().b()) > STABILITY_MAX_CENTER_DRIFT) {
                 failures.add("stability frame " + frame + " centers drifted");
                 return false;
             }
@@ -667,8 +681,8 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
         }
         stabilityFrames = 2;
         logger.info("BOUNDING_BOX_STABILITY_OK frames=" + stabilityFrames
-            + " centerA=(" + centerAX + "," + centerAY + ")"
-            + " centerB=(" + centerBX + "," + centerBY + ")");
+                + " centerA=(" + centerAX + "," + centerAY + ")"
+                + " centerB=(" + centerBX + "," + centerBY + ")");
         return true;
     }
 
@@ -678,12 +692,11 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
      * only detected centers are clicked.
      */
     private void click(
-        final Robot robot,
-        final BoundingBoxIconDetector.Center center,
-        final String id,
-        final AtomicBoolean evidence,
-        final List<String> failures
-    ) {
+            final Robot robot,
+            final BoundingBoxIconDetector.Center center,
+            final String id,
+            final AtomicBoolean evidence,
+            final List<String> failures) {
         try {
             robot.mouseMove(center.x(), center.y());
             robot.delay(80);
@@ -695,11 +708,9 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
                 robot.delay(100);
             }
             if (!evidence.get()) {
-                failures.add("click evidence missing id=" + id
-                    + " center=(" + center.x() + "," + center.y() + ")");
+                failures.add("click evidence missing id=" + id + " center=(" + center.x() + "," + center.y() + ")");
             } else {
-                logger.info("BOUNDING_BOX_CLICK_OK id=" + id
-                    + " center=(" + center.x() + "," + center.y() + ")");
+                logger.info("BOUNDING_BOX_CLICK_OK id=" + id + " center=(" + center.x() + "," + center.y() + ")");
             }
         } catch (RuntimeException | Error failure) {
             failures.add("click failed id=" + id + ": " + failure.getClass().getName());
@@ -712,10 +723,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
     }
 
     private void closeIfPresent(
-        final AtomicReference<Registration> slot,
-        final String id,
-        final List<String> failures
-    ) {
+            final AtomicReference<Registration> slot, final String id, final List<String> failures) {
         final Registration registration = slot.getAndSet(null);
         if (registration == null) {
             return;
@@ -724,7 +732,8 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
             registration.close();
             logger.info("BOUNDING_BOX_REGISTRATION_CLOSED id=" + id);
         } catch (RuntimeException | Error failure) {
-            failures.add("registration close failed id=" + id + ": " + failure.getClass().getName());
+            failures.add("registration close failed id=" + id + ": "
+                    + failure.getClass().getName());
         }
     }
 
@@ -759,8 +768,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
                 return;
             }
             final BoundingBoxIconDetector.Result result = BoundingBoxIconDetector.detect(shot);
-            if (absenceContext != null
-                && !BoundingBoxIconDetector.contextMatches(shot, absenceContext)) {
+            if (absenceContext != null && !BoundingBoxIconDetector.contextMatches(shot, absenceContext)) {
                 failures.add("absence context changed; detach cannot be proven");
                 logger.warn("BOUNDING_BOX_ABSENCE_CONTEXT_CHANGED");
                 return;
@@ -811,17 +819,14 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
      * closed with {@code status=FAIL}.
      */
     private void ensureSelectionActive(
-        final Robot robot,
-        final List<String> failures,
-        final BridgeTelemetry telemetry
-    ) {
+            final Robot robot, final List<String> failures, final BridgeTelemetry telemetry) {
         if (telemetry.invocations() > 0 && telemetry.nonEmptyArrays() > 0) {
             selectionGesture = "skipped";
             selectionBridgeInvocations = telemetry.invocations();
             selectionBridgeNonEmptyArrays = telemetry.nonEmptyArrays();
             logger.info("BOUNDING_BOX_SELECTION_GESTURE result=skipped reason=already-active"
-                + " invocations=" + telemetry.invocations()
-                + " nonEmptyArrays=" + telemetry.nonEmptyArrays());
+                    + " invocations=" + telemetry.invocations()
+                    + " nonEmptyArrays=" + telemetry.nonEmptyArrays());
             return;
         }
         final WindowTarget target = awaitSelectionWindow(failures);
@@ -836,13 +841,13 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
         selectionTarget = target.facts().width + "x" + target.facts().height;
         selectionPoint = "(" + point.x + "," + point.y + ")";
         logger.info("BOUNDING_BOX_SELECTION_GESTURE result=performed"
-            + " outer=(" + selectionOuterBounds + ")"
-            + " insets=(" + selectionInsets + ")"
-            + " client=(" + selectionClientBounds + ")"
-            + " source=" + selectionGeometrySource
-            + " point=" + selectionPoint
-            + " ref=(" + REF_SELECTION_X + "," + REF_SELECTION_Y + ")"
-            + " refClient=" + REF_WINDOW_WIDTH + "x" + REF_WINDOW_HEIGHT);
+                + " outer=(" + selectionOuterBounds + ")"
+                + " insets=(" + selectionInsets + ")"
+                + " client=(" + selectionClientBounds + ")"
+                + " source=" + selectionGeometrySource
+                + " point=" + selectionPoint
+                + " ref=(" + REF_SELECTION_X + "," + REF_SELECTION_Y + ")"
+                + " refClient=" + REF_WINDOW_WIDTH + "x" + REF_WINDOW_HEIGHT);
         doubleClick(robot, point, failures);
         if (!failures.isEmpty()) {
             selectionGesture = "failed";
@@ -853,17 +858,17 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
             selectionBridgeInvocations = telemetry.invocations();
             selectionBridgeNonEmptyArrays = telemetry.nonEmptyArrays();
             failures.add("selection precondition failed: bridge evidence missing after gesture"
-                + " invocations=" + telemetry.invocations()
-                + " nonEmptyArrays=" + telemetry.nonEmptyArrays());
+                    + " invocations=" + telemetry.invocations()
+                    + " nonEmptyArrays=" + telemetry.nonEmptyArrays());
             logger.warn("BOUNDING_BOX_SELECTION_PRECONDITION_FAILED reason=bridge-evidence-missing"
-                + " invocations=" + telemetry.invocations()
-                + " nonEmptyArrays=" + telemetry.nonEmptyArrays());
+                    + " invocations=" + telemetry.invocations()
+                    + " nonEmptyArrays=" + telemetry.nonEmptyArrays());
             return;
         }
         selectionBridgeInvocations = telemetry.invocations();
         selectionBridgeNonEmptyArrays = telemetry.nonEmptyArrays();
-        logger.info("BOUNDING_BOX_SELECTION_EVIDENCE_OK invocations=" + telemetry.invocations()
-            + " nonEmptyArrays=" + telemetry.nonEmptyArrays());
+        logger.info("BOUNDING_BOX_SELECTION_EVIDENCE_OK invocations=" + telemetry.invocations() + " nonEmptyArrays="
+                + telemetry.nonEmptyArrays());
     }
 
     /**
@@ -911,8 +916,8 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
                 continue;
             }
             if (target.found()) {
-                logger.info("BOUNDING_BOX_SELECTION_WINDOW window="
-                    + target.facts().width + "x" + target.facts().height);
+                logger.info(
+                        "BOUNDING_BOX_SELECTION_WINDOW window=" + target.facts().width + "x" + target.facts().height);
                 return target;
             }
             lastReason = target.reason();
@@ -947,7 +952,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
             });
         } catch (Exception | Error failure) {
             failures.add("selection precondition failed: focus request failed: "
-                + failure.getClass().getSimpleName());
+                    + failure.getClass().getSimpleName());
             return null;
         }
         final long deadline = System.currentTimeMillis() + SELECTION_FOCUS_TIMEOUT_MILLIS;
@@ -958,11 +963,11 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
                 return null;
             }
             try {
-                focused = Boolean.TRUE.equals(
-                    onEdt(() -> target.window().isFocused() && target.window().isShowing()));
+                focused = Boolean.TRUE.equals(onEdt(
+                        () -> target.window().isFocused() && target.window().isShowing()));
             } catch (Exception | Error failure) {
                 failures.add("selection precondition failed: focus inspection failed: "
-                    + failure.getClass().getSimpleName());
+                        + failure.getClass().getSimpleName());
                 return null;
             }
             if (!focused) {
@@ -985,14 +990,11 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
                 final Rectangle bounds = target.window().getBounds();
                 final Insets insets = target.window().getInsets();
                 final ClientGeometry content = contentGeometry(target.window());
-                final Point scaled = clientPoint(content, REF_SELECTION_X, REF_SELECTION_Y,
-                    REF_WINDOW_WIDTH, REF_WINDOW_HEIGHT);
-                selectionOuterBounds = bounds.x + "," + bounds.y + ","
-                    + bounds.width + "x" + bounds.height;
-                selectionInsets = insets.left + "," + insets.top + ","
-                    + insets.right + "," + insets.bottom;
-                selectionClientBounds = content.x + "," + content.y + ","
-                    + content.width + "x" + content.height;
+                final Point scaled =
+                        clientPoint(content, REF_SELECTION_X, REF_SELECTION_Y, REF_WINDOW_WIDTH, REF_WINDOW_HEIGHT);
+                selectionOuterBounds = bounds.x + "," + bounds.y + "," + bounds.width + "x" + bounds.height;
+                selectionInsets = insets.left + "," + insets.top + "," + insets.right + "," + insets.bottom;
+                selectionClientBounds = content.x + "," + content.y + "," + content.width + "x" + content.height;
                 selectionGeometrySource = "root-pane-content";
                 return scaled;
             });
@@ -1021,7 +1023,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
             logger.info("BOUNDING_BOX_SELECTION_DOUBLE_CLICK point=(" + point.x + "," + point.y + ")");
         } catch (RuntimeException | Error failure) {
             failures.add("selection precondition failed: double click failed: "
-                + failure.getClass().getName());
+                    + failure.getClass().getName());
         }
     }
 
@@ -1090,8 +1092,8 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
         final int width;
         final int height;
 
-        WindowFacts(final boolean visible, final boolean showing, final boolean dialog,
-            final int width, final int height) {
+        WindowFacts(
+                final boolean visible, final boolean showing, final boolean dialog, final int width, final int height) {
             this.visible = visible;
             this.showing = showing;
             this.dialog = dialog;
@@ -1101,17 +1103,15 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
 
         static WindowFacts of(final Window window) {
             return new WindowFacts(
-                window.isVisible(),
-                window.isShowing(),
-                window instanceof Dialog,
-                window.getWidth(),
-                window.getHeight()
-            );
+                    window.isVisible(),
+                    window.isShowing(),
+                    window instanceof Dialog,
+                    window.getWidth(),
+                    window.getHeight());
         }
 
         boolean isMainCandidate() {
-            return visible && showing && !dialog
-                && width >= MIN_MAIN_WINDOW_SIDE && height >= MIN_MAIN_WINDOW_SIDE;
+            return visible && showing && !dialog && width >= MIN_MAIN_WINDOW_SIDE && height >= MIN_MAIN_WINDOW_SIDE;
         }
     }
 
@@ -1161,7 +1161,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
     static int scaleRelative(final int reference, final int referenceExtent, final int targetExtent) {
         if (reference < 0 || referenceExtent <= 0 || targetExtent <= 0 || reference >= referenceExtent) {
             throw new IllegalArgumentException("invalid relative coordinate reference=" + reference
-                + " referenceExtent=" + referenceExtent + " targetExtent=" + targetExtent);
+                    + " referenceExtent=" + referenceExtent + " targetExtent=" + targetExtent);
         }
         return (int) Math.round((double) reference * targetExtent / referenceExtent);
     }
@@ -1179,8 +1179,8 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
             throw new IllegalArgumentException("non-positive content extent " + width + "x" + height);
         }
         if (width < MIN_MAIN_WINDOW_SIDE || height < MIN_MAIN_WINDOW_SIDE) {
-            throw new IllegalArgumentException("implausible content extent " + width + "x" + height
-                + " below " + MIN_MAIN_WINDOW_SIDE);
+            throw new IllegalArgumentException(
+                    "implausible content extent " + width + "x" + height + " below " + MIN_MAIN_WINDOW_SIDE);
         }
         return new ClientGeometry(x, y, width, height);
     }
@@ -1209,7 +1209,7 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
             size = content.getSize();
         } catch (Exception | Error failure) {
             throw new IllegalArgumentException("selection content geometry unavailable: "
-                + failure.getClass().getSimpleName());
+                    + failure.getClass().getSimpleName());
         }
         return contentGeometry(location.x, location.y, size.width, size.height);
     }
@@ -1219,21 +1219,19 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
      * the observed client extent and offsets it by the client screen origin.
      * A scaled target outside the client area fails closed.
      */
-    static Point clientPoint(final ClientGeometry client, final int refX, final int refY,
-        final int refWidth, final int refHeight) {
+    static Point clientPoint(
+            final ClientGeometry client, final int refX, final int refY, final int refWidth, final int refHeight) {
         final int px = client.x + scaleRelative(refX, refWidth, client.width);
         final int py = client.y + scaleRelative(refY, refHeight, client.height);
-        if (px < client.x || px >= client.x + client.width
-            || py < client.y || py >= client.y + client.height) {
-            throw new IllegalArgumentException("scaled target outside client area (" + px + "," + py
-                + ") client=" + client);
+        if (px < client.x || px >= client.x + client.width || py < client.y || py >= client.y + client.height) {
+            throw new IllegalArgumentException(
+                    "scaled target outside client area (" + px + "," + py + ") client=" + client);
         }
         return new Point(px, py);
     }
 
     /** Pure client-area origin and extent derived from decorated bounds + insets. */
-    record ClientGeometry(int x, int y, int width, int height) {
-    }
+    record ClientGeometry(int x, int y, int width, int height) {}
 
     /**
      * Robot screen capture of the whole display. Every failure records a
@@ -1241,16 +1239,13 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
      * the {@code BOUNDING_BOX_SCREEN_CAPTURE_FAILED} log marker the wrapper
      * treats as a failure marker.
      */
-    private BufferedImage capture(
-        final Robot robot,
-        final Rectangle screen,
-        final List<String> failures
-    ) {
+    private BufferedImage capture(final Robot robot, final Rectangle screen, final List<String> failures) {
         try {
             return robot.createScreenCapture(screen);
         } catch (RuntimeException | Error failure) {
             failures.add("screen capture failed: " + failure.getClass().getName());
-            logger.error("BOUNDING_BOX_SCREEN_CAPTURE_FAILED " + failure.getClass().getName());
+            logger.error(
+                    "BOUNDING_BOX_SCREEN_CAPTURE_FAILED " + failure.getClass().getName());
             return null;
         }
     }
@@ -1260,8 +1255,8 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
             Files.createDirectories(stateDir);
             ImageIO.write(image, "png", stateDir.resolve(fileName).toFile());
         } catch (Exception | Error failure) {
-            logger.warn("BOUNDING_BOX_DIAGNOSTIC_CAPTURE_FAILED file=" + fileName
-                + " failure=" + failure.getClass().getName());
+            logger.warn("BOUNDING_BOX_DIAGNOSTIC_CAPTURE_FAILED file=" + fileName + " failure="
+                    + failure.getClass().getName());
         }
     }
 
@@ -1281,47 +1276,80 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
     // ------------------------------------------------------------------
 
     private void writeResultFile(
-        final long startedNanos,
-        final boolean pass,
-        final List<String> failures,
-        final BridgeTelemetry telemetry
-    ) {
+            final long startedNanos, final boolean pass, final List<String> failures, final BridgeTelemetry telemetry) {
         final Path directory = stateDir.getParent();
         final Path result = directory.resolve(RESULT_FILE_NAME);
         final Path temporary = directory.resolve(RESULT_FILE_NAME + ".tmp");
         final StringBuilder report = new StringBuilder()
-            .append("schemaVersion=1\n")
-            .append("runId=").append(System.getProperty("turboism.validation.runId", "unknown")).append('\n')
-            .append("pluginId=dev.turboism.validation.boundingbox\n")
-            .append("hostVersion=").append(System.getProperty("turboism.validation.hostVersion", "unknown")).append('\n')
-            .append("buttonAId=").append(BUTTON_A_ID).append('\n')
-            .append("buttonBId=").append(BUTTON_B_ID).append('\n')
-            .append("centerAX=").append(centerAX).append('\n')
-            .append("centerAY=").append(centerAY).append('\n')
-            .append("centerBX=").append(centerBX).append('\n')
-            .append("centerBY=").append(centerBY).append('\n')
-            .append("stabilityFrames=").append(stabilityFrames).append('\n')
-            .append("clickA=").append(clickedA.get() ? "observed" : "missing").append('\n')
-            .append("clickB=").append(clickedB.get() ? "observed" : "missing").append('\n')
-            .append("failures=").append(failures.size()).append('\n');
+                .append("schemaVersion=1\n")
+                .append("runId=")
+                .append(System.getProperty("turboism.validation.runId", "unknown"))
+                .append('\n')
+                .append("pluginId=dev.turboism.validation.boundingbox\n")
+                .append("hostVersion=")
+                .append(System.getProperty("turboism.validation.hostVersion", "unknown"))
+                .append('\n')
+                .append("buttonAId=")
+                .append(BUTTON_A_ID)
+                .append('\n')
+                .append("buttonBId=")
+                .append(BUTTON_B_ID)
+                .append('\n')
+                .append("centerAX=")
+                .append(centerAX)
+                .append('\n')
+                .append("centerAY=")
+                .append(centerAY)
+                .append('\n')
+                .append("centerBX=")
+                .append(centerBX)
+                .append('\n')
+                .append("centerBY=")
+                .append(centerBY)
+                .append('\n')
+                .append("stabilityFrames=")
+                .append(stabilityFrames)
+                .append('\n')
+                .append("clickA=")
+                .append(clickedA.get() ? "observed" : "missing")
+                .append('\n')
+                .append("clickB=")
+                .append(clickedB.get() ? "observed" : "missing")
+                .append('\n')
+                .append("failures=")
+                .append(failures.size())
+                .append('\n');
         for (int index = 0; index < failures.size(); index++) {
-            report.append("failure.").append(index).append('=')
-                .append(singleLine(failures.get(index))).append('\n');
+            report.append("failure.")
+                    .append(index)
+                    .append('=')
+                    .append(singleLine(failures.get(index)))
+                    .append('\n');
         }
-        report.append("durationMillis=").append((System.nanoTime() - startedNanos) / 1_000_000L).append('\n');
+        report.append("durationMillis=")
+                .append((System.nanoTime() - startedNanos) / 1_000_000L)
+                .append('\n');
         report.append("bridgeObserved=").append(telemetry.bridgeObserved()).append('\n');
-        report.append("bridgeValueNotBiFunction=").append(telemetry.bridgeValueNotBiFunction()).append('\n');
+        report.append("bridgeValueNotBiFunction=")
+                .append(telemetry.bridgeValueNotBiFunction())
+                .append('\n');
         report.append("wrapperInstalled=").append(telemetry.wrapperInstalled()).append('\n');
         report.append("callbackInvocations=").append(telemetry.invocations()).append('\n');
         report.append("callbackNullResults=").append(telemetry.nullResults()).append('\n');
-        report.append("callbackNonArrayResults=").append(telemetry.nonArrayResults()).append('\n');
+        report.append("callbackNonArrayResults=")
+                .append(telemetry.nonArrayResults())
+                .append('\n');
         report.append("callbackEmptyArrays=").append(telemetry.emptyArrays()).append('\n');
-        report.append("callbackNonEmptyArrays=").append(telemetry.nonEmptyArrays()).append('\n');
-        report.append("callbackMaxArrayLength=").append(telemetry.maxArrayLength()).append('\n');
+        report.append("callbackNonEmptyArrays=")
+                .append(telemetry.nonEmptyArrays())
+                .append('\n');
+        report.append("callbackMaxArrayLength=")
+                .append(telemetry.maxArrayLength())
+                .append('\n');
         report.append("callbackThrowables=").append(telemetry.throwables()).append('\n');
         report.append("transformFailureCounter=")
-            .append(String.valueOf(System.getProperties().get("turboism.bounding-box-overlay.failures")))
-            .append('\n');
+                .append(String.valueOf(System.getProperties().get("turboism.bounding-box-overlay.failures")))
+                .append('\n');
         report.append("wrapperRestored=").append(telemetry.wrapperRestored()).append('\n');
         report.append("selectionGesture=").append(selectionGesture).append('\n');
         report.append("selectionTarget=").append(selectionTarget).append('\n');
@@ -1329,39 +1357,38 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
         report.append("selectionOuterBounds=").append(selectionOuterBounds).append('\n');
         report.append("selectionInsets=").append(selectionInsets).append('\n');
         report.append("selectionClientBounds=").append(selectionClientBounds).append('\n');
-        report.append("selectionGeometrySource=").append(selectionGeometrySource).append('\n');
-        report.append("selectionBridgeInvocations=").append(selectionBridgeInvocations).append('\n');
-        report.append("selectionBridgeNonEmptyArrays=").append(selectionBridgeNonEmptyArrays).append('\n');
+        report.append("selectionGeometrySource=")
+                .append(selectionGeometrySource)
+                .append('\n');
+        report.append("selectionBridgeInvocations=")
+                .append(selectionBridgeInvocations)
+                .append('\n');
+        report.append("selectionBridgeNonEmptyArrays=")
+                .append(selectionBridgeNonEmptyArrays)
+                .append('\n');
         report.append("observationMode=")
-            .append(Boolean.getBoolean(MANUAL_MODE_PROPERTY) ? "manual" : "automated").append('\n');
+                .append(Boolean.getBoolean(MANUAL_MODE_PROPERTY) ? "manual" : "automated")
+                .append('\n');
         report.append("manualClicksObserved=").append(manualClicksObserved).append('\n');
         report.append("manualCloseRequested=").append(manualCloseRequested).append('\n');
         report.append("manualAbsenceConfirmed=").append(manualAbsenceConfirmed).append('\n');
         report.append("modelReadinessOutcome=").append(readinessOutcome).append('\n');
         report.append("modelReadinessAttempts=").append(readinessAttempts).append('\n');
-        report.append("modelReadinessDurationMillis=").append(readinessDurationMillis).append('\n');
+        report.append("modelReadinessDurationMillis=")
+                .append(readinessDurationMillis)
+                .append('\n');
         report.append("modelReadinessFailureType=").append(readinessFailureType).append('\n');
         report.append("status=").append(pass ? "PASS" : "FAIL").append('\n');
         try {
             Files.createDirectories(directory);
             Files.writeString(
-                temporary,
-                report.toString(),
-                StandardOpenOption.CREATE,
-                StandardOpenOption.TRUNCATE_EXISTING
-            );
-            Files.move(
-                temporary,
-                result,
-                StandardCopyOption.ATOMIC_MOVE,
-                StandardCopyOption.REPLACE_EXISTING
-            );
+                    temporary, report.toString(), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            Files.move(temporary, result, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             logger.info("BOUNDING_BOX_RESULT_WRITTEN result=" + result
-                + " status=" + (pass ? "PASS" : "FAIL")
-                + " failures=" + failures.size());
+                    + " status=" + (pass ? "PASS" : "FAIL")
+                    + " failures=" + failures.size());
         } catch (Exception failure) {
-            logger.error("BOUNDING_BOX_RESULT_WRITE_FAILED result=" + result
-                + " " + singleLine(failure), failure);
+            logger.error("BOUNDING_BOX_RESULT_WRITE_FAILED result=" + result + " " + singleLine(failure), failure);
             logger.error("BOUNDING_BOX_PROBE_RESULT status=FAIL reason=result-write-failed");
         }
     }
@@ -1448,14 +1475,14 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
                     continue;
                 }
                 bridgeObserved = true;
-                logger.info("BOUNDING_BOX_BRIDGE_OBSERVED valueType=" + observed.getClass().getName()
-                    + " biFunction=" + (observed instanceof BiFunction));
+                logger.info("BOUNDING_BOX_BRIDGE_OBSERVED valueType="
+                        + observed.getClass().getName() + " biFunction=" + (observed instanceof BiFunction));
                 if (observed instanceof BiFunction<?, ?, ?> original) {
                     if (installWrapper(properties, original) != null) {
                         logger.info("BOUNDING_BOX_WRAPPER_INSTALLED key=" + SETUP_PROPERTY);
                     } else {
                         logger.warn("BOUNDING_BOX_WRAPPER_NOT_INSTALLED key=" + SETUP_PROPERTY
-                            + " reason=another-owner-replaced-the-value");
+                                + " reason=another-owner-replaced-the-value");
                     }
                 } else {
                     bridgeValueNotBiFunction = true;
@@ -1478,12 +1505,9 @@ public final class BoundingBoxOverlayHostValidationPlugin implements TurboismPlu
          * owner's value is never overwritten or removed).
          */
         public BiFunction<Object, Object, Object> installWrapper(
-            final Properties properties,
-            final BiFunction<?, ?, ?> observed
-        ) {
+                final Properties properties, final BiFunction<?, ?, ?> observed) {
             @SuppressWarnings("unchecked")
-            final BiFunction<Object, Object, Object> delegated =
-                (BiFunction<Object, Object, Object>) observed;
+            final BiFunction<Object, Object, Object> delegated = (BiFunction<Object, Object, Object>) observed;
             final BiFunction<Object, Object, Object> installed = (overlay, scene) -> {
                 invocations.incrementAndGet();
                 try {
