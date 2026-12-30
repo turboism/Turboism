@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-lock
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.8` |
+| 版本 | `0.68.9` |
 | 插件 ID | `dev.turboism.plugin.parameter-lock` |
 | 类别 | `workflow` |
 | 标签 | parameter, lock, palette, safety |
@@ -133,6 +133,10 @@ interface: embedded
 
 ## 更新日志
 
+
+### 0.68.9
+
+- 同步插件发布包中的内部层级索引更新与多语言文档。
 ### 0.68.8
 
 - 随标准安装包一同发布，并继续通过插件市场提供。

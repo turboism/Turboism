@@ -1,15 +1,12 @@
 package dev.turboism.plugin.acp.protocol;
 
+import static dev.turboism.plugin.acp.protocol.AcpPayloadCodec.*;
+
 import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpAuthMethod;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
-import dev.turboism.plugin.acp.support.AcpDigests;
-import dev.turboism.plugin.acp.support.AcpPermissionCancellation;
-import dev.turboism.plugin.acp.support.AcpPlanTracker;
-import dev.turboism.plugin.acp.support.AcpQuestion;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
-import dev.turboism.plugin.acp.support.AcpToolImageLabel;
 import dev.turboism.plugin.acp.support.AgentLaunchSpec;
 import dev.turboism.plugin.acp.support.AgentProtocol;
 import dev.turboism.sdk.io.BoundedLineReader;
@@ -19,7 +16,6 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
-import java.math.BigDecimal;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -67,29 +63,16 @@ public final class AcpClient implements AutoCloseable {
     private static final String ERROR_DATA_KEY = "data";
     private static final String ERROR_DETAILS_KEY = "details";
     private static final int MAX_STDERR_LINE_CHARS = 16 * 1024;
-    private static final int MAX_PERMISSION_DETAILS_CHARS = 32 * 1024;
-    private static final int MAX_UI_METADATA_CHARS = 8 * 1024;
-    private static final int MAX_UI_CONTENT_CHARS = 256 * 1024;
     private static final int MAX_PENDING_REQUESTS = 64;
-    private static final int MAX_SESSION_ID_CHARS = 512;
-    private static final String CONFIG_CHOICES_KEY = "options";
-    private static final String CONFIG_CHOICE_GROUP_KEY = "group";
-    private static final java.util.regex.Pattern GRAPHEME = java.util.regex.Pattern.compile("\\X");
-    private static final java.util.regex.Pattern CREDENTIAL_ASSIGNMENT = java.util.regex.Pattern.compile(
-            "(?i)(\\b(?:authorization|token|secret|credential|password)\\s*[:=]\\s*)" + "(?:bearer\\s+)?[^\\s,;]+");
-    private static final java.util.regex.Pattern BEARER_VALUE =
-            java.util.regex.Pattern.compile("(?i)\\bbearer\\s+[^\\s,;]+");
     private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(15);
 
     private final AcpTransport transport;
-    private static final int COMMAND_SESSION_LIMIT = 32;
-    private final Map<String, List<AcpSlashCommandSupport.CommandDescriptor>> commandCatalogs = new LinkedHashMap<>();
     private final AcpListener listener;
     private final BufferedWriter writer;
     private final Object writeLock = new Object();
     private final ConcurrentHashMap<Long, CompletableFuture<Object>> pending = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, AcpPermissionCancellation> permissionScopes = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<Object, Object> permissionRequests = new ConcurrentHashMap<>();
+    private final AcpInteractiveRequestRouter interactiveRouter;
+    private final AcpSessionUpdateDispatcher updateDispatcher;
 
     private final AtomicLong requestIds = new AtomicLong();
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -104,19 +87,6 @@ public final class AcpClient implements AutoCloseable {
     private volatile AcpAgentInfo agentInfo = AcpAgentInfo.UNKNOWN;
     private volatile List<AcpAuthMethod> authMethods = List.of();
     private volatile String mcpToolShape = AcpMcpAttachmentSupport.DEFAULT_MCP_TOOL_SHAPE;
-    private final java.util.concurrent.ThreadPoolExecutor permissionExecutor =
-            new java.util.concurrent.ThreadPoolExecutor(
-                    1,
-                    1,
-                    0L,
-                    TimeUnit.MILLISECONDS,
-                    new java.util.concurrent.ArrayBlockingQueue<>(8),
-                    runnable -> {
-                        final Thread thread = new Thread(runnable, "turboism-acp-permission");
-                        thread.setDaemon(true);
-                        return thread;
-                    },
-                    new java.util.concurrent.ThreadPoolExecutor.AbortPolicy());
     private final Thread stdoutThread;
     private final Thread stderrThread;
 
@@ -155,6 +125,8 @@ public final class AcpClient implements AutoCloseable {
         this.transport = Objects.requireNonNull(transport, "transport");
         this.listener = Objects.requireNonNull(listener, "listener");
         this.writer = new BufferedWriter(new OutputStreamWriter(transport.stdin(), StandardCharsets.UTF_8));
+        this.interactiveRouter = new AcpInteractiveRequestRouter(new RouterHost(), MAX_PENDING_REQUESTS);
+        this.updateDispatcher = new AcpSessionUpdateDispatcher(this, this.listener);
         stdoutThread = daemon("turboism-acp-stdout", this::readStdout);
         stderrThread = daemon("turboism-acp-stderr", this::readStderr);
         stdoutThread.start();
@@ -188,7 +160,7 @@ public final class AcpClient implements AutoCloseable {
                 objectOrEmpty(objectOrEmpty(result.get("agentCapabilities")).get("promptCapabilities"));
         promptImages = Boolean.TRUE.equals(promptCapabilities.get("image"));
         promptEmbedded = Boolean.TRUE.equals(promptCapabilities.get("embeddedContext"));
-        authMethods = authMethods(result.get("authMethods"));
+        authMethods = AcpPayloadCodec.authMethods(result.get("authMethods"));
     }
 
     /** Identity advertised by the connected agent during initialization. */
@@ -306,7 +278,7 @@ public final class AcpClient implements AutoCloseable {
         params.put(CWD_KEY, absolute(cwd));
         final McpAttachment attachment = mcpAttachment(connection, capabilities);
         params.put(MCP_SERVERS_KEY, mcpServers(connection, attachment, cwd));
-        cancelAllPermissions();
+        interactiveRouter.cancelAllPermissions();
         try {
             return sessionResponse(sessionId, await(request(method, params), timeout), attachment);
         } catch (AcpException failure) {
@@ -396,7 +368,7 @@ public final class AcpClient implements AutoCloseable {
             throw new IllegalArgumentException("Attachments exceed 4 MiB total or 8 files");
         for (AcpAttachment attachment : attachments) blocks.add(attachment.promptBlock(promptImages, promptEmbedded));
         params.put("prompt", blocks);
-        final var scope = permissionScope(sessionId, true);
+        final var scope = interactiveRouter.permissionScope(sessionId, true);
         if (scope == null)
             return CompletableFuture.failedFuture(new AcpException("permission session unavailable; reconnect"));
         return request("session/prompt", params)
@@ -511,7 +483,7 @@ public final class AcpClient implements AutoCloseable {
      */
     public void cancel(final String sessionId) {
         final String target = requireText(sessionId, "sessionId", 512);
-        cancelPermissions(target);
+        interactiveRouter.cancelPermissions(target);
         sendNotification("session/cancel", Map.of("sessionId", target));
     }
 
@@ -524,7 +496,7 @@ public final class AcpClient implements AutoCloseable {
      */
     public void closeSession(final String sessionId, final Duration timeout) throws AcpException {
         final String target = requireText(sessionId, "sessionId", 512);
-        cancelPermissions(target);
+        interactiveRouter.cancelPermissions(target);
         await(request("session/close", Map.of("sessionId", target)), timeout);
     }
 
@@ -537,7 +509,7 @@ public final class AcpClient implements AutoCloseable {
      */
     public void deleteSession(final String sessionId, final Duration timeout) throws AcpException {
         final String target = requireText(sessionId, SESSION_ID_KEY, MAX_SESSION_ID_CHARS);
-        cancelPermissions(target);
+        interactiveRouter.cancelPermissions(target);
         await(request(SESSION_DELETE, Map.of(SESSION_ID_KEY, target)), timeout);
     }
 
@@ -676,377 +648,11 @@ public final class AcpClient implements AutoCloseable {
     }
 
     private void notification(final String method, final Map<String, Object> params) {
-        if (!"session/update".equals(method)) return;
-        final String sessionId = safeSessionId(params.get("sessionId"));
-        if (sessionId == null) return;
-        final Map<String, Object> update = objectOrEmpty(params.get("update"));
-        final String kind = string(update.get("sessionUpdate"));
-        if ("user_message_chunk".equals(kind)) {
-            final Map<String, Object> content = objectOrEmpty(update.get("content"));
-            final String text = string(content.get("text"));
-            if (text != null) {
-                listener.userText(this, sessionId, redactedUi(text, MAX_UI_CONTENT_CHARS));
-            }
-            dispatchImage(sessionId, content, null, true);
-        } else if ("agent_message_chunk".equals(kind)) {
-            final Map<String, Object> content = objectOrEmpty(update.get("content"));
-            final String text = string(content.get("text"));
-            if (text != null) {
-                listener.agentText(this, sessionId, redactedUi(text, MAX_UI_CONTENT_CHARS));
-            }
-            dispatchImage(sessionId, content);
-        } else if ("agent_thought_chunk".equals(kind)) {
-            final Map<String, Object> content = objectOrEmpty(update.get("content"));
-            final String text = string(content.get("text"));
-            if (text != null) {
-                listener.agentThought(this, sessionId, redactedUi(text, MAX_UI_CONTENT_CHARS));
-            }
-        } else if ("tool_call".equals(kind)) {
-            listener.toolCall(
-                    this,
-                    sessionId,
-                    toolCallKey(update.get("toolCallId")),
-                    redactedUi(display(update.get("title")), MAX_UI_METADATA_CHARS),
-                    redactedUi(display(update.get("kind")), MAX_UI_METADATA_CHARS),
-                    redactedUi(display(update.get("status")), MAX_UI_METADATA_CHARS));
-            dispatchToolInput(sessionId, update);
-            final List<?> contents = toolContents(update);
-            dispatchToolImages(sessionId, toolCallKey(update.get("toolCallId")), contents);
-            final String content = contentText(contents);
-            if (!content.isEmpty()) {
-                listener.toolCallUpdate(
-                        this,
-                        sessionId,
-                        toolCallKey(update.get("toolCallId")),
-                        redactedUi(display(update.get("status")), MAX_UI_METADATA_CHARS),
-                        redactedUi(content, MAX_UI_CONTENT_CHARS));
-            }
-        } else if ("tool_call_update".equals(kind)) {
-            final List<?> contents = toolContents(update);
-            listener.toolCallUpdate(
-                    this,
-                    sessionId,
-                    toolCallKey(update.get("toolCallId")),
-                    redactedUi(display(update.get("status")), MAX_UI_METADATA_CHARS),
-                    redactedUi(contentText(contents), MAX_UI_CONTENT_CHARS));
-            dispatchToolInput(sessionId, update);
-            dispatchToolImages(sessionId, toolCallKey(update.get("toolCallId")), contents);
-        } else if ("config_option_update".equals(kind)) {
-            listener.configOptions(this, sessionId, configOptions(update.get("configOptions")));
-        } else if ("available_commands_update".equals(kind)) {
-            final var commands = AcpSlashCommandSupport.parseRawDescriptors(
-                    update.get("availableCommands"), text -> redactedUi(text, MAX_UI_METADATA_CHARS));
-            synchronized (commandCatalogs) {
-                commandCatalogs.put(sessionId, commands);
-                if (commandCatalogs.size() > COMMAND_SESSION_LIMIT) {
-                    commandCatalogs.remove(commandCatalogs.keySet().iterator().next());
-                }
-            }
-            listener.availableCommandDescriptors(this, sessionId, commands);
-        } else if ("plan".equals(kind)) {
-            listener.plan(this, sessionId, AcpPlanTracker.parseRawEntries(update.get("entries")));
-        } else if ("usage_update".equals(kind)) {
-            final Object outputTokens = update.get("outputTokens");
-            if (outputTokens instanceof Number number && number.longValue() > 0L) {
-                listener.usage(this, sessionId, number.longValue());
-            }
-        }
-    }
-
-    private static List<?> toolContents(final Map<String, Object> update) {
-        final List<?> contents = list(update.get("content"));
-        // ACP content is the adapter's canonical projection. Never merge raw images into it:
-        // rawOutput can describe the same image or an older/unrelated representation.
-        if (!contents.isEmpty() || update.get("rawOutput") == null) return contents;
-        // Some ACP adapters emit only the original result. Reuse the native typed conversion
-        // so MCP images/resources stay binary and unsupported audio is not dumped as text.
-        return NativeToolContent.from(update.get("rawOutput"));
-    }
-
-    private void dispatchToolImages(final String sessionId, final String toolId, final Object contents) {
-        var blocks = list(contents);
-        for (int index = 0; index < blocks.size(); index++) {
-            var content = objectOrEmpty(objectOrEmpty(blocks.get(index)).get("content"));
-            if (!"image".equals(content.get("type")) && !"resource".equals(content.get("type"))) continue;
-            dispatchImage(
-                    sessionId,
-                    content,
-                    redactedUi(AcpToolImageLabel.label(toolId, blocks, index, AcpClient::redact), 1024));
-        }
-    }
-
-    private void dispatchImage(final String sessionId, final Map<String, Object> content) {
-        dispatchImage(sessionId, content, null, false);
-    }
-
-    private void dispatchImage(final String sessionId, final Map<String, Object> content, final String label) {
-        dispatchImage(sessionId, content, label, false);
-    }
-
-    private void dispatchImage(
-            final String sessionId, final Map<String, Object> content, final String label, final boolean user) {
-        final Map<String, Object> image =
-                "resource".equals(content.get("type")) ? objectOrEmpty(content.get("resource")) : content;
-        final String mime = string(image.get("mimeType"));
-        final String data = string(image.get(image == content ? "data" : "blob"));
-        if (mime == null || !mime.startsWith("image/") || data == null) return;
-        try {
-            var attachment = AcpAttachment.receivedImage(mime, data);
-            if (label != null)
-                attachment = new AcpAttachment(
-                        label, attachment.mimeType(), attachment.uri(), attachment.data(), attachment.byteSize());
-            if (user) listener.userImage(this, sessionId, attachment);
-            else listener.agentImage(this, sessionId, attachment);
-        } catch (IllegalArgumentException failure) {
-            if (!user) listener.agentText(this, sessionId, "[Image unavailable: " + failure.getMessage() + "]");
-        }
-    }
-
-    private void dispatchToolInput(final String sessionId, final Map<String, Object> update) {
-        final Object input = update.get("rawInput");
-        if (input == null) return;
-        String details = null;
-        if (input instanceof Map<?, ?> map) {
-            for (String key : List.of("command", "cmd", "script")) {
-                if (map.get(key) instanceof String command) {
-                    details = command;
-                    break;
-                }
-            }
-        }
-        if (details == null) {
-            if (input instanceof Map<?, ?>) details = Json.stringify(objectOrEmpty(input));
-            else if (input instanceof List<?> items) details = Json.stringify(items);
-            else details = String.valueOf(input);
-        }
-        listener.toolInput(
-                this, sessionId, toolCallKey(update.get("toolCallId")), redactedUi(details, MAX_UI_CONTENT_CHARS));
+        updateDispatcher.dispatch(method, params);
     }
 
     private void incomingRequest(final Object id, final String method, final Map<String, Object> params) {
-        if (AcpQuestion.REQUEST_METHOD.equals(method)) {
-            incomingQuestionRequest(id, params);
-            return;
-        }
-        if (!"session/request_permission".equals(method)) {
-            sendError(id, -32601L, "Method not found");
-            return;
-        }
-        final String sessionId = safeSessionId(params.get("sessionId"));
-        if (sessionId == null) {
-            sendError(id, -32602L, "Invalid session id");
-            return;
-        }
-        final Map<String, Object> toolCall = objectOrEmpty(params.get("toolCall"));
-        final PermissionOptionSet optionSet = permissionOptions(params.get("options"));
-        if (optionSet == null) {
-            sendError(id, -32602L, "Unsupported permission options");
-            return;
-        }
-        final AcpListener.PermissionRequest request = new AcpListener.PermissionRequest(
-                redactedUi(display(toolCall.get("title")), MAX_UI_METADATA_CHARS),
-                redactedUi(display(toolCall.get("kind")), MAX_UI_METADATA_CHARS),
-                redactedUi(display(toolCall.get("toolCallId")), MAX_UI_METADATA_CHARS),
-                permissionDetails(toolCall.get("rawInput")),
-                optionSet);
-        if (permissionRequests.size() >= 9) {
-            sendCancelledPermission(id);
-            return;
-        }
-        final var scope = permissionScope(sessionId, false);
-        if (scope == null) {
-            sendCancelledPermission(id);
-            return;
-        }
-        final var pendingPermission = new PendingPermission(id, sessionId, request, scope);
-        if (permissionRequests.putIfAbsent(id, pendingPermission) != null) {
-            fail(new AcpException("duplicate permission request id"));
-            return;
-        }
-        pendingPermission.register();
-        if (pendingPermission.answered.get()) return;
-        try {
-            permissionExecutor.execute(pendingPermission.work);
-            if (pendingPermission.answered.get()) permissionExecutor.remove(pendingPermission.work);
-        } catch (java.util.concurrent.RejectedExecutionException failure) {
-            pendingPermission.answer(AcpListener.PermissionDecision.CANCELLED);
-        }
-    }
-
-    private final class PendingPermission {
-        final Object id;
-        final String sessionId;
-        final AcpListener.PermissionRequest request;
-        final AcpPermissionCancellation scope;
-        final AtomicBoolean answered = new AtomicBoolean();
-        final Runnable work;
-        volatile AcpPermissionCancellation.Registration scopeRegistration;
-
-        PendingPermission(
-                Object id, String sessionId, AcpListener.PermissionRequest request, AcpPermissionCancellation scope) {
-            this.id = id;
-            this.sessionId = sessionId;
-            this.request = request;
-            this.scope = scope;
-            work = () -> answerPermission(this);
-        }
-
-        void register() {
-            request.cancellation().onCancel(() -> answer(AcpListener.PermissionDecision.CANCELLED));
-            scopeRegistration = scope.onCancel(request.cancellation()::cancel);
-            if (answered.get()) scopeRegistration.close();
-        }
-
-        void answer(AcpListener.PermissionDecision decision) {
-            if (!answered.compareAndSet(false, true)) return;
-            permissionRequests.remove(id, this);
-            permissionExecutor.remove(work);
-            if (scopeRegistration != null) scopeRegistration.close();
-            if (scope.isCancelled() || request.cancellation().isCancelled())
-                decision = AcpListener.PermissionDecision.CANCELLED;
-            request.cancellation().cancel();
-            if (closed.get()) return;
-            final String optionId =
-                    switch (decision) {
-                        case ALLOW_ONCE -> request.options().allowOnce();
-                        case ALLOW_ALWAYS ->
-                            request.options().allowAlways() != null
-                                    ? request.options().allowAlways()
-                                    : request.options().allowOnce();
-                        case REJECT_ONCE -> request.options().rejectOnce();
-                        case CANCELLED -> null;
-                    };
-            final Map<String, Object> outcome = optionId == null
-                    ? Map.of("outcome", "cancelled")
-                    : Map.of("outcome", "selected", "optionId", optionId);
-            sendResult(id, Map.of("outcome", outcome));
-        }
-    }
-
-    private void incomingQuestionRequest(final Object id, final Map<String, Object> params) {
-        final String sessionId = safeSessionId(params.get("sessionId"));
-        if (sessionId == null) {
-            sendError(id, -32602L, "Invalid session id");
-            return;
-        }
-        final AcpQuestion.Request parsed = AcpQuestion.fromRequestParams(params);
-        if (parsed.items().isEmpty()) {
-            sendError(id, -32602L, "Question request contains no items");
-            return;
-        }
-        if (permissionRequests.size() >= 9) {
-            sendResult(id, AcpQuestion.toResponseResult(AcpQuestion.Response.CANCELLED));
-            return;
-        }
-        final var scope = permissionScope(sessionId, false);
-        if (scope == null) {
-            sendResult(id, AcpQuestion.toResponseResult(AcpQuestion.Response.CANCELLED));
-            return;
-        }
-        final var pendingQuestion = new PendingQuestion(id, sessionId, parsed, scope);
-        if (permissionRequests.putIfAbsent(id, pendingQuestion) != null) {
-            fail(new AcpException("duplicate question request id"));
-            return;
-        }
-        pendingQuestion.register();
-        if (pendingQuestion.answered.get()) return;
-        try {
-            permissionExecutor.execute(pendingQuestion.work);
-            if (pendingQuestion.answered.get()) permissionExecutor.remove(pendingQuestion.work);
-        } catch (java.util.concurrent.RejectedExecutionException failure) {
-            pendingQuestion.answer(AcpQuestion.Response.CANCELLED);
-        }
-    }
-
-    private final class PendingQuestion {
-        final Object id;
-        final String sessionId;
-        final AcpQuestion.Request request;
-        final AcpPermissionCancellation scope;
-        final AtomicBoolean answered = new AtomicBoolean();
-        final Runnable work;
-        volatile AcpPermissionCancellation.Registration scopeRegistration;
-
-        PendingQuestion(Object id, String sessionId, AcpQuestion.Request request, AcpPermissionCancellation scope) {
-            this.id = id;
-            this.sessionId = sessionId;
-            this.request = request;
-            this.scope = scope;
-            work = () -> answerQuestion(this);
-        }
-
-        void register() {
-            request.cancellation().onCancel(() -> answer(AcpQuestion.Response.CANCELLED));
-            scopeRegistration = scope.onCancel(request.cancellation()::cancel);
-            if (answered.get()) scopeRegistration.close();
-        }
-
-        void answer(AcpQuestion.Response response) {
-            if (!answered.compareAndSet(false, true)) return;
-            permissionRequests.remove(id, this);
-            permissionExecutor.remove(work);
-            if (scopeRegistration != null) scopeRegistration.close();
-            if (scope.isCancelled() || request.cancellation().isCancelled() || response == null) {
-                response = AcpQuestion.Response.CANCELLED;
-            }
-            request.cancellation().cancel();
-            if (closed.get()) return;
-            sendResult(id, AcpQuestion.toResponseResult(response));
-        }
-    }
-
-    private void answerQuestion(final PendingQuestion pendingQuestion) {
-        if (pendingQuestion.answered.get()) return;
-        try {
-            pendingQuestion.answer(Objects.requireNonNullElse(
-                    listener.question(this, pendingQuestion.sessionId, pendingQuestion.request),
-                    AcpQuestion.Response.CANCELLED));
-        } catch (ThreadDeath | VirtualMachineError fatal) {
-            throw fatal;
-        } catch (Throwable failure) {
-            pendingQuestion.answer(AcpQuestion.Response.CANCELLED);
-        }
-    }
-
-    private void answerPermission(final PendingPermission pendingPermission) {
-        if (pendingPermission.answered.get()) return;
-        try {
-            pendingPermission.answer(Objects.requireNonNullElse(
-                    listener.permission(this, pendingPermission.sessionId, pendingPermission.request),
-                    AcpListener.PermissionDecision.CANCELLED));
-        } catch (ThreadDeath | VirtualMachineError fatal) {
-            throw fatal;
-        } catch (Throwable failure) {
-            pendingPermission.answer(AcpListener.PermissionDecision.CANCELLED);
-        }
-    }
-
-    private AcpPermissionCancellation permissionScope(final String sessionId, final boolean replace) {
-        final AcpPermissionCancellation previous;
-        final AcpPermissionCancellation scope;
-        synchronized (permissionScopes) {
-            if (closed.get()) return null;
-            previous = permissionScopes.get(sessionId);
-            if (!replace && previous != null) return previous;
-            if (previous == null && permissionScopes.size() >= MAX_PENDING_REQUESTS) return null;
-            scope = new AcpPermissionCancellation();
-            permissionScopes.put(sessionId, scope);
-        }
-        if (previous != null) previous.cancel();
-        return scope;
-    }
-
-    private void cancelPermissions(final String sessionId) {
-        final var scope = permissionScopes.get(sessionId);
-        if (scope != null) scope.cancel();
-    }
-
-    private void cancelAllPermissions() {
-        permissionScopes.values().forEach(AcpPermissionCancellation::cancel);
-    }
-
-    private void sendCancelledPermission(final Object id) {
-        sendResult(id, Map.of("outcome", Map.of("outcome", "cancelled")));
+        interactiveRouter.handleIncomingRequest(id, method, params);
     }
 
     private void sendResult(final Object id, final Object result) {
@@ -1082,90 +688,6 @@ public final class AcpClient implements AutoCloseable {
         return new AcpSession(resolvedId, configOptions(response.get("configOptions")), capabilities, attachment);
     }
 
-    private List<AcpConfigOption> configOptions(final Object value) {
-        final List<Object> entries = list(value);
-        final ArrayList<AcpConfigOption> options = new ArrayList<>();
-        for (Object entry : entries) {
-            final Map<String, Object> option = object(entry);
-            if (!"select".equals(string(option.get("type")))) continue;
-            final String id = configId(option);
-            final String name = string(option.get("name"));
-            final String current = string(option.get("currentValue"));
-            if (id == null || name == null || current == null) continue;
-            final ArrayList<AcpConfigOption.Choice> choices = new ArrayList<>();
-            for (Object rawChoice : list(option.get(CONFIG_CHOICES_KEY))) {
-                final Map<String, Object> choice = object(rawChoice);
-                if (string(choice.get(CONFIG_CHOICE_GROUP_KEY)) == null) {
-                    addConfigChoice(choices, choice);
-                    continue;
-                }
-                for (Object item : list(choice.get(CONFIG_CHOICES_KEY))) {
-                    addConfigChoice(choices, object(item));
-                }
-            }
-            if (!choices.isEmpty()) {
-                options.add(new AcpConfigOption(
-                        id,
-                        redactedUi(name, MAX_UI_METADATA_CHARS),
-                        redactedUi(display(option.get("category")), MAX_UI_METADATA_CHARS),
-                        redactedUi(display(option.get("description")), MAX_UI_METADATA_CHARS),
-                        current,
-                        choices));
-            }
-        }
-        return List.copyOf(options);
-    }
-
-    private static void addConfigChoice(final List<AcpConfigOption.Choice> choices, final Map<String, Object> choice) {
-        final String value = string(choice.get("value"));
-        final String name = string(choice.get("name"));
-        if (value != null && name != null) {
-            choices.add(new AcpConfigOption.Choice(
-                    value,
-                    redactedUi(name, MAX_UI_METADATA_CHARS),
-                    redactedUi(display(choice.get("description")), MAX_UI_METADATA_CHARS)));
-        }
-    }
-
-    private static String configId(final Map<String, Object> option) {
-        // The ACP v1 schema used "id" while later revisions renamed the field to "configId".
-        final String renamed = string(option.get("configId"));
-        return renamed == null ? string(option.get("id")) : renamed;
-    }
-
-    private static List<AcpAuthMethod> authMethods(final Object value) {
-        final ArrayList<AcpAuthMethod> methods = new ArrayList<>();
-        for (Object entry : list(value)) {
-            final Map<String, Object> method = object(entry);
-            final String id = string(method.get("id"));
-            if (id == null) continue;
-            final ArrayList<String> args = new ArrayList<>();
-            for (Object arg : list(method.get("args"))) {
-                final String argument = string(arg);
-                if (argument != null) args.add(argument);
-            }
-            final LinkedHashMap<String, String> env = new LinkedHashMap<>();
-            final Object environment = method.get("env");
-            if (environment instanceof Map<?, ?> map) {
-                map.forEach((key, val) -> {
-                    if (key instanceof String name && val instanceof String text) {
-                        env.put(name, text);
-                    }
-                });
-            }
-            methods.add(new AcpAuthMethod(
-                    id,
-                    redactedUi(display(method.get("name")), MAX_UI_METADATA_CHARS),
-                    redactedUi(display(method.get("description")), MAX_UI_METADATA_CHARS),
-                    "terminal".equals(string(method.get("type")))
-                            ? AcpAuthMethod.Kind.TERMINAL
-                            : AcpAuthMethod.Kind.AGENT,
-                    args,
-                    env));
-        }
-        return List.copyOf(methods);
-    }
-
     /**
      * Handles commands.
      *
@@ -1173,7 +695,7 @@ public final class AcpClient implements AutoCloseable {
      * @return the result
      */
     public List<String> commands(final String sessionId) {
-        return AcpSlashCommandSupport.names(commandDescriptors(sessionId));
+        return updateDispatcher.commands(sessionId);
     }
 
     /**
@@ -1183,9 +705,7 @@ public final class AcpClient implements AutoCloseable {
      * @return normalized command descriptors
      */
     public List<AcpSlashCommandSupport.CommandDescriptor> commandDescriptors(final String sessionId) {
-        synchronized (commandCatalogs) {
-            return commandCatalogs.getOrDefault(sessionId, List.of());
-        }
+        return updateDispatcher.commandDescriptors(sessionId);
     }
 
     /**
@@ -1270,62 +790,6 @@ public final class AcpClient implements AutoCloseable {
     }
 
     /**
-     * Maps the agent's advertised permission option ids to the client's fixed decisions.
-     *
-     * <p>ACP v1 agents offer per-kind option sets whose ids are not fully fixed by the schema;
-     * well-known ids are preferred and the first available option of each polarity is used as a
-     * fallback so mainstream agents remain usable.</p>
-     */
-    private static PermissionOptionSet permissionOptions(final Object value) {
-        String allowOnce = null;
-        String allowAlways = null;
-        String rejectOnce = null;
-        for (Object entry : list(value)) {
-            final Map<String, Object> option = object(entry);
-            final String optionId = string(option.get("optionId"));
-            final String kind = string(option.get("kind"));
-            if (optionId == null) continue;
-            if ("allow_once".equals(optionId) || "allow".equals(optionId)) {
-                allowOnce = optionId;
-            } else if ("allow_always".equals(optionId)) {
-                allowAlways = optionId;
-            } else if ("reject_once".equals(optionId) || "reject".equals(optionId)) {
-                rejectOnce = optionId;
-            } else if (kind != null) {
-                if (allowOnce == null && kind.startsWith("allow")) allowOnce = optionId;
-                if (allowAlways == null && "allow_always".equals(kind)) allowAlways = optionId;
-                if (rejectOnce == null && kind.startsWith("reject")) rejectOnce = optionId;
-            }
-        }
-        if (allowOnce == null && rejectOnce == null) return null;
-        return new PermissionOptionSet(allowOnce, allowAlways, rejectOnce);
-    }
-
-    private String permissionDetails(final Object rawInput) {
-        final String json;
-        try {
-            json = redact(
-                    rawInput instanceof String text
-                            ? text
-                            : rawInput instanceof List<?> items
-                                    ? Json.stringify(items)
-                                    : Json.stringify(objectOrEmpty(rawInput)));
-        } catch (RuntimeException failure) {
-            return "<unavailable>";
-        }
-        return bounded(json, MAX_PERMISSION_DETAILS_CHARS);
-    }
-
-    private static String redact(final String text) {
-        final String assignments = CREDENTIAL_ASSIGNMENT.matcher(text).replaceAll("$1<redacted>");
-        return BEARER_VALUE.matcher(assignments).replaceAll("<redacted>");
-    }
-
-    private static boolean unsafeTruncatedSecret(final String redacted, final boolean truncated) {
-        return truncated && redacted.contains("<redacted>");
-    }
-
-    /**
      * Handles failure details.
      *
      * @param failure the failure
@@ -1335,27 +799,9 @@ public final class AcpClient implements AutoCloseable {
         return redactedUi(Objects.requireNonNullElse(failure.getMessage(), ""), 1024);
     }
 
-    private static String redactedUi(final String text, final int maximum) {
-        return bounded(redact(text), maximum);
-    }
-
-    private static String toolCallKey(final Object value) {
-        return AcpDigests.sha256Hex(display(value));
-    }
-
-    private static String bounded(final String text, final int maximum) {
-        if (text.length() <= maximum) return text;
-        final int limit = maximum - 1;
-        final java.util.regex.Matcher graphemes = GRAPHEME.matcher(text);
-        int end = 0;
-        while (graphemes.find() && graphemes.end() <= limit) end = graphemes.end();
-        return text.substring(0, end) + "…";
-    }
-
     private void fail(final AcpException failure) {
         if (!closed.compareAndSet(false, true)) return;
-        cancelAllPermissions();
-        permissionExecutor.shutdownNow();
+        interactiveRouter.cancelAllAndShutdown();
         completePendingExceptionally(failure);
         closeWriter();
         transport.close();
@@ -1370,8 +816,7 @@ public final class AcpClient implements AutoCloseable {
             transport.close();
             return;
         }
-        cancelAllPermissions();
-        permissionExecutor.shutdownNow();
+        interactiveRouter.cancelAllAndShutdown();
         completePendingExceptionally(new AcpException("ACP client closed"));
         closeWriter();
         transport.close();
@@ -1408,56 +853,6 @@ public final class AcpClient implements AutoCloseable {
                         .onUnmappableCharacter(CodingErrorAction.REPORT));
     }
 
-    // ACP JSON object maps parsed by Json always have String keys.
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> object(final Object value) {
-        if (!(value instanceof Map<?, ?> map)) {
-            throw new IllegalArgumentException("ACP value must be an object");
-        }
-        return (Map<String, Object>) map;
-    }
-
-    private static Map<String, Object> objectOrEmpty(final Object value) {
-        return value == null ? Map.of() : object(value);
-    }
-
-    // instanceof List<?> verifies the ACP JSON array before narrowing to List<Object>.
-    @SuppressWarnings("unchecked")
-    private static List<Object> list(final Object value) {
-        if (value == null) return List.of();
-        if (!(value instanceof List<?> list)) {
-            throw new IllegalArgumentException("ACP value must be an array");
-        }
-        return (List<Object>) list;
-    }
-
-    private static long longValue(final Object value) {
-        if (value instanceof Long number) return number;
-        if (value instanceof Integer number) return number.longValue();
-        if (value instanceof BigDecimal number) return number.longValueExact();
-        throw new IllegalArgumentException("ACP id must be an integer");
-    }
-
-    private static String string(final Object value) {
-        return value instanceof String text ? text : null;
-    }
-
-    private static String display(final Object value) {
-        final String text = string(value);
-        return text == null ? "" : text;
-    }
-
-    private static String contentText(final Object value) {
-        final StringBuilder text = new StringBuilder();
-        for (Object entry : list(value)) {
-            final Map<String, Object> wrapper = object(entry);
-            final Map<String, Object> content = objectOrEmpty(wrapper.get("content"));
-            final String chunk = string(content.get("text"));
-            if (chunk != null) text.append(chunk);
-        }
-        return text.toString();
-    }
-
     private AcpException rpcError(final Object value) {
         final Map<String, Object> error = object(value);
         final String message = string(error.get("message"));
@@ -1472,54 +867,6 @@ public final class AcpClient implements AutoCloseable {
         return new AcpException(text, code);
     }
 
-    private static Long errorCode(final Object value) {
-        if (value instanceof Long number) return number;
-        if (value instanceof Integer number) return number.longValue();
-        if (value instanceof BigDecimal number) return number.longValueExact();
-        return null;
-    }
-
-    private static String absolute(final Path path) {
-        return Objects.requireNonNull(path, "cwd").toAbsolutePath().normalize().toString();
-    }
-
-    private static String protocolLineHint(final String line) {
-        if (line.startsWith("Picked up JAVA_TOOL_OPTIONS")) {
-            return "the selected Java launcher wrote JAVA_TOOL_OPTIONS text to ACP stdout";
-        }
-        if (line.startsWith("Error:") || line.startsWith("Usage:")) {
-            return "the configured executable wrote launcher text to ACP stdout";
-        }
-        return "the configured executable wrote non-JSON text to ACP stdout";
-    }
-
-    private static String protocolLinePreview(final String line) {
-        final String lower = line.toLowerCase(java.util.Locale.ROOT);
-        if (lower.contains("bearer ")
-                || containsCredentialAssignment(lower)
-                || lower.contains("authorization:")
-                || lower.contains("password=")) {
-            return "<redacted>";
-        }
-        final int maximum = Math.min(line.length(), 160);
-        final StringBuilder preview = new StringBuilder(maximum);
-        for (int index = 0; index < maximum; index++) {
-            final char value = line.charAt(index);
-            preview.append(value >= 0x20 && value <= 0x7e ? value : '?');
-        }
-        return preview.toString();
-    }
-
-    private static boolean containsCredentialAssignment(final String lower) {
-        return lower.contains("token=")
-                || lower.contains("token:")
-                || lower.contains("credential=")
-                || lower.contains("credential:")
-                || lower.contains("secret=")
-                || lower.contains("secret:")
-                || lower.contains("authorization=");
-    }
-
     private String protocolFailureMessage() {
         final String hint = protocolFailureHint.get();
         final String preview = protocolFailurePreview.get();
@@ -1529,23 +876,35 @@ public final class AcpClient implements AutoCloseable {
         return message.toString();
     }
 
-    private String safeSessionId(final Object value) {
-        final String sessionId = string(value);
-        if (sessionId == null || sessionId.isBlank() || sessionId.length() > 512 || sessionId.indexOf('\0') >= 0) {
-            return null;
+    private final class RouterHost implements AcpInteractiveRequestRouter.Host {
+        @Override
+        public AcpClient client() {
+            return AcpClient.this;
         }
-        final String redacted = redact(sessionId);
-        if (!redacted.equals(sessionId) || sessionId.regionMatches(true, 0, "Bearer ", 0, "Bearer ".length())) {
-            throw new IllegalArgumentException("ACP sessionId contained authorization material");
-        }
-        return sessionId;
-    }
 
-    private static String requireText(final String value, final String name, final int maximum) {
-        final String text = Objects.requireNonNull(value, name);
-        if (text.isBlank() || text.length() > maximum || text.indexOf('\0') >= 0) {
-            throw new IllegalArgumentException(name + " is invalid");
+        @Override
+        public AcpListener listener() {
+            return listener;
         }
-        return text;
+
+        @Override
+        public boolean isClosed() {
+            return closed.get();
+        }
+
+        @Override
+        public void sendResult(final Object id, final Object result) {
+            AcpClient.this.sendResult(id, result);
+        }
+
+        @Override
+        public void sendError(final Object id, final long code, final String message) {
+            AcpClient.this.sendError(id, code, message);
+        }
+
+        @Override
+        public void fail(final AcpException failure) {
+            AcpClient.this.fail(failure);
+        }
     }
 }

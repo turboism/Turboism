@@ -180,7 +180,7 @@
     "label": "SDK high-density package",
     "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/model",
     "scope": "directOnly",
-    "maxFiles": 259,
+    "maxFiles": 262,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "sdkHighDensityCubismCommand",
@@ -271,16 +271,79 @@
     "maxFileLines": 1500,
     "fileCountGuidance": "place new domain classes in a classified domain/<subpkg> sub-package (animation, common, keyform, mesh, session, validation, visual)",
     "lineCountGuidance": "decompose collaborators instead of growing root assembly files"
+  }, {
+    "id": "pluginHighDensityMcpDomainMesh",
+    "label": "Plugin high-density package",
+    "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/mesh",
+    "scope": "directOnly",
+    "maxFiles": 54,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityMcpDomainSession",
+    "label": "Plugin high-density package",
+    "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/session",
+    "scope": "directOnly",
+    "maxFiles": 49,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityMcpGeometry",
+    "label": "Plugin high-density package",
+    "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/geometry",
+    "scope": "directOnly",
+    "maxFiles": 43,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityAcpUi",
+    "label": "Plugin high-density package",
+    "directory": "plugins/acp/src/main/java/dev/turboism/plugin/acp/ui",
+    "scope": "directOnly",
+    "maxFiles": 40,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityMcpSupport",
+    "label": "Plugin high-density package",
+    "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/support",
+    "scope": "directOnly",
+    "maxFiles": 38,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityMcpDomainAnimation",
+    "label": "Plugin high-density package",
+    "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/animation",
+    "scope": "directOnly",
+    "maxFiles": 35,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityMcpTransport",
+    "label": "Plugin high-density package",
+    "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/transport",
+    "scope": "directOnly",
+    "maxFiles": 33,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityModelImport3dPlanner",
+    "label": "Plugin high-density package",
+    "directory": "plugins/model-import-3d/src/main/java/dev/turboism/plugin/modelimport3d/planner",
+    "scope": "directOnly",
+    "maxFiles": 32,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "pluginHighDensityTurboMeshDomainRegions",
+    "label": "Plugin high-density package",
+    "directory": "plugins/turbo-mesh/src/main/java/dev/turboism/plugin/turbomesh/domain/regions",
+    "scope": "directOnly",
+    "maxFiles": 31,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   } ],
   "runtimeTopPackages": {
     "adapter": {
       "legacyFileLimits": {
         "HostVerificationEvidence.java": 1082,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
-        "cubism/command/VerifiedEditorCommandAdapter.java": 1058,
+        "cubism/command/VerifiedEditorCommandAdapter.java": 1046,
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1070,
-        "cubism/command/VerifiedMediaExportCommandExecutor.java": 1165,
-        "cubism/command/VerifiedSnapshotCommandExecutor.java": 1390,
+        "cubism/command/VerifiedMediaExportCommandExecutor.java": 1164,
+        "cubism/command/VerifiedSnapshotCommandExecutor.java": 1389,
         "cubism/command/VerifiedTypedEditorCommandOperations.java": 1852,
         "cubism/customtree/CustomTreeAdapterCore.java": 1681,
         "cubism/edit/SessionPartObjectOps.java": 1322,
@@ -304,11 +367,11 @@
         "cubism/editor/object/callsites/EditorObjectBaseCallSites.java": 1560,
         "cubism/editor/ow/NativeExpressionPoseBridge.java": 1412,
         "cubism/editor/ow/NativeMotionSyncBridge.java": 1365,
-        "cubism/editor/ow/NativeMotionSyncServiceBridge.java": 1182,
+        "cubism/editor/ow/NativeMotionSyncServiceBridge.java": 1145,
         "cubism/editor/parameter/EditorParameterBindingBatchAccess.java": 1116,
         "cubism/editor/parameter/EditorParameterCallSites.java": 1196,
         "cubism/editor/parameter/EditorParameterInterpolationAccess.java": 1411,
-        "cubism/editor/parameter/EditorParameterStructureAccess.java": 1311,
+        "cubism/editor/parameter/EditorParameterStructureAccess.java": 1291,
         "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1105,
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1685,
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1176,
@@ -325,7 +388,7 @@
         "cubism/editor/timeline/ProjectedScene.java": 1122,
         "cubism/editor/timeline/TimelineAnimationCallSites.java": 1404,
         "cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java": 1103,
-        "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1744,
+        "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1743,
         "cubism/editor/warp/EditorWarpMirrorAccess.java": 1527,
         "cubism/integration/EditApiRouter.java": 1137,
         "cubism/mesh/NativeMeshMirrorBridge.java": 1645,
@@ -411,7 +474,7 @@
     },
     "core": {
       "legacyFileLimits": {
-        "event/RuntimeEventBroker.java": 1852
+        "event/RuntimeEventBroker.java": 1788
       }
     },
     "diagnostics": { },
@@ -441,7 +504,7 @@
     "kernel": {
       "legacyFileLimits": {
         "KernelRuntime.java": 1147,
-        "LocalPluginRuntime.java": 1188
+        "LocalPluginRuntime.java": 1187
       }
     },
     "keybinding": {
@@ -519,27 +582,33 @@
       "legacyFileLimits": {
         "dev/turboism/sdk/cubism/export/RuntimeAnimationExporter.java": 1216,
         "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine.java": 1792,
-        "dev/turboism/sdk/cubism/model/RotationChainPoseSolver.java": 1292,
         "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService.java": 1862,
-        "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferEngine.java": 1339,
         "dev/turboism/sdk/geometry/LocalMeshTopologyKernel.java": 1532,
         "dev/turboism/sdk/ui/PanelView.java": 1433
       }
     }
   },
   "packageCycleBaselines": {
-    ":bootstrap": [ [ "dev.turboism.bootstrap", "dev.turboism.bootstrap.installer" ] ],
     ":sdk": [ [ "dev.turboism.sdk.action", "dev.turboism.sdk.appearance", "dev.turboism.sdk.config", "dev.turboism.sdk.cubism", "dev.turboism.sdk.cubism.animation", "dev.turboism.sdk.cubism.archive", "dev.turboism.sdk.cubism.backup", "dev.turboism.sdk.cubism.command", "dev.turboism.sdk.cubism.core", "dev.turboism.sdk.cubism.deformpath", "dev.turboism.sdk.cubism.edit", "dev.turboism.sdk.cubism.event", "dev.turboism.sdk.cubism.export", "dev.turboism.sdk.cubism.expressionpose", "dev.turboism.sdk.cubism.guide", "dev.turboism.sdk.cubism.hook", "dev.turboism.sdk.cubism.mesh", "dev.turboism.sdk.cubism.mesh.automesh", "dev.turboism.sdk.cubism.mirror", "dev.turboism.sdk.cubism.model", "dev.turboism.sdk.cubism.modeling", "dev.turboism.sdk.cubism.motionsync", "dev.turboism.sdk.cubism.owmodelsettings", "dev.turboism.sdk.cubism.owmotion", "dev.turboism.sdk.cubism.owproject", "dev.turboism.sdk.cubism.owuserdata", "dev.turboism.sdk.cubism.physics", "dev.turboism.sdk.cubism.preview", "dev.turboism.sdk.cubism.psd", "dev.turboism.sdk.cubism.recentpreview", "dev.turboism.sdk.cubism.service.query", "dev.turboism.sdk.cubism.service.read", "dev.turboism.sdk.cubism.skinning", "dev.turboism.sdk.cubism.template", "dev.turboism.sdk.cubism.temporarydeform", "dev.turboism.sdk.cubism.textureatlas", "dev.turboism.sdk.cubism.warp", "dev.turboism.sdk.cubism.worktime", "dev.turboism.sdk.event", "dev.turboism.sdk.hostread", "dev.turboism.sdk.mcp", "dev.turboism.sdk.menu", "dev.turboism.sdk.performance", "dev.turboism.sdk.plugin", "dev.turboism.sdk.runtime", "dev.turboism.sdk.task", "dev.turboism.sdk.ui", "dev.turboism.sdk.ui.appearance", "dev.turboism.sdk.ui.appearance.model", "dev.turboism.sdk.ui.context", "dev.turboism.sdk.ui.deformertree", "dev.turboism.sdk.ui.filter", "dev.turboism.sdk.ui.partstree", "dev.turboism.sdk.ui.settings", "dev.turboism.sdk.ui.surface", "dev.turboism.sdk.ui.table", "dev.turboism.sdk.ui.toolbar", "dev.turboism.sdk.ui.viewcontext" ] ]
   },
-  "deployablePlugins": {
-    ":plugins:acp": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/acp/protocol/AcpClient.java": 1551,
-        "dev/turboism/plugin/acp/ui/AcpMessageRenderer.java": 1701,
-        "dev/turboism/plugin/acp/ui/AcpThemeControls.java": 1752
+  "packageEdgeRatchets": {
+    ":sdk": {
+      "dev.turboism.sdk.cubism": {
+        "maxOutgoing": 26,
+        "maxIncoming": 12
+      },
+      "dev.turboism.sdk.cubism.model": {
+        "maxOutgoing": 15,
+        "maxIncoming": 23
+      },
+      "dev.turboism.sdk.plugin": {
+        "maxOutgoing": 51,
+        "maxIncoming": 37
       }
-    },
+    }
+  },
+  "deployablePlugins": {
+    ":plugins:acp": 1000,
     ":plugins:artmesh-mirror": 1000,
     ":plugins:atlas-bitmask-nesting": 1000,
     ":plugins:atlas-dalsoo-polygon": 1000,
@@ -588,12 +657,7 @@
       }
     },
     ":plugins:mesh-edit-mirror-axis-enhance": 1000,
-    ":plugins:mirror-relation": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/mirrorrelation/MirrorRelationPlugin.java": 1657
-      }
-    },
+    ":plugins:mirror-relation": 1000,
     ":plugins:model-import-3d": 1000,
     ":plugins:modeling-guide": 1000,
     ":plugins:palette-flyout": 1000,
@@ -605,7 +669,7 @@
     ":plugins:paste-in-place": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/pasteinplace/InPlacePasteService.java": 1082
+        "dev/turboism/plugin/pasteinplace/service/InPlacePasteService.java": 1027
       }
     },
     ":plugins:perf-stats": 1000,
@@ -617,7 +681,7 @@
     ":plugins:protected-export": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/protectedexport/ProtectedExportPlugin.java": 1242
+        "dev/turboism/plugin/protectedexport/ProtectedExportPlugin.java": 1239
       }
     },
     ":plugins:psd-clip-mask-import": 1000,
@@ -648,12 +712,7 @@
     ":plugins:virtual-bone-deformer": 1000,
     ":plugins:warp-deformer-alt-symmetry": 1000,
     ":plugins:warp-row-column-deform": 1000,
-    ":plugins:webdav-backup": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/webdavbackup/BackupPlugin.java": 1722
-      }
-    }
+    ":plugins:webdav-backup": 1000
   },
   "sharedPluginLibraries": {
     ":plugins:shared:declarative-mesh": 1000,

@@ -74,12 +74,37 @@ public interface OwnedModel extends AutoCloseable {
     List<OwnedDeformer> deformers();
 
     /**
+     * Evaluated offscreen rendering definitions (Cubism 5.3.00+); unavailable profiles throw
+     * {@link UnsupportedOperationException}.
+     *
+     * @return immutable list of offscreen rendering nodes
+     */
+    @CubismEditor(from = "5.3.00")
+    default List<OwnedOffscreenRendering> offscreenRenderings() {
+        throw new UnsupportedOperationException("Core offscreen rendering reads are unavailable on this Core profile.");
+    }
+
+    /**
      * Runs the Core evaluation step ({@code CubismModel.update()}).
      *
      * <p>Read-only projection: this controls evaluation only; no Core value is
      * written through this projection.</p>
      */
     void update();
+
+    /**
+     * Runs an event-driven partial Core evaluation step ({@code CubismModel.partialUpdate(...)}).
+     *
+     * <p>Available on Cubism 5.2.00+ hosts. Unavailable profiles throw
+     * {@link UnsupportedOperationException}; out-of-range indices throw
+     * {@link IllegalArgumentException}.</p>
+     *
+     * @param request immutable selection of part, drawable, deformer, glue, and optional offscreen indices
+     */
+    @CubismEditor(from = "5.2.00")
+    default void partialUpdate(final OwnedPartialUpdateRequest request) {
+        throw new UnsupportedOperationException("Core partial update is unavailable on this Core profile.");
+    }
 
     /**
      * Releases the owned Core model instance.

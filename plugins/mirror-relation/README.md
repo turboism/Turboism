@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mirror-relation
-version: 0.70.17
+version: 0.70.18
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Glue-inspired bidirectional Mirror Relations for ArtMeshes, Warp Deformers, and 
 
 | Detail | Value |
 |---|---|
-| Version | `0.70.17` |
+| Version | `0.70.18` |
 | Plugin ID | `dev.turboism.plugin.mirror-relation` |
 | Category | `modeling` |
 | Tags | mirror, symmetry, deformer, artmesh, parts-tree |
@@ -96,6 +96,10 @@ This plugin ships in preview as both a bundled release plugin and an official Pl
 
 ## Changelog
 
+
+### 0.70.18
+
+- Reorganize plugin internals into `domain/`, `service/`, and `ui/` sub-packages and split `MirrorRelationPlugin` into cohesive collaborators.
 ### 0.70.17
 
 - Migrate editor startup and model lifecycle hooks to typed `EventBus` subscriptions (`EditorStartupEvent.On`, `ProjectDocumentLifecycleEvent`).

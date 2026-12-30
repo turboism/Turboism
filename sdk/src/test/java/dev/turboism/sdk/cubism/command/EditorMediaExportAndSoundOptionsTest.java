@@ -28,7 +28,13 @@ final class EditorMediaExportAndSoundOptionsTest {
         assertEquals(0, options.startFrame());
         assertEquals(120, options.endFrame());
         assertEquals(EditorVideoExportOptions.VideoFormat.MP4, options.format());
+        assertFalse(options.applyPhysicsAndMotionSync());
+        assertFalse(EditorVideoExportOptions.defaults().applyPhysicsAndMotionSync());
         assertTrue(EditorVideoExportOptions.defaults().supports(EditorFileCommand.EXPORT_VIDEO));
+
+        final EditorVideoExportOptions withPhysics = new EditorVideoExportOptions(
+                1920, 1080, 30.0, 0, 120, false, 90, true, EditorVideoExportOptions.VideoFormat.MP4, true);
+        assertTrue(withPhysics.applyPhysicsAndMotionSync());
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -123,7 +129,13 @@ final class EditorMediaExportAndSoundOptionsTest {
         assertFalse(options.supports(EditorFileCommand.EXPORT_VIDEO));
         assertEquals(4, options.zeroPadDigits());
         assertTrue(options.transparentBackground());
+        assertFalse(options.applyPhysicsAndMotionSync());
+        assertFalse(EditorPngSequenceExportOptions.defaults().applyPhysicsAndMotionSync());
         assertTrue(EditorPngSequenceExportOptions.defaults().supports(EditorFileCommand.EXPORT_PNG_SEQUENCE));
+
+        final EditorPngSequenceExportOptions withPhysics =
+                new EditorPngSequenceExportOptions(1280, 720, 60.0, 10, 90, true, 95, 4, true);
+        assertTrue(withPhysics.applyPhysicsAndMotionSync());
 
         assertThrows(
                 IllegalArgumentException.class,

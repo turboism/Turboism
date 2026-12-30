@@ -1,5 +1,6 @@
 package dev.turboism.plugin.boundingboxwarpmirror;
 
+import dev.turboism.plugin.settingsbinding.ScopedPropertiesBridge;
 import dev.turboism.sdk.config.PluginConfigException;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.plugin.DisposableScope;
@@ -17,27 +18,26 @@ final class MirrorPreferences {
     private static final String FALSE_VALUE = "false";
 
     private volatile boolean preserveDescendants = DEFAULT_PRESERVE_DESCENDANTS;
-    private PluginConfigRegistry config = PluginConfigRegistry.unavailable();
+    private ScopedPropertiesBridge properties;
     private PluginLogger logger;
-    private boolean configScoped;
 
     /** Opens config scopes within the plugin disposal scope and loads the saved state. */
     void enable(
             final PluginConfigRegistry configRegistry, final DisposableScope scope, final PluginLogger pluginLogger) {
-        this.config = Objects.requireNonNull(configRegistry, "configRegistry");
+        Objects.requireNonNull(configRegistry, "configRegistry");
         Objects.requireNonNull(scope, "scope");
         this.logger = Objects.requireNonNull(pluginLogger, "pluginLogger");
-        this.configScoped = false;
-        if (!config.isAvailable()) {
+        this.properties = null;
+        if (!configRegistry.isAvailable()) {
             return;
         }
         try {
-            scope.register(config.readScope(CONFIG_FILE));
-            scope.register(config.writeScope(CONFIG_FILE));
-            this.configScoped = true;
+            final ScopedPropertiesBridge bridge = ScopedPropertiesBridge.open(configRegistry, CONFIG_FILE);
+            scope.register(bridge::close);
+            this.properties = bridge;
             this.preserveDescendants = readPersistedValue();
         } catch (RuntimeException unavailable) {
-            this.configScoped = false;
+            this.properties = null;
             logger.warn("Warp mirror config persistence unavailable: "
                     + unavailable.getClass().getSimpleName());
         }
@@ -45,7 +45,7 @@ final class MirrorPreferences {
 
     /** Clears active config scope tracking when the plugin disables. */
     void disable() {
-        this.configScoped = false;
+        this.properties = null;
     }
 
     /** Returns the preserve-descendants state loaded at plugin enable and updated on toggle events. */
@@ -56,11 +56,12 @@ final class MirrorPreferences {
     /** Persists the toggled preserve-descendants state in memory and plugin configuration. */
     void savePreserveDescendants(final boolean value) {
         preserveDescendants = value;
-        if (!configScoped) {
+        final ScopedPropertiesBridge bridge = this.properties;
+        if (bridge == null) {
             return;
         }
         try {
-            config.writeString(CONFIG_FILE, PRESERVE_DESCENDANTS_KEY, Boolean.toString(value));
+            bridge.writeString(PRESERVE_DESCENDANTS_KEY, Boolean.toString(value));
         } catch (PluginConfigException | RuntimeException failure) {
             if (logger != null) {
                 logger.warn("Could not save warp mirror preserveDescendants preference: " + failure.getMessage());
@@ -69,8 +70,12 @@ final class MirrorPreferences {
     }
 
     private boolean readPersistedValue() {
+        final ScopedPropertiesBridge bridge = this.properties;
+        if (bridge == null) {
+            return preserveDescendants;
+        }
         try {
-            return config.readString(CONFIG_FILE, PRESERVE_DESCENDANTS_KEY)
+            return bridge.readOptional(PRESERVE_DESCENDANTS_KEY)
                     .map(String::strip)
                     .map(MirrorPreferences::parseBoolean)
                     .orElse(preserveDescendants);

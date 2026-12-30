@@ -362,6 +362,12 @@
         "template": 1
       }
     ],
+    "cubism.core.model.create-partial-update-model-factor": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.core.model.get-canvas-info": [
       {
         "versions": "5.0.00-5.3.05",
@@ -392,6 +398,12 @@
         "template": 1
       }
     ],
+    "cubism.core.model.get-offscreen-rendering": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.core.model.get-parameters": [
       {
         "versions": "5.0.00-5.3.05",
@@ -410,9 +422,75 @@
         "template": 1
       }
     ],
+    "cubism.core.model.partial-update": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.core.model.update": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.offscreen-rendering.blend-modes": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.offscreen-rendering.class": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.core.offscreen-rendering.constant-flags": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.offscreen-rendering.count": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.offscreen-rendering.mask-counts": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.offscreen-rendering.masks": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.offscreen-rendering.multiply-colors": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.offscreen-rendering.opacities": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.offscreen-rendering.owner-indices": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.offscreen-rendering.screen-colors": [
+      {
+        "versions": "5.3.00-5.3.05",
         "template": 1
       }
     ],
@@ -491,6 +569,78 @@
     "cubism.core.parameters.values": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.partial-update-factor.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.core.partial-update-factor.deformers": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.partial-update-factor.drawables": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.partial-update-factor.glues": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.partial-update-factor.offscreen-rendering": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.partial-update-factor.parts": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.partial-update-factor.reset-all": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.partial-update-factor.reset-deformers": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.partial-update-factor.reset-drawables": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.partial-update-factor.reset-glues": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.partial-update-factor.reset-offscreen-rendering": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.core.partial-update-factor.reset-parts": [
+      {
+        "versions": "5.2.00-5.3.05",
         "template": 1
       }
     ],

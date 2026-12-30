@@ -1,0 +1,130 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.warp",
+  "className": "GeneratedDeformerOriginalShapeCallSites",
+  "description": "Prebound verified call-site handle table for deformer original-shape snapshot reads and native-Undo mutations (Cubism 5.2.00+).",
+  "strictAccessors": true,
+  "entries": {
+    "helperInstance": {
+      "alias": "cubism.deformer-lifecycle.original-shape.helper.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "find": {
+      "alias": "cubism.deformer-lifecycle.original-shape.helper.find",
+      "kind": "method",
+      "optional": true
+    },
+    "update": {
+      "alias": "cubism.deformer-lifecycle.original-shape.helper.update",
+      "kind": "method",
+      "optional": true
+    },
+    "delete": {
+      "alias": "cubism.deformer-lifecycle.original-shape.helper.delete",
+      "kind": "method",
+      "optional": true
+    },
+    "restore": {
+      "alias": "cubism.deformer-lifecycle.original-shape.helper.restore",
+      "kind": "method",
+      "optional": true
+    },
+    "positions": {
+      "alias": "cubism.deformer-lifecycle.original-shape.base.positions",
+      "kind": "method",
+      "optional": true
+    },
+    "lastUpdatedTime": {
+      "alias": "cubism.deformer-lifecycle.original-shape.base.last-updated-time",
+      "kind": "method",
+      "optional": true
+    },
+    "autoRefreshAvailable": {
+      "alias": "cubism.deformer-lifecycle.original-shape.base.auto-refresh",
+      "kind": "method",
+      "optional": true
+    },
+    "setAutoRefreshAvailable": {
+      "alias": "cubism.deformer-lifecycle.original-shape.base.set-auto-refresh",
+      "kind": "method",
+      "optional": true
+    },
+    "lockAutoRefresh": {
+      "alias": "cubism.deformer-lifecycle.original-shape.base.lock-auto-refresh",
+      "kind": "method",
+      "optional": true
+    },
+    "creationMethod": {
+      "alias": "cubism.deformer-lifecycle.original-shape.base.creation-method",
+      "kind": "method",
+      "optional": true
+    },
+    "isAvailable": {
+      "alias": "cubism.deformer-lifecycle.original-shape.base.is-available",
+      "kind": "method",
+      "optional": true
+    },
+    "warpClass": {
+      "alias": "cubism.deformer-lifecycle.original-shape.warp.class",
+      "kind": "class",
+      "optional": true
+    },
+    "warpCol": {
+      "alias": "cubism.deformer-lifecycle.original-shape.warp.col",
+      "kind": "method",
+      "optional": true
+    },
+    "warpRow": {
+      "alias": "cubism.deformer-lifecycle.original-shape.warp.row",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationClass": {
+      "alias": "cubism.deformer-lifecycle.original-shape.rotation.class",
+      "kind": "class",
+      "optional": true
+    },
+    "rotationBaseAngle": {
+      "alias": "cubism.deformer-lifecycle.original-shape.rotation.base-angle",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationGlobalAngle": {
+      "alias": "cubism.deformer-lifecycle.original-shape.rotation.global-angle",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationGlobalScale": {
+      "alias": "cubism.deformer-lifecycle.original-shape.rotation.global-scale",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationCircleRadiusTimesScale": {
+      "alias": "cubism.deformer-lifecycle.original-shape.rotation.circle-radius-times-scale",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationHandleLength": {
+      "alias": "cubism.deformer-lifecycle.original-shape.rotation.handle-length",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationReflectX": {
+      "alias": "cubism.deformer-lifecycle.original-shape.rotation.reflect-x",
+      "kind": "method",
+      "optional": true
+    },
+    "rotationReflectY": {
+      "alias": "cubism.deformer-lifecycle.original-shape.rotation.reflect-y",
+      "kind": "method",
+      "optional": true
+    },
+    "undoInit": {
+      "alias": "cubism.deformer-lifecycle.original-shape.undo.init",
+      "kind": "constructor",
+      "optional": true
+    }
+  }
+}

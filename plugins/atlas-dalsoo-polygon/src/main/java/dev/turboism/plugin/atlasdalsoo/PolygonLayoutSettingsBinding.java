@@ -2,6 +2,7 @@ package dev.turboism.plugin.atlasdalsoo;
 
 import dev.turboism.plugin.atlasdalsoo.layout.PolygonLayoutLockPreset;
 import dev.turboism.plugin.atlasdalsoo.layout.PolygonLayoutSettings;
+import dev.turboism.plugin.settingsbinding.ConfigRevisionBridge;
 import dev.turboism.sdk.config.ConfigCodecs;
 import dev.turboism.sdk.config.ConfigDocument;
 import dev.turboism.sdk.config.ConfigKey;
@@ -117,17 +118,16 @@ final class PolygonLayoutSettingsBinding {
                     AUTO_SCALE_MAX_TRY,
                     ITEM_POLICIES));
 
-    private PluginConfigRegistry registry;
+    private ConfigRevisionBridge bridge;
     private volatile PolygonLayoutSettings confirmed = PolygonLayoutSettings.defaults();
-    private long revision;
     private long epoch;
     private boolean initialized;
     private boolean enabled;
 
     CompletionStage<Boolean> init(final PluginConfigRegistry value) {
-        registry = Objects.requireNonNull(value, "value");
+        bridge = new ConfigRevisionBridge(Objects.requireNonNull(value, "value"));
         try {
-            return registry.registerSchema(SCHEMA, List.of(V1_TO_V2)).handle((ignored, failure) -> {
+            return bridge.registerSchema(SCHEMA, List.of(V1_TO_V2)).handle((ignored, failure) -> {
                 initialized = failure == null;
                 return initialized;
             });
@@ -137,23 +137,24 @@ final class PolygonLayoutSettingsBinding {
     }
 
     CompletionStage<Boolean> enable() {
-        if (!initialized || registry == null) {
+        if (!initialized || bridge == null) {
             return CompletableFuture.completedStage(false);
         }
         enabled = true;
         final long active = ++epoch;
         try {
-            final var backendR = registry.read(BACKEND).toCompletableFuture();
-            final var rotationR = registry.read(ROTATION).toCompletableFuture();
-            final var qualityR = registry.read(QUALITY).toCompletableFuture();
-            final var autoScaleR = registry.read(AUTO_SCALE).toCompletableFuture();
-            final var scalePctR = registry.read(FIXED_SCALE_PERCENT).toCompletableFuture();
-            final var abeyR = registry.read(USE_ABEY).toCompletableFuture();
-            final var parallelR = registry.read(PARALLEL).toCompletableFuture();
-            final var lockPresetR = registry.read(LOCK_PRESET).toCompletableFuture();
-            final var toleranceR = registry.read(AUTO_SCALE_TOLERANCE_PERMILLE).toCompletableFuture();
-            final var maxTryR = registry.read(AUTO_SCALE_MAX_TRY).toCompletableFuture();
-            final var policiesR = registry.read(ITEM_POLICIES).toCompletableFuture();
+            final var backendR = bridge.readResultAsync(BACKEND).toCompletableFuture();
+            final var rotationR = bridge.readResultAsync(ROTATION).toCompletableFuture();
+            final var qualityR = bridge.readResultAsync(QUALITY).toCompletableFuture();
+            final var autoScaleR = bridge.readResultAsync(AUTO_SCALE).toCompletableFuture();
+            final var scalePctR = bridge.readResultAsync(FIXED_SCALE_PERCENT).toCompletableFuture();
+            final var abeyR = bridge.readResultAsync(USE_ABEY).toCompletableFuture();
+            final var parallelR = bridge.readResultAsync(PARALLEL).toCompletableFuture();
+            final var lockPresetR = bridge.readResultAsync(LOCK_PRESET).toCompletableFuture();
+            final var toleranceR =
+                    bridge.readResultAsync(AUTO_SCALE_TOLERANCE_PERMILLE).toCompletableFuture();
+            final var maxTryR = bridge.readResultAsync(AUTO_SCALE_MAX_TRY).toCompletableFuture();
+            final var policiesR = bridge.readResultAsync(ITEM_POLICIES).toCompletableFuture();
             return CompletableFuture.allOf(
                             backendR,
                             rotationR,
@@ -206,8 +207,6 @@ final class PolygonLayoutSettingsBinding {
                                 tolerance(tolerance.value().value()),
                                 maxTry.value().value(),
                                 decodePolicies(policies.value().value()));
-                        revision = Math.max(
-                                backend.value().revision(), policies.value().revision());
                         return true;
                     });
         } catch (UnsupportedOperationException failure) {
@@ -221,7 +220,7 @@ final class PolygonLayoutSettingsBinding {
      */
     CompletionStage<Boolean> update(final PolygonLayoutSettings value) {
         Objects.requireNonNull(value, "value");
-        if (!enabled || registry == null) {
+        if (!enabled || bridge == null) {
             return CompletableFuture.completedStage(false);
         }
         if (value.equals(confirmed)) {
@@ -244,8 +243,10 @@ final class PolygonLayoutSettingsBinding {
             CompletionStage<ConfigWriteResult> chain = CompletableFuture.completedFuture(null);
             for (final KeyWrite<?> write : writes) {
                 chain = chain.thenCompose(previous -> {
-                    final long expected = previous == null ? revision : previous.revision();
-                    return write.run(registry, expected);
+                    if (previous != null && !previous.written()) {
+                        return CompletableFuture.completedStage(previous);
+                    }
+                    return write.run(bridge);
                 });
             }
             return chain.handle((result, failure) -> {
@@ -253,7 +254,6 @@ final class PolygonLayoutSettingsBinding {
                     return false;
                 }
                 confirmed = value;
-                revision = result.revision();
                 return true;
             });
         } catch (UnsupportedOperationException failure) {
@@ -273,7 +273,7 @@ final class PolygonLayoutSettingsBinding {
     void shutdown() {
         disable();
         initialized = false;
-        registry = null;
+        bridge = null;
     }
 
     /** Stored per-mille tolerance; 0 keeps the built-in default. */
@@ -282,9 +282,8 @@ final class PolygonLayoutSettingsBinding {
     }
 
     private record KeyWrite<T>(ConfigKey<T> key, T value) {
-        private CompletionStage<ConfigWriteResult> run(
-                final PluginConfigRegistry registry, final long expectedRevision) {
-            return registry.write(key, value, expectedRevision);
+        private CompletionStage<ConfigWriteResult> run(final ConfigRevisionBridge bridge) {
+            return bridge.writeResultAsync(key, value);
         }
     }
 
