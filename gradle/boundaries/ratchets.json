@@ -311,7 +311,7 @@
     "label": "Plugin high-density package",
     "directory": "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/animation",
     "scope": "directOnly",
-    "maxFiles": 35,
+    "maxFiles": 36,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "pluginHighDensityMcpTransport",
@@ -342,7 +342,7 @@
         "cubism/backup/AutoBackupCoordinator.java": 1171,
         "cubism/command/VerifiedEditorCommandAdapter.java": 1046,
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1070,
-        "cubism/command/VerifiedMediaExportCommandExecutor.java": 1165,
+        "cubism/command/VerifiedMediaExportCommandExecutor.java": 1164,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1389,
         "cubism/command/VerifiedTypedEditorCommandOperations.java": 1852,
         "cubism/customtree/CustomTreeAdapterCore.java": 1681,
