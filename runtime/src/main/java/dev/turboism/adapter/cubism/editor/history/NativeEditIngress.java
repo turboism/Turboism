@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecodeResult;
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
+import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
@@ -603,6 +604,12 @@ public final class NativeEditIngress implements AutoCloseable {
             final CubismOperationOrigin origin,
             final Optional<String> subjectId,
             final Optional<String> label) {
+        if (SemanticOperationLifecycleCoordinator.isActiveOnCurrentThread(operation)
+                || SemanticOperationLifecycleCoordinator.isActiveOnCurrentThread(
+                        CubismOperation.EXECUTE_EDITOR_COMMAND)) {
+            suppressedOwnCommits.increment();
+            return;
+        }
         publisher.publish(operation, origin, subjectId, label);
         published.increment();
     }

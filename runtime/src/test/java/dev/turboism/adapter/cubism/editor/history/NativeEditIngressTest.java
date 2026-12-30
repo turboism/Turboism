@@ -162,6 +162,120 @@ class NativeEditIngressTest {
     }
 
     @Test
+    void activeSameThreadCommandOperationsSuppressDuplicateSemanticPublicationWithoutReentrancyFailure() {
+        final dev.turboism.core.event.RuntimeEventBroker broker =
+                dev.turboism.core.event.RuntimeEventBroker.synchronousOnly();
+        final dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator semanticCoordinator =
+                new dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator();
+        semanticCoordinator.attachEventBroker(broker);
+        final HistoryLifecycleEvents historyEvents = new HistoryLifecycleEvents();
+        historyEvents.attachEventBroker(broker);
+
+        final List<String> semanticPhases = new ArrayList<>();
+        final List<dev.turboism.sdk.cubism.event.HistoryLifecycleEvent> observedHistoryEvents = new ArrayList<>();
+        final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("native-ingress.dedup");
+        broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.class, event -> {
+            if (event instanceof dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.Before) {
+                semanticPhases.add("before:" + event.operation().operation());
+            } else if (event instanceof dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.On) {
+                semanticPhases.add("on:" + event.operation().operation());
+            } else if (event instanceof dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.After aft) {
+                semanticPhases.add("after:" + event.operation().operation() + ":" + aft.confirmed());
+            }
+        });
+        broker.subscribe(
+                owner.key(), dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.class, observedHistoryEvents::add);
+        owner.activate();
+
+        final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+        final NativeEditIngress ingress = new NativeEditIngress(
+                resolver(), manager, semanticCoordinator::publishObserved, () -> {}, historyEvents);
+        ingress.attach();
+
+        // 1. Commit during active EXECUTE_EDITOR_COMMAND suppresses semantic publishObserved,
+        //    preserves observed metadata and HistoryLifecycleEvent, and does not throw.
+        final PartMembershipEntry commandCommit = new PartMembershipEntry("mesh-1", true);
+        semanticCoordinator.runWithOutcome(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                CubismOperationOrigin.TURBOISM_API,
+                Optional.of("paste"),
+                () -> {
+                    manager.commit(commandCommit);
+                    assertEquals(1, ingress.drain());
+                    return true;
+                },
+                Boolean::booleanValue);
+
+        assertEquals(0, ingress.publishedCount());
+        assertEquals(0, ingress.failureCount());
+        assertEquals(1, ingress.suppressedOwnCommitCount());
+        assertTrue(
+                EditorHistoryMetadataRegistry.observed(commandCommit).isPresent(),
+                "observed detail must still be persisted for history snapshots");
+        assertEquals(
+                List.of(
+                        "before:EXECUTE_EDITOR_COMMAND",
+                        "on:EXECUTE_EDITOR_COMMAND",
+                        "after:EXECUTE_EDITOR_COMMAND:true"),
+                semanticPhases);
+        assertEquals(2, observedHistoryEvents.size());
+        assertTrue(observedHistoryEvents.get(0) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On on
+                && on.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD);
+        assertTrue(observedHistoryEvents.get(1) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After aft
+                && aft.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD);
+
+        // 2. Synchronous UNDO during active UNDO suppresses semantic publishObserved (no IllegalStateException)
+        //    while still publishing HistoryLifecycleEvent.
+        semanticPhases.clear();
+        observedHistoryEvents.clear();
+        semanticCoordinator.runWithOutcome(
+                CubismOperation.UNDO,
+                CubismOperationOrigin.TURBOISM_API,
+                Optional.of("undo"),
+                () -> {
+                    manager.undo();
+                    assertEquals(1, ingress.drain());
+                    return true;
+                },
+                Boolean::booleanValue);
+
+        assertEquals(0, ingress.publishedCount());
+        assertEquals(0, ingress.failureCount());
+        assertEquals(2, ingress.suppressedOwnCommitCount());
+        assertEquals(List.of("before:UNDO", "on:UNDO", "after:UNDO:true"), semanticPhases);
+        assertEquals(2, observedHistoryEvents.size());
+        assertTrue(observedHistoryEvents.get(0) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On on
+                && on.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO);
+        assertTrue(observedHistoryEvents.get(1) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After aft
+                && aft.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO);
+
+        // 3. Synchronous REDO during active REDO suppresses semantic publishObserved (no IllegalStateException)
+        //    while still publishing HistoryLifecycleEvent.
+        semanticPhases.clear();
+        observedHistoryEvents.clear();
+        semanticCoordinator.runWithOutcome(
+                CubismOperation.REDO,
+                CubismOperationOrigin.TURBOISM_API,
+                Optional.of("redo"),
+                () -> {
+                    manager.redo();
+                    assertEquals(1, ingress.drain());
+                    return true;
+                },
+                Boolean::booleanValue);
+
+        assertEquals(0, ingress.publishedCount());
+        assertEquals(0, ingress.failureCount());
+        assertEquals(3, ingress.suppressedOwnCommitCount());
+        assertEquals(List.of("before:REDO", "on:REDO", "after:REDO:true"), semanticPhases);
+        assertEquals(2, observedHistoryEvents.size());
+        assertTrue(observedHistoryEvents.get(0) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On on
+                && on.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.REDO);
+        assertTrue(observedHistoryEvents.get(1) instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After aft
+                && aft.kind() == dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.REDO);
+    }
+
+    @Test
     void observeRecordedEntryDoesNotEmitPostCommitHistoryLifecycleBefore() throws Exception {
         final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
         try {
