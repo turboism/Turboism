@@ -117,6 +117,12 @@ final class AcpSessionPresenter {
         } finally {
             window.applyingOptions = false;
         }
+        if (window.connected && !window.prompting && window.currentStatusTone == StatusTone.ERROR) {
+            window.currentStatusTone = StatusTone.CONNECTED;
+            setStatusText(
+                    window.localization.text("status.connected"),
+                    AcpWindowThemeSupport.statusColor(StatusTone.CONNECTED));
+        }
     }
 
     void showConfigUpdating(final String optionId) {

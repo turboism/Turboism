@@ -345,7 +345,7 @@ final class AcpChatLayoutBuilder {
         }
         final Font messageFont = UIManager.getFont("Label.font");
         window.transcript.setFont(
-                messageFont.deriveFont(Font.PLAIN, Math.max(MESSAGE_FONT_SIZE, messageFont.getSize2D())));
+                AcpFonts.messageFont(messageFont, Math.max(MESSAGE_FONT_SIZE, messageFont.getSize2D())));
         window.transcript.setBackground(AcpWindowThemeSupport.color("TextArea.background", Color.WHITE));
         window.transcript.setForeground(AcpWindowThemeSupport.color("TextArea.foreground", Color.BLACK));
         window.transcript.setMargin(new Insets(16, 24, 52, 24));
@@ -560,12 +560,14 @@ final class AcpChatLayoutBuilder {
         AcpThemeControls.configureScrollPane(window.transcriptScroll, false);
         window.messageRail.install();
         window.transcriptScroll.addMouseWheelListener(event -> {
+            window.messageRail.stopScrollAnimation();
             window.transcriptRenderer.cancelAutoScroll();
             if (event.getPreciseWheelRotation() < 0) window.readingHistory = true;
         });
         window.transcriptScroll.getVerticalScrollBar().addAdjustmentListener(event -> {
             final var bar = event.getAdjustable();
             if (event.getValueIsAdjusting()) {
+                window.messageRail.stopScrollAnimation();
                 window.transcriptRenderer.cancelAutoScroll();
                 window.readingHistory = true;
             }

@@ -1360,7 +1360,7 @@ public final class AcpMessageRenderer {
     }
 
     private static void codeStyle(final SimpleAttributeSet style) {
-        StyleConstants.setFontFamily(style, Font.MONOSPACED);
+        StyleConstants.setFontFamily(style, AcpFonts.codeFontFamily());
         StyleConstants.setBackground(style, AcpChatTheme.codeBackground());
         StyleConstants.setItalic(style, false);
         StyleConstants.setBold(style, false);

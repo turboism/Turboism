@@ -457,8 +457,14 @@ final class AcpTranscriptInteractions {
         private static final int HOVER_MS = 140;
         private static final int HOVER_HEIGHT = HEIGHT + 2;
         private static final int HOVER_WIDTH = (SHORT_WIDTH + CURRENT_WIDTH) / CENTER;
+        private static final int SCROLL_ANIMATION_MS = 240;
         private final AcpMotion.Track hover = new AcpMotion.Track(0.0);
+        private final AcpMotion.Track scrollTrack = new AcpMotion.Track(0.0);
         private int highlightedRow = NO_ROW;
+
+        void stopScrollAnimation() {
+            scrollTrack.stop();
+        }
 
         void install() {
             window.transcriptScroll.setViewportBorder(this);
@@ -595,9 +601,23 @@ final class AcpTranscriptInteractions {
                 if (target == null) return;
                 window.transcriptRenderer.cancelAutoScroll();
                 window.readingHistory = true;
-                window.transcriptScroll
-                        .getVerticalScrollBar()
-                        .setValue((int) target.getY() - window.transcript.getInsets().top);
+                final var bar = window.transcriptScroll.getVerticalScrollBar();
+                final int startY = bar.getValue();
+                final int maxY = Math.max(0, bar.getMaximum() - bar.getVisibleAmount());
+                final int targetY =
+                        Math.max(0, Math.min(maxY, (int) target.getY() - window.transcript.getInsets().top));
+                if (AcpMotion.isReduceMotion() || startY == targetY) {
+                    scrollTrack.stop();
+                    bar.setValue(targetY);
+                    return;
+                }
+                scrollTrack.snapTo(startY);
+                scrollTrack.animateTo(
+                        targetY,
+                        SCROLL_ANIMATION_MS,
+                        AcpMotion.EASE_IN_OUT,
+                        () -> bar.setValue((int) Math.round(scrollTrack.value())),
+                        () -> bar.setValue(targetY));
             } catch (final javax.swing.text.BadLocationException ignored) {
                 window.transcriptScroll.repaint();
             }
