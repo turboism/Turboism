@@ -430,7 +430,7 @@ final class McpHelpCatalogDriftTest {
             final String id = "operation".equals(type)
                     ? String.valueOf(m.get("name"))
                     : m.get("guideId") + "#" + m.get("sectionId");
-            out.add(type + "|" + id + "|" + m.get("score") + "|" + m.get("matchedFields"));
+            out.add(type + "|" + id + "|" + m.get("score") + "|" + m.get("matchedFields") + "|" + m.get("snippet"));
         }
         return out;
     }

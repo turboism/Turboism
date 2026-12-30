@@ -283,9 +283,9 @@ def report(
     for source, target in graph.top_edges():
         print(f"{source} -> {target}")
 
-    top_fan_in = collections.Counter()
-    leaf_fan_in = collections.Counter()
-    leaf_fan_out = collections.Counter()
+    top_fan_in: collections.Counter[str] = collections.Counter()
+    leaf_fan_in: collections.Counter[str] = collections.Counter()
+    leaf_fan_out: collections.Counter[str] = collections.Counter()
     for (source, target), count in graph.edges.items():
         top_fan_in[top_package(target)] += count
         leaf_fan_in[target] += count

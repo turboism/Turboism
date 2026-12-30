@@ -140,6 +140,11 @@
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/service/query/ModelObjectReferenceGraph",
+    "method": "fromModel",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/model/ParameterMappingValidator",
     "method": "validateAll",
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],

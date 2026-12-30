@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.44
+version: 0.68.45
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.44` |
+| 版本 | `0.68.45` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 237 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -654,6 +654,10 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.45
+
+- 为 `turboism.model_objects.read` 与 `turboism.drawables.read` 新增只读且绑定修订状态的删除影响预览（`preview_delete`、`preview_remove`）与双向对象引用图（`relations`）操作。
 
 ### 0.68.44
 

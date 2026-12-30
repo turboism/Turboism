@@ -56,6 +56,7 @@ public final class McpDrawableDomain {
 
     private static final String OP_LIST = "list";
     private static final String OP_FIND = "find";
+    private static final String OP_PREVIEW_REMOVE = "preview_remove";
     private static final String OP_CREATE = "create";
     private static final String OP_CREATE_WITH_SOURCE_GEOMETRY = "create_with_source_geometry";
     private static final String OP_CREATE_HIT_TEST = "create_hit_test";
@@ -120,15 +121,13 @@ public final class McpDrawableDomain {
 
     private Map<String, Object> read(final Map<String, Object> arguments) {
         try {
-            only(arguments, "operation", "id");
             final String operation = requireNonBlank(arguments, "operation", MAX_ID_LENGTH);
             final McpExpectedState.Snapshot state = captureState();
-            final Drawables drawables = activeModel().drawables();
+            final CubismModel model = activeModel();
+            final Drawables drawables = model.drawables();
             return switch (operation) {
                 case OP_LIST -> {
-                    if (arguments.containsKey("id")) {
-                        throw new DrawableDomainException("INVALID_ARGUMENT", "id is not allowed for operation=list");
-                    }
+                    only(arguments, "operation");
                     final List<Map<String, Object>> projected = drawables.all().stream()
                             .map(McpDrawableDomain::projectDrawable)
                             .toList();
@@ -140,6 +139,7 @@ public final class McpDrawableDomain {
                             entry("count", projected.size())));
                 }
                 case OP_FIND -> {
+                    only(arguments, "operation", "id");
                     final String id = requireNonBlank(arguments, "id", MAX_ID_LENGTH);
                     final Drawable drawable;
                     try {
@@ -153,10 +153,24 @@ public final class McpDrawableDomain {
                             entry("state", state.toMap()),
                             entry("drawable", projectDrawable(drawable))));
                 }
-                default -> throw new DrawableDomainException("INVALID_ARGUMENT", "operation must be list or find");
+                case OP_PREVIEW_REMOVE -> {
+                    only(arguments, "operation", "id", "policy", "categories", "cursor", "limit");
+                    final String id = requireNonBlank(arguments, "id", MAX_ID_LENGTH);
+                    try {
+                        yield successEnvelope(
+                                McpDrawablePreviewSupport.previewRemovePayload(model, state, id, arguments));
+                    } catch (NoSuchElementException missing) {
+                        throw new DrawableDomainException("UNKNOWN_TARGET", "No drawable with id '" + id + "'");
+                    }
+                }
+                default ->
+                    throw new DrawableDomainException(
+                            "INVALID_ARGUMENT", "operation must be list, find, or preview_remove");
             };
         } catch (DrawableDomainException rejected) {
             return failureEnvelope(rejected.code, rejected.getMessage());
+        } catch (IllegalArgumentException invalid) {
+            return failureEnvelope("INVALID_ARGUMENT", safeMessage(invalid));
         } catch (RuntimeException failure) {
             return failureEnvelope(classifyFailure(failure), safeMessage(failure));
         }
@@ -801,54 +815,7 @@ public final class McpDrawableDomain {
     }
 
     private static Map<String, Object> readDefinition() {
-        final Map<String, Object> listInput =
-                object(linked(entry("operation", constant(OP_LIST))), List.of("operation"));
-        final Map<String, Object> findInput = object(
-                linked(entry("operation", constant(OP_FIND)), entry("id", idSchema())), List.of("operation", "id"));
-        final Map<String, Object> listOk = object(
-                linked(
-                        entry("ok", constant(true)),
-                        entry("operation", constant(OP_LIST)),
-                        entry("state", McpExpectedState.schema()),
-                        entry("drawables", array(drawableSummarySchema())),
-                        entry("count", linked(entry("type", "integer"), entry("minimum", 0)))),
-                List.of("ok", "operation", "state", "drawables", "count"));
-        final Map<String, Object> findOk = object(
-                linked(
-                        entry("ok", constant(true)),
-                        entry("operation", constant(OP_FIND)),
-                        entry("state", McpExpectedState.schema()),
-                        entry("drawable", drawableSummarySchema())),
-                List.of("ok", "operation", "state", "drawable"));
-        return linked(
-                entry("name", READ),
-                entry("title", "Read drawables"),
-                entry(
-                        "description",
-                        "Lists all drawables or finds a single drawable by ArtMesh ID on the active model, returning "
-                                + "the current state token for compare-and-set writes."),
-                entry(
-                        "inputSchema",
-                        linked(
-                                entry("type", "object"),
-                                entry(
-                                        "properties",
-                                        linked(
-                                                entry("operation", enumSchema(List.of(OP_LIST, OP_FIND))),
-                                                entry("id", idSchema()))),
-                                entry("required", List.of("operation")),
-                                entry("oneOf", List.of(listInput, findInput)))),
-                entry(
-                        "outputSchema",
-                        linked(
-                                entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
-                                entry("oneOf", List.of(listOk, findOk, failureOutputSchema())))),
-                entry(
-                        "annotations",
-                        linked(
-                                entry("readOnlyHint", true),
-                                entry("destructiveHint", false),
-                                entry("idempotentHint", true))));
+        return McpDrawablePreviewSupport.readDefinition(idSchema(), drawableSummarySchema(), failureOutputSchema());
     }
 
     private static Map<String, Object> selectDefinition() {
