@@ -245,8 +245,8 @@ public final class MethodShapeVisitor {
                         .collect(Collectors.joining(","));
                 ops.set(
                         branch.index(),
-                        "switch:" + branch.kind() + ":" + Arrays.toString(branch.keys()) + ":" + at(branch.fallback()) + ":"
-                                + targets);
+                        "switch:" + branch.kind() + ":" + Arrays.toString(branch.keys()) + ":" + at(branch.fallback())
+                                + ":" + targets);
             }
             final List<String> result = new ArrayList<>();
             result.add("access:" + access);
@@ -257,7 +257,6 @@ public final class MethodShapeVisitor {
             }
             sink.accept(List.copyOf(result));
         }
-
     }
 
     private static String encode(final String text) {
