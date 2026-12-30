@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.permission.CubismPermissionException;
+import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.ui.workspace.WorkspaceId;
 import dev.turboism.sdk.ui.workspace.WorkspaceInfo;
@@ -112,6 +113,59 @@ class WorkspaceCoordinatorTest {
         assertEquals(
                 WorkspaceOperationResult.Outcome.UNAVAILABLE,
                 allowed.resetToDefault().toCompletableFuture().join().outcome());
+    }
+
+    @Test
+    void writeOperationsRequireWorkspaceModifyPermissionNotHostUnsafe() {
+        final RecordingProvider provider = new RecordingProvider();
+        final WorkspaceCoordinator coordinator = new WorkspaceCoordinator();
+        coordinator.connect(provider);
+
+        final List<String> checkedPermissions = new java.util.ArrayList<>();
+        final RuntimeWorkspaceService minimalPermissionService = new RuntimeWorkspaceService(
+                (permission, operation) -> {
+                    checkedPermissions.add(permission);
+                    if (PermissionIds.TURBOISM_HOST_UNSAFE.equals(permission)) {
+                        throw new CubismPermissionException("host.unsafe must not be required");
+                    }
+                    if (!PermissionIds.TURBOISM_CUBISM_PROJECT_READ.equals(permission)
+                            && !PermissionIds.TURBOISM_UI_WORKSPACE_MODIFY.equals(permission)) {
+                        throw new CubismPermissionException("unexpected permission: " + permission);
+                    }
+                },
+                coordinator);
+
+        assertEquals(
+                WorkspaceStatus.Availability.AVAILABLE,
+                minimalPermissionService.current().toCompletableFuture().join().availability());
+        assertEquals(
+                WorkspaceOperationResult.Outcome.CHANGED,
+                minimalPermissionService
+                        .switchTo(new WorkspaceId("animation"))
+                        .toCompletableFuture()
+                        .join()
+                        .outcome());
+        assertEquals(
+                WorkspaceOperationResult.Outcome.CHANGED,
+                minimalPermissionService
+                        .updateDefault()
+                        .toCompletableFuture()
+                        .join()
+                        .outcome());
+        assertEquals(
+                WorkspaceOperationResult.Outcome.CHANGED,
+                minimalPermissionService
+                        .resetToDefault()
+                        .toCompletableFuture()
+                        .join()
+                        .outcome());
+        assertEquals(
+                List.of(
+                        PermissionIds.TURBOISM_CUBISM_PROJECT_READ,
+                        PermissionIds.TURBOISM_UI_WORKSPACE_MODIFY,
+                        PermissionIds.TURBOISM_UI_WORKSPACE_MODIFY,
+                        PermissionIds.TURBOISM_UI_WORKSPACE_MODIFY),
+                checkedPermissions);
     }
 
     @Test
