@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.warpalt;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.resource.UiRasterImage;
@@ -10,7 +12,6 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -67,7 +68,6 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
                     OrderedContribution::order)
             .thenComparing(item -> item.contribution().contributionId());
 
-    private static final MethodHandles.Lookup PUBLIC_LOOKUP = MethodHandles.publicLookup();
     private static final MethodType OBJ_TO_OBJ = MethodType.methodType(Object.class, Object.class);
     private static final MethodType OBJ_TO_VOID = MethodType.methodType(void.class, Object.class);
     private static final MethodType OBJ_BOOL_TO_VOID = MethodType.methodType(void.class, Object.class, boolean.class);
@@ -459,28 +459,19 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
     }
 
     static Field groupField(final Class<?> stripClass) throws NoSuchFieldException {
-        Field fieldH = null;
-        for (final Field field : stripClass.getFields()) {
-            if (GROUP_FIELD_LEGACY.equals(field.getName()) && List.class.isAssignableFrom(field.getType())) {
-                return field;
-            }
-            if (GROUP_FIELD_CURRENT.equals(field.getName())) {
-                fieldH = field;
-            }
+        final Field fieldE = HostHandleBinder.optionalDeclaredField(stripClass, GROUP_FIELD_LEGACY);
+        if (fieldE != null && List.class.isAssignableFrom(fieldE.getType())) {
+            return fieldE;
         }
-        if (fieldH != null) {
-            return fieldH;
-        }
-        throw new NoSuchFieldException(stripClass.getName() + "#" + GROUP_FIELD_CURRENT);
+        return HostHandleBinder.declaredField(stripClass, GROUP_FIELD_CURRENT);
     }
 
     private static String groupFieldName(final Class<?> stripClass) {
-        for (final Field field : stripClass.getFields()) {
-            if (GROUP_FIELD_LEGACY.equals(field.getName()) && List.class.isAssignableFrom(field.getType())) {
-                return GROUP_FIELD_LEGACY;
-            }
+        try {
+            return groupField(stripClass).getName();
+        } catch (final NoSuchFieldException ignored) {
+            return GROUP_FIELD_CURRENT;
         }
-        return GROUP_FIELD_CURRENT;
     }
 
     private static Object readGroupField(final Object stripInstance) throws ReflectiveOperationException {
@@ -498,9 +489,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
         }
         final Field field = groupField(stripClass);
         try {
-            final MethodHandle getter = PUBLIC_LOOKUP
-                    .findGetter(stripClass, field.getName(), field.getType())
-                    .asType(OBJ_TO_OBJ);
+            final MethodHandle getter = HostHandles.getter(field, OBJ_TO_OBJ);
             return getter.invokeExact(stripInstance);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -666,7 +655,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             throw new IllegalStateException("strip scene-graph type not found");
         }
         Method accessor = null;
-        for (final Method method : stripClass.getMethods()) {
+        for (final Method method : HostHandleBinder.publicMethods(stripClass)) {
             if (method.getParameterCount() == 0 && method.getReturnType() == sceneGraphClass) {
                 if (accessor != null) {
                     throw new IllegalStateException("strip scene-graph accessor is ambiguous");
@@ -678,7 +667,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             throw new IllegalStateException("strip scene-graph accessor not found");
         }
         try {
-            return PUBLIC_LOOKUP.unreflect(accessor).asType(OBJ_TO_OBJ).invokeExact(stripInstance);
+            return HostHandles.virtual(accessor, OBJ_TO_OBJ).invokeExact(stripInstance);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw asReflective(failure);
@@ -813,14 +802,11 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
                 if (isHostEntity && handles.entitiesRemove() != null) {
                     handles.entitiesRemove().invokeExact(children, button);
                 } else {
-                    for (final Method method : children.getClass().getMethods()) {
+                    for (final Method method : HostHandleBinder.publicMethods(children.getClass())) {
                         if (method.getName().equals(REMOVE_METHOD)
                                 && method.getParameterCount() == 1
                                 && method.getParameterTypes()[0].isAssignableFrom(button.getClass())) {
-                            PUBLIC_LOOKUP
-                                    .unreflect(method)
-                                    .asType(OBJ_OBJ_TO_VOID)
-                                    .invokeExact(children, button);
+                            HostHandles.virtual(method, OBJ_OBJ_TO_VOID).invokeExact(children, button);
                             break;
                         }
                     }
@@ -845,24 +831,19 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
 
     private static void invokePublicVoidBool(final Object target, final String name, final boolean value)
             throws Throwable {
-        final MethodHandle mh = PUBLIC_LOOKUP
-                .findVirtual(target.getClass(), name, MethodType.methodType(void.class, boolean.class))
-                .asType(OBJ_BOOL_TO_VOID);
-        mh.invokeExact(target, value);
+        final Method method = HostHandleBinder.publicMethod(target.getClass(), name, boolean.class);
+        HostHandles.virtual(method, OBJ_BOOL_TO_VOID).invokeExact(target, value);
     }
 
     private static void invokePublicVoid(final Object target, final String name) throws Throwable {
-        final MethodHandle mh = PUBLIC_LOOKUP
-                .findVirtual(target.getClass(), name, MethodType.methodType(void.class))
-                .asType(OBJ_TO_VOID);
-        mh.invokeExact(target);
+        final Method method = HostHandleBinder.publicMethod(target.getClass(), name);
+        HostHandles.virtual(method, OBJ_TO_VOID).invokeExact(target);
     }
 
     private static Object invokePublicZeroArgObject(final Object target, final String name) throws Throwable {
-        for (final Method method : target.getClass().getMethods()) {
-            if (method.getName().equals(name) && method.getParameterCount() == 0) {
-                return PUBLIC_LOOKUP.unreflect(method).asType(OBJ_TO_OBJ).invokeExact(target);
-            }
+        final Method method = HostHandleBinder.optionalPublicMethod(target.getClass(), name);
+        if (method != null) {
+            return HostHandles.virtual(method, OBJ_TO_OBJ).invokeExact(target);
         }
         return null;
     }

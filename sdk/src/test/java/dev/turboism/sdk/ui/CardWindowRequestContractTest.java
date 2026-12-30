@@ -63,4 +63,21 @@ class CardWindowRequestContractTest {
                 NullPointerException.class,
                 () -> UiHostCapabilityService.unavailable().openCardWindow(null));
     }
+
+    @Test
+    void withModalExcludedTogglesFlagAndPreservesStateAcrossCopyHelpers() {
+        final CardWindowRequest base = new CardWindowRequest(
+                "physics-guide",
+                "Physics Guide",
+                NAV,
+                List.of(CardWindowRequest.Page.plain("Page 1", List.of("Line 1"))));
+        assertFalse(base.modalExcluded());
+
+        final CardWindowRequest excluded = base.withModalExcluded(true);
+        assertTrue(excluded.modalExcluded());
+
+        final CardWindowRequest withDismiss = excluded.withOnDismissed(() -> {});
+        assertTrue(withDismiss.modalExcluded(), "withOnDismissed must preserve modalExcluded");
+        assertFalse(withDismiss.withModalExcluded(false).modalExcluded());
+    }
 }

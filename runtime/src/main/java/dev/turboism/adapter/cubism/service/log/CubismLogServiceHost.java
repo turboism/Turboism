@@ -15,7 +15,6 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.runtime.CubismLogBatchEvent;
 import dev.turboism.sdk.runtime.CubismLogService;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
@@ -285,8 +284,7 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
                         }
                         return null;
                     }
-                    final MethodHandle target =
-                            MethodHandles.publicLookup().unreflect(method).bindTo(delegate);
+                    final MethodHandle target = HostHandles.unreflect(method).bindTo(delegate);
                     return args == null ? target.invokeWithArguments() : target.invokeWithArguments(args);
                 });
         bindings.removeAppender.invokeExact(rootLoggerConfig, "CTextPane");

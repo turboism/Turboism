@@ -3595,6 +3595,38 @@
         "descriptor": "()I"
       } ]
     },
+    "cubism.doc.modeling.ui.viewer.physics.pendulumPanel": {
+      "allowedSuperNames": [ "com/live2d/cubism/doc/modeling/ui/viewer/physics/bA", "com/live2d/cubism/doc/modeling/ui/viewer/physics/bB", "com/live2d/cubism/doc/modeling/ui/viewer/physics/bG", "com/live2d/cubism/doc/modeling/ui/viewer/physics/bd", "com/live2d/cubism/doc/modeling/ui/viewer/physics/by" ],
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "f",
+        "descriptor": "()Lcom/live2d/ui/CWidget;"
+      }, {
+        "memberKind": "method",
+        "name": "l",
+        "descriptor": "()V"
+      } ]
+    },
+    "cubism.doc.modeling.ui.viewer.physics.pendulumTablePanel": {
+      "allowedSuperNames": [ "com/live2d/cubism/doc/modeling/ui/viewer/physics/bA", "com/live2d/cubism/doc/modeling/ui/viewer/physics/bB", "com/live2d/cubism/doc/modeling/ui/viewer/physics/bG", "com/live2d/cubism/doc/modeling/ui/viewer/physics/bd", "com/live2d/cubism/doc/modeling/ui/viewer/physics/by" ],
+      "requiredMembers": [ {
+        "memberKind": "field",
+        "name": "d",
+        "descriptor": "Ljavax/swing/JTable;"
+      } ]
+    },
+    "cubism.doc.modeling.ui.viewer.physics.physicsPanel": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "field",
+        "name": "s",
+        "descriptor": "Lkotlin/jvm/functions/Function1;"
+      }, {
+        "memberKind": "method",
+        "name": "x",
+        "descriptor": "()V"
+      } ]
+    },
     "cubism.doc.modeling.ui.viewer.sceneBlending.c": {
       "expectedSuperName": "java/lang/Object",
       "requiredMembers": [ {
@@ -17023,6 +17055,87 @@
         "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/ui/menu/CCheckMenuItem;"
+      },
+      "viewerPhysicsGroupRefreshField": {
+        "owner": "@cubism.doc.modeling.ui.viewer.physics.physicsPanel",
+        "memberKind": "field",
+        "descriptor": "Lkotlin/jvm/functions/Function1;"
+      },
+      "viewerPhysicsOutputPanelField": {
+        "owner": "@cubism.doc.modeling.ui.viewer.physics.physicsPanel",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/cU;",
+        "overrides": {
+          "5.0.00..5.0.04": {
+            "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/cp;"
+          },
+          "5.0.05": {
+            "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/cK;"
+          },
+          "5.0.06..5.1.01": {
+            "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/cM;"
+          },
+          "5.1.02..5.2.03": {
+            "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/cN;"
+          },
+          "5.3.00..5.3.02": {
+            "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/cS;"
+          }
+        }
+      },
+      "viewerPhysicsPendulumPanelField": {
+        "owner": "@cubism.doc.modeling.ui.viewer.physics.physicsPanel",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/eG;",
+        "overrides": {
+          "5.0.00..5.0.04": {
+            "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/dZ;"
+          },
+          "5.0.05": {
+            "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/eu;"
+          },
+          "5.0.06..5.1.01": {
+            "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/ew;"
+          },
+          "5.1.02..5.2.03": {
+            "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/ez;"
+          },
+          "5.3.00..5.3.02": {
+            "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/eE;"
+          }
+        }
+      },
+      "viewerPhysicsPendulumTablePanelField": {
+        "owner": "@cubism.doc.modeling.ui.viewer.physics.pendulumPanel",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/ed;",
+        "overrides": {
+          "5.0.00..5.0.04": {
+            "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/dy;"
+          },
+          "5.0.05": {
+            "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/dT;"
+          },
+          "5.0.06..5.1.01": {
+            "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/dV;"
+          },
+          "5.1.02..5.2.03": {
+            "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/dW;"
+          },
+          "5.3.00..5.3.02": {
+            "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/physics/eb;"
+          }
+        }
+      },
+      "viewerPhysicsRefreshTablesMethod": {
+        "owner": "@cubism.doc.modeling.ui.viewer.physics.physicsPanel",
+        "memberKind": "method",
+        "descriptor": "()V"
+      },
+      "viewerPhysicsTableField": {
+        "owners": [ "@cubism.doc.modeling.ui.viewer.physics.overviewOwner", "@cubism.doc.modeling.ui.viewer.physics.pendulumTablePanel" ],
+        "memberKind": "field",
+        "descriptor": "Ljavax/swing/JTable;"
       },
       "viewerPreviewModeField": {
         "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",

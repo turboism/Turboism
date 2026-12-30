@@ -2,12 +2,14 @@ package dev.turboism.adapter.cubism.optimization.modelopen.xml;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.geom.AffineTransform;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.HashMap;
@@ -376,20 +378,16 @@ public class StreamingXmlHostBinding {
     private static boolean hasDeclaredDeserialize(
             final Class<?> clazz, final Class<?> elemType, final Class<?> readerType) {
         try {
-            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-            final MethodHandle mh = lookup.findVirtual(
-                    clazz, METHOD_DESERIALIZE, MethodType.methodType(void.class, elemType, readerType));
-            return lookup.revealDirect(mh).getDeclaringClass() == clazz;
-        } catch (final NoSuchMethodException | IllegalAccessException ignored) {
+            return HostHandleBinder.declaredMethodMember(clazz, METHOD_DESERIALIZE, elemType, readerType) != null;
+        } catch (final NoSuchMethodException ignored) {
             return false;
         }
     }
 
     private static MethodHandle resolveOptionalUuidCtor(final Class<?> clazz) {
         try {
-            return MethodHandles.publicLookup()
-                    .findConstructor(clazz, MethodType.methodType(void.class, UUID.class))
-                    .asType(MethodType.methodType(Object.class, UUID.class));
+            final Constructor<?> ctor = HostHandleBinder.publicConstructor(clazz, UUID.class);
+            return HostHandles.construct(ctor, MethodType.methodType(Object.class, UUID.class));
         } catch (final Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return null;
