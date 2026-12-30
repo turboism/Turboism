@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.action.ActionScope;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
@@ -110,6 +111,12 @@ final class CanvasBreadcrumbBarControllerTest {
             assertEquals(4, published.size());
 
             // Clicking primary select action dispatches selectObject(ref, false)
+            assertEquals(
+                    ActionScope.INTERNAL_WIDGET,
+                    actions.get(BreadcrumbBarViewBuilder.ACTION_SELECT).scope());
+            assertEquals(
+                    ActionScope.INTERNAL_WIDGET,
+                    actions.get(BreadcrumbBarViewBuilder.ACTION_FOCUS).scope());
             actions.get(BreadcrumbBarViewBuilder.ACTION_SELECT)
                     .handler()
                     .accept(uiActionContext(UiActionEvent.selection(

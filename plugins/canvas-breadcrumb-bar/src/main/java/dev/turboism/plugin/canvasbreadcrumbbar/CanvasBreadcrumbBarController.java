@@ -88,14 +88,14 @@ public final class CanvasBreadcrumbBarController implements AutoCloseable {
         scope.register(context.actions()
                 .register(
                         BreadcrumbBarViewBuilder.ACTION_SELECT,
-                        ActionRegistry.Action.of(
+                        ActionRegistry.Action.internalWidget(
                                 BreadcrumbBarViewBuilder.ACTION_SELECT,
                                 loc.text("breadcrumb.action.select", "Select Breadcrumb Node"),
                                 actionContext -> handleSelectAction(actionContext, false))));
         scope.register(context.actions()
                 .register(
                         BreadcrumbBarViewBuilder.ACTION_FOCUS,
-                        ActionRegistry.Action.of(
+                        ActionRegistry.Action.internalWidget(
                                 BreadcrumbBarViewBuilder.ACTION_FOCUS,
                                 loc.text("breadcrumb.action.focus", "Select and Focus Breadcrumb Node"),
                                 actionContext -> handleSelectAction(actionContext, true))));
