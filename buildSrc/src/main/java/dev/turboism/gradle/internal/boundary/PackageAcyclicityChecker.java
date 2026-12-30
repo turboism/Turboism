@@ -206,6 +206,25 @@ public final class PackageAcyclicityChecker {
      * @return deterministic list of multi-package strongly connected components
      */
     public static List<List<String>> findCyclesInSources(List<JavaSourceScan.SourceFile> sources) {
+        Map<String, Set<String>> adjacency = buildPackageAdjacency(sources);
+        if (adjacency.size() <= 1) {
+            return List.of();
+        }
+        return findCycles(adjacency);
+    }
+
+    /**
+     * Builds the deterministic intra-module package dependency adjacency map from production
+     * sources.
+     *
+     * <p>Every declared package in {@code sources} appears as a key in the returned map (ordered
+     * lexicographically). Its value is the set of distinct other declared packages referenced by
+     * files in that package (excluding self-edges).
+     *
+     * @param sources production Java source files belonging to a single module
+     * @return deterministic directed package adjacency map
+     */
+    public static Map<String, Set<String>> buildPackageAdjacency(List<JavaSourceScan.SourceFile> sources) {
         Map<String, List<JavaSourceScan.SourceFile>> filesByPackage = new LinkedHashMap<>();
         for (JavaSourceScan.SourceFile source : sources) {
             String declaredPackage = extractDeclaredPackage(source.lines());
@@ -215,13 +234,10 @@ public final class PackageAcyclicityChecker {
                         .add(source);
             }
         }
-        if (filesByPackage.size() <= 1) {
-            return List.of();
-        }
         Set<String> declaredPackages = filesByPackage.keySet();
         Map<String, Set<String>> adjacency = new TreeMap<>();
         for (String pkg : declaredPackages) {
-            adjacency.put(pkg, new LinkedHashSet<>());
+            adjacency.put(pkg, new TreeSet<>());
         }
         for (Map.Entry<String, List<JavaSourceScan.SourceFile>> entry : filesByPackage.entrySet()) {
             String sourcePackage = entry.getKey();
@@ -235,7 +251,7 @@ public final class PackageAcyclicityChecker {
                 }
             }
         }
-        return findCycles(adjacency);
+        return adjacency;
     }
 
     private static List<List<String>> normalizeCycles(List<List<String>> rawCycles) {

@@ -34,14 +34,52 @@ class BoundaryConfigLoaderTest {
                 .sum();
         assertTrue(totalRuntimeLegacy > 0);
         assertTrue(ratchets.moduleRatchets().containsKey(":sdk"));
-        assertEquals(7, ratchets.moduleRatchets().get(":sdk").legacyFileLimits().size());
+        assertEquals(5, ratchets.moduleRatchets().get(":sdk").legacyFileLimits().size());
         assertTrue(ratchets.moduleRatchets().containsKey(":core-contract"));
         assertTrue(ratchets.moduleRatchets().containsKey(":persistence-core"));
         assertTrue(ratchets.moduleRatchets().containsKey(":compatibility-policy"));
         assertTrue(ratchets.moduleRatchets().containsKey(":event-processor"));
-        assertEquals(2, ratchets.packageCycleBaselines().size());
-        assertEquals(1, ratchets.packageCycleBaselines().get(":bootstrap").size());
+        assertEquals(1, ratchets.packageCycleBaselines().size());
+        assertTrue(!ratchets.packageCycleBaselines().containsKey(":bootstrap"));
         assertEquals(1, ratchets.packageCycleBaselines().get(":sdk").size());
+        assertEquals(1, ratchets.packageEdgeRatchets().size());
+        assertEquals(3, ratchets.packageEdgeRatchets().get(":sdk").size());
+        assertEquals(
+                Integer.valueOf(26),
+                ratchets.packageEdgeRatchets()
+                        .get(":sdk")
+                        .get("dev.turboism.sdk.cubism")
+                        .maxOutgoing());
+        assertEquals(
+                Integer.valueOf(12),
+                ratchets.packageEdgeRatchets()
+                        .get(":sdk")
+                        .get("dev.turboism.sdk.cubism")
+                        .maxIncoming());
+        assertEquals(
+                Integer.valueOf(15),
+                ratchets.packageEdgeRatchets()
+                        .get(":sdk")
+                        .get("dev.turboism.sdk.cubism.model")
+                        .maxOutgoing());
+        assertEquals(
+                Integer.valueOf(23),
+                ratchets.packageEdgeRatchets()
+                        .get(":sdk")
+                        .get("dev.turboism.sdk.cubism.model")
+                        .maxIncoming());
+        assertEquals(
+                Integer.valueOf(51),
+                ratchets.packageEdgeRatchets()
+                        .get(":sdk")
+                        .get("dev.turboism.sdk.plugin")
+                        .maxOutgoing());
+        assertEquals(
+                Integer.valueOf(37),
+                ratchets.packageEdgeRatchets()
+                        .get(":sdk")
+                        .get("dev.turboism.sdk.plugin")
+                        .maxIncoming());
         assertEquals(1000, ratchets.deployablePlugins().get(":plugins:acp").maxFileLines());
         assertTrue(ratchets.deployablePlugins()
                 .get(":plugins:acp")
@@ -68,7 +106,7 @@ class BoundaryConfigLoaderTest {
                         && Integer.valueOf(41).equals(r.maxFiles())));
         assertTrue(ratchets.directoryRatchets().stream()
                 .anyMatch(r -> "sdkHighDensityCubismModel".equals(r.id())
-                        && Integer.valueOf(259).equals(r.maxFiles())));
+                        && Integer.valueOf(262).equals(r.maxFiles())));
         assertTrue(ratchets.directoryRatchets().stream()
                 .anyMatch(r -> "cubismHighDensityMesh".equals(r.id())
                         && Integer.valueOf(59).equals(r.maxFiles())));
@@ -291,5 +329,42 @@ class BoundaryConfigLoaderTest {
         GradleException overlapEx =
                 assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(overlapping, Set.of()));
         assertTrue(overlapEx.getMessage().contains("appears in multiple baseline cycles"));
+    }
+
+    @Test
+    void rejectsMalformedPackageEdgeRatchets(@TempDir Path tempDir) throws IOException {
+        Path emptyLimit = tempDir.resolve("empty-edge-limit.json");
+        Files.writeString(
+                emptyLimit,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [],"
+                        + "\"runtimeTopPackages\": {\"core\": 1000},"
+                        + "\"packageEdgeRatchets\": {\":sdk\": {\"dev.turboism.sdk.plugin\": {}}},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000},"
+                        + "\"sharedPluginLibraries\": {\":plugins:shared:io-utils\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        GradleException emptyEx =
+                assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(emptyLimit, Set.of()));
+        assertTrue(emptyEx.getMessage().contains("must specify at least one of 'maxOutgoing' or 'maxIncoming'"));
+
+        Path negativeLimit = tempDir.resolve("negative-edge-limit.json");
+        Files.writeString(
+                negativeLimit,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [],"
+                        + "\"runtimeTopPackages\": {\"core\": 1000},"
+                        + "\"packageEdgeRatchets\": {\":sdk\": {\"dev.turboism.sdk.plugin\": {\"maxOutgoing\": -1}}},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000},"
+                        + "\"sharedPluginLibraries\": {\":plugins:shared:io-utils\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        GradleException negEx =
+                assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(negativeLimit, Set.of()));
+        assertTrue(negEx.getMessage().contains("expected non-negative integer"));
     }
 }
