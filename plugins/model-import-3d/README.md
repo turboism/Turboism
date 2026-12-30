@@ -138,10 +138,11 @@ If the menu is missing, confirm that this development JAR is installed and enabl
 
 ## Changelog
 
-
 ### 0.68.12
 
+- Optimize the 3D preview software renderer pipeline (inverse depth buffer, pre-resolved materials/textures, specialized rasterization loops, and primitive transparent triangle buffers) and reuse preview frame buffers.
 - Sync internal scene/generator refactorings and localized documentation packaged in the plugin release.
+
 ### 0.68.11
 
 - Name the Plugin Market delivery in the install-and-enable section alongside the bundled installer.

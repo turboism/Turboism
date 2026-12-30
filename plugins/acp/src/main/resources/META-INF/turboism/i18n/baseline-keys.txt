@@ -198,9 +198,19 @@ session.copy-markdown.failed
 session.copy-markdown.success
 session.delete
 session.delete-short
+session.delete.confirm.action
+session.delete.confirm.cancel
+session.delete.confirm.message
+session.delete.confirm.pinned-warning
+session.delete.confirm.title
 session.export-markdown
+session.export-markdown.cancelled
 session.export-markdown.failed
 session.export-markdown.filter
+session.export-markdown.overwrite.cancel
+session.export-markdown.overwrite.confirm
+session.export-markdown.overwrite.message
+session.export-markdown.overwrite.title
 session.export-markdown.success
 session.export.empty
 session.label
@@ -212,6 +222,7 @@ session.rename.empty
 session.rename.label
 session.rename.save
 session.rename.title
+session.search.clear
 session.search.empty
 session.search.placeholder
 session.time.days

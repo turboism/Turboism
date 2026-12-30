@@ -138,10 +138,11 @@ Plugin lifecycle and failure records can appear in Turboism's session log with t
 
 ## Changelog
 
-
 ### 0.68.9
 
+- Rebuilt against updated shared PSD UV alpha coverage utilities.
 - Update bundled `:plugins:shared:settings-binding` helpers and packaged plugin metadata.
+
 ### 0.68.8
 
 - Name the Plugin Market delivery in the install-and-enable section alongside the bundled installer.

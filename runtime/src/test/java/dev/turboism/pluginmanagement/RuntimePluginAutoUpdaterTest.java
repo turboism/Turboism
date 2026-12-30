@@ -3,12 +3,15 @@ package dev.turboism.pluginmanagement;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.host.HostSession;
 import dev.turboism.config.RuntimeConfigRepository;
 import dev.turboism.core.FrameworkBuildInfo;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
@@ -19,6 +22,7 @@ import dev.turboism.kernel.LocalPluginRuntime;
 import dev.turboism.pluginmanagement.PluginCatalogClient.CatalogFetchResult;
 import dev.turboism.pluginmanagement.PluginCatalogVerifier.PluginCatalogVerificationException;
 import dev.turboism.pluginmanagement.PluginCatalogVerifier.TrustedKey;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.runtime.RuntimeSettings;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
 import dev.turboism.test.Stubs;
@@ -28,6 +32,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -48,10 +54,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.jar.JarEntry;
 import java.util.jar.JarInputStream;
 import java.util.jar.JarOutputStream;
@@ -69,6 +77,103 @@ final class RuntimePluginAutoUpdaterTest {
 
     @TempDir
     Path home;
+
+    @Test
+    void closeClearsEventBrokerAndInternalOwnerAndShutsDownExecutors() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(Clock.fixed(NOW, ZoneOffset.UTC), 1, 2);
+        final RuntimePluginAutoUpdater updater = new RuntimePluginAutoUpdater(
+                home,
+                scheduler,
+                settings(false),
+                stubClient(new byte[0], new byte[0], Map.of()),
+                new PluginCatalogVerifier(),
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                FrameworkBuildInfo.Channel.STABLE,
+                Optional::empty,
+                PluginAutoUpdatePlanner.DEFAULT_TURBOISM_API_VERSION,
+                Duration.ofMinutes(5),
+                Duration.ofHours(6),
+                ignored -> {});
+        try {
+            final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+            updater.attachEventBroker(broker);
+            updater.subscribePluginUpdates(ignored -> {});
+            updater.startPluginAutoUpdater();
+
+            assertNotNull(fieldValue(updater, "eventBroker"));
+            assertNotNull(fieldValue(updater, "internalOwner"));
+            assertNotNull(fieldValue(updater, "automaticTimer"));
+            assertFalse(((List<?>) fieldValue(updater, "listenerBindings")).isEmpty());
+
+            updater.close();
+
+            assertNull(fieldValue(updater, "eventBroker"), "eventBroker must be nulled out on close");
+            assertNull(fieldValue(updater, "internalOwner"), "internalOwner must be nulled out on close");
+            assertNull(fieldValue(updater, "automaticTimer"), "automaticTimer must be cleared on close");
+            assertTrue(((List<?>) fieldValue(updater, "listenerBindings")).isEmpty());
+            assertTrue(((ExecutorService) fieldValue(updater, "executor")).isShutdown());
+            assertTrue(((ExecutorService) fieldValue(updater, "downloadExecutor")).isShutdown());
+
+            // Repeated close is idempotent.
+            updater.close();
+            assertNull(fieldValue(updater, "eventBroker"));
+            assertNull(fieldValue(updater, "internalOwner"));
+        } finally {
+            updater.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void closeStillShutsDownExecutorsWhenRegistrationCloseThrows() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(Clock.fixed(NOW, ZoneOffset.UTC), 1, 2);
+        final RuntimePluginAutoUpdater updater = new RuntimePluginAutoUpdater(
+                home,
+                scheduler,
+                settings(false),
+                stubClient(new byte[0], new byte[0], Map.of()),
+                new PluginCatalogVerifier(),
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                FrameworkBuildInfo.Channel.STABLE,
+                Optional::empty,
+                PluginAutoUpdatePlanner.DEFAULT_TURBOISM_API_VERSION,
+                Duration.ofMinutes(5),
+                Duration.ofHours(6),
+                ignored -> {});
+        try {
+            final Class<?> bindingType =
+                    Class.forName("dev.turboism.pluginmanagement.RuntimePluginAutoUpdater$ListenerBinding");
+            final Constructor<?> ctor = bindingType.getDeclaredConstructor(Consumer.class, Registration.class);
+            ctor.setAccessible(true);
+            final Consumer<RuntimePluginAutoUpdater.Snapshot> listener = ignored -> {};
+            final Registration failingRegistration = () -> {
+                throw new IllegalStateException("injected registration close failure");
+            };
+            ((List<Object>) fieldValue(updater, "listenerBindings"))
+                    .add(ctor.newInstance(listener, failingRegistration));
+
+            assertThrows(IllegalStateException.class, updater::close);
+
+            assertNull(fieldValue(updater, "eventBroker"));
+            assertNull(fieldValue(updater, "internalOwner"));
+            assertTrue(
+                    ((ExecutorService) fieldValue(updater, "executor")).isShutdown(),
+                    "executor must shut down even when registration.close() throws");
+            assertTrue(
+                    ((ExecutorService) fieldValue(updater, "downloadExecutor")).isShutdown(),
+                    "downloadExecutor must shut down even when registration.close() throws");
+        } finally {
+            updater.close();
+            scheduler.shutdown();
+        }
+    }
+
+    private static Object fieldValue(final Object target, final String fieldName) throws Exception {
+        final Field field = target.getClass().getDeclaredField(fieldName);
+        field.setAccessible(true);
+        return field.get(target);
+    }
 
     @Test
     void bundledProductionKeyVerifiesSignedProductionCatalogAndTamperedSignatureIsRejected() throws Exception {

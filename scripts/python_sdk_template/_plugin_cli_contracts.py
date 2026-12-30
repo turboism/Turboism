@@ -256,6 +256,7 @@ _FALLBACK_PERMISSION_IDS = frozenset(
         "turboism.ui.canvas.hint",
         "turboism.ui.appearance.modify",
         "turboism.ui.appearance.observe",
+        "turboism.ui.workspace.modify",
         "turboism.config.plugin.read",
         "turboism.config.plugin.write",
         "turboism.cubism.project.read",
@@ -762,13 +763,7 @@ def _is_normalized_resource_root(value: Any) -> bool:
         or value.lower().startswith(RESERVED_RESOURCE_PREFIX)
     ):
         return False
-    parts = value.split("/")
-    for idx, part in enumerate(parts):
-        if part == "" and idx == len(parts) - 1:
-            continue
-        if part in ("", ".", ".."):
-            return False
-    return True
+    return all(part not in ("", ".", "..") for part in value[:-1].split("/"))
 
 
 def _is_normalized_resource_base_name(value: Any) -> bool:
@@ -889,10 +884,7 @@ def _is_safe_archive_path(raw_name: str, is_dir: bool) -> bool:
         return False
     if "\x00" in name or any(ord(ch) < 32 for ch in name):
         return False
-    for segment in name.split("/"):
-        if segment in ("", ".", ".."):
-            return False
-    return True
+    return all(segment not in ("", ".", "..") for segment in name.split("/"))
 
 
 def _normalize_relative_path(raw_path: str) -> str | None:
@@ -972,9 +964,7 @@ def _top_level_ast_symbols(
             filename,
             time.monotonic() + _AST_SCAN_FILE_TIMEOUT_SECONDS,
         )
-    except (RecursionError, MemoryError, OverflowError):
-        return None, None, True
-    except _PythonAstTimeoutError:
+    except (RecursionError, MemoryError, OverflowError, _PythonAstTimeoutError):
         return None, None, True
     except SyntaxError as exc:
         return None, f"SyntaxError in {filename} (line {exc.lineno}): {exc.msg}", False
