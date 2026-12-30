@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.
 import dev.turboism.adapter.cubism.command.fade.FadeCommandHost;
 import dev.turboism.adapter.cubism.command.fade.GeneratedFadeCommandCallSites;
 import dev.turboism.adapter.cubism.command.fade.VerifiedFadeCommandExecutor;
+import dev.turboism.adapter.cubism.command.lipsync.GeneratedLipSyncCommandCallSites;
 import dev.turboism.adapter.cubism.command.lipsync.VerifiedAnimationLipSyncAliases;
 import dev.turboism.adapter.cubism.command.lipsync.VerifiedAnimationLipSyncBakeSupport;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
@@ -53,13 +54,14 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
     private final VerifiedMemberResolver animationCommandResolver;
     private final VerifiedFadeCommandExecutor fadeExecutor;
     private final VerifiedAnimationLipSyncBakeSupport lipSyncBakeSupport;
+    private volatile GeneratedLipSyncCommandCallSites lipSyncCallSites;
 
     VerifiedAnimationEffectCommandExecutor(
             final VerifiedCommandSupport support, final VerifiedMemberResolver animationCommandResolver) {
         this.support = Objects.requireNonNull(support, "support");
         this.animationCommandResolver = animationCommandResolver;
         this.fadeExecutor = new VerifiedFadeCommandExecutor(asFadeHost());
-        this.lipSyncBakeSupport = new VerifiedAnimationLipSyncBakeSupport(this::bakeCallSites);
+        this.lipSyncBakeSupport = new VerifiedAnimationLipSyncBakeSupport(this::lipSyncCallSites);
     }
 
     @Override
@@ -395,37 +397,19 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
         }
     }
 
-    private VerifiedAnimationLipSyncBakeSupport.BakeCallSites bakeCallSites() {
-        final VerifiedCommandCallSites sites = support.callSites(animationCommandResolver);
-        return new VerifiedAnimationLipSyncBakeSupport.BakeCallSites(
-                sites.animationLipsyncCompanionStaticField(),
-                sites.animationLipsyncAttrSoundLevelDynM(),
-                sites.animationEffectGetAttr(),
-                sites.animationLipsyncVolumeTypeTrackOutput(),
-                sites.animationLipsyncVolumeTypeSoundSource(),
-                sites.animationSoundTrackClass(),
-                sites.animationTrackGetGuid(),
-                sites.animationMovieInfoGetFps(),
-                sites.animationProgressClass(),
-                sites.animationJavaSoundTrackClass(),
-                sites.animationJavaSoundTrackGetSoundLevel(),
-                sites.animationSceneTrackClass(),
-                sites.animationSceneTrackGetSoundLevel(),
-                sites.animationTrackGetStart(),
-                sites.animationTrackGetEnd(),
-                sites.animationSoundTrackGetStartFrame(),
-                sites.animationAttrFGetValueData(),
-                sites.animationAttrFGetKeyFrames(),
-                sites.animationMutableSequenceClass(),
-                sites.animationMutableSequenceGetDoubleValue(),
-                sites.animationMutableSequenceRemoveDoubleValueAuto(),
-                sites.animationMutableSequenceSetDoubleValueAuto(),
-                sites.animationMutableSequenceForceUpdate(),
-                sites.animationTrackGetMute(),
-                sites.animationTrackGetSoundEffect(),
-                sites.animationSoundEffectAttrVolumeField(),
-                sites.animationMovieSoundLevelGetLevel01(),
-                sites.animationAttrGetValue());
+    private GeneratedLipSyncCommandCallSites lipSyncCallSites() {
+        GeneratedLipSyncCommandCallSites cached = lipSyncCallSites;
+        if (cached == null) {
+            synchronized (this) {
+                cached = lipSyncCallSites;
+                if (cached == null) {
+                    cached = GeneratedLipSyncCommandCallSites.bind(animationCommandResolver);
+                    support.registerCloseable(cached);
+                    lipSyncCallSites = cached;
+                }
+            }
+        }
+        return cached;
     }
 
     private void requireVolumeTypeAndBakeSelectors(final EditorLipSyncRequest request) {

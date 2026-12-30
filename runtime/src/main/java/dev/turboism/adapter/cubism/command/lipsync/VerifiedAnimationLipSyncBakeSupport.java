@@ -1,8 +1,5 @@
 package dev.turboism.adapter.cubism.command.lipsync;
 
-import dev.turboism.mapping.verification.VerifiedClassCheck;
-import dev.turboism.mapping.verification.VerifiedFieldHandle;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorLipSyncRequest;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import java.util.LinkedHashMap;
@@ -22,14 +19,14 @@ public final class VerifiedAnimationLipSyncBakeSupport {
     private static final double ATTR_VALUE_TOLERANCE = 1e-6;
     private static final double SOUND_MUTE_DB_THRESHOLD = -48.0;
 
-    private final Supplier<BakeCallSites> callSitesSupplier;
+    private final Supplier<GeneratedLipSyncCommandCallSites> callSitesSupplier;
 
     /**
      * Creates a LipSync baking helper backed by verified host call sites.
      *
      * @param callSitesSupplier supplier resolving verified call sites on demand
      */
-    public VerifiedAnimationLipSyncBakeSupport(final Supplier<BakeCallSites> callSitesSupplier) {
+    public VerifiedAnimationLipSyncBakeSupport(final Supplier<GeneratedLipSyncCommandCallSites> callSitesSupplier) {
         this.callSitesSupplier = Objects.requireNonNull(callSitesSupplier, "callSitesSupplier");
     }
 
@@ -40,7 +37,7 @@ public final class VerifiedAnimationLipSyncBakeSupport {
      * @return native {@code CAttr_F} for sound level, or {@code null} if unavailable
      */
     public Object resolveLipSyncSoundLevelAttr(final Object lipSyncEffect) {
-        final BakeCallSites sites = callSitesSupplier.get();
+        final GeneratedLipSyncCommandCallSites sites = callSitesSupplier.get();
         final Object companion = sites.lipsyncCompanionField().readStatic();
         if (companion == null) {
             return null;
@@ -59,7 +56,7 @@ public final class VerifiedAnimationLipSyncBakeSupport {
      * @return native volume type constant
      */
     public int resolveNativeVolumeType(final AnimationLipSyncEffect.VolumeType volumeType) {
-        final BakeCallSites sites = callSitesSupplier.get();
+        final GeneratedLipSyncCommandCallSites sites = callSitesSupplier.get();
         final Object raw =
                 switch (volumeType) {
                     case TRACK_OUTPUT -> sites.volumeTypeTrackOutput().invokeStatic();
@@ -98,7 +95,7 @@ public final class VerifiedAnimationLipSyncBakeSupport {
         if (targetGuid == null) {
             return null;
         }
-        final BakeCallSites sites = callSitesSupplier.get();
+        final GeneratedLipSyncCommandCallSites sites = callSitesSupplier.get();
         Object matched = null;
         for (Object track : tracks) {
             if (track == null || !sites.soundTrackClass().isInstance(track)) {
@@ -131,7 +128,7 @@ public final class VerifiedAnimationLipSyncBakeSupport {
             final Object soundLevelAttr,
             final AnimationLipSyncEffect.VolumeType volumeType,
             final EditorLipSyncRequest request) {
-        final BakeCallSites sites = callSitesSupplier.get();
+        final GeneratedLipSyncCommandCallSites sites = callSitesSupplier.get();
         final Object rawFps = sites.movieInfoGetFps().invoke(movieInfo);
         if (!(rawFps instanceof Number fpsNumber)
                 || !Double.isFinite(fpsNumber.doubleValue())
@@ -206,7 +203,7 @@ public final class VerifiedAnimationLipSyncBakeSupport {
     }
 
     private static double computeEffectiveLipSyncLevel(
-            final BakeCallSites sites,
+            final GeneratedLipSyncCommandCallSites sites,
             final double rawLevel,
             final AnimationLipSyncEffect.VolumeType volumeType,
             final boolean muted,
@@ -240,7 +237,7 @@ public final class VerifiedAnimationLipSyncBakeSupport {
      */
     public void applyBakedCurve(
             final Object sequence, final int startFrame, final int endFrame, final Map<Integer, Double> keyframes) {
-        final BakeCallSites sites = callSitesSupplier.get();
+        final GeneratedLipSyncCommandCallSites sites = callSitesSupplier.get();
         for (int frame = startFrame; frame <= endFrame; frame++) {
             sites.mutableSequenceRemoveDoubleValueAuto().invoke(sequence, frame);
         }
@@ -257,7 +254,7 @@ public final class VerifiedAnimationLipSyncBakeSupport {
      * @param expectedKeyframes expected frame-to-value map
      */
     public void verifyBakedCurve(final Object sequence, final Map<Integer, Double> expectedKeyframes) {
-        final BakeCallSites sites = callSitesSupplier.get();
+        final GeneratedLipSyncCommandCallSites sites = callSitesSupplier.get();
         for (Map.Entry<Integer, Double> entry : expectedKeyframes.entrySet()) {
             final Object actual = sites.mutableSequenceGetDoubleValue().invoke(sequence, entry.getKey());
             if (!(actual instanceof Number number)
@@ -274,68 +271,6 @@ public final class VerifiedAnimationLipSyncBakeSupport {
         }
         return Math.min(1.0, value);
     }
-
-    /**
-     * Verified host call sites required for LipSync audio keyframe baking and volume-type resolution.
-     *
-     * @param lipsyncCompanionField static companion field on {@code CMvEffect_LipSync}
-     * @param lipsyncAttrSoundLevel {@code ATTR_SOUND_LEVEL} getter on companion
-     * @param effectGetAttr {@code CMvEffect.getAttr}
-     * @param volumeTypeTrackOutput static {@code TRACK_OUTPUT} volume type getter
-     * @param volumeTypeSoundSource static {@code SOUND_SOURCE} volume type getter
-     * @param soundTrackClass class check for {@code IMvSoundTrack}
-     * @param trackGetGuid {@code CMvTrack_Source.getGuid}
-     * @param movieInfoGetFps {@code MovieInfo.getFps}
-     * @param progressClass class check for {@code Progress} interface
-     * @param javaSoundTrackClass class check for {@code CMvTrack_JavaSoundTrack_Source}
-     * @param javaSoundTrackGetSoundLevel {@code CMvTrack_JavaSoundTrack_Source.getSoundLevel}
-     * @param sceneTrackClass class check for {@code CMvTrack_Scene_Source}
-     * @param sceneTrackGetSoundLevel {@code CMvTrack_Scene_Source.getSoundLevel}
-     * @param trackGetStart {@code CMvTrack_Source.getStart}
-     * @param trackGetEnd {@code CMvTrack_Source.getEnd}
-     * @param soundTrackGetStartFrame {@code IMvSoundTrack.getSoundStartFrame}
-     * @param attrFGetValueData {@code CAttr_F.getValueData}
-     * @param attrFGetKeyFrames {@code CAttr_F.getKeyFrames}
-     * @param mutableSequenceClass class check for {@code CMutableSequence}
-     * @param mutableSequenceGetDoubleValue {@code CMutableSequence.getDoubleValue}
-     * @param mutableSequenceRemoveDoubleValueAuto {@code CMutableSequence.removeDoubleValueAuto}
-     * @param mutableSequenceSetDoubleValueAuto {@code CMutableSequence.setDoubleValueAuto}
-     * @param mutableSequenceForceUpdate {@code CMutableSequence.forceUpdate}
-     * @param trackGetMute {@code CMvTrack_Source.isMuted}
-     * @param trackGetSoundEffect {@code CMvTrack_Source.getSoundEffect}
-     * @param soundEffectAttrVolumeField {@code CMvEffect_Sound.attrVolume}
-     * @param movieSoundLevelGetLevel01 {@code MovieSoundLevel.getLevel01}
-     * @param attrGetValue {@code CAttr.getValue}
-     */
-    public record BakeCallSites(
-            VerifiedFieldHandle lipsyncCompanionField,
-            VerifiedMethodCallSite lipsyncAttrSoundLevel,
-            VerifiedMethodCallSite effectGetAttr,
-            VerifiedMethodCallSite volumeTypeTrackOutput,
-            VerifiedMethodCallSite volumeTypeSoundSource,
-            VerifiedClassCheck soundTrackClass,
-            VerifiedMethodCallSite trackGetGuid,
-            VerifiedMethodCallSite movieInfoGetFps,
-            VerifiedClassCheck progressClass,
-            VerifiedClassCheck javaSoundTrackClass,
-            VerifiedMethodCallSite javaSoundTrackGetSoundLevel,
-            VerifiedClassCheck sceneTrackClass,
-            VerifiedMethodCallSite sceneTrackGetSoundLevel,
-            VerifiedMethodCallSite trackGetStart,
-            VerifiedMethodCallSite trackGetEnd,
-            VerifiedMethodCallSite soundTrackGetStartFrame,
-            VerifiedMethodCallSite attrFGetValueData,
-            VerifiedMethodCallSite attrFGetKeyFrames,
-            VerifiedClassCheck mutableSequenceClass,
-            VerifiedMethodCallSite mutableSequenceGetDoubleValue,
-            VerifiedMethodCallSite mutableSequenceRemoveDoubleValueAuto,
-            VerifiedMethodCallSite mutableSequenceSetDoubleValueAuto,
-            VerifiedMethodCallSite mutableSequenceForceUpdate,
-            VerifiedMethodCallSite trackGetMute,
-            VerifiedMethodCallSite trackGetSoundEffect,
-            VerifiedFieldHandle soundEffectAttrVolumeField,
-            VerifiedMethodCallSite movieSoundLevelGetLevel01,
-            VerifiedMethodCallSite attrGetValue) {}
 
     /**
      * Pre-sampled LipSync audio bake plan and pre-bake snapshot for exact Undo/Redo.
