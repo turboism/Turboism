@@ -132,6 +132,7 @@ class KindSpec:
     java_type: str
     bind_method: str
     bind_optional_method: str
+    lazy_require_method: str
     alias_lookup_method: str
     selector_kind: str
     expect_static: bool | None
@@ -146,6 +147,7 @@ KIND_SPECS: dict[str, KindSpec] = {
             java_type="VerifiedMethodCallSite",
             bind_method="bind",
             bind_optional_method="bindOptional",
+            lazy_require_method="requireMethod",
             alias_lookup_method="methodByAlias",
             selector_kind="method",
             expect_static=False,
@@ -156,6 +158,7 @@ KIND_SPECS: dict[str, KindSpec] = {
             java_type="VerifiedMethodCallSite",
             bind_method="bindStatic",
             bind_optional_method="bindStaticOptional",
+            lazy_require_method="requireStaticMethod",
             alias_lookup_method="staticMethodByAlias",
             selector_kind="method",
             expect_static=True,
@@ -166,6 +169,7 @@ KIND_SPECS: dict[str, KindSpec] = {
             java_type="VerifiedConstructorCallSite",
             bind_method="bindConstructor",
             bind_optional_method="bindConstructorOptional",
+            lazy_require_method="requireConstructor",
             alias_lookup_method="constructorByAlias",
             selector_kind="constructor",
             expect_static=None,
@@ -176,6 +180,7 @@ KIND_SPECS: dict[str, KindSpec] = {
             java_type="VerifiedFieldHandle",
             bind_method="bindField",
             bind_optional_method="bindFieldOptional",
+            lazy_require_method="requireField",
             alias_lookup_method="fieldByAlias",
             selector_kind="field",
             expect_static=False,
@@ -186,6 +191,7 @@ KIND_SPECS: dict[str, KindSpec] = {
             java_type="VerifiedFieldHandle",
             bind_method="bindWritableField",
             bind_optional_method="bindWritableFieldOptional",
+            lazy_require_method="requireWritableField",
             alias_lookup_method="writableFieldByAlias",
             selector_kind="field",
             expect_static=False,
@@ -196,6 +202,7 @@ KIND_SPECS: dict[str, KindSpec] = {
             java_type="VerifiedFieldHandle",
             bind_method="bindStaticField",
             bind_optional_method="bindStaticFieldOptional",
+            lazy_require_method="requireStaticField",
             alias_lookup_method="staticFieldByAlias",
             selector_kind="field",
             expect_static=True,
@@ -206,6 +213,7 @@ KIND_SPECS: dict[str, KindSpec] = {
             java_type="VerifiedClassCheck",
             bind_method="bindClass",
             bind_optional_method="bindClassOptional",
+            lazy_require_method="requireClassCheck",
             alias_lookup_method="classByAlias",
             selector_kind="class",
             expect_static=None,
@@ -245,6 +253,7 @@ class BundleSpec:
     strict_accessors: bool = False
     sub_tables: tuple[SubTableRef, ...] = ()
     alias_indexes: tuple[str, ...] = ()
+    lazy: bool = False
 
     @property
     def qualified_class_name(self) -> str:
@@ -304,6 +313,10 @@ def parse_bundle_manifest(path: Path, resource_name: str) -> BundleSpec:
     raw_strict_accessors = doc.get("strictAccessors", False)
     if not isinstance(raw_strict_accessors, bool):
         raise CallSiteBundleError(f"{resource_name}: strictAccessors must be a boolean")
+
+    raw_lazy = doc.get("lazy", False)
+    if not isinstance(raw_lazy, bool):
+        raise CallSiteBundleError(f"{resource_name}: lazy must be a boolean")
 
     raw_sub_tables = doc.get("subTables", {})
     if not isinstance(raw_sub_tables, dict):
@@ -437,6 +450,11 @@ def parse_bundle_manifest(path: Path, resource_name: str) -> BundleSpec:
                 )
             seen_aliases[entry.alias] = entry.name
 
+    if raw_lazy and (sub_tables or alias_indexes):
+        raise CallSiteBundleError(
+            f"{resource_name}: lazy bundles do not support subTables or aliasIndexes"
+        )
+
     return BundleSpec(
         resource_name=resource_name,
         package_name=package_name,
@@ -446,6 +464,7 @@ def parse_bundle_manifest(path: Path, resource_name: str) -> BundleSpec:
         strict_accessors=raw_strict_accessors,
         sub_tables=tuple(sub_tables),
         alias_indexes=tuple(alias_indexes),
+        lazy=raw_lazy,
     )
 
 
@@ -496,7 +515,9 @@ def validate_sub_table_graph(bundles: list[BundleSpec]) -> dict[str, BundleSpec]
     return by_resource
 
 
-def load_selector_index(repo_root: Path) -> dict[str, list[tuple[str, dict[str, object]]]]:
+def load_selector_index(
+    repo_root: Path,
+) -> dict[str, list[tuple[str, dict[str, object]]]]:
     """Index all materialized verification selectors by alias across reviewed Cubism versions."""
     ver_dir = repo_root / VERIFICATION_DIR_REL
     if not ver_dir.is_dir():

@@ -80,6 +80,49 @@ final class AcpPluginSettingsTest {
     }
 
     @Test
+    void slashCommandSupportNormalizesMetadataAndRanksFuzzyMatches() {
+        final var descriptors = AcpSlashCommandSupport.normalizeDescriptors(List.of(
+                new AcpSlashCommandSupport.CommandDescriptor("review", "", ""),
+                new AcpSlashCommandSupport.CommandDescriptor("/review", "Review diff", "<path>"),
+                new AcpSlashCommandSupport.CommandDescriptor("invalid command", "bad", "")));
+        assertEquals(
+                List.of(new AcpSlashCommandSupport.CommandDescriptor("/review", "Review diff", "<path>")), descriptors);
+
+        assertEquals(
+                Optional.of(new AcpSlashCommandSupport.SlashToken(0, 4, "plg")),
+                AcpSlashCommandSupport.findSlashToken("/plg", 4));
+        assertEquals(
+                Optional.of(new AcpSlashCommandSupport.SlashToken(6, 9, "插件")),
+                AcpSlashCommandSupport.findSlashToken("hello /插件", 9));
+        assertEquals(
+                Optional.of(new AcpSlashCommandSupport.SlashToken(6, 10, "rev")),
+                AcpSlashCommandSupport.findSlashToken("line1\n/rev tail", 10));
+        assertTrue(AcpSlashCommandSupport.findSlashToken("https://turboism.dev/docs", 25)
+                .isEmpty());
+        assertTrue(AcpSlashCommandSupport.findSlashToken("src/main/java", 13).isEmpty());
+
+        final int prefixRank = AcpSlashCommandSupport.matchRank("rev", "review", "/review", "");
+        final int substringRank = AcpSlashCommandSupport.matchRank("rev", "preview", "/preview", "");
+        final int subsequenceRank = AcpSlashCommandSupport.matchRank("rev", "remove_eval", "/remove_eval", "");
+        assertTrue(prefixRank >= 0);
+        assertTrue(prefixRank < substringRank);
+        assertTrue(substringRank < subsequenceRank);
+        assertTrue(AcpSlashCommandSupport.matchRank("plg", "quick.plugin", "创建新插件", "") >= 0);
+        assertTrue(AcpSlashCommandSupport.matchRank("插件", "quick.plugin", "创建新插件", "") >= 0);
+        assertEquals(-1, AcpSlashCommandSupport.matchRank("zzz", "review", "/review", "Review diff"));
+
+        final var zhPlaceholder = AcpSlashCommandSupport.firstPlaceholder("为下面的需求创建插件：<描述插件功能>。");
+        assertTrue(zhPlaceholder.isPresent());
+        assertEquals(
+                "<描述插件功能>",
+                "为下面的需求创建插件：<描述插件功能>。"
+                        .substring(
+                                zhPlaceholder.get().start(), zhPlaceholder.get().end()));
+        assertTrue(
+                AcpSlashCommandSupport.firstPlaceholder("No placeholder here").isEmpty());
+    }
+
+    @Test
     void projectAccessPersistsAcrossSessions(@org.junit.jupiter.api.io.TempDir final java.nio.file.Path state)
             throws Exception {
         final AcpProjectAccess access = new AcpProjectAccess(state);
