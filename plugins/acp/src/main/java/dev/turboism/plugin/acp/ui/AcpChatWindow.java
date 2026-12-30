@@ -821,12 +821,13 @@ public final class AcpChatWindow implements AcpChatController.View {
     }
 
     /**
-     * Sets the quick-command plugin settings.
+     * Sets the plugin settings used by composer quick commands and custom models.
      *
      * @param settings the plugin settings
      */
     public void setQuickCommandSettings(final AcpPluginSettings settings) {
         composerInput.setQuickCommandSettings(settings);
+        composerOptionsPresenter.setSettings(settings);
     }
 
     boolean runQuickCommand(final String text) {

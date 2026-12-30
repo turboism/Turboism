@@ -8,6 +8,7 @@ import dev.turboism.plugin.acp.protocol.AcpPermissionFormatter;
 import dev.turboism.plugin.acp.session.TurnCheckpointState;
 import dev.turboism.plugin.acp.support.AcpAuthMethod;
 import dev.turboism.plugin.acp.support.AcpQuestion;
+import dev.turboism.plugin.acp.support.NativeCustomModelDiscovery;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -34,12 +35,26 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.JTextField;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 
 final class AcpChatDialogs {
 
+    private static final long DIALOG_WAIT_MINUTES = 5L;
+    private static final int CUSTOM_MODEL_BODY_TOP_PAD = 16;
+    private static final int CUSTOM_MODEL_BODY_SIDE_PAD = 18;
+    private static final int CUSTOM_MODEL_BODY_BOTTOM_PAD = 10;
+    private static final int CUSTOM_MODEL_PROMPT_GAP = 8;
+    private static final int CUSTOM_MODEL_ERROR_GAP = 6;
+    private static final int CUSTOM_MODEL_BUTTON_GAP = 8;
+    private static final int CUSTOM_MODEL_BUTTON_TOP_PAD = 10;
+    private static final int CUSTOM_MODEL_BUTTON_BOTTOM_PAD = 6;
+    private static final int CUSTOM_MODEL_BUTTON_SIDE_PAD = 10;
+    private static final String ERROR_PLACEHOLDER = " ";
+    private static final String DIALOG_CANCEL_NAME = CUSTOM_MODEL_DIALOG_NAME + ".cancel";
+    private static final String DIALOG_CONFIRM_NAME = CUSTOM_MODEL_DIALOG_NAME + ".confirm";
     final AcpChatWindow window;
 
     AcpChatDialogs(final AcpChatWindow window) {
@@ -261,8 +276,10 @@ final class AcpChatDialogs {
             dialog.dispose();
         });
 
-        final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 10));
-        buttons.setBorder(BorderFactory.createEmptyBorder(0, 10, 6, 10));
+        final JPanel buttons =
+                new JPanel(new FlowLayout(FlowLayout.RIGHT, CUSTOM_MODEL_BUTTON_GAP, CUSTOM_MODEL_BUTTON_TOP_PAD));
+        buttons.setBorder(BorderFactory.createEmptyBorder(
+                0, CUSTOM_MODEL_BUTTON_SIDE_PAD, CUSTOM_MODEL_BUTTON_BOTTOM_PAD, CUSTOM_MODEL_BUTTON_SIDE_PAD));
         buttons.add(cancelButton);
         buttons.add(confirmButton);
 
@@ -286,6 +303,128 @@ final class AcpChatDialogs {
         dialog.getRootPane().setDefaultButton(cancelButton);
         dialog.pack();
         ensureMinimumSize(dialog, new Dimension(CUSTOM_COMMAND_DIALOG_MINIMUM));
+        dialog.setLocationRelativeTo(owner);
+        return dialog;
+    }
+
+    String promptCustomModelId() {
+        if (!window.acceptingEvents.get()) return null;
+        if (SwingUtilities.isEventDispatchThread()) return showCustomModelDialog();
+        final AtomicReference<String> selected = new AtomicReference<>();
+        final CountDownLatch settled = new CountDownLatch(1);
+        SwingUtilities.invokeLater(() -> {
+            try {
+                if (window.acceptingEvents.get()) selected.set(showCustomModelDialog());
+            } finally {
+                settled.countDown();
+            }
+        });
+        try {
+            if (!settled.await(DIALOG_WAIT_MINUTES, TimeUnit.MINUTES)) return null;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
+        return selected.get();
+    }
+
+    String showCustomModelDialog() {
+        final AtomicReference<String> selected = new AtomicReference<>();
+        final JDialog dialog = createCustomModelDialog(window.agentFrame, selected);
+        if (dialog == null) return null;
+        try {
+            dialog.setVisible(true);
+            return selected.get();
+        } finally {
+            dialog.dispose();
+        }
+    }
+
+    JDialog createCustomModelDialog(final JFrame owner, final AtomicReference<String> selected) {
+        final String title = window.localization.text(CUSTOM_MODEL_TITLE);
+        final JDialog dialog = TurboismWindowFactory.dialog(owner, title, true);
+        if (dialog == null) return null;
+        window.taskbarAttention.request(owner);
+        dialog.setName(CUSTOM_MODEL_DIALOG_NAME);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        dialog.setMinimumSize(CUSTOM_MODEL_DIALOG_MINIMUM);
+
+        final JPanel body = new JPanel();
+        body.setLayout(new javax.swing.BoxLayout(body, javax.swing.BoxLayout.Y_AXIS));
+        body.setBorder(BorderFactory.createEmptyBorder(
+                CUSTOM_MODEL_BODY_TOP_PAD,
+                CUSTOM_MODEL_BODY_SIDE_PAD,
+                CUSTOM_MODEL_BODY_BOTTOM_PAD,
+                CUSTOM_MODEL_BODY_SIDE_PAD));
+
+        final JLabel prompt = new JLabel(window.localization.text(CUSTOM_MODEL_PROMPT));
+        prompt.setName(CUSTOM_MODEL_PROMPT_NAME);
+        prompt.putClientProperty("html.disable", true);
+        prompt.setAlignmentX(Component.LEFT_ALIGNMENT);
+        body.add(prompt);
+        body.add(javax.swing.Box.createVerticalStrut(CUSTOM_MODEL_PROMPT_GAP));
+
+        final JTextField input = new JTextField(CUSTOM_MODEL_INPUT_COLUMNS);
+        input.setName(CUSTOM_MODEL_INPUT_NAME);
+        input.setAlignmentX(Component.LEFT_ALIGNMENT);
+        AcpThemeControls.styleTextField(input);
+        body.add(input);
+        body.add(javax.swing.Box.createVerticalStrut(CUSTOM_MODEL_ERROR_GAP));
+
+        final JLabel error = new JLabel(ERROR_PLACEHOLDER);
+        error.setName(CUSTOM_MODEL_ERROR_NAME);
+        error.putClientProperty("html.disable", true);
+        error.putClientProperty(AcpThemeControls.PRESERVE_FOREGROUND_PROPERTY, Boolean.TRUE);
+        error.setForeground(AcpChatTheme.error());
+        error.setAlignmentX(Component.LEFT_ALIGNMENT);
+        body.add(error);
+
+        final JButton cancelButton = new JButton(window.localization.text(CUSTOM_MODEL_CANCEL));
+        cancelButton.setName(DIALOG_CANCEL_NAME);
+        AcpThemeControls.styleButton(cancelButton, AcpThemeControls.ButtonVariant.SECONDARY);
+        cancelButton.addActionListener(ignored -> dialog.dispose());
+
+        final JButton confirmButton = new JButton(window.localization.text(CUSTOM_MODEL_CONFIRM));
+        confirmButton.setName(DIALOG_CONFIRM_NAME);
+        AcpThemeControls.styleButton(confirmButton, AcpThemeControls.ButtonVariant.PRIMARY);
+        final Runnable submit = () -> {
+            final String candidate = input.getText().strip();
+            if (!NativeCustomModelDiscovery.isValidModelId(candidate)) {
+                error.setText(window.localization.text(CUSTOM_MODEL_INVALID));
+                input.requestFocusInWindow();
+                return;
+            }
+            selected.set(candidate);
+            dialog.dispose();
+        };
+        confirmButton.addActionListener(ignored -> submit.run());
+        input.addActionListener(ignored -> submit.run());
+
+        final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 10));
+        buttons.setBorder(BorderFactory.createEmptyBorder(0, 10, 6, 10));
+        buttons.add(cancelButton);
+        buttons.add(confirmButton);
+
+        final JPanel content = new JPanel(new BorderLayout()) {
+            @Override
+            public void updateUI() {
+                super.updateUI();
+                if (window.themeReady) SwingUtilities.invokeLater(() -> AcpWindowThemeSupport.applyThemeTree(this));
+            }
+        };
+        content.add(body, BorderLayout.CENTER);
+        content.add(buttons, BorderLayout.SOUTH);
+        AcpWindowThemeSupport.applyThemeTree(content);
+
+        dialog.getRootPane()
+                .registerKeyboardAction(
+                        ignored -> dialog.dispose(),
+                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
+                        javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+        dialog.setContentPane(content);
+        dialog.getRootPane().setDefaultButton(confirmButton);
+        dialog.pack();
+        ensureMinimumSize(dialog, CUSTOM_MODEL_DIALOG_MINIMUM);
         dialog.setLocationRelativeTo(owner);
         return dialog;
     }

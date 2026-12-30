@@ -94,7 +94,7 @@ final class AcpSessionOperations {
                 controller.checkpoints.clearActiveCheckpoints();
                 controller.ui(() -> {
                     controller.view.clearTranscript();
-                    controller.view.showConfigOptions(created.configOptions());
+                    controller.view.showConfigOptions(controller.enrichedConfigOptions(created.configOptions()));
                     controller.view.showSessions(
                             List.of(new AcpSessionSummary(
                                     created.sessionId(), Instant.now().toString())),
@@ -180,7 +180,7 @@ final class AcpSessionOperations {
                         AcpChatController.REQUEST_TIMEOUT);
                 if (!controller.streamDispatch.completeLoadTransaction(load, loaded, () -> {
                     if (!reload || load.hasTranscript()) controller.view.clearTranscript();
-                    controller.view.showConfigOptions(loaded.configOptions());
+                    controller.view.showConfigOptions(controller.enrichedConfigOptions(loaded.configOptions()));
                 })) {
                     return;
                 }
@@ -200,7 +200,7 @@ final class AcpSessionOperations {
                     sessionId, controller.context.paths().stateDir(), connection, AcpChatController.REQUEST_TIMEOUT);
             if (!controller.streamDispatch.completeLoadTransaction(load, restored, () -> {
                 if (!reload || load.hasTranscript()) controller.view.clearTranscript();
-                controller.view.showConfigOptions(restored.configOptions());
+                controller.view.showConfigOptions(controller.enrichedConfigOptions(restored.configOptions()));
             })) {
                 return;
             }
@@ -500,7 +500,7 @@ final class AcpSessionOperations {
             rememberSession(created.sessionId(), "");
         }
         synchronized (controller.stateLock) {
-            controller.session = created;
+            controller.session = created.withConfigOptions(controller.enrichedConfigOptions(created.configOptions()));
             controller.sessionGeneration = controller.generationCounter;
             controller.activeConfigUpdate = null;
         }
@@ -734,7 +734,8 @@ final class AcpSessionOperations {
             update = active.setConfigOption(current.sessionId(), id, value);
         } catch (RuntimeException failure) {
             controller.context.logger().error("ACP configuration update failed before dispatch", failure);
-            controller.ui(() -> controller.view.showConfigFailure(id, current.configOptions()));
+            controller.ui(() ->
+                    controller.view.showConfigFailure(id, controller.enrichedConfigOptions(current.configOptions())));
             return;
         }
         synchronized (controller.stateLock) {
@@ -760,11 +761,12 @@ final class AcpSessionOperations {
                             return;
                         }
                         if (failure == null) {
-                            controller.session = latest.withConfigOptions(options);
+                            controller.session = latest.withConfigOptions(controller.enrichedConfigOptions(options));
                         }
                     }
                     if (failure == null) {
-                        controller.ui(() -> controller.view.showConfigOptions(options));
+                        controller.ui(
+                                () -> controller.view.showConfigOptions(controller.enrichedConfigOptions(options)));
                         return;
                     }
                     final Throwable cause = unwrap(failure);
@@ -774,7 +776,8 @@ final class AcpSessionOperations {
                     } else {
                         controller.context.logger().error("ACP configuration update failed", cause);
                     }
-                    controller.ui(() -> controller.view.showConfigFailure(id, latest.configOptions()));
+                    controller.ui(() -> controller.view.showConfigFailure(
+                            id, controller.enrichedConfigOptions(latest.configOptions())));
                 }));
     }
 

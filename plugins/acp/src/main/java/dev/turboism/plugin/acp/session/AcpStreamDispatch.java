@@ -38,12 +38,14 @@ final class AcpStreamDispatch {
     boolean completeLoadTransaction(final LoadTransaction load, final AcpSession restored, final Runnable onComplete) {
         final List<ReplayEvent> replay;
         final AcpSession previous;
+        final AcpSession enriched;
         final long generation;
         synchronized (controller.stateLock) {
             if (!currentLoadTransactionLocked(load)) return false;
             controller.loadTransaction = null;
             previous = controller.session;
-            controller.session = restored;
+            enriched = restored.withConfigOptions(controller.enrichedConfigOptions(restored.configOptions()));
+            controller.session = enriched;
             controller.sessionGeneration = controller.generationCounter;
             generation = controller.generationCounter;
             controller.activeConfigUpdate = null;
@@ -78,7 +80,7 @@ final class AcpStreamDispatch {
                 },
                 false)) {
             synchronized (controller.stateLock) {
-                if (controller.session == restored) controller.session = previous;
+                if (controller.session == enriched) controller.session = previous;
             }
             return false;
         }
@@ -144,9 +146,9 @@ final class AcpStreamDispatch {
                     || controller.loadTransaction != null) {
                 return;
             }
-            controller.session = current.withConfigOptions(options);
+            controller.session = current.withConfigOptions(controller.enrichedConfigOptions(options));
         }
-        ui(() -> controller.view.showConfigOptions(options));
+        ui(() -> controller.view.showConfigOptions(controller.enrichedConfigOptions(options)));
     }
 
     void publishCommands(final AcpClient source, final String sessionId) {

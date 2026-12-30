@@ -4,6 +4,7 @@ import dev.turboism.plugin.ioutils.PluginAtomicFiles;
 import dev.turboism.plugin.ioutils.PluginSha256;
 import dev.turboism.sdk.config.PluginConfigException;
 import dev.turboism.sdk.config.PluginConfigRegistry;
+import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
@@ -12,10 +13,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Plugin-scoped ACP settings with rollback-safe writes.
@@ -36,8 +40,12 @@ public final class AcpPluginSettings implements AutoCloseable {
     private static final String GUIDE_SHOWN = "guideShown";
     private static final String QUICK_COMMANDS = "quickCommands";
     private static final String APPROVED_CUSTOM_COMMAND_FILE = "approved-custom-command.sha256";
+    private static final String CUSTOM_MODELS_PREFIX = "customModels.";
+    private static final Pattern AGENT_KEY_PATTERN = Pattern.compile("[A-Za-z0-9_-]{1,64}");
     private static final int MAX_STORED_CHARS = 8192;
     private static final int MAX_INITIAL_PROMPT_CHARS = 64 * 1024;
+    static final int MAX_CUSTOM_MODELS_PER_AGENT = 32;
+    static final int MAX_CUSTOM_MODEL_STORAGE_CHARS = 32 * 1024;
 
     static final Set<String> PORTABLE_KEYS = Set.of(INITIAL_PROMPT, TARGET_SDK, GUIDE_SHOWN, QUICK_COMMANDS);
     static final Set<String> NON_PORTABLE_KEYS = Set.of(CUSTOM_COMMAND, PROXY_ADDRESS, SESSION_ID);
@@ -56,6 +64,7 @@ public final class AcpPluginSettings implements AutoCloseable {
     private AcpTargetSdk targetSdkSnapshot = AcpTargetSdk.AUTO;
     private boolean guideShownSnapshot;
     private String inferredAgentId;
+    private final Map<String, List<String>> customModelsCache = new HashMap<>();
 
     /**
      * Loads persisted settings, dropping values that no longer decode to sane shapes.
@@ -447,6 +456,97 @@ public final class AcpPluginSettings implements AutoCloseable {
         } catch (PluginConfigException failure) {
             return false;
         }
+    }
+
+    /**
+     * Returns persisted custom model IDs for one agent in insertion order.
+     *
+     * @param agentId agent profile identifier
+     * @return immutable custom model IDs
+     */
+    public synchronized List<String> customModels(final String agentId) {
+        final String agent = customModelAgentKey(agentId);
+        if (agent == null) return List.of();
+        return customModelsCache.computeIfAbsent(agent, key -> decodeCustomModels(read(customModelsKey(key), null)));
+    }
+
+    /**
+     * Adds a validated custom model ID for one agent and persists the updated list.
+     *
+     * @param agentId agent profile identifier
+     * @param modelId custom model identifier
+     * @return {@code true} when the model is stored or already present
+     */
+    public synchronized boolean addCustomModel(final String agentId, final String modelId) {
+        final String agent = customModelAgentKey(agentId);
+        if (agent == null || !NativeCustomModelDiscovery.isValidModelId(modelId)) return false;
+        final List<String> current = customModels(agent);
+        if (current.contains(modelId)) return true;
+        if (current.size() >= MAX_CUSTOM_MODELS_PER_AGENT) return false;
+        final ArrayList<String> next = new ArrayList<>(current);
+        next.add(modelId);
+        return persistCustomModels(agent, List.copyOf(next));
+    }
+
+    /**
+     * Removes a custom model ID for one agent and persists the updated list.
+     *
+     * @param agentId agent profile identifier
+     * @param modelId custom model identifier
+     * @return {@code true} when an existing entry was removed
+     */
+    public synchronized boolean removeCustomModel(final String agentId, final String modelId) {
+        final String agent = customModelAgentKey(agentId);
+        if (agent == null || modelId == null) return false;
+        final List<String> current = customModels(agent);
+        if (!current.contains(modelId)) return false;
+        final ArrayList<String> next = new ArrayList<>(current);
+        next.remove(modelId);
+        return persistCustomModels(agent, List.copyOf(next));
+    }
+
+    private static String customModelAgentKey(final String agentId) {
+        if (agentId == null) return null;
+        final String value = agentId.strip();
+        return AGENT_KEY_PATTERN.matcher(value).matches() ? value : null;
+    }
+
+    private static String customModelsKey(final String agentId) {
+        return CUSTOM_MODELS_PREFIX + agentId;
+    }
+
+    private static List<String> decodeCustomModels(final String raw) {
+        if (raw == null || raw.isBlank() || raw.length() > MAX_CUSTOM_MODEL_STORAGE_CHARS) return List.of();
+        final ArrayList<String> models = new ArrayList<>();
+        try {
+            for (Object item : Json.parseArray(raw)) {
+                if (!(item instanceof String text) || !NativeCustomModelDiscovery.isValidModelId(text)) continue;
+                if (models.size() >= MAX_CUSTOM_MODELS_PER_AGENT) break;
+                if (!models.contains(text)) models.add(text);
+            }
+        } catch (RuntimeException malformed) {
+            return List.of();
+        }
+        return List.copyOf(models);
+    }
+
+    private boolean persistCustomModels(final String agentId, final List<String> next) {
+        final String key = customModelsKey(agentId);
+        final String previousRaw = read(key, null);
+        final String encoded = Json.stringify(next);
+        if (encoded.length() > MAX_CUSTOM_MODEL_STORAGE_CHARS) return false;
+        try {
+            write(key, encoded);
+        } catch (PluginConfigException failure) {
+            try {
+                write(key, previousRaw);
+            } catch (PluginConfigException rollbackFailure) {
+                logger.warn("Turboism ACP custom model rollback could not be persisted");
+            }
+            return false;
+        }
+        customModelsCache.put(agentId, next);
+        return true;
     }
 
     private void write(final String key, final String value) throws PluginConfigException {

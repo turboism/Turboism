@@ -72,12 +72,12 @@ public final class AcpClient implements AutoCloseable {
     private static final String ERROR_DETAILS_KEY = "details";
     private static final int MAX_STDERR_LINE_CHARS = 16 * 1024;
     private static final int MAX_PERMISSION_DETAILS_CHARS = 32 * 1024;
-    private static final int MAX_UI_METADATA_CHARS = 8 * 1024;
+    static final int MAX_UI_METADATA_CHARS = 8 * 1024;
     private static final int MAX_UI_CONTENT_CHARS = 256 * 1024;
     private static final int MAX_PENDING_REQUESTS = 64;
     private static final int MAX_SESSION_ID_CHARS = 512;
-    private static final String CONFIG_CHOICES_KEY = "options";
-    private static final String CONFIG_CHOICE_GROUP_KEY = "group";
+    private static final String SET_MODEL = "session/set_model";
+    private static final String MODEL_ID_KEY = "modelId";
     private static final java.util.regex.Pattern GRAPHEME = java.util.regex.Pattern.compile("\\X");
     private static final java.util.regex.Pattern CREDENTIAL_ASSIGNMENT = java.util.regex.Pattern.compile(
             "(?i)(\\b(?:authorization|token|secret|credential|password)\\s*[:=]\\s*)" + "(?:bearer\\s+)?[^\\s,;]+");
@@ -88,6 +88,7 @@ public final class AcpClient implements AutoCloseable {
     private final AcpTransport transport;
     private static final int COMMAND_SESSION_LIMIT = 32;
     private final java.util.Map<String, List<String>> commandCatalogs = new java.util.LinkedHashMap<>();
+    private final ConcurrentHashMap<String, AcpConfigCatalog.LegacyModels> legacyModels = new ConcurrentHashMap<>();
     private final AcpListener listener;
     private final BufferedWriter writer;
     private final Object writeLock = new Object();
@@ -419,15 +420,54 @@ public final class AcpClient implements AutoCloseable {
      * @return the result
      */
     public PendingConfigUpdate setConfigOption(final String sessionId, final String configId, final String value) {
+        final String session = requireText(sessionId, "sessionId", 512);
+        final String id = requireText(configId, "configId", 128);
+        if (AcpConfigCatalog.MODEL_OPTION_ID.equals(id) && legacyModels.containsKey(session)) {
+            final String modelId = requireLegacyModelId(value);
+            final CompletableFuture<Object> request =
+                    request(SET_MODEL, Map.of(SESSION_ID_KEY, session, MODEL_ID_KEY, modelId));
+            return new PendingConfigUpdate(
+                    request, request.thenApply(result -> legacyModelUpdate(session, modelId, result)));
+        }
         final CompletableFuture<Object> request = request(
                 "session/set_config_option",
-                Map.of(
-                        "sessionId", requireText(sessionId, "sessionId", 512),
-                        "configId", requireText(configId, "configId", 128),
-                        "value", requireText(value, "value", 8192)));
+                Map.of(SESSION_ID_KEY, session, "configId", id, "value", requireText(value, "value", 8192)));
         return new PendingConfigUpdate(
                 request,
-                request.thenApply(result -> configOptions(object(result).get("configOptions"))));
+                request.thenApply(result ->
+                        AcpConfigCatalog.parseConfigOptions(object(result).get("configOptions"))));
+    }
+
+    private List<AcpConfigOption> legacyModelUpdate(final String sessionId, final String modelId, final Object result) {
+        final AcpConfigCatalog.LegacyModels current = legacyModels.get(sessionId);
+        if (current == null) {
+            return AcpConfigCatalog.parseConfigOptions(objectOrEmpty(result).get("configOptions"));
+        }
+        final AcpConfigCatalog.LegacyUpdate update =
+                AcpConfigCatalog.updateLegacy(current, modelId, objectOrEmpty(result));
+        legacyModels.put(sessionId, update.state());
+        return update.options();
+    }
+
+    private static String requireLegacyModelId(final String value) {
+        final String modelId = requireText(value, MODEL_ID_KEY, AcpConfigCatalog.MAX_MODEL_ID_CHARS);
+        for (int index = 0; index < modelId.length(); index++) {
+            final char character = modelId.charAt(index);
+            if (Character.isWhitespace(character) || Character.isISOControl(character)) {
+                throw new IllegalArgumentException("modelId is invalid");
+            }
+        }
+        return modelId;
+    }
+
+    static AcpConfigOption modelOption(final List<AcpConfigOption> options) {
+        for (AcpConfigOption option : options) {
+            if (AcpConfigCatalog.MODEL_OPTION_ID.equalsIgnoreCase(option.id())
+                    || AcpConfigCatalog.MODEL_CATEGORY.equalsIgnoreCase(option.category())) {
+                return option;
+            }
+        }
+        return null;
     }
 
     /**
@@ -529,6 +569,7 @@ public final class AcpClient implements AutoCloseable {
         final String target = requireText(sessionId, "sessionId", 512);
         cancelPermissions(target);
         await(request("session/close", Map.of("sessionId", target)), timeout);
+        legacyModels.remove(target);
     }
 
     /**
@@ -542,6 +583,7 @@ public final class AcpClient implements AutoCloseable {
         final String target = requireText(sessionId, SESSION_ID_KEY, MAX_SESSION_ID_CHARS);
         cancelPermissions(target);
         await(request(SESSION_DELETE, Map.of(SESSION_ID_KEY, target)), timeout);
+        legacyModels.remove(target);
     }
 
     private CompletableFuture<Object> request(final String method, final Object params) {
@@ -735,7 +777,7 @@ public final class AcpClient implements AutoCloseable {
             dispatchToolInput(sessionId, update);
             dispatchToolImages(sessionId, toolCallKey(update.get("toolCallId")), contents);
         } else if ("config_option_update".equals(kind)) {
-            listener.configOptions(this, sessionId, configOptions(update.get("configOptions")));
+            listener.configOptions(this, sessionId, AcpConfigCatalog.parseConfigOptions(update.get("configOptions")));
         } else if ("available_commands_update".equals(kind)) {
             final List<String> commands =
                     AcpSlashCommandSupport.normalize(commandNames(update.get("availableCommands")));
@@ -1082,58 +1124,14 @@ public final class AcpClient implements AutoCloseable {
         if (resolvedId == null) {
             throw new IllegalArgumentException("ACP new-session response has an invalid sessionId");
         }
-        return new AcpSession(resolvedId, configOptions(response.get("configOptions")), capabilities, attachment);
-    }
-
-    private List<AcpConfigOption> configOptions(final Object value) {
-        final List<Object> entries = list(value);
-        final ArrayList<AcpConfigOption> options = new ArrayList<>();
-        for (Object entry : entries) {
-            final Map<String, Object> option = object(entry);
-            if (!"select".equals(string(option.get("type")))) continue;
-            final String id = configId(option);
-            final String name = string(option.get("name"));
-            final String current = string(option.get("currentValue"));
-            if (id == null || name == null || current == null) continue;
-            final ArrayList<AcpConfigOption.Choice> choices = new ArrayList<>();
-            for (Object rawChoice : list(option.get(CONFIG_CHOICES_KEY))) {
-                final Map<String, Object> choice = object(rawChoice);
-                if (string(choice.get(CONFIG_CHOICE_GROUP_KEY)) == null) {
-                    addConfigChoice(choices, choice);
-                    continue;
-                }
-                for (Object item : list(choice.get(CONFIG_CHOICES_KEY))) {
-                    addConfigChoice(choices, object(item));
-                }
-            }
-            if (!choices.isEmpty()) {
-                options.add(new AcpConfigOption(
-                        id,
-                        redactedUi(name, MAX_UI_METADATA_CHARS),
-                        redactedUi(display(option.get("category")), MAX_UI_METADATA_CHARS),
-                        redactedUi(display(option.get("description")), MAX_UI_METADATA_CHARS),
-                        current,
-                        choices));
-            }
+        final AcpConfigCatalog.SessionCatalog catalog =
+                AcpConfigCatalog.parseSession(response.get("configOptions"), response.get("models"));
+        if (catalog.legacy() != null) {
+            legacyModels.put(resolvedId, catalog.legacy());
+        } else {
+            legacyModels.remove(resolvedId);
         }
-        return List.copyOf(options);
-    }
-
-    private static void addConfigChoice(final List<AcpConfigOption.Choice> choices, final Map<String, Object> choice) {
-        final String value = string(choice.get("value"));
-        final String name = string(choice.get("name"));
-        if (value != null && name != null) {
-            choices.add(new AcpConfigOption.Choice(
-                    value,
-                    redactedUi(name, MAX_UI_METADATA_CHARS),
-                    redactedUi(display(choice.get("description")), MAX_UI_METADATA_CHARS)));
-        }
-    }
-
-    private static String configId(final Map<String, Object> option) {
-        // The ACP v1 schema used "id" while later revisions renamed the field to "configId".
-        final String renamed = string(option.get("configId"));
-        return renamed == null ? string(option.get("id")) : renamed;
+        return new AcpSession(resolvedId, catalog.options(), capabilities, attachment);
     }
 
     private static List<AcpAuthMethod> authMethods(final Object value) {
@@ -1355,7 +1353,7 @@ public final class AcpClient implements AutoCloseable {
         return redactedUi(Objects.requireNonNullElse(failure.getMessage(), ""), 1024);
     }
 
-    private static String redactedUi(final String text, final int maximum) {
+    static String redactedUi(final String text, final int maximum) {
         return bounded(redact(text), maximum);
     }
 
@@ -1375,6 +1373,7 @@ public final class AcpClient implements AutoCloseable {
     private void fail(final AcpException failure) {
         if (!closed.compareAndSet(false, true)) return;
         cancelAllPermissions();
+        legacyModels.clear();
         permissionExecutor.shutdownNow();
         completePendingExceptionally(failure);
         closeWriter();
@@ -1393,6 +1392,7 @@ public final class AcpClient implements AutoCloseable {
         cancelAllPermissions();
         permissionExecutor.shutdownNow();
         completePendingExceptionally(new AcpException("ACP client closed"));
+        legacyModels.clear();
         closeWriter();
         transport.close();
     }
@@ -1430,20 +1430,20 @@ public final class AcpClient implements AutoCloseable {
 
     // ACP JSON object maps parsed by Json always have String keys.
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> object(final Object value) {
+    static Map<String, Object> object(final Object value) {
         if (!(value instanceof Map<?, ?> map)) {
             throw new IllegalArgumentException("ACP value must be an object");
         }
         return (Map<String, Object>) map;
     }
 
-    private static Map<String, Object> objectOrEmpty(final Object value) {
+    static Map<String, Object> objectOrEmpty(final Object value) {
         return value == null ? Map.of() : object(value);
     }
 
     // instanceof List<?> verifies the ACP JSON array before narrowing to List<Object>.
     @SuppressWarnings("unchecked")
-    private static List<Object> list(final Object value) {
+    static List<Object> list(final Object value) {
         if (value == null) return List.of();
         if (!(value instanceof List<?> list)) {
             throw new IllegalArgumentException("ACP value must be an array");
@@ -1458,11 +1458,11 @@ public final class AcpClient implements AutoCloseable {
         throw new IllegalArgumentException("ACP id must be an integer");
     }
 
-    private static String string(final Object value) {
+    static String string(final Object value) {
         return value instanceof String text ? text : null;
     }
 
-    private static String display(final Object value) {
+    static String display(final Object value) {
         final String text = string(value);
         return text == null ? "" : text;
     }

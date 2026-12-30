@@ -13,6 +13,7 @@ import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpPlanTracker;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
+import dev.turboism.plugin.acp.support.NativeCustomModelDiscovery;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.Dimension;
 import java.awt.event.InputEvent;
@@ -40,6 +41,55 @@ final class AcpChatWindowTest {
         assertEquals("", AcpChatWindow.sessionDateTime("active", java.time.ZoneId.of("UTC")));
         assertEquals("", AcpChatWindow.sessionDateTime("", java.time.ZoneId.of("UTC")));
         assertEquals("invalid", AcpChatWindow.sessionDateTime("invalid", java.time.ZoneId.of("UTC")));
+    }
+
+    @Test
+    void modelChoicesIncludePersistedCustomModelsWithoutDuplicates() {
+        final AcpConfigOption model = new AcpConfigOption(
+                "model",
+                "Model",
+                "current-custom",
+                java.util.List.of(new AcpConfigOption.Choice("model-a", "Model A")));
+        assertEquals(
+                java.util.List.of("model-a", "provider/custom", "current-custom"),
+                AcpComposerOptionsPresenter.modelChoices(
+                                model, java.util.List.of("provider/custom", "model-a", "bad model"))
+                        .stream()
+                        .map(AcpConfigOption.Choice::value)
+                        .toList());
+    }
+
+    @Test
+    void modelChoicesMergeDeepSeekDiscoveryAndEncodeOpaqueProtocolValues() {
+        final String current = "[\"deepseek-official\",\"deepseek-v4-flash\"]";
+        final AcpConfigOption grouped = new AcpConfigOption(
+                "model",
+                "Model",
+                "model",
+                "",
+                current,
+                java.util.List.of(new AcpConfigOption.Choice(current, "DeepSeek Flash")));
+        final NativeCustomModelDiscovery.DiscoveredModel discovered = new NativeCustomModelDiscovery.DiscoveredModel(
+                "my-gateway/custom-a", "Custom A", "My Gateway/custom-a");
+        final var encoded = AcpComposerOptionsPresenter.modelChoices(
+                grouped, java.util.List.of("manual-provider/manual-model"), java.util.List.of(discovered));
+        assertEquals(
+                java.util.List.of(current, "[\"my-gateway\",\"custom-a\"]", "[\"manual-provider\",\"manual-model\"]"),
+                encoded.stream().map(AcpConfigOption.Choice::value).toList());
+        assertEquals("Custom A", encoded.get(1).name());
+        assertEquals("My Gateway/custom-a", encoded.get(1).description());
+
+        final AcpConfigOption legacy = new AcpConfigOption(
+                "model", "Model", "existing", java.util.List.of(new AcpConfigOption.Choice("existing", "Existing")));
+        assertEquals(
+                java.util.List.of("existing", "my-gateway/custom-a", "manual-provider/manual-model"),
+                AcpComposerOptionsPresenter.modelChoices(
+                                legacy,
+                                java.util.List.of("manual-provider/manual-model"),
+                                java.util.List.of(discovered))
+                        .stream()
+                        .map(AcpConfigOption.Choice::value)
+                        .toList());
     }
 
     @Test

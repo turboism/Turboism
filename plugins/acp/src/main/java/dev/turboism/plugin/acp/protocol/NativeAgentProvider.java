@@ -2,6 +2,7 @@ package dev.turboism.plugin.acp.protocol;
 
 import static dev.turboism.plugin.acp.protocol.NativeAgentTransport.*;
 
+import dev.turboism.plugin.acp.support.NativeCustomModelDiscovery;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
 /** Provider-specific operations behind the existing normalized conversation boundary. */
@@ -18,6 +20,11 @@ abstract class NativeAgentProvider implements AutoCloseable {
     private CompletableFuture<String> activePrompt;
     private boolean requiresReconnection;
     volatile boolean cancelled;
+    static final String MODEL_OPTION = "model";
+    private static final String INVALID_MODEL_ID = "Invalid native model ID";
+    private static final String CHOICE_VALUE = "value";
+    private static final String CHOICE_NAME = "name";
+    private static final String CHOICE_DESCRIPTION = "description";
     final Object configLock = new Object();
     final Map<String, String> selected = new LinkedHashMap<>();
     final Map<String, List<Map<String, String>>> choices = new LinkedHashMap<>();
@@ -34,10 +41,42 @@ abstract class NativeAgentProvider implements AutoCloseable {
 
     void configure(final String id, final String value) throws Exception {
         synchronized (configLock) {
-            if (choices.getOrDefault(id, List.of()).stream()
-                    .noneMatch(option -> option.get("value").equals(value)))
-                throw new IOException("Unknown native agent option");
+            final List<Map<String, String>> options = choices.getOrDefault(id, List.of());
+            final boolean known = options.stream().anyMatch(option -> Objects.equals(option.get("value"), value));
+            if (!known) {
+                if (!MODEL_OPTION.equals(id)) throw new IOException("Unknown native agent option");
+                requireCustomModelId(value);
+                final ArrayList<Map<String, String>> updated = new ArrayList<>(options);
+                updated.add(Map.of("value", value, "name", value, "description", value));
+                choices.put(id, List.copyOf(updated));
+            }
             selected.put(id, value);
+        }
+    }
+
+    static String requireCustomModelId(final String value) throws IOException {
+        if (!NativeCustomModelDiscovery.isValidModelId(value)) throw new IOException(INVALID_MODEL_ID);
+        return value;
+    }
+
+    final Map<String, String> modelEnvironment() {
+        final LinkedHashMap<String, String> environment = new LinkedHashMap<>();
+        try {
+            environment.putAll(System.getenv());
+        } catch (SecurityException denied) {
+            // Launch overrides remain readable when process environment access is denied.
+        }
+        environment.putAll(host.launch().environment());
+        return environment;
+    }
+
+    final Path modelHomeDirectory() {
+        final String home = System.getProperty("user.home", "");
+        if (home.isBlank()) return null;
+        try {
+            return Path.of(home);
+        } catch (RuntimeException invalid) {
+            return null;
         }
     }
 

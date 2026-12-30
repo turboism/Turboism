@@ -35,15 +35,15 @@
   }, {
     "id": "turboism.config.plugin.read",
     "scope": "application",
-    "reason": "Restores the selected agent, optional custom command, active durable session identifier, target SDK preference, user-authored initial instructions, and onboarding guide state."
+    "reason": "Restores the selected agent, optional custom command, active durable session identifier, target SDK preference, user-authored initial instructions, onboarding guide state, and non-secret custom model IDs."
   }, {
     "id": "turboism.config.plugin.write",
     "scope": "application",
-    "reason": "Persists the selected agent, optional custom command, session state, target SDK preference, user-authored initial instructions, and onboarding guide completion; agent credentials and MCP authorization are never stored."
+    "reason": "Persists the selected agent, optional custom command, session state, target SDK preference, user-authored initial instructions, onboarding guide completion, and non-secret custom model IDs; agent credentials and MCP authorization are never stored."
   }, {
     "id": "turboism.file.read",
     "scope": "application",
-    "reason": "Detects agent executables and reads user-selected attachments and local image references for the conversation."
+    "reason": "Detects agent executables, reads local agent configuration for custom model discovery, and reads user-selected attachments and local image references."
   }, {
     "id": "turboism.file.write",
     "scope": "application",

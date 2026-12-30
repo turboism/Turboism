@@ -51,6 +51,7 @@ checkpoint.status.undone-tag
 checkpoint.summary.steps-only
 checkpoint.summary.steps-with-labels
 composer.command-completion
+composer.custom-model
 composer.effort
 composer.filter-options
 composer.message-hint
@@ -75,6 +76,11 @@ confirm.custom-command.intro
 confirm.custom-command.message
 confirm.custom-command.question
 confirm.custom-command.title
+custom-model.cancel
+custom-model.confirm
+custom-model.invalid
+custom-model.prompt
+custom-model.title
 guide.nav.finish
 guide.nav.next
 guide.nav.previous

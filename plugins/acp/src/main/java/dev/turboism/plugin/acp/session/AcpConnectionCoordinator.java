@@ -319,7 +319,7 @@ final class AcpConnectionCoordinator {
                         restored,
                         () -> controller.view.showConnected(
                                 connected.agentInfo(),
-                                restored.configOptions(),
+                                controller.enrichedConfigOptions(restored.configOptions()),
                                 restored.durableSessionsAvailable(),
                                 restored.mcpAttachment()))) {
                     return;
@@ -352,7 +352,7 @@ final class AcpConnectionCoordinator {
                     controller.view.clearTranscript();
                     controller.view.showConnected(
                             connected.agentInfo(),
-                            restored.configOptions(),
+                            controller.enrichedConfigOptions(restored.configOptions()),
                             restored.durableSessionsAvailable(),
                             restored.mcpAttachment());
                 })) {

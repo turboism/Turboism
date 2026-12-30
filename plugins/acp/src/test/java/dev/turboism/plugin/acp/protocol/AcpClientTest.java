@@ -163,6 +163,140 @@ final class AcpClientTest {
     }
 
     @Test
+    void synthesizesModelOptionFromLegacyModelsAndUsesSetModel() throws Exception {
+        final AtomicReference<Map<String, Object>> setModel = new AtomicReference<>();
+        try (ScriptedTransport transport = new ScriptedTransport((request, output) -> {
+                    final String method = string(request.get("method"));
+                    final long id = (Long) request.get("id");
+                    if ("initialize".equals(method)) {
+                        output.response(id, initializeResult());
+                    } else if ("session/new".equals(method)) {
+                        output.response(
+                                id,
+                                Map.of(
+                                        "sessionId",
+                                        "legacy-session",
+                                        "configOptions",
+                                        List.of(Map.of(
+                                                "id",
+                                                "gateway",
+                                                "name",
+                                                "Gateway",
+                                                "type",
+                                                "select",
+                                                "currentValue",
+                                                "gateway-a",
+                                                "options",
+                                                List.of(Map.of("value", "gateway-a", "name", "Gateway A")))),
+                                        "models",
+                                        Map.of(
+                                                "availableModels",
+                                                List.of(
+                                                        Map.of(
+                                                                "modelId",
+                                                                "custom-a",
+                                                                "name",
+                                                                "Custom A",
+                                                                "description",
+                                                                "Provider A"),
+                                                        Map.of("modelId", "custom-b", "name", "Custom B")),
+                                                "currentModelId",
+                                                "custom-a")));
+                    } else if ("session/set_model".equals(method)) {
+                        setModel.set(object(request.get("params")));
+                        output.response(id, Map.of());
+                    }
+                });
+                AcpClient client = new AcpClient(transport, new AcpListener() {})) {
+            client.initialize(Duration.ofSeconds(2));
+            final AcpSession session = client.newSession(Path.of("."), null, Duration.ofSeconds(2));
+            assertEquals("legacy-session", session.sessionId());
+            final AcpConfigOption model = session.option("model");
+            assertNotNull(model);
+            assertEquals("model", model.id());
+            assertEquals("model", model.category());
+            assertEquals("custom-a", model.currentValue());
+            assertEquals(
+                    List.of(
+                            new AcpConfigOption.Choice("custom-a", "Custom A", "Provider A"),
+                            new AcpConfigOption.Choice("custom-b", "Custom B", "")),
+                    model.choices());
+            assertEquals("gateway-a", session.option("gateway").currentValue());
+
+            final List<AcpConfigOption> updated = client.setConfigOption("legacy-session", "model", "custom-b")
+                    .result()
+                    .get(2, TimeUnit.SECONDS);
+            assertNotNull(setModel.get());
+            assertEquals("legacy-session", setModel.get().get("sessionId"));
+            assertEquals("custom-b", setModel.get().get("modelId"));
+            assertEquals(
+                    "custom-b",
+                    updated.stream()
+                            .filter(option -> option.id().equals("model"))
+                            .findFirst()
+                            .orElseThrow()
+                            .currentValue());
+            assertEquals(
+                    "gateway-a",
+                    updated.stream()
+                            .filter(option -> option.id().equals("gateway"))
+                            .findFirst()
+                            .orElseThrow()
+                            .currentValue());
+        }
+    }
+
+    @Test
+    void keepsConfigOptionsModelOptionWhenLegacyModelsAreAlsoPresent() throws Exception {
+        final AtomicReference<String> configMethod = new AtomicReference<>();
+        try (ScriptedTransport transport = new ScriptedTransport((request, output) -> {
+                    final String method = string(request.get("method"));
+                    final long id = (Long) request.get("id");
+                    if ("initialize".equals(method)) {
+                        output.response(id, initializeResult());
+                    } else if ("session/new".equals(method)) {
+                        output.response(
+                                id,
+                                Map.of(
+                                        "sessionId",
+                                        "config-session",
+                                        "configOptions",
+                                        options("gateway", "model-a"),
+                                        "models",
+                                        Map.of(
+                                                "availableModels",
+                                                List.of(Map.of("modelId", "legacy-b", "name", "Legacy B")),
+                                                "currentModelId",
+                                                "legacy-b")));
+                    } else if ("session/set_config_option".equals(method)) {
+                        configMethod.set(method);
+                        output.response(id, Map.of("configOptions", options("gateway", "model-b")));
+                    } else if ("session/set_model".equals(method)) {
+                        configMethod.set(method);
+                        output.response(id, Map.of());
+                    }
+                });
+                AcpClient client = new AcpClient(transport, new AcpListener() {})) {
+            client.initialize(Duration.ofSeconds(2));
+            final AcpSession session = client.newSession(Path.of("."), null, Duration.ofSeconds(2));
+            assertEquals("model-a", session.option("model").currentValue());
+            assertTrue(session.option("model").choices().stream()
+                    .noneMatch(choice -> choice.value().equals("legacy-b")));
+            final List<AcpConfigOption> updated = client.setConfigOption("config-session", "model", "model-b")
+                    .result()
+                    .get(2, TimeUnit.SECONDS);
+            assertEquals("session/set_config_option", configMethod.get());
+            assertEquals(
+                    "model-b",
+                    updated.stream()
+                            .filter(option -> option.id().equals("model"))
+                            .findFirst()
+                            .orElseThrow()
+                            .currentValue());
+        }
+    }
+
+    @Test
     void exposesGroupedSelectChoicesInAgentOrder() throws Exception {
         final String firstModel = "[\"deepseek-official\",\"deepseek-v4-flash\"]";
         final String secondModel = "[\"another-provider\",\"another-model\"]";

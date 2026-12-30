@@ -70,7 +70,7 @@ final class AcpThemeControls {
 
     static final int SCROLL_ITEM_THRESHOLD = 8;
     static final int FILTER_ITEM_THRESHOLD = 10;
-    static final int MAX_POPUP_SCROLL_HEIGHT = 256;
+    static final int MAX_POPUP_SCROLL_HEIGHT = 252;
     static final String POPUP_PROPERTY = "acp.popup-menu";
     static final String PRESERVE_FOREGROUND_PROPERTY = "acp.preserve-foreground";
     static final String MUTED_FOREGROUND_PROPERTY = "acp.muted-foreground";
@@ -705,7 +705,6 @@ final class AcpThemeControls {
             footerItems.add(item);
             return item;
         }
-
         /** Finalizes the layout as either a flat compact menu or a bounded scrollable list. */
         ThemedPopupMenu finish() {
             if (built) return this;
@@ -967,6 +966,7 @@ final class AcpThemeControls {
             for (ThemedMenuItem item : choices) {
                 if (item.isVisible() && item.isEnabled()) result.add(item);
             }
+            if (filterField != null && !filterField.getText().isBlank()) return result;
             for (Component footer : footerItems) {
                 if (footer instanceof ThemedMenuItem item && item.isVisible() && item.isEnabled()) {
                     result.add(item);

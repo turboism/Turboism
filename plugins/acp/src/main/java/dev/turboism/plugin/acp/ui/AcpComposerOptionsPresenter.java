@@ -7,7 +7,10 @@ import dev.turboism.plugin.acp.protocol.NativeCodexProvider;
 import dev.turboism.plugin.acp.session.AcpChatController;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpPlanTracker;
+import dev.turboism.plugin.acp.support.AcpPluginSettings;
 import dev.turboism.plugin.acp.support.AcpTargetSdk;
+import dev.turboism.plugin.acp.support.CustomModelOptionMerger;
+import dev.turboism.plugin.acp.support.NativeCustomModelDiscovery;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -15,8 +18,10 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -28,10 +33,18 @@ import javax.swing.JScrollPane;
 
 final class AcpComposerOptionsPresenter {
 
+    private static final String SETTINGS_SAVE_FAILED = "status.settings-save-failed";
+    private static final String DEEPSEEK_AGENT_ID = "deepseek";
+    private static final String USER_HOME_PROPERTY = "user.home";
     final AcpChatWindow window;
+    AcpPluginSettings settings;
 
     AcpComposerOptionsPresenter(final AcpChatWindow window) {
         this.window = Objects.requireNonNull(window, "window");
+    }
+
+    void setSettings(final AcpPluginSettings settings) {
+        this.settings = settings;
     }
 
     void bindExtendedControls(final java.util.function.Consumer<AcpChatController.PermissionMode> action) {
@@ -59,6 +72,8 @@ final class AcpComposerOptionsPresenter {
         window.composerOptionButtons.clear();
         final List<AcpConfigOption> ordered = new ArrayList<>(options);
         ordered.sort(java.util.Comparator.comparingInt(AcpComposerOptionsPresenter::composerOptionOrder));
+        final List<String> customModels = persistedCustomModels();
+        final List<NativeCustomModelDiscovery.DiscoveredModel> discoveredModels = discoveredCustomModels();
         boolean hasAgentPermissionOption = false;
         for (AcpConfigOption option : ordered) {
             if (NativeCodexProvider.PERSISTENT_OPTION.equals(option.id())) {
@@ -67,9 +82,11 @@ final class AcpComposerOptionsPresenter {
             }
             final int role = composerOptionOrder(option);
             if (role == 2) hasAgentPermissionOption = true;
+            final List<AcpConfigOption.Choice> availableChoices =
+                    role == 0 ? modelChoices(option, customModels, discoveredModels) : option.choices();
             final boolean isAutoPermissionOverride =
                     role == 2 && window.permissionMode == AcpChatController.PermissionMode.AUTO;
-            final String confirmedLabel = option.choices().stream()
+            final String confirmedLabel = availableChoices.stream()
                     .filter(choice -> choice.value().equals(option.currentValue()))
                     .map(AcpConfigOption.Choice::name)
                     .findFirst()
@@ -97,7 +114,7 @@ final class AcpComposerOptionsPresenter {
             final AcpThemeControls.ThemedPopupMenu menu =
                     new AcpThemeControls.ThemedPopupMenu(window.localization.text("composer.filter-options"));
             final javax.swing.Icon modelChoiceIcon = role == 0 ? AcpAgentIcons.icon(window.agentId()) : null;
-            for (AcpConfigOption.Choice choice : option.choices()) {
+            for (AcpConfigOption.Choice choice : availableChoices) {
                 final boolean selectedChoice =
                         !isAutoPermissionOverride && choice.value().equals(option.currentValue());
                 final String secondary = role == 0 ? modelChannelSubtitle(choice, window.agentId()) : "";
@@ -115,6 +132,12 @@ final class AcpComposerOptionsPresenter {
                     window.sessionPresenter.showConfigUpdating(option.id());
                     window.onConfig.accept(option.id(), choice.value());
                 });
+            }
+            if (role == 0) {
+                menu.addFooterAction(
+                        CUSTOM_MODEL_ACTION,
+                        window.localization.text(CUSTOM_MODEL_MENU_LABEL),
+                        () -> promptAndApplyCustomModel(option, button));
             }
             if (role == 2 && window.extendedControlsBound) {
                 menu.addChoice(window.localization.text("permission.mode.auto"), isAutoPermissionOverride, null, () -> {
@@ -199,6 +222,66 @@ final class AcpComposerOptionsPresenter {
             });
         }
         AcpThemeControls.attachPopup(window.composerTargetSdk, menu.finish());
+    }
+
+    static List<AcpConfigOption.Choice> modelChoices(final AcpConfigOption option, final List<String> customModels) {
+        return CustomModelOptionMerger.modelChoices(option, customModels, List.of());
+    }
+
+    static List<AcpConfigOption.Choice> modelChoices(
+            final AcpConfigOption option,
+            final List<String> customModels,
+            final List<NativeCustomModelDiscovery.DiscoveredModel> discoveredModels) {
+        return CustomModelOptionMerger.modelChoices(option, customModels, discoveredModels);
+    }
+
+    private List<String> persistedCustomModels() {
+        return settings == null ? List.of() : settings.customModels(window.agentId());
+    }
+
+    private List<NativeCustomModelDiscovery.DiscoveredModel> discoveredCustomModels() {
+        if (!DEEPSEEK_AGENT_ID.equals(window.agentId())) return List.of();
+        return NativeCustomModelDiscovery.discoverDeepSeekModels(processEnvironment(), processHome())
+                .models();
+    }
+
+    private static Map<String, String> processEnvironment() {
+        try {
+            return System.getenv();
+        } catch (SecurityException denied) {
+            return Map.of();
+        }
+    }
+
+    private static Path processHome() {
+        final String home = System.getProperty(USER_HOME_PROPERTY, "");
+        if (home.isBlank()) return null;
+        try {
+            return Path.of(home);
+        } catch (RuntimeException invalid) {
+            return null;
+        }
+    }
+
+    private void promptAndApplyCustomModel(final AcpConfigOption option, final JButton button) {
+        if (!button.isEnabled() || window.applyingOptions || window.configUpdating) return;
+        final String modelId = window.dialogs.promptCustomModelId();
+        if (modelId == null) return;
+        if (settings != null && !settings.addCustomModel(window.agentId(), modelId)) {
+            window.transcriptRenderer.appendError(window.localization.text(SETTINGS_SAVE_FAILED));
+            return;
+        }
+        final String configValue = CustomModelOptionMerger.configValue(option, modelId);
+        if (configValue == null) {
+            window.transcriptRenderer.appendError(window.localization.text(CUSTOM_MODEL_INVALID));
+            return;
+        }
+        if (configValue.equals(option.currentValue()) || modelId.equals(option.currentValue())) {
+            window.sessionPresenter.showConfigOptions(window.currentConfigOptions);
+            return;
+        }
+        window.sessionPresenter.showConfigUpdating(option.id());
+        window.onConfig.accept(option.id(), configValue);
     }
 
     static String modelChannelSubtitle(final AcpConfigOption.Choice choice, final String selectedAgentId) {

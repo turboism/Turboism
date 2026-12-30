@@ -289,6 +289,43 @@ final class AcpPluginSettingsTest {
         assertEquals(1, config.readCloseCount);
     }
 
+    @Test
+    void customModelsPersistPerAgentWithValidationBoundsAndRollback() {
+        final MemoryConfig config = new MemoryConfig();
+        try (AcpPluginSettings settings = new AcpPluginSettings(config, logger())) {
+            assertTrue(settings.customModels("codex").isEmpty());
+            assertTrue(settings.addCustomModel("codex", "third-party/model-a"));
+            assertTrue(settings.addCustomModel("codex", "third-party/model-a"));
+            assertTrue(settings.addCustomModel("codex", "model-b"));
+            assertTrue(settings.addCustomModel("claude", "claude-custom"));
+            assertEquals(List.of("third-party/model-a", "model-b"), settings.customModels("codex"));
+            assertEquals(List.of("claude-custom"), settings.customModels("claude"));
+            assertFalse(settings.addCustomModel("codex", "bad model"));
+            assertFalse(settings.addCustomModel("codex", ""));
+            assertFalse(settings.addCustomModel("bad agent!", "valid-model"));
+            assertFalse(settings.removeCustomModel("codex", "missing"));
+            assertTrue(settings.removeCustomModel("codex", "model-b"));
+            assertEquals(List.of("third-party/model-a"), settings.customModels("codex"));
+
+            config.failKey = "customModels.codex";
+            assertFalse(settings.addCustomModel("codex", "rollback-model"));
+            assertEquals(List.of("third-party/model-a"), settings.customModels("codex"));
+
+            for (int index = 0; index < AcpPluginSettings.MAX_CUSTOM_MODELS_PER_AGENT; index++) {
+                assertTrue(settings.addCustomModel("pi", "model-" + index));
+            }
+            assertFalse(settings.addCustomModel("pi", "overflow-model"));
+        }
+        try (AcpPluginSettings reopened = new AcpPluginSettings(config, logger())) {
+            assertEquals(List.of("third-party/model-a"), reopened.customModels("codex"));
+            assertEquals(List.of("claude-custom"), reopened.customModels("claude"));
+            assertFalse(reopened.customModels("codex").contains("rollback-model"));
+            assertEquals(
+                    AcpPluginSettings.MAX_CUSTOM_MODELS_PER_AGENT,
+                    reopened.customModels("pi").size());
+        }
+    }
+
     private static PluginLogger logger() {
         return Stubs.noopLogger();
     }
