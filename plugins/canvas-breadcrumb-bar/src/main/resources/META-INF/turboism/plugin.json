@@ -1,0 +1,64 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.plugin.canvas-breadcrumb-bar",
+  "name": "Canvas Breadcrumb Bar",
+  "version": "0.70.19",
+  "description": "Displays an interactive deformer hierarchy breadcrumb bar above the modeling canvas for one-click ancestor/child navigation.",
+  "entrypoints": [ "dev.turboism.plugin.canvasbreadcrumbbar.CanvasBreadcrumbBarPlugin" ],
+  "turboismApi": "[0.70.19,)",
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [ ],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
+  },
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Register breadcrumb selection and viewport focus actions."
+  }, {
+    "id": "turboism.ui.toolbar.main.contribute",
+    "scope": "application",
+    "reason": "Mount the declarative breadcrumb bar strip above the modeling canvas."
+  }, {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Read deformer and ArtMesh parent chains and direct children in the active model."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Update active modeling object selection when clicking breadcrumb nodes or dropdown items."
+  }, {
+    "id": "turboism.cubism.mesh.read",
+    "scope": "application",
+    "reason": "Select ArtMesh targets through ModelSelectionService."
+  }, {
+    "id": "turboism.cubism.project.read",
+    "scope": "application",
+    "reason": "Observe active document switches and closes to refresh or hide the breadcrumb bar."
+  }, {
+    "id": "turboism.cubism.selection.observe",
+    "scope": "application",
+    "reason": "Receive selection change events and query the current modeling selection."
+  }, {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Subscribe to selection, model-object, history, and document lifecycle events for purely event-driven refresh."
+  } ],
+  "capabilities": [ "cubism.model.read", "cubism.model.write", "ui.toolbar.main.contribute" ],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "none"
+  },
+  "lifecycle": {
+    "hotReload": true
+  },
+  "tags": [ "breadcrumb", "deformer", "hierarchy", "navigation", "canvas" ],
+  "category": "workflow"
+}

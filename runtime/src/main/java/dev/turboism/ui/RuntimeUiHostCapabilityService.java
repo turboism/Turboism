@@ -35,6 +35,7 @@ import dev.turboism.sdk.ui.ViewportSnapshot;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.context.ContextSourceSnapshot;
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
+import dev.turboism.sdk.ui.toolbar.HorizontalPanelContribution;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
 import dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry;
 import dev.turboism.ui.contribution.EditorUiContribution;
@@ -124,22 +125,7 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
     private static final String MAIN_FRAME_CLASS =
             ReviewedResourceTable.baselineValue(UI_HOST_READINESS_TABLE, "mainFrameClass");
     private static final int MAX_TRANSIENT_ENTRIES = 64;
-    private static final PluginLogger NOOP_LOGGER = new PluginLogger() {
-        @Override
-        public void debug(final String message) {}
-
-        @Override
-        public void info(final String message) {}
-
-        @Override
-        public void warn(final String message) {}
-
-        @Override
-        public void error(final String message) {}
-
-        @Override
-        public void error(final String message, final Throwable throwable) {}
-    };
+    private static final PluginLogger NOOP_LOGGER = HorizontalToolbarProviderSupport.NOOP_LOGGER;
 
     private final StatusToolbarAdapter statusToolbarAdapter;
     private final UiSurfaceAdapter uiSurfaceAdapter;
@@ -164,6 +150,7 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
             new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<VerticalToolbarContribution> verticalToolbars = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<HorizontalToolbarContribution> horizontalToolbars = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<HorizontalPanelContribution> horizontalPanels = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<PaletteToolbarRegistry.PaletteToolbarContribution> paletteToolbars =
             new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<PaletteFilterRegistry.PaletteFilterContribution> paletteFilters =
@@ -996,6 +983,14 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
         permissionChecker.check(UI_TOOLBAR_MAIN_CONTRIBUTE, "ui.horizontal-toolbar.contribute");
         return authoritativeRegistration(
                 EditorUiFamily.HORIZONTAL_TOOLBAR, contribution.contributionId(), 0, contribution, horizontalToolbars);
+    }
+
+    @Override
+    public Registration contributeHorizontalPanel(final HorizontalPanelContribution contribution) {
+        Objects.requireNonNull(contribution, "contribution");
+        permissionChecker.check(UI_TOOLBAR_MAIN_CONTRIBUTE, "ui.horizontal-panel.contribute");
+        return authoritativeRegistration(
+                EditorUiFamily.HORIZONTAL_TOOLBAR, contribution.contributionId(), 0, contribution, horizontalPanels);
     }
 
     @Override

@@ -8,7 +8,9 @@ import dev.turboism.ui.contribution.EditorUiContributionProvider;
 import dev.turboism.ui.contribution.EditorUiProviderAdmission;
 import dev.turboism.ui.host.EditorUiFamily;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /** Reversible horizontal tool-strip provider shared by fake and verified host operations. */
@@ -48,6 +50,11 @@ public final class HorizontalToolbarContributionProvider implements EditorUiCont
     }
 
     @Override
+    public boolean supportsIncrementalReconcile() {
+        return true;
+    }
+
+    @Override
     public Registration apply(final long hostGeneration, final List<EditorUiContribution<?>> contributions) {
         if (!admission.isAdmittedTo(hostGeneration)) {
             throw new IllegalStateException("horizontal-toolbar provider admission is stale");
@@ -55,39 +62,117 @@ public final class HorizontalToolbarContributionProvider implements EditorUiCont
         final List<HorizontalToolbarContributionDescriptor> descriptors = contributions.stream()
                 .map(HorizontalToolbarContributionDescriptor::from)
                 .toList();
-        final Reconciler reconciler = new Reconciler(descriptors);
-        reconciler.reconcile();
-        final Registration rebuild = host.onRebuild(reconciler::reconcile);
-        return () -> Registrations.closeReverseThrowingFirst(List.of(rebuild, reconciler));
+        final Session session = new Session(hostGeneration);
+        session.reconcile(descriptors);
+        session.bindRebuild();
+        return session;
     }
 
-    private final class Reconciler implements Registration {
-        private final List<HorizontalToolbarContributionDescriptor> descriptors;
-        private final List<Registration> installed = new ArrayList<>();
+    @Override
+    public Registration reconcile(
+            final long hostGeneration, final List<EditorUiContribution<?>> contributions, final Registration existing) {
+        if (!admission.isAdmittedTo(hostGeneration)) {
+            throw new IllegalStateException("horizontal-toolbar provider admission is stale");
+        }
+        final List<HorizontalToolbarContributionDescriptor> descriptors = contributions.stream()
+                .map(HorizontalToolbarContributionDescriptor::from)
+                .toList();
+        if (existing instanceof Session session && session.hostGeneration == hostGeneration && !session.isClosed()) {
+            session.reconcile(descriptors);
+            return session;
+        }
+        if (existing != null) {
+            existing.close();
+        }
+        final Session next = new Session(hostGeneration);
+        next.reconcile(descriptors);
+        next.bindRebuild();
+        return next;
+    }
+
+    private final class Session implements Registration {
+        private final long hostGeneration;
+        private final Map<String, InstalledEntry> installed = new LinkedHashMap<>();
+        private List<HorizontalToolbarContributionDescriptor> lastDescriptors = List.of();
+        private Registration rebuildRegistration = () -> {};
         private boolean closed;
 
-        private Reconciler(final List<HorizontalToolbarContributionDescriptor> descriptors) {
-            this.descriptors = List.copyOf(descriptors);
+        private Session(final long hostGeneration) {
+            this.hostGeneration = hostGeneration;
         }
 
-        private synchronized void reconcile() {
+        private synchronized boolean isClosed() {
+            return closed;
+        }
+
+        private synchronized void bindRebuild() {
             if (closed) {
                 return;
             }
-            Registrations.closeReverseThrowingFirst(installed);
+            rebuildRegistration = host.onRebuild(this::rebuildAll);
+        }
+
+        private synchronized void rebuildAll() {
+            if (closed) {
+                return;
+            }
+            final List<Registration> toClose = new ArrayList<>(installed.size());
+            for (final InstalledEntry entry : installed.values()) {
+                toClose.add(entry.registration());
+            }
             installed.clear();
-            final List<Registration> next = new ArrayList<>();
-            try {
-                for (final HorizontalToolbarContributionDescriptor descriptor : descriptors) {
-                    next.add(host.attach(
-                            descriptor,
-                            actionId ->
-                                    actionRouter.invoke(descriptor.pluginId(), actionId, java.util.Optional.empty())));
+            Registrations.closeReverseThrowingFirst(toClose);
+            reconcile(lastDescriptors);
+        }
+
+        private synchronized void reconcile(final List<HorizontalToolbarContributionDescriptor> descriptors) {
+            if (closed) {
+                return;
+            }
+            lastDescriptors = List.copyOf(descriptors);
+            final Map<String, HorizontalToolbarContributionDescriptor> desired = new LinkedHashMap<>();
+            for (final HorizontalToolbarContributionDescriptor descriptor : descriptors) {
+                desired.put(key(descriptor), descriptor);
+            }
+
+            final List<Registration> removals = new ArrayList<>();
+            final var iterator = installed.entrySet().iterator();
+            while (iterator.hasNext()) {
+                final Map.Entry<String, InstalledEntry> entry = iterator.next();
+                if (!desired.containsKey(entry.getKey())) {
+                    removals.add(entry.getValue().registration());
+                    iterator.remove();
                 }
-                installed.addAll(next);
+            }
+            Registrations.closeReverseThrowingFirst(removals);
+
+            final List<Registration> newlyAttached = new ArrayList<>();
+            try {
+                for (final Map.Entry<String, HorizontalToolbarContributionDescriptor> entry : desired.entrySet()) {
+                    final String id = entry.getKey();
+                    final HorizontalToolbarContributionDescriptor descriptor = entry.getValue();
+                    final InstalledEntry existing = installed.get(id);
+                    if (existing != null) {
+                        if (existing.descriptor().equals(descriptor)) {
+                            continue;
+                        }
+                        if (existing.registration()
+                                        instanceof HorizontalToolbarHostOperations.UpdatableRegistration updatable
+                                && updatable.update(descriptor)) {
+                            installed.put(id, new InstalledEntry(descriptor, existing.registration()));
+                            continue;
+                        }
+                        existing.registration().close();
+                        installed.remove(id);
+                    }
+                    final Registration reg = host.attach(
+                            descriptor,
+                            (actionId, uiEvent) -> actionRouter.invoke(descriptor.pluginId(), actionId, uiEvent));
+                    newlyAttached.add(reg);
+                    installed.put(id, new InstalledEntry(descriptor, reg));
+                }
             } catch (RuntimeException | Error failure) {
-                Registrations.closeReverseThrowingFirst(next);
-                installed.clear();
+                Registrations.closeReverseThrowingFirst(newlyAttached);
                 throw failure;
             }
         }
@@ -98,8 +183,20 @@ public final class HorizontalToolbarContributionProvider implements EditorUiCont
                 return;
             }
             closed = true;
-            Registrations.closeReverseThrowingFirst(installed);
+            final List<Registration> toClose = new ArrayList<>(installed.size() + 1);
+            toClose.add(rebuildRegistration);
+            for (final InstalledEntry entry : installed.values()) {
+                toClose.add(entry.registration());
+            }
             installed.clear();
+            rebuildRegistration = () -> {};
+            Registrations.closeReverseThrowingFirst(toClose);
+        }
+
+        private static String key(final HorizontalToolbarContributionDescriptor descriptor) {
+            return descriptor.pluginId() + ":" + descriptor.contributionId();
         }
     }
+
+    private record InstalledEntry(HorizontalToolbarContributionDescriptor descriptor, Registration registration) {}
 }
