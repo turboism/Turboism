@@ -844,8 +844,8 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             final int entryIndex = entries.size();
             final boolean settled = !groupActive && entryIndex < resolvedPosition - 1;
             final EditorHistoryMetadataRegistry.EntryMetadata metadata = EditorHistoryMetadataRegistry.metadata(edit);
-            final SwingUndoDecoderRegistry.SwingDecodeResult decoded =
-                    resolveSwingDecode(swingResolver, edit, metadata, settled);
+            final SwingUndoDecoderRegistry.SwingDecodeResult decoded = EditorHistorySnapshotSupport.resolveSwingDecode(
+                    swingResolver, swingDecoders, swingDecodeCount, edit, metadata, settled);
             final boolean observedFromSwing = metadata.observedSwing()
                     .flatMap(previous -> metadata.observedDetail().filter(previous.detail()::equals))
                     .isPresent();
@@ -875,26 +875,6 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 canRedo,
                 scopeId,
                 managerId);
-    }
-
-    private SwingUndoDecoderRegistry.SwingDecodeResult resolveSwingDecode(
-            final VerifiedMemberResolver swingResolver,
-            final Object edit,
-            final EditorHistoryMetadataRegistry.EntryMetadata metadata,
-            final boolean settled) {
-        final Optional<SwingUndoDecoderRegistry.SwingDecodeResult> cached = metadata.observedSwing();
-        if (cached.isPresent() && swingObservedUsable(swingResolver, edit, cached.orElseThrow(), settled)) {
-            return cached.orElseThrow();
-        }
-        swingDecodeCount.incrementAndGet();
-        final SwingUndoDecoderRegistry.SwingDecodeResult decoded = swingDecoders.decode(swingResolver, edit);
-        if (decoded.detail()
-                .degradationCode()
-                .filter("history.swing.decoder-failed"::equals)
-                .isEmpty()) {
-            EditorHistoryMetadataRegistry.cacheSwingDecode(edit, decoded);
-        }
-        return decoded;
     }
 
     private static final Set<String> LEGACY_HISTORY_READ_ALIASES =

@@ -22,6 +22,7 @@ class UniformLocationHookBridgeTest {
         boolean shared;
         boolean created = true;
         int sharedReads;
+        int createdReads;
 
         public boolean isShared() {
             sharedReads++;
@@ -29,6 +30,7 @@ class UniformLocationHookBridgeTest {
         }
 
         public boolean isCreated() {
+            createdReads++;
             return created;
         }
     }
@@ -36,6 +38,7 @@ class UniformLocationHookBridgeTest {
     public static final class GL {
         final Context context;
         int error, queries;
+        int contextReads;
         RuntimeException queryFailure;
 
         GL(Context context) {
@@ -43,6 +46,7 @@ class UniformLocationHookBridgeTest {
         }
 
         public Context getContext() {
+            contextReads++;
             return context;
         }
 
@@ -81,14 +85,17 @@ class UniformLocationHookBridgeTest {
     }
 
     private static Object current;
+    private static int currentContextReads;
 
     public static Object currentContext() {
+        currentContextReads++;
         return current;
     }
 
     @BeforeEach
     void optIn() {
         System.setProperty(UniformLocationHookBridge.ENABLE_PROPERTY, "true");
+        currentContextReads = 0;
     }
 
     @AfterEach
@@ -98,6 +105,7 @@ class UniformLocationHookBridgeTest {
         for (String key : UniformLocationHookBridge.slots())
             System.getProperties().remove(key);
         current = null;
+        currentContextReads = 0;
     }
 
     @Test
@@ -299,23 +307,121 @@ class UniformLocationHookBridgeTest {
         context.shared = true;
         GL gl = new GL(context);
         current = context;
-        try (UniformLocationHookBridge bridge = bridge()) {
-            bridge.confirmMutationCoverage();
+        try (UniformLocationHookBridge bridge = deferredBridge()) {
             bridge.install();
             long scope = bridge.begin(new Frame(gl));
             bridge.record(gl, 7, "x", 8);
             bridge.error(gl, 0);
+            int contextReadsBefore = gl.contextReads;
+            int currentReadsBefore = currentContextReads;
+            int createdReadsBefore = context.createdReads;
+            int sharedReadsBefore = context.sharedReads;
             for (int i = 0; i < 100; i++) {
                 assertEquals(8, bridge.lookup(gl, 7, "x"));
-                bridge.error(gl, 0);
+                bridge.record(gl, 7, "y", 9);
             }
+            assertEquals(
+                    contextReadsBefore,
+                    gl.contextReads,
+                    "hot-path lookup/record must reuse frame-entry context without calling glToContext");
+            assertEquals(
+                    currentReadsBefore,
+                    currentContextReads,
+                    "hot-path lookup/record must reuse frame-entry context without calling currentContext");
+            assertEquals(
+                    createdReadsBefore,
+                    context.createdReads,
+                    "hot-path lookup/record must reuse frame-entry context without calling contextCreated");
             assertEquals(
                     1,
                     context.sharedReads,
                     "share state is diagnostic at entry; complete mutation coverage already admits either state");
-            context.created = false;
-            assertEquals(Integer.MIN_VALUE, bridge.lookup(gl, 7, "x"), "live context validity must still be checked");
+            assertEquals(sharedReadsBefore, context.sharedReads);
+
+            // A foreign GL instance mid-frame must immediately invalidate and fall back to MISS.
+            assertEquals(
+                    Integer.MIN_VALUE,
+                    bridge.lookup(new GL(context), 7, "x"),
+                    "foreign GL instance must immediately invalidate the active frame");
+            assertEquals(
+                    Integer.MIN_VALUE, bridge.lookup(gl, 7, "x"), "invalidated frame must stay native until frame end");
             bridge.end(scope);
+
+            // Frame boundaries (begin/end) must still reject uncreated or switched contexts and block retention.
+            scope = bridge.begin(new Frame(gl));
+            bridge.record(gl, 7, "x", 8);
+            bridge.deferQuery(gl, "draw", false);
+            context.created = false;
+            bridge.end(scope);
+
+            long rejectedScope = bridge.begin(new Frame(gl));
+            assertEquals(Integer.MIN_VALUE, bridge.lookup(gl, 7, "x"), "uncreated context must be rejected at begin()");
+            bridge.end(rejectedScope);
+
+            context.created = true;
+            scope = bridge.begin(new Frame(gl));
+            assertEquals(
+                    Integer.MIN_VALUE,
+                    bridge.lookup(gl, 7, "x"),
+                    "uncreated context at previous end() must block cross-frame retention");
+            bridge.record(gl, 7, "x", 12);
+            bridge.deferQuery(gl, "draw", false);
+            current = new Context();
+            bridge.end(scope);
+
+            current = context;
+            scope = bridge.begin(new Frame(gl));
+            assertEquals(
+                    Integer.MIN_VALUE,
+                    bridge.lookup(gl, 7, "x"),
+                    "switched currentContext at previous end() must block cross-frame retention");
+            bridge.end(scope);
+        }
+    }
+
+    @Test
+    void frameScopedCountersMatchTotalsAcrossFastPathFallbackAndInvalidation() throws Exception {
+        System.setProperty(UniformLocationHookBridge.ENABLE_PROPERTY, "true");
+        Context context = new Context();
+        GL gl = new GL(context);
+        current = context;
+        try (UniformLocationHookBridge bridge = bridge()) {
+            bridge.install();
+            // Out-of-frame fallback calls update AtomicLongs directly.
+            assertEquals(Integer.MIN_VALUE, bridge.lookup(gl, 7, "x"));
+            bridge.record(gl, 7, "x", 8);
+            assertEquals(1L, bridge.statistics().get("queries"));
+            assertEquals(0L, bridge.statistics().get("hits"));
+            assertEquals(1L, bridge.statistics().get("nativeResults"));
+
+            // Active frame fast path accumulates non-atomically and exposes exact counts mid-frame and after end().
+            long scope = bridge.begin(new Frame(gl));
+            bridge.record(gl, 7, "x", 8);
+            bridge.error(gl, 0);
+            assertEquals(8, bridge.lookup(gl, 7, "x"));
+            assertEquals(8, bridge.lookup(gl, 7, "x"));
+            assertEquals(Integer.MIN_VALUE, bridge.lookup(gl, 7, "miss"));
+            assertEquals(4L, bridge.statistics().get("queries"));
+            assertEquals(2L, bridge.statistics().get("hits"));
+            assertEquals(2L, bridge.statistics().get("nativeResults"));
+            bridge.end(scope);
+
+            assertEquals(4L, bridge.statistics().get("queries"));
+            assertEquals(2L, bridge.statistics().get("hits"));
+            assertEquals(2L, bridge.statistics().get("nativeResults"));
+
+            // Mid-frame invalidation flushes frame counters without double counting on end().
+            scope = bridge.begin(new Frame(gl));
+            bridge.record(gl, 7, "x", 8);
+            bridge.error(gl, 0);
+            assertEquals(8, bridge.lookup(gl, 7, "x"));
+            bridge.invalidate();
+            assertEquals(Integer.MIN_VALUE, bridge.lookup(gl, 7, "x"));
+            bridge.end(scope);
+
+            assertEquals(6L, bridge.statistics().get("queries"));
+            assertEquals(3L, bridge.statistics().get("hits"));
+            assertEquals(3L, bridge.statistics().get("nativeResults"));
         }
     }
 
@@ -1248,6 +1354,11 @@ class UniformLocationHookBridgeTest {
             try {
                 for (int i = 0; i < 200; i++) {
                     long scope = bridge.begin(frame);
+                    bridge.record(gl, 7, "u" + (i & 15), 100 + (i & 15));
+                    int found = bridge.lookup(gl, 7, "u" + (i & 15));
+                    assertTrue(
+                            found == Integer.MIN_VALUE || found == 100 + (i & 15),
+                            "concurrent mutation must never produce corrupt hit: " + found);
                     int r = bridge.deferQuery(gl, "race", true);
                     assertTrue(r == 0 || r == UniformLocationHookBridge.DEFERRED_FALLBACK);
                     bridge.end(scope);
@@ -1262,10 +1373,56 @@ class UniformLocationHookBridgeTest {
             assertEquals(0L, bridge.statistics().get("mutationsInFlight"));
         }
 
+        // Part 1b: lock-free lookup/record interleaved with concurrent invalidate() and beginMutation()/endMutation().
+        try (UniformLocationHookBridge bridge = deferredBridge()) {
+            bridge.install();
+            var stop = new java.util.concurrent.atomic.AtomicBoolean(false);
+            var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+            Thread invalidator = new Thread(() -> {
+                try {
+                    int iter = 0;
+                    while (!stop.get()) {
+                        if ((iter++ & 1) == 0) {
+                            bridge.invalidate();
+                        } else {
+                            long m = bridge.beginMutation();
+                            if (m != 0L) {
+                                bridge.endMutation(m);
+                            }
+                        }
+                        Thread.yield();
+                    }
+                } catch (Throwable t) {
+                    failure.compareAndSet(null, t);
+                }
+            });
+            invalidator.start();
+            try {
+                for (int frameIdx = 0; frameIdx < 200; frameIdx++) {
+                    long scope = bridge.begin(frame);
+                    for (int k = 0; k < 32; k++) {
+                        String name = "u_" + k;
+                        int expectedLoc = 200 + k;
+                        int found = bridge.lookup(gl, 11, name);
+                        assertTrue(
+                                found == Integer.MIN_VALUE || found == expectedLoc,
+                                "stale or corrupt lookup under concurrent invalidate: " + found);
+                        bridge.record(gl, 11, name, expectedLoc);
+                    }
+                    bridge.error(gl, 0);
+                    bridge.end(scope);
+                }
+            } finally {
+                stop.set(true);
+                invalidator.join(5_000L);
+            }
+            assertNull(failure.get(), "concurrent invalidate/mutation during lookup/record must not throw");
+            assertEquals(0L, bridge.statistics().get("mutationsInFlight"));
+        }
+
         // Part 2: concurrent retire() and close() interleaved with active render frames.
         for (int round = 0; round < 24; round++) {
             UniformLocationHookBridge bridge = deferredBridge();
-            bridge.confirmMutationCoverage();
             bridge.install();
             var activeSlot = (java.util.concurrent.atomic.AtomicReference<?>)
                     System.getProperties().get(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
@@ -1286,6 +1443,11 @@ class UniformLocationHookBridgeTest {
             gate.countDown();
             for (int i = 0; i < 64; i++) {
                 long scope = bridge.begin(frame);
+                bridge.record(gl, 7, "u" + (i & 7), 50 + (i & 7));
+                int found = bridge.lookup(gl, 7, "u" + (i & 7));
+                assertTrue(
+                        found == Integer.MIN_VALUE || found == 50 + (i & 7),
+                        "concurrent retire/close must never produce corrupt hit: " + found);
                 bridge.deferQuery(gl, "race", true);
                 bridge.end(scope);
                 bridge.consumeReport();
@@ -1295,6 +1457,7 @@ class UniformLocationHookBridgeTest {
             assertNull(failure.get(), "concurrent retire/close must not throw");
             assertNull(activeSlot.get(), "deferredActive must be null after retire/close");
             assertEquals(UniformLocationHookBridge.DEFERRED_FALLBACK, bridge.deferQuery(gl, "post", true));
+            assertEquals(Integer.MIN_VALUE, bridge.lookup(gl, 7, "u0"));
             assertNull(activeSlot.get());
         }
     }

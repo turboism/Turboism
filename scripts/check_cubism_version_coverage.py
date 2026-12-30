@@ -39,7 +39,6 @@ import importlib.util
 import json
 import os
 import re
-import struct
 import sys
 from pathlib import Path
 from typing import Any
@@ -48,6 +47,10 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
+from cubism_bytecode_semantics import (
+    verify_editor_swing_history_undo_semantics,
+    verify_id_converter_dispatch_semantics,
+)
 from derive_mcp_version_matrix import (
     OUTPUT_RELATIVE as MCP_VERSION_MATRIX_RELATIVE,
 )
@@ -661,7 +664,13 @@ def verify_jars_against_records(
                     )
             if filename.endswith("-editor-command-extended.json"):
                 failures.extend(
-                    _verify_id_converter_dispatch_semantics(
+                    verify_id_converter_dispatch_semantics(
+                        filename, version, jar_index, list(document.get("selectors") or ())
+                    )
+                )
+            if filename.endswith("-editor-swing-history.json"):
+                failures.extend(
+                    verify_editor_swing_history_undo_semantics(
                         filename, version, jar_index, list(document.get("selectors") or ())
                     )
                 )
@@ -679,166 +688,6 @@ def verify_jars_against_records(
             jar_index.zf.close()
 
     return failures, records_checked, selectors_checked
-
-
-_ID_CONVERTER_OWNER = "com/live2d/cubism/doc/model/io/IdConverter/CubismIdConverter"
-_ID_CONVERTER_ENGINE_OWNER = "com/live2d/cubism/doc/model/io/IdConverter/d"
-_ID_CONVERTER_DISPATCH_DESC = (
-    "(Lcom/live2d/cubism/doc/model/io/IdConverter/"
-    "CubismIdConverter$CubismIdConvertTarget;Ljava/lang/String;Z)Ljava/lang/String;"
-)
-_ID_CONVERTER_METHOD_DESC = "(Ljava/lang/String;Z)Ljava/lang/String;"
-_ID_CONVERTER_ALIAS_BY_TARGET = {
-    "To21": "cubism.editor-command.extended.id-converter.engine.convert-to-21",
-    "To30": "cubism.editor-command.extended.id-converter.engine.convert-to-30",
-}
-
-
-def _extract_id_converter_dispatch_targets(
-    jar_index,
-) -> tuple[dict[str, tuple[str, str, str]], str | None]:
-    """Parse CubismIdConverter dispatch bytecode to map To21/To30 -> (owner, method, desc)."""
-    entry = _ID_CONVERTER_OWNER + ".class"
-    if entry not in jar_index.names:
-        return {}, f"missing {_ID_CONVERTER_OWNER}.class"
-    data = jar_index.zf.read(entry)
-    if len(data) < 10 or data[:4] != b"\xca\xfe\xba\xbe":
-        return {}, f"invalid classfile header for {_ID_CONVERTER_OWNER}"
-    pos = 8
-    (cp_count,) = struct.unpack_from(">H", data, pos)
-    pos += 2
-    cp: list[Any] = [None] * cp_count
-    i = 1
-    while i < cp_count:
-        tag = data[pos]
-        pos += 1
-        if tag == 1:
-            (ln,) = struct.unpack_from(">H", data, pos)
-            pos += 2
-            cp[i] = ("utf8", data[pos : pos + ln].decode("utf-8", errors="replace"))
-            pos += ln
-        elif tag in (3, 4):
-            pos += 4
-        elif tag in (5, 6):
-            pos += 8
-            i += 1
-        elif tag in (7, 8, 16, 19, 20):
-            (idx,) = struct.unpack_from(">H", data, pos)
-            cp[i] = (tag, idx)
-            pos += 2
-        elif tag in (9, 10, 11, 12, 17, 18):
-            a, b = struct.unpack_from(">HH", data, pos)
-            cp[i] = (tag, a, b)
-            pos += 4
-        elif tag == 15:
-            pos += 3
-        else:
-            return {}, f"unsupported constant pool tag {tag} in {_ID_CONVERTER_OWNER}"
-        i += 1
-
-    def utf8(idx: int) -> str:
-        return cp[idx][1]
-
-    def cls_name(idx: int) -> str:
-        return utf8(cp[idx][1])
-
-    def member_ref(idx: int) -> tuple[str, str, str]:
-        _, c_idx, nt_idx = cp[idx]
-        _, n_idx, d_idx = cp[nt_idx]
-        return cls_name(c_idx), utf8(n_idx), utf8(d_idx)
-
-    pos += 6  # access, this, super
-    (iface_count,) = struct.unpack_from(">H", data, pos)
-    pos += 2 + iface_count * 2
-    (field_count,) = struct.unpack_from(">H", data, pos)
-    pos += 2
-    for _ in range(field_count):
-        pos += 6
-        (ac,) = struct.unpack_from(">H", data, pos)
-        pos += 2
-        for _ in range(ac):
-            pos += 2
-            (ln,) = struct.unpack_from(">I", data, pos)
-            pos += 4 + ln
-    (method_count,) = struct.unpack_from(">H", data, pos)
-    pos += 2
-    code_bytes = None
-    for _ in range(method_count):
-        _, _n_idx, d_idx = struct.unpack_from(">HHH", data, pos)
-        pos += 6
-        (ac,) = struct.unpack_from(">H", data, pos)
-        pos += 2
-        is_target = utf8(d_idx) == _ID_CONVERTER_DISPATCH_DESC
-        for _ in range(ac):
-            (an_idx,) = struct.unpack_from(">H", data, pos)
-            pos += 2
-            (ln,) = struct.unpack_from(">I", data, pos)
-            pos += 4
-            if is_target and utf8(an_idx) == "Code":
-                (code_len,) = struct.unpack_from(">I", data, pos + 4)
-                code_bytes = data[pos + 8 : pos + 8 + code_len]
-            pos += ln
-    if code_bytes is None:
-        return {}, f"missing dispatch method {_ID_CONVERTER_DISPATCH_DESC} in {_ID_CONVERTER_OWNER}"
-
-    dispatches: dict[str, tuple[str, str, str]] = {}
-    current_enum: str | None = None
-    pc = 0
-    while pc < len(code_bytes):
-        op = code_bytes[pc]
-        if op == 0xB2:  # getstatic
-            (idx,) = struct.unpack_from(">H", code_bytes, pc + 1)
-            c, n, _d = member_ref(idx)
-            if c.endswith("$CubismIdConvertTarget") and n in _ID_CONVERTER_ALIAS_BY_TARGET:
-                current_enum = n
-            pc += 3
-        elif op == 0xB6:  # invokevirtual
-            (idx,) = struct.unpack_from(">H", code_bytes, pc + 1)
-            c, n, d = member_ref(idx)
-            if (
-                current_enum is not None
-                and c == _ID_CONVERTER_ENGINE_OWNER
-                and d == _ID_CONVERTER_METHOD_DESC
-            ):
-                dispatches[current_enum] = (c, n, d)
-            pc += 3
-        elif op in (0xA5, 0xA6, 0x99, 0x9A, 0xA7):  # if_acmpeq/ne, ifeq/ifne, goto
-            pc += 3
-        elif op in (0x15, 0x19):  # iload, aload
-            pc += 2
-        else:
-            pc += 1
-    return dispatches, None
-
-
-def _verify_id_converter_dispatch_semantics(
-    filename: str, version: str, jar_index, selectors: list[dict]
-) -> list[str]:
-    """Verify CubismIdConverter To21/To30 bytecode dispatch aligns with manifest selectors."""
-    dispatches, error = _extract_id_converter_dispatch_targets(jar_index)
-    if error is not None:
-        return [f"{filename}: CubismIdConverter semantic check failed on {version}: {error}"]
-    by_alias = {sel.get("alias"): sel for sel in selectors if isinstance(sel, dict)}
-    failures: list[str] = []
-    for target_enum, alias in _ID_CONVERTER_ALIAS_BY_TARGET.items():
-        actual = dispatches.get(target_enum)
-        if actual is None:
-            failures.append(
-                f"{filename}: CubismIdConverter on {version} did not dispatch {target_enum} to "
-                f"{_ID_CONVERTER_ENGINE_OWNER}"
-            )
-            continue
-        sel = by_alias.get(alias)
-        if sel is None:
-            failures.append(f"{filename}: missing required selector {alias!r} on {version}")
-            continue
-        declared = (sel.get("ownerInternalName"), sel.get("memberName"), sel.get("descriptor"))
-        if declared != actual:
-            failures.append(
-                f"{filename}: selector {alias!r} on {version} declares {declared} but "
-                f"CubismIdConverter.{target_enum} dispatches to {actual}"
-            )
-    return failures
 
 
 HOST_BINDINGS_RELATIVE = "runtime/src/main/resources/dev/turboism/mapping/host-bindings"
