@@ -39,6 +39,11 @@ final class GatewaySyncCallbackCoordinator {
 
     private static final Runnable WAKEUP_SENTINEL = () -> {};
 
+    enum EdtCallbackMode {
+        PASSIVE_HOST_EVENT,
+        ACTIVE_SCOPE
+    }
+
     private final PythonSdkGatewaySession session;
     private final String ownerId;
     private final PluginContext effectiveContext;
@@ -50,7 +55,8 @@ final class GatewaySyncCallbackCoordinator {
     private final long rootContextHandleId;
     private final AtomicBoolean sessionClosed;
     private final ThreadLocal<Boolean> activeUiTurn = ThreadLocal.withInitial(() -> Boolean.FALSE);
-    private final AtomicInteger activeEdtCallbacks = new AtomicInteger(0);
+    private final AtomicInteger activePassiveEdtCallbacks = new AtomicInteger(0);
+    private final AtomicInteger activeScopeEdtCallbacks = new AtomicInteger(0);
     private final CopyOnWriteArrayList<SyncCallbackTurn> activeSyncTurns = new CopyOnWriteArrayList<>();
 
     GatewaySyncCallbackCoordinator(
@@ -213,11 +219,31 @@ final class GatewaySyncCallbackCoordinator {
             final Object[] rawArgs,
             final List<Object> encodedArgs,
             final boolean syncMarked) {
+        dispatchVoidCallback(
+                callbackLabel,
+                callbackId,
+                methodName,
+                method,
+                rawArgs,
+                encodedArgs,
+                syncMarked,
+                EdtCallbackMode.PASSIVE_HOST_EVENT);
+    }
+
+    void dispatchVoidCallback(
+            final String callbackLabel,
+            final int callbackId,
+            final String methodName,
+            final Method method,
+            final Object[] rawArgs,
+            final List<Object> encodedArgs,
+            final boolean syncMarked,
+            final EdtCallbackMode edtCallbackMode) {
         if (!syncMarked && !isSynchronousVoidInvocation(method, rawArgs)) {
             sendAsyncCallbackWithTelemetry(callbackId, methodName, encodedArgs, extractEventTypeName(rawArgs));
             return;
         }
-        dispatchSyncCallback(callbackLabel, callbackId, methodName, rawArgs, encodedArgs);
+        dispatchSyncCallback(callbackLabel, callbackId, methodName, rawArgs, encodedArgs, edtCallbackMode);
     }
 
     private void sendAsyncCallbackWithTelemetry(
@@ -244,7 +270,30 @@ final class GatewaySyncCallbackCoordinator {
             final Object[] rawArgs,
             final List<Object> encodedArgs) {
         return dispatchSyncCallback(
-                interfaceType.getSimpleName() + "#" + method.getName(), callbackId, methodName, rawArgs, encodedArgs);
+                interfaceType,
+                method,
+                callbackId,
+                methodName,
+                rawArgs,
+                encodedArgs,
+                EdtCallbackMode.PASSIVE_HOST_EVENT);
+    }
+
+    Object dispatchSyncCallback(
+            final Class<?> interfaceType,
+            final Method method,
+            final int callbackId,
+            final String methodName,
+            final Object[] rawArgs,
+            final List<Object> encodedArgs,
+            final EdtCallbackMode edtCallbackMode) {
+        return dispatchSyncCallback(
+                interfaceType.getSimpleName() + "#" + method.getName(),
+                callbackId,
+                methodName,
+                rawArgs,
+                encodedArgs,
+                edtCallbackMode);
     }
 
     Object dispatchSyncCallback(
@@ -253,25 +302,42 @@ final class GatewaySyncCallbackCoordinator {
             final String methodName,
             final Object[] rawArgs,
             final List<Object> encodedArgs) {
+        return dispatchSyncCallback(
+                callbackLabel, callbackId, methodName, rawArgs, encodedArgs, EdtCallbackMode.PASSIVE_HOST_EVENT);
+    }
+
+    Object dispatchSyncCallback(
+            final String callbackLabel,
+            final int callbackId,
+            final String methodName,
+            final Object[] rawArgs,
+            final List<Object> encodedArgs,
+            final EdtCallbackMode edtCallbackMode) {
+        final EdtCallbackMode effectiveMode = Objects.requireNonNull(edtCallbackMode, "edtCallbackMode");
         if (sessionClosed.get()) {
             throw new IllegalStateException(
                     "Gateway session is closed for owner: " + ownerId + " (" + callbackLabel + ")");
         }
         final boolean onEdt = SwingUtilities.isEventDispatchThread();
-        if (onEdt && activeEdtCallbacks.get() > 0) {
+        if (onEdt && activePassiveEdtCallbacks.get() > 0) {
             throw new IllegalStateException(
                     "Reentrant synchronous Python callback on Swing EDT is not permitted: " + callbackLabel);
         }
         final Duration effectiveTimeout = onEdt ? edtCallbackTimeout : callbackTimeout;
         final long deadlineNanos = System.nanoTime() + effectiveTimeout.toNanos();
         final Set<Object> scopedEvents = collectEventArguments(rawArgs);
-        final SyncCallbackTurn turn = new SyncCallbackTurn(Thread.currentThread(), onEdt, deadlineNanos, scopedEvents);
+        final SyncCallbackTurn turn =
+                new SyncCallbackTurn(Thread.currentThread(), onEdt, effectiveMode, deadlineNanos, scopedEvents);
         // Enable pumping before starting the callback so immediate reentrant/read-only RPCs enqueue safely.
         turn.pumping = true;
-        // Publish turn before incrementing activeEdtCallbacks so concurrent read-only RPCs always observe it.
+        // Publish turn before incrementing active EDT callback counters so concurrent RPCs always observe it.
         activeSyncTurns.add(turn);
         if (onEdt) {
-            activeEdtCallbacks.incrementAndGet();
+            if (effectiveMode == EdtCallbackMode.ACTIVE_SCOPE) {
+                activeScopeEdtCallbacks.incrementAndGet();
+            } else {
+                activePassiveEdtCallbacks.incrementAndGet();
+            }
         }
         CompletableFuture<Object> asyncFuture = null;
         try {
@@ -298,11 +364,15 @@ final class GatewaySyncCallbackCoordinator {
             if (asyncFuture != null && !asyncFuture.isDone()) {
                 asyncFuture.cancel(false);
             }
-            if (onEdt) {
-                activeEdtCallbacks.decrementAndGet();
-            }
             turn.close();
             activeSyncTurns.remove(turn);
+            if (onEdt) {
+                if (effectiveMode == EdtCallbackMode.ACTIVE_SCOPE) {
+                    activeScopeEdtCallbacks.decrementAndGet();
+                } else {
+                    activePassiveEdtCallbacks.decrementAndGet();
+                }
+            }
         }
     }
 
@@ -310,7 +380,9 @@ final class GatewaySyncCallbackCoordinator {
         if (!(receiver instanceof EventBus.TurboismEvent)) {
             return null;
         }
-        for (SyncCallbackTurn turn : activeSyncTurns) {
+        final SyncCallbackTurn[] snapshot = activeSyncTurns.toArray(new SyncCallbackTurn[0]);
+        for (int i = snapshot.length - 1; i >= 0; i--) {
+            final SyncCallbackTurn turn = snapshot[i];
             if (turn.ownsEvent(receiver)) {
                 return turn;
             }
@@ -319,12 +391,39 @@ final class GatewaySyncCallbackCoordinator {
     }
 
     SyncCallbackTurn findActiveEdtTurn() {
-        for (SyncCallbackTurn turn : activeSyncTurns) {
+        final SyncCallbackTurn[] snapshot = activeSyncTurns.toArray(new SyncCallbackTurn[0]);
+        for (int i = snapshot.length - 1; i >= 0; i--) {
+            final SyncCallbackTurn turn = snapshot[i];
             if (turn.isActiveEdtTurn()) {
                 return turn;
             }
         }
         return null;
+    }
+
+    Object runOnEdtOrActiveTurn(
+            final Object receiver, final String memberName, final boolean readOnly, final Callable<Object> call)
+            throws Exception {
+        if (isActiveUiTurn()) {
+            return call.call();
+        }
+        if (hasActiveEdtCallbacks()) {
+            if (!readOnly && hasActivePassiveEdtCallbacks()) {
+                throw nestedEdtCallbackException(memberName);
+            }
+            final SyncCallbackTurn edtTurn = findActiveEdtTurn();
+            if (edtTurn == null) {
+                if (hasActiveEdtCallbacks()) {
+                    throw nestedEdtCallbackException(memberName);
+                }
+                return runOnUiThread(receiver, call);
+            }
+            if (!readOnly && (!edtTurn.isActiveScopeEdtTurn() || hasActivePassiveEdtCallbacks())) {
+                throw nestedEdtCallbackException(memberName);
+            }
+            return edtTurn.executeOnOwnerThread(() -> withActiveUiTurn(call), edtTurn.remainingNanos());
+        }
+        return runOnUiThread(receiver, call);
     }
 
     private void runInlineRpcWithCleanThreadState(final Runnable rpcTask) {
@@ -368,19 +467,20 @@ final class GatewaySyncCallbackCoordinator {
     }
 
     boolean hasActiveEdtCallbacks() {
-        return activeEdtCallbacks.get() > 0;
+        return activePassiveEdtCallbacks.get() > 0 || activeScopeEdtCallbacks.get() > 0;
     }
 
-    void rejectIfEdtCallbackActive(final String memberName) {
-        if (activeEdtCallbacks.get() > 0) {
-            throw new IllegalStateException(
-                    "Nested EDT-bound host RPC is not permitted during an active Swing EDT Python callback: "
-                            + memberName);
-        }
+    boolean hasActivePassiveEdtCallbacks() {
+        return activePassiveEdtCallbacks.get() > 0;
+    }
+
+    private static IllegalStateException nestedEdtCallbackException(final String memberName) {
+        return new IllegalStateException(
+                "Nested EDT-bound host RPC is not permitted during an active Swing EDT Python callback: " + memberName);
     }
 
     void rejectIfUiThreadActiveForOffEdtMethod(final String memberName) {
-        if (activeEdtCallbacks.get() > 0
+        if (hasActiveEdtCallbacks()
                 || Boolean.TRUE.equals(activeUiTurn.get())
                 || SwingUtilities.isEventDispatchThread()) {
             final String asyncMember = memberName + "Async";
@@ -444,6 +544,7 @@ final class GatewaySyncCallbackCoordinator {
     static final class SyncCallbackTurn {
         private final Thread ownerThread;
         private final boolean edtOwned;
+        private final EdtCallbackMode edtCallbackMode;
         private final long deadlineNanos;
         private final Set<Object> scopedEvents;
         private final BlockingQueue<Runnable> pumpQueue = new LinkedBlockingQueue<>();
@@ -456,10 +557,12 @@ final class GatewaySyncCallbackCoordinator {
         SyncCallbackTurn(
                 final Thread ownerThread,
                 final boolean edtOwned,
+                final EdtCallbackMode edtCallbackMode,
                 final long deadlineNanos,
                 final Set<Object> scopedEvents) {
             this.ownerThread = ownerThread;
             this.edtOwned = edtOwned;
+            this.edtCallbackMode = Objects.requireNonNull(edtCallbackMode, "edtCallbackMode");
             this.deadlineNanos = deadlineNanos;
             this.scopedEvents = scopedEvents;
         }
@@ -470,6 +573,10 @@ final class GatewaySyncCallbackCoordinator {
 
         boolean isActiveEdtTurn() {
             return edtOwned && pumping && !closed.get();
+        }
+
+        boolean isActiveScopeEdtTurn() {
+            return isActiveEdtTurn() && edtCallbackMode == EdtCallbackMode.ACTIVE_SCOPE;
         }
 
         long remainingNanos() {
