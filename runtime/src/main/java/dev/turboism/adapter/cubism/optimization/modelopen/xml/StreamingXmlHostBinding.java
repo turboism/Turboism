@@ -2,17 +2,13 @@ package dev.turboism.adapter.cubism.optimization.modelopen.xml;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
-import dev.turboism.core.reflect.HostMemberReflector;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.awt.geom.AffineTransform;
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.HashMap;
 import java.util.List;
@@ -27,39 +23,10 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class StreamingXmlHostBinding {
 
-    private static final String XML_READER_CLASS = "com.live2d.serialize.XmlReader";
-    private static final String XML_PARAM_CLASS = "com.live2d.serialize.XmlParam";
-    private static final String ARCHIVE_READER_CLASS = "com.live2d.serialize.archiver.ArchiveReader";
-    private static final String SERIALIZE_MANAGER_CLASS = "com.live2d.serialize.impl.SerializeManager";
-    private static final String CLASS_SERIALIZER_CLASS = "com.live2d.serialize.impl.ClassSerializer";
-    private static final String CUSTOM_CLASS_SERIALIZER_CLASS = "com.live2d.serialize.impl.CustomClassSerializer";
-    private static final String PROPERTY_SET_CLASS = "com.live2d.serialize.impl.PropertySet";
-    private static final String SIMPLE_SERIALIZER_IFACE = OptimizationModelHostNames.SIMPLE_SERIALIZER_IFACE;
-    private static final String POST_PROCESS_IFACE = "com.live2d.serialize.IXmlSerializable_postProcess";
-    private static final String CARRAY_LIST_CLASS = "com.live2d.type.CArrayList";
-    private static final String GUID_CLASS = "com.live2d.type.Guid";
+    private static final String TABLE_NAME = "streaming-xml";
     private static final String EXCLUDED_GUID_CLASS = "com.live2d.type.CParameterControllableGuid";
-    private static final String FLOAT_COLOR_CLASS = "com.live2d.type.CFloatColor";
-    private static final String AFFINE_CLASS = "com.live2d.type.CAffine";
-    private static final String SIZE_CLASS = "com.live2d.type.CSize";
-    private static final String ID_CLASS = OptimizationModelHostNames.ID_CLASS;
     private static final String EXCLUDED_ID_CLASS = "com.live2d.cubism.doc.model.id.CParameterControllableId";
-    private static final String JDOM_FACTORY_CLASS = "org.jdom.UncheckedJDOMFactory";
-    private static final String JDOM_ELEMENT_CLASS = "org.jdom.Element";
-    private static final String JDOM_ATTRIBUTE_CLASS = "org.jdom.Attribute";
-    private static final String JDOM_PI_CLASS = "org.jdom.ProcessingInstruction";
-    private static final String JDOM_PARENT_CLASS = "org.jdom.Parent";
-    private static final String JDOM_CONTENT_CLASS = "org.jdom.Content";
-    private static final String KOTLIN_FUNCTION0_CLASS = "kotlin.jvm.functions.Function0";
-    private static final String KOTLIN_MUTABLE_PROP1_CLASS = "kotlin.reflect.KMutableProperty1";
-    private static final String KOTLIN_CALLABLE_CLASS = "kotlin.reflect.KCallable";
-    private static final String KOTLIN_CALLABLES_JVM_CLASS = "kotlin.reflect.jvm.KCallablesJvm";
-    private static final String METHOD_GET_VERSION = hostSymbol("xmlReader.getVersion");
     private static final String METHOD_DESERIALIZE = hostSymbol("cImageResource.deserialize");
-    private static final String METHOD_SET_DEBUG_STRING = hostSymbol("guid.setDebugString");
-    private static final String FIELD_GUID_UUID = hostSymbol("guid.uuidField");
-    private static final String METHOD_INTERNAL_SET_ID_STRING = hostSymbol("id.internalSetIdString");
-    private static final String METHOD_SET_ID_STRING = hostSymbol("id.setIdString");
 
     /** Classification of host custom-serialized types that have a fast-path reader. */
     public enum CustomFastKind {
@@ -409,16 +376,19 @@ public class StreamingXmlHostBinding {
     private static boolean hasDeclaredDeserialize(
             final Class<?> clazz, final Class<?> elemType, final Class<?> readerType) {
         try {
-            return HostHandleBinder.declaredMethodMember(clazz, METHOD_DESERIALIZE, elemType, readerType) != null;
-        } catch (final NoSuchMethodException ignored) {
+            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+            final MethodHandle mh = lookup.findVirtual(
+                    clazz, METHOD_DESERIALIZE, MethodType.methodType(void.class, elemType, readerType));
+            return lookup.revealDirect(mh).getDeclaringClass() == clazz;
+        } catch (final NoSuchMethodException | IllegalAccessException ignored) {
             return false;
         }
     }
 
     private static MethodHandle resolveOptionalUuidCtor(final Class<?> clazz) {
         try {
-            final Constructor<?> ctor = HostHandleBinder.publicConstructor(clazz, UUID.class);
-            return HostMemberReflector.unreflectConstructor(ctor)
+            return MethodHandles.publicLookup()
+                    .findConstructor(clazz, MethodType.methodType(void.class, UUID.class))
                     .asType(MethodType.methodType(Object.class, UUID.class));
         } catch (final Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
@@ -434,257 +404,127 @@ public class StreamingXmlHostBinding {
      */
     public static StreamingXmlHostBinding resolveBase(final ClassLoader loader) {
         try {
-            final Class<?> xmlReaderClass = HostClassCache.load(loader, XML_READER_CLASS, false);
-            final Class<?> xmlParamClass = HostClassCache.load(loader, XML_PARAM_CLASS, false);
-            final Class<?> archiveReaderClass = HostClassCache.load(loader, ARCHIVE_READER_CLASS, false);
-            final Class<?> serializeManagerClass = HostClassCache.load(loader, SERIALIZE_MANAGER_CLASS, false);
-            final Class<?> classSerializerClass = HostClassCache.load(loader, CLASS_SERIALIZER_CLASS, false);
-            final Class<?> customClassSerializerClass = loadOptionalClass(CUSTOM_CLASS_SERIALIZER_CLASS, loader);
-            final Class<?> propertySetClass = HostClassCache.load(loader, PROPERTY_SET_CLASS, false);
-            final Class<?> simpleSerializerClass = HostClassCache.load(loader, SIMPLE_SERIALIZER_IFACE, false);
-            final Class<?> postProcessClass = HostClassCache.load(loader, POST_PROCESS_IFACE, false);
-            final Class<?> cArrayListClass = HostClassCache.load(loader, CARRAY_LIST_CLASS, false);
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE_NAME, loader);
+            final Class<?> xmlReaderClass = binder.loadClass("xmlReader");
+            final Class<?> classSerializerClass = binder.loadClass("classSerializer");
+            final Class<?> customClassSerializerClass = binder.optionalClass("customClassSerializer");
+            final Class<?> postProcessClass = binder.loadClass("postProcess");
+            final Class<?> jdomElementClass = binder.loadClass("jdomElement");
+            final Class<?> kMutableProp1Class = binder.loadClass("kMutableProp1");
 
-            final Class<?> jdomFactoryClass = HostClassCache.load(loader, JDOM_FACTORY_CLASS, false);
-            final Class<?> jdomElementClass = HostClassCache.load(loader, JDOM_ELEMENT_CLASS, false);
-            final Class<?> jdomAttrClass = HostClassCache.load(loader, JDOM_ATTRIBUTE_CLASS, false);
-            final Class<?> jdomPiClass = HostClassCache.load(loader, JDOM_PI_CLASS, false);
-            final Class<?> jdomParentClass = HostClassCache.load(loader, JDOM_PARENT_CLASS, false);
-            final Class<?> jdomContentClass = HostClassCache.load(loader, JDOM_CONTENT_CLASS, false);
-
-            final Class<?> function0Class = HostClassCache.load(loader, KOTLIN_FUNCTION0_CLASS, false);
-            final Class<?> kMutableProp1Class = HostClassCache.load(loader, KOTLIN_MUTABLE_PROP1_CLASS, false);
-            final Class<?> kCallableClass = HostClassCache.load(loader, KOTLIN_CALLABLE_CLASS, false);
-
-            final Constructor<?> readerCtor =
-                    HostHandleBinder.publicConstructor(xmlReaderClass, archiveReaderClass, HashMap.class);
-            final MethodHandle newXmlReader = HostMemberReflector.unreflectConstructor(readerCtor)
-                    .asType(MethodType.methodType(Object.class, Object.class, HashMap.class));
-
-            final MethodHandle parsePi = unreflectMethod(
-                    HostHandleBinder.publicMethod(
-                            xmlReaderClass,
-                            hostSymbol("xmlReader.parseProcessingInstruction"),
-                            jdomPiClass,
-                            cArrayListClass),
+            final MethodHandle newXmlReader =
+                    binder.construct("newXmlReader", MethodType.methodType(Object.class, Object.class, HashMap.class));
+            final MethodHandle parsePi = binder.virtual(
+                    "parseProcessingInstruction",
                     MethodType.methodType(void.class, Object.class, Object.class, Object.class));
-            final MethodHandle parseImport = unreflectMethod(
-                    HostHandleBinder.publicMethod(
-                            xmlReaderClass,
-                            hostSymbol("xmlReader.parseImport"),
-                            String.class,
-                            String.class,
-                            cArrayListClass),
+            final MethodHandle parseImport = binder.virtual(
+                    "parseImport",
                     MethodType.methodType(void.class, Object.class, String.class, String.class, Object.class));
-            final MethodHandle findSerializer = unreflectMethod(
-                    HostHandleBinder.publicMethod(
-                            xmlReaderClass, hostSymbol("xmlReader.findSerializerCore"), String.class),
-                    MethodType.methodType(Object.class, Object.class, String.class));
-            final MethodHandle getClassByTagName = unreflectMethod(
-                    HostHandleBinder.publicMethod(
-                            xmlReaderClass, hostSymbol("xmlReader.getClassByTagName"), String.class),
-                    MethodType.methodType(Class.class, Object.class, String.class));
+            final MethodHandle findSerializer =
+                    binder.virtual("findSerializer", MethodType.methodType(Object.class, Object.class, String.class));
+            final MethodHandle getClassByTagName =
+                    binder.virtual("getClassByTagName", MethodType.methodType(Class.class, Object.class, String.class));
+            final MethodHandle getReadObjectRefs =
+                    binder.getter("getReadObjectRefs", MethodType.methodType(Map.class, Object.class));
+            final MethodHandle getPostProcessTasks =
+                    binder.getter("getPostProcessTasks", MethodType.methodType(List.class, Object.class));
 
-            final Field refsField = HostHandleBinder.open(
-                    HostHandleBinder.declaredField(xmlReaderClass, hostSymbol("xmlReader.readObjectRefs")));
-            final MethodHandle getReadObjectRefs = HostMemberReflector.unreflectGetter(refsField)
-                    .asType(MethodType.methodType(Map.class, Object.class));
-
-            final Field postTasksField = HostHandleBinder.open(
-                    HostHandleBinder.declaredField(xmlReaderClass, hostSymbol("xmlReader.postProcessTasks")));
-            final MethodHandle getPostProcessTasks = HostMemberReflector.unreflectGetter(postTasksField)
-                    .asType(MethodType.methodType(List.class, Object.class));
-
-            final Object serializeManagerInstance = HostHandleBinder.publicField(
-                            serializeManagerClass, hostSymbol("serializeManager.instance"))
-                    .get(null);
-            final MethodHandle findOrBuildObjSerializer = unreflectMethod(
-                    HostHandleBinder.publicMethod(
-                            serializeManagerClass,
-                            hostSymbol("serializeManager.findOrBuildObjectSerializer"),
-                            Class.class,
-                            xmlParamClass),
+            final Object serializeManagerInstance = binder.getter(
+                            "serializeManagerInstance", MethodType.methodType(Object.class))
+                    .invokeExact();
+            final MethodHandle findOrBuildObjSerializer = binder.virtual(
+                    "findOrBuildObjectSerializer",
                     MethodType.methodType(Object.class, Object.class, Class.class, Object.class));
 
-            final MethodHandle getPropertyMap = unreflectMethod(
-                    HostHandleBinder.publicMethod(
-                            classSerializerClass, hostSymbol("classSerializer.getNameInParentToPropertySetMap")),
-                    MethodType.methodType(Map.class, Object.class));
-            final MethodHandle getProperty = unreflectMethod(
-                    HostHandleBinder.publicMethod(propertySetClass, hostSymbol("propertySet.getProperty")),
-                    MethodType.methodType(Object.class, Object.class));
-            final MethodHandle getBackingField = unreflectMethod(
-                    HostHandleBinder.publicMethod(propertySetClass, hostSymbol("propertySet.getBackingFieldMethod")),
-                    MethodType.methodType(Field.class, Object.class));
+            final MethodHandle getPropertyMap =
+                    binder.virtual("getPropertyMap", MethodType.methodType(Map.class, Object.class));
+            final MethodHandle getProperty =
+                    binder.virtual("getProperty", MethodType.methodType(Object.class, Object.class));
+            final MethodHandle getBackingField =
+                    binder.virtual("getBackingField", MethodType.methodType(Field.class, Object.class));
 
-            final MethodHandle serCreate = unreflectMethod(
-                    HostHandleBinder.publicMethod(
-                            simpleSerializerClass,
-                            hostSymbol("classSerializer.createInstance"),
-                            jdomElementClass,
-                            xmlReaderClass),
+            final MethodHandle serCreate = binder.virtual(
+                    "serializerCreateInstance",
                     MethodType.methodType(Object.class, Object.class, Object.class, Object.class));
-            final MethodHandle serSetup = unreflectMethod(
-                    HostHandleBinder.publicMethod(
-                            simpleSerializerClass,
-                            hostSymbol("classSerializer.setupInstance"),
-                            jdomElementClass,
-                            Object.class,
-                            xmlReaderClass),
+            final MethodHandle serSetup = binder.virtual(
+                    "serializerSetupInstance",
                     MethodType.methodType(void.class, Object.class, Object.class, Object.class, Object.class));
-            final MethodHandle onDeserialized = unreflectMethod(
-                    HostHandleBinder.publicMethod(
-                            postProcessClass,
-                            hostSymbol("xmlPostProcess.onDeserialized"),
-                            jdomElementClass,
-                            xmlReaderClass),
-                    MethodType.methodType(void.class, Object.class, Object.class, Object.class));
+            final MethodHandle onDeserialized = binder.virtual(
+                    "onDeserialized", MethodType.methodType(void.class, Object.class, Object.class, Object.class));
 
-            final MethodHandle newEmptyCArrayList = HostMemberReflector.unreflectConstructor(
-                            HostHandleBinder.publicConstructor(cArrayListClass))
-                    .asType(MethodType.methodType(Object.class));
-            final MethodHandle newSizedCArrayList = HostMemberReflector.unreflectConstructor(
-                            HostHandleBinder.publicConstructor(cArrayListClass, int.class))
-                    .asType(MethodType.methodType(Object.class, int.class));
+            final MethodHandle newEmptyCArrayList =
+                    binder.construct("newEmptyCArrayList", MethodType.methodType(Object.class));
+            final MethodHandle newSizedCArrayList =
+                    binder.construct("newSizedCArrayList", MethodType.methodType(Object.class, int.class));
 
-            final MethodHandle newUncheckedJdomFactory = HostMemberReflector.unreflectConstructor(
-                            HostHandleBinder.publicConstructor(jdomFactoryClass))
-                    .asType(MethodType.methodType(Object.class));
-            final MethodHandle jdomElement = unreflectMethod(
-                    HostHandleBinder.publicMethod(jdomFactoryClass, "element", String.class),
-                    MethodType.methodType(Object.class, Object.class, String.class));
-            final MethodHandle jdomAttribute = unreflectMethod(
-                    HostHandleBinder.publicMethod(jdomFactoryClass, "attribute", String.class, String.class),
-                    MethodType.methodType(Object.class, Object.class, String.class, String.class));
-            final MethodHandle jdomText = unreflectMethod(
-                    HostHandleBinder.publicMethod(jdomFactoryClass, "text", String.class),
-                    MethodType.methodType(Object.class, Object.class, String.class));
-            final MethodHandle jdomCdata = unreflectMethod(
-                    HostHandleBinder.publicMethod(jdomFactoryClass, "cdata", String.class),
-                    MethodType.methodType(Object.class, Object.class, String.class));
-            final MethodHandle jdomPi = unreflectMethod(
-                    HostHandleBinder.publicMethod(
-                            jdomFactoryClass, "processingInstruction", String.class, String.class),
-                    MethodType.methodType(Object.class, Object.class, String.class, String.class));
-            final MethodHandle jdomAddContent = unreflectMethod(
-                    HostHandleBinder.publicMethod(jdomFactoryClass, "addContent", jdomParentClass, jdomContentClass),
-                    MethodType.methodType(void.class, Object.class, Object.class, Object.class));
-            final MethodHandle jdomSetAttribute = unreflectMethod(
-                    HostHandleBinder.publicMethod(jdomFactoryClass, "setAttribute", jdomElementClass, jdomAttrClass),
-                    MethodType.methodType(void.class, Object.class, Object.class, Object.class));
+            final MethodHandle newUncheckedJdomFactory =
+                    binder.construct("newUncheckedJdomFactory", MethodType.methodType(Object.class));
+            final MethodHandle jdomElement =
+                    binder.virtual("jdomElement", MethodType.methodType(Object.class, Object.class, String.class));
+            final MethodHandle jdomAttribute = binder.virtual(
+                    "jdomAttribute", MethodType.methodType(Object.class, Object.class, String.class, String.class));
+            final MethodHandle jdomText =
+                    binder.virtual("jdomText", MethodType.methodType(Object.class, Object.class, String.class));
+            final MethodHandle jdomCdata =
+                    binder.virtual("jdomCdata", MethodType.methodType(Object.class, Object.class, String.class));
+            final MethodHandle jdomPi = binder.virtual(
+                    "jdomPi", MethodType.methodType(Object.class, Object.class, String.class, String.class));
+            final MethodHandle jdomAddContent = binder.virtual(
+                    "jdomAddContent", MethodType.methodType(void.class, Object.class, Object.class, Object.class));
+            final MethodHandle jdomSetAttribute = binder.virtual(
+                    "jdomSetAttribute", MethodType.methodType(void.class, Object.class, Object.class, Object.class));
 
-            final MethodHandle function0Invoke = unreflectMethod(
-                    HostHandleBinder.publicMethod(function0Class, "invoke"),
-                    MethodType.methodType(void.class, Object.class));
-            final MethodHandle kMutableGetSetter = unreflectMethod(
-                    HostHandleBinder.publicMethod(kMutableProp1Class, "getSetter"),
-                    MethodType.methodType(Object.class, Object.class));
-            final MethodHandle kCallableCall = unreflectMethod(
-                    HostHandleBinder.publicMethod(kCallableClass, "call", Object[].class),
-                    MethodType.methodType(void.class, Object.class, Object[].class));
-            MethodHandle kCallableSetAccessible = null;
-            try {
-                final Class<?> callablesJvmClass = HostClassCache.load(loader, KOTLIN_CALLABLES_JVM_CLASS, false);
-                kCallableSetAccessible = unreflectMethod(
-                        HostHandleBinder.publicMethod(
-                                callablesJvmClass, "setAccessible", kCallableClass, boolean.class),
-                        MethodType.methodType(void.class, Object.class, boolean.class));
-            } catch (final Throwable ignored) {
-                FatalErrors.rethrowIfFatal(ignored);
-                kCallableSetAccessible = null;
-            }
+            final MethodHandle function0Invoke =
+                    binder.virtual("function0Invoke", MethodType.methodType(void.class, Object.class));
+            final MethodHandle kMutableGetSetter =
+                    binder.virtual("kMutableGetSetter", MethodType.methodType(Object.class, Object.class));
+            final MethodHandle kCallableCall =
+                    binder.virtual("kCallableCall", MethodType.methodType(void.class, Object.class, Object[].class));
+            final MethodHandle kCallableSetAccessible = optionalHandle(() -> binder.optionalStaticCall(
+                    "kCallableSetAccessible", MethodType.methodType(void.class, Object.class, boolean.class)));
+            final MethodHandle getVersion = optionalHandle(() -> binder.optionalVirtual(
+                    "getVersion", MethodType.methodType(Integer.class, Object.class, String.class)));
 
-            MethodHandle getVersion = null;
-            try {
-                getVersion = unreflectMethod(
-                        HostHandleBinder.publicMethod(xmlReaderClass, METHOD_GET_VERSION, String.class),
-                        MethodType.methodType(Integer.class, Object.class, String.class));
-            } catch (final Throwable ignored) {
-                FatalErrors.rethrowIfFatal(ignored);
-                getVersion = null;
-            }
+            final Class<?> guidType = binder.optionalClass("guid");
+            final MethodHandle guidSetUuid = guidType == null
+                    ? null
+                    : optionalHandle(() -> binder.optionalSetter(
+                            "guidSetUuid", MethodType.methodType(void.class, Object.class, UUID.class)));
+            final MethodHandle guidSetDebugString = guidType == null
+                    ? null
+                    : optionalHandle(() -> binder.optionalVirtual(
+                            guidType,
+                            "guidSetDebugString",
+                            MethodType.methodType(void.class, Object.class, String.class)));
 
-            final Class<?> guidType = loadOptionalClass(GUID_CLASS, loader);
-            MethodHandle guidSetUuid = null;
-            MethodHandle guidSetDebugString = null;
-            if (guidType != null) {
-                try {
-                    final Field uuidField =
-                            HostHandleBinder.open(HostHandleBinder.declaredField(guidType, FIELD_GUID_UUID));
-                    guidSetUuid = HostMemberReflector.unreflectSetter(uuidField)
-                            .asType(MethodType.methodType(void.class, Object.class, UUID.class));
-                } catch (final Throwable ignored) {
-                    FatalErrors.rethrowIfFatal(ignored);
-                    guidSetUuid = null;
-                }
-                try {
-                    guidSetDebugString = unreflectMethod(
-                            HostHandleBinder.publicMethod(guidType, METHOD_SET_DEBUG_STRING, String.class),
-                            MethodType.methodType(void.class, Object.class, String.class));
-                } catch (final Throwable ignored) {
-                    FatalErrors.rethrowIfFatal(ignored);
-                    guidSetDebugString = null;
-                }
-            }
+            final Class<?> floatColorType = binder.optionalClass("floatColor");
+            final MethodHandle newFloatColor4 = floatColorType == null
+                    ? null
+                    : optionalHandle(() -> binder.optionalConstruct(
+                            "newFloatColor4",
+                            MethodType.methodType(Object.class, float.class, float.class, float.class, float.class)));
 
-            final Class<?> floatColorType = loadOptionalClass(FLOAT_COLOR_CLASS, loader);
-            MethodHandle newFloatColor4 = null;
-            if (floatColorType != null) {
-                try {
-                    final Constructor<?> ctor = HostHandleBinder.publicConstructor(
-                            floatColorType, float.class, float.class, float.class, float.class);
-                    newFloatColor4 = HostMemberReflector.unreflectConstructor(ctor)
-                            .asType(MethodType.methodType(
-                                    Object.class, float.class, float.class, float.class, float.class));
-                } catch (final Throwable ignored) {
-                    FatalErrors.rethrowIfFatal(ignored);
-                    newFloatColor4 = null;
-                }
-            }
+            final Class<?> affineType = binder.optionalClass("affine");
+            final MethodHandle newAffine = affineType == null
+                    ? null
+                    : optionalHandle(() -> binder.optionalConstruct("newAffine", MethodType.methodType(Object.class)));
 
-            final Class<?> affineType = loadOptionalClass(AFFINE_CLASS, loader);
-            MethodHandle newAffine = null;
-            if (affineType != null) {
-                try {
-                    final Constructor<?> ctor = HostHandleBinder.publicConstructor(affineType);
-                    newAffine =
-                            HostMemberReflector.unreflectConstructor(ctor).asType(MethodType.methodType(Object.class));
-                } catch (final Throwable ignored) {
-                    FatalErrors.rethrowIfFatal(ignored);
-                    newAffine = null;
-                }
-            }
+            final Class<?> sizeType = binder.optionalClass("size");
+            final MethodHandle newSize2 = sizeType == null
+                    ? null
+                    : optionalHandle(() -> binder.optionalConstruct(
+                            "newSize2", MethodType.methodType(Object.class, int.class, int.class)));
 
-            final Class<?> sizeType = loadOptionalClass(SIZE_CLASS, loader);
-            MethodHandle newSize2 = null;
-            if (sizeType != null) {
-                try {
-                    final Constructor<?> ctor = HostHandleBinder.publicConstructor(sizeType, int.class, int.class);
-                    newSize2 = HostMemberReflector.unreflectConstructor(ctor)
-                            .asType(MethodType.methodType(Object.class, int.class, int.class));
-                } catch (final Throwable ignored) {
-                    FatalErrors.rethrowIfFatal(ignored);
-                    newSize2 = null;
-                }
-            }
-
-            final Class<?> idType = loadOptionalClass(ID_CLASS, loader);
+            final Class<?> idType = binder.optionalClass("id");
             MethodHandle idSetIdString = null;
             if (idType != null) {
-                try {
-                    idSetIdString = unreflectMethod(
-                            HostHandleBinder.publicMethod(idType, METHOD_INTERNAL_SET_ID_STRING, String.class),
-                            MethodType.methodType(void.class, Object.class, String.class));
-                } catch (final Throwable ignored) {
-                    FatalErrors.rethrowIfFatal(ignored);
-                    try {
-                        idSetIdString = unreflectMethod(
-                                HostHandleBinder.declaredMethodMember(idType, METHOD_SET_ID_STRING, String.class),
-                                MethodType.methodType(void.class, Object.class, String.class));
-                    } catch (final Throwable fallbackIgnored) {
-                        FatalErrors.rethrowIfFatal(fallbackIgnored);
-                        idSetIdString = null;
-                    }
+                idSetIdString = optionalHandle(() -> binder.optionalVirtual(
+                        idType,
+                        "idInternalSetIdString",
+                        MethodType.methodType(void.class, Object.class, String.class)));
+                if (idSetIdString == null) {
+                    idSetIdString = optionalHandle(() -> binder.optionalVirtual(
+                            idType, "idSetIdString", MethodType.methodType(void.class, Object.class, String.class)));
                 }
             }
 
@@ -742,18 +582,18 @@ public class StreamingXmlHostBinding {
         }
     }
 
-    private static Class<?> loadOptionalClass(final String className, final ClassLoader loader) {
+    @FunctionalInterface
+    private interface OptionalHandleSupplier {
+        MethodHandle get() throws Throwable;
+    }
+
+    private static MethodHandle optionalHandle(final OptionalHandleSupplier supplier) {
         try {
-            return HostClassCache.load(loader, className, false);
+            return supplier.get();
         } catch (final Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return null;
         }
-    }
-
-    private static MethodHandle unreflectMethod(final Method method, final MethodType targetType)
-            throws IllegalAccessException {
-        return HostMemberReflector.unreflectMethod(method).asType(targetType);
     }
 
     /**

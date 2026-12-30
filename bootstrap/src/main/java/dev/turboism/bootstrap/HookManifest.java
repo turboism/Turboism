@@ -1,18 +1,66 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.bootstrap.contributor.AtlasCacheReuseHookContributor;
+import dev.turboism.bootstrap.contributor.AtlasTileBboxHookContributor;
+import dev.turboism.bootstrap.contributor.AutoMeshGuardHookContributor;
+import dev.turboism.bootstrap.contributor.BoundingBoxOverlayHookContributor;
+import dev.turboism.bootstrap.contributor.ControlAppearanceHookContributor;
+import dev.turboism.bootstrap.contributor.DeformerColorHookContributor;
+import dev.turboism.bootstrap.contributor.DeformerTreeCustomObjectHookContributor;
+import dev.turboism.bootstrap.contributor.DockTabPopupHookContributor;
+import dev.turboism.bootstrap.contributor.EditApiDispatchHookContributor;
+import dev.turboism.bootstrap.contributor.ExportSettingsHookContributor;
+import dev.turboism.bootstrap.contributor.ExternalAppCallbackHookContributor;
+import dev.turboism.bootstrap.contributor.FileChooserHistoryHookContributor;
+import dev.turboism.bootstrap.contributor.FloatingFrameDisposeHookContributor;
+import dev.turboism.bootstrap.contributor.FloatingTabCloseHookContributor;
+import dev.turboism.bootstrap.contributor.FpsHookContributor;
+import dev.turboism.bootstrap.contributor.HostDefaultsReadyHookContributor;
+import dev.turboism.bootstrap.contributor.MeshEditAccelerationHookContributor;
+import dev.turboism.bootstrap.contributor.MeshInterpolationHookContributor;
+import dev.turboism.bootstrap.contributor.MeshMirrorHookContributor;
+import dev.turboism.bootstrap.contributor.MeshToolSessionHookContributor;
+import dev.turboism.bootstrap.contributor.MeshTriangulationHashHookContributor;
+import dev.turboism.bootstrap.contributor.MirrorSyncHookContributor;
+import dev.turboism.bootstrap.contributor.ModelOpenAccelerationHookContributor;
+import dev.turboism.bootstrap.contributor.ModelingGuideHookContributor;
+import dev.turboism.bootstrap.contributor.ModelingToolHookContributor;
+import dev.turboism.bootstrap.contributor.NativeEditBeginHookContributor;
+import dev.turboism.bootstrap.contributor.NativeUndoManagerHookContributor;
+import dev.turboism.bootstrap.contributor.ObjectContextMenuHookContributor;
+import dev.turboism.bootstrap.contributor.OwPreviewCallbackHookContributor;
+import dev.turboism.bootstrap.contributor.ParameterHookContributor;
+import dev.turboism.bootstrap.contributor.PartsTreeCustomObjectHookContributor;
+import dev.turboism.bootstrap.contributor.PerformanceProbeHookContributor;
+import dev.turboism.bootstrap.contributor.PhysicsEditorHookContributor;
+import dev.turboism.bootstrap.contributor.PhysicsOpenHookContributor;
+import dev.turboism.bootstrap.contributor.ProjectLifecycleHookContributor;
+import dev.turboism.bootstrap.contributor.RuntimeExportAccelerationHookContributor;
+import dev.turboism.bootstrap.contributor.ShaderUniformHookContributor;
+import dev.turboism.bootstrap.contributor.SlidableIntDragHookContributor;
+import dev.turboism.bootstrap.contributor.SwingUndoHookContributor;
+import dev.turboism.bootstrap.contributor.TemporaryDeformHookContributor;
+import dev.turboism.bootstrap.contributor.TextureAtlasAutoLayoutHookContributor;
+import dev.turboism.bootstrap.contributor.TextureAtlasDataModelHookContributor;
+import dev.turboism.bootstrap.contributor.TextureAtlasLoadingHookContributor;
+import dev.turboism.bootstrap.contributor.TriangulationEdgeIndexHookContributor;
+import dev.turboism.bootstrap.contributor.TriangulationSpatialIndexHookContributor;
+import dev.turboism.bootstrap.contributor.WarpAltMirrorHookContributor;
+import dev.turboism.bootstrap.contributor.archive.DocumentArchiveHookContributor;
+import dev.turboism.bootstrap.contributor.ui.CanvasOverlayHookContributor;
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.lang.reflect.Constructor;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -40,6 +88,64 @@ final class HookManifest {
     private static final Pattern CLASS_NAME = Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+");
 
     private static final Pattern DECLARATIVE_TOKEN = Pattern.compile("[a-z][a-z0-9-]*");
+
+    private static final Map<String, Supplier<HookContributor>> CONTRIBUTOR_FACTORIES = Map.ofEntries(
+            Map.entry(AtlasCacheReuseHookContributor.class.getName(), AtlasCacheReuseHookContributor::new),
+            Map.entry(AtlasTileBboxHookContributor.class.getName(), AtlasTileBboxHookContributor::new),
+            Map.entry(AutoMeshGuardHookContributor.class.getName(), AutoMeshGuardHookContributor::new),
+            Map.entry(BoundingBoxOverlayHookContributor.class.getName(), BoundingBoxOverlayHookContributor::new),
+            Map.entry(ControlAppearanceHookContributor.class.getName(), ControlAppearanceHookContributor::new),
+            Map.entry(DeformerColorHookContributor.class.getName(), DeformerColorHookContributor::new),
+            Map.entry(
+                    DeformerTreeCustomObjectHookContributor.class.getName(),
+                    DeformerTreeCustomObjectHookContributor::new),
+            Map.entry(DockTabPopupHookContributor.class.getName(), DockTabPopupHookContributor::new),
+            Map.entry(EditApiDispatchHookContributor.class.getName(), EditApiDispatchHookContributor::new),
+            Map.entry(ExportSettingsHookContributor.class.getName(), ExportSettingsHookContributor::new),
+            Map.entry(ExternalAppCallbackHookContributor.class.getName(), ExternalAppCallbackHookContributor::new),
+            Map.entry(FileChooserHistoryHookContributor.class.getName(), FileChooserHistoryHookContributor::new),
+            Map.entry(FloatingFrameDisposeHookContributor.class.getName(), FloatingFrameDisposeHookContributor::new),
+            Map.entry(FloatingTabCloseHookContributor.class.getName(), FloatingTabCloseHookContributor::new),
+            Map.entry(FpsHookContributor.class.getName(), FpsHookContributor::new),
+            Map.entry(HostDefaultsReadyHookContributor.class.getName(), HostDefaultsReadyHookContributor::new),
+            Map.entry(MeshEditAccelerationHookContributor.class.getName(), MeshEditAccelerationHookContributor::new),
+            Map.entry(MeshInterpolationHookContributor.class.getName(), MeshInterpolationHookContributor::new),
+            Map.entry(MeshMirrorHookContributor.class.getName(), MeshMirrorHookContributor::new),
+            Map.entry(MeshToolSessionHookContributor.class.getName(), MeshToolSessionHookContributor::new),
+            Map.entry(MeshTriangulationHashHookContributor.class.getName(), MeshTriangulationHashHookContributor::new),
+            Map.entry(MirrorSyncHookContributor.class.getName(), MirrorSyncHookContributor::new),
+            Map.entry(ModelOpenAccelerationHookContributor.class.getName(), ModelOpenAccelerationHookContributor::new),
+            Map.entry(ModelingGuideHookContributor.class.getName(), ModelingGuideHookContributor::new),
+            Map.entry(ModelingToolHookContributor.class.getName(), ModelingToolHookContributor::new),
+            Map.entry(NativeEditBeginHookContributor.class.getName(), NativeEditBeginHookContributor::new),
+            Map.entry(NativeUndoManagerHookContributor.class.getName(), NativeUndoManagerHookContributor::new),
+            Map.entry(ObjectContextMenuHookContributor.class.getName(), ObjectContextMenuHookContributor::new),
+            Map.entry(OwPreviewCallbackHookContributor.class.getName(), OwPreviewCallbackHookContributor::new),
+            Map.entry(ParameterHookContributor.class.getName(), ParameterHookContributor::new),
+            Map.entry(PartsTreeCustomObjectHookContributor.class.getName(), PartsTreeCustomObjectHookContributor::new),
+            Map.entry(PerformanceProbeHookContributor.class.getName(), PerformanceProbeHookContributor::new),
+            Map.entry(PhysicsEditorHookContributor.class.getName(), PhysicsEditorHookContributor::new),
+            Map.entry(PhysicsOpenHookContributor.class.getName(), PhysicsOpenHookContributor::new),
+            Map.entry(ProjectLifecycleHookContributor.class.getName(), ProjectLifecycleHookContributor::new),
+            Map.entry(
+                    RuntimeExportAccelerationHookContributor.class.getName(),
+                    RuntimeExportAccelerationHookContributor::new),
+            Map.entry(ShaderUniformHookContributor.class.getName(), ShaderUniformHookContributor::new),
+            Map.entry(SlidableIntDragHookContributor.class.getName(), SlidableIntDragHookContributor::new),
+            Map.entry(SwingUndoHookContributor.class.getName(), SwingUndoHookContributor::new),
+            Map.entry(TemporaryDeformHookContributor.class.getName(), TemporaryDeformHookContributor::new),
+            Map.entry(
+                    TextureAtlasAutoLayoutHookContributor.class.getName(), TextureAtlasAutoLayoutHookContributor::new),
+            Map.entry(TextureAtlasDataModelHookContributor.class.getName(), TextureAtlasDataModelHookContributor::new),
+            Map.entry(TextureAtlasLoadingHookContributor.class.getName(), TextureAtlasLoadingHookContributor::new),
+            Map.entry(
+                    TriangulationEdgeIndexHookContributor.class.getName(), TriangulationEdgeIndexHookContributor::new),
+            Map.entry(
+                    TriangulationSpatialIndexHookContributor.class.getName(),
+                    TriangulationSpatialIndexHookContributor::new),
+            Map.entry(WarpAltMirrorHookContributor.class.getName(), WarpAltMirrorHookContributor::new),
+            Map.entry(DocumentArchiveHookContributor.class.getName(), DocumentArchiveHookContributor::new),
+            Map.entry(CanvasOverlayHookContributor.class.getName(), CanvasOverlayHookContributor::new));
 
     private HookManifest() {}
 
@@ -152,17 +258,12 @@ final class HookManifest {
         if (!HookContributor.class.isAssignableFrom(type)) {
             throw new HookManifestException("hook contributor does not implement HookContributor: " + className);
         }
-        final Constructor<?> constructor;
-        try {
-            constructor = HostHandleBinder.declaredConstructorMember(type);
-        } catch (NoSuchMethodException failure) {
-            throw new HookManifestException("hook contributor lacks a no-arg constructor: " + className, failure);
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            throw new HookManifestException("hook contributor could not be instantiated: " + className, failure);
+        final Supplier<HookContributor> factory = CONTRIBUTOR_FACTORIES.get(className);
+        if (factory == null) {
+            throw new HookManifestException("hook contributor is not registered in HookManifest: " + className);
         }
         try {
-            return (HookContributor) HostHandleBinder.newInstance(constructor);
+            return factory.get();
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw new HookManifestException("hook contributor could not be instantiated: " + className, failure);

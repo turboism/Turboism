@@ -3,7 +3,10 @@
   "schemaVersion": 1,
   "supportedSince": "5.0.00",
   "classes": {
+    "acForm": "@cubism.doc.model.ACForm",
     "form": "@cubism.doc.model.deformer.warp.CWarpDeformerForm",
+    "refs": "@cubism.doc.model.deformer.warp.WarpPointRef",
+    "helper": "@graphics3d.type.f",
     "vector": "@graphics3d.type.GVector2"
   },
   "bindings": {
@@ -18,6 +21,48 @@
       "kind": "virtual",
       "member": "getSource",
       "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource;"
+    },
+    "getSourceCubism": {
+      "owner": "@class:acForm",
+      "kind": "virtual",
+      "member": "get_source$cubism",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
+    },
+    "getAllPointRef": {
+      "owner": "@class:form",
+      "kind": "virtual",
+      "member": "getAllPointRef",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "refsGetPos": {
+      "owner": "@class:refs",
+      "kind": "virtual",
+      "member": "getPos",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+    },
+    "vectorSetX": {
+      "owner": "@class:vector",
+      "kind": "virtual",
+      "member": "setX",
+      "descriptor": "(F)V"
+    },
+    "vectorSetY": {
+      "owner": "@class:vector",
+      "kind": "virtual",
+      "member": "setY",
+      "descriptor": "(F)V"
+    },
+    "helperInterpolate": {
+      "owner": "@class:helper",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "([FIILcom/live2d/graphics3d/type/GVector2;ILjava/lang/Object;)Lcom/live2d/graphics3d/type/GVector2;"
+    },
+    "helperInterpolateLegacy": {
+      "owner": "@class:helper",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "([FIILcom/live2d/graphics3d/type/GVector2;)Lcom/live2d/graphics3d/type/GVector2;"
     },
     "vectorCtor": {
       "owner": "@class:vector",

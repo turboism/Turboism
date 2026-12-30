@@ -45,6 +45,11 @@ final class EditSessionOps {
         this.session = Objects.requireNonNull(session, "session");
     }
 
+    /** Re-validates session admission before any operation argument check or host dispatch. */
+    void requireAdmitting() throws EditSessionException {
+        session.requireAdmitting();
+    }
+
     /** Work one operation executes on the host thread with its bound member surface. */
     @FunctionalInterface
     interface OpsWork<T> {

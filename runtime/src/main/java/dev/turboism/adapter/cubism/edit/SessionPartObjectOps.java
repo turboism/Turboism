@@ -55,6 +55,7 @@ final class SessionPartObjectOps implements PartObjectOps {
 
     @Override
     public EditObjectNode partStructure() throws EditSessionException {
+        ops.requireAdmitting();
         return ops.dispatch("GetPartStructure", access -> {
             ops.require(
                     access,
@@ -71,6 +72,7 @@ final class SessionPartObjectOps implements PartObjectOps {
 
     @Override
     public EditObjectSnapshot object(final GetObject request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("GetObject", access -> {
             ops.require(
@@ -104,6 +106,7 @@ final class SessionPartObjectOps implements PartObjectOps {
 
     @Override
     public boolean deleteObject(final DeleteObject request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("DeleteObject", access -> {
             ops.require(
@@ -131,6 +134,7 @@ final class SessionPartObjectOps implements PartObjectOps {
 
     @Override
     public boolean moveObjectOnPartsPalette(final MoveObjectOnPartsPalette request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("MoveObjectOnPartsPalette", access -> {
             ops.require(
@@ -163,6 +167,7 @@ final class SessionPartObjectOps implements PartObjectOps {
 
     @Override
     public boolean addPart(final AddPart request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("AddPart", access -> {
             ops.require(
@@ -225,6 +230,7 @@ final class SessionPartObjectOps implements PartObjectOps {
 
     @Override
     public boolean editPart(final EditPart request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("EditPart", access -> {
             ops.require(
@@ -374,6 +380,7 @@ final class SessionPartObjectOps implements PartObjectOps {
 
     @Override
     public boolean editArtMesh(final EditArtMesh request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("EditArtMesh", access -> {
             ops.require(
@@ -525,6 +532,7 @@ final class SessionPartObjectOps implements PartObjectOps {
 
     @Override
     public boolean editGlue(final EditGlue request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("EditGlue", access -> {
             ops.require(
