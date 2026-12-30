@@ -419,7 +419,6 @@
         "cubism/editor/timeline/EditorAnimationTimelineAccess.java": 1268,
         "cubism/editor/timeline/EditorTimelineAccessCore.java": 1086,
         "cubism/editor/timeline/NativeAnimationParameterBookmarkService.java": 1242,
-        "cubism/editor/timeline/ProjectedFormAnimation.java": 1091,
         "cubism/editor/timeline/ProjectedScene.java": 1110,
         "cubism/editor/timeline/TimelineAnimationCallSites.java": 1404,
         "cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java": 1103,

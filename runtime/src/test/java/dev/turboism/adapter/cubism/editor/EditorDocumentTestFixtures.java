@@ -1680,6 +1680,7 @@ public final class EditorDocumentTestFixtures {
         int resetKeyFrameCalls;
         int formMapCalls;
         int formMapOnEdtCalls;
+        final java.util.List<Boolean> createKeyFrameIsUpdatedArgs = new java.util.ArrayList<>();
         boolean sameTopology = true;
 
         public java.util.Map<Object, FormKeyForms> formMap(final boolean isLocal) {
@@ -1693,10 +1694,11 @@ public final class EditorDocumentTestFixtures {
         public FormObject createKeyFrame(
                 final ParamControllableGuid guid,
                 final int frame,
-                final boolean copyPrevious,
+                final boolean isUpdated,
                 final boolean local,
                 final boolean editAttr,
                 final boolean clearTmp) {
+            createKeyFrameIsUpdatedArgs.add(isUpdated);
             final java.util.Map<Object, FormKeyForms> map = formMap(local);
             FormKeyForms track = map.values().stream()
                     .filter(candidate -> candidate.guid.value().equals(guid.value()))
@@ -1708,12 +1710,15 @@ public final class EditorDocumentTestFixtures {
             }
             for (FormFrame existing : track.keyframes) {
                 if (existing.pos == frame) {
+                    if (isUpdated) {
+                        existing.targetForm.setUpdated();
+                    }
                     return existing.targetForm;
                 }
             }
             final FormObject form;
             final FormObject origForm;
-            if (copyPrevious && !track.keyframes.isEmpty()) {
+            if (!track.keyframes.isEmpty()) {
                 final FormFrame previous = track.keyframes.get(track.keyframes.size() - 1);
                 form = previous.targetForm.copy();
                 origForm = previous.originalForm.copy();
@@ -1730,6 +1735,9 @@ public final class EditorDocumentTestFixtures {
                 origPts.add(new PointRef(1.0f, 1.0f));
                 form = new FormObject(pts);
                 origForm = new FormObject(origPts);
+            }
+            if (isUpdated) {
+                form.setUpdated();
             }
             track.keyframes.add(new FormFrame(frame, form, origForm));
             return form;
@@ -1912,6 +1920,7 @@ public final class EditorDocumentTestFixtures {
     public static class FormObject {
         final java.util.List<PointRef> points;
         boolean updated;
+        int setUpdatedCalls;
 
         FormObject(final java.util.List<PointRef> points) {
             this.points = points;
@@ -1923,6 +1932,7 @@ public final class EditorDocumentTestFixtures {
 
         public void setUpdated() {
             this.updated = true;
+            this.setUpdatedCalls++;
         }
 
         java.util.List<PointRef> copyPoints() {

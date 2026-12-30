@@ -723,7 +723,7 @@ public final class McpAnimationDomain {
             final int frame = requireInt(args.get("frame"), "frame");
             switch (action) {
                 case "createFormKeyframe" -> {
-                    final boolean copyPreviousForm = !Boolean.FALSE.equals(args.get("copyPreviousForm"));
+                    final boolean copyPreviousForm = McpDomainSupport.optionalBoolean(args, "copyPreviousForm", true);
                     formAnim.createKeyframe(objectGuid, scope, frame, copyPreviousForm);
                 }
                 case "updateFormKeyframe" -> {
