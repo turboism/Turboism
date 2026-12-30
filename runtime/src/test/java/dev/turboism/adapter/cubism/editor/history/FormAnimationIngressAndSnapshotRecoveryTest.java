@@ -172,7 +172,155 @@ final class FormAnimationIngressAndSnapshotRecoveryTest {
         }
     }
 
-    private static VerifiedMemberResolver formAnimationHistoryResolver() {
+    @Test
+    void regularHoistedAndNestedGroupUndosRecoverToFullAfterUndoAndUndoRedoWithoutIntermediateSnapshot() {
+        final VerifiedMemberResolver resolver = formAnimationHistoryResolver();
+        final Manager manager = new Manager();
+        Host.document = new Document(manager);
+
+        final EditorHistorySnapshotProvider provider =
+                new EditorHistorySnapshotProvider(() -> Optional.of(resolver), () -> 3L);
+        final NativeEditIngress ingress = new NativeEditIngress(
+                resolver,
+                manager,
+                (op, origin, subject, label) -> {},
+                provider::markPrimaryDirty,
+                new HistoryLifecycleEvents(),
+                d -> {});
+        ingress.attach();
+        try {
+            final GuidDouble g1 = new GuidDouble("guid-1");
+            final GuidDouble g2 = new GuidDouble("guid-2");
+            final FormAnimationSetDouble liveSet = new FormAnimationSetDouble();
+            liveSet.putGlobal(g1, List.of(new FramePosAndFormDouble(10)));
+            liveSet.putGlobal(g2, List.of(new FramePosAndFormDouble(10)));
+
+            // 1. Regular GroupUndo (different targets g1 vs g2 on same FormAnimationSetDouble -> earlier writer
+            //    withheld with post-state-unavailable, parent top-level = group-partial).
+            final FormAnimationUndoEntry regularChild1 = new FormAnimationUndoEntry(
+                    "Edit g1", liveSet, false, 10, List.of(g1), new HashMap<>(), new HashMap<>(), false);
+            final FormAnimationUndoEntry regularChild2 = new FormAnimationUndoEntry(
+                    "Edit g2", liveSet, false, 10, List.of(g2), new HashMap<>(), new HashMap<>(), false);
+            final GroupUndoEntry regularGroup =
+                    new GroupUndoEntry("Regular Group", List.of(regularChild1, regularChild2));
+            manager.commit(regularGroup);
+            assertEquals(1, ingress.drain());
+            assertTrue(
+                    EditorHistoryMetadataRegistry.observed(regularGroup).isEmpty(),
+                    "regular GroupUndo with pending post-state child must not be persisted");
+
+            // 2. Hoisted uniform-subject GroupUndo (same target g1, same frame -> earlier writer withheld,
+            //    parent top-level = group-values-vary before undo and FULL after undo populates child 1).
+            final FormAnimationUndoEntry hoistedChild1 = new FormAnimationUndoEntry(
+                    "Hoisted 1", liveSet, false, 10, List.of(g1), new HashMap<>(), new HashMap<>(), false);
+            final FormAnimationUndoEntry hoistedChild2 = new FormAnimationUndoEntry(
+                    "Hoisted 2",
+                    liveSet,
+                    false,
+                    10,
+                    List.of(g1),
+                    new HashMap<>(),
+                    new HashMap<>(Map.of(g1, new FramePosAndFormDouble(10))),
+                    true);
+            final GroupUndoEntry hoistedGroup =
+                    new GroupUndoEntry("Hoisted Group", List.of(hoistedChild1, hoistedChild2));
+            manager.commit(hoistedGroup);
+            assertEquals(1, ingress.drain());
+            assertTrue(
+                    EditorHistoryMetadataRegistry.observed(hoistedGroup).isEmpty(),
+                    "hoisted GroupUndo with pending post-state child must not be persisted");
+
+            // 3. Nested GroupUndo (outer -> inner -> two same-target FormAnimationUndoEntry children).
+            final FormAnimationUndoEntry nestedChild1 = new FormAnimationUndoEntry(
+                    "Nested 1", liveSet, false, 10, List.of(g1), new HashMap<>(), new HashMap<>(), false);
+            final FormAnimationUndoEntry nestedChild2 = new FormAnimationUndoEntry(
+                    "Nested 2", liveSet, false, 10, List.of(g1), new HashMap<>(), new HashMap<>(), false);
+            final GroupUndoEntry innerGroup = new GroupUndoEntry("Inner Group", List.of(nestedChild1, nestedChild2));
+            final GroupUndoEntry nestedGroup = new GroupUndoEntry("Outer Group", List.of(innerGroup));
+            manager.commit(nestedGroup);
+            assertEquals(1, ingress.drain());
+            assertTrue(
+                    EditorHistoryMetadataRegistry.observed(nestedGroup).isEmpty(),
+                    "nested GroupUndo with pending post-state descendant must not be persisted");
+
+            // 4. Add a trailing settled marker entry so all three groups sit below the tip (settled=true).
+            final FormAnimationUndoEntry tipEntry = new FormAnimationUndoEntry(
+                    "Tip Edit", liveSet, false, 20, List.of(g1), new HashMap<>(), new HashMap<>(), false);
+            manager.commit(tipEntry);
+            assertEquals(1, ingress.drain());
+
+            // Take initial snapshot while all three groups are settled (exercises settled-prefix + memo paths).
+            final HistorySnapshot initial = provider.snapshot();
+            assertEquals(4, initial.entries().size());
+            assertEquals(
+                    HistoryAction.DetailLevel.PARTIAL,
+                    initial.entries().get(0).detail().detailLevel());
+            assertEquals(
+                    Optional.of("history.detail.group-partial"),
+                    initial.entries().get(0).detail().degradationCode());
+            assertEquals(
+                    HistoryAction.DetailLevel.PARTIAL,
+                    initial.entries().get(1).detail().detailLevel());
+            assertEquals(
+                    Optional.of("history.detail.group-values-vary"),
+                    initial.entries().get(1).detail().degradationCode());
+            assertEquals(
+                    HistoryAction.DetailLevel.PARTIAL,
+                    initial.entries().get(2).detail().detailLevel());
+            assertEquals(
+                    Optional.of("history.detail.group-partial"),
+                    initial.entries().get(2).detail().degradationCode());
+
+            // Simulate undo() populating redo post-state on all three groups, then immediately redo() back to
+            // position=4 WITHOUT calling provider.snapshot() in between!
+            final Map<GuidDouble, FramePosAndFormDouble> capturedG1 = Map.of(g1, new FramePosAndFormDouble(10));
+            final Map<GuidDouble, FramePosAndFormDouble> capturedG2 = Map.of(g2, new FramePosAndFormDouble(10));
+            regularChild1.simulateUndo(capturedG1);
+            regularChild2.simulateUndo(capturedG2);
+            hoistedChild1.simulateUndo(capturedG1);
+            hoistedChild2.simulateUndo(capturedG1);
+            nestedChild1.simulateUndo(capturedG1);
+            nestedChild2.simulateUndo(capturedG1);
+            manager.setPosition(0);
+            assertEquals(1, ingress.drain());
+            manager.setPosition(4);
+            assertEquals(1, ingress.drain());
+
+            // Snapshot after undo()+redo() must NOT reuse stale settled prefix or memoized partial details:
+            // all three GroupUndo entries must re-decode and recover to FULL.
+            final HistorySnapshot afterUndoRedo = provider.snapshot();
+            for (int index = 0; index < 3; index++) {
+                final HistoryEntryDetail recovered =
+                        afterUndoRedo.entries().get(index).detail();
+                assertEquals(
+                        HistoryAction.DetailLevel.FULL,
+                        recovered.detailLevel(),
+                        "group entry at index " + index + " must recover to FULL after undo+redo");
+                assertTrue(
+                        recovered.degradationCode().isEmpty(),
+                        "recovered group entry at index " + index + " must have no degradation code");
+            }
+
+            // Also verify direct undo() recovery (when entries are in the redo tail, settled=false).
+            manager.setPosition(0);
+            assertTrue(ingress.drain() >= 1);
+            final HistorySnapshot afterUndo = provider.snapshot();
+            for (int index = 0; index < 3; index++) {
+                final HistoryEntryDetail recovered =
+                        afterUndo.entries().get(index).detail();
+                assertEquals(
+                        HistoryAction.DetailLevel.FULL,
+                        recovered.detailLevel(),
+                        "group entry at index " + index + " must remain FULL in redo tail after undo");
+                assertTrue(recovered.degradationCode().isEmpty());
+            }
+        } finally {
+            ingress.close();
+            Host.document = null;
+        }
+    }
+
+    static VerifiedMemberResolver formAnimationHistoryResolver() {
         return TestVerifiedResolvers.create(
                 "5.3.02",
                 "adapter.editor-model.readwrite",
@@ -215,18 +363,21 @@ final class FormAnimationIngressAndSnapshotRecoveryTest {
                                 Manager.class,
                                 "removeUndoStateChangeListener",
                                 "(L" + internal(NativeUndoIngressObserverTest.Listener.class) + ";)V"),
-                        StaticSelector.classSelector(
-                                "cubism.editor-history.entry.class", internal(FormAnimationUndoEntry.class)),
+                        StaticSelector.classSelector("cubism.editor-history.entry.class", internal(EntryBase.class)),
                         method(
                                 "cubism.editor-history.entry.presentation-name",
-                                FormAnimationUndoEntry.class,
+                                EntryBase.class,
                                 "presentationName",
                                 "()Ljava/lang/String;"),
+                        method("cubism.editor-history.entry.significant", EntryBase.class, "significant", "()Z"),
+                        StaticSelector.classSelector(
+                                "cubism.editor-history.semantic.group.class", internal(GroupUndoEntry.class)),
                         method(
-                                "cubism.editor-history.entry.significant",
-                                FormAnimationUndoEntry.class,
-                                "significant",
-                                "()Z"),
+                                "cubism.editor-history.semantic.group.edits",
+                                GroupUndoEntry.class,
+                                "getEdits",
+                                "()Ljava/util/List;"),
+                        method("cubism.editor-history.semantic.group.count", GroupUndoEntry.class, "getCount", "()I"),
                         StaticSelector.classSelector(
                                 "cubism.editor-history.semantic.form-animation.class",
                                 internal(FormAnimationUndoEntry.class)),
@@ -305,11 +456,11 @@ final class FormAnimationIngressAndSnapshotRecoveryTest {
     }
 
     public static final class Manager {
-        private final List<FormAnimationUndoEntry> entries = new ArrayList<>();
+        private final List<EntryBase> entries = new ArrayList<>();
         private final List<NativeUndoIngressObserverTest.Listener> listeners = new ArrayList<>();
         private int position;
 
-        public List<FormAnimationUndoEntry> entries() {
+        public List<EntryBase> entries() {
             return entries;
         }
 
@@ -333,7 +484,7 @@ final class FormAnimationIngressAndSnapshotRecoveryTest {
             listeners.remove(listener);
         }
 
-        void commit(final FormAnimationUndoEntry entry) {
+        void commit(final EntryBase entry) {
             while (entries.size() > position) {
                 entries.remove(entries.size() - 1);
             }
@@ -395,8 +546,40 @@ final class FormAnimationIngressAndSnapshotRecoveryTest {
         }
     }
 
-    public static final class FormAnimationUndoEntry {
+    public abstract static class EntryBase {
         private final String label;
+
+        EntryBase(final String label) {
+            this.label = label;
+        }
+
+        public String presentationName() {
+            return label;
+        }
+
+        public boolean significant() {
+            return true;
+        }
+    }
+
+    public static final class GroupUndoEntry extends EntryBase {
+        private final List<Object> edits;
+
+        GroupUndoEntry(final String label, final List<Object> edits) {
+            super(label);
+            this.edits = List.copyOf(edits);
+        }
+
+        public List<Object> getEdits() {
+            return edits;
+        }
+
+        public int getCount() {
+            return edits.size();
+        }
+    }
+
+    public static final class FormAnimationUndoEntry extends EntryBase {
         private final FormAnimationSetDouble formAnimationSet;
         private final boolean local;
         private final int framePos;
@@ -414,7 +597,7 @@ final class FormAnimationIngressAndSnapshotRecoveryTest {
                 final HashMap<GuidDouble, FramePosAndFormDouble> prevFrames,
                 final HashMap<GuidDouble, FramePosAndFormDouble> postFrames,
                 final boolean canRedo) {
-            this.label = label;
+            super(label);
             this.formAnimationSet = formAnimationSet;
             this.local = local;
             this.framePos = framePos;
@@ -428,14 +611,6 @@ final class FormAnimationIngressAndSnapshotRecoveryTest {
             postFrames.clear();
             postFrames.putAll(capturedPost);
             canRedo = true;
-        }
-
-        public String presentationName() {
-            return label;
-        }
-
-        public boolean significant() {
-            return true;
         }
 
         public FormAnimationSetDouble getFormAnimationSet() {

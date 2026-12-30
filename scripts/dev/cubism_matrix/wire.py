@@ -433,12 +433,12 @@ def _version_set_methods(
         index = version_group[version]
         name = f"Cubism{vtag(version)}{suffix}"
         canonical = f"Cubism{vtag(representatives[index])}{suffix}"
+        parent_index = parents[index]
         if version != representatives[index]:
             methods.append(_set_delegate(name, canonical))
-        elif parents[index] is None:
+        elif parent_index is None:
             methods.append(_set_literal(name, sorted(groups[index][0])))
         else:
-            parent_index = parents[index]
             parent = f"Cubism{vtag(representatives[parent_index])}{suffix}"
             methods.append(
                 _set_union(
@@ -489,6 +489,7 @@ def wire_editor_model(
         r"private static final List<ReviewedSliceRecord> RECORDS = List\.of\([^;]*\);",
         text,
     )
+    assert match is not None
     all_records = sorted(
         versions + ["5.2.03", "5.3.02", "5.3.03"],
         key=cubism_version_key,
@@ -587,6 +588,7 @@ def wire_protected_export(versions: list[str]) -> None:
         r"private static final List<ReviewedSliceRecord> RECORDS = List\.of\([^;]*\);",
         text,
     )
+    assert match is not None
     all_records = sorted(
         versions + ["5.2.03", "5.3.02", "5.3.03"],
         key=cubism_version_key,
