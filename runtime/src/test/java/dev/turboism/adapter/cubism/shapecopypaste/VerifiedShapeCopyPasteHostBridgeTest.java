@@ -327,10 +327,10 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
                 new FakeConstraint("morphA", "paramX", 0.5010f, 0.7f), // boundary 0.001f of dst1's 0.5000f -> skipped
                 new FakeConstraint("morphA", "paramX", 0.5020f, 0.6f), // outside 0.001f -> added
                 new FakeConstraint("morphB", "paramY", 1.0f, 0.8f))); // distinct pair -> added
-        final FakeConstraintSet dstSet1 = new FakeConstraintSet(
-                new ArrayList<>(List.of(new FakeConstraint("morphA", "paramX", 0.5000f, 0.2f))));
-        final FakeConstraintSet dstSet2 = new FakeConstraintSet(
-                new ArrayList<>(List.of(new FakeConstraint("morphA", "paramX", 0.5005f, 0.1f))));
+        final FakeConstraintSet dstSet1 =
+                new FakeConstraintSet(new ArrayList<>(List.of(new FakeConstraint("morphA", "paramX", 0.5000f, 0.2f))));
+        final FakeConstraintSet dstSet2 =
+                new FakeConstraintSet(new ArrayList<>(List.of(new FakeConstraint("morphA", "paramX", 0.5005f, 0.1f))));
         host.objects.put("src", src);
         host.objects.put("dst1", dst1);
         host.objects.put("dst2", dst2);
@@ -376,8 +376,8 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
         final FakeArtMesh src = new FakeArtMesh("guid-src", List.of("v1"), new float[] {1f});
         final FakeArtMesh dst = new FakeArtMesh("guid-dst", List.of("v1"), new float[] {1f});
         final FakeConstraintSet srcSet = new FakeConstraintSet(List.of());
-        final FakeConstraintSet dstSet = new FakeConstraintSet(
-                new ArrayList<>(List.of(new FakeConstraint("morphA", "paramX", 0.5f, 0.2f))));
+        final FakeConstraintSet dstSet =
+                new FakeConstraintSet(new ArrayList<>(List.of(new FakeConstraint("morphA", "paramX", 0.5f, 0.2f))));
         host.objects.put("src", src);
         host.objects.put("dst", dst);
         host.constraintSets.put(src, srcSet);
@@ -1002,8 +1002,7 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
         }
     }
 
-    public record FakeConstraint(
-            Object morphParam, Object constraintParam, float constraintValue, float blendWeight) {
+    public record FakeConstraint(Object morphParam, Object constraintParam, float constraintValue, float blendWeight) {
 
         FakeConstraint(final String name) {
             this(name.startsWith("morph:") ? name : "morph:" + name, "constraint:" + name, 1.0f, 0.5f);

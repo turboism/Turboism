@@ -208,8 +208,7 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
         }
     }
 
-    private void registerUndoRefreshListener(
-            final Object groupUndo, final Object modelSource, final String undoLabel) {
+    private void registerUndoRefreshListener(final Object groupUndo, final Object modelSource, final String undoLabel) {
         final Object listener = editorModelResolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
             refreshHostState(modelSource);
             return null;

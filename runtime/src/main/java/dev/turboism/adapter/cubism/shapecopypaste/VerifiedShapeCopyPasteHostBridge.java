@@ -294,8 +294,7 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
         }
         final Object sourceConstraintSet = session.constraintSetOf(source.hostObject())
                 .orElseThrow(() -> new IllegalStateException("Constraint set unavailable for " + source.objectId()));
-        final List<ConstraintEntry> sourceEntries =
-                readConstraintEntries(sourceConstraintSet, source.objectId(), true);
+        final List<ConstraintEntry> sourceEntries = readConstraintEntries(sourceConstraintSet, source.objectId(), true);
         session.runInUndoGroup(undoLabel, undoRegistrar -> {
             for (final ResolvedObject target : targets) {
                 final Object targetConstraintSet = session.constraintSetOf(target.hostObject())
@@ -379,7 +378,11 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
     }
 
     private record ConstraintEntry(
-            Object hostConstraint, Object morphParam, Object constraintParam, float constraintValue, float blendWeight) {}
+            Object hostConstraint,
+            Object morphParam,
+            Object constraintParam,
+            float constraintValue,
+            float blendWeight) {}
 
     private Object cloneInterpolatedForm(final Object hostObject, final String objectId) {
         final Object interpolatedForm = resolver.invoke(ALIAS_CONTROLLABLE_GET_INTERPOLATED_FORM, hostObject);
