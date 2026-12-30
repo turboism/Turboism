@@ -692,6 +692,314 @@ class SoftwareModelRendererTest {
         System.out.println(summary);
     }
 
+    @Test
+    void testInverseDepthMultiLayerOverdrawOrderIndependent() {
+        SoftwareModelRenderer renderer = new SoftwareModelRenderer(BG_COLOR);
+        int[] indices = {0, 1, 2, 0, 2, 3};
+
+        ViewerScene.Mesh near = new ViewerScene.Mesh(
+                "near",
+                new float[] {-1f, -1f, 0.75f, 1f, -1f, 0.75f, 1f, 1f, 0.75f, -1f, 1f, 0.75f},
+                null,
+                null,
+                null,
+                null,
+                indices,
+                0);
+        ViewerScene.Mesh mid1 = new ViewerScene.Mesh(
+                "mid1",
+                new float[] {-1f, -1f, 0.25f, 1f, -1f, 0.25f, 1f, 1f, 0.25f, -1f, 1f, 0.25f},
+                null,
+                null,
+                null,
+                null,
+                indices,
+                1);
+        ViewerScene.Mesh mid2 = new ViewerScene.Mesh(
+                "mid2",
+                new float[] {-1f, -1f, -0.25f, 1f, -1f, -0.25f, 1f, 1f, -0.25f, -1f, 1f, -0.25f},
+                null,
+                null,
+                null,
+                null,
+                indices,
+                2);
+        ViewerScene.Mesh far = new ViewerScene.Mesh(
+                "far",
+                new float[] {-1f, -1f, -0.75f, 1f, -1f, -0.75f, 1f, 1f, -0.75f, -1f, 1f, -0.75f},
+                null,
+                null,
+                null,
+                null,
+                indices,
+                3);
+
+        List<ViewerScene.Material> mats = List.of(
+                new ViewerScene.Material(
+                        "m0",
+                        new float[] {1f, 0f, 0f, 1f},
+                        -1,
+                        -1,
+                        new float[] {0f, 0f, 0f},
+                        "OPAQUE",
+                        0.5f,
+                        true,
+                        true),
+                new ViewerScene.Material(
+                        "m1",
+                        new float[] {0f, 1f, 0f, 1f},
+                        -1,
+                        -1,
+                        new float[] {0f, 0f, 0f},
+                        "OPAQUE",
+                        0.5f,
+                        true,
+                        true),
+                new ViewerScene.Material(
+                        "m2",
+                        new float[] {0f, 0f, 1f, 1f},
+                        -1,
+                        -1,
+                        new float[] {0f, 0f, 0f},
+                        "OPAQUE",
+                        0.5f,
+                        true,
+                        true),
+                new ViewerScene.Material(
+                        "m3",
+                        new float[] {1f, 1f, 0f, 1f},
+                        -1,
+                        -1,
+                        new float[] {0f, 0f, 0f},
+                        "OPAQUE",
+                        0.5f,
+                        true,
+                        true));
+        ViewerScene.Bounds bounds = new ViewerScene.Bounds(-1f, -1f, -1f, 1f, 1f, 1f);
+        ViewerScene.Stats stats = new ViewerScene.Stats(100, 4, 8, 4, 0, 0, 0);
+
+        ViewerScene frontToBack = new ViewerScene(List.of(near, mid1, mid2, far), mats, List.of(), bounds, stats);
+        ViewerScene backToFront = new ViewerScene(List.of(far, mid2, mid1, near), mats, List.of(), bounds, stats);
+
+        BufferedImage imgFTB = renderer.render(frontToBack, 64, 64, 0.0, 0.0, 1.0);
+        BufferedImage imgBTF = renderer.render(backToFront, 64, 64, 0.0, 0.0, 1.0);
+
+        assertEquals(0xFFFF0000, imgFTB.getRGB(32, 32));
+        assertImagesEqual(imgFTB, imgBTF);
+    }
+
+    @Test
+    void testRenderIntoMatchesRenderAcrossModesAndAttributes() {
+        SoftwareModelRenderer renderer = new SoftwareModelRenderer(BG_COLOR);
+
+        int[] baseTexData = {
+            0x00FF0000, 0xFFFF0000,
+            0x8000FF00, 0xFF0000FF
+        };
+        int[] emTexData = {
+            0xFF000000, 0xFF00FF00,
+            0xFF0000FF, 0xFFFF0000
+        };
+        ViewerScene.Texture baseTex = new ViewerScene.Texture(2, 2, baseTexData);
+        ViewerScene.Texture emTex = new ViewerScene.Texture(2, 2, emTexData);
+
+        float[] positions = {-1f, -1f, 0f, 1f, -1f, 0f, 1f, 1f, 0f, -1f, 1f, 0f};
+        float[] normals = {0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f};
+        float[] uvs = {0f, 1f, 1f, 1f, 1f, 0f, 0f, 0f};
+        float[] emUvs = {1f, 0f, 0f, 0f, 0f, 1f, 1f, 1f};
+        float[] colors = {
+            1f, 0.5f, 0.5f, 1f,
+            0.5f, 1f, 0.5f, 1f,
+            0.5f, 0.5f, 1f, 1f,
+            1f, 1f, 1f, 1f
+        };
+        int[] indices = {0, 1, 2, 0, 2, 3};
+        ViewerScene.Bounds bounds = new ViewerScene.Bounds(-1f, -1f, -0.5f, 1f, 1f, 0.5f);
+        ViewerScene.Stats stats = new ViewerScene.Stats(100, 3, 6, 3, 2, 0, 0);
+
+        // Mesh 0: MASK + baseTex + emissiveTex (separate emissiveUvs) + vertex colors
+        ViewerScene.Mesh maskMesh = new ViewerScene.Mesh("mask", positions, normals, uvs, emUvs, colors, indices, 0);
+        // Mesh 1: BLEND + baseTex in front
+        float[] fgPos = {-0.8f, -0.8f, 0.25f, 0.8f, -0.8f, 0.25f, 0.8f, 0.8f, 0.25f, -0.8f, 0.8f, 0.25f};
+        ViewerScene.Mesh blendMesh = new ViewerScene.Mesh("blend", fgPos, normals, uvs, null, null, indices, 1);
+        // Mesh 2: OPAQUE material with defaultOpacity < 1 (exercises blend pass with useMaterialBlendAlpha=false)
+        float[] opPos = {-0.4f, -0.4f, 0.4f, 0.4f, -0.4f, 0.4f, 0.4f, 0.4f, 0.4f, -0.4f, 0.4f, 0.4f};
+        ViewerScene.Mesh opacityMesh = new ViewerScene.Mesh(
+                "opacity",
+                opPos,
+                normals,
+                uvs,
+                null,
+                null,
+                indices,
+                2,
+                true,
+                "opacity",
+                "",
+                List.of(),
+                List.of(new ViewerScene.OpacityControl("fade", 0.5f, 1.0f)));
+
+        ViewerScene.Material maskMat = new ViewerScene.Material(
+                "maskMat",
+                new float[] {1f, 1f, 1f, 1f},
+                0,
+                1,
+                new float[] {0.5f, 0.5f, 0.5f},
+                "MASK",
+                0.4f,
+                true,
+                false);
+        ViewerScene.Material blendMat = new ViewerScene.Material(
+                "blendMat",
+                new float[] {1f, 1f, 1f, 0.6f},
+                0,
+                -1,
+                new float[] {0f, 0f, 0f},
+                "BLEND",
+                0.5f,
+                true,
+                false);
+        ViewerScene.Material opaqueFadeMat = new ViewerScene.Material(
+                "opaqueFadeMat",
+                new float[] {0.2f, 0.8f, 1f, 1f},
+                -1,
+                -1,
+                new float[] {0f, 0f, 0f},
+                "OPAQUE",
+                0.5f,
+                true,
+                true);
+
+        ViewerScene scene = new ViewerScene(
+                List.of(maskMesh, blendMesh, opacityMesh),
+                List.of(maskMat, blendMat, opaqueFadeMat),
+                List.of(baseTex, emTex),
+                bounds,
+                stats);
+
+        BufferedImage reusable = new BufferedImage(96, 96, BufferedImage.TYPE_INT_ARGB);
+
+        for (SoftwareModelRenderer.Shading shading : SoftwareModelRenderer.Shading.values()) {
+            BufferedImage expected = renderer.render(scene, 96, 96, 0.3, -0.2, 1.0, shading);
+            SoftwareModelRenderer.RenderStats intoStats = renderer.renderInto(reusable, scene, 0.3, -0.2, 1.0, shading);
+            assertEquals(96, intoStats.width());
+            assertEquals(96, intoStats.height());
+            assertImagesEqual(expected, reusable);
+        }
+
+        // Reusing the same buffer for an empty scene must clear all prior pixels to backgroundColor
+        ViewerScene empty = new ViewerScene(List.of(), List.of(), List.of(), bounds, stats);
+        renderer.renderInto(reusable, empty, 0.0, 0.0, 1.0);
+        assertEquals(0, countNonBackgroundPixels(reusable, BG_COLOR));
+    }
+
+    @Test
+    void testRenderIntoRejectsInvalidTargets() {
+        SoftwareModelRenderer renderer = new SoftwareModelRenderer(BG_COLOR);
+        ViewerScene empty = new ViewerScene(
+                List.of(),
+                List.of(),
+                List.of(),
+                new ViewerScene.Bounds(0, 0, 0, 1, 1, 1),
+                new ViewerScene.Stats(0, 0, 0, 0, 0, 0, 0));
+
+        assertThrows(NullPointerException.class, () -> renderer.renderInto(null, empty, 0.0, 0.0, 1.0));
+        BufferedImage rgbImage = new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB);
+        assertThrows(IllegalArgumentException.class, () -> renderer.renderInto(rgbImage, empty, 0.0, 0.0, 1.0));
+    }
+
+    @Test
+    void testRenderReturnsIndependentImages() {
+        SoftwareModelRenderer renderer = new SoftwareModelRenderer(BG_COLOR);
+        float[] positions = {-1f, -1f, 0f, 1f, -1f, 0f, 1f, 1f, 0f, -1f, 1f, 0f};
+        int[] indices = {0, 1, 2, 0, 2, 3};
+        ViewerScene.Mesh mesh = new ViewerScene.Mesh("quad", positions, null, null, null, null, indices, 0);
+        ViewerScene.Material redMat = new ViewerScene.Material(
+                "red", new float[] {1f, 0f, 0f, 1f}, -1, -1, new float[] {0f, 0f, 0f}, "OPAQUE", 0.5f, true, true);
+        ViewerScene.Material blueMat = new ViewerScene.Material(
+                "blue", new float[] {0f, 0f, 1f, 1f}, -1, -1, new float[] {0f, 0f, 0f}, "OPAQUE", 0.5f, true, true);
+        ViewerScene.Bounds bounds = new ViewerScene.Bounds(-1f, -1f, 0f, 1f, 1f, 0f);
+        ViewerScene.Stats stats = new ViewerScene.Stats(10, 1, 2, 1, 0, 0, 0);
+
+        ViewerScene redScene = new ViewerScene(List.of(mesh), List.of(redMat), List.of(), bounds, stats);
+        ViewerScene blueScene = new ViewerScene(List.of(mesh), List.of(blueMat), List.of(), bounds, stats);
+
+        BufferedImage redImg = renderer.render(redScene, 32, 32, 0.0, 0.0, 1.0);
+        BufferedImage blueImg =
+                renderer.renderWithStats(blueScene, 32, 32, 0.0, 0.0, 1.0).image();
+
+        assertNotSame(redImg, blueImg);
+        assertEquals(0xFFFF0000, redImg.getRGB(16, 16), "First returned image must not be overwritten by later render");
+        assertEquals(0xFF0000FF, blueImg.getRGB(16, 16));
+    }
+
+    @Test
+    void testTransparentSoaSortingBackToFrontAndTieStability() {
+        SoftwareModelRenderer renderer = new SoftwareModelRenderer(BG_COLOR);
+        int[] indices = {0, 1, 2, 0, 2, 3};
+
+        // Create 40 transparent quads (80 triangles > initial SoA capacity 64 and > insertion sort threshold 24)
+        // with interleaved depths: back quads are blue (z = -0.5), front-most quad is opaque-ish red (z = +0.5).
+        java.util.ArrayList<ViewerScene.Mesh> meshes = new java.util.ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            float z;
+            int matIdx;
+            if (i == 17) {
+                z = 0.5f; // closest to camera -> must be drawn LAST and dominate final color
+                matIdx = 0; // Red (alpha 0.8)
+            } else {
+                z = -0.5f + ((i % 5) * 0.1f); // includes repeated equal depths for tie-stability
+                matIdx = 1; // Blue (alpha 0.25)
+            }
+            float[] pos = {-1f, -1f, z, 1f, -1f, z, 1f, 1f, z, -1f, 1f, z};
+            meshes.add(new ViewerScene.Mesh("t" + i, pos, null, null, null, null, indices, matIdx));
+        }
+
+        ViewerScene.Material redFront = new ViewerScene.Material(
+                "redFront",
+                new float[] {1f, 0f, 0f, 0.8f},
+                -1,
+                -1,
+                new float[] {0f, 0f, 0f},
+                "BLEND",
+                0.5f,
+                true,
+                true);
+        ViewerScene.Material blueBack = new ViewerScene.Material(
+                "blueBack",
+                new float[] {0f, 0f, 1f, 0.25f},
+                -1,
+                -1,
+                new float[] {0f, 0f, 0f},
+                "BLEND",
+                0.5f,
+                true,
+                true);
+        ViewerScene.Bounds bounds = new ViewerScene.Bounds(-1f, -1f, -1f, 1f, 1f, 1f);
+        ViewerScene.Stats stats = new ViewerScene.Stats(100, meshes.size(), meshes.size() * 2, 2, 0, 0, 0);
+        ViewerScene scene = new ViewerScene(meshes, List.of(redFront, blueBack), List.of(), bounds, stats);
+
+        SoftwareModelRenderer.RenderResult result = renderer.renderWithStats(scene, 64, 64, 0.0, 0.0, 1.0);
+        assertEquals(80, result.stats().transparentTriangles());
+
+        int px = result.image().getRGB(32, 32);
+        int r = (px >>> 16) & 0xFF;
+        int b = px & 0xFF;
+        // Red (alpha 0.8) drawn last over saturated blue -> R ~= 204, B ~= 51
+        assertTrue(r >= 195 && r <= 215, "Closest red blend quad must be composited last, got R=" + r);
+        assertTrue(b >= 40 && b <= 65, "Background blue layers should contribute ~20%, got B=" + b);
+    }
+
+    private static void assertImagesEqual(BufferedImage expected, BufferedImage actual) {
+        assertEquals(expected.getWidth(), actual.getWidth());
+        assertEquals(expected.getHeight(), actual.getHeight());
+        for (int y = 0; y < expected.getHeight(); y++) {
+            for (int x = 0; x < expected.getWidth(); x++) {
+                assertEquals(expected.getRGB(x, y), actual.getRGB(x, y), "Pixel mismatch at (" + x + "," + y + ")");
+            }
+        }
+    }
+
     private static int countNonBackgroundPixels(BufferedImage image, int bgColor) {
         int count = 0;
         int w = image.getWidth();

@@ -26,6 +26,11 @@
       "max_matches": 2,
       "rationale": "Single-shot layout debounce timer for interactive command palette search typing."
     },
+    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/transport/McpHostWorkLane.java": {
+      "category": "timeout-boundary",
+      "max_matches": 1,
+      "rationale": "Single-shot admission timeout boundary via Semaphore.tryAcquire(timeoutMillis, TimeUnit.MILLISECONDS) in McpHostWorkLane.tryEnter."
+    },
     "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/ui/McpConnectionWindow.java": {
       "category": "ui-debounce",
       "max_matches": 2,

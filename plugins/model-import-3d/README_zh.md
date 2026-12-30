@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.model-import-3d
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.11` |
+| 版本 | `0.68.12` |
 | 插件 ID | `dev.turboism.plugin.model-import-3d` |
 | 分类 | `workflow` |
 | 标签 | 3d, glb, gltf, obj, import |
@@ -125,6 +125,10 @@ Warp 路径采用密集参数采样；直接源顶点回退路径采用椭圆插
 如果菜单未显示，请确认该开发 JAR 已安装并处于启用状态。如果导入被拒绝，请对照上文检查画布尺寸、文件大小以及受支持的几何与材质限制。切换文档后请先打开目标模型再重新发起导入。在 0 / 0 角度下，请同时调整两个角度参数以观察侧面。取消文件选择器不会对模型造成任何修改。
 
 ## 更新日志
+
+### 0.68.12
+
+- 优化 3D 预览软件渲染管线（倒数深度缓冲、预解析材质与纹理、特化光栅化内循环及原始数组透明三角形缓冲）并复用预览帧缓冲区。
 
 ### 0.68.11
 
