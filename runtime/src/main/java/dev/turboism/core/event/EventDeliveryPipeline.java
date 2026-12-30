@@ -25,6 +25,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
@@ -46,6 +47,8 @@ import javax.swing.SwingUtilities;
 final class EventDeliveryPipeline {
 
     static final long UNRETAINED_SEQUENCE = 0L;
+    static final int MAX_UI_DELIVERIES_PER_EDT_TURN = 32;
+    static final long MAX_UI_DELIVERY_TURN_NANOS = TimeUnit.MILLISECONDS.toNanos(8L);
     private static final String OP_TABLE_SET_COLUMN_HEADER_CHECKBOX =
             "cubism.ui.table.surface.set-column-header-checkbox";
     private static final String OP_TABLE_UPDATE_COLUMN_HEADER_CHECKBOX =
@@ -322,23 +325,53 @@ final class EventDeliveryPipeline {
         }
     }
 
-    private void deliverOnEdt(final EventOwnerGenerations.OwnerMailbox owner, final EventDelivery delivery) {
-        final Class<?> concreteType = delivery.event().getClass();
-        final boolean criticalEvent = RuntimeEventContractCatalog.isCritical(concreteType);
-        boolean delivered = false;
+    private void deliverOnEdt(final EventOwnerGenerations.OwnerMailbox owner, final EventDelivery initialDelivery) {
+        final long turnStartedNanos = System.nanoTime();
+        int processedInTurn = 0;
+        boolean requeuedToEdt = false;
+        EventDelivery current = initialDelivery;
         try {
-            if (!owner.isDeliverableLifecycle()
-                    || (!criticalEvent && delivery.subscription().quarantined())
-                    || !mayDeliver(delivery.subscription(), concreteType)) {
-                return;
+            while (current != null) {
+                final EventDelivery delivery = current;
+                current = null;
+                final Class<?> concreteType = delivery.event().getClass();
+                final boolean criticalEvent = RuntimeEventContractCatalog.isCritical(concreteType);
+                boolean deliveryAccounted = false;
+                try {
+                    if (!owner.isDeliverableLifecycle()
+                            || (!criticalEvent && delivery.subscription().quarantined())
+                            || !mayDeliver(delivery.subscription(), concreteType)) {
+                        owner.deliveryFinished();
+                        deliveryAccounted = true;
+                    } else {
+                        deliveryAccounted = true;
+                        executeDelivery(owner, delivery, concreteType, criticalEvent);
+                    }
+                } finally {
+                    if (!deliveryAccounted) {
+                        owner.deliveryFinished();
+                    }
+                }
+                processedInTurn++;
+                final boolean budgetExhausted = processedInTurn >= MAX_UI_DELIVERIES_PER_EDT_TURN
+                        || (System.nanoTime() - turnStartedNanos) >= MAX_UI_DELIVERY_TURN_NANOS;
+                final EventDelivery nextUi = owner.nextUiDelivery();
+                if (nextUi == null) {
+                    break;
+                }
+                if (budgetExhausted) {
+                    if (scheduleEdtDelivery(owner, nextUi)) {
+                        requeuedToEdt = true;
+                    }
+                    break;
+                }
+                current = nextUi;
             }
-            delivered = true;
-            executeDelivery(owner, delivery, concreteType, criticalEvent);
         } finally {
-            if (!delivered) {
+            if (current != null) {
                 owner.deliveryFinished();
             }
-            if (owner.drainFinished()) {
+            if (!requeuedToEdt && owner.drainFinished()) {
                 scheduleDrain(owner);
             }
         }

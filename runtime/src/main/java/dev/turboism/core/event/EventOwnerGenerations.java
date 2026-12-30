@@ -6,6 +6,7 @@ import dev.turboism.core.runtime.contract.RuntimeCancellationToken;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginExecutorSet;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventThreadAffinity;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -828,6 +829,42 @@ final class EventOwnerGenerations {
                 }
                 return delivery;
             }
+        }
+
+        /**
+         * Atomically peeks the next queued delivery in lane priority order and pops it only if its
+         * target route has {@link EventThreadAffinity#UI}. Non-UI head deliveries remain untouched
+         * so strict lane priority and FIFO ordering are preserved when handing back to a worker.
+         */
+        EventDelivery nextUiDelivery() {
+            synchronized (monitor) {
+                if (!isDeliverableLifecycle()) {
+                    dropPending();
+                    return null;
+                }
+                final EventDelivery next = peekNextLaneDelivery();
+                if (next == null || next.subscription().threadAffinity() != EventThreadAffinity.UI) {
+                    return null;
+                }
+                final EventDelivery delivery = pollNextLaneDelivery();
+                if (delivery != null) {
+                    runningDeliveries++;
+                }
+                return delivery;
+            }
+        }
+
+        private EventDelivery peekNextLaneDelivery() {
+            final EventDelivery critical = criticalMailbox.peekFirst();
+            if (critical != null) {
+                return critical;
+            }
+            final EventDelivery normal = normalMailbox.peekFirst();
+            if (normal != null) {
+                return normal;
+            }
+            final Iterator<EventDelivery> iterator = coalescedMailbox.values().iterator();
+            return iterator.hasNext() ? iterator.next() : null;
         }
 
         private EventDelivery pollNextLaneDelivery() {
