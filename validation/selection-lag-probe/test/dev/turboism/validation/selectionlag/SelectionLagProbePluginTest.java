@@ -1,8 +1,6 @@
 package dev.turboism.validation.selectionlag;
 
 import dev.turboism.sdk.cubism.SelectionSnapshot;
-
-import java.awt.AWTEvent;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.Toolkit;
@@ -44,18 +42,15 @@ public final class SelectionLagProbePluginTest {
     }
 
     private static void testTitleBarActivationPoints() {
-        final Point bounds50 = SelectionLagProbePlugin.titleBarActivationPoint(
-            new Rectangle(-4, -30, 950, 1046));
+        final Point bounds50 = SelectionLagProbePlugin.titleBarActivationPoint(new Rectangle(-4, -30, 950, 1046));
         assertEquals(471, bounds50.x, "5.0.x x coordinate");
         assertEquals(20, bounds50.y, "5.0.x y coordinate clamped to visible client area");
 
-        final Point bounds53 = SelectionLagProbePlugin.titleBarActivationPoint(
-            new Rectangle(-4, -10, 950, 1046));
+        final Point bounds53 = SelectionLagProbePlugin.titleBarActivationPoint(new Rectangle(-4, -10, 950, 1046));
         assertEquals(471, bounds53.x, "5.2/5.3 x coordinate");
         assertEquals(20, bounds53.y, "5.2/5.3 y coordinate clamped to visible client area");
 
-        final Point floating = SelectionLagProbePlugin.titleBarActivationPoint(
-            new Rectangle(100, 50, 800, 600));
+        final Point floating = SelectionLagProbePlugin.titleBarActivationPoint(new Rectangle(100, 50, 800, 600));
         assertEquals(500, floating.x, "floating window x coordinate");
         assertEquals(80, floating.y, "floating window y coordinate");
     }
@@ -77,11 +72,10 @@ public final class SelectionLagProbePluginTest {
         final AtomicLong clockNanos = new AtomicLong(-50_000_000_000L);
         final List<Runnable> dispatched = new ArrayList<>();
         final SelectionLagProbePlugin.EdtSampler sampler = new SelectionLagProbePlugin.EdtSampler(
-            Thread.currentThread().getId(),
-            100L, // 100 ms threshold
-            clockNanos::get,
-            dispatched::add
-        );
+                Thread.currentThread().getId(),
+                100L, // 100 ms threshold
+                clockNanos::get,
+                dispatched::add);
 
         // 1. Tick 1: enqueues single heartbeat
         sampler.startObservation();
@@ -105,10 +99,9 @@ public final class SelectionLagProbePluginTest {
         final SelectionLagProbePlugin.ProbeResult result = new SelectionLagProbePlugin.ProbeResult();
         sampler.exportStats(result);
         assertEquals(3, result.stackCaptures.size(), "each trigger captures CAPTURE_SHOTS (3) stack shots");
-        assertEquals("HEARTBEAT_BLOCKED", result.stackCaptures.get(0).trigger(),
-            "trigger reason must be HEARTBEAT_BLOCKED");
-        assertTrue(result.stackCaptures.get(0).triggerMillis() >= 100L,
-            "triggerMillis must be >= threshold");
+        assertEquals(
+                "HEARTBEAT_BLOCKED", result.stackCaptures.get(0).trigger(), "trigger reason must be HEARTBEAT_BLOCKED");
+        assertTrue(result.stackCaptures.get(0).triggerMillis() >= 100L, "triggerMillis must be >= threshold");
 
         // 6. Dispatcher executes the pending callback:
         clockNanos.addAndGet(10_000_000L); // +10 ms
@@ -122,11 +115,7 @@ public final class SelectionLagProbePluginTest {
         final AtomicLong clockNanos = new AtomicLong(0L);
         final List<Runnable> dispatched = new ArrayList<>();
         final SelectionLagProbePlugin.EdtSampler sampler = new SelectionLagProbePlugin.EdtSampler(
-            Thread.currentThread().getId(),
-            100L,
-            clockNanos::get,
-            dispatched::add
-        );
+                Thread.currentThread().getId(), 100L, clockNanos::get, dispatched::add);
 
         sampler.startObservation();
         sampler.setPhase(SelectionLagProbePlugin.Phase.ACTIVATION);
@@ -147,10 +136,14 @@ public final class SelectionLagProbePluginTest {
         final SelectionLagProbePlugin.ProbeResult result = new SelectionLagProbePlugin.ProbeResult();
         sampler.exportStats(result);
 
-        assertEquals(1L, result.phases.get("ACTIVATION").heartbeatCount(),
-            "latency sample must be recorded to the phase when heartbeat was enqueued (ACTIVATION)");
-        assertEquals(0L, result.phases.get("INTERACTION").heartbeatCount(),
-            "INTERACTION phase must receive no latency sample from prior phase's heartbeat");
+        assertEquals(
+                1L,
+                result.phases.get("ACTIVATION").heartbeatCount(),
+                "latency sample must be recorded to the phase when heartbeat was enqueued (ACTIVATION)");
+        assertEquals(
+                0L,
+                result.phases.get("INTERACTION").heartbeatCount(),
+                "INTERACTION phase must receive no latency sample from prior phase's heartbeat");
 
         sampler.stop();
     }
@@ -158,11 +151,7 @@ public final class SelectionLagProbePluginTest {
     private static void testWorkloadPassRequiresCompleteDragGesture() {
         final AtomicLong clockNanos = new AtomicLong(10_000_000L);
         final SelectionLagProbePlugin.EdtSampler sampler = new SelectionLagProbePlugin.EdtSampler(
-            Thread.currentThread().getId(),
-            100L,
-            clockNanos::get,
-            runnable -> {}
-        );
+                Thread.currentThread().getId(), 100L, clockNanos::get, runnable -> {});
 
         sampler.startObservation();
 
@@ -200,73 +189,85 @@ public final class SelectionLagProbePluginTest {
     }
 
     private static void testSelectionSupplierContractsAndSetComparison() {
-        final SelectionLagProbePlugin plugin = new SelectionLagProbePlugin(
-            System::nanoTime,
-            Runnable::run
-        );
+        final SelectionLagProbePlugin plugin = new SelectionLagProbePlugin(System::nanoTime, Runnable::run);
 
         // 1. Successful non-empty snapshot
-        final SelectionSnapshot snapshot1 = new SelectionSnapshot(
-            List.of("idA"), Optional.empty(), Optional.of("meshA"), Optional.empty());
+        final SelectionSnapshot snapshot1 =
+                new SelectionSnapshot(List.of("idA"), Optional.empty(), Optional.of("meshA"), Optional.empty());
         final SelectionLagProbePlugin.SelectionEvidence successPopulated =
-            plugin.readSelectionBestEffort(() -> snapshot1, 1000L);
-        assertEquals(SelectionLagProbePlugin.SelectionReadStatus.SUCCESS, successPopulated.readStatus(),
-            "valid snapshot must return SUCCESS status");
+                plugin.readSelectionBestEffort(() -> snapshot1, 1000L);
+        assertEquals(
+                SelectionLagProbePlugin.SelectionReadStatus.SUCCESS,
+                successPopulated.readStatus(),
+                "valid snapshot must return SUCCESS status");
         assertEquals(List.of("idA"), successPopulated.selectedIds(), "selected IDs populated");
         assertEquals("meshA", successPopulated.activeArtMesh(), "art mesh populated");
 
         // 2. Successful empty snapshot
-        final SelectionSnapshot emptySnapshot = new SelectionSnapshot(
-            List.of(), Optional.empty(), Optional.empty(), Optional.empty());
+        final SelectionSnapshot emptySnapshot =
+                new SelectionSnapshot(List.of(), Optional.empty(), Optional.empty(), Optional.empty());
         final SelectionLagProbePlugin.SelectionEvidence successEmpty =
-            plugin.readSelectionBestEffort(() -> emptySnapshot, 1000L);
-        assertEquals(SelectionLagProbePlugin.SelectionReadStatus.SUCCESS, successEmpty.readStatus(),
-            "valid empty snapshot must return SUCCESS status");
+                plugin.readSelectionBestEffort(() -> emptySnapshot, 1000L);
+        assertEquals(
+                SelectionLagProbePlugin.SelectionReadStatus.SUCCESS,
+                successEmpty.readStatus(),
+                "valid empty snapshot must return SUCCESS status");
         assertTrue(successEmpty.selectedIds().isEmpty(), "empty IDs list");
 
         // 3. Null return from reader fails closed as FAILED
         final SelectionLagProbePlugin.SelectionEvidence nullEvidence =
-            plugin.readSelectionBestEffort(() -> null, 1000L);
-        assertEquals(SelectionLagProbePlugin.SelectionReadStatus.FAILED, nullEvidence.readStatus(),
-            "null snapshot must fail closed as FAILED");
+                plugin.readSelectionBestEffort(() -> null, 1000L);
+        assertEquals(
+                SelectionLagProbePlugin.SelectionReadStatus.FAILED,
+                nullEvidence.readStatus(),
+                "null snapshot must fail closed as FAILED");
 
         // 4. RuntimeException thrown from reader fails closed as FAILED
-        final SelectionLagProbePlugin.SelectionEvidence failedEvidence =
-            plugin.readSelectionBestEffort(() -> {
-                throw new RuntimeException("cubism selection read failure");
-            }, 1000L);
-        assertEquals(SelectionLagProbePlugin.SelectionReadStatus.FAILED, failedEvidence.readStatus(),
-            "exception from selection supplier must yield FAILED status");
+        final SelectionLagProbePlugin.SelectionEvidence failedEvidence = plugin.readSelectionBestEffort(
+                () -> {
+                    throw new RuntimeException("cubism selection read failure");
+                },
+                1000L);
+        assertEquals(
+                SelectionLagProbePlugin.SelectionReadStatus.FAILED,
+                failedEvidence.readStatus(),
+                "exception from selection supplier must yield FAILED status");
 
         // 5. Timeout simulation returns TIMEOUT status
         final SelectionLagProbePlugin timeoutPlugin = new SelectionLagProbePlugin(
-            System::nanoTime,
-            runnable -> {} // drops execution to trigger timeout
-        );
+                System::nanoTime, runnable -> {} // drops execution to trigger timeout
+                );
         final SelectionLagProbePlugin.SelectionEvidence timeoutEvidence =
-            timeoutPlugin.readSelectionBestEffort(() -> emptySnapshot, 50L);
-        assertEquals(SelectionLagProbePlugin.SelectionReadStatus.TIMEOUT, timeoutEvidence.readStatus(),
-            "blocked host thread must yield TIMEOUT status");
+                timeoutPlugin.readSelectionBestEffort(() -> emptySnapshot, 50L);
+        assertEquals(
+                SelectionLagProbePlugin.SelectionReadStatus.TIMEOUT,
+                timeoutEvidence.readStatus(),
+                "blocked host thread must yield TIMEOUT status");
 
         // 6. Selection change comparison tests:
-        final SelectionLagProbePlugin.SelectionEvidence successItems =
-            new SelectionLagProbePlugin.SelectionEvidence(List.of("idA", "idB"), "artmesh1", SelectionLagProbePlugin.SelectionReadStatus.SUCCESS, 5);
+        final SelectionLagProbePlugin.SelectionEvidence successItems = new SelectionLagProbePlugin.SelectionEvidence(
+                List.of("idA", "idB"), "artmesh1", SelectionLagProbePlugin.SelectionReadStatus.SUCCESS, 5);
         final SelectionLagProbePlugin.SelectionEvidence successReordered =
-            new SelectionLagProbePlugin.SelectionEvidence(List.of("idB", "idA"), "artmesh1", SelectionLagProbePlugin.SelectionReadStatus.SUCCESS, 5);
+                new SelectionLagProbePlugin.SelectionEvidence(
+                        List.of("idB", "idA"), "artmesh1", SelectionLagProbePlugin.SelectionReadStatus.SUCCESS, 5);
 
         // Comparing success with failed/timeout must NOT register as selection change:
-        assertFalse(SelectionLagProbePlugin.computeSelectionChanged(successEmpty, failedEvidence),
-            "comparison with FAILED read must not register selection change");
-        assertFalse(SelectionLagProbePlugin.computeSelectionChanged(successEmpty, timeoutEvidence),
-            "comparison with TIMEOUT read must not register selection change");
+        assertFalse(
+                SelectionLagProbePlugin.computeSelectionChanged(successEmpty, failedEvidence),
+                "comparison with FAILED read must not register selection change");
+        assertFalse(
+                SelectionLagProbePlugin.computeSelectionChanged(successEmpty, timeoutEvidence),
+                "comparison with TIMEOUT read must not register selection change");
 
         // Reordered ID list with same items must NOT register as selection change (Set comparison):
-        assertFalse(SelectionLagProbePlugin.computeSelectionChanged(successItems, successReordered),
-            "reordered selection IDs must not be reported as selection change");
+        assertFalse(
+                SelectionLagProbePlugin.computeSelectionChanged(successItems, successReordered),
+                "reordered selection IDs must not be reported as selection change");
 
         // Real selection change:
-        assertTrue(SelectionLagProbePlugin.computeSelectionChanged(successEmpty, successItems),
-            "transition from empty to populated selection must be detected as change");
+        assertTrue(
+                SelectionLagProbePlugin.computeSelectionChanged(successEmpty, successItems),
+                "transition from empty to populated selection must be detected as change");
     }
 
     private static void testStopFreezesDataAgainstLateCallbacksAndEvents() throws Exception {
@@ -280,38 +281,32 @@ public final class SelectionLagProbePluginTest {
 
         // Real non-null ThreadInfo with dev.turboism.* stack frames
         final ThreadInfo realThreadInfo = ManagementFactory.getThreadMXBean()
-            .getThreadInfo(Thread.currentThread().getId(), 64);
+                .getThreadInfo(Thread.currentThread().getId(), 64);
         if (realThreadInfo == null) {
             throw new AssertionError("ManagementFactory must provide ThreadInfo for current thread");
         }
 
         // Custom ThreadMXBean proxy to intercept getThreadInfo during stop()
         final ThreadMXBean bean = (ThreadMXBean) Proxy.newProxyInstance(
-            SelectionLagProbePluginTest.class.getClassLoader(),
-            new Class<?>[] {ThreadMXBean.class},
-            (proxy, method, args) -> {
-                if ("getThreadInfo".equals(method.getName())) {
-                    if (intercept.get()) {
-                        threadInfoEntered.countDown();
-                        try {
-                            threadInfoBlock.await(3, TimeUnit.SECONDS);
-                        } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt();
+                SelectionLagProbePluginTest.class.getClassLoader(),
+                new Class<?>[] {ThreadMXBean.class},
+                (proxy, method, args) -> {
+                    if ("getThreadInfo".equals(method.getName())) {
+                        if (intercept.get()) {
+                            threadInfoEntered.countDown();
+                            try {
+                                threadInfoBlock.await(3, TimeUnit.SECONDS);
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
                         }
+                        return new ThreadInfo[] {realThreadInfo};
                     }
-                    return new ThreadInfo[] {realThreadInfo};
-                }
-                return null;
-            }
-        );
+                    return null;
+                });
 
         final SelectionLagProbePlugin.EdtSampler sampler = new SelectionLagProbePlugin.EdtSampler(
-            Thread.currentThread().getId(),
-            100L,
-            clockNanos::get,
-            dispatched::add,
-            bean
-        );
+                Thread.currentThread().getId(), 100L, clockNanos::get, dispatched::add, bean);
 
         final List<AWTEventListener> beforeStart = getActualAWTEventListeners();
         try {
@@ -320,9 +315,9 @@ public final class SelectionLagProbePluginTest {
             final List<AWTEventListener> afterStart = getActualAWTEventListeners();
             assertEquals(beforeStart.size() + 1, afterStart.size(), "exactly one AWT listener must be registered");
             final AWTEventListener registeredListener = afterStart.stream()
-                .filter(l -> !beforeStart.contains(l))
-                .findFirst()
-                .orElseThrow();
+                    .filter(l -> !beforeStart.contains(l))
+                    .findFirst()
+                    .orElseThrow();
 
             // 2. Verify positive capture works during normal running observation
             sampler.setPhase(SelectionLagProbePlugin.Phase.BASELINE);
@@ -350,13 +345,15 @@ public final class SelectionLagProbePluginTest {
             assertEquals(1, dispatched.size(), "1 heartbeat queued before stop");
 
             // Run watchdogTick on background thread; it will enter getThreadInfo and block
-            captureWorker = new Thread(() -> {
-                try {
-                    sampler.watchdogTick();
-                } catch (Throwable t) {
-                    workerError.set(t);
-                }
-            }, "test-capture-worker");
+            captureWorker = new Thread(
+                    () -> {
+                        try {
+                            sampler.watchdogTick();
+                        } catch (Throwable t) {
+                            workerError.set(t);
+                        }
+                    },
+                    "test-capture-worker");
             captureWorker.start();
 
             assertTrue(threadInfoEntered.await(2, TimeUnit.SECONDS), "watchdog must enter getThreadInfo");
@@ -412,8 +409,12 @@ public final class SelectionLagProbePluginTest {
                 assertNotNull(s2, "phase stats present in result2: " + p.name());
                 assertEquals(s1.eventCount(), s2.eventCount(), "eventCount frozen for " + p.name());
                 assertEquals(s1.heartbeatCount(), s2.heartbeatCount(), "heartbeatCount frozen for " + p.name());
-                assertTrue(Arrays.equals(s1.eventGapMillis(), s2.eventGapMillis()), "eventGapMillis percentiles frozen for " + p.name());
-                assertTrue(Arrays.equals(s1.heartbeatLatencyMillis(), s2.heartbeatLatencyMillis()), "heartbeatLatencyMillis percentiles frozen for " + p.name());
+                assertTrue(
+                        Arrays.equals(s1.eventGapMillis(), s2.eventGapMillis()),
+                        "eventGapMillis percentiles frozen for " + p.name());
+                assertTrue(
+                        Arrays.equals(s1.heartbeatLatencyMillis(), s2.heartbeatLatencyMillis()),
+                        "heartbeatLatencyMillis percentiles frozen for " + p.name());
             }
         } finally {
             sampler.stop();
@@ -447,48 +448,49 @@ public final class SelectionLagProbePluginTest {
         final AtomicBoolean callableFinished = new AtomicBoolean(false);
         final AtomicReference<Throwable> hostThreadError = new AtomicReference<>();
 
-        final SelectionLagProbePlugin plugin = new SelectionLagProbePlugin(
-            System::nanoTime,
-            task -> {
-                hostQueue.add(task);
-                try {
-                    if (!callableStarted.await(2, TimeUnit.SECONDS)) {
-                        throw new AssertionError("callable failed to start on host thread within 2s");
-                    }
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new AssertionError("interrupted while waiting for callable to start", e);
-                }
-            }
-        );
-
-        final Thread hostThread = new Thread(() -> {
+        final SelectionLagProbePlugin plugin = new SelectionLagProbePlugin(System::nanoTime, task -> {
+            hostQueue.add(task);
             try {
-                final Runnable task = hostQueue.take();
-                task.run();
-            } catch (Throwable e) {
-                if (e instanceof InterruptedException) {
-                    hostInterrupted.set(true);
-                } else {
-                    hostThreadError.set(e);
+                if (!callableStarted.await(2, TimeUnit.SECONDS)) {
+                    throw new AssertionError("callable failed to start on host thread within 2s");
                 }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError("interrupted while waiting for callable to start", e);
             }
-        }, "simulated-host-edt-thread");
+        });
+
+        final Thread hostThread = new Thread(
+                () -> {
+                    try {
+                        final Runnable task = hostQueue.take();
+                        task.run();
+                    } catch (Throwable e) {
+                        if (e instanceof InterruptedException) {
+                            hostInterrupted.set(true);
+                        } else {
+                            hostThreadError.set(e);
+                        }
+                    }
+                },
+                "simulated-host-edt-thread");
         hostThread.start();
 
         try {
             boolean timeoutOccurred = false;
             try {
-                plugin.onHostThread(() -> {
-                    callableStarted.countDown();
-                    try {
-                        callableBlock.await(2, TimeUnit.SECONDS);
-                    } catch (InterruptedException e) {
-                        hostInterrupted.set(true);
-                    }
-                    callableFinished.set(true);
-                    return "result";
-                }, 50L);
+                plugin.onHostThread(
+                        () -> {
+                            callableStarted.countDown();
+                            try {
+                                callableBlock.await(2, TimeUnit.SECONDS);
+                            } catch (InterruptedException e) {
+                                hostInterrupted.set(true);
+                            }
+                            callableFinished.set(true);
+                            return "result";
+                        },
+                        50L);
             } catch (TimeoutException expected) {
                 timeoutOccurred = true;
             }
@@ -515,37 +517,33 @@ public final class SelectionLagProbePluginTest {
 
         // 2. Unstarted future cancelled after timeout: manual execution must not run callable
         final List<Runnable> unstartedQueue = new ArrayList<>();
-        final SelectionLagProbePlugin unstartedPlugin = new SelectionLagProbePlugin(
-            System::nanoTime,
-            unstartedQueue::add
-        );
+        final SelectionLagProbePlugin unstartedPlugin =
+                new SelectionLagProbePlugin(System::nanoTime, unstartedQueue::add);
         final AtomicBoolean unstartedExecuted = new AtomicBoolean(false);
         boolean unstartedTimedOut = false;
         try {
-            unstartedPlugin.onHostThread(() -> {
-                unstartedExecuted.set(true);
-                return "ok";
-            }, 50L);
+            unstartedPlugin.onHostThread(
+                    () -> {
+                        unstartedExecuted.set(true);
+                        return "ok";
+                    },
+                    50L);
         } catch (TimeoutException expected) {
             unstartedTimedOut = true;
         }
         assertTrue(unstartedTimedOut, "unstarted task must time out");
         assertEquals(1, unstartedQueue.size(), "task was enqueued");
         unstartedQueue.get(0).run(); // execute on simulated EDT after cancel(false)
-        assertFalse(unstartedExecuted.get(), "cancelled FutureTask must never execute callable if cancelled before start");
+        assertFalse(
+                unstartedExecuted.get(), "cancelled FutureTask must never execute callable if cancelled before start");
     }
 
     private static void testSwitchPhaseEdtBarrierAndGestureReset() {
         final SelectionLagProbePlugin plugin = new SelectionLagProbePlugin(
-            System::nanoTime,
-            runnable -> {} // stalls dispatcher to trigger timeout
-        );
+                System::nanoTime, runnable -> {} // stalls dispatcher to trigger timeout
+                );
         final SelectionLagProbePlugin.EdtSampler sampler = new SelectionLagProbePlugin.EdtSampler(
-            Thread.currentThread().getId(),
-            100L,
-            System::nanoTime,
-            runnable -> {}
-        );
+                Thread.currentThread().getId(), 100L, System::nanoTime, runnable -> {});
         sampler.startObservation();
         sampler.setPhase(SelectionLagProbePlugin.Phase.ACTIVATION);
 
@@ -559,14 +557,13 @@ public final class SelectionLagProbePluginTest {
             throw new AssertionError("unexpected exception: " + unexpected);
         }
         assertTrue(barrierFailed, "switchPhase must propagate failure if EDT barrier times out");
-        assertEquals(SelectionLagProbePlugin.Phase.ACTIVATION, sampler.getPhase(),
-            "phase must remain unchanged if barrier fails");
+        assertEquals(
+                SelectionLagProbePlugin.Phase.ACTIVATION,
+                sampler.getPhase(),
+                "phase must remain unchanged if barrier fails");
 
         // 2. Successful switchPhase resets gesture state so residual release does not count
-        final SelectionLagProbePlugin directPlugin = new SelectionLagProbePlugin(
-            System::nanoTime,
-            Runnable::run
-        );
+        final SelectionLagProbePlugin directPlugin = new SelectionLagProbePlugin(System::nanoTime, Runnable::run);
         // Start in INTERACTION and generate press + drag
         sampler.setPhase(SelectionLagProbePlugin.Phase.INTERACTION);
         sampler.onMouseEvent(MouseEvent.MOUSE_PRESSED);
@@ -585,8 +582,10 @@ public final class SelectionLagProbePluginTest {
         final SelectionLagProbePlugin.ProbeResult result = new SelectionLagProbePlugin.ProbeResult();
         sampler.exportStats(result);
 
-        assertEquals(0, result.interactionCompletedGestures,
-            "release after returning to INTERACTION must not complete gesture from prior press/drag");
+        assertEquals(
+                0,
+                result.interactionCompletedGestures,
+                "release after returning to INTERACTION must not complete gesture from prior press/drag");
 
         sampler.stop();
     }

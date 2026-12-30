@@ -32,9 +32,11 @@ public final class BoundingBoxIconDetector {
     public static final int TOLERANCE = 30;
     /** Accepted candidate side range (pixels); 16px icon at DPI 1x-2x plus slop. */
     public static final int MIN_SIDE = 8;
+
     public static final int MAX_SIDE = 64;
     /** Accepted candidate aspect ratio range (width/height). */
     public static final double MIN_RATIO = 0.5;
+
     public static final double MAX_RATIO = 2.0;
     /** Pair alignment: both centers must lie in the same overlay column. */
     public static final int MAX_PAIR_DX = 12;
@@ -47,6 +49,7 @@ public final class BoundingBoxIconDetector {
      * closed.
      */
     public static final int MIN_PAIR_DY = 20;
+
     public static final int MAX_PAIR_DY = 80;
     /** The two buttons must be the same size within this per-side delta. */
     public static final int MAX_SIZE_DELTA = 12;
@@ -59,16 +62,13 @@ public final class BoundingBoxIconDetector {
     /** Sentinel stored at masked-out icon positions inside a context band. */
     public static final int CONTEXT_EXCLUDED = Integer.MIN_VALUE;
 
-    private BoundingBoxIconDetector() {
-    }
+    private BoundingBoxIconDetector() {}
 
     /** One accepted icon candidate: centroid plus bounding-box size. */
-    public record Center(int x, int y, int width, int height) {
-    }
+    public record Center(int x, int y, int width, int height) {}
 
     /** The unique accepted pair: button A then button B (forward vertical order). */
-    public record Pair(Center a, Center b) {
-    }
+    public record Pair(Center a, Center b) {}
 
     /**
      * Detection outcome. {@code pair} is non-null only when exactly one accepted
@@ -122,10 +122,9 @@ public final class BoundingBoxIconDetector {
             return Result.fail(0, 0, "absent");
         }
         return Result.fail(
-            aCandidates.size(),
-            bCandidates.size(),
-            "candidate-counts a=" + aCandidates.size() + " b=" + bCandidates.size()
-        );
+                aCandidates.size(),
+                bCandidates.size(),
+                "candidate-counts a=" + aCandidates.size() + " b=" + bCandidates.size());
     }
 
     /**
@@ -208,10 +207,8 @@ public final class BoundingBoxIconDetector {
         if (dy < MIN_PAIR_DY || dy > MAX_PAIR_DY) {
             return "pair-spacing dy=" + dy + " bounds=" + MIN_PAIR_DY + ".." + MAX_PAIR_DY;
         }
-        if (Math.abs(a.width() - b.width()) > MAX_SIZE_DELTA
-            || Math.abs(a.height() - b.height()) > MAX_SIZE_DELTA) {
-            return "pair-size-mismatch a=" + a.width() + "x" + a.height()
-                + " b=" + b.width() + "x" + b.height();
+        if (Math.abs(a.width() - b.width()) > MAX_SIZE_DELTA || Math.abs(a.height() - b.height()) > MAX_SIZE_DELTA) {
+            return "pair-size-mismatch a=" + a.width() + "x" + a.height() + " b=" + b.width() + "x" + b.height();
         }
         return null;
     }
@@ -292,12 +289,7 @@ public final class BoundingBoxIconDetector {
                 if (!acceptedSize(componentWidth, componentHeight)) {
                     continue;
                 }
-                accepted.add(new Center(
-                    (int) (sumX / count),
-                    (int) (sumY / count),
-                    componentWidth,
-                    componentHeight
-                ));
+                accepted.add(new Center((int) (sumX / count), (int) (sumY / count), componentWidth, componentHeight));
             }
         }
         return accepted;
@@ -319,8 +311,6 @@ public final class BoundingBoxIconDetector {
         final int cr = (color >> 16) & 0xFF;
         final int cg = (color >> 8) & 0xFF;
         final int cb = color & 0xFF;
-        return Math.abs(pr - cr) <= TOLERANCE
-            && Math.abs(pg - cg) <= TOLERANCE
-            && Math.abs(pb - cb) <= TOLERANCE;
+        return Math.abs(pr - cr) <= TOLERANCE && Math.abs(pg - cg) <= TOLERANCE && Math.abs(pb - cb) <= TOLERANCE;
     }
 }

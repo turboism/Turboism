@@ -4,7 +4,6 @@ import dev.turboism.sdk.cubism.mirror.WarpMirrorDirection;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.WarpGrid;
 import dev.turboism.validation.boundingboxwarpmirror.BoundingBoxWarpMirrorHostValidationPlugin.DirectionCheck;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,7 +14,7 @@ import java.util.List;
  */
 public final class WarpMirrorSelfCheck {
 
-    private WarpMirrorSelfCheck() { }
+    private WarpMirrorSelfCheck() {}
 
     public static void main(final String[] args) {
         // Horizontal test grid: x = col*10 (axis x=10 exact, middle column on-axis),
@@ -59,10 +58,7 @@ public final class WarpMirrorSelfCheck {
     }
 
     private static DirectionCheck verify(
-        final WarpGrid before,
-        final WarpGrid after,
-        final WarpMirrorDirection direction
-    ) {
+            final WarpGrid before, final WarpGrid after, final WarpMirrorDirection direction) {
         return BoundingBoxWarpMirrorHostValidationPlugin.verifyDirection(before, after, direction);
     }
 

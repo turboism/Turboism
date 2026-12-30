@@ -39,8 +39,11 @@ from code_quality.common import (
     PRODUCTION_ROOTS,
     RETIRED_ASSET_TOKENS,
     SOURCE_SCAN_ROOTS,
+    VALIDATION_GUARDRAIL_ALLOWLIST_PATH,
+    VALIDATION_ROOT,
     QualityToolError,
     java_sources,
+    load_validation_guardrail_allowlist,
 )
 
 PYTHON_RUNTIME_PATH = "scripts/python_sdk_template/_runtime.py"
@@ -481,6 +484,46 @@ def check_no_timers(root: Path) -> list[str]:
         failures.append(
             f"stale timer-guardrail allowlist entry (remove from "
             f"{TIMER_GUARDRAIL_ALLOWLIST_PATH}): {rel_path}"
+        )
+
+    validation_allowlist = load_validation_guardrail_allowlist(root, "timers")
+    matched_validation: set[str] = set()
+    for source in java_sources(root, VALIDATION_ROOT):
+        relative_path = source.relative_to(root).as_posix()
+        stripped = _strip_java_comments_and_strings(source.read_text(encoding="utf-8"))
+        matches = [
+            (stripped.count("\n", 0, match.start()) + 1, match.group().strip())
+            for match in FORBIDDEN_TIMER_PATTERN.finditer(stripped)
+        ]
+        if not matches:
+            continue
+        if relative_path in validation_allowlist:
+            matched_validation.add(relative_path)
+            max_occurrences = validation_allowlist[relative_path]["maxOccurrences"]
+            if isinstance(max_occurrences, int):
+                if len(matches) > max_occurrences:
+                    failures.append(
+                        f"validation timer/sleep count ({len(matches)}) exceeds allowlisted "
+                        f"maxOccurrences ({max_occurrences}) in {relative_path}; use event-driven "
+                        "callbacks or CompletableFuture completion signals instead"
+                    )
+                elif len(matches) < max_occurrences:
+                    failures.append(
+                        f"stale validation-guardrail allowlist maxOccurrences (timers) in "
+                        f"{VALIDATION_GUARDRAIL_ALLOWLIST_PATH}: {relative_path} has "
+                        f"{len(matches)} occurrence(s), lower maxOccurrences from {max_occurrences}"
+                    )
+            continue
+        line, token = matches[0]
+        failures.append(
+            f"timer or polling-loop primitive ({token}) in validation probe "
+            f"(use event-driven callbacks or CompletableFuture signals instead): "
+            f"{relative_path}:{line}"
+        )
+    for rel_path in sorted(set(validation_allowlist) - matched_validation):
+        failures.append(
+            f"stale validation-guardrail allowlist entry (timers; remove from "
+            f"{VALIDATION_GUARDRAIL_ALLOWLIST_PATH}): {rel_path}"
         )
     return sorted(failures)
 

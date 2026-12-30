@@ -7,8 +7,13 @@ class ProbeMetadataCheck {
         try (var jar = new JarFile(args[0]);
                 var input = jar.getInputStream(jar.getJarEntry("META-INF/turboism/plugin.json"))) {
             var descriptor = new PluginDescriptorParser().parse(input);
-            dev.turboism.core.plugin.PluginJarContract.validate(descriptor,
-                    jar.stream().filter(e -> !e.isDirectory()).map(java.util.zip.ZipEntry::getName).toList(), args[0]);
+            dev.turboism.core.plugin.PluginJarContract.validate(
+                    descriptor,
+                    jar.stream()
+                            .filter(e -> !e.isDirectory())
+                            .map(java.util.zip.ZipEntry::getName)
+                            .toList(),
+                    args[0]);
             System.out.println("PASS host metadata and JAR contracts: " + descriptor.id());
         }
     }
