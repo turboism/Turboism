@@ -2110,7 +2110,7 @@
       }
     },
     {
-      "id": "dev.turboism.sdk.cubism.model.DeformerOriginalShape",
+      "id": "dev.turboism.sdk.cubism.model.Deformer.OriginalShape",
       "absentOn": [
         "5.0.00",
         "5.0.01",
@@ -2132,7 +2132,7 @@
       }
     },
     {
-      "id": "dev.turboism.sdk.cubism.model.DeformerOriginalShape.CreationMethod",
+      "id": "dev.turboism.sdk.cubism.model.Deformer.OriginalShape.CreationMethod",
       "absentOn": [
         "5.0.00",
         "5.0.01",
@@ -2154,7 +2154,7 @@
       }
     },
     {
-      "id": "dev.turboism.sdk.cubism.model.DeformerOriginalShape.Warp",
+      "id": "dev.turboism.sdk.cubism.model.Deformer.OriginalShape.Warp",
       "absentOn": [
         "5.0.00",
         "5.0.01",
@@ -2176,7 +2176,7 @@
       }
     },
     {
-      "id": "dev.turboism.sdk.cubism.model.DeformerOriginalShape.Rotation",
+      "id": "dev.turboism.sdk.cubism.model.Deformer.OriginalShape.Rotation",
       "absentOn": [
         "5.0.00",
         "5.0.01",

@@ -326,7 +326,7 @@
         "cubism/editor/timeline/ProjectedScene.java": 1122,
         "cubism/editor/timeline/TimelineAnimationCallSites.java": 1404,
         "cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java": 1103,
-        "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1748,
+        "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1747,
         "cubism/editor/warp/EditorWarpMirrorAccess.java": 1527,
         "cubism/integration/EditApiRouter.java": 1137,
         "cubism/mesh/NativeMeshMirrorBridge.java": 1645,

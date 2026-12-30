@@ -262,7 +262,7 @@ class PermissionCheckedDeformer implements dev.turboism.sdk.cubism.model.Deforme
     }
 
     @Override
-    public Optional<dev.turboism.sdk.cubism.model.DeformerOriginalShape> originalShape() {
+    public Optional<dev.turboism.sdk.cubism.model.Deformer.OriginalShape> originalShape() {
         facade.requireModelRead("deformer.originalShape");
         return delegate.originalShape();
     }

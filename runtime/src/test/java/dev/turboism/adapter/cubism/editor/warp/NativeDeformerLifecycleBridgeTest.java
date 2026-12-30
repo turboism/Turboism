@@ -18,8 +18,8 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
+import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult;
-import dev.turboism.sdk.cubism.model.DeformerOriginalShape;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -801,11 +801,11 @@ final class NativeDeformerLifecycleBridgeTest {
                 FakeCreationMethod.NOT_INITIALIZED, true, null, false, 2, 3, new float[] {1.0f, 2.0f});
         f.deformer.originalShape = unavailable;
         assertFalse(NativeDeformerLifecycleBridge.hasOriginalShapeWithLifecycle(f.lifecycleResolver, f.deformer));
-        final DeformerOriginalShape unavailSnap = NativeDeformerLifecycleBridge.originalShapeWithLifecycle(
+        final Deformer.OriginalShape unavailSnap = NativeDeformerLifecycleBridge.originalShapeWithLifecycle(
                         f.lifecycleResolver, f.deformer)
                 .orElseThrow();
         assertFalse(unavailSnap.available());
-        assertEquals(DeformerOriginalShape.CreationMethod.NOT_INITIALIZED, unavailSnap.creationMethod());
+        assertEquals(Deformer.OriginalShape.CreationMethod.NOT_INITIALIZED, unavailSnap.creationMethod());
         assertEquals(Optional.empty(), unavailSnap.lastUpdatedTime());
 
         // Available WarpDeformerOriginalShape snapshot.
@@ -813,12 +813,12 @@ final class NativeDeformerLifecycleBridgeTest {
                 FakeCreationMethod.MANUAL, true, ts, true, 2, 3, new float[] {-10.5f, 20.25f, 30.0f, -40.5f});
         f.deformer.originalShape = warpShape;
         assertTrue(NativeDeformerLifecycleBridge.hasOriginalShapeWithLifecycle(f.lifecycleResolver, f.deformer));
-        final DeformerOriginalShape readWarp = NativeDeformerLifecycleBridge.originalShapeWithLifecycle(
+        final Deformer.OriginalShape readWarp = NativeDeformerLifecycleBridge.originalShapeWithLifecycle(
                         f.lifecycleResolver, f.deformer)
                 .orElseThrow();
-        assertTrue(readWarp instanceof DeformerOriginalShape.Warp);
-        final DeformerOriginalShape.Warp warp = (DeformerOriginalShape.Warp) readWarp;
-        assertEquals(DeformerOriginalShape.CreationMethod.MANUAL, warp.creationMethod());
+        assertTrue(readWarp instanceof Deformer.OriginalShape.Warp);
+        final Deformer.OriginalShape.Warp warp = (Deformer.OriginalShape.Warp) readWarp;
+        assertEquals(Deformer.OriginalShape.CreationMethod.MANUAL, warp.creationMethod());
         assertTrue(warp.autoRefreshAvailable());
         assertTrue(warp.available());
         assertEquals(Optional.of(ts), warp.lastUpdatedTime());
@@ -842,12 +842,12 @@ final class NativeDeformerLifecycleBridgeTest {
                 new float[] {12.5f, -4.25f});
         f.deformer.originalShape = rotShape;
         assertTrue(NativeDeformerLifecycleBridge.hasOriginalShapeWithLifecycle(f.lifecycleResolver, f.deformer));
-        final DeformerOriginalShape readRot = NativeDeformerLifecycleBridge.originalShapeWithLifecycle(
+        final Deformer.OriginalShape readRot = NativeDeformerLifecycleBridge.originalShapeWithLifecycle(
                         f.lifecycleResolver, f.deformer)
                 .orElseThrow();
-        assertTrue(readRot instanceof DeformerOriginalShape.Rotation);
-        final DeformerOriginalShape.Rotation rot = (DeformerOriginalShape.Rotation) readRot;
-        assertEquals(DeformerOriginalShape.CreationMethod.AFTER_KEY_ADDED, rot.creationMethod());
+        assertTrue(readRot instanceof Deformer.OriginalShape.Rotation);
+        final Deformer.OriginalShape.Rotation rot = (Deformer.OriginalShape.Rotation) readRot;
+        assertEquals(Deformer.OriginalShape.CreationMethod.AFTER_KEY_ADDED, rot.creationMethod());
         assertFalse(rot.autoRefreshAvailable());
         assertTrue(rot.available());
         assertEquals(Optional.of(ts), rot.lastUpdatedTime());

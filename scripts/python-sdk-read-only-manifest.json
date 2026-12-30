@@ -4322,23 +4322,23 @@
     "method": "validateWarp",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/model/DeformerOriginalShape",
+    "owner": "dev/turboism/sdk/cubism/model/Deformer$OriginalShape",
     "method": "autoRefreshAvailable",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/model/DeformerOriginalShape",
+    "owner": "dev/turboism/sdk/cubism/model/Deformer$OriginalShape",
     "method": "available",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/model/DeformerOriginalShape",
+    "owner": "dev/turboism/sdk/cubism/model/Deformer$OriginalShape",
     "method": "creationMethod",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/model/DeformerOriginalShape",
+    "owner": "dev/turboism/sdk/cubism/model/Deformer$OriginalShape",
     "method": "lastUpdatedTime",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/model/DeformerOriginalShape",
+    "owner": "dev/turboism/sdk/cubism/model/Deformer$OriginalShape",
     "method": "positions",
     "readOnly": true
   }, {

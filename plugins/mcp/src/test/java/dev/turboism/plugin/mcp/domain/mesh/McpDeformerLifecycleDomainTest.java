@@ -14,10 +14,10 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AutoCreateDeformersResult;
 import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.Deformer.OriginalShape;
 import dev.turboism.sdk.cubism.model.DeformerContainmentReport;
 import dev.turboism.sdk.cubism.model.DeformerContainmentViolation;
 import dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult;
-import dev.turboism.sdk.cubism.model.DeformerOriginalShape;
 import dev.turboism.sdk.cubism.model.Deformers;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
@@ -335,11 +335,11 @@ final class McpDeformerLifecycleDomainTest {
             case "originalShape" -> {
                 if (unsupported) throw new UnsupportedOperationException("5.2+ only");
                 if (!warpHasOriginalShape.get()) yield Optional.empty();
-                yield Optional.of(new DeformerOriginalShape.Warp(
+                yield Optional.of(new OriginalShape.Warp(
                         List.of(new Point2(-10.5f, 20.25f), new Point2(30.0f, -40.5f)),
                         Optional.of(updatedAt),
                         warpAutoRefresh.get(),
-                        DeformerOriginalShape.CreationMethod.DEFORMER_CREATED,
+                        OriginalShape.CreationMethod.DEFORMER_CREATED,
                         true,
                         2,
                         3));
@@ -392,11 +392,11 @@ final class McpDeformerLifecycleDomainTest {
             }
             case "originalShape" -> {
                 if (unsupported) throw new UnsupportedOperationException("5.2+ only");
-                yield Optional.of(new DeformerOriginalShape.Rotation(
+                yield Optional.of(new OriginalShape.Rotation(
                         List.of(new Point2(12.5f, -4.25f)),
                         Optional.of(updatedAt),
                         true,
-                        DeformerOriginalShape.CreationMethod.MANUAL,
+                        OriginalShape.CreationMethod.MANUAL,
                         true,
                         10.0f,
                         45.0f,

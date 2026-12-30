@@ -26,9 +26,9 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AutoCreateDeformersResult;
 import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
 import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.Deformer.OriginalShape;
 import dev.turboism.sdk.cubism.model.DeformerContainmentReport;
 import dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult;
-import dev.turboism.sdk.cubism.model.DeformerOriginalShape;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -99,10 +99,8 @@ public final class McpDeformerLifecycleDomain {
             OP_ORIGINAL_SHAPE_DELETE,
             OP_ORIGINAL_SHAPE_SET_AUTO_REFRESH,
             OP_ORIGINAL_SHAPE_LOCK_AUTO_REFRESH);
-    private static final List<String> ORIGINAL_SHAPE_CREATION_METHODS = Arrays.stream(
-                    DeformerOriginalShape.CreationMethod.values())
-            .map(Enum::name)
-            .toList();
+    private static final List<String> ORIGINAL_SHAPE_CREATION_METHODS =
+            Arrays.stream(OriginalShape.CreationMethod.values()).map(Enum::name).toList();
     private static final List<String> AUTO_SLOTS =
             Arrays.stream(AutoDeformerSlot.values()).map(Enum::name).toList();
     private static final int MAX_ID_LENGTH = 256;
@@ -729,7 +727,7 @@ public final class McpDeformerLifecycleDomain {
                 outputSchema);
     }
 
-    private static Map<String, Object> serializeOriginalShape(final DeformerOriginalShape snapshot) {
+    private static Map<String, Object> serializeOriginalShape(final OriginalShape snapshot) {
         final Map<String, Object> map = new LinkedHashMap<>();
         final List<Map<String, Object>> positions =
                 new ArrayList<>(snapshot.positions().size());
@@ -739,7 +737,7 @@ public final class McpDeformerLifecycleDomain {
             pt.put("y", p.y());
             positions.add(Collections.unmodifiableMap(pt));
         }
-        if (snapshot instanceof DeformerOriginalShape.Warp warp) {
+        if (snapshot instanceof OriginalShape.Warp warp) {
             map.put("kind", "warp");
             map.put("positions", Collections.unmodifiableList(positions));
             warp.lastUpdatedTime().ifPresent(zdt -> map.put("lastUpdatedTime", zdt.toString()));
@@ -748,7 +746,7 @@ public final class McpDeformerLifecycleDomain {
             map.put("available", warp.available());
             map.put("col", warp.col());
             map.put("row", warp.row());
-        } else if (snapshot instanceof DeformerOriginalShape.Rotation rotation) {
+        } else if (snapshot instanceof OriginalShape.Rotation rotation) {
             map.put("kind", "rotation");
             map.put("positions", Collections.unmodifiableList(positions));
             rotation.lastUpdatedTime().ifPresent(zdt -> map.put("lastUpdatedTime", zdt.toString()));

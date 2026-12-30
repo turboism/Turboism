@@ -439,26 +439,9 @@ public final class EditorDeformerAndGlueReadViews {
                     .toList();
         }
 
-        @Override
-        public boolean hasOriginalShape() {
-            return EditorHostThread.dispatch(
-                    "Check deformer original shape",
-                    () -> NativeDeformerLifecycleBridge.hasOriginalShape(
-                            resolver, current().source()));
-        }
-
-        @Override
-        public Optional<dev.turboism.sdk.cubism.model.DeformerOriginalShape> originalShape() {
-            return EditorHostThread.dispatch(
-                    "Read deformer original shape",
-                    () -> NativeDeformerLifecycleBridge.originalShape(
-                            resolver, current().source()));
-        }
-
-        @Override
-        public void setOriginalShapeAutoRefresh(final boolean autoRefreshAvailable) {
+        private NativeDeformerOriginalShapeBridge.AuthoringTarget originalShapeTarget() {
             final DeformerRef value = current();
-            NativeDeformerLifecycleBridge.setOriginalShapeAutoRefresh(
+            return new NativeDeformerOriginalShapeBridge.AuthoringTarget(
                     resolver,
                     currentGuard,
                     authoringCoordinator,
@@ -468,67 +451,44 @@ public final class EditorDeformerAndGlueReadViews {
                     model,
                     value.id(),
                     value.source(),
-                    autoRefreshAvailable);
-        }
-
-        @Override
-        public void lockOriginalShapeAutoRefresh() {
-            final DeformerRef value = current();
-            NativeDeformerLifecycleBridge.lockOriginalShapeAutoRefresh(
-                    resolver,
-                    currentGuard,
-                    authoringCoordinator,
-                    authoringBinding,
-                    identity,
-                    modelSource,
-                    model,
-                    value.id(),
-                    value.source());
-        }
-
-        @Override
-        public void restoreOriginalShape() {
-            final DeformerRef value = current();
-            NativeDeformerLifecycleBridge.restoreOriginalShape(
-                    resolver,
-                    currentGuard,
-                    authoringCoordinator,
-                    authoringBinding,
-                    identity,
-                    modelSource,
-                    model,
-                    value.id(),
-                    value.source());
-        }
-
-        @Override
-        public void updateOriginalShape() {
-            final DeformerRef value = current();
-            NativeDeformerLifecycleBridge.updateOriginalShape(
-                    resolver,
-                    currentGuard,
-                    authoringCoordinator,
-                    authoringBinding,
-                    identity,
-                    modelSource,
-                    model,
-                    value.id(),
                     value.instance());
         }
 
         @Override
+        public boolean hasOriginalShape() {
+            return NativeDeformerOriginalShapeBridge.hasOriginalShape(
+                    resolver, () -> current().source());
+        }
+
+        @Override
+        public Optional<Deformer.OriginalShape> originalShape() {
+            return NativeDeformerOriginalShapeBridge.originalShape(
+                    resolver, () -> current().source());
+        }
+
+        @Override
+        public void setOriginalShapeAutoRefresh(final boolean autoRefreshAvailable) {
+            NativeDeformerOriginalShapeBridge.setAutoRefresh(originalShapeTarget(), autoRefreshAvailable);
+        }
+
+        @Override
+        public void lockOriginalShapeAutoRefresh() {
+            NativeDeformerOriginalShapeBridge.lockAutoRefresh(originalShapeTarget());
+        }
+
+        @Override
+        public void restoreOriginalShape() {
+            NativeDeformerOriginalShapeBridge.restore(originalShapeTarget());
+        }
+
+        @Override
+        public void updateOriginalShape() {
+            NativeDeformerOriginalShapeBridge.update(originalShapeTarget());
+        }
+
+        @Override
         public void deleteOriginalShape() {
-            final DeformerRef value = current();
-            NativeDeformerLifecycleBridge.deleteOriginalShape(
-                    resolver,
-                    currentGuard,
-                    authoringCoordinator,
-                    authoringBinding,
-                    identity,
-                    modelSource,
-                    model,
-                    value.id(),
-                    value.source());
+            NativeDeformerOriginalShapeBridge.delete(originalShapeTarget());
         }
 
         @Override
