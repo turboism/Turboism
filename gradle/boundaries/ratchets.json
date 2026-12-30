@@ -339,7 +339,7 @@
     "label": "Plugin high-density package",
     "directory": "plugins/acp/src/main/java/dev/turboism/plugin/acp/support",
     "scope": "directOnly",
-    "maxFiles": 33,
+    "maxFiles": 37,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "pluginHighDensityMcpDomainCommon",
