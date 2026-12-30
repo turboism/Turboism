@@ -666,7 +666,7 @@
     ":plugins:mcp": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1495,
+        "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1493,
         "dev/turboism/plugin/mcp/domain/animation/McpAnimationProjection.java": 1097,
         "dev/turboism/plugin/mcp/domain/common/McpKeyformWritePlan.java": 1101,
         "dev/turboism/plugin/mcp/domain/common/McpTransactionDomain.java": 1077,
