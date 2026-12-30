@@ -607,7 +607,13 @@ public final class AcpChatWindow implements AcpChatController.View {
 
     @Override
     public void showConfigFailure(final String optionId, final List<AcpConfigOption> confirmedOptions) {
-        sessionPresenter.showConfigFailure(optionId, confirmedOptions);
+        sessionPresenter.showConfigFailure(optionId, confirmedOptions, null);
+    }
+
+    @Override
+    public void showConfigFailure(
+            final String optionId, final List<AcpConfigOption> confirmedOptions, final String detail) {
+        sessionPresenter.showConfigFailure(optionId, confirmedOptions, detail);
     }
 
     @Override

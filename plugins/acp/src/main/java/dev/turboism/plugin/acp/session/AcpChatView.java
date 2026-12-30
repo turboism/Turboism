@@ -79,6 +79,18 @@ public interface AcpChatView {
     }
 
     /**
+     * Handles show config failure with optional redacted agent error detail.
+     *
+     * @param optionId the option id
+     * @param confirmedOptions the confirmed options
+     * @param detail optional agent error detail
+     */
+    default void showConfigFailure(
+            final String optionId, final List<AcpConfigOption> confirmedOptions, final String detail) {
+        showConfigFailure(optionId, confirmedOptions);
+    }
+
+    /**
      * Handles show sessions.
      *
      * @param sessions the sessions

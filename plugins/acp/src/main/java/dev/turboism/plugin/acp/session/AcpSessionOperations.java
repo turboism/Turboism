@@ -776,8 +776,9 @@ final class AcpSessionOperations {
                     } else {
                         controller.context.logger().error("ACP configuration update failed", cause);
                     }
+                    final String detail = AcpClient.failureDetails(cause);
                     controller.ui(() -> controller.view.showConfigFailure(
-                            id, controller.enrichedConfigOptions(latest.configOptions())));
+                            id, controller.enrichedConfigOptions(latest.configOptions()), detail));
                 }));
     }
 

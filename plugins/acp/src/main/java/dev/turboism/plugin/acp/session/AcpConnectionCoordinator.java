@@ -33,24 +33,37 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.SwingUtilities;
 
 /** Coordinates agent process connection, authentication, settings persistence, and MCP drift recovery. */
 final class AcpConnectionCoordinator {
 
     private final AcpChatController controller;
+    private final AtomicLong connectAttempt = new AtomicLong();
+    private final AtomicReference<Runnable> activeConnectCanceller = new AtomicReference<>();
 
     AcpConnectionCoordinator(final AcpChatController controller) {
         this.controller = Objects.requireNonNull(controller, "controller");
     }
 
+    /** Aborts any in-flight connection attempt so a newly selected agent can connect immediately. */
+    void cancelPendingConnection() {
+        connectAttempt.incrementAndGet();
+        final Runnable canceller = activeConnectCanceller.getAndSet(null);
+        if (canceller != null) canceller.run();
+    }
+
     void connectDefault() {
+        final long attemptId = connectAttempt.incrementAndGet();
         controller.submit(() -> {
+            if (attemptId != connectAttempt.get()) return;
             controller.ui(() -> controller.view.showConnecting(agentLabel(controller.settings.agentId())));
             if (!controller.settings.hasPersistedAgentId()) {
                 controller.detectionCoordinator.awaitDetectionBeforeConnect();
             }
-            connectNow();
+            connectNow(attemptId);
         });
     }
 
@@ -58,11 +71,14 @@ final class AcpConnectionCoordinator {
             final String agentId, final String customCommand, final String initialPrompt, final String proxyAddress) {
         final PendingSettings pending = new PendingSettings(agentId, customCommand, initialPrompt, proxyAddress);
         controller.pendingSettings.set(pending);
+        cancelPendingConnection();
+        final long attemptId = connectAttempt.get();
         controller.submit(() -> {
             try {
+                if (attemptId != connectAttempt.get()) return;
                 if (!saveSettingsNow(agentId, customCommand, initialPrompt, proxyAddress)) return;
                 controller.ui(() -> controller.view.showConnecting(agentLabel(controller.settings.agentId())));
-                connectNow();
+                connectNow(attemptId);
             } finally {
                 controller.pendingSettings.compareAndSet(pending, null);
             }
@@ -92,6 +108,7 @@ final class AcpConnectionCoordinator {
                     pending.agentId(), pending.customCommand(), pending.initialPrompt(), pending.proxyAddress());
         }
         if (!controller.closed.compareAndSet(false, true)) return;
+        cancelPendingConnection();
         controller.detectionCoordinator.stopDetection();
         controller.detectionCoordinator.clearSupportedTargetSdkChoicesCache();
         final Registration subscription = controller.mcpSubscription.getAndSet(null);
@@ -183,7 +200,11 @@ final class AcpConnectionCoordinator {
     }
 
     void connectNow() {
-        if (controller.prompting) return;
+        connectNow(connectAttempt.incrementAndGet());
+    }
+
+    void connectNow(final long attemptId) {
+        if (controller.prompting || attemptId != connectAttempt.get()) return;
         controller.context.logger().info("ACP connection: starting");
         disconnectNow();
         try {
@@ -248,30 +269,40 @@ final class AcpConnectionCoordinator {
                 }
             }
             controller.context.logger().info("ACP connection: starting agent process");
-            final AcpClient connected = startClient(spec);
+            final AcpClient connected = startClient(spec, attemptId);
             controller.context.logger().info("ACP connection: ACP initialized");
-            if (controller.closed.get()) {
+            if (controller.closed.get() || attemptId != connectAttempt.get()) {
                 connected.close();
                 return;
             }
             controller.client.set(connected);
-            if (controller.closed.get()) {
+            if (controller.closed.get() || attemptId != connectAttempt.get()) {
                 controller.client.compareAndSet(connected, null);
                 connected.close();
                 return;
             }
             controller.mcpConnection = connection;
-            establishSession(connected, connection);
+            activeConnectCanceller.set(connected::close);
+            try {
+                establishSession(connected, connection);
+            } finally {
+                activeConnectCanceller.set(null);
+            }
         } catch (IOException failure) {
+            if (attemptId != connectAttempt.get()) return;
             connectionFailed(failure, "status.executable-start-failed");
         } catch (AcpException failure) {
+            if (attemptId != connectAttempt.get()) return;
             if (failure.authRequired()) {
                 authRequired(controller.client.get());
             } else {
                 connectionFailed(failure, diagnosticKey(failure));
             }
         } catch (RuntimeException failure) {
+            if (attemptId != connectAttempt.get()) return;
             connectionFailed(failure, "status.connection-failed");
+        } finally {
+            activeConnectCanceller.set(null);
         }
     }
 
@@ -495,11 +526,12 @@ final class AcpConnectionCoordinator {
         }
     }
 
-    private AcpClient startClient(final AgentLaunchSpec configuration) throws IOException, AcpException {
+    private AcpClient startClient(final AgentLaunchSpec configuration, final long attemptId)
+            throws IOException, AcpException {
         final AtomicBoolean abandoned = new AtomicBoolean();
         final FutureTask<AcpClient> launch = new FutureTask<>(() -> {
             final AcpClient started = controller.clientStarter.start(configuration, controller);
-            if (abandoned.get() || controller.closed.get()) {
+            if (abandoned.get() || controller.closed.get() || attemptId != connectAttempt.get()) {
                 started.close();
                 throw new AcpException("ACP startup was cancelled");
             }
@@ -507,6 +539,15 @@ final class AcpConnectionCoordinator {
         });
         final Thread thread = new Thread(launch, "turboism-acp-agent-start");
         thread.setDaemon(true);
+        activeConnectCanceller.set(() -> {
+            abandoned.set(true);
+            launch.cancel(true);
+            thread.interrupt();
+        });
+        if (attemptId != connectAttempt.get()) {
+            activeConnectCanceller.set(null);
+            throw new AcpException("ACP startup was cancelled");
+        }
         thread.start();
         try {
             return launch.get(controller.clientStartTimeout.toMillis(), TimeUnit.MILLISECONDS);
@@ -514,6 +555,9 @@ final class AcpConnectionCoordinator {
             abandoned.set(true);
             launch.cancel(true);
             throw new AcpException("timed out starting the ACP agent", failure);
+        } catch (java.util.concurrent.CancellationException failure) {
+            abandoned.set(true);
+            throw new AcpException("ACP startup was cancelled", failure);
         } catch (InterruptedException failure) {
             abandoned.set(true);
             launch.cancel(true);
@@ -525,6 +569,8 @@ final class AcpConnectionCoordinator {
             if (cause instanceof AcpException acp) throw acp;
             if (cause instanceof RuntimeException runtime) throw runtime;
             throw new AcpException("ACP agent startup failed", cause);
+        } finally {
+            activeConnectCanceller.set(null);
         }
     }
 

@@ -47,7 +47,7 @@ import java.util.function.Supplier;
 public final class AcpChatController implements AutoCloseable, AcpListener {
 
     static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
-    private static final Duration CLIENT_START_TIMEOUT = Duration.ofSeconds(25);
+    private static final Duration CLIENT_START_TIMEOUT = Duration.ofSeconds(15);
     static final int MAX_ACTIVE_CHECKPOINTS = 32;
     static final int MAX_PENDING_LOAD_EVENTS = 4096;
     static final long MAX_PENDING_LOAD_TEXT_BYTES = 1024L * 1024L;
