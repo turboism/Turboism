@@ -70,6 +70,7 @@ import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.sdk.ui.table.SceneTableHeaderClickEvent;
 import dev.turboism.sdk.ui.table.SceneTableItemOrderEvent;
 import dev.turboism.sdk.ui.table.SceneTableSnapshotEvent;
+import dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -265,6 +266,9 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType == DocumentArchiveLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_ARCHIVE_INTERCEPT);
         }
+        if (subscriptionType == WorkspaceLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_UI_WORKSPACE_INTERCEPT);
+        }
         final Set<String> permissions = new LinkedHashSet<>();
         if (subscriptionType.isAssignableFrom(ParameterValueEvent.Before.class)
                 || subscriptionType.isAssignableFrom(PartOpacityEvent.Before.class)
@@ -284,6 +288,10 @@ public final class EventSubscriptionPermissionCatalog {
         if (covers(subscriptionType, AppearanceChangedEvent.class)
                 || covers(subscriptionType, AppearanceChangedEvent.Family.class)) {
             permissions.add(PermissionIds.TURBOISM_UI_APPEARANCE_OBSERVE);
+        }
+        if (covers(subscriptionType, WorkspaceLifecycleEvent.class)
+                || covers(subscriptionType, WorkspaceLifecycleEvent.Family.class)) {
+            permissions.add(PermissionIds.TURBOISM_UI_WORKSPACE_OBSERVE);
         }
         if (covers(subscriptionType, BackupCompletedEvent.class)
                 || covers(subscriptionType, BackupLifecycleEvent.class)) {

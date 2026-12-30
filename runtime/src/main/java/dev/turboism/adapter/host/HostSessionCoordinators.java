@@ -9,6 +9,7 @@ import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.adapter.cubism.physics.PhysicsEditorCoordinator;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator;
+import dev.turboism.adapter.host.connect.DynamicDeformBrushService;
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.sdk.cubism.ProjectContentKind;
@@ -59,6 +60,7 @@ final class HostSessionCoordinators {
             new DynamicEditorCommandAdapter(editorObjectLifecycle.clipboardEvents());
     private final DynamicExternalAppLinkService dynamicExternalAppLink = new DynamicExternalAppLinkService();
     private final DynamicShapeCopyPasteService dynamicShapeCopyPaste = new DynamicShapeCopyPasteService();
+    private final DynamicDeformBrushService dynamicDeformBrush = new DynamicDeformBrushService();
     private final ParameterLifecycleCoordinator parameterLifecycle = new ParameterLifecycleCoordinator();
     private final PartLifecycleCoordinator partLifecycle = new PartLifecycleCoordinator();
     private final TextureAtlasLayoutCoordinator textureAtlasLayouts = new TextureAtlasLayoutCoordinator();
@@ -272,6 +274,7 @@ final class HostSessionCoordinators {
             textureAtlasEditorUi.attachEventBroker(target);
             nativeEditIngress.attachEventBroker(target);
             paletteAppearanceCoordinator.attachEventBroker(target);
+            workspaceCoordinator.attachEventBroker(target);
             partsTreeCustomObjects.attachEventBroker(target);
             deformerTreeCustomObjects.attachEventBroker(target);
             mirrorRelations.attachEventBroker(target);
@@ -473,6 +476,10 @@ final class HostSessionCoordinators {
 
     DynamicShapeCopyPasteService dynamicShapeCopyPaste() {
         return dynamicShapeCopyPaste;
+    }
+
+    DynamicDeformBrushService dynamicDeformBrush() {
+        return dynamicDeformBrush;
     }
 
     RuntimeEventBroker currentEventBroker() {
@@ -726,6 +733,7 @@ final class HostSessionCoordinators {
         dynamicEditorCommands.deactivate();
         dynamicExternalAppLink.deactivate();
         dynamicShapeCopyPaste.deactivate();
+        dynamicDeformBrush.deactivate();
         final Outcome outcome = Outcome.attempt(dynamic::deactivate);
         recordDetachStep(timeline, mark, "bindings");
         final long bindingsMillis = (System.nanoTime() - mark[0]) / 1_000_000L;

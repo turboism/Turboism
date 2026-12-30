@@ -266,6 +266,7 @@ palette.error.workspace-permission-denied
 palette.error.workspace-service-unavailable
 palette.error.workspace-unavailable
 palette.error.workspace-update-failed
+palette.error.workspace-vetoed
 palette.footer.hints
 palette.hint
 palette.section.all

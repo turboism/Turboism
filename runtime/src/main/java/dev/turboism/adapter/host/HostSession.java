@@ -341,6 +341,10 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
         return coordinators.dynamicShapeCopyPaste();
     }
 
+    dev.turboism.sdk.cubism.deformbrush.DeformBrushService deformBrushService() {
+        return coordinators.dynamicDeformBrush();
+    }
+
     @Override
     public ParameterLifecycleCoordinator parameterLifecycle() {
         return coordinators.parameterLifecycle();
@@ -623,6 +627,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 coordinators.dynamicEditorCommands(),
                 coordinators.dynamicExternalAppLink(),
                 coordinators.dynamicShapeCopyPaste(),
+                coordinators.dynamicDeformBrush(),
                 parameterLifecycle(),
                 partLifecycle(),
                 textureAtlasLayouts(),

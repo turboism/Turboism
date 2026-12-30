@@ -18,6 +18,7 @@ import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.menu.MenuRegistry;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -68,7 +69,8 @@ class CommandPalettePluginTest {
                         ProjectDocumentLifecycleEvent.After.class,
                         ModelObjectLifecycleEvent.After.class,
                         ParameterStructureLifecycleEvent.After.class,
-                        HistoryLifecycleEvent.After.class),
+                        HistoryLifecycleEvent.After.class,
+                        WorkspaceLifecycleEvent.After.class),
                 context.eventBus.subscribedTypes.keySet(),
                 "CommandPalettePlugin must subscribe only to concrete .After lifecycle events");
 

@@ -113,6 +113,10 @@ public final class SliceRegistry {
     public static final SliceDescriptor SHAPE_COPY_PASTE = new SliceDescriptor(
             ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_3, ShapeCopyPasteVerificationManifest::forArtifact);
 
+    /** Native deformation brush settings slice descriptor. */
+    public static final SliceDescriptor DEFORM_BRUSH = new SliceDescriptor(
+            DeformBrushVerificationManifest.ADAPTER_SLICE_ID_V5_3_04, DeformBrushVerificationManifest::forArtifact);
+
     /** Status bar slice descriptor. */
     public static final SliceDescriptor STATUS_BAR = new SliceDescriptor(
             StatusBarVerificationManifest.ADAPTER_SLICE_ID, StatusBarVerificationManifest::forArtifact);
@@ -132,6 +136,7 @@ public final class SliceRegistry {
             CLIP_MASK,
             CONTROL_APPEARANCE,
             CORE_PUBLIC_API,
+            DEFORM_BRUSH,
             DEFORMER_LIFECYCLE,
             EDITOR_COMMAND_ANIMATION,
             EDITOR_COMMAND_EXPORT,

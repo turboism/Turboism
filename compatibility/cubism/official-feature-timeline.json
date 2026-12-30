@@ -445,12 +445,12 @@
    "nameEn": "Deformation brush expand/shrink and circle/square/line brush shapes",
    "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/",
    "relatedCapabilities": [
-    "cubism.modeling-tool.selection-brush"
+    "cubism.deform-brush.expansion-and-shapes"
    ],
    "relatedSdkApis": [
-    "dev.turboism.sdk.cubism.modeling.ModelingBrush",
-    "dev.turboism.sdk.cubism.modeling.ModelingToolContext",
-    "dev.turboism.sdk.cubism.modeling.ModelingToolRegistry"
+    "dev.turboism.sdk.cubism.deformbrush.DeformBrushService",
+    "dev.turboism.sdk.cubism.deformbrush.DeformBrushShape",
+    "dev.turboism.sdk.cubism.deformbrush.DeformBrushKind"
    ]
   },
   {
@@ -498,17 +498,16 @@
    "nameEn": "Deformation brush available in mesh edit mode",
    "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/",
    "relatedCapabilities": [
-    "cubism.mesh-tool.session",
-    "cubism.mesh.custom-tools",
-    "cubism.mesh.mirror-axis-angle"
+    "cubism.deform-brush.mesh-editor"
+   ],
+   "relatedCommands": [
+    "EditorCommand.TOOL_MODE_MESH_EDIT_DEFORM_BRUSH"
    ],
    "relatedSdkApis": [
-    "dev.turboism.sdk.cubism.mesh.MeshBrush",
-    "dev.turboism.sdk.cubism.mesh.MeshToolContext",
-    "dev.turboism.sdk.cubism.mesh.MeshToolRegistry",
-    "dev.turboism.sdk.cubism.mesh.MeshMirrorToolEligibility"
+    "dev.turboism.sdk.cubism.deformbrush.DeformBrushService",
+    "dev.turboism.sdk.cubism.deformbrush.DeformBrushKind"
    ],
-   "notes": "CMD_TOOL_MODE_MESH_EDIT_DEFORM_BRUSH added in 5.3.04."
+   "notes": "CMD_TOOL_MODE_MESH_EDIT_DEFORM_BRUSH and MeshEditorDeformBrushSetting added in 5.3.04."
   },
   {
    "id": "apply-deformer-to-children-blend-shape",

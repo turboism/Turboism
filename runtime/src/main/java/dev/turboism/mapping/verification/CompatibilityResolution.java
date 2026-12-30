@@ -30,6 +30,9 @@ public final class CompatibilityResolution {
     /** Slice identifier for host canvas overlay rendering and pointer/cancel verification records. */
     public static final String CANVAS_OVERLAY_SLICE = "ui-canvas-overlay";
 
+    /** Slice identifier for native deformation brush setting verification records. */
+    public static final String DEFORM_BRUSH_SLICE = "deform-brush";
+
     /** Host admission mode decided from identity plus reviewed artifacts. */
     public enum Mode {
         /** The artifact is byte-identical to a reviewed Cubism build. */

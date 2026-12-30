@@ -2118,6 +2118,154 @@ public final class CubismSliceCatalog {
             "${record:cubism-5.3.05-workspace-control.json:adapterSliceId}",
             "${record:cubism-5.3.05-workspace-control.json:profileId}");
 
+    private static final Candidate C_DEFORM_BRUSH_5_0_00 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.0.00-deform-brush.json:cubismVersion}",
+            "cubism-5.0.00-deform-brush.json",
+            "${record:cubism-5.0.00-deform-brush.json:verificationId}",
+            "${record:cubism-5.0.00-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.0.00-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_0_01 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.0.01-deform-brush.json:cubismVersion}",
+            "cubism-5.0.01-deform-brush.json",
+            "${record:cubism-5.0.01-deform-brush.json:verificationId}",
+            "${record:cubism-5.0.01-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.0.01-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_0_02 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.0.02-deform-brush.json:cubismVersion}",
+            "cubism-5.0.02-deform-brush.json",
+            "${record:cubism-5.0.02-deform-brush.json:verificationId}",
+            "${record:cubism-5.0.02-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.0.02-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_0_03 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.0.03-deform-brush.json:cubismVersion}",
+            "cubism-5.0.03-deform-brush.json",
+            "${record:cubism-5.0.03-deform-brush.json:verificationId}",
+            "${record:cubism-5.0.03-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.0.03-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_0_04 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.0.04-deform-brush.json:cubismVersion}",
+            "cubism-5.0.04-deform-brush.json",
+            "${record:cubism-5.0.04-deform-brush.json:verificationId}",
+            "${record:cubism-5.0.04-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.0.04-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_0_05 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.0.05-deform-brush.json:cubismVersion}",
+            "cubism-5.0.05-deform-brush.json",
+            "${record:cubism-5.0.05-deform-brush.json:verificationId}",
+            "${record:cubism-5.0.05-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.0.05-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_0_06 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.0.06-deform-brush.json:cubismVersion}",
+            "cubism-5.0.06-deform-brush.json",
+            "${record:cubism-5.0.06-deform-brush.json:verificationId}",
+            "${record:cubism-5.0.06-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.0.06-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_1_00 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.1.00-deform-brush.json:cubismVersion}",
+            "cubism-5.1.00-deform-brush.json",
+            "${record:cubism-5.1.00-deform-brush.json:verificationId}",
+            "${record:cubism-5.1.00-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.1.00-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_1_01 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.1.01-deform-brush.json:cubismVersion}",
+            "cubism-5.1.01-deform-brush.json",
+            "${record:cubism-5.1.01-deform-brush.json:verificationId}",
+            "${record:cubism-5.1.01-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.1.01-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_1_02 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.1.02-deform-brush.json:cubismVersion}",
+            "cubism-5.1.02-deform-brush.json",
+            "${record:cubism-5.1.02-deform-brush.json:verificationId}",
+            "${record:cubism-5.1.02-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.1.02-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_1_03 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.1.03-deform-brush.json:cubismVersion}",
+            "cubism-5.1.03-deform-brush.json",
+            "${record:cubism-5.1.03-deform-brush.json:verificationId}",
+            "${record:cubism-5.1.03-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.1.03-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_2_00 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.2.00-deform-brush.json:cubismVersion}",
+            "cubism-5.2.00-deform-brush.json",
+            "${record:cubism-5.2.00-deform-brush.json:verificationId}",
+            "${record:cubism-5.2.00-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.2.00-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_2_01 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.2.01-deform-brush.json:cubismVersion}",
+            "cubism-5.2.01-deform-brush.json",
+            "${record:cubism-5.2.01-deform-brush.json:verificationId}",
+            "${record:cubism-5.2.01-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.2.01-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_2_02 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.2.02-deform-brush.json:cubismVersion}",
+            "cubism-5.2.02-deform-brush.json",
+            "${record:cubism-5.2.02-deform-brush.json:verificationId}",
+            "${record:cubism-5.2.02-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.2.02-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_2_03 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.2.03-deform-brush.json:cubismVersion}",
+            "cubism-5.2.03-deform-brush.json",
+            "${record:cubism-5.2.03-deform-brush.json:verificationId}",
+            "${record:cubism-5.2.03-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.2.03-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_3_00 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.3.00-deform-brush.json:cubismVersion}",
+            "cubism-5.3.00-deform-brush.json",
+            "${record:cubism-5.3.00-deform-brush.json:verificationId}",
+            "${record:cubism-5.3.00-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.3.00-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_3_01 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.3.01-deform-brush.json:cubismVersion}",
+            "cubism-5.3.01-deform-brush.json",
+            "${record:cubism-5.3.01-deform-brush.json:verificationId}",
+            "${record:cubism-5.3.01-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.3.01-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_3_02 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.3.02-deform-brush.json:cubismVersion}",
+            "cubism-5.3.02-deform-brush.json",
+            "${record:cubism-5.3.02-deform-brush.json:verificationId}",
+            "${record:cubism-5.3.02-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.3.02-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_3_03 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.3.03-deform-brush.json:cubismVersion}",
+            "cubism-5.3.03-deform-brush.json",
+            "${record:cubism-5.3.03-deform-brush.json:verificationId}",
+            "${record:cubism-5.3.03-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.3.03-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_3_04 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.3.04-deform-brush.json:cubismVersion}",
+            "cubism-5.3.04-deform-brush.json",
+            "${record:cubism-5.3.04-deform-brush.json:verificationId}",
+            "${record:cubism-5.3.04-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.3.04-deform-brush.json:profileId}");
+    private static final Candidate C_DEFORM_BRUSH_5_3_05 = new Candidate(
+            "deform-brush",
+            "${record:cubism-5.3.05-deform-brush.json:cubismVersion}",
+            "cubism-5.3.05-deform-brush.json",
+            "${record:cubism-5.3.05-deform-brush.json:verificationId}",
+            "${record:cubism-5.3.05-deform-brush.json:adapterSliceId}",
+            "${record:cubism-5.3.05-deform-brush.json:profileId}");
+
     private static final Candidate C_SHAPE_COPY_PASTE_5_0_00 = new Candidate(
             "shape-copy-paste",
             "${record:cubism-5.0.00-shape-copy-paste.json:cubismVersion}",
@@ -3747,6 +3895,29 @@ public final class CubismSliceCatalog {
         C_EDITOR_COMMAND_MODELING_5_3_05
     };
 
+    private static final Candidate[] CANDIDATES_DEFORM_BRUSH = {
+        C_DEFORM_BRUSH_5_0_00,
+        C_DEFORM_BRUSH_5_0_01,
+        C_DEFORM_BRUSH_5_0_02,
+        C_DEFORM_BRUSH_5_0_03,
+        C_DEFORM_BRUSH_5_0_04,
+        C_DEFORM_BRUSH_5_0_05,
+        C_DEFORM_BRUSH_5_0_06,
+        C_DEFORM_BRUSH_5_1_00,
+        C_DEFORM_BRUSH_5_1_01,
+        C_DEFORM_BRUSH_5_1_02,
+        C_DEFORM_BRUSH_5_1_03,
+        C_DEFORM_BRUSH_5_2_00,
+        C_DEFORM_BRUSH_5_2_01,
+        C_DEFORM_BRUSH_5_2_02,
+        C_DEFORM_BRUSH_5_2_03,
+        C_DEFORM_BRUSH_5_3_00,
+        C_DEFORM_BRUSH_5_3_01,
+        C_DEFORM_BRUSH_5_3_02,
+        C_DEFORM_BRUSH_5_3_03,
+        C_DEFORM_BRUSH_5_3_04,
+        C_DEFORM_BRUSH_5_3_05,
+    };
     private static final Candidate[] CANDIDATES_SHAPE_COPY_PASTE = {
         C_SHAPE_COPY_PASTE_5_0_00,
         C_SHAPE_COPY_PASTE_5_0_01,
@@ -3780,6 +3951,7 @@ public final class CubismSliceCatalog {
         index.put("autobackup", CANDIDATES_AUTOBACKUP);
         index.put("clipmask", CANDIDATES_CLIPMASK);
         index.put("core-model-read", CANDIDATES_CORE_MODEL_READ);
+        index.put("deform-brush", CANDIDATES_DEFORM_BRUSH);
         index.put("deformer-lifecycle", CANDIDATES_DEFORMER_LIFECYCLE);
         index.put("editor-command-animation", CANDIDATES_EDITOR_COMMAND_ANIMATION);
         index.put("editor-command-export", CANDIDATES_EDITOR_COMMAND_EXPORT);

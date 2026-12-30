@@ -373,7 +373,7 @@
   "runtimeTopPackages": {
     "adapter": {
       "legacyFileLimits": {
-        "HostVerificationEvidence.java": 1082,
+        "HostVerificationEvidence.java": 1076,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
         "cubism/command/VerifiedEditorCommandAdapter.java": 1046,
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1070,
@@ -489,10 +489,10 @@
         "cubism/textureatlas/RuntimeTextureAtlasEditorSession.java": 1180,
         "cubism/textureatlas/VerifiedTextureAtlasLayoutProviderEngine.java": 1085,
         "cubism/warpalt/NativeArtMeshSymmetryBridge.java": 1810,
-        "cubism/warpalt/NativeWarpAltMirrorBridge.java": 1421,
+        "cubism/warpalt/NativeWarpAltMirrorBridge.java": 1420,
         "cubism/warpalt/NativeWarpAltReflectionOps.java": 1218,
         "cubism/workspace/PreviewCaptureHostOperations.java": 1231,
-        "host/VerifiedHostAdapterConnector.java": 1487
+        "host/VerifiedHostAdapterConnector.java": 1481
       }
     },
     "automesh": {
@@ -629,7 +629,7 @@
   "packageEdgeRatchets": {
     ":sdk": {
       "dev.turboism.sdk.cubism": {
-        "maxOutgoing": 26,
+        "maxOutgoing": 27,
         "maxIncoming": 12
       },
       "dev.turboism.sdk.cubism.model": {
@@ -668,7 +668,7 @@
     ":plugins:mcp": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1496,
+        "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1495,
         "dev/turboism/plugin/mcp/domain/animation/McpAnimationProjection.java": 1097,
         "dev/turboism/plugin/mcp/domain/common/McpKeyformWritePlan.java": 1101,
         "dev/turboism/plugin/mcp/domain/common/McpTransactionDomain.java": 1077,
