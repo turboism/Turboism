@@ -9,6 +9,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -91,6 +92,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
 
     private static final int MAX_HELD_LEASES = 128;
     private static final int MAX_FRAME_RENDERERS = 4096;
+    private static final int MAX_CACHED_SCALES = 16;
     private static final long DIGEST_LENGTH_MULTIPLIER = 31L;
     private static final Object[] EMPTY_MASKS = new Object[0];
 
@@ -123,12 +125,22 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
 
     // Per-frame and cross-frame caches (host rendering is single-threaded)
     final DigestTable currentFrameMasks = new DigestTable(64);
+    final ArrayDeque<CachedMaskEntry> maskEntryPool = new ArrayDeque<>(16);
     private final DualWeakIdentityMap<ResolvedClip> resolvedRenderers =
             new DualWeakIdentityMap<>(ResolvedClip.class, 64, 8192, ResolvedClip::onEvict);
     private final ArrayList<ResolvedClip> touchedClips = new ArrayList<>(64);
     private final Set<Object> noClipThisFrame = Collections.newSetFromMap(new IdentityHashMap<>(64));
     private final Set<Object> heldLeases = Collections.newSetFromMap(new IdentityHashMap<>(64));
     private final ArrayList<Object> heldLeaseList = new ArrayList<>(16);
+    private final long[] scaleKeys = new long[MAX_CACHED_SCALES];
+    private final Object[] scaleValues = new Object[MAX_CACHED_SCALES];
+    private int scaleCacheSize;
+    private int nextScaleEvictIndex;
+    private Object pendingRenderSystem;
+    private Object pendingRenderer;
+    private ResolvedClip pendingResolved;
+    private long pendingFrameKey;
+    private boolean pendingValid;
     private final ThreadLocal<int[]> renderDepth = ThreadLocal.withInitial(() -> new int[1]);
     private long frameGeneration = 1L;
 
@@ -196,13 +208,94 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         }
     }
 
-    record CachedMaskEntry(Object renderSystem, Object[] masks, Object lease, Object renderTexture, Object scale) {
+    static final class CachedMaskEntry {
+        private Object renderSystem;
+        private Object[] masks;
+        private int maskCount;
+        private Object lease;
+        private Object renderTexture;
+        private Object scale;
 
-        boolean matches(final Object expectedRenderSystem, final Object[] expectedMasks, final int maskCount) {
-            if (renderSystem != expectedRenderSystem || masks.length != maskCount) {
+        CachedMaskEntry() {
+            this.masks = EMPTY_MASKS;
+        }
+
+        CachedMaskEntry(
+                final Object renderSystem,
+                final Object[] masks,
+                final Object lease,
+                final Object renderTexture,
+                final Object scale) {
+            this.renderSystem = renderSystem;
+            this.masks = masks == null ? EMPTY_MASKS : masks;
+            this.maskCount = this.masks.length;
+            this.lease = lease;
+            this.renderTexture = renderTexture;
+            this.scale = scale;
+        }
+
+        Object renderSystem() {
+            return renderSystem;
+        }
+
+        Object[] masks() {
+            return masks;
+        }
+
+        int maskCount() {
+            return maskCount;
+        }
+
+        Object lease() {
+            return lease;
+        }
+
+        Object renderTexture() {
+            return renderTexture;
+        }
+
+        Object scale() {
+            return scale;
+        }
+
+        void populate(
+                final Object renderSystem,
+                final Object[] sourceMasks,
+                final int count,
+                final Object lease,
+                final Object renderTexture,
+                final Object scale) {
+            this.renderSystem = renderSystem;
+            if (masks.length < count) {
+                masks = new Object[count];
+            } else if (maskCount > count) {
+                Arrays.fill(masks, count, maskCount, null);
+            }
+            if (count > 0) {
+                System.arraycopy(sourceMasks, 0, masks, 0, count);
+            }
+            this.maskCount = count;
+            this.lease = lease;
+            this.renderTexture = renderTexture;
+            this.scale = scale;
+        }
+
+        void reset() {
+            renderSystem = null;
+            if (maskCount > 0) {
+                Arrays.fill(masks, 0, maskCount, null);
+                maskCount = 0;
+            }
+            lease = null;
+            renderTexture = null;
+            scale = null;
+        }
+
+        boolean matches(final Object expectedRenderSystem, final Object[] expectedMasks, final int expectedMaskCount) {
+            if (renderSystem != expectedRenderSystem || maskCount != expectedMaskCount) {
                 return false;
             }
-            for (int index = 0; index < maskCount; index++) {
+            for (int index = 0; index < expectedMaskCount; index++) {
                 if (masks[index] != expectedMasks[index]) {
                     return false;
                 }
@@ -391,6 +484,9 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             }
         }
         onFrameBoundary();
+        clearPendingPass();
+        maskEntryPool.clear();
+        clearScaleCache();
         resolvedRenderers.clear();
         renderDepth.remove();
         if (current == this) current = null;
@@ -421,6 +517,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
      * @return {@code true} if a cached mask was applied and the mask pass should be skipped
      */
     private boolean onPassEntry(final Object renderSystem, final Object renderer) {
+        clearPendingPass();
         if (!active.get() || renderSystem == null || renderer == null) return false;
         try {
             final ResolvedClip resolved = resolveRenderer(renderer);
@@ -428,8 +525,8 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             final Object clipping = resolved.clipping();
             if (clipping == null) return false;
 
-            final CachedMaskEntry cached = frameMask(
-                    frameMaskKey(renderSystem, resolved.digest), renderSystem, resolved.masks, resolved.maskCount);
+            final long frameKey = frameMaskKey(renderSystem, resolved.digest);
+            final CachedMaskEntry cached = frameMask(frameKey, renderSystem, resolved.masks, resolved.maskCount);
             if (cached != null) {
                 final Object curMaterial = getCurMaterial.invokeExact(renderer);
                 if (curMaterial != null) {
@@ -438,6 +535,12 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
                     dedupeHits.increment();
                     return true;
                 }
+            } else {
+                pendingRenderSystem = renderSystem;
+                pendingRenderer = renderer;
+                pendingResolved = resolved;
+                pendingFrameKey = frameKey;
+                pendingValid = true;
             }
             final ClipMaskScissorBridge scissorBridge = scissor;
             if (scissorBridge != null) {
@@ -445,6 +548,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             }
             return false;
         } catch (Throwable failure) {
+            clearPendingPass();
             FatalErrors.rethrowIfFatal(failure);
             reportFailure("onPassEntry", failure);
             return false;
@@ -453,27 +557,41 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
 
     /** Record consult on the mask pass' normal exit. */
     private void onPassExit(final Object renderSystem, final Object renderer) {
+        final boolean matchedPending =
+                pendingValid && pendingRenderSystem == renderSystem && pendingRenderer == renderer;
+        final ResolvedClip pendingClip = matchedPending ? pendingResolved : null;
+        final long pendingKey = matchedPending ? pendingFrameKey : 0L;
+        clearPendingPass();
+
         final ClipMaskScissorBridge scissorBridge = scissor;
         if (scissorBridge != null) scissorBridge.endedPass();
         if (!active.get() || renderSystem == null || renderer == null) return;
         try {
             final Object lease = renderSystemLease.get(renderSystem);
             if (lease == null) return;
-            final ResolvedClip resolved = resolveRenderer(renderer);
-            if (resolved == null || resolved.maskCount == 0) return;
-            final long frameKey = frameMaskKey(renderSystem, resolved.digest);
-            if (frameMask(frameKey, renderSystem, resolved.masks, resolved.maskCount) != null) return;
+            final ResolvedClip resolved;
+            final long frameKey;
+            if (pendingClip != null) {
+                resolved = pendingClip;
+                if (resolved.maskCount == 0) return;
+                frameKey = pendingKey;
+            } else {
+                resolved = resolveRenderer(renderer);
+                if (resolved == null || resolved.maskCount == 0) return;
+                frameKey = frameMaskKey(renderSystem, resolved.digest);
+                if (frameMask(frameKey, renderSystem, resolved.masks, resolved.maskCount) != null) return;
+            }
             if (heldLeases.size() >= MAX_HELD_LEASES) return;
             final Object renderTexture = getRenderTexture.invokeExact(lease);
             if (renderTexture == null) return;
             final int width = (int) getTextureWidth.invokeExact(renderTexture);
             final int height = (int) getTextureHeight.invokeExact(renderTexture);
             if (width <= 0 || height <= 0) return;
-            final Object scale = gVector2Constructor.invokeExact(1.0f / (float) width, 1.0f / (float) height);
+            final Object scale = resolveScaleVector(width, height);
 
-            final Object[] maskSnapshot = Arrays.copyOf(resolved.masks, resolved.maskCount);
-            currentFrameMasks.put(
-                    frameKey, new CachedMaskEntry(renderSystem, maskSnapshot, lease, renderTexture, scale));
+            final CachedMaskEntry entry =
+                    borrowMaskEntry(renderSystem, resolved.masks, resolved.maskCount, lease, renderTexture, scale);
+            currentFrameMasks.put(frameKey, entry);
             if (heldLeases.add(lease)) {
                 heldLeaseList.add(lease);
             }
@@ -536,9 +654,10 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
                 }
             }
         } finally {
+            clearPendingPass();
             heldLeaseList.clear();
             heldLeases.clear();
-            currentFrameMasks.clear();
+            currentFrameMasks.clearAndRecycle(maskEntryPool, MAX_HELD_LEASES);
             for (int index = 0, count = touchedClips.size(); index < count; index++) {
                 touchedClips.get(index).clearMasks();
             }
@@ -549,6 +668,58 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             frames.increment();
             if (scissorBridge != null) scissorBridge.endedFrame();
         }
+    }
+
+    private void clearPendingPass() {
+        pendingRenderSystem = null;
+        pendingRenderer = null;
+        pendingResolved = null;
+        pendingFrameKey = 0L;
+        pendingValid = false;
+    }
+
+    private Object resolveScaleVector(final int width, final int height) throws Throwable {
+        final long sizeKey = (((long) width) << 32) | (height & 0xFFFFFFFFL);
+        for (int index = 0; index < scaleCacheSize; index++) {
+            if (scaleKeys[index] == sizeKey) {
+                return scaleValues[index];
+            }
+        }
+        final Object scale = gVector2Constructor.invokeExact(1.0f / (float) width, 1.0f / (float) height);
+        if (scaleCacheSize < MAX_CACHED_SCALES) {
+            scaleKeys[scaleCacheSize] = sizeKey;
+            scaleValues[scaleCacheSize] = scale;
+            scaleCacheSize++;
+        } else {
+            scaleKeys[nextScaleEvictIndex] = sizeKey;
+            scaleValues[nextScaleEvictIndex] = scale;
+            nextScaleEvictIndex = (nextScaleEvictIndex + 1) % MAX_CACHED_SCALES;
+        }
+        return scale;
+    }
+
+    private void clearScaleCache() {
+        if (scaleCacheSize > 0) {
+            Arrays.fill(scaleValues, 0, scaleCacheSize, null);
+            Arrays.fill(scaleKeys, 0, scaleCacheSize, 0L);
+            scaleCacheSize = 0;
+        }
+        nextScaleEvictIndex = 0;
+    }
+
+    private CachedMaskEntry borrowMaskEntry(
+            final Object renderSystem,
+            final Object[] sourceMasks,
+            final int maskCount,
+            final Object lease,
+            final Object renderTexture,
+            final Object scale) {
+        CachedMaskEntry entry = maskEntryPool.pollLast();
+        if (entry == null) {
+            entry = new CachedMaskEntry();
+        }
+        entry.populate(renderSystem, sourceMasks, maskCount, lease, renderTexture, scale);
+        return entry;
     }
 
     /**
@@ -828,7 +999,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             int slot = hash(digest) & mask;
             while (used[slot]) {
                 if (keys[slot] == digest
-                        && values[slot].matches(value.renderSystem(), value.masks(), value.masks().length)) {
+                        && values[slot].matches(value.renderSystem(), value.masks(), value.maskCount())) {
                     values[slot] = value;
                     return;
                 }
@@ -844,6 +1015,23 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             if (size == 0) return;
             Arrays.fill(used, false);
             Arrays.fill(values, null);
+            size = 0;
+        }
+
+        void clearAndRecycle(final ArrayDeque<CachedMaskEntry> pool, final int maxPoolSize) {
+            if (size == 0) return;
+            for (int index = 0; index < used.length; index++) {
+                if (!used[index]) continue;
+                final CachedMaskEntry entry = values[index];
+                used[index] = false;
+                values[index] = null;
+                if (entry != null) {
+                    entry.reset();
+                    if (pool != null && pool.size() < maxPoolSize) {
+                        pool.addLast(entry);
+                    }
+                }
+            }
             size = 0;
         }
 
