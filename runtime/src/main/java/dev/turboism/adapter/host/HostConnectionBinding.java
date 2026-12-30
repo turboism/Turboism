@@ -119,6 +119,8 @@ final class HostConnectionBinding {
                     coordinators.psdTextureReplaceLifecycleEvents(), modelIdentitySupplier);
             verifiedCommands.bindParameterStructureLifecycleEvents(
                     coordinators.parameterStructureLifecycleEvents(), modelIdentitySupplier);
+            verifiedCommands.bindTextureAtlasLifecycleEvents(
+                    coordinators.textureAtlasLayouts().lifecycleEvents());
             final var meshEvents = coordinators.meshEditLifecycleEvents();
             verifiedCommands.bindMeshEditCommandLifecycle((operation, commandId, action) -> meshEvents.runLifecycle(
                     operation,
