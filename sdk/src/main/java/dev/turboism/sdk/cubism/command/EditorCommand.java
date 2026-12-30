@@ -404,12 +404,52 @@ public enum EditorCommand {
     HIDE_PALETTE(ReviewedVersions.between("5.0.00", "5.0.02")),
     /** Tool mode mesh edit deform brush option. */
     TOOL_MODE_MESH_EDIT_DEFORM_BRUSH(ReviewedVersions.since("5.3.04")),
-    /** Solo display mode toggle option. */
-    SOLO(ReviewedVersions.since("5.0.00")),
-    /** Solo display enable apply color option. */
+    /** Deformer palette restrict drag and drop option. */
+    DEFORMER_PALETTE_RESTRICT_DRAG_AND_DROP(ReviewedVersions.since("5.2.03")),
+    /** Draw order ruler editable option. */
+    DRAW_ORDER_RULER_EDITABLE(ReviewedVersions.since("5.2.03")),
+    /** Parameter palette restrict drag and drop option. */
+    PARAMETER_PALETTE_RESTRICT_DRAG_AND_DROP(ReviewedVersions.since("5.2.03")),
+    /** Part palette restrict drag and drop option. */
+    PART_PALETTE_RESTRICT_DRAG_AND_DROP(ReviewedVersions.since("5.2.03")),
+    /** Reverse timeline display framestep option. */
+    REVERSE_TIMELINE_DISPLAY_FRAMESTEP(ReviewedVersions.since("5.2.03")),
+    /** Reverse timeline focus row on click option. */
+    REVERSE_TIMELINE_FOCUS_ROW_ON_CLICK(ReviewedVersions.since("5.2.03")),
+    /** Reverse timeline framestep ignore add or remove option. */
+    REVERSE_TIMELINE_FRAMESTEP_IGNORE_ADDORREMOVE(ReviewedVersions.since("5.2.03")),
+    /** Reverse timeline operation outside duration option. */
+    REVERSE_TIMELINE_OPERATION_OUTSIDE_DURATION(ReviewedVersions.since("5.2.03")),
+    /** Brush common shape next option. */
+    BRUSH_COMMON_SHAPE_NEXT(ReviewedVersions.line("5.3")),
+    /** Brush common shape prev option. */
+    BRUSH_COMMON_SHAPE_PREV(ReviewedVersions.line("5.3")),
+    /** Create alias option. */
+    CREATE_ALIAS(ReviewedVersions.line("5.3")),
+    /** Reverse enable draw indicator frame range option. */
+    REVERSE_ENABLE_DRAW_INDICATOR_FRAME_RANGE(ReviewedVersions.line("5.3")),
+    /** Solo enable apply color option. */
     SOLO_ENABLE_APPLY_COLOR(ReviewedVersions.line("5.3")),
-    /** Solo display enable apply opacity option. */
-    SOLO_ENABLE_APPLY_OPACITY(ReviewedVersions.line("5.3"));
+    /** Solo enable apply opacity option. */
+    SOLO_ENABLE_APPLY_OPACITY(ReviewedVersions.line("5.3")),
+    /** Tool mode deform brush expansion brush option. */
+    TOOL_MODE_DEFORM_BRUSH_EXPANSION_BRUSH(ReviewedVersions.line("5.3")),
+    /** Paste as copied shape option. */
+    PASTE_AS_COPIED_SHAPE(ReviewedVersions.since("5.3.03")),
+    /** Play or stop random pose option. */
+    PLAY_OR_STOP_RANDOM_POSE(ReviewedVersions.since("5.3.03")),
+    /** Reverse timeline enable scroll to param ctrl option. */
+    REVERSE_TIMELINE_ENABLE_SCROLL_TO_PARAM_CTRL(ReviewedVersions.since("5.3.03")),
+    /** Set current parameter as default option. */
+    SET_CURRENT_PARAMETER_AS_DEFAULT(ReviewedVersions.since("5.3.03")),
+    /** Tool mode param ctrl target edit option. */
+    TOOL_MODE_PARAM_CTRL_TARGET_EDIT(ReviewedVersions.since("5.3.03")),
+    /** Palette move here option. */
+    PALETTE_MOVE_HERE(ReviewedVersions.since("5.3.04")),
+    /** Palette set move target option. */
+    PALETTE_SET_MOVE_TARGET(ReviewedVersions.since("5.3.04")),
+    /** Solo display mode toggle option. */
+    SOLO(ReviewedVersions.since("5.0.00"));
 
     private final Set<String> supportedVersions;
 

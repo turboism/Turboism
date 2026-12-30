@@ -77,11 +77,12 @@ public final class SourceRatchetEvaluator {
                 }
             }
         }
-        List<Path> javaFiles = collectJavaFiles(baseDir, spec.scope(), spec.excludedSubDirectories());
+        List<Path> matchedFiles =
+                collectMatchingFiles(baseDir, spec.scope(), spec.excludedSubDirectories(), spec.fileExtensions());
         if (!spec.allowedRootFiles().isEmpty()) {
             List<Path> directFiles = spec.scope() == Scope.DIRECT_ONLY
-                    ? javaFiles
-                    : collectJavaFiles(baseDir, Scope.DIRECT_ONLY, Set.of());
+                    ? matchedFiles
+                    : collectMatchingFiles(baseDir, Scope.DIRECT_ONLY, Set.of(), spec.fileExtensions());
             for (Path file : directFiles) {
                 String fileName = file.getFileName().toString();
                 if (!spec.allowedRootFiles().contains(fileName)) {
@@ -95,26 +96,31 @@ public final class SourceRatchetEvaluator {
                 }
             }
         }
-        if (spec.maxFiles() != null && javaFiles.size() > spec.maxFiles()) {
+        String extensionLabel = formatExtensionLabel(spec.fileExtensions());
+        if (spec.maxFiles() != null && matchedFiles.size() > spec.maxFiles()) {
             violations.add(spec.label()
                     + " file-count ratchet exceeded: "
                     + spec.directory()
                     + " contains "
-                    + javaFiles.size()
-                    + " direct .java files (limit: "
+                    + matchedFiles.size()
+                    + " direct "
+                    + extensionLabel
+                    + " files (limit: "
                     + spec.maxFiles()
                     + "); "
                     + spec.fileCountGuidance());
-        } else if (enforceLegacyCompleteness && spec.maxFiles() != null && javaFiles.size() < spec.maxFiles()) {
+        } else if (enforceLegacyCompleteness && spec.maxFiles() != null && matchedFiles.size() < spec.maxFiles()) {
             violations.add(spec.label()
                     + " file-count ratchet can be tightened: "
                     + spec.directory()
                     + " now contains "
-                    + javaFiles.size()
-                    + " direct .java files (< limit "
+                    + matchedFiles.size()
+                    + " direct "
+                    + extensionLabel
+                    + " files (< limit "
                     + spec.maxFiles()
                     + "); tighten maxFiles in gradle/boundaries/ratchets.json to "
-                    + javaFiles.size());
+                    + matchedFiles.size());
         }
         if (spec.maxFileLines() != null) {
             evaluateFileLineLimits(
@@ -122,7 +128,7 @@ public final class SourceRatchetEvaluator {
                     spec.directory(),
                     spec.label(),
                     "",
-                    javaFiles,
+                    matchedFiles,
                     spec.maxFileLines(),
                     spec.legacyFileLimits(),
                     spec.lineCountGuidance(),
@@ -491,9 +497,14 @@ public final class SourceRatchetEvaluator {
     }
 
     private static List<Path> collectJavaFiles(Path baseDir, Scope scope, Set<String> excludedSubDirectories) {
+        return collectMatchingFiles(baseDir, scope, excludedSubDirectories, Set.of(".java"));
+    }
+
+    private static List<Path> collectMatchingFiles(
+            Path baseDir, Scope scope, Set<String> excludedSubDirectories, Set<String> fileExtensions) {
         try (Stream<Path> stream = scope == Scope.DIRECT_ONLY ? Files.list(baseDir) : Files.walk(baseDir)) {
             return stream.filter(Files::isRegularFile)
-                    .filter(path -> path.getFileName().toString().endsWith(".java"))
+                    .filter(path -> matchesAnyExtension(path.getFileName().toString(), fileExtensions))
                     .filter(path -> scope != Scope.SUBPACKAGES_ONLY || !baseDir.equals(path.getParent()))
                     .filter(path -> !isInExcludedSubDirectory(baseDir, path, excludedSubDirectories))
                     .sorted(Comparator.comparing(path -> toUnixPath(baseDir.relativize(path))))
@@ -501,6 +512,22 @@ public final class SourceRatchetEvaluator {
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
+    }
+
+    private static boolean matchesAnyExtension(String fileName, Set<String> fileExtensions) {
+        for (String ext : fileExtensions) {
+            if (fileName.endsWith(ext)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String formatExtensionLabel(Set<String> fileExtensions) {
+        if (fileExtensions.size() == 1) {
+            return fileExtensions.iterator().next();
+        }
+        return String.join("/", new TreeSet<>(fileExtensions));
     }
 
     private static boolean isInExcludedSubDirectory(Path baseDir, Path file, Set<String> excludedSubDirectories) {
@@ -589,6 +616,8 @@ public final class SourceRatchetEvaluator {
      *     directly in {@code directory} (empty when not enforced)
      * @param excludedSubDirectories optional set of immediate subdirectory names excluded from
      *     recursive or subpackage-only line-count scans
+     * @param fileExtensions optional set of filename suffixes to include (defaults to {@code .java}
+     *     when null or empty)
      */
     public record DirectoryRatchet(
             String id,
@@ -602,10 +631,38 @@ public final class SourceRatchetEvaluator {
             Map<String, Integer> legacyFileLimits,
             Set<String> classifiedSubPackages,
             Set<String> allowedRootFiles,
-            Set<String> excludedSubDirectories) {
+            Set<String> excludedSubDirectories,
+            Set<String> fileExtensions) {
 
         /**
          * Compact constructor normalizing collection fields to immutable copies.
+         *
+         * @param id unique identifier for the ratchet entry
+         * @param label human-readable prefix used in violation messages
+         * @param directory repository-relative directory path
+         * @param scope which matching files under {@code directory} are evaluated
+         * @param maxFiles optional maximum direct file count (null when not enforced)
+         * @param maxFileLines optional maximum line count per file (null when not enforced)
+         * @param fileCountGuidance remediation guidance appended to file-count and backflow
+         *     violations
+         * @param lineCountGuidance remediation guidance appended to line-count violations
+         * @param legacyFileLimits strictly non-increasing transitional line-count allowlist
+         * @param classifiedSubPackages optional exhaustive set of immediate sub-packages
+         * @param allowedRootFiles optional exhaustive set of allowed direct root filenames
+         * @param excludedSubDirectories optional set of immediate subdirectories excluded from scan
+         * @param fileExtensions optional set of filename suffixes (defaults to {@code .java})
+         */
+        public DirectoryRatchet {
+            legacyFileLimits = legacyFileLimits == null ? Map.of() : Map.copyOf(legacyFileLimits);
+            classifiedSubPackages = classifiedSubPackages == null ? Set.of() : Set.copyOf(classifiedSubPackages);
+            allowedRootFiles = allowedRootFiles == null ? Set.of() : Set.copyOf(allowedRootFiles);
+            excludedSubDirectories = excludedSubDirectories == null ? Set.of() : Set.copyOf(excludedSubDirectories);
+            fileExtensions =
+                    (fileExtensions == null || fileExtensions.isEmpty()) ? Set.of(".java") : Set.copyOf(fileExtensions);
+        }
+
+        /**
+         * Convenience constructor for {@code .java}-scoped directory ratchets.
          *
          * @param id unique identifier for the ratchet entry
          * @param label human-readable prefix used in violation messages
@@ -621,11 +678,33 @@ public final class SourceRatchetEvaluator {
          * @param allowedRootFiles optional exhaustive set of allowed direct root filenames
          * @param excludedSubDirectories optional set of immediate subdirectories excluded from scan
          */
-        public DirectoryRatchet {
-            legacyFileLimits = legacyFileLimits == null ? Map.of() : Map.copyOf(legacyFileLimits);
-            classifiedSubPackages = classifiedSubPackages == null ? Set.of() : Set.copyOf(classifiedSubPackages);
-            allowedRootFiles = allowedRootFiles == null ? Set.of() : Set.copyOf(allowedRootFiles);
-            excludedSubDirectories = excludedSubDirectories == null ? Set.of() : Set.copyOf(excludedSubDirectories);
+        public DirectoryRatchet(
+                String id,
+                String label,
+                String directory,
+                Scope scope,
+                Integer maxFiles,
+                Integer maxFileLines,
+                String fileCountGuidance,
+                String lineCountGuidance,
+                Map<String, Integer> legacyFileLimits,
+                Set<String> classifiedSubPackages,
+                Set<String> allowedRootFiles,
+                Set<String> excludedSubDirectories) {
+            this(
+                    id,
+                    label,
+                    directory,
+                    scope,
+                    maxFiles,
+                    maxFileLines,
+                    fileCountGuidance,
+                    lineCountGuidance,
+                    legacyFileLimits,
+                    classifiedSubPackages,
+                    allowedRootFiles,
+                    excludedSubDirectories,
+                    Set.of(".java"));
         }
 
         /**

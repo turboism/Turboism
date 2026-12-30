@@ -1,0 +1,721 @@
+{
+  "format": "turboism.cubism-command-constants/v1",
+  "schemaVersion": 1,
+  "comment": "Externalized per-version obfuscated Cubism Editor command constant root classes (including $* inner classes) and explicit exclusion inventory across all reviewed JARs.",
+  "commandConstantClassesByVersion": {
+    "5.0.00": "com/live2d/cubism/o",
+    "5.0.01": "com/live2d/cubism/o",
+    "5.0.02": "com/live2d/cubism/o",
+    "5.0.03": "com/live2d/cubism/q",
+    "5.0.04": "com/live2d/cubism/q",
+    "5.0.05": "com/live2d/cubism/q",
+    "5.0.06": "com/live2d/cubism/q",
+    "5.1.00": "com/live2d/cubism/r",
+    "5.1.01": "com/live2d/cubism/r",
+    "5.1.02": "com/live2d/cubism/r",
+    "5.1.03": "com/live2d/cubism/r",
+    "5.2.00": "com/live2d/cubism/r",
+    "5.2.01": "com/live2d/cubism/r",
+    "5.2.02": "com/live2d/cubism/r",
+    "5.2.03": "com/live2d/cubism/r",
+    "5.3.00": "com/live2d/cubism/s",
+    "5.3.01": "com/live2d/cubism/s",
+    "5.3.02": "com/live2d/cubism/s",
+    "5.3.03": "com/live2d/cubism/s",
+    "5.3.04": "com/live2d/cubism/s",
+    "5.3.05": "com/live2d/cubism/s"
+  },
+  "legacyAliasCommands": {
+    "CMD_CHANGE_VISIBLE_GUIDE_IMAGE": {
+      "reason": "Pre-existing EditorCommand.CHANGE_VISIBLE_GUIDE_IMAGE kept for SDK backward compatibility; Kotlin property name on part-palette command object whose runtime CONSTANT_String is CMD_PART_PALETTE_CMD_CHANGE_VISIBLE_GUIDE_IMAGE."
+    }
+  },
+  "metadataOnlyPropertyNames": {
+    "CMD_CHANGE_SHAPE_NEXT": {
+      "reason": "Kotlin @Metadata property name on brush command object; actual runtime CONSTANT_String is CMD_BRUSH_COMMON_SHAPE_NEXT (mapped in EditorCommand)."
+    },
+    "CMD_CHANGE_SHAPE_PREV": {
+      "reason": "Kotlin @Metadata property name on brush command object; actual runtime CONSTANT_String is CMD_BRUSH_COMMON_SHAPE_PREV (mapped in EditorCommand)."
+    },
+    "CMD_RESTRICT_DRAG_AND_DROP": {
+      "reason": "Kotlin @Metadata property name on palette command objects; actual runtime CONSTANT_String values are CMD_DEFORMER_PALETTE_RESTRICT_DRAG_AND_DROP, CMD_PARAMETER_PALETTE_RESTRICT_DRAG_AND_DROP, and CMD_PART_PALETTE_RESTRICT_DRAG_AND_DROP (all mapped in EditorCommand)."
+    }
+  },
+  "excludedCommands": {
+    "CMD_ADD_FLOATING_WINDOW": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_ADD_MORPH_TARGET": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_BRING_CURRENT_VIEW_CONTEXT_TO_FRONT": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_CAMERA_DISPLAY_ALL": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_CAMERA_FLIP_HORIZONTALLY_SCREEN": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_CAMERA_SET_SCALE_ONE_BY_ONE": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_CAMERA_ZOOM_IN": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_CAMERA_ZOOM_OUT": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_CANCEL_MESH_EDITOR": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_CHANGE_FOCUS_TAB_TABBOX": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_CHANGE_MODE": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_CHANGE_VIEW_ARTMESH": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_CHANGE_VIEW_DEFORMER": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_CHANGE_VIEW_VIEWVERTEX": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_CHANGE_WORKSPACE": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_CHANGE_WORKSPACE_ANIMATOR": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_CHANGE_WORKSPACE_FORM_ANIMATION": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_CHANGE_WORKSPACE_MODELER": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_CLOSE": {
+      "reason": "Host lifecycle, window-close, or licensing/account command excluded from plugin automation."
+    },
+    "CMD_CLOSE_ALL": {
+      "reason": "Host lifecycle, window-close, or licensing/account command excluded from plugin automation."
+    },
+    "CMD_CLOSE_FILE": {
+      "reason": "Host lifecycle, window-close, or licensing/account command excluded from plugin automation."
+    },
+    "CMD_CLOSE_TARGET_FILE": {
+      "reason": "Host lifecycle, window-close, or licensing/account command excluded from plugin automation."
+    },
+    "CMD_CONNECT_ART_PATH": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_CONTROLLER_DELETE_ALL_CONTROL_POINT": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_CONTROLLER_DELETE_SELECTED_CONTROL_POINT": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_CONTROLLER_SET_CONTROL_POINT_AS_CORNER": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_CSV_EXPORT_MODEL_INFO": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_CSV_IMPORT_MODEL_INFO": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_DEBUG_SHORTCUT_KEY_HOOK": {
+      "reason": "Host debug, diagnostic, or internal development command excluded from public SDK."
+    },
+    "CMD_DEFORMER_PALETTE_DELETE_DESCENDANT_EMPTY_DEFORMERS": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_DEL_FLOATING_WINDOW": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_DEL_NOT_SELECTED_TABS_TABBOX": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_DEL_TAB_TABBOX": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_DESERIALIZE_WORKSPACES": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_DISCONNECT_ART_PATH": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_DIV_MAINCANVAS": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_DUMP_MODEL_INFO": {
+      "reason": "Host debug, diagnostic, or internal development command excluded from public SDK."
+    },
+    "CMD_DUMP_MODEL_INFO_WITH_KEYFORM": {
+      "reason": "Host debug, diagnostic, or internal development command excluded from public SDK."
+    },
+    "CMD_EDIT_WIDTH_ART_PATH_CONTROL_POINT_THICKEN": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_EDIT_WIDTH_ART_PATH_CONTROL_POINT_THIN": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_EXIT": {
+      "reason": "Host lifecycle, window-close, or licensing/account command excluded from plugin automation."
+    },
+    "CMD_EXPAND_ALL_CONTAINS": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_EXPORT_EMBEDDED_MODEL_MOC21": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_EXPORT_MODEL_AS_CMOX": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_EXPORT_PHYSICS_PRESET": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_EXPORT_USER_PHYSICS_PRESET": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_FA_EDIT_LEVEL_1": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_FA_EDIT_LEVEL_2": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_FA_EDIT_LEVEL_3": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_FIND_OBJECT": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_HIDE_VERSION": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_HIDE_VERSION_IH": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_IMPORT_PHYSICS_PRESET": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_IMPORT_PHYSICS_SETTINGS": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_LOAD_PHYSICS_PRESET": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_LOCK_ALL_DEFORMER": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_LOCK_DEFAULT_FORM": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_LOCK_DEFORMER": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_LOCK_DRAWABLE": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_MERGE_TAB_TABBOX": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_MESH_EDIT_DIVIDE_4": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_MOVE_End": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_MOVE_End_WORKSPACE": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_MULTI_GLUE_SKINNING": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_NETWORK_INTERFACE_DIALOG": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_NEW_GAME_DATA": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_OPEN_ABOUT_ALPHA": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_OPEN_DOWNLOAD_PAGE_ALPHA": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_OPEN_FORUM_PAGE_ALPHA": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_OPEN_MANUAL_PAGE_ALPHA": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_OPEN_SELECTED_IN_OUTLINER_TREE": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_OPEN_TARGET_FILE": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_OPEN_VIEWER": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_OPEN_VIEW_FOR_DOCUMENT": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_PARAMETER_PALETTE_ADD_KEY_FORM": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_ADD_KEY_FORM_SEC": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_ADD_NEW_PARAMETER": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_PARAMETER_PALETTE_ADJUST_KEY": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_CLEAR_SELECTION": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_DELETE_ALL_EMPTY_PARAMETERS": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_DELETE_ALL_EMPTY_PARAMETER_GROUPS": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_DELETE_OBJECT": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_DEL_KEY_FORM": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_DEL_KEY_FORM_SEC": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_DUPLICATE_SELECTED_PARAMETERS": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_EDIT_PARAMETER": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_FILTER_PARAMETER": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_KEY_FORM_SETTING": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_PARAMETER_PALETTE_MOVE_PARAMETER": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_NEW_FOLDER": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_PARAMETER_PALETTE_REMOVE_ALL_KEYS": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_REVERSE_KEY": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_SELECT": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_SELECT_DEFAULT": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_SELECT_FIRST_KEY": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_SELECT_FIRST_KEY_SEC": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_SELECT_LAST_KEY": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_SELECT_LAST_KEY_SEC": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_SELECT_NEXT_ITEM": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_SELECT_NEXT_KEY": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_SELECT_NEXT_KEY_SEC": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_SELECT_PREV_ITEM": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_SELECT_PREV_KEY": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_SELECT_PREV_KEY_SEC": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_SET_THREE_KEYS": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_SET_TWO_KEYS": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PARAMETER_PALETTE_SWITCH_COMBINED": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PART_PALETTE_CMD_NEW_PART": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_PART_PALETTE_CMD_REMOVE_ALL_EMPTY_DEFORMERS": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PART_PALETTE_CMD_REMOVE_ALL_EMPTY_PARTS": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PART_PALETTE_CMD_REMOVE_PART": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PART_PALETTE_CMD_REMOVE_SELECTED_PART_ONLY": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PART_PALETTE_CMD_SETTING": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_PART_PALETTE_DELETE_DESCENDANT_EMPTY_PARTS": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PLAY_PHYSICS_ENABLE": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_PREVIEW_MODEL": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_PSD_IMPORT_SETTING": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_RECENT_FILE_OPEN": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_REGISTER_LICENSE": {
+      "reason": "Host lifecycle, window-close, or licensing/account command excluded from plugin automation."
+    },
+    "CMD_REMOVE_MORPH_TARGET": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_RESET_ALL_DIALOGS": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_RESET_PHYSICS_PRESET_INPUT": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_RESET_PHYSICS_PRESET_MODEL": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_RESET_TEXTURE_INPUT": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_REVERSE_ENABLE_ALWAYS_CONTINUOUS_BEZIER": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_REVERSE_ENABLE_ALWAYS_RESIZE_HORIZONTAL": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_REVERSE_ENABLE_AUTO_BEZIER_ON_CURVE_DRAGGING": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_REVERSE_ENABLE_CLICK_SELECT_ALL_KEYS": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_REVERSE_ENABLE_DISPLAY_ATTRIBUTE_NAME": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_REVERSE_ENABLE_ROUND_VALUE_WITH_SHIFT": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_REVERSE_ENABLE_SHOW_KEY_FRAMES_VALUE": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_REVERSE_ENABLE_SNAP_ON_GRAPH_EDITOR": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_REVERSE_INCLUDE_SHIED_ATTRS": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_REVERSE_IS_LIGHT_PREVIEW": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_REVOKE_LICENSE": {
+      "reason": "Host lifecycle, window-close, or licensing/account command excluded from plugin automation."
+    },
+    "CMD_RUN_HOME": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_SATOU_EXPORT_MODEL": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_SAVE_TEMP_SNAP_SHOT_0": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_SAVE_TEMP_SNAP_SHOT_1": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_SAVE_TEMP_SNAP_SHOT_2": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_SAVE_TEMP_SNAP_SHOT_3": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_SCALE_MAX_TAB_TABBOX": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SCALE_RESET_TAB_TABBOX": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SCREEN_SHOT": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_SCREEN_SHOT_TO_ARTMESH": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SCREEN_SHOT_VIEW": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SELECTED_OBJECT_HIDE": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SELECTED_OBJECT_LOCK": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SELECT_DEFORMER_INCLUDE_CHILDREN": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_SELECT_OBJECT_BY_SELECTION": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SELECT_OPTIMIZE_TARGET": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SERIALIZE_WORKSPACES": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_SETTING_BACKGROUND_COLOR": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_SETTING_GUIDES_MODELING_ADD_HORIZONTAL": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_SETTING_GUIDES_MODELING_ADD_HORIZONTAL_AND_VERTICAL": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_SETTING_GUIDES_MODELING_ADD_VERTICAL": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_SET_FREEZE_ALL": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_SET_FREEZE_POS": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_SET_FREEZE_SELECTED": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SET_FREEZE_UNSELECTED": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SET_LOCALE_EN": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_SET_LOCALE_JA": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_SET_LOCALE_KO": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_SET_LOCALE_ZH": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_SET_RAW_IMAGE": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_SET_TEXTURE_ATLAS": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_SET_UNFREEZE_ALL": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    },
+    "CMD_SHIFT_SELECT_PARENT_DEFORMER": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_SHOW_ALL_DIALOGS_AGAIN": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_SHOW_ALL_OBJECT": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SHOW_ANNOUNCEMENT_DIALOG": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_SHOW_ARTPATH_MESH": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SHOW_ARTPATH_VERTEX_INDEX": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SHOW_ID_SPECIFICATION": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SHOW_INFORMATION_DIALOG_FOR_ALPHA": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_SHOW_LEGACY_VIEWER": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_SHOW_OBJECT_TEMPLATE": {
+      "reason": "File I/O, project/document lifecycle, or interactive chooser command handled via typed file/document APIs or excluded."
+    },
+    "CMD_SHOW_PARAMETER_BOOKMARK_DRAWABLE_LIST_POPUP": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_SHOW_PARAMETER_BOOKMARK_FOR_TOP_DRAWABLE": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_SHOW_TEMP_SNAP_SHOT_0": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SHOW_TEMP_SNAP_SHOT_1": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SHOW_TEMP_SNAP_SHOT_2": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SHOW_TEMP_SNAP_SHOT_3": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SHOW_VERTEX_ID": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_SNAP_NEAREST_PARAMETER_KEY": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_START_OR_END_TEXTURE_EDITOR": {
+      "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
+    },
+    "CMD_SWITCH_SCENE_VIEWCONTEXT": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_TEST_RECORD_ACTION": {
+      "reason": "Host debug, diagnostic, or internal development command excluded from public SDK."
+    },
+    "CMD_TEST_SCRIPT": {
+      "reason": "Host debug, diagnostic, or internal development command excluded from public SDK."
+    },
+    "CMD_TEST_SCRIPT_2": {
+      "reason": "Host debug, diagnostic, or internal development command excluded from public SDK."
+    },
+    "CMD_TOOL_MODE_ARROW": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_ARTPATH": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_ARTPATH_ADD_ARTPATH_POINT": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_ARTPATH_ADJUST_OPACITY": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_ARTPATH_ADJUST_WIDTH": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_ARTPATH_CONNECT_PATH": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_ARTPATH_CREATE_WITH_STROKE": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_ARTPATH_CUT_PATH": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_ARTPATH_DELETE_ARTPATH_POINT": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_ARTPATH_EDIT_WITH_STROKE": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_ARTPATH_SET_CORNER": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_BLUSH_SELECT": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_CONTROLLER_CONTROLLER_ADD_CONTROLPOINT": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_CONTROLLER_CONTROLLER_DELETE_CONTROLPOINT": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_CONTROLLER_CONTROLLER_DISCONNECT_CONTROLPOINT": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_CONTROLLER_CONTROLLER_SET_CORNER": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_CREATE_ROTATION_DEFORMER": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_TOOL_MODE_DEFORM_BRUSH": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_DEFORM_BRUSH_DEFORM_BRUSH": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_DEFORM_BRUSH_WARPDEFORMER_RESHAPE": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_TOOL_MODE_DEFORM_PATH": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_GLUE": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_GLUE_WEIGHT_BRUSH_A": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_GLUE_WEIGHT_BRUSH_AB": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_GLUE_WEIGHT_BRUSH_B": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_GLUE_WEIGHT_BRUSH_CLOSER": {
+      "reason": "Host lifecycle, window-close, or licensing/account command excluded from plugin automation."
+    },
+    "CMD_TOOL_MODE_LASSO": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_TOOL_MODE_PARAM_CTRL": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_TOOL_MODE_PARAM_CTRL_ADD": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_TOOL_MODE_PARAM_CTRL_LINE_ADD": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_TOOL_MODE_PARAM_CTRL_SELECT_AND_EDIT": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_TOOL_MODE_PARAM_CTRL_SUB": {
+      "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
+    },
+    "CMD_UNLOCK_DEFAULT_FORM": {
+      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
+    },
+    "CMD_UPDATE_ONLINE_LICENSE": {
+      "reason": "Host lifecycle, window-close, or licensing/account command excluded from plugin automation."
+    },
+    "CMD_VERIFY_MODEL": {
+      "reason": "Legacy or context-only native Cubism command excluded from the direct no-argument EditorCommand catalog."
+    }
+  }
+}

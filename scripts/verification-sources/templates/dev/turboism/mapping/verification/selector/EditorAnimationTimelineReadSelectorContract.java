@@ -50,6 +50,8 @@ public final class EditorAnimationTimelineReadSelectorContract {
             "cubism.editor-model.movie-info.fps",
             "cubism.editor-model.movie-info.width",
             "cubism.editor-model.movie-info.height",
+            "cubism.editor-model.scene-document.width",
+            "cubism.editor-model.scene-document.height",
             "cubism.editor-model.movie-info.loop-motion",
             "cubism.editor-model.movie-info.workspace-start",
             "cubism.editor-model.movie-info.workspace-end",
