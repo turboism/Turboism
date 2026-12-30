@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.46
+version: 0.68.47
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.46` |
+| バージョン | `0.68.47` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 238 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -350,6 +350,8 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.authoring.blend_shapes.read` | オーサリングスナップショットからブレンドシェイプのパラメーター定義、ウェイト、保存済み形状を読み取ります。 |
 | `turboism.authoring.blend_shapes.apply` | ネイティブ Undo 付きで型付きブレンドシェイプのパラメーターウェイトと形状更新を適用します。 |
 | `turboism.authoring.head3d.load` | 1 回限りの READ グラントからユーザー承認済み `.glb` または `.obj` 3D 頭部参照メッシュを現在の MCP セッションへ読み込みます。 |
+| `turboism.authoring.intent.compile` | 宣言的な `axis` または `physics` オーサリング意図を、モデルや Undo 履歴を変更せずに任意の `expectedState` 検証付きでスキーマ検証済みトランザクション `steps` にコンパイルします。 |
+| `turboism.authoring.intent.apply` | `expectedState` CAS 検証と `geometrySafety`（`enforce` または `warn_only`）ゲート付きで、宣言的な `axis` または `physics` オーサリング意図を単一の名前付き Undo トランザクションでコンパイル・適用します。 |
 | `turboism.authoring.keyforms.manage` | ネイティブ Undo 対応で ArtMesh・Warp Deformer・Rotation Deformer の通常キーフォームエントリを追加・削除・コピー・反転・正規化します。 |
 | `turboism.authoring.masks.import_psd` | 承認済み PSD からクリッピングマスク関係をプレビュー（`dryRun: true`）またはネイティブ Undo 付きでアクティブモデルへインポートします。 |
 | `turboism.authoring.meshes.inspect_texture` | ArtMesh の切り抜き PNG テクスチャ（任意のワイヤーフレーム重ね合わせ）、座標アフィン変換、およびアルファ輪郭を返します。 |
@@ -655,6 +657,10 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.47
+
+- 宣言的オーサリング意図の読み取り専用コンパイラ（`turboism.authoring.intent.compile`）と単一トランザクション適用ツール（`turboism.authoring.intent.apply`）を追加し、`axis`・`physics` 意図、`expectedState` CAS 検証、`geometrySafety` ゲートに対応しました。
 
 ### 0.68.46
 
