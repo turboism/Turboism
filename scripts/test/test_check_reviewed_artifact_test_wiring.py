@@ -521,7 +521,8 @@ final class TrappedPureTest {
             root = Path(tmp)
             _seed_minimal_repo(root)
             _write(
-                root / "runtime/src/test/java/dev/turboism/adapter/cubism/LifecycleGuardedHostTest.java",
+                root
+                / "runtime/src/test/java/dev/turboism/adapter/cubism/LifecycleGuardedHostTest.java",
                 """
 package dev.turboism.adapter.cubism;
 import org.junit.jupiter.api.Assumptions;
@@ -542,7 +543,8 @@ final class LifecycleGuardedHostTest {
 """,
             )
             _write(
-                root / "runtime/src/test/java/dev/turboism/adapter/cubism/AllTransitiveHostTest.java",
+                root
+                / "runtime/src/test/java/dev/turboism/adapter/cubism/AllTransitiveHostTest.java",
                 """
 package dev.turboism.adapter.cubism;
 import org.junit.jupiter.api.Assumptions;

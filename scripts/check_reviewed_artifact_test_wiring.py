@@ -49,13 +49,29 @@ CUBISM_JAR_ASSUMPTION_MARKERS: tuple[str, ...] = (
     "cubismCoreJar",
 )
 
-ASSUMPTION_CALL_RE = re.compile(r"\b(?:Assumptions\.|assumeTrue\s*\(|assumeFalse\s*\(|assumingThat\s*\()")
-TEST_ANNOTATION_RE = re.compile(r"@(?:Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b")
+ASSUMPTION_CALL_RE = re.compile(
+    r"\b(?:Assumptions\.|assumeTrue\s*\(|assumeFalse\s*\(|assumingThat\s*\()"
+)
+TEST_ANNOTATION_RE = re.compile(
+    r"@(?:Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b"
+)
 LIFECYCLE_ANNOTATION_RE = re.compile(r"@(?:BeforeAll|BeforeEach)\b")
 CALLED_IDENT_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 METHOD_NAME_BEFORE_PAREN_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 CONTROL_KEYWORDS: frozenset[str] = frozenset(
-    {"if", "for", "while", "switch", "catch", "synchronized", "try", "else", "return", "throw", "new"}
+    {
+        "if",
+        "for",
+        "while",
+        "switch",
+        "catch",
+        "synchronized",
+        "try",
+        "else",
+        "return",
+        "throw",
+        "new",
+    }
 )
 
 HOST_APP_LIB_MARKER_RE = re.compile(r"@HostAppLibArtifactTest\b")

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.adapter.bytecode.AsmBytecodeTestSupport;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.SliceDescriptor;
@@ -32,11 +33,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
 
 /**
  * Reusable 21-JAR static bytecode verification harness for {@link HookContributor}s.
@@ -134,54 +130,10 @@ final class ReviewedHookContributor21JarHarness {
 
     /**
      * Verifies structural ASM bytecode legality: full constant pool, frame expansion, method
-     * instructions, exception tables, and round-trip serialization via {@link ClassWriter}.
+     * instructions, exception tables, and round-trip serialization.
      */
     static void assertValidAsmBytecode(final byte[] classBytes, final String expectedOwner, final String context) {
-        final ClassReader reader = new ClassReader(classBytes);
-        final ClassWriter roundTrip = new ClassWriter(0);
-        final String[] visitedName = {null};
-        final int[] methodCount = {0};
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9, roundTrip) {
-                    @Override
-                    public void visit(
-                            final int version,
-                            final int access,
-                            final String name,
-                            final String signature,
-                            final String superName,
-                            final String[] interfaces) {
-                        visitedName[0] = name;
-                        super.visit(version, access, name, signature, superName, interfaces);
-                    }
-
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String descriptor,
-                            final String signature,
-                            final String[] exceptions) {
-                        assertNotNull(name, "Null method name in " + context);
-                        assertNotNull(descriptor, "Null method descriptor in " + context);
-                        methodCount[0]++;
-                        final MethodVisitor delegate =
-                                super.visitMethod(access, name, descriptor, signature, exceptions);
-                        return new MethodVisitor(Opcodes.ASM9, delegate) {
-                            @Override
-                            public void visitMaxs(final int maxStack, final int maxLocals) {
-                                assertTrue(maxStack >= 0, "Negative maxStack on " + name + " in " + context);
-                                assertTrue(maxLocals >= 0, "Negative maxLocals on " + name + " in " + context);
-                                super.visitMaxs(maxStack, maxLocals);
-                            }
-                        };
-                    }
-                },
-                ClassReader.EXPAND_FRAMES);
-        assertEquals(expectedOwner, visitedName[0], "Rewritten class internal name mismatch in " + context);
-        assertTrue(methodCount[0] > 0, "Rewritten class has no methods in " + context);
-        final byte[] reserialized = roundTrip.toByteArray();
-        assertTrue(reserialized.length > 0, "Empty round-trip bytecode in " + context);
+        AsmBytecodeTestSupport.assertValidAsmBytecode(classBytes, expectedOwner, context);
     }
 
     /** Isolated per-release handle holding the reviewed JAR, isolated ClassLoader, and resolver helper. */

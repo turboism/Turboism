@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.bytecode.AsmBytecodeTestSupport;
 import dev.turboism.adapter.cubism.deformer.DeformerColor21JarTestBridge;
 import dev.turboism.adapter.cubism.deformertree.DeformerTreeCustomObjectHostProfile;
 import dev.turboism.adapter.cubism.deformertree.DeformerTreeCustomObjectTransformer;
@@ -80,10 +81,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
 
 /**
  * Unified 21-JAR static bytecode verification suite covering all 20 previously baseline-exempted
@@ -493,43 +490,7 @@ final class HookContributor21JarVerificationTest {
 
     private static int countStaticHelperCalls(
             final byte[] classBytes, final StaticSelector methodSelector, final StaticSelector helperSelector) {
-        final int[] count = {0};
-        new ClassReader(classBytes)
-                .accept(
-                        new ClassVisitor(Opcodes.ASM9) {
-                            @Override
-                            public MethodVisitor visitMethod(
-                                    final int access,
-                                    final String name,
-                                    final String descriptor,
-                                    final String signature,
-                                    final String[] exceptions) {
-                                if (!methodSelector.memberName().equals(name)
-                                        || !methodSelector.descriptor().equals(descriptor)) {
-                                    return null;
-                                }
-                                return new MethodVisitor(Opcodes.ASM9) {
-                                    @Override
-                                    public void visitMethodInsn(
-                                            final int opcode,
-                                            final String owner,
-                                            final String mName,
-                                            final String mDesc,
-                                            final boolean isInterface) {
-                                        if (opcode == Opcodes.INVOKESTATIC
-                                                && helperSelector
-                                                        .ownerInternalName()
-                                                        .equals(owner)
-                                                && helperSelector.memberName().equals(mName)
-                                                && helperSelector.descriptor().equals(mDesc)) {
-                                            count[0]++;
-                                        }
-                                    }
-                                };
-                            }
-                        },
-                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        return count[0];
+        return AsmBytecodeTestSupport.countStaticHelperCalls(classBytes, methodSelector, helperSelector);
     }
 
     // -------------------------------------------------------------------------
