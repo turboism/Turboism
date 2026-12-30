@@ -4814,6 +4814,14 @@
         "descriptor": "(F)V"
       } ]
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.b": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "()Lcom/live2d/ui/CWidget;"
+      } ]
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.expr.OWExprSettingWidget": {
       "expectedSuperName": "com/live2d/ui/container/CSimplePane",
       "requiredMembers": [ {
@@ -23937,6 +23945,18 @@
         "memberKind": "method",
         "descriptor": "()I"
       },
+      "corePartGetOffscreenIndicesMethod": {
+        "kind": "member",
+        "owner": "com/live2d/sdk/cubism/core/CubismPartView",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "corePartGetParentPartIndexMethod": {
+        "kind": "member",
+        "owner": "com/live2d/sdk/cubism/core/CubismPartView",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
       "fpsSupported": {
         "kind": "literal"
       },
@@ -23951,6 +23971,12 @@
         "owner": "@value:kotlinUnitClass",
         "memberKind": "field",
         "reason": "Kotlin stdlib kotlin.Unit.INSTANCE singleton field (external runtime, outside Cubism host JARs)"
+      },
+      "mainFrameSettingGetter": {
+        "kind": "member",
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer$LWViewerMainFrame",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/OWSettingWidget;"
       },
       "modelCanvasHeightGetter": {
         "owner": "@value:modelSdkClass",
@@ -23985,6 +24011,16 @@
           "name": "__rebelReload",
           "descriptor": "()V"
         } ]
+      },
+      "modelSettingStatisticsField": {
+        "owner": "@value:modelSettingClass",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/model/OWStatisticsSelectionWidget;"
+      },
+      "modelSettingStatisticsGetter": {
+        "owner": "@value:modelSettingClass",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/model/OWStatisticsSelectionWidget;"
       },
       "offscreenDepthSupported": {
         "kind": "literal"
@@ -24171,6 +24207,18 @@
           "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/modelSdk/OWData_ModelSDK;"
         } ]
       },
+      "settingHolderWidgetGetter": {
+        "kind": "member",
+        "owner": "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.b",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/ui/CWidget;"
+      },
+      "settingWidgetCurSettingGetter": {
+        "kind": "member",
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/OWSettingWidget",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/b;"
+      },
       "showFullModelSupported": {
         "kind": "literal"
       },
@@ -24201,6 +24249,12 @@
       },
       "translucentModeSupported": {
         "kind": "literal"
+      },
+      "viewerMainFrameGetter": {
+        "kind": "member",
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer$LWViewerMainFrame;"
       }
     },
     "ow-userdata.json": {
