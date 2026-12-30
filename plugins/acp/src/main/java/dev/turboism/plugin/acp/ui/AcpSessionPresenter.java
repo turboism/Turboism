@@ -130,14 +130,10 @@ final class AcpSessionPresenter {
         window.configUpdating = false;
         window.applyingOptions = false;
         showConfigOptions(confirmedOptions);
-        if (window.prompting) {
-            final String message = window.localization.text("status.config-failed");
-            window.transcriptRenderer.appendError(
-                    detail == null || detail.isBlank() ? message : message + " (" + detail + ")");
-            setConversationControls(window.connected, true);
-        } else {
-            showSessionFailure("status.config-failed", detail);
-        }
+        final String summary = window.localization.text("status.config-failed");
+        final String errorText = detail == null || detail.isBlank() ? summary : summary + "\n" + detail;
+        window.transcriptRenderer.appendError(errorText);
+        setConversationControls(window.connected, window.prompting);
     }
 
     void showSessions(

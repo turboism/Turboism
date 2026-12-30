@@ -5,11 +5,13 @@ import dev.turboism.plugin.acp.protocol.AcpException;
 import dev.turboism.plugin.acp.protocol.AcpProcessTransport;
 import dev.turboism.plugin.acp.protocol.AcpSession;
 import dev.turboism.plugin.acp.support.AcpAttachment;
+import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpMarkdownExporter;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
 import dev.turboism.plugin.acp.support.AcpTargetSdk;
 import dev.turboism.plugin.acp.support.AgentLaunchSpec;
+import dev.turboism.plugin.acp.support.CustomModelOptionMerger;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.mcp.McpHttpConnection;
@@ -728,6 +730,7 @@ final class AcpSessionOperations {
                 return;
             }
         }
+        final boolean persistCustomModel = isUnlistedModelSelection(current.option(id), value);
         controller.ui(() -> controller.view.showConfigUpdating(id));
         final AcpClient.PendingConfigUpdate update;
         try {
@@ -761,6 +764,13 @@ final class AcpSessionOperations {
                             return;
                         }
                         if (failure == null) {
+                            if (persistCustomModel) {
+                                final String agentId = controller.activeHarnessId != null
+                                        ? controller.activeHarnessId
+                                        : controller.settings.agentId();
+                                controller.settings.addCustomModel(
+                                        agentId, CustomModelOptionMerger.displayModelId(value));
+                            }
                             controller.session = latest.withConfigOptions(controller.enrichedConfigOptions(options));
                         }
                     }
@@ -780,6 +790,11 @@ final class AcpSessionOperations {
                     controller.ui(() -> controller.view.showConfigFailure(
                             id, controller.enrichedConfigOptions(latest.configOptions()), detail));
                 }));
+    }
+
+    private static boolean isUnlistedModelSelection(final AcpConfigOption option, final String value) {
+        if (!CustomModelOptionMerger.isModelOption(option) || value == null || value.isBlank()) return false;
+        return option.choices().stream().noneMatch(choice -> choice.value().equals(value));
     }
 
     private static Throwable unwrap(final Throwable failure) {

@@ -97,8 +97,26 @@ public final class CustomModelOptionMerger {
         return usesDeepSeekModelEncoding(option) ? encodeDeepSeekValue(modelId) : modelId;
     }
 
-    private static boolean isModelOption(final AcpConfigOption option) {
-        return MODEL_OPTION_ID.equalsIgnoreCase(option.id()) || MODEL_CATEGORY.equalsIgnoreCase(option.category());
+    /**
+     * Reports whether an ACP configuration option represents model selection.
+     *
+     * @param option configuration option to inspect
+     * @return {@code true} when the option selects a model
+     */
+    public static boolean isModelOption(final AcpConfigOption option) {
+        return option != null
+                && (MODEL_OPTION_ID.equalsIgnoreCase(option.id())
+                        || MODEL_CATEGORY.equalsIgnoreCase(option.category()));
+    }
+
+    /**
+     * Normalizes an outbound model value into its persisted display identifier.
+     *
+     * @param value outbound ACP model value
+     * @return normalized model identifier
+     */
+    public static String displayModelId(final String value) {
+        return deepSeekDisplayName(value);
     }
 
     private static void addDiscoveredModelChoice(

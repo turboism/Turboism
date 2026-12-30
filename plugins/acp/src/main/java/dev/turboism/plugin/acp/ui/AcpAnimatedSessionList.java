@@ -12,8 +12,10 @@ import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.Shape;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.geom.RoundRectangle2D;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
@@ -406,15 +408,8 @@ final class AcpAnimatedSessionList extends JList<AcpChatWindow.SessionItem> {
                     final int y = (int) Math.round(pillY.value());
                     final int height = (int) Math.round(pillHeight.value());
                     if (width > 0 && height > 2) {
-                        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                        g.setColor(getSelectionBackground());
-                        g.fillRoundRect(
-                                insets.left,
-                                y + SESSION_ROW_GAP,
-                                width,
-                                height - SESSION_ROW_GAP * 2,
-                                PILL_CORNER_ARC,
-                                PILL_CORNER_ARC);
+                        paintSelectedSessionCard(
+                                g, insets.left, y + SESSION_ROW_GAP, width, height - SESSION_ROW_GAP * 2);
                     }
                 }
             }
@@ -423,6 +418,25 @@ final class AcpAnimatedSessionList extends JList<AcpChatWindow.SessionItem> {
             g.dispose();
         }
         super.paintComponent(graphics);
+    }
+
+    private void paintSelectedSessionCard(
+            final Graphics2D g, final int x, final int y, final int width, final int height) {
+        if (width <= 0 || height <= 2) return;
+        final int topHeight = height / 2;
+        final Color accent = getSelectionBackground();
+        final Color lowerBackground = AcpChatTheme.paper();
+        final Shape cardShape = new RoundRectangle2D.Float(x, y, width, height, PILL_CORNER_ARC, PILL_CORNER_ARC);
+        final Shape previousClip = g.getClip();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.clip(cardShape);
+        g.setColor(accent);
+        g.fillRect(x, y, width, topHeight);
+        g.setColor(lowerBackground);
+        g.fillRect(x, y + topHeight, width, height - topHeight);
+        g.setClip(previousClip);
+        g.setColor(accent);
+        g.drawRoundRect(x, y, width - 1, height - 1, PILL_CORNER_ARC, PILL_CORNER_ARC);
     }
 
     private void paintSwipeDeleteBackdrop(final Graphics2D g) {

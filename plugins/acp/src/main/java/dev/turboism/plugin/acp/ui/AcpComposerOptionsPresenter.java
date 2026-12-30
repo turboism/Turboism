@@ -267,10 +267,6 @@ final class AcpComposerOptionsPresenter {
         if (!button.isEnabled() || window.applyingOptions || window.configUpdating) return;
         final String modelId = window.dialogs.promptCustomModelId();
         if (modelId == null) return;
-        if (settings != null && !settings.addCustomModel(window.agentId(), modelId)) {
-            window.transcriptRenderer.appendError(window.localization.text(SETTINGS_SAVE_FAILED));
-            return;
-        }
         final String configValue = CustomModelOptionMerger.configValue(option, modelId);
         if (configValue == null) {
             window.transcriptRenderer.appendError(window.localization.text(CUSTOM_MODEL_INVALID));
