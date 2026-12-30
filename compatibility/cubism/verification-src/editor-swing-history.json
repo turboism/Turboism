@@ -2010,7 +2010,7 @@
       "base": {
         "alias": "cubism.editor-swing-history.movie-track.start-edit.class",
         "kind": "class",
-        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/a",
+        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/g",
         "memberName": null,
         "descriptor": null,
         "requiredAccessFlags": 1,
@@ -2040,7 +2040,7 @@
       "base": {
         "alias": "cubism.editor-swing-history.movie-track.start-edit.track",
         "kind": "field",
-        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/a",
+        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/g",
         "memberName": "a",
         "descriptor": "Ljp/noids/movie/track/IMvTrack;",
         "requiredAccessFlags": 0,
@@ -2070,7 +2070,7 @@
       "base": {
         "alias": "cubism.editor-swing-history.movie-track.start-edit.before",
         "kind": "field",
-        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/a",
+        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/g",
         "memberName": "b",
         "descriptor": "I",
         "requiredAccessFlags": 0,
@@ -2100,7 +2100,7 @@
       "base": {
         "alias": "cubism.editor-swing-history.movie-track.start-edit.after",
         "kind": "field",
-        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/a",
+        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/g",
         "memberName": "c",
         "descriptor": "I",
         "requiredAccessFlags": 0,
@@ -2341,7 +2341,7 @@
         "alias": "cubism.editor-swing-history.movie-track.bounds-edit.before-offset",
         "kind": "field",
         "ownerInternalName": "jp/noids/movie/ui/track/edit/a/c",
-        "memberName": "c",
+        "memberName": "f",
         "descriptor": "I",
         "requiredAccessFlags": 0,
         "forbiddenAccessFlags": 8,
@@ -2401,7 +2401,7 @@
         "alias": "cubism.editor-swing-history.movie-track.bounds-edit.after-start",
         "kind": "field",
         "ownerInternalName": "jp/noids/movie/ui/track/edit/a/c",
-        "memberName": "e",
+        "memberName": "c",
         "descriptor": "I",
         "requiredAccessFlags": 0,
         "forbiddenAccessFlags": 8,
@@ -2431,7 +2431,7 @@
         "alias": "cubism.editor-swing-history.movie-track.bounds-edit.after-offset",
         "kind": "field",
         "ownerInternalName": "jp/noids/movie/ui/track/edit/a/c",
-        "memberName": "f",
+        "memberName": "g",
         "descriptor": "I",
         "requiredAccessFlags": 0,
         "forbiddenAccessFlags": 8,
@@ -2461,7 +2461,7 @@
         "alias": "cubism.editor-swing-history.movie-track.bounds-edit.after-duration",
         "kind": "field",
         "ownerInternalName": "jp/noids/movie/ui/track/edit/a/c",
-        "memberName": "g",
+        "memberName": "e",
         "descriptor": "I",
         "requiredAccessFlags": 0,
         "forbiddenAccessFlags": 8,
@@ -2850,7 +2850,7 @@
       "base": {
         "alias": "cubism.editor-swing-history.movie-track.duration-edit.class",
         "kind": "class",
-        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/g",
+        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/a",
         "memberName": null,
         "descriptor": null,
         "requiredAccessFlags": 1,
@@ -2880,7 +2880,7 @@
       "base": {
         "alias": "cubism.editor-swing-history.movie-track.duration-edit.track",
         "kind": "field",
-        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/g",
+        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/a",
         "memberName": "a",
         "descriptor": "Ljp/noids/movie/track/IMvTrack;",
         "requiredAccessFlags": 0,
@@ -2910,7 +2910,7 @@
       "base": {
         "alias": "cubism.editor-swing-history.movie-track.duration-edit.before",
         "kind": "field",
-        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/g",
+        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/a",
         "memberName": "b",
         "descriptor": "I",
         "requiredAccessFlags": 0,
@@ -2940,7 +2940,7 @@
       "base": {
         "alias": "cubism.editor-swing-history.movie-track.duration-edit.after",
         "kind": "field",
-        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/g",
+        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/a",
         "memberName": "c",
         "descriptor": "I",
         "requiredAccessFlags": 0,
@@ -8518,7 +8518,7 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-start",
+        "alias": "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-fade-in-msec",
         "kind": "field",
         "ownerInternalName": "jp/live2d/anime/ctrl/a/f",
         "memberName": "b",
@@ -8542,13 +8542,13 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.field.domain_anime_jp_live2d_anime_ctrl_a_f_before_start"
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.field.domain_anime_jp_live2d_anime_ctrl_a_f_before_fade_in_msec"
         }
       ]
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-end",
+        "alias": "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-fade-out-msec",
         "kind": "field",
         "ownerInternalName": "jp/live2d/anime/ctrl/a/f",
         "memberName": "c",
@@ -8572,13 +8572,13 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.field.domain_anime_jp_live2d_anime_ctrl_a_f_before_end"
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.field.domain_anime_jp_live2d_anime_ctrl_a_f_before_fade_out_msec"
         }
       ]
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-start",
+        "alias": "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-fade-in-msec",
         "kind": "field",
         "ownerInternalName": "jp/live2d/anime/ctrl/a/f",
         "memberName": "d",
@@ -8602,13 +8602,13 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.field.domain_anime_jp_live2d_anime_ctrl_a_f_after_start"
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.field.domain_anime_jp_live2d_anime_ctrl_a_f_after_fade_in_msec"
         }
       ]
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-end",
+        "alias": "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-fade-out-msec",
         "kind": "field",
         "ownerInternalName": "jp/live2d/anime/ctrl/a/f",
         "memberName": "e",
@@ -8632,7 +8632,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.v5_0_00.editor_swing_history.field.domain_anime_jp_live2d_anime_ctrl_a_f_after_end"
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.field.domain_anime_jp_live2d_anime_ctrl_a_f_after_fade_out_msec"
         }
       ]
     },

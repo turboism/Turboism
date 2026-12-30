@@ -254,25 +254,25 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-end": [
+    "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-fade-in-msec": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-start": [
+    "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-fade-out-msec": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-end": [
+    "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-fade-in-msec": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-start": [
+    "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-fade-out-msec": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
