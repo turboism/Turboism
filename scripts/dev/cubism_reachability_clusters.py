@@ -41,6 +41,7 @@ import sys
 import zipfile
 from collections import deque
 from pathlib import Path
+from typing import Any
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
@@ -145,7 +146,7 @@ def parse_class(data: bytes):
     if data[:4] != b"\xca\xfe\xba\xbe":
         raise BadClass()
     cp_count = u2(data, 8)
-    cp = [None] * cp_count
+    cp: list[tuple[Any, ...] | None] = [None] * cp_count
     i = 10
     idx = 1
     while idx < cp_count:
@@ -353,7 +354,7 @@ def build_graph(version: str, ref: Path):
                     classes[name] = parse_class(zf.read(info.filename))
                 except Exception:
                     pass
-    subs = {}
+    subs: dict[str, set[str]] = {}
     for name, c in classes.items():
         for anc in ([c["super"]] if c["super"] else []) + list(c["interfaces"]):
             subs.setdefault(anc, set()).add(name)

@@ -12,6 +12,7 @@ import dev.turboism.sdk.task.PluginTaskPriority;
 import dev.turboism.sdk.task.PluginTaskRequest;
 import dev.turboism.sdk.task.TaskId;
 import dev.turboism.sdk.task.TaskSubmission;
+import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
@@ -42,42 +43,58 @@ final class TurboMeshPlacement {
     }
 
     void generate(final dev.turboism.sdk.action.ActionRegistry.ActionContext actionContext) {
-        final ArtMeshId target = resolveTarget(actionContext);
+        final ArtMeshId target = resolveTargetOrNotify(actionContext);
         if (target == null) {
-            notify("WARNING", text("turbo-mesh.status.no-selection"));
             return;
         }
         context.uiScheduler().runOnUiThread(() -> refineTarget(target));
     }
 
     void apply(final dev.turboism.sdk.action.ActionRegistry.ActionContext actionContext) {
-        final ArtMeshId target = resolveTarget(actionContext);
+        final ArtMeshId target = resolveTargetOrNotify(actionContext);
         if (target == null) {
-            notify("WARNING", text("turbo-mesh.status.no-selection"));
             return;
         }
         context.uiScheduler().runOnUiThread(() -> readSource(target));
     }
 
-    private ArtMeshId resolveTarget(final dev.turboism.sdk.action.ActionRegistry.ActionContext actionContext) {
-        final ArtMeshId fromMenu = actionContext
+    private ArtMeshId resolveTargetOrNotify(final dev.turboism.sdk.action.ActionRegistry.ActionContext actionContext) {
+        final TargetResolution resolution = resolveTarget(actionContext);
+        if (resolution instanceof TargetResolution.Single single) {
+            return single.target();
+        }
+        if (resolution instanceof TargetResolution.Multiple multiple) {
+            notify("WARNING", format("turbo-mesh.status.multiple-selected", multiple.count()));
+            return null;
+        }
+        notify("WARNING", text("turbo-mesh.status.no-selection"));
+        return null;
+    }
+
+    private TargetResolution resolveTarget(final dev.turboism.sdk.action.ActionRegistry.ActionContext actionContext) {
+        final java.util.List<String> fromMenu = actionContext
                 .contextMenuSelection()
-                .flatMap(TurboMeshPlacement::firstArtMesh)
-                .map(ArtMeshId::new)
-                .orElse(null);
-        if (fromMenu != null) {
-            return fromMenu;
+                .map(TurboMeshPlacement::selectedArtMeshes)
+                .orElse(java.util.List.of());
+        if (fromMenu.size() == 1) {
+            return new TargetResolution.Single(new ArtMeshId(fromMenu.get(0)));
+        }
+        if (fromMenu.size() > 1) {
+            return new TargetResolution.Multiple(fromMenu.size());
         }
         try {
             final java.util.List<ArtMeshId> selected =
                     context.selectionQuery().currentSelection().selectedArtMeshIds();
             if (selected.size() == 1) {
-                return selected.get(0);
+                return new TargetResolution.Single(selected.get(0));
+            }
+            if (selected.size() > 1) {
+                return new TargetResolution.Multiple(selected.size());
             }
         } catch (Exception ignored) {
             // SelectionQueryService unavailable or throws
         }
-        return null;
+        return TargetResolution.NONE;
     }
 
     private void refineTarget(final ArtMeshId target) {
@@ -92,6 +109,7 @@ final class TurboMeshPlacement {
             notify("WARNING", text("turbo-mesh.status.geometry-unavailable"));
             return;
         }
+        notify("INFO", text("turbo-mesh.status.refining"));
         final MeshRefiner.Options options = MeshRefiner.Options.defaults();
         final Runnable workflow = () -> {
             final MeshRefiner.Result result =
@@ -138,12 +156,7 @@ final class TurboMeshPlacement {
         final int afterV = beforeV + result.addedPoints();
         final int beforeT = source.triangleIndices().size() / 3;
         final int afterT = beforeT + result.addedTriangles();
-        notify(
-                "INFO",
-                text("turbo-mesh.status.refined")
-                        + " — "
-                        + beforeV + " -> " + afterV + " pts, "
-                        + beforeT + " -> " + afterT + " tris");
+        notify("INFO", format("turbo-mesh.status.refined-detail", beforeV, afterV, beforeT, afterT));
     }
 
     /** UI turn: resolve the drawable and snapshot its geometry for off-thread planning. */
@@ -231,6 +244,7 @@ final class TurboMeshPlacement {
             }
         }
 
+        notify("INFO", text("turbo-mesh.status.planning"));
         final TurboMeshPlanner.PlacementPlan plan;
         try {
             plan = planFor(source, texture, settings, options);
@@ -271,12 +285,13 @@ final class TurboMeshPlacement {
         final TurboMeshPlanner.Stats stats = plan.stats();
         notify(
                 "INFO",
-                text("turbo-mesh.status.applied")
-                        + " — "
-                        + stats.boundaryPoints() + "/" + stats.interiorPoints()
-                        + " pts, " + stats.regionCount() + " regions, "
-                        + stats.separatorEdges() + " separator edges, "
-                        + stats.triangleCount() + " tris");
+                format(
+                        "turbo-mesh.status.applied-detail",
+                        stats.boundaryPoints(),
+                        stats.interiorPoints(),
+                        stats.regionCount(),
+                        stats.separatorEdges(),
+                        stats.triangleCount()));
     }
 
     private enum ConfirmMode {
@@ -328,7 +343,7 @@ final class TurboMeshPlacement {
     }
 
     /**
-     * Confirmation gate: shows the before/after preview using a runtime-rendered choice dialog
+     * Confirmation gate: shows the before/after counts using a runtime-rendered confirmation dialog
      * and waits for the user. Returns whether the placement may proceed. Dialog denial degrades
      * to the no-dialog contract: risky meshes fail closed, plain meshes proceed as in 0.1.0.
      */
@@ -346,24 +361,10 @@ final class TurboMeshPlacement {
                 + text("turbo-mesh.preset."
                         + dev.turboism.plugin.turbomesh.domain.features.DensityPreset.tokenOf(stats.presetName()))
                 + (keyformWarning.isEmpty() ? "" : "\n" + keyformWarning);
-        final java.util.List<dev.turboism.sdk.ui.ChoiceDialogOption> options = java.util.List.of(
-                new dev.turboism.sdk.ui.ChoiceDialogOption("APPLY", text("turbo-mesh.dialog.confirm-apply"), "", true),
-                new dev.turboism.sdk.ui.ChoiceDialogOption(
-                        "CANCEL", text("turbo-mesh.dialog.confirm-cancel"), "", true));
-        final dev.turboism.sdk.ui.ChoiceDialogRequest request = new dev.turboism.sdk.ui.ChoiceDialogRequest(
-                "turbo-mesh.confirm",
-                text("turbo-mesh.dialog.confirm-title"),
-                body,
-                options,
-                java.util.Optional.of("APPLY"),
-                text("turbo-mesh.dialog.mode-accept"),
-                text("turbo-mesh.dialog.mode-cancel"),
-                java.util.List.of(),
-                java.util.Optional.empty(),
-                "");
+        final DialogRequest request =
+                new DialogRequest("turbo-mesh.confirm", text("turbo-mesh.dialog.confirm-title"), body);
         try {
-            final java.util.Optional<String> decision = ui.choose(request);
-            if (decision.isPresent() && "APPLY".equals(decision.get())) {
+            if (ui.confirmDialog(request)) {
                 return true;
             }
             notify("INFO", text("turbo-mesh.status.cancelled"));
@@ -397,10 +398,26 @@ final class TurboMeshPlacement {
         return context.localization().text(key);
     }
 
-    private static java.util.Optional<String> firstArtMesh(final ContextMenuSelection selection) {
+    private String format(final String key, final Object... arguments) {
+        return context.localization().format(key, arguments);
+    }
+
+    private static java.util.List<String> selectedArtMeshes(final ContextMenuSelection selection) {
         return selection.items().stream()
                 .filter(item -> item.kind() == ContextMenuRegistry.ObjectKind.ART_MESH)
                 .map(ContextMenuSelection.Item::id)
-                .findFirst();
+                .distinct()
+                .toList();
+    }
+
+    private sealed interface TargetResolution
+            permits TargetResolution.Single, TargetResolution.None, TargetResolution.Multiple {
+        None NONE = new None();
+
+        record Single(ArtMeshId target) implements TargetResolution {}
+
+        record None() implements TargetResolution {}
+
+        record Multiple(int count) implements TargetResolution {}
     }
 }

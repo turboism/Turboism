@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.turboism.adapter.cubism.command.batch.BatchExportHostContractCatalog;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -108,6 +107,8 @@ final class MediaExportBytecodeSemanticVerificationTest {
     }
 
     private record ParsedClass(
+            String superName,
+            List<String> interfaces,
             Map<String, Integer> fieldAccessByKey,
             Map<String, Integer> methodAccessByKey,
             Map<String, String> methodSignatureByKey,
@@ -250,16 +251,37 @@ final class MediaExportBytecodeSemanticVerificationTest {
         final List<String> reviewedVersions = loadReviewedVersions();
         assertEquals(21, reviewedVersions.size(), "Expected 21 reviewed Cubism releases");
 
-        final BatchExportHostContractCatalog catalog = BatchExportHostContractCatalog.instance();
-        final BatchExportHostContractCatalog.SceneEnumerationContract sceneEnum =
-                catalog.sceneEnumeration().orElseThrow(() -> new AssertionError("Missing sceneEnumeration contract"));
-        final BatchExportHostContractCatalog.BatchMotionExportContract batchMotion =
-                catalog.batchMotionExport().orElseThrow(() -> new AssertionError("Missing batchMotionExport contract"));
-        for (final String version : reviewedVersions) {
-            assertTrue(
-                    catalog.batchMediaExportForVersion(version).isPresent(),
-                    "Missing batch-export-host-contracts.json profile for Cubism " + version);
+        final GeneratedCallSiteBundleRegistry.BundleDescriptor batchBundle =
+                GeneratedCallSiteBundleRegistry.all().stream()
+                        .filter(bundle -> "command-batch-export.json".equals(bundle.resourceName())
+                                && "GeneratedBatchSceneExportCallSites".equals(bundle.className()))
+                        .findFirst()
+                        .orElseThrow(
+                                () -> new AssertionError(
+                                        "Missing GeneratedBatchSceneExportCallSites descriptor in GeneratedCallSiteBundleRegistry"));
+
+        final Map<String, GeneratedCallSiteBundleRegistry.EntryDescriptor> entriesByName = new LinkedHashMap<>();
+        for (final GeneratedCallSiteBundleRegistry.EntryDescriptor entry : batchBundle.entries()) {
+            assertFalse(
+                    entry.optional(),
+                    "Batch export call-site entry must be required: " + entry.name() + " (" + entry.alias() + ")");
+            assertEquals(
+                    GeneratedCallSiteBundleRegistry.HandleKind.METHOD,
+                    entry.kind(),
+                    "Batch export call-site entry must be an instance method: " + entry.name());
+            entriesByName.put(entry.name(), entry);
         }
+        final List<String> expectedEntryNames = List.of(
+                "animationContentSceneDocs",
+                "sceneDocSceneSource",
+                "sceneSourceIsExportMotionFile",
+                "sceneSourceSceneName",
+                "sceneSourceGuid",
+                "guidValue");
+        assertEquals(
+                Set.copyOf(expectedEntryNames),
+                entriesByName.keySet(),
+                "Unexpected entry set in command-batch-export.json");
 
         final Path refRoot = resolveCubismRefRoot();
         assumeTrue(
@@ -268,10 +290,7 @@ final class MediaExportBytecodeSemanticVerificationTest {
 
         final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
         final List<String> failures = new ArrayList<>();
-        final Set<String> batchAliases = Set.of(
-                "cubism.editor-command.file.animation-content.scene-docs",
-                "cubism.editor-command.file.scene-doc.scene-source",
-                "cubism.editor-command.file.scene-source.is-export-motion-file");
+        final Map<String, String> baselineOwnerAndDescByAlias = new LinkedHashMap<>();
 
         for (final String version : reviewedVersions) {
             final Path jarPath = refRoot.resolve(version).resolve("Live2D_Cubism.jar");
@@ -286,73 +305,46 @@ final class MediaExportBytecodeSemanticVerificationTest {
                 continue;
             }
             final Map<String, JsonNode> selectorsByAlias = loadSelectorsByAlias(recordPath);
-            final BatchExportHostContractCatalog.BatchMediaExportContract batchMedia =
-                    catalog.batchMediaExportForVersion(version).orElse(null);
-            if (batchMedia == null) {
-                failures.add(version + ": missing batchMediaExport contract");
-                continue;
-            }
-
             final Map<String, ParsedClass> classCache = new LinkedHashMap<>();
+
             try (JarFile jar = new JarFile(jarPath.toFile())) {
-                for (final String alias : batchAliases) {
-                    final JsonNode sel = selectorsByAlias.get(alias);
+                final Map<String, JsonNode> resolvedByEntry = new LinkedHashMap<>();
+                for (final GeneratedCallSiteBundleRegistry.EntryDescriptor entry : batchBundle.entries()) {
+                    final JsonNode sel = selectorsByAlias.get(entry.alias());
                     if (sel == null) {
-                        failures.add(version + ": missing batch selector alias " + alias);
+                        failures.add(version + ": missing batch selector alias " + entry.alias());
                         continue;
                     }
                     verifySelectorInJar(version, jar, classCache, sel, failures);
-                }
+                    resolvedByEntry.put(entry.name(), sel);
 
-                // Verify batch motion exporter entry point exists and invokes getSceneDocs + isExportMotionFile.
-                final ParsedClass motionBatchClass = readParsedClass(jar, classCache, batchMotion.ownerInternalName());
-                if (motionBatchClass == null) {
-                    failures.add(version + ": missing batch motion owner " + batchMotion.ownerInternalName());
-                } else {
-                    final String key = batchMotion.entryMethodName() + ":" + batchMotion.entryMethodDescriptor();
-                    final List<InsnEvent> insns =
-                            motionBatchClass.methodInsnsByKey().get(key);
-                    if (insns == null) {
-                        failures.add(version + ": missing batch motion method " + batchMotion.ownerInternalName() + "#"
-                                + key);
-                    } else {
-                        final boolean callsGetSceneDocs = insns.stream()
-                                .anyMatch(e -> sceneEnum.animationContentOwner().equals(e.owner())
-                                        && sceneEnum.getSceneDocsMethod().equals(e.name())
-                                        && sceneEnum.getSceneDocsDescriptor().equals(e.desc()));
-                        final boolean callsIsExportMotionFile = insns.stream()
-                                .anyMatch(e -> sceneEnum.sceneSourceOwner().equals(e.owner())
-                                        && sceneEnum.isExportMotionFileMethod().equals(e.name())
-                                        && sceneEnum
-                                                .isExportMotionFileDescriptor()
-                                                .equals(e.desc()));
-                        if (!callsGetSceneDocs) {
-                            failures.add(version + ": batch motion entry " + batchMotion.ownerInternalName() + "#" + key
-                                    + " does not invoke getSceneDocs()");
+                    final String owner = sel.path("ownerInternalName").asText("");
+                    final String memberName = sel.path("memberName").asText("");
+                    final String descriptor = sel.path("descriptor").asText("");
+                    final ParsedClass parsed = readParsedClass(jar, classCache, owner);
+                    if (parsed != null) {
+                        final Integer access = parsed.methodAccessByKey().get(memberName + ":" + descriptor);
+                        if (access != null) {
+                            if ((access & Opcodes.ACC_PUBLIC) == 0) {
+                                failures.add(version + " [" + entry.alias() + "]: expected public method on " + owner);
+                            }
+                            if ((access & Opcodes.ACC_STATIC) != 0) {
+                                failures.add(
+                                        version + " [" + entry.alias() + "]: expected instance method on " + owner);
+                            }
                         }
-                        if (!callsIsExportMotionFile) {
-                            failures.add(version + ": batch motion entry " + batchMotion.ownerInternalName() + "#" + key
-                                    + " does not invoke isExportMotionFile()");
-                        }
+                    }
+
+                    final String ownerAndDesc = owner + " " + descriptor;
+                    final String baseline = baselineOwnerAndDescByAlias.putIfAbsent(entry.alias(), ownerAndDesc);
+                    if (baseline != null && !baseline.equals(ownerAndDesc)) {
+                        failures.add(version + " [" + entry.alias()
+                                + "]: owner/descriptor drifted across versions (baseline=" + baseline + ", actual="
+                                + ownerAndDesc + ")");
                     }
                 }
 
-                // Verify version-branched List<CSceneSource> batch media export overloads.
-                final ParsedClass mediaBatchClass = readParsedClass(jar, classCache, batchMedia.ownerInternalName());
-                if (mediaBatchClass == null) {
-                    failures.add(version + ": missing batch media owner " + batchMedia.ownerInternalName());
-                } else {
-                    for (final String key : List.of(
-                            batchMedia.sceneNameListIndexedMethod() + ":" + batchMedia.sceneNameListIndexedDescriptor(),
-                            batchMedia.sceneNameListMethod() + ":" + batchMedia.sceneNameListDescriptor(),
-                            batchMedia.batchVideoListMethod() + ":" + batchMedia.batchVideoListDescriptor(),
-                            batchMedia.batchGifListMethod() + ":" + batchMedia.batchGifListDescriptor())) {
-                        if (!mediaBatchClass.methodAccessByKey().containsKey(key)) {
-                            failures.add(version + ": missing batch media overload " + batchMedia.ownerInternalName()
-                                    + "#" + key);
-                        }
-                    }
-                }
+                verifyBatchSceneEnumerationChainSemantics(version, jar, classCache, resolvedByEntry, failures);
             }
         }
 
@@ -360,6 +352,106 @@ final class MediaExportBytecodeSemanticVerificationTest {
                 failures.isEmpty(),
                 "Batch export host bytecode verification failed (" + failures.size() + " issue(s)):\n  - "
                         + String.join("\n  - ", failures));
+    }
+
+    private static void verifyBatchSceneEnumerationChainSemantics(
+            final String version,
+            final JarFile jar,
+            final Map<String, ParsedClass> classCache,
+            final Map<String, JsonNode> resolvedByEntry,
+            final List<String> failures)
+            throws IOException {
+        final JsonNode sceneDocsSel = resolvedByEntry.get("animationContentSceneDocs");
+        final JsonNode sceneSourceSel = resolvedByEntry.get("sceneDocSceneSource");
+        final JsonNode isExportSel = resolvedByEntry.get("sceneSourceIsExportMotionFile");
+        final JsonNode sceneNameSel = resolvedByEntry.get("sceneSourceSceneName");
+        final JsonNode guidSel = resolvedByEntry.get("sceneSourceGuid");
+        final JsonNode guidValueSel = resolvedByEntry.get("guidValue");
+        if (sceneDocsSel == null
+                || sceneSourceSel == null
+                || isExportSel == null
+                || sceneNameSel == null
+                || guidSel == null
+                || guidValueSel == null) {
+            return;
+        }
+
+        final String sceneDocsDesc = sceneDocsSel.path("descriptor").asText("");
+        if (!sceneDocsDesc.startsWith("()L") || !sceneDocsDesc.endsWith(";")) {
+            failures.add(version + " [animationContentSceneDocs]: expected zero-arg reference return descriptor, got "
+                    + sceneDocsDesc);
+        }
+
+        final String sceneSourceOwner = isExportSel.path("ownerInternalName").asText("");
+        if (!sceneSourceOwner.equals(sceneNameSel.path("ownerInternalName").asText(""))
+                || !sceneSourceOwner.equals(guidSel.path("ownerInternalName").asText(""))) {
+            failures.add(version + ": scene-source aliases must share one ownerInternalName (isExport="
+                    + sceneSourceOwner + ", sceneName="
+                    + sceneNameSel.path("ownerInternalName").asText("") + ", guid="
+                    + guidSel.path("ownerInternalName").asText("") + ")");
+        }
+
+        final String expectedSceneSourceDesc = "()L" + sceneSourceOwner + ";";
+        final String actualSceneSourceDesc = sceneSourceSel.path("descriptor").asText("");
+        if (!expectedSceneSourceDesc.equals(actualSceneSourceDesc)) {
+            failures.add(version + " [sceneDocSceneSource]: expected descriptor " + expectedSceneSourceDesc + ", got "
+                    + actualSceneSourceDesc);
+        }
+
+        final String isExportDesc = isExportSel.path("descriptor").asText("");
+        if (!"()Z".equals(isExportDesc)) {
+            failures.add(version + " [sceneSourceIsExportMotionFile]: expected ()Z, got " + isExportDesc);
+        }
+
+        final String sceneNameDesc = sceneNameSel.path("descriptor").asText("");
+        if (!"()Ljava/lang/String;".equals(sceneNameDesc)) {
+            failures.add(version + " [sceneSourceSceneName]: expected ()Ljava/lang/String;, got " + sceneNameDesc);
+        }
+
+        final String guidOwner = guidValueSel.path("ownerInternalName").asText("");
+        final String actualGuidDesc = guidSel.path("descriptor").asText("");
+        if (!actualGuidDesc.startsWith("()L") || !actualGuidDesc.endsWith(";")) {
+            failures.add(version + " [sceneSourceGuid]: expected zero-arg reference return descriptor, got "
+                    + actualGuidDesc);
+        } else {
+            final String guidReturnOwner = actualGuidDesc.substring(3, actualGuidDesc.length() - 1);
+            if (!isAssignableTo(jar, classCache, guidReturnOwner, guidOwner)) {
+                failures.add(version + " [sceneSourceGuid]: return type " + guidReturnOwner
+                        + " is not assignable to guidValue owner " + guidOwner);
+            }
+        }
+
+        final String guidValueDesc = guidValueSel.path("descriptor").asText("");
+        if (!"()Ljava/lang/String;".equals(guidValueDesc)) {
+            failures.add(version + " [guidValue]: expected ()Ljava/lang/String;, got " + guidValueDesc);
+        }
+    }
+
+    private static boolean isAssignableTo(
+            final JarFile jar,
+            final Map<String, ParsedClass> classCache,
+            final String candidateInternalName,
+            final String targetInternalName)
+            throws IOException {
+        if (candidateInternalName == null || candidateInternalName.isEmpty()) {
+            return false;
+        }
+        if (candidateInternalName.equals(targetInternalName)) {
+            return true;
+        }
+        final ParsedClass parsed = readParsedClass(jar, classCache, candidateInternalName);
+        if (parsed == null) {
+            return false;
+        }
+        if (parsed.superName() != null && isAssignableTo(jar, classCache, parsed.superName(), targetInternalName)) {
+            return true;
+        }
+        for (final String iface : parsed.interfaces()) {
+            if (isAssignableTo(jar, classCache, iface, targetInternalName)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void verifySelectorInJar(
@@ -994,6 +1086,8 @@ final class MediaExportBytecodeSemanticVerificationTest {
             cache.put(internalName, null);
             return null;
         }
+        final String[] superHolder = new String[1];
+        final List<String> interfaces = new ArrayList<>();
         final Map<String, Integer> fieldAccess = new LinkedHashMap<>();
         final Map<String, Integer> methodAccess = new LinkedHashMap<>();
         final Map<String, String> methodSignature = new LinkedHashMap<>();
@@ -1002,6 +1096,22 @@ final class MediaExportBytecodeSemanticVerificationTest {
             new ClassReader(in)
                     .accept(
                             new ClassVisitor(Opcodes.ASM9) {
+                                @Override
+                                public void visit(
+                                        final int version,
+                                        final int access,
+                                        final String name,
+                                        final String signature,
+                                        final String superName,
+                                        final String[] ifaces) {
+                                    superHolder[0] = superName;
+                                    if (ifaces != null) {
+                                        for (final String iface : ifaces) {
+                                            interfaces.add(iface);
+                                        }
+                                    }
+                                }
+
                                 @Override
                                 public FieldVisitor visitField(
                                         final int access,
@@ -1082,7 +1192,8 @@ final class MediaExportBytecodeSemanticVerificationTest {
                             },
                             ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         }
-        final ParsedClass parsed = new ParsedClass(fieldAccess, methodAccess, methodSignature, methodInsns);
+        final ParsedClass parsed = new ParsedClass(
+                superHolder[0], List.copyOf(interfaces), fieldAccess, methodAccess, methodSignature, methodInsns);
         cache.put(internalName, parsed);
         return parsed;
     }
