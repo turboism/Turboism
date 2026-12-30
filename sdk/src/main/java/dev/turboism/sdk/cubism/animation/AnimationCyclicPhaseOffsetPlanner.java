@@ -118,12 +118,7 @@ final class AnimationCyclicPhaseOffsetPlanner {
         }
 
         return new AnimationCyclicPhaseOffsetPlan(
-                loopStart,
-                loopEnd,
-                request.basePhaseOffsetFrames(),
-                request.cascadeStepFrames(),
-                attrPlans,
-                issues);
+                loopStart, loopEnd, request.basePhaseOffsetFrames(), request.cascadeStepFrames(), attrPlans, issues);
     }
 
     private static AnimationCyclicPhaseOffsetPlan.PhaseOffsetAttributePlan planTarget(
