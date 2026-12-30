@@ -59,6 +59,8 @@ class RuntimeInstallerConfigRoundTripTest {
                                 "-d",
                                 classes.toString(),
                                 sources.resolve("ConfigMerge.java").toString(),
+                                sources.resolve("ConfigSchemaNormalizer.java").toString(),
+                                sources.resolve("ManagedLaunchCleanup.java").toString(),
                                 sources.resolve("BoundedJson.java").toString(),
                                 probe.toString()));
         // The listener jar ships the shared retired-plugin manifest at

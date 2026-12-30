@@ -32,7 +32,7 @@
       "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasParallelMeshes": 2,
       "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasPreviewImages": 1,
       "dev/turboism/adapter/cubism/optimization/atlas/TextureAtlasUiListDelegate": 3,
-      "dev/turboism/adapter/cubism/optimization/atlas/cache/AtlasCacheReuseDelegate": 2,
+      "dev/turboism/adapter/cubism/optimization/atlas/cache/AtlasCacheSupport": 2,
       "dev/turboism/adapter/cubism/optimization/baking/AnimationBakingBridge": 1,
       "dev/turboism/adapter/cubism/optimization/camera/CameraMatrixCacheBridge": 3,
       "dev/turboism/adapter/cubism/optimization/clipmaskpicker/ClipMaskPickerBridge": 1,

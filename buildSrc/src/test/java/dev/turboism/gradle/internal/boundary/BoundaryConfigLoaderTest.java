@@ -332,6 +332,56 @@ class BoundaryConfigLoaderTest {
     }
 
     @Test
+    void parsesAndValidatesDirectoryRatchetFileExtensions(@TempDir Path tempDir) throws IOException {
+        Path valid = tempDir.resolve("valid-extensions.json");
+        Files.writeString(
+                valid,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [{"
+                        + "\"id\": \"gradleScripts\","
+                        + "\"label\": \"Gradle build script\","
+                        + "\"directory\": \"gradle\","
+                        + "\"scope\": \"recursive\","
+                        + "\"maxFileLines\": 1000,"
+                        + "\"lineCountGuidance\": \"extract to buildSrc\","
+                        + "\"fileExtensions\": [\".gradle.kts\"]"
+                        + "}],"
+                        + "\"runtimeTopPackages\": {\"core\": 1000},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000},"
+                        + "\"sharedPluginLibraries\": {\":plugins:shared:io-utils\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        BoundaryConfigLoader.RatchetsConfig parsed = BoundaryConfigLoader.loadRatchets(valid, Set.of());
+        assertEquals(Set.of(".gradle.kts"), parsed.directoryRatchets().get(0).fileExtensions());
+
+        Path invalid = tempDir.resolve("invalid-extensions.json");
+        Files.writeString(
+                invalid,
+                "{"
+                        + "\"schemaVersion\": 1,"
+                        + "\"defaultMaxFileLines\": 1000,"
+                        + "\"directoryRatchets\": [{"
+                        + "\"id\": \"gradleScripts\","
+                        + "\"label\": \"Gradle build script\","
+                        + "\"directory\": \"gradle\","
+                        + "\"scope\": \"recursive\","
+                        + "\"maxFileLines\": 1000,"
+                        + "\"lineCountGuidance\": \"extract to buildSrc\","
+                        + "\"fileExtensions\": [\"kts\"]"
+                        + "}],"
+                        + "\"runtimeTopPackages\": {\"core\": 1000},"
+                        + "\"deployablePlugins\": {\":plugins:demo\": 1000},"
+                        + "\"sharedPluginLibraries\": {\":plugins:shared:io-utils\": 1000}"
+                        + "}",
+                StandardCharsets.UTF_8);
+        GradleException invalidEx =
+                assertThrows(GradleException.class, () -> BoundaryConfigLoader.loadRatchets(invalid, Set.of()));
+        assertTrue(invalidEx.getMessage().contains("invalid file extension 'kts'"));
+    }
+
+    @Test
     void rejectsMalformedPackageEdgeRatchets(@TempDir Path tempDir) throws IOException {
         Path emptyLimit = tempDir.resolve("empty-edge-limit.json");
         Files.writeString(
