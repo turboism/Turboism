@@ -393,4 +393,49 @@ class PerformanceProbeReportWriterTest {
         assertEquals(0L, runtimeStarted.path("loadedCaptureMs").asLong());
         assertEquals(1L, runtimeStarted.path("batchRetransforms").asLong());
     }
+
+    @Test
+    void startupScenarioEmitsExtendedHookPhaseSubPhaseMetrics() throws Exception {
+        final PerformanceProbeRecorder recorder = new PerformanceProbeRecorder();
+        final PerformanceProbeStartupTimeline timeline = new PerformanceProbeStartupTimeline(System.nanoTime());
+        timeline.recordPreRuntime();
+        timeline.recordHostObserved();
+        timeline.recordHookPhase("HOST_RESOLVED", 140L, 2L, 19L, 1L, 24L, 17L, 48L, 41L, 16L, 29L);
+        timeline.recordHookPhase("RUNTIME_STARTED", 35L, 0L, 0L, 1L);
+        timeline.recordLoadingWindowClosed();
+
+        final Path output = temporary.resolve("logs/startup-hook-subphases.json");
+        new PerformanceProbeReportWriter()
+                .write(
+                        output,
+                        ReviewedHostArtifacts.CUBISM_5_3_02_VERSION,
+                        ARTIFACT_SHA,
+                        "startup",
+                        1_700_000_000_000L,
+                        1_700_000_010_000L,
+                        recorder.snapshot(null, timeline.snapshot()));
+
+        final JsonNode root = JSON.readTree(Files.readAllBytes(output));
+        final JsonNode hostResolved =
+                root.path("startupTimeline").path("hookPhases").path("HOST_RESOLVED");
+        assertEquals(140L, hostResolved.path("elapsedMs").asLong());
+        assertEquals(2L, hostResolved.path("loadedCaptures").asLong());
+        assertEquals(19L, hostResolved.path("loadedCaptureMs").asLong());
+        assertEquals(1L, hostResolved.path("batchRetransforms").asLong());
+        assertEquals(24L, hostResolved.path("precaptureMs").asLong());
+        assertEquals(17L, hostResolved.path("bindMs").asLong());
+        assertEquals(48L, hostResolved.path("prepareMs").asLong());
+        assertEquals(41L, hostResolved.path("retransformMs").asLong());
+        assertEquals(16L, hostResolved.path("referenceReads").asLong());
+        assertEquals(29L, hostResolved.path("referenceReadMs").asLong());
+
+        final JsonNode runtimeStarted =
+                root.path("startupTimeline").path("hookPhases").path("RUNTIME_STARTED");
+        assertEquals(0L, runtimeStarted.path("precaptureMs").asLong());
+        assertEquals(0L, runtimeStarted.path("bindMs").asLong());
+        assertEquals(0L, runtimeStarted.path("prepareMs").asLong());
+        assertEquals(0L, runtimeStarted.path("retransformMs").asLong());
+        assertEquals(0L, runtimeStarted.path("referenceReads").asLong());
+        assertEquals(0L, runtimeStarted.path("referenceReadMs").asLong());
+    }
 }

@@ -301,6 +301,42 @@ class CommandCatalogTest {
     }
 
     @Test
+    void linearMergeMatchesFullCaseInsensitiveSortAndPreservesBaseFirstTieOrder() {
+        final StubContext context = new StubContext(
+                Set.of(EditorCommand.UNDO, EditorCommand.SAVE, EditorCommand.COPY),
+                List.of(
+                        new ActionDescriptor("dev.turboism.plugin.other", "other.alpha", "Alpha", Optional.empty()),
+                        new ActionDescriptor("dev.turboism.plugin.other", "other.hair", "Hair", Optional.empty())));
+        final List<CommandMatcher.Entry> modelEntities = List.of(
+                CommandMatcher.Entry.parameter(
+                        new dev.turboism.sdk.cubism.id.ParameterId("ParamAngleX"), "Angle X", "Param"),
+                CommandMatcher.Entry.modelObject(
+                        new dev.turboism.sdk.cubism.model.ModelObjectReference(
+                                dev.turboism.sdk.cubism.model.ModelObjectKind.ART_MESH, "ArtMeshHair"),
+                        "hair",
+                        "ArtMesh"),
+                CommandMatcher.Entry.modelObject(
+                        new dev.turboism.sdk.cubism.model.ModelObjectReference(
+                                dev.turboism.sdk.cubism.model.ModelObjectKind.PART, "PartZeta"),
+                        "Zeta Part",
+                        "Part"));
+        final CommandCatalog.ModelEntitySnapshot snapshot =
+                new CommandCatalog.ModelEntitySnapshot(modelEntities, CommandCatalog.ModelEntityStatus.AVAILABLE);
+
+        final List<CommandMatcher.Entry> merged = CommandCatalog.entries(context, snapshot);
+
+        final List<CommandMatcher.Entry> expected = new java.util.ArrayList<>(CommandCatalog.baseEntries(context));
+        expected.addAll(modelEntities);
+        expected.sort(java.util.Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
+
+        assertEquals(expected, merged);
+
+        // Empty model entity list returns the base entries directly without re-sorting/copying.
+        final List<CommandMatcher.Entry> base = CommandCatalog.baseEntries(context);
+        assertTrue(base == CommandCatalog.mergeEntries(base, List.of()));
+    }
+
+    @Test
     void workspacesAsyncProducesSwitchEntriesWithActiveBadgeAndLayoutActions() throws Exception {
         final WorkspaceInfo modeling = new WorkspaceInfo(new WorkspaceId("modeling"), "Modeling");
         final WorkspaceInfo animation = new WorkspaceInfo(new WorkspaceId("animation"), "Animation");

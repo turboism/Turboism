@@ -18,7 +18,15 @@ import java.util.function.BooleanSupplier;
  * condition is evaluated on the plugin's own UI scheduler, so the watch runs on the
  * same thread the plugin already uses for UI work; the condition must be cheap and
  * must not block.</p>
+ *
+ * @deprecated Since 0.70.20. Periodic UI-thread polling for canvas hints is deprecated.
+ *     Subscribe to state-change events instead, show persistent hints with
+ *     {@link UiHostCapabilityService#notifyCanvasHint(CanvasHintNotification)} or
+ *     {@link UiHostCapabilityService#notifyDismissibleCanvasHint(CanvasHintNotification)} using
+ *     {@link CanvasHintNotification#UNTIL_DISMISSED}, and close the returned
+ *     {@link CanvasHintHandle} when the condition clears.
  */
+@Deprecated(since = "0.70.20", forRemoval = false)
 public final class ConditionalCanvasHint {
 
     /** How often the condition is re-evaluated while the hint is being watched. */
@@ -39,7 +47,13 @@ public final class ConditionalCanvasHint {
      * @param condition evaluated on each tick; the hint stays while it returns true
      * @return a handle that stops the watch and clears the hint
      * @throws NullPointerException when any argument is null
+     * @deprecated Since 0.70.20. Periodic UI-thread polling for canvas hints is deprecated.
+     *     Subscribe to state-change events and manage persistent hints with
+     *     {@link UiHostCapabilityService#notifyCanvasHint(CanvasHintNotification)} or
+     *     {@link UiHostCapabilityService#notifyDismissibleCanvasHint(CanvasHintNotification)}
+     *     using {@link CanvasHintNotification#UNTIL_DISMISSED} and {@link CanvasHintHandle#close()}.
      */
+    @Deprecated(since = "0.70.20", forRemoval = false)
     public static Registration whileTrue(
             final UiScheduler scheduler,
             final UiHostCapabilityService uiHost,
@@ -60,7 +74,13 @@ public final class ConditionalCanvasHint {
      * @return a handle that stops the watch and clears the hint
      * @throws NullPointerException when any argument is null
      * @throws IllegalArgumentException when {@code cadence} is zero or negative
+     * @deprecated Since 0.70.20. Periodic UI-thread polling for canvas hints is deprecated.
+     *     Subscribe to state-change events and manage persistent hints with
+     *     {@link UiHostCapabilityService#notifyCanvasHint(CanvasHintNotification)} or
+     *     {@link UiHostCapabilityService#notifyDismissibleCanvasHint(CanvasHintNotification)}
+     *     using {@link CanvasHintNotification#UNTIL_DISMISSED} and {@link CanvasHintHandle#close()}.
      */
+    @Deprecated(since = "0.70.20", forRemoval = false)
     public static Registration whileTrue(
             final UiScheduler scheduler,
             final UiHostCapabilityService uiHost,

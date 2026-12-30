@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.geometry;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.support.McpJsonSchema;
+import dev.turboism.plugin.psd.UvAlphaCoverageEvaluator;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
@@ -287,6 +288,97 @@ final class McpUvAlphaCoverageTest {
         assertThrows(IllegalArgumentException.class, () -> new McpUvAlphaCoverage.Thresholds(8, Double.NaN, 0.35));
         assertThrows(
                 IllegalArgumentException.class, () -> McpUvAlphaCoverage.Thresholds.parse(Map.of("unknownField", 1)));
+    }
+
+    @Test
+    void matchesSharedPsdEvaluatorAcrossScopesDegenerateTrianglesAndBudgetExhaustion() {
+        final McpUvAlphaCoverage.Thresholds thresholds = McpUvAlphaCoverage.Thresholds.defaults();
+
+        // 1. MODEL_IMAGE_FULL with partial opaque region + transparent margin
+        final int[] modelArgb = new int[32 * 32];
+        fillRect(modelArgb, 32, 4, 4, 24, 24, 0xFF44AA88);
+        final TexturePixels modelTex = new TexturePixels(32, 32, modelArgb);
+        final ArtMeshGeometry partialMesh = quad(0f, 0f, 0.75f, 0.75f);
+        assertMatchesSharedEvaluator(
+                "mesh-model",
+                partialMesh,
+                modelTex,
+                modelImage("mesh-model", "img-1"),
+                UvAlphaCoverageEvaluator.CoverageScope.MODEL_IMAGE_FULL,
+                thresholds,
+                McpUvAlphaCoverage.DEFAULT_PIXEL_TEST_BUDGET);
+
+        // 2. ATLAS_UV_BOUNDS with separate opaque island elsewhere in the atlas
+        final int[] atlasArgb = new int[64 * 64];
+        fillRect(atlasArgb, 64, 6, 6, 18, 18, 0xFFFF0000);
+        fillRect(atlasArgb, 64, 40, 40, 58, 58, 0xFF0000FF);
+        final TexturePixels atlasTex = new TexturePixels(64, 64, atlasArgb);
+        final ArtMeshGeometry atlasMesh = quad(4f / 64f, 4f / 64f, 20f / 64f, 20f / 64f);
+        assertMatchesSharedEvaluator(
+                "mesh-atlas",
+                atlasMesh,
+                atlasTex,
+                atlasRegion("mesh-atlas", "atlas-0"),
+                UvAlphaCoverageEvaluator.CoverageScope.ATLAS_UV_BOUNDS,
+                thresholds,
+                McpUvAlphaCoverage.DEFAULT_PIXEL_TEST_BUDGET);
+
+        // 3. Degenerate (zero-area) triangle
+        final List<Point2> collinear = List.of(new Point2(0f, 0f), new Point2(0.5f, 0.5f), new Point2(1f, 1f));
+        final ArtMeshGeometry degenerateMesh = new ArtMeshGeometry(collinear, collinear, List.of(0, 1, 2));
+        assertMatchesSharedEvaluator(
+                "mesh-degenerate",
+                degenerateMesh,
+                modelTex,
+                modelImage("mesh-degenerate", "img-1"),
+                UvAlphaCoverageEvaluator.CoverageScope.MODEL_IMAGE_FULL,
+                thresholds,
+                McpUvAlphaCoverage.DEFAULT_PIXEL_TEST_BUDGET);
+
+        // 4. BUDGET_EXCEEDED
+        assertMatchesSharedEvaluator(
+                "mesh-budget",
+                partialMesh,
+                modelTex,
+                modelImage("mesh-budget", "img-1"),
+                UvAlphaCoverageEvaluator.CoverageScope.MODEL_IMAGE_FULL,
+                thresholds,
+                25L);
+    }
+
+    private static void assertMatchesSharedEvaluator(
+            final String meshId,
+            final ArtMeshGeometry geometry,
+            final TexturePixels pixels,
+            final Optional<ArtMeshTextureInput> textureInput,
+            final UvAlphaCoverageEvaluator.CoverageScope expectedScope,
+            final McpUvAlphaCoverage.Thresholds thresholds,
+            final long budget) {
+        final McpUvAlphaCoverage.Report mcpReport =
+                McpUvAlphaCoverage.analyze(geometry, Optional.of(pixels), textureInput, thresholds, 24, budget);
+        final UvAlphaCoverageEvaluator.MeshReport psdReport = UvAlphaCoverageEvaluator.analyzeMesh(
+                new ArtMeshId(meshId),
+                geometry,
+                pixels,
+                expectedScope,
+                thresholds.alphaThreshold(),
+                thresholds.maximumUncoveredOpaqueFraction(),
+                budget);
+        final UvAlphaCoverageEvaluator.RasterMetrics rasterMetrics = UvAlphaCoverageEvaluator.evaluateRaster(
+                geometry, pixels, expectedScope, thresholds.alphaThreshold(), budget);
+
+        assertEquals(psdReport.status().name(), mcpReport.status().name());
+        assertEquals(psdReport.coverageScope().name(), mcpReport.coverageScope().name());
+        assertEquals(psdReport.sampledPixels(), mcpReport.sampledPixels());
+        assertEquals(psdReport.coveredPixels(), mcpReport.coveredPixels());
+        assertEquals(psdReport.opaquePixels(), mcpReport.opaquePixels());
+        assertEquals(psdReport.uncoveredOpaquePixels(), mcpReport.uncoveredOpaquePixels());
+        assertEquals(psdReport.uncoveredOpaqueFraction(), mcpReport.uncoveredOpaqueFraction(), 1e-12);
+        assertEquals(psdReport.pixelCellsTested(), mcpReport.pixelCellsTested());
+        assertEquals(rasterMetrics.pixelStep(), mcpReport.pixelStep());
+        assertEquals(rasterMetrics.transparentCoveredPixels(), mcpReport.transparentCoveredPixels());
+        assertEquals(rasterMetrics.scanlinesTested(), mcpReport.scanlinesTested());
+        assertEquals(rasterMetrics.budgetExceeded(), mcpReport.budgetExceeded());
     }
 
     private static ArtMeshGeometry quad(final float u0, final float v0, final float u1, final float v1) {

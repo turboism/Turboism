@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.geometry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
+import dev.turboism.plugin.psd.UvAlphaCoverageEvaluator;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.ArtMeshTextureInput;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -25,18 +26,16 @@ import java.util.Set;
  */
 public final class McpUvAlphaCoverage {
 
-    static final int MAX_GRID_SIDE = 256;
-    static final int DEFAULT_ALPHA_THRESHOLD = 8;
-    static final double DEFAULT_MAX_UNCOVERED_OPAQUE_FRACTION = 0.01;
+    static final int MAX_GRID_SIDE = UvAlphaCoverageEvaluator.MAX_GRID_SIDE;
+    static final int DEFAULT_ALPHA_THRESHOLD = UvAlphaCoverageEvaluator.DEFAULT_ALPHA_THRESHOLD;
+    static final double DEFAULT_MAX_UNCOVERED_OPAQUE_FRACTION =
+            UvAlphaCoverageEvaluator.DEFAULT_MAX_UNCOVERED_OPAQUE_FRACTION;
     static final double DEFAULT_MAX_TRANSPARENT_COVERAGE_FRACTION = 0.35;
     /** Default pixel-cell test budget per UV alpha coverage request. */
-    public static final long DEFAULT_PIXEL_TEST_BUDGET = 8_000_000L;
+    public static final long DEFAULT_PIXEL_TEST_BUDGET = UvAlphaCoverageEvaluator.DEFAULT_PIXEL_TEST_BUDGET;
 
-    private static final int ATLAS_UV_BOUNDS_PAD_PIXELS = 2;
     private static final double UV_EPSILON = 1.0e-5;
     private static final double PIXEL_EPSILON = 1.0e-4;
-    private static final double DEGENERATE_AREA_EPSILON = 1.0e-9;
-    private static final double EDGE_EPSILON_SCALE = 1.0e-6;
 
     private McpUvAlphaCoverage() {}
 
@@ -211,12 +210,13 @@ public final class McpUvAlphaCoverage {
     }
 
     static CoverageScope resolveScope(final Optional<ArtMeshTextureInput> textureInput) {
-        if (textureInput != null
-                && textureInput.isPresent()
-                && textureInput.orElseThrow().kind() == ArtMeshTextureInput.Kind.TEXTURE_ATLAS_REGION) {
-            return CoverageScope.ATLAS_UV_BOUNDS;
-        }
-        return CoverageScope.MODEL_IMAGE_FULL;
+        return fromEvaluatorScope(UvAlphaCoverageEvaluator.resolveScope(textureInput));
+    }
+
+    private static CoverageScope fromEvaluatorScope(final UvAlphaCoverageEvaluator.CoverageScope scope) {
+        return scope == UvAlphaCoverageEvaluator.CoverageScope.ATLAS_UV_BOUNDS
+                ? CoverageScope.ATLAS_UV_BOUNDS
+                : CoverageScope.MODEL_IMAGE_FULL;
     }
 
     static Report unavailable(final Optional<ArtMeshTextureInput> textureInput, final Thresholds thresholds) {
@@ -310,7 +310,9 @@ public final class McpUvAlphaCoverage {
             return unavailable(textureInput, thresholds);
         }
         final TexturePixels pixels = maybePixels.orElseThrow();
-        final CoverageScope scope = resolveScope(textureInput);
+        final UvAlphaCoverageEvaluator.CoverageScope evaluatorScope =
+                UvAlphaCoverageEvaluator.resolveScope(textureInput);
+        final CoverageScope scope = fromEvaluatorScope(evaluatorScope);
         final int vertexCount = uvs.size();
         final int triangleCount = indices.size() / 3;
         final int width = pixels.width();
@@ -365,9 +367,9 @@ public final class McpUvAlphaCoverage {
             final Integer raw0 = indices.get(t * 3);
             final Integer raw1 = indices.get(t * 3 + 1);
             final Integer raw2 = indices.get(t * 3 + 2);
-            if (!isValidVertexIndex(raw0, vertexCount)
-                    || !isValidVertexIndex(raw1, vertexCount)
-                    || !isValidVertexIndex(raw2, vertexCount)) {
+            if (!UvAlphaCoverageEvaluator.isValidVertexIndex(raw0, vertexCount)
+                    || !UvAlphaCoverageEvaluator.isValidVertexIndex(raw1, vertexCount)
+                    || !UvAlphaCoverageEvaluator.isValidVertexIndex(raw2, vertexCount)) {
                 continue;
             }
             final int i0 = raw0;
@@ -384,181 +386,17 @@ public final class McpUvAlphaCoverage {
             }
         }
 
-        final int roiX0;
-        final int roiY0;
-        final int roiX1;
-        final int roiY1;
-        if (scope == CoverageScope.ATLAS_UV_BOUNDS) {
-            final int[] roi = computeAtlasRoi(vertexFinite, px, py, indices, width, height);
-            if (roi == null) {
-                return new Report(
-                        Status.ANALYZED,
-                        scope,
-                        thresholds.alphaThreshold(),
-                        1,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0.0,
-                        0.0,
-                        outOfBoundsTriangles,
-                        0L,
-                        0L,
-                        List.copyOf(findings),
-                        findingCount,
-                        findings.size() < findingCount);
-            }
-            roiX0 = roi[0];
-            roiY0 = roi[1];
-            roiX1 = roi[2];
-            roiY1 = roi[3];
-        } else {
-            roiX0 = 0;
-            roiY0 = 0;
-            roiX1 = width;
-            roiY1 = height;
-        }
-
-        final int roiWidth = roiX1 - roiX0;
-        final int roiHeight = roiY1 - roiY0;
-        final int longestSide = Math.max(roiWidth, roiHeight);
-        final int pixelStep = Math.max(1, (longestSide + MAX_GRID_SIDE - 1) / MAX_GRID_SIDE);
-        final int gridWidth = (roiWidth + pixelStep - 1) / pixelStep;
-        final int gridHeight = (roiHeight + pixelStep - 1) / pixelStep;
-        final int sampledPixels = gridWidth * gridHeight;
-
-        final boolean[] opaque = new boolean[sampledPixels];
-        final int[] argb = pixels.argb();
         final int alphaThreshold = thresholds.alphaThreshold();
-        int opaquePixels = 0;
-        final int halfStep = pixelStep / 2;
-        for (int gy = 0; gy < gridHeight; gy++) {
-            final int sy = Math.min(roiY0 + gy * pixelStep + halfStep, roiY1 - 1);
-            final int srcRow = sy * width;
-            final int gridRow = gy * gridWidth;
-            for (int gx = 0; gx < gridWidth; gx++) {
-                final int sx = Math.min(roiX0 + gx * pixelStep + halfStep, roiX1 - 1);
-                final int alpha = (argb[srcRow + sx] >>> 24) & 0xFF;
-                if (alpha >= alphaThreshold) {
-                    opaque[gridRow + gx] = true;
-                    opaquePixels++;
-                }
-            }
-        }
+        final UvAlphaCoverageEvaluator.RasterMetrics metrics = UvAlphaCoverageEvaluator.evaluateRaster(
+                px, py, vertexFinite, indices, pixels, evaluatorScope, alphaThreshold, pixelTestBudget);
 
-        final boolean[] covered = new boolean[sampledPixels];
-        long scanlinesTested = 0L;
-        long pixelCellsTested = 0L;
-        boolean budgetExceeded = false;
-        final double invStep = 1.0 / pixelStep;
+        final double transparentCoverageFraction = metrics.coveredPixels() == 0
+                ? 0.0
+                : (double) metrics.transparentCoveredPixels() / metrics.coveredPixels();
+        final double uncoveredOpaqueFraction =
+                metrics.opaquePixels() == 0 ? 0.0 : (double) metrics.uncoveredOpaquePixels() / metrics.opaquePixels();
 
-        for (int t = 0; t < triangleCount; t++) {
-            final Integer raw0 = indices.get(t * 3);
-            final Integer raw1 = indices.get(t * 3 + 1);
-            final Integer raw2 = indices.get(t * 3 + 2);
-            if (!isValidVertexIndex(raw0, vertexCount)
-                    || !isValidVertexIndex(raw1, vertexCount)
-                    || !isValidVertexIndex(raw2, vertexCount)) {
-                continue;
-            }
-            final int i0 = raw0;
-            final int i1 = raw1;
-            final int i2 = raw2;
-            if (!vertexFinite[i0] || !vertexFinite[i1] || !vertexFinite[i2]) {
-                continue;
-            }
-            final double x0 = (px[i0] - roiX0) * invStep;
-            final double y0 = (py[i0] - roiY0) * invStep;
-            final double x1 = (px[i1] - roiX0) * invStep;
-            final double y1 = (py[i1] - roiY0) * invStep;
-            final double x2 = (px[i2] - roiX0) * invStep;
-            final double y2 = (py[i2] - roiY0) * invStep;
-
-            final double area2 = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
-            if (Math.abs(area2) <= DEGENERATE_AREA_EPSILON) {
-                continue;
-            }
-            final int minY = Math.max(0, (int) Math.floor(Math.min(y0, Math.min(y1, y2))));
-            final int maxY = Math.min(gridHeight - 1, (int) Math.floor(Math.max(y0, Math.max(y1, y2))));
-            final int minX = Math.max(0, (int) Math.floor(Math.min(x0, Math.min(x1, x2))));
-            final int maxX = Math.min(gridWidth - 1, (int) Math.floor(Math.max(x0, Math.max(x1, x2))));
-            if (minY > maxY || minX > maxX) {
-                continue;
-            }
-
-            final double sign = area2 > 0.0 ? 1.0 : -1.0;
-            final double eps = -EDGE_EPSILON_SCALE * Math.abs(area2);
-            final double dx01 = (x1 - x0) * sign;
-            final double dy01 = (y1 - y0) * sign;
-            final double dx12 = (x2 - x1) * sign;
-            final double dy12 = (y2 - y1) * sign;
-            final double dx20 = (x0 - x2) * sign;
-            final double dy20 = (y0 - y2) * sign;
-
-            final double startX = minX + 0.5;
-            final long spanWidth = (long) (maxX - minX + 1);
-            for (int y = minY; y <= maxY; y++) {
-                if (pixelCellsTested >= pixelTestBudget) {
-                    budgetExceeded = true;
-                    break;
-                }
-                final double sampleY = y + 0.5;
-                double e0 = dx01 * (sampleY - y0) - dy01 * (startX - x0);
-                double e1 = dx12 * (sampleY - y1) - dy12 * (startX - x1);
-                double e2 = dx20 * (sampleY - y2) - dy20 * (startX - x2);
-                final int rowOffset = y * gridWidth;
-                scanlinesTested++;
-                if (pixelCellsTested + spanWidth <= pixelTestBudget) {
-                    pixelCellsTested += spanWidth;
-                    for (int x = minX; x <= maxX; x++) {
-                        if (e0 >= eps && e1 >= eps && e2 >= eps) {
-                            covered[rowOffset + x] = true;
-                        }
-                        e0 -= dy01;
-                        e1 -= dy12;
-                        e2 -= dy20;
-                    }
-                } else {
-                    long remaining = pixelTestBudget - pixelCellsTested;
-                    for (int x = minX; x <= maxX && remaining > 0L; x++, remaining--) {
-                        if (e0 >= eps && e1 >= eps && e2 >= eps) {
-                            covered[rowOffset + x] = true;
-                        }
-                        e0 -= dy01;
-                        e1 -= dy12;
-                        e2 -= dy20;
-                        pixelCellsTested++;
-                    }
-                    budgetExceeded = true;
-                    break;
-                }
-            }
-            if (budgetExceeded) {
-                break;
-            }
-        }
-
-        int coveredPixels = 0;
-        int transparentCoveredPixels = 0;
-        int uncoveredOpaquePixels = 0;
-        for (int i = 0; i < sampledPixels; i++) {
-            if (covered[i]) {
-                coveredPixels++;
-                if (!opaque[i]) {
-                    transparentCoveredPixels++;
-                }
-            } else if (opaque[i]) {
-                uncoveredOpaquePixels++;
-            }
-        }
-
-        final double transparentCoverageFraction =
-                coveredPixels == 0 ? 0.0 : (double) transparentCoveredPixels / coveredPixels;
-        final double uncoveredOpaqueFraction = opaquePixels == 0 ? 0.0 : (double) uncoveredOpaquePixels / opaquePixels;
-
-        if (!budgetExceeded) {
+        if (!metrics.budgetExceeded()) {
             if (uncoveredOpaqueFraction > thresholds.maximumUncoveredOpaqueFraction()) {
                 findingCount++;
                 if (findings.size() < maxFindings) {
@@ -584,20 +422,20 @@ public final class McpUvAlphaCoverage {
         }
 
         return new Report(
-                budgetExceeded ? Status.BUDGET_EXCEEDED : Status.ANALYZED,
+                metrics.budgetExceeded() ? Status.BUDGET_EXCEEDED : Status.ANALYZED,
                 scope,
                 alphaThreshold,
-                pixelStep,
-                sampledPixels,
-                coveredPixels,
-                transparentCoveredPixels,
-                opaquePixels,
-                uncoveredOpaquePixels,
+                metrics.pixelStep(),
+                metrics.sampledPixels(),
+                metrics.coveredPixels(),
+                metrics.transparentCoveredPixels(),
+                metrics.opaquePixels(),
+                metrics.uncoveredOpaquePixels(),
                 transparentCoverageFraction,
                 uncoveredOpaqueFraction,
                 outOfBoundsTriangles,
-                scanlinesTested,
-                pixelCellsTested,
+                metrics.scanlinesTested(),
+                metrics.pixelCellsTested(),
                 List.copyOf(findings),
                 findingCount,
                 findings.size() < findingCount);
@@ -640,55 +478,6 @@ public final class McpUvAlphaCoverage {
                 entry("outOfBoundsTriangles", nonNegativeInteger()),
                 entry("scanlinesTested", nonNegativeInteger()),
                 entry("pixelCellsTested", nonNegativeInteger())));
-    }
-
-    private static boolean isValidVertexIndex(final Integer index, final int vertexCount) {
-        return index != null && index >= 0 && index < vertexCount;
-    }
-
-    private static int[] computeAtlasRoi(
-            final boolean[] vertexFinite,
-            final double[] px,
-            final double[] py,
-            final List<Integer> indices,
-            final int width,
-            final int height) {
-        double minX = Double.POSITIVE_INFINITY;
-        double minY = Double.POSITIVE_INFINITY;
-        double maxX = Double.NEGATIVE_INFINITY;
-        double maxY = Double.NEGATIVE_INFINITY;
-        if (!indices.isEmpty()) {
-            for (Integer rawIndex : indices) {
-                if (isValidVertexIndex(rawIndex, vertexFinite.length) && vertexFinite[rawIndex]) {
-                    final int index = rawIndex;
-                    minX = Math.min(minX, px[index]);
-                    minY = Math.min(minY, py[index]);
-                    maxX = Math.max(maxX, px[index]);
-                    maxY = Math.max(maxY, py[index]);
-                }
-            }
-        } else {
-            for (int i = 0; i < vertexFinite.length; i++) {
-                if (vertexFinite[i]) {
-                    minX = Math.min(minX, px[i]);
-                    minY = Math.min(minY, py[i]);
-                    maxX = Math.max(maxX, px[i]);
-                    maxY = Math.max(maxY, py[i]);
-                }
-            }
-        }
-        if (!Double.isFinite(minX) || !Double.isFinite(minY)) {
-            return null;
-        }
-        final int x0 = clampInt((int) Math.floor(minX) - ATLAS_UV_BOUNDS_PAD_PIXELS, 0, width - 1);
-        final int y0 = clampInt((int) Math.floor(minY) - ATLAS_UV_BOUNDS_PAD_PIXELS, 0, height - 1);
-        final int x1 = clampInt((int) Math.ceil(maxX) + ATLAS_UV_BOUNDS_PAD_PIXELS, x0 + 1, width);
-        final int y1 = clampInt((int) Math.ceil(maxY) + ATLAS_UV_BOUNDS_PAD_PIXELS, y0 + 1, height);
-        return new int[] {x0, y0, x1, y1};
-    }
-
-    private static int clampInt(final int value, final int min, final int max) {
-        return Math.max(min, Math.min(max, value));
     }
 
     private static Double maxFiniteExcursion(final double a, final double b, final double c) {

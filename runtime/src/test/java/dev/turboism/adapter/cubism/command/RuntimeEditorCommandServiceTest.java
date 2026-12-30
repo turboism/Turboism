@@ -53,6 +53,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class RuntimeEditorCommandServiceTest {
@@ -661,6 +662,77 @@ class RuntimeEditorCommandServiceTest {
                     writeService.execute(request).status(),
                     command.id() + " must execute when cubism.write and file.read are granted");
             assertEquals(1, calls.get());
+        }
+    }
+
+    @Test
+    void documentMutatingImportCommandsRequireModelWriteInAdditionToFileRead() {
+        for (EditorFileCommand command : List.of(
+                EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION,
+                EditorFileCommand.MODELING_TEMPLATE,
+                EditorFileCommand.IMPORT_MOTION)) {
+            AtomicInteger calls = new AtomicInteger();
+            AtomicInteger resolutions = new AtomicInteger();
+            var readOnlyService = new RuntimeEditorCommandService(
+                    adapter(calls),
+                    gate(List.of(
+                            permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION),
+                            permission(PermissionIds.TURBOISM_FILE_READ))),
+                    request -> {
+                        resolutions.incrementAndGet();
+                        return new ResolvedEditorFileCommand(
+                                request.command(), Path.of("fixture.bin"), request.overwritePolicy());
+                    });
+            var request = new EditorFileCommandRequest(
+                    command, handle(UserFileMode.READ, "fixture.bin", false), EditorOverwritePolicy.REJECT_EXISTING);
+            assertEquals(
+                    EditorCommandResult.Status.PERMISSION_DENIED,
+                    readOnlyService.execute(request).status(),
+                    command.id() + " must require cubism.write");
+            assertEquals(0, resolutions.get(), command.id() + " must not consume file handle on permission denial");
+            assertEquals(0, calls.get());
+
+            var writeService = new RuntimeEditorCommandService(
+                    adapter(calls),
+                    gate(List.of(
+                            permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION),
+                            permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_WRITE_PERMISSION),
+                            permission(PermissionIds.TURBOISM_FILE_READ))),
+                    req -> new ResolvedEditorFileCommand(req.command(), Path.of("fixture.bin"), req.overwritePolicy()));
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    writeService.execute(request).status(),
+                    command.id() + " must execute when cubism.write and file.read are granted");
+            assertEquals(1, calls.get());
+        }
+    }
+
+    @Test
+    void everyEditorFileCommandDeclaresExpectedPermissionSet() {
+        for (final EditorFileCommand command : EditorFileCommand.values()) {
+            final Set<String> required = RuntimeEditorCommandService.filePermissions(command);
+            if (command.mode() == UserFileMode.READ) {
+                assertEquals(
+                        Set.of(
+                                RuntimeEditorCommandService.WRITE_PERMISSION,
+                                RuntimeEditorCommandService.READ_PERMISSION,
+                                PermissionIds.TURBOISM_FILE_READ),
+                        required,
+                        () -> "READ file command must require model write, model read, and file read: " + command);
+            } else if (command == EditorFileCommand.EXPORT_VIDEO) {
+                assertEquals(
+                        Set.of(
+                                PermissionIds.TURBOISM_PROCESS,
+                                RuntimeEditorCommandService.WRITE_PERMISSION,
+                                PermissionIds.TURBOISM_FILE_WRITE),
+                        required,
+                        () -> "EXPORT_VIDEO must require process, model write, and file write: " + command);
+            } else {
+                assertEquals(
+                        Set.of(RuntimeEditorCommandService.WRITE_PERMISSION, PermissionIds.TURBOISM_FILE_WRITE),
+                        required,
+                        () -> "WRITE file command must require model write and file write: " + command);
+            }
         }
     }
 
@@ -1609,5 +1681,261 @@ class RuntimeEditorCommandServiceTest {
         assertEquals(
                 List.of(CubismOperation.MANAGE_ANIMATION_RESOURCES, CubismOperation.MANAGE_ANIMATION_RESOURCES),
                 observedOperations);
+    }
+
+    @Test
+    void publishesSemanticLifecycleForMappedAndFallbackEditorCommandsOnSuccessFailureAndRejection() {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final SemanticOperationLifecycleCoordinator semanticCoordinator = new SemanticOperationLifecycleCoordinator();
+        semanticCoordinator.attachEventBroker(broker);
+        final RuntimeEventBroker.Owner observer = broker.admit("semantic.editor-commands.observe");
+        final List<String> phases = new CopyOnWriteArrayList<>();
+        final List<CubismOperationOrigin> origins = new CopyOnWriteArrayList<>();
+        broker.subscribe(observer.key(), CubismOperationLifecycleEvent.class, event -> {
+            origins.add(event.operation().origin());
+            if (event instanceof CubismOperationLifecycleEvent.Before) {
+                phases.add("BEFORE:" + event.operation().operation() + ":"
+                        + event.operation().subjectId().orElse(""));
+            } else if (event instanceof CubismOperationLifecycleEvent.On) {
+                phases.add("ON:" + event.operation().operation() + ":"
+                        + event.operation().subjectId().orElse(""));
+            } else if (event instanceof CubismOperationLifecycleEvent.After after) {
+                phases.add("AFTER:" + event.operation().operation() + ":" + after.confirmed() + ":"
+                        + event.operation().subjectId().orElse(""));
+            }
+        });
+        observer.activate();
+
+        final AtomicReference<EditorCommandResult.Status> nextStatus =
+                new AtomicReference<>(EditorCommandResult.Status.EXECUTED);
+        final EditorCommandAdapter controllableAdapter = new EditorCommandAdapter() {
+            @Override
+            public Set<EditorCommand> available() {
+                return Set.of(EditorCommand.values());
+            }
+
+            @Override
+            public EditorCommandResult execute(final EditorCommand command) {
+                return new EditorCommandResult(nextStatus.get(), command.id());
+            }
+
+            @Override
+            public EditorCommandResult execute(final ResolvedEditorFileCommand command) {
+                return new EditorCommandResult(
+                        nextStatus.get(), command.command().id());
+            }
+
+            @Override
+            public EditorCommandResult execute(final EditorParameterizedRequest request) {
+                return new EditorCommandResult(nextStatus.get(), request.commandId());
+            }
+        };
+
+        final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                controllableAdapter, fullFileAndModelGate(), request -> null, () -> true, semanticCoordinator);
+
+        // 1. Success for explicitly mapped commands and representative fallback commands
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                service.execute(EditorCommand.RELOAD_MODEL).status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                service.execute(EditorCommand.SAVE).status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                service.execute(EditorCommand.NEW_MODEL).status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                service.execute(EditorCommand.UNDO).status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                service.execute(EditorCommand.REDO).status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                service.execute(EditorCommand.DELETE).status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                service.execute(EditorCommand.PASTE).status());
+
+        assertEquals(
+                List.of(
+                        "BEFORE:RELOAD_DOCUMENT:reload.model",
+                        "ON:RELOAD_DOCUMENT:reload.model",
+                        "AFTER:RELOAD_DOCUMENT:true:reload.model",
+                        "BEFORE:SAVE_DOCUMENT:save",
+                        "ON:SAVE_DOCUMENT:save",
+                        "AFTER:SAVE_DOCUMENT:true:save",
+                        "BEFORE:OPEN_DOCUMENT:new.model",
+                        "ON:OPEN_DOCUMENT:new.model",
+                        "AFTER:OPEN_DOCUMENT:true:new.model",
+                        "BEFORE:UNDO:undo",
+                        "ON:UNDO:undo",
+                        "AFTER:UNDO:true:undo",
+                        "BEFORE:REDO:redo",
+                        "ON:REDO:redo",
+                        "AFTER:REDO:true:redo",
+                        "BEFORE:EXECUTE_EDITOR_COMMAND:delete",
+                        "ON:EXECUTE_EDITOR_COMMAND:delete",
+                        "AFTER:EXECUTE_EDITOR_COMMAND:true:delete",
+                        "BEFORE:EXECUTE_EDITOR_COMMAND:paste",
+                        "ON:EXECUTE_EDITOR_COMMAND:paste",
+                        "AFTER:EXECUTE_EDITOR_COMMAND:true:paste"),
+                List.copyOf(phases));
+        assertTrue(origins.stream().allMatch(origin -> origin == CubismOperationOrigin.TURBOISM_API));
+
+        // 2. Failure and rejection emit Before + After(false) without On
+        phases.clear();
+        nextStatus.set(EditorCommandResult.Status.FAILED);
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                service.execute(EditorCommand.SAVE).status());
+        nextStatus.set(EditorCommandResult.Status.REJECTED);
+        assertEquals(
+                EditorCommandResult.Status.REJECTED,
+                service.execute(EditorCommand.DELETE).status());
+        assertEquals(
+                List.of(
+                        "BEFORE:SAVE_DOCUMENT:save",
+                        "AFTER:SAVE_DOCUMENT:false:save",
+                        "BEFORE:EXECUTE_EDITOR_COMMAND:delete",
+                        "AFTER:EXECUTE_EDITOR_COMMAND:false:delete"),
+                List.copyOf(phases));
+
+        // 3. Permission denied and unavailable emit no semantic lifecycle events
+        phases.clear();
+        final RuntimeEditorCommandService deniedService = new RuntimeEditorCommandService(
+                controllableAdapter, gate(List.of()), request -> null, () -> true, semanticCoordinator);
+        assertEquals(
+                EditorCommandResult.Status.PERMISSION_DENIED,
+                deniedService.execute(EditorCommand.SAVE).status());
+        final RuntimeEditorCommandService inactiveService = new RuntimeEditorCommandService(
+                controllableAdapter, fullFileAndModelGate(), request -> null, () -> false, semanticCoordinator);
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                inactiveService.execute(EditorCommand.DELETE).status());
+        assertTrue(phases.isEmpty());
+    }
+
+    @Test
+    void csvExportModelIdsPublishesExportProjectLifecycleOnSuccessFailureRejectionAndSkipsOnVeto() {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final SemanticOperationLifecycleCoordinator semanticCoordinator = new SemanticOperationLifecycleCoordinator();
+        semanticCoordinator.attachEventBroker(broker);
+        final ExportLifecycleCoordinator exportCoordinator = new ExportLifecycleCoordinator();
+        exportCoordinator.attachEventBroker(broker);
+
+        final RuntimeEventBroker.Owner observer = broker.admit("semantic.csv-export.observe");
+        final List<String> semanticPhases = new CopyOnWriteArrayList<>();
+        broker.subscribe(observer.key(), CubismOperationLifecycleEvent.class, event -> {
+            if (event instanceof CubismOperationLifecycleEvent.Before) {
+                semanticPhases.add("BEFORE:" + event.operation().operation() + ":"
+                        + event.operation().subjectId().orElse(""));
+            } else if (event instanceof CubismOperationLifecycleEvent.On) {
+                semanticPhases.add("ON:" + event.operation().operation() + ":"
+                        + event.operation().subjectId().orElse(""));
+            } else if (event instanceof CubismOperationLifecycleEvent.After after) {
+                semanticPhases.add("AFTER:" + event.operation().operation() + ":" + after.confirmed() + ":"
+                        + event.operation().subjectId().orElse(""));
+            }
+        });
+        observer.activate();
+
+        final AtomicBoolean shouldVeto = new AtomicBoolean(false);
+        final RuntimeEventBroker.Owner vetoOwner = broker.admit("semantic.csv-export.veto");
+        broker.subscribe(vetoOwner.key(), ExportLifecycleEvent.BeforeVeto.class, event -> {
+            if (shouldVeto.get()) {
+                event.cancel("blocked by test");
+            }
+        });
+        vetoOwner.activate();
+
+        final AtomicReference<EditorCommandResult.Status> nextStatus =
+                new AtomicReference<>(EditorCommandResult.Status.EXECUTED);
+        final AtomicBoolean failResolve = new AtomicBoolean(false);
+        final AtomicInteger adapterCalls = new AtomicInteger();
+        final EditorCommandAdapter controllableAdapter = new EditorCommandAdapter() {
+            @Override
+            public Set<EditorCommand> available() {
+                return Set.of();
+            }
+
+            @Override
+            public EditorCommandResult execute(final EditorCommand command) {
+                return new EditorCommandResult(nextStatus.get(), command.id());
+            }
+
+            @Override
+            public EditorCommandResult execute(final ResolvedEditorFileCommand command) {
+                adapterCalls.incrementAndGet();
+                return new EditorCommandResult(
+                        nextStatus.get(), command.command().id());
+            }
+
+            @Override
+            public EditorCommandResult execute(final EditorParameterizedRequest request) {
+                return new EditorCommandResult(nextStatus.get(), request.commandId());
+            }
+        };
+
+        final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                controllableAdapter,
+                fullFileAndModelGate(),
+                request -> failResolve.get()
+                        ? null
+                        : new ResolvedEditorFileCommand(
+                                request.command(),
+                                Path.of("/tmp/" + request.file().displayName()),
+                                request.overwritePolicy(),
+                                false),
+                () -> true,
+                semanticCoordinator,
+                exportCoordinator);
+
+        final EditorFileCommandRequest request = new EditorFileCommandRequest(
+                EditorFileCommand.CSV_EXPORT_MODEL_IDS,
+                handle(UserFileMode.WRITE, "ids.csv", false),
+                EditorOverwritePolicy.REPLACE_EXISTING);
+
+        // 1. Success -> Before, On, After(true)
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED, service.execute(request).status());
+        assertEquals(
+                List.of(
+                        "BEFORE:EXPORT_PROJECT:csv.export.model.ids",
+                        "ON:EXPORT_PROJECT:csv.export.model.ids",
+                        "AFTER:EXPORT_PROJECT:true:csv.export.model.ids"),
+                List.copyOf(semanticPhases));
+
+        // 2. Failure -> Before, After(false) without On
+        semanticPhases.clear();
+        nextStatus.set(EditorCommandResult.Status.FAILED);
+        assertEquals(EditorCommandResult.Status.FAILED, service.execute(request).status());
+        assertEquals(
+                List.of(
+                        "BEFORE:EXPORT_PROJECT:csv.export.model.ids",
+                        "AFTER:EXPORT_PROJECT:false:csv.export.model.ids"),
+                List.copyOf(semanticPhases));
+
+        // 3. Resolution rejection -> publishRejectedIfMapped emits Before, After(false)
+        semanticPhases.clear();
+        nextStatus.set(EditorCommandResult.Status.EXECUTED);
+        failResolve.set(true);
+        assertEquals(
+                EditorCommandResult.Status.REJECTED, service.execute(request).status());
+        assertEquals(
+                List.of(
+                        "BEFORE:EXPORT_PROJECT:csv.export.model.ids",
+                        "AFTER:EXPORT_PROJECT:false:csv.export.model.ids"),
+                List.copyOf(semanticPhases));
+
+        // 4. BeforeVeto cancellation -> no adapter call and no semantic lifecycle event
+        semanticPhases.clear();
+        failResolve.set(false);
+        shouldVeto.set(true);
+        final int callsBeforeVeto = adapterCalls.get();
+        assertEquals(
+                EditorCommandResult.Status.REJECTED, service.execute(request).status());
+        assertEquals(callsBeforeVeto, adapterCalls.get());
+        assertTrue(semanticPhases.isEmpty(), "ExportLifecycleEvent.BeforeVeto must suppress semantic lifecycle");
     }
 }

@@ -3,6 +3,7 @@ package dev.turboism.bootstrap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Per-thread cost counters for one hook installation.
@@ -86,5 +87,82 @@ final class HookInstallCostProbe {
                 + " loadedCaptures=" + cost[2]
                 + " loadedCaptureMs=" + TimeUnit.NANOSECONDS.toMillis(cost[3])
                 + steps;
+    }
+
+    /** Thread-safe per-phase telemetry accumulated across pre-capture, bind workers, and weave. */
+    static final class PhaseTotals {
+        final AtomicLong loadedCaptures = new AtomicLong();
+        final AtomicLong loadedCaptureNanos = new AtomicLong();
+        final AtomicLong referenceReads = new AtomicLong();
+        final AtomicLong referenceReadNanos = new AtomicLong();
+        final AtomicLong prepareNanos = new AtomicLong();
+        final AtomicLong precaptureNanos = new AtomicLong();
+        final AtomicLong bindNanos = new AtomicLong();
+        final AtomicLong prepareWallNanos = new AtomicLong();
+        final AtomicLong retransformNanos = new AtomicLong();
+        final AtomicLong batchRetransforms = new AtomicLong();
+
+        void recordProbeTotals() {
+            final long captures = loadedCaptures();
+            final long captureNanos = loadedCaptureNanos();
+            if (captures > 0L) {
+                loadedCaptures.addAndGet(captures);
+                loadedCaptureNanos.addAndGet(captureNanos);
+            }
+            final long refs = referenceReads();
+            final long refNanos = referenceReadNanos();
+            if (refs > 0L) {
+                referenceReads.addAndGet(refs);
+                referenceReadNanos.addAndGet(refNanos);
+            }
+            final long prepNanos = stepNanos("prepareMs");
+            if (prepNanos > 0L) {
+                prepareNanos.addAndGet(prepNanos);
+            }
+        }
+
+        String recordAndFormatCompletion(
+                final HookContributor.Phase phase,
+                final HookEnvironment environment,
+                final int installedCount,
+                final int totalCount,
+                final long elapsedMs) {
+            final long captures = loadedCaptures.get();
+            final long captureMs = TimeUnit.NANOSECONDS.toMillis(loadedCaptureNanos.get());
+            final long refs = referenceReads.get();
+            final long refMs = TimeUnit.NANOSECONDS.toMillis(referenceReadNanos.get());
+            final long prepMs = TimeUnit.NANOSECONDS.toMillis(prepareNanos.get());
+            final long precapMs = TimeUnit.NANOSECONDS.toMillis(precaptureNanos.get());
+            final long bindMillis = TimeUnit.NANOSECONDS.toMillis(bindNanos.get());
+            final long prepWallMs = TimeUnit.NANOSECONDS.toMillis(prepareWallNanos.get());
+            final long retransMs = TimeUnit.NANOSECONDS.toMillis(retransformNanos.get());
+            final long batchCount = batchRetransforms.get();
+            environment
+                    .startupTimeline()
+                    .ifPresent(timeline -> timeline.recordHookPhase(
+                            phase.name(),
+                            elapsedMs,
+                            captures,
+                            captureMs,
+                            batchCount,
+                            precapMs,
+                            bindMillis,
+                            prepWallMs,
+                            retransMs,
+                            refs,
+                            refMs));
+            return "Turboism hook phase " + phase + " completed: installed=" + installedCount + " of " + totalCount
+                    + " elapsedMs=" + elapsedMs
+                    + " precaptureMs=" + precapMs
+                    + " bindMs=" + bindMillis
+                    + " prepareWallMs=" + prepWallMs
+                    + " retransformMs=" + retransMs
+                    + " loadedCaptures=" + captures
+                    + " loadedCaptureMs=" + captureMs
+                    + " referenceReads=" + refs
+                    + " referenceReadMs=" + refMs
+                    + " prepareMs=" + prepMs
+                    + " batchRetransforms=" + batchCount;
+        }
     }
 }
