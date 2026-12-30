@@ -28,14 +28,23 @@ import java.util.concurrent.CompletableFuture;
  */
 public final class ProtectedExportSettings {
 
+    /** Configuration schema identifier for protected-export hardening settings. */
     public static final String CONFIG_ID = "protected-export.hardening";
+    /** Relative config file path under the plugin config root. */
     public static final String CONFIG_PATH = "protected-export/hardening.cfg";
+    /** Settings tab identifier in the shared Plugin Settings window. */
     public static final String SETTINGS_TAB_ID = "protected-export";
+    /** Settings section identifier for hardening options. */
     public static final String SECTION_HARDENING_ID = "protected-export.section.hardening";
+    /** Settings section identifier for visible texture-gutter watermark options. */
     public static final String SECTION_VISIBLE_WATERMARK_ID = "protected-export.section.visible-watermark";
+    /** Settings section identifier for invisible forensic watermark options. */
     public static final String SECTION_WATERMARK_ID = "protected-export.section.watermark";
+    /** Settings section identifier for preserve allowlists. */
     public static final String SECTION_ALLOWLIST_ID = "protected-export.section.allowlist";
+    /** Note control identifier for visible watermark placeholder hints. */
     public static final String VISIBLE_WATERMARK_HINT_NOTE_ID = "protected-export.visible-watermark-hint-note";
+    /** Note control identifier for forensic watermark placeholder hints. */
     public static final String WATERMARK_HINT_NOTE_ID = "protected-export.watermark-placeholders-note";
 
     private static final int SCHEMA_VERSION = 1;
@@ -57,75 +66,106 @@ public final class ProtectedExportSettings {
     private static final String CONTROL_ID_PREFIX = "protected-export.";
     private static final String HASH_PREFIX = "#";
 
+    /** CDI mode that strips all display info metadata. */
     public static final String CDI_STRIP = "STRIP";
+    /** CDI mode that keeps only external/allowlisted display info entries. */
     public static final String CDI_FILTER_EXTERNAL = "FILTER_EXTERNAL";
+    /** CDI mode that preserves display info unchanged. */
     public static final String CDI_KEEP = "KEEP";
+    /** Deformer mode that strictly flattens all deformers. */
     public static final String DEFORMER_STRICT_FLATTEN = "STRICT_FLATTEN";
+    /** Deformer mode that uses hybrid obfuscation. */
     public static final String DEFORMER_HYBRID_OBFUSCATE = "HYBRID_OBFUSCATE";
+    /** Default template for the invisible forensic watermark payload. */
     public static final String DEFAULT_WATERMARK_PAYLOAD = "%time%-%guid%";
+    /** Default text template for the visible texture-gutter watermark. */
     public static final String DEFAULT_VISIBLE_WATERMARK_TEXT = "PROTECTED - %time%";
+    /** Default hex color for the visible texture-gutter watermark. */
     public static final String DEFAULT_VISIBLE_WATERMARK_COLOR = "#E02424";
 
+    /** Config key enabling part ID obfuscation. */
     public static final ConfigKey<Boolean> OBFUSCATE_PARTS =
             new ConfigKey<>(CONFIG_ID, "obfuscate-parts", true, ConfigCodecs.booleanValue());
+    /** Config key enabling part hierarchy flattening. */
     public static final ConfigKey<Boolean> FLATTEN_PART_HIERARCHY =
             new ConfigKey<>(CONFIG_ID, "flatten-part-hierarchy", true, ConfigCodecs.booleanValue());
+    /** Config key selecting the CDI display-info handling mode. */
     public static final ConfigKey<String> CDI_MODE =
             new ConfigKey<>(CONFIG_ID, "cdi-mode", CDI_STRIP, ConfigCodecs.stringValue(MAX_MODE_LEN));
+    /** Config key enabling internal parameter ID obfuscation. */
     public static final ConfigKey<Boolean> OBFUSCATE_INTERNAL_PARAMETERS =
             new ConfigKey<>(CONFIG_ID, "obfuscate-internal-parameters", true, ConfigCodecs.booleanValue());
+    /** Config key enabling glue ID obfuscation. */
     public static final ConfigKey<Boolean> OBFUSCATE_GLUE_IDS =
             new ConfigKey<>(CONFIG_ID, "obfuscate-glue-ids", true, ConfigCodecs.booleanValue());
+    /** Config key enabling ArtMesh merging during export hardening. */
     public static final ConfigKey<Boolean> MERGE_ART_MESHES =
             new ConfigKey<>(CONFIG_ID, "merge-art-meshes", true, ConfigCodecs.booleanValue());
+    /** Config key enabling texture atlas scrambling. */
     public static final ConfigKey<Boolean> SCRAMBLE_TEXTURE_ATLAS =
             new ConfigKey<>(CONFIG_ID, "scramble-texture-atlas", true, ConfigCodecs.booleanValue());
+    /** Config key selecting the deformer hardening mode. */
     public static final ConfigKey<String> DEFORMER_MODE = new ConfigKey<>(
             CONFIG_ID, "deformer-mode", DEFORMER_HYBRID_OBFUSCATE, ConfigCodecs.stringValue(MAX_MODE_LEN));
+    /** Config key bounding keyforms per mesh. */
     public static final ConfigKey<Integer> MAX_KEYFORMS_PER_MESH = new ConfigKey<>(
             CONFIG_ID,
             "max-keyforms-per-mesh",
             DEFAULT_KEYFORMS_BUDGET,
             ConfigCodecs.boundedInt(MIN_KEYFORMS_BUDGET, MAX_KEYFORMS_BUDGET));
+    /** Config key enabling the visible texture-gutter watermark. */
     public static final ConfigKey<Boolean> VISIBLE_WATERMARK_ENABLED =
             new ConfigKey<>(CONFIG_ID, "visible-watermark-enabled", false, ConfigCodecs.booleanValue());
+    /** Config key for the visible watermark text template. */
     public static final ConfigKey<String> VISIBLE_WATERMARK_TEXT = new ConfigKey<>(
             CONFIG_ID,
             "visible-watermark-text",
             DEFAULT_VISIBLE_WATERMARK_TEXT,
             ConfigCodecs.stringValue(MAX_WATERMARK_TEXT_LEN));
+    /** Config key for the visible watermark hex color. */
     public static final ConfigKey<String> VISIBLE_WATERMARK_COLOR = new ConfigKey<>(
             CONFIG_ID,
             "visible-watermark-color",
             DEFAULT_VISIBLE_WATERMARK_COLOR,
             ConfigCodecs.stringValue(MAX_COLOR_LEN));
+    /** Config key for the visible watermark opacity percentage. */
     public static final ConfigKey<Integer> VISIBLE_WATERMARK_OPACITY = new ConfigKey<>(
             CONFIG_ID,
             "visible-watermark-opacity",
             DEFAULT_VISIBLE_OPACITY,
             ConfigCodecs.boundedInt(MIN_VISIBLE_OPACITY, MAX_VISIBLE_OPACITY));
+    /** Config key enabling the invisible forensic watermark. */
     public static final ConfigKey<Boolean> WATERMARK_ENABLED =
             new ConfigKey<>(CONFIG_ID, "watermark-enabled", false, ConfigCodecs.booleanValue());
+    /** Config key enabling the pre-export forensic watermark prompt. */
     public static final ConfigKey<Boolean> WATERMARK_PROMPT_ON_EXPORT =
             new ConfigKey<>(CONFIG_ID, "watermark-prompt-on-export", false, ConfigCodecs.booleanValue());
+    /** Config key for the forensic watermark author field. */
     public static final ConfigKey<String> WATERMARK_AUTHOR =
             new ConfigKey<>(CONFIG_ID, "watermark-author", "", ConfigCodecs.stringValue(MAX_WATERMARK_TEXT_LEN));
+    /** Config key for the forensic watermark recipient field. */
     public static final ConfigKey<String> WATERMARK_RECIPIENT =
             new ConfigKey<>(CONFIG_ID, "watermark-recipient", "", ConfigCodecs.stringValue(MAX_WATERMARK_TEXT_LEN));
+    /** Config key for the forensic watermark note field. */
     public static final ConfigKey<String> WATERMARK_NOTE =
             new ConfigKey<>(CONFIG_ID, "watermark-note", "", ConfigCodecs.stringValue(MAX_WATERMARK_TEXT_LEN));
+    /** Config key for the forensic watermark payload template. */
     public static final ConfigKey<String> WATERMARK_PAYLOAD = new ConfigKey<>(
             CONFIG_ID,
             "watermark-payload",
             DEFAULT_WATERMARK_PAYLOAD,
             ConfigCodecs.stringValue(MAX_WATERMARK_TEXT_LEN));
+    /** Config key for the forensic watermark secret key. */
     public static final ConfigKey<String> WATERMARK_SECRET =
             new ConfigKey<>(CONFIG_ID, "watermark-secret", "", ConfigCodecs.stringValue(MAX_WATERMARK_TEXT_LEN));
+    /** Config key for the comma-separated list of preserved part IDs. */
     public static final ConfigKey<String> PRESERVE_PART_IDS =
             new ConfigKey<>(CONFIG_ID, "preserve-part-ids", "", ConfigCodecs.stringValue(MAX_ALLOWLIST_LEN));
+    /** Config key for the comma-separated list of preserved parameter IDs. */
     public static final ConfigKey<String> PRESERVE_PARAMETER_IDS =
             new ConfigKey<>(CONFIG_ID, "preserve-parameter-ids", "", ConfigCodecs.stringValue(MAX_ALLOWLIST_LEN));
 
+    /** Typed configuration schema registering all protected-export keys. */
     public static final ConfigSchema SCHEMA = new ConfigSchema(
             CONFIG_ID,
             CONFIG_PATH,
@@ -156,6 +196,11 @@ public final class ProtectedExportSettings {
 
     private final PluginConfigRegistry config;
 
+    /**
+     * Creates a settings controller bound to the given plugin config registry.
+     *
+     * @param config plugin configuration registry
+     */
     public ProtectedExportSettings(final PluginConfigRegistry config) {
         this.config = Objects.requireNonNull(config, "config");
     }
@@ -163,6 +208,10 @@ public final class ProtectedExportSettings {
     /**
      * Registers the typed hardening schema and contributes grouped, sectioned controls to the
      * shared Plugin Settings window when UI contribution is available.
+     *
+     * @param localization plugin localization bundle
+     * @param ui optional UI host capability service
+     * @return registration handle that unregisters all contributed settings controls
      */
     public Registration register(final PluginLocalization localization, final UiHostCapabilityService ui) {
         Objects.requireNonNull(localization, "localization");
@@ -186,7 +235,12 @@ public final class ProtectedExportSettings {
         return () -> closeReverse(handles);
     }
 
-    /** Builds the ordered, sectioned settings contributions grouped by domain and control type. */
+    /**
+     * Builds the ordered, sectioned settings contributions grouped by domain and control type.
+     *
+     * @param localization plugin localization bundle
+     * @return immutable list of settings contributions
+     */
     public List<SettingsContribution> buildContributions(final PluginLocalization localization) {
         final ConfigRevisionBridge bridge = new ConfigRevisionBridge(config);
         final SettingsTab tab = new SettingsTab(SETTINGS_TAB_ID, localization.text("plugin.name"));
@@ -334,6 +388,8 @@ public final class ProtectedExportSettings {
     /**
      * Reads the currently configured watermark payload template asynchronously, defaulting to
      * {@link #DEFAULT_WATERMARK_PAYLOAD} on unavailability or failure.
+     *
+     * @return future yielding the configured watermark payload template
      */
     public CompletableFuture<String> readWatermarkPayloadAsync() {
         return readStringKeyAsync(WATERMARK_PAYLOAD);
@@ -342,6 +398,8 @@ public final class ProtectedExportSettings {
     /**
      * Reads the currently configured watermark secret asynchronously, returning an empty string
      * on unavailability or failure.
+     *
+     * @return future yielding the configured watermark secret
      */
     public CompletableFuture<String> readWatermarkSecretAsync() {
         return readStringKeyAsync(WATERMARK_SECRET);
@@ -377,6 +435,12 @@ public final class ProtectedExportSettings {
                 validator);
     }
 
+    /**
+     * Validates and normalizes a 6-digit RGB hex color string, returning {@code null} when invalid.
+     *
+     * @param raw user-supplied hex color string
+     * @return normalized {@code #RRGGBB} string, or {@code null} if invalid
+     */
     public static String parseValidHexOrNull(final String raw) {
         if (raw == null || raw.isBlank()) {
             return null;

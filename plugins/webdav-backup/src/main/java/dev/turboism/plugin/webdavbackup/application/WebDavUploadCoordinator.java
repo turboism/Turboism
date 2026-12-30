@@ -28,18 +28,55 @@ public final class WebDavUploadCoordinator {
 
     /** Callbacks into plugin state and executors needed for upload coordination. */
     public interface Host {
+        /**
+         * Returns whether the plugin is currently enabled.
+         *
+         * @return {@code true} when enabled
+         */
         boolean isEnabled();
 
+        /**
+         * Returns the active plugin context, or {@code null} when disabled.
+         *
+         * @return active plugin context or {@code null}
+         */
         PluginContext currentContext();
 
+        /**
+         * Returns the active plugin context, throwing if unavailable.
+         *
+         * @return active plugin context
+         */
         PluginContext requireContext();
 
+        /**
+         * Resolves or rebuilds the WebDAV sync target for the given context.
+         *
+         * @param ctx active plugin context
+         * @return resolved sync target, or {@code null} if unconfigured
+         */
         WebDavSyncTarget resolveOrRebuildTarget(PluginContext ctx);
 
+        /**
+         * Returns whether WebDAV synchronization is enabled in settings.
+         *
+         * @return {@code true} when sync is enabled
+         */
         boolean isSyncEnabled();
 
+        /**
+         * Returns the executor service used for concurrent batch uploads.
+         *
+         * @return upload worker executor, or {@code null} when shut down
+         */
         ExecutorService batchUploadWorkers();
 
+        /**
+         * Displays a failure status notification for the given file name.
+         *
+         * @param active active plugin context
+         * @param fileName name of the file that failed to upload
+         */
         void notifyFailureStatus(PluginContext active, String fileName);
     }
 
@@ -49,6 +86,15 @@ public final class WebDavUploadCoordinator {
     private final Set<String> scannedArtifacts;
     private final AtomicLong uploadSequence;
 
+    /**
+     * Creates an upload coordinator backed by the plugin host and shared tracking collections.
+     *
+     * @param host callbacks into owning plugin state
+     * @param syncHistory sync history recorder
+     * @param pendingTempArtifacts set tracking temporary artifacts awaiting cleanup
+     * @param scannedArtifacts set tracking already-scanned artifact keys
+     * @param uploadSequence sequence counter for upload task identifiers
+     */
     public WebDavUploadCoordinator(
             final Host host,
             final WebDavSyncHistory syncHistory,
@@ -62,7 +108,11 @@ public final class WebDavUploadCoordinator {
         this.uploadSequence = Objects.requireNonNull(uploadSequence, "uploadSequence");
     }
 
-    /** Retries a single failed sync event by id. */
+    /**
+     * Retries a single failed sync event by id.
+     *
+     * @param eventId identifier of the failed sync event to retry
+     */
     public void retrySyncEvent(final long eventId) {
         final PluginContext active = host.currentContext();
         if (active == null || !host.isEnabled()) {
@@ -125,7 +175,11 @@ public final class WebDavUploadCoordinator {
         }
     }
 
-    /** Reads the artifacts the runtime currently exposes through the auto-backup service. */
+    /**
+     * Reads the artifacts the runtime currently exposes through the auto-backup service.
+     *
+     * @return list of currently exposed backup artifact handles
+     */
     public List<BackupArtifactHandle> currentArtifactHandles() {
         final PluginContext current = host.currentContext();
         if (current == null) {
@@ -144,6 +198,9 @@ public final class WebDavUploadCoordinator {
     /**
      * Hands the upload to the long-task lane: the save completion callback runs on the
      * plugin's completion lane, whose 5s bound would interrupt ordinary WebDAV transfers.
+     *
+     * @param active active plugin context
+     * @param artifacts backup artifacts to upload
      */
     public void submitUpload(final PluginContext active, final List<BackupArtifactHandle> artifacts) {
         final List<BackupArtifactHandle> pending = List.copyOf(artifacts);
@@ -203,6 +260,12 @@ public final class WebDavUploadCoordinator {
     /**
      * Uploads a batch of artifacts concurrently on the dedicated dispatch pool, waiting for every
      * submitted upload to finish before returning so callers can safely clean up temporary artifacts.
+     *
+     * @param ctx active plugin context
+     * @param active resolved WebDAV sync target
+     * @param artifacts artifacts to upload
+     * @param syncEnabled whether sync history should record successful uploads
+     * @return number of artifacts successfully uploaded
      */
     public int uploadBatch(
             final PluginContext ctx,
@@ -293,6 +356,11 @@ public final class WebDavUploadCoordinator {
         }
     }
 
+    /**
+     * Discards any temporary artifacts from the provided list and removes them from pending tracking.
+     *
+     * @param artifacts artifacts to inspect and discard if temporary
+     */
     public void cleanupTempArtifacts(final List<BackupArtifactHandle> artifacts) {
         for (BackupArtifactHandle artifact : artifacts) {
             if (artifact.temporary()) {
@@ -302,6 +370,7 @@ public final class WebDavUploadCoordinator {
         }
     }
 
+    /** Discards all remaining tracked temporary artifacts. */
     public void cleanupPendingTempArtifacts() {
         for (BackupArtifactHandle artifact : List.copyOf(pendingTempArtifacts)) {
             pendingTempArtifacts.remove(artifact);
@@ -309,6 +378,11 @@ public final class WebDavUploadCoordinator {
         }
     }
 
+    /**
+     * Discards a single temporary artifact, logging warnings on failure.
+     *
+     * @param artifact temporary artifact handle to discard
+     */
     public void discardTempArtifact(final BackupArtifactHandle artifact) {
         final PluginContext active = host.currentContext();
         try {

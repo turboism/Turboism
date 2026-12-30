@@ -1,13 +1,8 @@
 package dev.turboism.plugin.pasteinplace;
 
-import dev.turboism.plugin.pasteinplace.model.InPlacePlacementPlanner;
-import dev.turboism.plugin.pasteinplace.model.PaletteTree;
-import dev.turboism.plugin.pasteinplace.model.PlacementPlan;
-import dev.turboism.plugin.pasteinplace.model.TargetMatcher;
 import dev.turboism.plugin.pasteinplace.service.InPlacePasteService;
 import dev.turboism.plugin.pasteinplace.service.NativeCopyPasteInterceptor;
 import dev.turboism.plugin.pasteinplace.ui.PasteToTargetsDialog;
-
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;

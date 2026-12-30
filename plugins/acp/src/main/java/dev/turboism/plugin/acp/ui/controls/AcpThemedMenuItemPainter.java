@@ -21,11 +21,17 @@ import javax.swing.plaf.basic.BasicMenuItemUI;
 /** Measurement and custom painting for themed ACP popup menu items. */
 public final class AcpThemedMenuItemPainter {
 
+    /** Minimum popup width in pixels. */
     public static final int MIN_POPUP_WIDTH = 196;
+    /** Maximum popup width in pixels. */
     public static final int MAX_POPUP_WIDTH = 380;
+    /** Inner popup padding inset in pixels. */
     public static final int POPUP_INSET = 4;
+    /** Row height of a themed menu item in pixels. */
     public static final int MENU_ITEM_HEIGHT = 30;
+    /** Horizontal padding inside a themed menu item in pixels. */
     public static final int MENU_ITEM_H_PAD = 10;
+
     private static final int MENU_ITEM_ICON_GAP = 8;
     private static final int MENU_ITEM_SECONDARY_GAP = 8;
     private static final int MENU_ITEM_CHECK_WIDTH = 18;
@@ -38,6 +44,17 @@ public final class AcpThemedMenuItemPainter {
 
     private AcpThemedMenuItemPainter() {}
 
+    /**
+     * Installs custom mouse, hover, tooltip, and UI behavior on a themed menu item.
+     *
+     * @param item menu item to configure
+     * @param label primary label text
+     * @param secondaryText optional secondary description text
+     * @param icon optional leading icon
+     * @param onHoverHighlight optional callback invoked on mouse hover
+     * @param onActivate callback invoked when clicked
+     * @param onAction callback invoked on Swing action events
+     */
     public static void installMenuItemBehavior(
             final JMenuItem item,
             final String label,
@@ -103,6 +120,14 @@ public final class AcpThemedMenuItemPainter {
         item.addActionListener(ignored -> onAction.run());
     }
 
+    /**
+     * Computes the preferred size of a themed menu item clamped within popup bounds.
+     *
+     * @param item menu item to measure
+     * @param selectedChoice whether the item is currently selected
+     * @param secondaryText optional secondary text
+     * @return preferred item dimension
+     */
     public static Dimension preferredSize(
             final JMenuItem item, final boolean selectedChoice, final String secondaryText) {
         final Font baseFont = item.getFont();
@@ -125,6 +150,18 @@ public final class AcpThemedMenuItemPainter {
         return new Dimension(totalWidth, MENU_ITEM_HEIGHT);
     }
 
+    /**
+     * Paints a themed menu item including hover/selection pill, icon, truncated labels, and checkmark.
+     *
+     * @param graphics target graphics context
+     * @param item menu item being painted
+     * @param palette dynamic theme color palette
+     * @param selectedChoice whether the item represents the active selection
+     * @param secondaryText optional secondary label text
+     * @param keyboardHighlighted whether keyboard navigation highlights this item
+     * @param containerPaintsHighlight whether the parent container paints the hover pill
+     * @param staggerAlpha entrance animation opacity multiplier in {@code [0, 1]}
+     */
     public static void paint(
             final Graphics graphics,
             final JMenuItem item,
@@ -162,14 +199,12 @@ public final class AcpThemedMenuItemPainter {
             final Font primaryFont = baseFont.deriveFont(selectedChoice ? Font.BOLD : Font.PLAIN);
             g.setFont(primaryFont);
             final FontMetrics primaryMetrics = g.getFontMetrics();
-            final int rightLimit =
-                    item.getWidth() - MENU_ITEM_H_PAD - (selectedChoice ? MENU_ITEM_CHECK_WIDTH : 0);
+            final int rightLimit = item.getWidth() - MENU_ITEM_H_PAD - (selectedChoice ? MENU_ITEM_CHECK_WIDTH : 0);
             final int availableWidth = Math.max(24, rightLimit - x);
             final String rawPrimary = Objects.requireNonNullElse(item.getText(), "");
             final int fullPrimaryWidth = primaryMetrics.stringWidth(rawPrimary);
             final int primaryMaxWidth = !secondaryText.isEmpty()
-                            && availableWidth
-                                    > fullPrimaryWidth + MENU_ITEM_SECONDARY_GAP + MIN_SECONDARY_RENDER_WIDTH
+                            && availableWidth > fullPrimaryWidth + MENU_ITEM_SECONDARY_GAP + MIN_SECONDARY_RENDER_WIDTH
                     ? fullPrimaryWidth
                     : (!secondaryText.isEmpty() && availableWidth > 140
                             ? Math.min(fullPrimaryWidth, availableWidth - MENU_ITEM_SECONDARY_GAP - 56)
@@ -201,6 +236,14 @@ public final class AcpThemedMenuItemPainter {
         }
     }
 
+    /**
+     * Truncates text at code-point boundaries with a trailing ellipsis to fit within {@code maxWidth}.
+     *
+     * @param text source text
+     * @param metrics font metrics used for width measurement
+     * @param maxWidth maximum allowed width in pixels
+     * @return original or truncated text
+     */
     public static String truncateEnd(final String text, final FontMetrics metrics, final int maxWidth) {
         if (metrics.stringWidth(text) <= maxWidth) return text;
         final int ellipsisWidth = metrics.stringWidth(ELLIPSIS);

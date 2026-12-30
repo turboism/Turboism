@@ -20,33 +20,95 @@ import javax.swing.SwingUtilities;
 /** Bridges mirror relation state to the Cubism Parts tree custom-object registry. */
 public final class MirrorRelationPartsTreeBridge {
 
+    /** Parts tree node action ID for editing a mirror relation. */
     public static final String NODE_ACTION_EDIT = "edit";
+    /** Parts tree node action ID for toggling a mirror relation's enabled state. */
     public static final String NODE_ACTION_TOGGLE = "toggle-enabled";
+    /** Parts tree node action ID for syncing from endpoint A to endpoint B. */
     public static final String NODE_ACTION_SYNC_AB = "sync-a-to-b";
+    /** Parts tree node action ID for syncing from endpoint B to endpoint A. */
     public static final String NODE_ACTION_SYNC_BA = "sync-b-to-a";
+    /** Parts tree node action ID for selecting both endpoint objects. */
     public static final String NODE_ACTION_SELECT_BOTH = "select-both";
+    /** Parts tree node action ID for unbinding a mirror relation. */
     public static final String NODE_ACTION_UNBIND = "unbind";
 
     /** Callbacks invoked when the user interacts with a mirror relation Parts tree node. */
     public interface Callbacks {
+        /**
+         * Opens the edit dialog for the specified relation.
+         *
+         * @param modelGuid model identifier
+         * @param relationId relation identifier
+         */
         void openEditDialog(String modelGuid, String relationId);
 
+        /**
+         * Handles a context menu action triggered on a Parts tree node.
+         *
+         * @param modelGuid model identifier
+         * @param relationId relation identifier
+         * @param actionId node action identifier
+         */
         void handleNodeAction(String modelGuid, String relationId, String actionId);
 
+        /**
+         * Prompts for confirmation and unbinds the specified relation.
+         *
+         * @param modelGuid model identifier
+         * @param relationId relation identifier
+         */
         void confirmAndUnbind(String modelGuid, String relationId);
 
+        /**
+         * Moves the relation node under a new parent Part.
+         *
+         * @param modelGuid model identifier
+         * @param relationId relation identifier
+         * @param targetPartId target parent Part identifier, or empty for root
+         */
         void reparentRelation(String modelGuid, String relationId, Optional<PartId> targetPartId);
 
+        /**
+         * Enables or disables the specified relation.
+         *
+         * @param modelGuid model identifier
+         * @param relationId relation identifier
+         * @param enabled {@code true} to enable, {@code false} to pause
+         */
         void setRelationEnabled(String modelGuid, String relationId, boolean enabled);
 
+        /**
+         * Builds the inspector panel view for the specified relation.
+         *
+         * @param modelGuid model identifier
+         * @param relationId relation identifier
+         * @return inspector panel view, or empty if unavailable
+         */
         Optional<PanelView> buildRelationInspector(String modelGuid, String relationId);
 
-        void handleInspectorAction(
-                String modelGuid, String relationId, String actionId, Optional<UiActionEvent> event);
+        /**
+         * Handles an interactive action from the relation's inspector panel.
+         *
+         * @param modelGuid model identifier
+         * @param relationId relation identifier
+         * @param actionId inspector action identifier
+         * @param event optional UI action event payload
+         */
+        void handleInspectorAction(String modelGuid, String relationId, String actionId, Optional<UiActionEvent> event);
     }
 
     private MirrorRelationPartsTreeBridge() {}
 
+    /**
+     * Registers the mirror relation custom object type with the Parts tree registry.
+     *
+     * @param context plugin context owning the disposable registration
+     * @param partsTreeRegistry Cubism Parts tree custom-object registry
+     * @param i18n plugin localization bundle
+     * @param customTypeId unique custom object type identifier
+     * @param callbacks interaction callbacks for registered nodes
+     */
     public static void registerType(
             final PluginContext context,
             final PartsTreeCustomObjectRegistry partsTreeRegistry,
@@ -115,6 +177,14 @@ public final class MirrorRelationPartsTreeBridge {
         context.disposableScope().register(partsTreeRegistry.registerType(type));
     }
 
+    /**
+     * Inserts or updates the Parts tree custom object node for an active mirror relation.
+     *
+     * @param partsTreeRegistry Cubism Parts tree custom-object registry
+     * @param i18n plugin localization bundle
+     * @param customTypeId unique custom object type identifier
+     * @param active active relation state to reflect
+     */
     public static void upsertNode(
             final PartsTreeCustomObjectRegistry partsTreeRegistry,
             final PluginLocalization i18n,

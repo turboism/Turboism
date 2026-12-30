@@ -14,8 +14,14 @@ import java.util.function.Supplier;
 /** Admits at most one import and keeps the action handler outside the long-running work. */
 public final class PsdClipMaskImportRunner implements AutoCloseable {
 
+    /** Background import callback executed by the runner. */
     @FunctionalInterface
     public interface ImportOperation {
+        /**
+         * Executes the import workflow with the provided progress surface.
+         *
+         * @param progress progress indicator for this run
+         */
         void run(PsdClipMaskImportProgress progress);
     }
 
@@ -29,6 +35,13 @@ public final class PsdClipMaskImportRunner implements AutoCloseable {
     private final Object lifecycleLock = new Object();
     private volatile Thread runningThread;
 
+    /**
+     * Creates a runner backed by a default single-thread daemon executor.
+     *
+     * @param operation import operation to run
+     * @param progressFactory factory creating a progress surface per run
+     * @param failureHandler callback invoked on uncaught non-fatal failures
+     */
     public PsdClipMaskImportRunner(
             final ImportOperation operation,
             final Supplier<PsdClipMaskImportProgress> progressFactory,
@@ -36,6 +49,13 @@ public final class PsdClipMaskImportRunner implements AutoCloseable {
         this(defaultExecutor(), operation, progressFactory, failureHandler);
     }
 
+    /**
+     * Creates a runner with a custom executor and no-op failure handler.
+     *
+     * @param executor executor running the import operation
+     * @param operation import operation to run
+     * @param progressFactory factory creating a progress surface per run
+     */
     public PsdClipMaskImportRunner(
             final ExecutorService executor,
             final ImportOperation operation,
@@ -43,6 +63,14 @@ public final class PsdClipMaskImportRunner implements AutoCloseable {
         this(executor, operation, progressFactory, ignored -> {});
     }
 
+    /**
+     * Creates a runner with explicit executor, progress factory, and failure handler.
+     *
+     * @param executor executor running the import operation
+     * @param operation import operation to run
+     * @param progressFactory factory creating a progress surface per run
+     * @param failureHandler callback invoked on uncaught non-fatal failures
+     */
     public PsdClipMaskImportRunner(
             final ExecutorService executor,
             final ImportOperation operation,
@@ -54,6 +82,11 @@ public final class PsdClipMaskImportRunner implements AutoCloseable {
         this.failureHandler = Objects.requireNonNull(failureHandler, "failureHandler");
     }
 
+    /**
+     * Starts an import if idle, or focuses the active progress surface if already running.
+     *
+     * @return {@code true} if a new import run was admitted
+     */
     public boolean requestImport() {
         if (closed.get()) return false;
         if (!running.compareAndSet(false, true)) {
@@ -76,6 +109,11 @@ public final class PsdClipMaskImportRunner implements AutoCloseable {
         }
     }
 
+    /**
+     * Returns whether an import is currently in progress.
+     *
+     * @return {@code true} while an import is running
+     */
     public boolean isRunning() {
         return running.get();
     }

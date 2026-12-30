@@ -95,8 +95,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private final PluginHost pluginHost = new PluginHost();
     private final MirrorRelationInspectorController inspectorController =
             new MirrorRelationInspectorController(pluginHost);
-    private final MirrorRelationDialogCoordinator dialogCoordinator =
-            new MirrorRelationDialogCoordinator(pluginHost);
+    private final MirrorRelationDialogCoordinator dialogCoordinator = new MirrorRelationDialogCoordinator(pluginHost);
 
     @Override
     public void init(final PluginContext context) {

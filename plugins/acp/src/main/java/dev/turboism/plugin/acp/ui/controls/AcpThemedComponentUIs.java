@@ -32,26 +32,47 @@ import javax.swing.plaf.basic.ComboPopup;
 /** Theme-aware Swing UI delegates, borders, separators, and section cards for ACP windows. */
 public final class AcpThemedComponentUIs {
 
+    /** Corner radius for section card panels. */
     public static final int CARD_CORNER_ARC = 10;
+    /** Vertical inner padding for section card panels. */
     public static final int CARD_VERTICAL_PADDING = 12;
+    /** Horizontal inner padding for section card panels. */
     public static final int CARD_HORIZONTAL_PADDING = 14;
+    /** Corner radius for standard themed buttons. */
     public static final int BUTTON_CORNER_ARC = 8;
+    /** Corner radius for tinted and accent pill buttons. */
     public static final int TINTED_BUTTON_ARC = 16;
+    /** Standard scrollbar thickness in pixels. */
     public static final int SCROLLBAR_WIDTH = 8;
+    /** Compact scrollbar thickness in pixels. */
     public static final int COMPACT_SCROLLBAR_WIDTH = 6;
+    /** Minimum scrollbar thumb length in pixels. */
     public static final int SCROLLBAR_MIN_THUMB = 24;
+    /** Margin around the scrollbar thumb in pixels. */
     public static final int SCROLLBAR_MARGIN = 1;
+    /** Corner radius for the scrollbar thumb. */
     public static final int SCROLLBAR_ARC = 6;
+    /** Alpha channel for hover highlights. */
     public static final int HOVER_ALPHA = 38;
+    /** Alpha channel for pressed highlights. */
     public static final int PRESSED_ALPHA = 64;
+    /** Chevron glyph rendered inside combo box arrow buttons. */
     public static final String COMBO_CHEVRON = "▾";
+    /** Client property key storing the visual variant enum on themed buttons. */
     public static final String VARIANT_PROPERTY = "acp.button-variant";
 
     private AcpThemedComponentUIs() {}
 
+    /** Horizontal separator rendered with the active theme border color. */
     public static final class ThemedSeparator extends JSeparator {
-        private final AcpThemePalette palette;
+        /** Dynamic palette queried when painting the separator. */
+        private final transient AcpThemePalette palette;
 
+        /**
+         * Creates a themed horizontal separator.
+         *
+         * @param palette dynamic theme color palette
+         */
         public ThemedSeparator(final AcpThemePalette palette) {
             this.palette = Objects.requireNonNull(palette, "palette");
             setOpaque(false);
@@ -67,9 +88,15 @@ public final class AcpThemedComponentUIs {
         }
     }
 
+    /** Minimal rounded-thumb scrollbar UI painted using the dynamic theme palette. */
     public static final class ThemedScrollBarUI extends BasicScrollBarUI {
         private final AcpThemePalette palette;
 
+        /**
+         * Creates a themed scrollbar UI delegate.
+         *
+         * @param palette dynamic theme color palette
+         */
         public ThemedScrollBarUI(final AcpThemePalette palette) {
             this.palette = Objects.requireNonNull(palette, "palette");
         }
@@ -119,9 +146,8 @@ public final class AcpThemedComponentUIs {
             final Graphics2D g = (Graphics2D) graphics.create();
             try {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                final Color color = isDragging
-                        ? palette.accent()
-                        : isThumbRollover() ? palette.muted() : palette.border();
+                final Color color =
+                        isDragging ? palette.accent() : isThumbRollover() ? palette.muted() : palette.border();
                 g.setColor(color);
                 g.fillRoundRect(
                         thumbBounds.x + SCROLLBAR_MARGIN,
@@ -136,9 +162,15 @@ public final class AcpThemedComponentUIs {
         }
     }
 
+    /** Custom button UI delegate supporting primary, secondary, ghost, tinted, and accent variants. */
     public static final class ThemedButtonUI extends BasicButtonUI {
         private final AcpThemePalette palette;
 
+        /**
+         * Creates a themed button UI delegate.
+         *
+         * @param palette dynamic theme color palette
+         */
         public ThemedButtonUI(final AcpThemePalette palette) {
             this.palette = Objects.requireNonNull(palette, "palette");
         }
@@ -169,9 +201,7 @@ public final class AcpThemedComponentUIs {
                         g.setColor(enabled ? fill : palette.surface());
                         g.fillRoundRect(
                                 0, 0, button.getWidth(), button.getHeight(), TINTED_BUTTON_ARC, TINTED_BUTTON_ARC);
-                        textColor = !enabled
-                                ? palette.muted()
-                                : pressed ? palette.ink() : palette.highlight();
+                        textColor = !enabled ? palette.muted() : pressed ? palette.ink() : palette.highlight();
                     }
                     case "PRIMARY" -> {
                         final Color base = enabled ? palette.accent() : palette.surface();
@@ -192,8 +222,8 @@ public final class AcpThemedComponentUIs {
                     }
                     case "GHOST" -> {
                         if (pressed || rollover) {
-                            g.setColor(AcpThemePalette.withAlpha(
-                                    palette.accent(), pressed ? PRESSED_ALPHA : HOVER_ALPHA));
+                            g.setColor(
+                                    AcpThemePalette.withAlpha(palette.accent(), pressed ? PRESSED_ALPHA : HOVER_ALPHA));
                             g.fillRoundRect(
                                     0, 0, button.getWidth(), button.getHeight(), BUTTON_CORNER_ARC, BUTTON_CORNER_ARC);
                         }
@@ -204,8 +234,8 @@ public final class AcpThemedComponentUIs {
                         g.fillRoundRect(
                                 0, 0, button.getWidth(), button.getHeight(), BUTTON_CORNER_ARC, BUTTON_CORNER_ARC);
                         if (pressed || rollover) {
-                            g.setColor(AcpThemePalette.withAlpha(
-                                    palette.accent(), pressed ? PRESSED_ALPHA : HOVER_ALPHA));
+                            g.setColor(
+                                    AcpThemePalette.withAlpha(palette.accent(), pressed ? PRESSED_ALPHA : HOVER_ALPHA));
                             g.fillRoundRect(
                                     0, 0, button.getWidth(), button.getHeight(), BUTTON_CORNER_ARC, BUTTON_CORNER_ARC);
                         }
@@ -261,10 +291,17 @@ public final class AcpThemedComponentUIs {
         }
     }
 
+    /** Custom combo box UI delegate with themed arrow button, popup surface, and rounded background. */
     public static final class ThemedComboBoxUI extends BasicComboBoxUI {
         private final AcpThemePalette palette;
         private final Consumer<JScrollPane> configureScroller;
 
+        /**
+         * Creates a themed combo box UI delegate.
+         *
+         * @param palette dynamic theme color palette
+         * @param configureScroller callback styling the dropdown's scroll pane
+         */
         public ThemedComboBoxUI(final AcpThemePalette palette, final Consumer<JScrollPane> configureScroller) {
             this.palette = Objects.requireNonNull(palette, "palette");
             this.configureScroller = Objects.requireNonNull(configureScroller, "configureScroller");
@@ -334,10 +371,19 @@ public final class AcpThemedComponentUIs {
         }
     }
 
+    /** Rounded outline border that highlights with the accent color while its target has focus. */
     public static final class DynamicOutlineBorder extends AbstractBorder {
-        private final JComponent target;
-        private final AcpThemePalette palette;
+        /** Target component whose focus state selects the outline color. */
+        private final transient JComponent target;
+        /** Dynamic palette queried when painting the border. */
+        private final transient AcpThemePalette palette;
 
+        /**
+         * Creates a focus-aware rounded outline border.
+         *
+         * @param target component observed for focus state
+         * @param palette dynamic theme color palette
+         */
         public DynamicOutlineBorder(final JComponent target, final AcpThemePalette palette) {
             this.target = target;
             this.palette = Objects.requireNonNull(palette, "palette");
@@ -367,9 +413,16 @@ public final class AcpThemedComponentUIs {
         }
     }
 
+    /** Single-pixel rectangular surface border painted with the active theme border color. */
     public static final class DynamicSurfaceBorder extends AbstractBorder {
-        private final AcpThemePalette palette;
+        /** Dynamic palette queried when painting the border. */
+        private final transient AcpThemePalette palette;
 
+        /**
+         * Creates a dynamic surface border.
+         *
+         * @param palette dynamic theme color palette
+         */
         public DynamicSurfaceBorder(final AcpThemePalette palette) {
             this.palette = Objects.requireNonNull(palette, "palette");
         }
@@ -392,9 +445,17 @@ public final class AcpThemedComponentUIs {
         }
     }
 
+    /** Rounded surface card panel with dynamic theme fill and border. */
     public static final class SectionCardPanel extends JPanel {
-        private final AcpThemePalette palette;
+        /** Dynamic palette queried when painting the card background and outline. */
+        private final transient AcpThemePalette palette;
 
+        /**
+         * Creates a themed section card panel.
+         *
+         * @param layout panel layout manager
+         * @param palette dynamic theme color palette
+         */
         public SectionCardPanel(final LayoutManager layout, final AcpThemePalette palette) {
             super(layout);
             this.palette = Objects.requireNonNull(palette, "palette");
@@ -419,9 +480,16 @@ public final class AcpThemedComponentUIs {
         }
     }
 
+    /** Single-pixel rectangular line border painted with the active theme border color. */
     public static final class DynamicLineBorder extends AbstractBorder {
-        private final AcpThemePalette palette;
+        /** Dynamic palette queried when painting the border. */
+        private final transient AcpThemePalette palette;
 
+        /**
+         * Creates a dynamic line border.
+         *
+         * @param palette dynamic theme color palette
+         */
         public DynamicLineBorder(final AcpThemePalette palette) {
             this.palette = Objects.requireNonNull(palette, "palette");
         }

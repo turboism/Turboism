@@ -13,17 +13,41 @@ import java.util.function.Consumer;
  */
 public final class RecentProjectBoardActions {
 
+    /** Action ID for opening a recent project. */
     public static final String OPEN_ACTION_ID = "recent-project-board.open";
+    /** Action ID for creating a new model project. */
     public static final String CREATE_ACTION_ID = "recent-project-board.create";
+    /** Action ID for creating a new animation project. */
     public static final String CREATE_ANIMATION_ACTION_ID = "recent-project-board.create-animation";
+    /** Action ID for cycling the board layout mode. */
     public static final String LAYOUT_ACTION_ID = "recent-project-board.layout";
+    /** Action ID for deleting a project preview entry. */
     public static final String DELETE_ACTION_ID = "recent-project-board.delete";
+    /** Action ID for toggling a project's pinned state. */
     public static final String PIN_ACTION_ID = "recent-project-board.pin";
+    /** Action ID for updating the search filter. */
     public static final String SEARCH_ACTION_ID = "recent-project-board.search";
+    /** Action ID for updating the project type filter. */
     public static final String TYPE_FILTER_ACTION_ID = "recent-project-board.type-filter";
+    /** Action ID for clearing all active board filters. */
     public static final String CLEAR_FILTER_ACTION_ID = "recent-project-board.clear-filter";
+    /** Action ID for pruning unavailable pinned entries. */
     public static final String PRUNE_PINS_ACTION_ID = "recent-project-board.prune-pins";
 
+    /**
+     * Callback bundle invoked by registered Recent Project Board actions.
+     *
+     * @param open opens a project by source identifier
+     * @param createNewProject creates a new model project
+     * @param createAnimationProject creates a new animation project
+     * @param cycleLayout cycles the board layout mode
+     * @param deletePreview deletes a preview by source identifier
+     * @param togglePin toggles pin state by source identifier
+     * @param handleSearchEvent handles search input events
+     * @param handleTypeFilterEvent handles project type filter events
+     * @param clearFilters clears active board filters
+     * @param pruneMissingPins prunes missing pinned project IDs
+     */
     public record Handlers(
             Consumer<String> open,
             Runnable createNewProject,
@@ -38,6 +62,14 @@ public final class RecentProjectBoardActions {
 
     private RecentProjectBoardActions() {}
 
+    /**
+     * Registers all Recent Project Board actions on the given plugin context.
+     *
+     * @param context active plugin context
+     * @param localization localization resolver for action labels
+     * @param logger plugin logger
+     * @param handlers callback handlers for each registered action
+     */
     public static void registerAll(
             final PluginContext context,
             final PluginLocalization localization,

@@ -29,7 +29,12 @@ public final class MirrorRelationIcons {
 
     private MirrorRelationIcons() {}
 
-    /** Returns the status-specific 16x16 Parts tree icon. */
+    /**
+     * Returns the status-specific 16x16 Parts tree icon.
+     *
+     * @param status Parts tree custom object status
+     * @return pre-rendered 16x16 ARGB icon image
+     */
     public static UiRasterImage forStatus(final PartsTreeCustomObjectStatus status) {
         return switch (status) {
             case ACTIVE -> ACTIVE;

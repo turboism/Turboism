@@ -1,7 +1,6 @@
 package dev.turboism.plugin.pasteinplace.ui;
 
 import dev.turboism.plugin.pasteinplace.model.TargetMatcher;
-
 import dev.turboism.sdk.cubism.edit.EditObjectKind;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -70,7 +69,18 @@ public final class PasteToTargetsDialog extends JDialog {
     private static final int COL_CUSTOM_NAME = 4;
     private static final int COL_CUSTOM_ID = 5;
 
-    /** Initial row data supplied by the service before opening the dialog. */
+    /**
+     * Initial row data supplied by the service before opening the dialog.
+     *
+     * @param sourceId source object identifier
+     * @param sourceName source object display name
+     * @param kind source object kind
+     * @param thumbnail optional thumbnail icon
+     * @param sourceParent original parent target option
+     * @param initialTargetParent initially suggested target parent option
+     * @param initialCopyName initial copy display name
+     * @param initialCopyId initial copy identifier
+     */
     public record InitialRow(
             String sourceId,
             String sourceName,
@@ -80,6 +90,18 @@ public final class PasteToTargetsDialog extends JDialog {
             TargetMatcher.TargetOption initialTargetParent,
             String initialCopyName,
             String initialCopyId) {
+        /**
+         * Validates initial row fields.
+         *
+         * @param sourceId source object identifier
+         * @param sourceName source object display name
+         * @param kind source object kind
+         * @param thumbnail optional thumbnail icon
+         * @param sourceParent original parent target option
+         * @param initialTargetParent initially suggested target parent option
+         * @param initialCopyName initial copy display name
+         * @param initialCopyId initial copy identifier
+         */
         public InitialRow {
             Objects.requireNonNull(sourceId, "sourceId");
             Objects.requireNonNull(sourceName, "sourceName");
@@ -91,9 +113,26 @@ public final class PasteToTargetsDialog extends JDialog {
         }
     }
 
-    /** Confirmed per-row paste instructions returned when the user clicks Paste. */
+    /**
+     * Confirmed per-row paste instructions returned when the user clicks Paste.
+     *
+     * @param sourceId source object identifier
+     * @param targetParentId confirmed destination parent identifier
+     * @param targetKind destination parent kind
+     * @param customName confirmed copy display name
+     * @param customId confirmed copy identifier
+     */
     public record ConfirmedRow(
             String sourceId, String targetParentId, EditObjectKind targetKind, String customName, String customId) {
+        /**
+         * Validates and normalizes confirmed row fields.
+         *
+         * @param sourceId source object identifier
+         * @param targetParentId confirmed destination parent identifier
+         * @param targetKind destination parent kind
+         * @param customName confirmed copy display name
+         * @param customId confirmed copy identifier
+         */
         public ConfirmedRow {
             Objects.requireNonNull(sourceId, "sourceId");
             Objects.requireNonNull(targetParentId, "targetParentId");
@@ -118,17 +157,26 @@ public final class PasteToTargetsDialog extends JDialog {
         }
     }
 
-    private final PluginLocalization i18n;
-    private final UiResourceService uiResources;
-    private final Map<EditObjectKind, Icon> smallKindIcons = new EnumMap<>(EditObjectKind.class);
-    private final List<TargetMatcher.TargetOption> targetOptions;
-    private final List<MutableRow> rows;
-    private final TargetTableModel tableModel;
-    private final JTable table;
-    private boolean updatingRows;
-    private List<ConfirmedRow> confirmedResult;
+    private final transient PluginLocalization i18n;
+    private final transient UiResourceService uiResources;
+    private final transient Map<EditObjectKind, Icon> smallKindIcons = new EnumMap<>(EditObjectKind.class);
+    private final transient List<TargetMatcher.TargetOption> targetOptions;
+    private final transient List<MutableRow> rows;
+    private final transient TargetTableModel tableModel;
+    private final transient JTable table;
+    private transient boolean updatingRows;
+    private transient List<ConfirmedRow> confirmedResult;
 
-    /** Builds initial rows with thumbnails, shows the modal dialog, and maps confirmed rows back to service DTOs. */
+    /**
+     * Builds initial rows with thumbnails, shows the modal dialog, and maps confirmed rows back to service DTOs.
+     *
+     * @param model active Cubism model
+     * @param i18n localization bundle
+     * @param uiResources host UI resource service
+     * @param candidates candidate rows to display
+     * @param allOptions all selectable target parent options
+     * @return confirmed target mappings, or an empty list when canceled
+     */
     public static List<dev.turboism.plugin.pasteinplace.model.TargetDialogPrompt.ConfirmedTarget> prompt(
             final dev.turboism.sdk.cubism.model.CubismModel model,
             final PluginLocalization i18n,
@@ -187,6 +235,14 @@ public final class PasteToTargetsDialog extends JDialog {
         return nativeThumbnailIcon(uiResources, kind).orElse(null);
     }
 
+    /**
+     * Creates the modal Paste to Targets dialog.
+     *
+     * @param i18n localization bundle
+     * @param uiResources host UI resource service
+     * @param initialRows initial rows to display
+     * @param targetOptions selectable target parent options
+     */
     public PasteToTargetsDialog(
             final PluginLocalization i18n,
             final UiResourceService uiResources,
@@ -216,7 +272,11 @@ public final class PasteToTargetsDialog extends JDialog {
         setLocationRelativeTo(getOwner());
     }
 
-    /** Shows the modal dialog and returns confirmed rows, or {@code null} when cancelled. */
+    /**
+     * Shows the modal dialog and returns confirmed rows, or {@code null} when cancelled.
+     *
+     * @return confirmed rows, or {@code null} when cancelled
+     */
     public List<ConfirmedRow> showDialog() {
         setVisible(true);
         return confirmedResult;
@@ -225,6 +285,10 @@ public final class PasteToTargetsDialog extends JDialog {
     /**
      * Renders a sharp, aspect-preserving thumbnail by cropping {@code pixels} to {@code geometry}'s
      * UV bounding box and downscaling progressively with bicubic filtering.
+     *
+     * @param pixels source texture pixels
+     * @param geometry ArtMesh UV geometry
+     * @return rendered thumbnail icon
      */
     public static Icon renderMeshThumbnail(final TexturePixels pixels, final ArtMeshGeometry geometry) {
         final List<Point2> uvs = geometry.uvs();
@@ -259,19 +323,37 @@ public final class PasteToTargetsDialog extends JDialog {
         return fitIntoThumbnail(crop);
     }
 
-    /** Converts a Cubism {@code TexturePixels} thumbnail to a crisp aspect-preserving icon. */
+    /**
+     * Converts a Cubism {@code TexturePixels} thumbnail to a crisp aspect-preserving icon.
+     *
+     * @param pixels source texture pixels
+     * @return scaled thumbnail icon
+     */
     public static Icon thumbnailIcon(final TexturePixels pixels) {
         final BufferedImage raw = new BufferedImage(pixels.width(), pixels.height(), BufferedImage.TYPE_INT_ARGB);
         raw.setRGB(0, 0, pixels.width(), pixels.height(), pixels.argb(), 0, pixels.width());
         return fitIntoThumbnail(raw);
     }
 
-    /** Resolves Cubism's native icon for {@code kind} through {@link UiResourceService}. */
+    /**
+     * Resolves Cubism's native icon for {@code kind} through {@link UiResourceService}.
+     *
+     * @param uiResources host UI resource service
+     * @param kind object kind
+     * @return resolved native thumbnail icon, or empty if unavailable
+     */
     public static Optional<Icon> nativeThumbnailIcon(final UiResourceService uiResources, final EditObjectKind kind) {
         return nativeObjectIcon(uiResources, kind, NATIVE_THUMBNAIL_ICON_SIZE);
     }
 
-    /** Resolves Cubism's native icon for {@code kind} scaled cleanly to {@code size} pixels. */
+    /**
+     * Resolves Cubism's native icon for {@code kind} scaled cleanly to {@code size} pixels.
+     *
+     * @param uiResources host UI resource service
+     * @param kind object kind
+     * @param size target icon edge size in pixels
+     * @return resolved native icon, or empty if unavailable
+     */
     public static Optional<Icon> nativeObjectIcon(
             final UiResourceService uiResources, final EditObjectKind kind, final int size) {
         final CubismIcon key = cubismIconFor(kind);

@@ -32,23 +32,72 @@ public final class AcpMarkdownTableRenderer {
     private static final int CJK_PUNCTUATION_START = 0x3000;
     private static final int CJK_PUNCTUATION_END = 0x303F;
 
+    /** Column text alignment parsed from a Markdown separator row. */
     public enum Alignment {
+        /** Left-aligned column. */
         LEFT,
+        /** Center-aligned column. */
         CENTER,
+        /** Right-aligned column. */
         RIGHT
     }
 
+    /**
+     * Parsed inline Markdown span with style flags.
+     *
+     * @param text span text content
+     * @param bold whether bold styling applies
+     * @param italic whether italic styling applies
+     * @param code whether inline code styling applies
+     */
     public record InlineSpan(String text, boolean bold, boolean italic, boolean code) {}
 
+    /**
+     * Semantic colors used when rendering Markdown tables.
+     *
+     * @param highlight header text color
+     * @param muted border and rule color
+     * @param codeBackground inline code span background color
+     */
     public record TableColors(Color highlight, Color muted, Color codeBackground) {}
 
+    /**
+     * Paragraph grid-cap marker constants passed to the document sink.
+     *
+     * @param top cap value for top border lines
+     * @param none cap value for interior lines
+     * @param bottom cap value for bottom border lines
+     */
     public record GridCaps(int top, int none, int bottom) {}
 
+    /** Document output sink receiving styled table text and paragraph spacing attributes. */
     public interface Sink {
+        /**
+         * Returns the current document character offset.
+         *
+         * @return current offset
+         */
         int offset();
 
+        /**
+         * Appends styled text to the document.
+         *
+         * @param text text to append
+         * @param style text attributes to apply
+         * @throws BadLocationException if insertion into the underlying document fails
+         */
         void append(String text, SimpleAttributeSet style) throws BadLocationException;
 
+        /**
+         * Applies paragraph spacing and vertical grid metadata to a rendered table line.
+         *
+         * @param start start offset in the document
+         * @param length line length in characters
+         * @param spaceAbove space above the paragraph in points
+         * @param spaceBelow space below the paragraph in points
+         * @param gridOffsets column pixel/character offsets for vertical grid lines
+         * @param gridCap grid cap constant ({@link GridCaps#top()}, {@link GridCaps#none()}, or {@link GridCaps#bottom()})
+         */
         void applyTableParagraphSpacing(
                 int start, int length, float spaceAbove, float spaceBelow, int[] gridOffsets, int gridCap);
     }
@@ -59,6 +108,14 @@ public final class AcpMarkdownTableRenderer {
 
     private AcpMarkdownTableRenderer() {}
 
+    /**
+     * Parses inline Markdown emphasis and code delimiters into styled spans.
+     *
+     * @param text raw inline Markdown text
+     * @param bold inherited bold flag
+     * @param italic inherited italic flag
+     * @param out destination list receiving parsed spans
+     */
     public static void parseInline(
             final String text, final boolean bold, final boolean italic, final List<InlineSpan> out) {
         int cursor = 0;
@@ -106,6 +163,21 @@ public final class AcpMarkdownTableRenderer {
         }
     }
 
+    /**
+     * Renders a complete box-drawn Markdown table to {@code sink}.
+     *
+     * @param sink target document sink
+     * @param headerCells header row cell texts
+     * @param alignments column alignments
+     * @param bodyRows body row cell lists
+     * @param base base text attribute set
+     * @param colors semantic table colors
+     * @param firstLineSpaceAbove spacing above the first table line
+     * @param compactSpaceBelow spacing below interior table lines
+     * @param paragraphSpaceBelow spacing below the final table line
+     * @param gridCaps grid cap constants for top, interior, and bottom lines
+     * @throws BadLocationException if appending to the document sink fails
+     */
     public static void renderTable(
             final Sink sink,
             final List<String> headerCells,
@@ -221,6 +293,12 @@ public final class AcpMarkdownTableRenderer {
                 gridCaps.bottom());
     }
 
+    /**
+     * Returns whether {@code line} contains at least one unescaped pipe character outside inline code spans.
+     *
+     * @param line candidate Markdown line
+     * @return {@code true} if an unescaped pipe outside backticks is present
+     */
     public static boolean hasUnescapedPipeOutsideCode(final String line) {
         boolean inCode = false;
         int tickLen = 0;
@@ -250,6 +328,12 @@ public final class AcpMarkdownTableRenderer {
         return false;
     }
 
+    /**
+     * Splits a Markdown pipe-table row into trimmed cell strings, respecting escaped pipes and code spans.
+     *
+     * @param rawLine raw table row text
+     * @return list of parsed cell strings
+     */
     public static List<String> splitTableCells(final String rawLine) {
         final String trimmed = rawLine.trim();
         if (trimmed.isEmpty()) {
@@ -295,6 +379,13 @@ public final class AcpMarkdownTableRenderer {
         return cells;
     }
 
+    /**
+     * Parses a Markdown table separator row into column alignments, or {@code null} if invalid.
+     *
+     * @param separatorLine separator row text
+     * @param expectedColumns expected number of columns matching the header row
+     * @return parsed column alignments, or {@code null} if {@code separatorLine} is not a valid separator
+     */
     public static List<Alignment> parseTableAlignments(final String separatorLine, final int expectedColumns) {
         if (expectedColumns <= 0 || !hasUnescapedPipeOutsideCode(separatorLine)) {
             return null;
@@ -321,6 +412,13 @@ public final class AcpMarkdownTableRenderer {
         return alignments;
     }
 
+    /**
+     * Pads or truncates a parsed cell list to match {@code columnCount}.
+     *
+     * @param rawCells parsed row cells
+     * @param columnCount target column count
+     * @return normalized cell list of length {@code columnCount}
+     */
     public static List<String> normalizeRowCells(final List<String> rawCells, final int columnCount) {
         final List<String> normalized = new ArrayList<>(columnCount);
         for (int col = 0; col < columnCount; col++) {
@@ -552,8 +650,7 @@ public final class AcpMarkdownTableRenderer {
         return ((value + step - 1) / step) * step;
     }
 
-    private static int[] tableGridOffsets(
-            final int[] columnWidths, final AcpMarkdownTableFont.ResolvedFont tableFont) {
+    private static int[] tableGridOffsets(final int[] columnWidths, final AcpMarkdownTableFont.ResolvedFont tableFont) {
         final int unit = tableFont.unitWidth();
         final int borderWidth = tableFont.borderColumns() * unit;
         final int[] offsets = new int[columnWidths.length + 1];

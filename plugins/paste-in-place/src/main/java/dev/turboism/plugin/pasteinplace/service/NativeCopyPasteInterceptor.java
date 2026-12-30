@@ -1,7 +1,6 @@
 package dev.turboism.plugin.pasteinplace.service;
 
 import dev.turboism.plugin.pasteinplace.model.PaletteTree;
-
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.event.EventBus;
@@ -36,7 +35,15 @@ public final class NativeCopyPasteInterceptor implements Registration {
     private volatile Registration beforeSubscription;
     private volatile Registration afterSubscription;
 
-    public NativeCopyPasteInterceptor(final InPlacePasteService service, final EventBus eventBus, final PluginLogger logger) {
+    /**
+     * Creates a native copy/paste interceptor.
+     *
+     * @param service in-place paste service
+     * @param eventBus host event bus for clipboard lifecycle events
+     * @param logger plugin logger
+     */
+    public NativeCopyPasteInterceptor(
+            final InPlacePasteService service, final EventBus eventBus, final PluginLogger logger) {
         this.service = Objects.requireNonNull(service, "service");
         this.eventBus = Objects.requireNonNull(eventBus, "eventBus");
         this.logger = Objects.requireNonNull(logger, "logger");

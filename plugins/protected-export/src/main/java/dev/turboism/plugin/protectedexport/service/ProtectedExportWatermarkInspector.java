@@ -29,11 +29,17 @@ import javax.imageio.ImageIO;
  */
 public final class ProtectedExportWatermarkInspector {
 
+    /** Total number of bits in an authenticated forensic watermark frame. */
     public static final int FRAME_BITS = 96;
+    /** Total number of bytes in an authenticated forensic watermark frame. */
     public static final int FRAME_BYTES = 12;
+    /** Bit flag indicating authorship metadata was embedded. */
     public static final int FLAG_AUTHORSHIP = 0x01;
+    /** Bit flag indicating recipient metadata was embedded. */
     public static final int FLAG_RECIPIENT = 0x02;
+    /** File name of the local JSON-lines watermark ledger. */
     public static final String LEDGER_FILE_NAME = "watermark-ledger.jsonl";
+    /** Maximum bytes read from the local watermark ledger. */
     public static final int MAX_LEDGER_BYTES = 2 * 1024 * 1024;
 
     private static final byte MOC3_MAGIC_0 = 'M';
@@ -50,7 +56,9 @@ public final class ProtectedExportWatermarkInspector {
     private static final int ZIP_BUFFER_BYTES = 8192;
     private static final String MOC3_EXTENSION = ".moc3";
     private static final String PNG_EXTENSION = ".png";
+    /** Reason code emitted when fewer than {@link #FRAME_BITS} bits received votes. */
     public static final String REASON_INCOMPLETE_BITS = "incomplete-bit-coverage";
+
     private static final int HEADER_SIZE_BYTES = 64;
     private static final int HEADER_VERSION_OFFSET = 4;
     private static final int HEADER_BIG_ENDIAN_OFFSET = 5;
@@ -114,7 +122,18 @@ public final class ProtectedExportWatermarkInspector {
 
     private ProtectedExportWatermarkInspector() {}
 
-    /** Inspection result for a single `.moc3` or `.png` byte payload. */
+    /**
+     * Inspection result for a single `.moc3` or `.png` byte payload.
+     *
+     * @param channel channel name ({@code "moc3"}, {@code "png"}, or {@code "unknown"})
+     * @param detected whether a valid CRC-verified watermark frame was decoded
+     * @param flags decoded frame flags
+     * @param tagHex decoded 48-bit hex tag, or empty string when undetected
+     * @param coveredBits count of distinct frame bit slots with at least one vote
+     * @param totalVotes total number of bit votes collected
+     * @param confidence fraction of winning votes across covered slots
+     * @param reason failure or diagnostic reason when undetected
+     */
     public record Inspection(
             String channel,
             boolean detected,
@@ -125,6 +144,13 @@ public final class ProtectedExportWatermarkInspector {
             double confidence,
             String reason) {
 
+        /**
+         * Returns whether this detected watermark matches the expected payload and secret.
+         *
+         * @param payload candidate watermark payload
+         * @param secret candidate watermark secret
+         * @return {@code true} if detected and the computed tag matches {@link #tagHex()}
+         */
         public boolean matches(final String payload, final String secret) {
             if (!detected || payload == null || payload.isBlank()) {
                 return false;
@@ -133,7 +159,20 @@ public final class ProtectedExportWatermarkInspector {
         }
     }
 
-    /** Non-secret export metadata matched from the plugin's private local watermark ledger. */
+    /**
+     * Non-secret export metadata matched from the plugin's private local watermark ledger.
+     *
+     * @param tagHex 48-bit watermark tag hex string
+     * @param flags embedded watermark flags
+     * @param exportedAt ISO timestamp of the export
+     * @param modelName exported model name
+     * @param modelGuid exported model GUID
+     * @param author author metadata
+     * @param recipient recipient metadata
+     * @param note note metadata
+     * @param template payload template string
+     * @param resolvedPayload expanded payload string
+     */
     public record LedgerMatch(
             String tagHex,
             int flags,
@@ -146,19 +185,41 @@ public final class ProtectedExportWatermarkInspector {
             String template,
             String resolvedPayload) {}
 
-    /** Inspection result for a single entry inside a packaged runtime `.zip` archive. */
+    /**
+     * Inspection result for a single entry inside a packaged runtime `.zip` archive.
+     *
+     * @param entryName archive entry path
+     * @param inspection watermark inspection result for the entry
+     */
     public record NamedInspection(String entryName, Inspection inspection) {}
 
-    /** Aggregated dual-channel inspection result for a runtime `.zip` archive. */
+    /**
+     * Aggregated dual-channel inspection result for a runtime `.zip` archive.
+     *
+     * @param entries inspected `.moc3` and `.png` entries
+     * @param primaryMatch highest-confidence detected watermark, or {@code null}
+     * @param channelsAgree whether all detected entries share the same tag
+     * @param failureReason archive-level failure reason, or {@code null}
+     */
     public record ArchiveInspection(
             List<NamedInspection> entries, Inspection primaryMatch, boolean channelsAgree, String failureReason) {
 
+        /**
+         * Returns whether at least one entry in the archive contained a valid watermark.
+         *
+         * @return {@code true} when {@link #primaryMatch()} is detected
+         */
         public boolean detected() {
             return primaryMatch != null && primaryMatch.detected();
         }
     }
 
-    /** Returns true when {@code bytes} begins with a standard ZIP local-file-header signature. */
+    /**
+     * Returns true when {@code bytes} begins with a standard ZIP local-file-header signature.
+     *
+     * @param bytes raw file bytes
+     * @return {@code true} if {@code bytes} starts with the ZIP magic header
+     */
     public static boolean isZipArchive(final byte[] bytes) {
         return bytes != null
                 && bytes.length >= 4
@@ -171,6 +232,9 @@ public final class ProtectedExportWatermarkInspector {
     /**
      * Scans a packaged runtime `.zip` archive in memory under strict entry and byte ceilings,
      * inspecting every `.moc3` and `.png` entry across both watermark channels.
+     *
+     * @param zipBytes raw ZIP archive bytes
+     * @return aggregated archive inspection result
      */
     public static ArchiveInspection inspectZipArchive(final byte[] zipBytes) {
         if (!isZipArchive(zipBytes)) {
@@ -242,12 +306,23 @@ public final class ProtectedExportWatermarkInspector {
         return out.toByteArray();
     }
 
-    /** Returns true when {@code payload} contains a template placeholder expanded at export time. */
+    /**
+     * Returns true when {@code payload} contains a template placeholder expanded at export time.
+     *
+     * @param payload watermark payload template
+     * @return {@code true} if a dynamic placeholder token is present
+     */
     public static boolean containsDynamicPlaceholder(final String payload) {
         return payload != null && DYNAMIC_PLACEHOLDER_PATTERN.matcher(payload).find();
     }
 
-    /** Parses JSON-lines ledger text and returns every entry whose {@code tag} matches {@code tagHex}. */
+    /**
+     * Parses JSON-lines ledger text and returns every entry whose {@code tag} matches {@code tagHex}.
+     *
+     * @param jsonlContent raw JSON-lines ledger content
+     * @param tagHex 48-bit hex tag to search for
+     * @return immutable list of matching ledger records
+     */
     public static List<LedgerMatch> parseLedgerMatches(final String jsonlContent, final String tagHex) {
         if (jsonlContent == null || jsonlContent.isBlank() || tagHex == null || tagHex.isBlank()) {
             return List.of();
@@ -266,7 +341,12 @@ public final class ProtectedExportWatermarkInspector {
         return List.copyOf(matches);
     }
 
-    /** Auto-detects whether {@code bytes} is a `.moc3` or `.png` payload and inspects its watermark channel. */
+    /**
+     * Auto-detects whether {@code bytes} is a `.moc3` or `.png` payload and inspects its watermark channel.
+     *
+     * @param bytes raw file bytes
+     * @return watermark inspection result
+     */
     public static Inspection inspectBytes(final byte[] bytes) {
         if (bytes == null || bytes.length < 8) {
             return notDetected("unknown", "empty-or-truncated");
@@ -280,7 +360,12 @@ public final class ProtectedExportWatermarkInspector {
         return inspectPng(bytes);
     }
 
-    /** Extracts the geometric spatial-cell QIM watermark from raw `.moc3` bytes. */
+    /**
+     * Extracts the geometric spatial-cell QIM watermark from raw `.moc3` bytes.
+     *
+     * @param bytes raw `.moc3` file bytes
+     * @return watermark inspection result
+     */
     public static Inspection inspectMoc3(final byte[] bytes) {
         if (bytes.length < HEADER_SIZE_BYTES + INT_BYTES) {
             return notDetected("moc3", "truncated-header");
@@ -392,7 +477,12 @@ public final class ProtectedExportWatermarkInspector {
         return decodeVotes("moc3", votesZero, votesOne);
     }
 
-    /** Extracts the tiled Blue-LSB texture watermark from raw `.png` bytes. */
+    /**
+     * Extracts the tiled Blue-LSB texture watermark from raw `.png` bytes.
+     *
+     * @param bytes raw PNG image bytes
+     * @return watermark inspection result
+     */
     public static Inspection inspectPng(final byte[] bytes) {
         final BufferedImage image;
         try {
@@ -429,7 +519,13 @@ public final class ProtectedExportWatermarkInspector {
         return decodeVotes("png", votesZero, votesOne);
     }
 
-    /** Computes the canonical 48-bit tag matching {@code ProtectedExportWatermark.computeTagHex}. */
+    /**
+     * Computes the canonical 48-bit tag matching {@code ProtectedExportWatermark.computeTagHex}.
+     *
+     * @param payload watermark payload string
+     * @param secret optional secret string
+     * @return lowercase 12-character hex tag
+     */
     public static String computeTagHex(final String payload, final String secret) {
         final String cleanPayload = payload == null ? "" : payload.strip();
         final String cleanSecret = secret == null ? "" : secret.strip();

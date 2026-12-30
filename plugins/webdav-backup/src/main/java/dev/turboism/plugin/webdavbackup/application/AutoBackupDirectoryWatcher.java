@@ -23,7 +23,12 @@ import java.util.function.Supplier;
  */
 public final class AutoBackupDirectoryWatcher {
 
-    /** Pair of a {@link WatchService} and its active {@link WatchKey}. */
+    /**
+     * Pair of a {@link WatchService} and its active {@link WatchKey}.
+     *
+     * @param watchService active filesystem watch service
+     * @param watchKey registered watch key for the directory
+     */
     public record WatchRegistration(WatchService watchService, WatchKey watchKey) {}
 
     private record ActiveWatch(Path watchedDir, WatchRegistration registration) {}
@@ -38,6 +43,14 @@ public final class AutoBackupDirectoryWatcher {
     private final Runnable onBackupDetected;
     private final AtomicLong workerSequence;
 
+    /**
+     * Creates a directory watcher for host auto-backup files.
+     *
+     * @param contextSupplier supplier for the active plugin context
+     * @param autoBackupSyncActive supplier returning whether auto-backup sync is enabled
+     * @param onBackupDetected callback invoked when a backup file change is detected
+     * @param workerSequence sequence counter used to name daemon watcher threads
+     */
     public AutoBackupDirectoryWatcher(
             final Supplier<PluginContext> contextSupplier,
             final BooleanSupplier autoBackupSyncActive,
@@ -49,7 +62,12 @@ public final class AutoBackupDirectoryWatcher {
         this.workerSequence = Objects.requireNonNull(workerSequence, "workerSequence");
     }
 
-    /** Returns whether the watcher is already running on {@code backupDir}. */
+    /**
+     * Returns whether the watcher is already running on {@code backupDir}.
+     *
+     * @param backupDir target backup directory to check
+     * @return {@code true} if the watcher thread is alive and watching {@code backupDir}
+     */
     public boolean isWatching(final Path backupDir) {
         synchronized (watchLock) {
             return backupWatchThread != null
@@ -58,7 +76,11 @@ public final class AutoBackupDirectoryWatcher {
         }
     }
 
-    /** Resolves the host's configured auto-backup directory, or {@code null} when unavailable. */
+    /**
+     * Resolves the host's configured auto-backup directory, or {@code null} when unavailable.
+     *
+     * @return resolved host backup directory path, or {@code null} if unavailable
+     */
     public Path resolveHostBackupDir() {
         final PluginContext ctx = contextSupplier.get();
         if (ctx == null) {
@@ -80,7 +102,11 @@ public final class AutoBackupDirectoryWatcher {
         }
     }
 
-    /** Starts watching {@code backupDir} (or its nearest existing ancestor) on a daemon thread. */
+    /**
+     * Starts watching {@code backupDir} (or its nearest existing ancestor) on a daemon thread.
+     *
+     * @param backupDir target backup directory to watch
+     */
     public void start(final Path backupDir) {
         final Path targetBackupDir = backupDir.toAbsolutePath().normalize();
         final ActiveWatch initialWatch = registerNearestWatchDirectory(targetBackupDir, null);
@@ -122,7 +148,12 @@ public final class AutoBackupDirectoryWatcher {
         }
     }
 
-    /** Registers a {@link WatchService} on {@code directory}, returning {@code null} on failure. */
+    /**
+     * Registers a {@link WatchService} on {@code directory}, returning {@code null} on failure.
+     *
+     * @param directory directory to register for watch events
+     * @return active watch registration, or {@code null} if registration fails
+     */
     public WatchRegistration registerWatchDirectory(final Path directory) {
         WatchService watchService = null;
         try {

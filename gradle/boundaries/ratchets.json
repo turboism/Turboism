@@ -658,7 +658,7 @@
     ":plugins:paste-in-place": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/pasteinplace/service/InPlacePasteService.java": 1071
+        "dev/turboism/plugin/pasteinplace/service/InPlacePasteService.java": 1027
       }
     },
     ":plugins:perf-stats": 1000,

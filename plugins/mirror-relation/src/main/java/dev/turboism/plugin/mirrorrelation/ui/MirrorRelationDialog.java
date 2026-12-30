@@ -1,7 +1,6 @@
 package dev.turboism.plugin.mirrorrelation.ui;
 
 import dev.turboism.plugin.mirrorrelation.domain.MirrorRelationParameterSuggestion;
-
 import dev.turboism.sdk.cubism.mirror.MirrorAxisMode;
 import dev.turboism.sdk.cubism.mirror.MirrorAxisSpec;
 import dev.turboism.sdk.cubism.mirror.MirrorBoundParameterInfo;
@@ -49,8 +48,8 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.table.AbstractTableModel;
 
 /**
- * Modal Swing configuration dialog supporting Entry 1 (Duplicate Mirrored & Link), Entry 2 (Link
- * Two Existing Objects with live point-line topology check), and Edit Existing Relation.
+ * Modal Swing configuration dialog supporting Entry 1 (Duplicate Mirrored &amp; Link), Entry 2
+ * (Link Two Existing Objects with live point-line topology check), and Edit Existing Relation.
  */
 public final class MirrorRelationDialog extends JDialog {
 
@@ -66,12 +65,22 @@ public final class MirrorRelationDialog extends JDialog {
     private static final double SPINNER_MAX_ANGLE = 360.0;
     private static final double DEFAULT_VERTICAL_ANGLE = 90.0;
 
+    /** Workflow mode that determines dialog fields, validation, and confirmation behavior. */
     public enum Mode {
+        /** Duplicate the source object across the mirror axis and link the pair. */
         DUPLICATE_AND_LINK,
+        /** Link two existing objects in the model as a mirror relation. */
         LINK_EXISTING,
+        /** Edit settings of an existing mirror relation. */
         EDIT_EXISTING
     }
 
+    /**
+     * Selectable parent Part entry for placing the relation or duplicated object.
+     *
+     * @param partId optional target Part identifier, or empty for the model root
+     * @param displayLabel localized label shown in the combo box
+     */
     public record PartOption(Optional<PartId> partId, String displayLabel) {
         @Override
         public String toString() {
@@ -79,6 +88,20 @@ public final class MirrorRelationDialog extends JDialog {
         }
     }
 
+    /**
+     * Confirmed configuration returned when the user accepts the dialog.
+     *
+     * @param displayName user-facing relation name
+     * @param mirroredObjectName name for the newly duplicated object, when applicable
+     * @param parentPartId optional parent Part identifier for the relation node
+     * @param axis configured mirror axis specification
+     * @param parameterRules per-parameter mirror mapping rules
+     * @param defaultParamPolicy fallback policy for unmapped parameters
+     * @param channels channels enabled for mirror synchronization
+     * @param enabled whether the relation is enabled
+     * @param initialSyncDirection optional one-shot sync direction to run after linking
+     * @param verifiedVertexMap verified vertex mapping from left to right endpoint
+     */
     public record Result(
             String displayName,
             String mirroredObjectName,
@@ -91,38 +114,54 @@ public final class MirrorRelationDialog extends JDialog {
             Optional<MirrorDirection> initialSyncDirection,
             List<Integer> verifiedVertexMap) {}
 
-    private final Mode mode;
-    private final PluginLocalization i18n;
-    private final Function<MirrorAxisSpec, TopologyCheckResult> topologyChecker;
-    private final List<MirrorBoundParameterInfo> allModelParams;
+    private final transient Mode mode;
+    private final transient PluginLocalization i18n;
+    private final transient Function<MirrorAxisSpec, TopologyCheckResult> topologyChecker;
+    private final transient List<MirrorBoundParameterInfo> allModelParams;
 
-    private final JTextField displayNameField = new JTextField();
-    private final JTextField mirroredNameField = new JTextField();
-    private final JComboBox<AxisChoice> axisCombo = new JComboBox<>();
-    private final JSpinner pivotXSpinner =
+    private final transient JTextField displayNameField = new JTextField();
+    private final transient JTextField mirroredNameField = new JTextField();
+    private final transient JComboBox<AxisChoice> axisCombo = new JComboBox<>();
+    private final transient JSpinner pivotXSpinner =
             new JSpinner(new SpinnerNumberModel(0.0, SPINNER_MIN_COORD, SPINNER_MAX_COORD, 1.0));
-    private final JSpinner pivotYSpinner =
+    private final transient JSpinner pivotYSpinner =
             new JSpinner(new SpinnerNumberModel(0.0, SPINNER_MIN_COORD, SPINNER_MAX_COORD, 1.0));
-    private final JSpinner angleSpinner =
+    private final transient JSpinner angleSpinner =
             new JSpinner(new SpinnerNumberModel(DEFAULT_VERTICAL_ANGLE, SPINNER_MIN_ANGLE, SPINNER_MAX_ANGLE, 1.0));
-    private final JPanel customAxisPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, GRID_GAP, 0));
-    private final JButton recheckButton;
-    private final ParameterTableModel paramTableModel;
-    private final JTable paramTable;
-    private final JComboBox<PolicyChoice> policyCombo = new JComboBox<>();
-    private final JComboBox<PartOption> partCombo = new JComboBox<>();
-    private final JComboBox<InitialSyncChoice> initialSyncCombo = new JComboBox<>();
-    private final JCheckBox mirrorPositionBox;
-    private final JCheckBox geomBox;
-    private final JCheckBox opacityBox;
-    private final JCheckBox drawOrderBox;
-    private final JCheckBox blendShapeBox;
-    private final JCheckBox enabledBox;
-    private final JButton confirmButton;
+    private final transient JPanel customAxisPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, GRID_GAP, 0));
+    private final transient JButton recheckButton;
+    private final transient ParameterTableModel paramTableModel;
+    private final transient JTable paramTable;
+    private final transient JComboBox<PolicyChoice> policyCombo = new JComboBox<>();
+    private final transient JComboBox<PartOption> partCombo = new JComboBox<>();
+    private final transient JComboBox<InitialSyncChoice> initialSyncCombo = new JComboBox<>();
+    private final transient JCheckBox mirrorPositionBox;
+    private final transient JCheckBox geomBox;
+    private final transient JCheckBox opacityBox;
+    private final transient JCheckBox drawOrderBox;
+    private final transient JCheckBox blendShapeBox;
+    private final transient JCheckBox enabledBox;
+    private final transient JButton confirmButton;
 
-    private TopologyCheckResult latestTopology;
-    private Result acceptedResult;
+    private transient TopologyCheckResult latestTopology;
+    private transient Result acceptedResult;
 
+    /**
+     * Creates a modal dialog for creating or editing a mirror relation.
+     *
+     * @param mode workflow mode for the dialog
+     * @param i18n plugin localization bundle
+     * @param kind kind of mirrored object
+     * @param leftTarget left endpoint target
+     * @param rightTarget right endpoint target, or {@code null} when duplicating
+     * @param boundParamsA parameters bound to the left endpoint
+     * @param allModelParams all parameters defined in the model
+     * @param partOptions selectable parent Part options
+     * @param defaultParentPartId default parent Part selection
+     * @param defaultAxis initial mirror axis specification
+     * @param existing existing relation definition when editing, or {@code null}
+     * @param topologyChecker optional topology validator invoked when checking compatibility
+     */
     public MirrorRelationDialog(
             final Mode mode,
             final PluginLocalization i18n,
@@ -171,7 +210,11 @@ public final class MirrorRelationDialog extends JDialog {
         setLocationRelativeTo(getOwner());
     }
 
-    /** Displays the modal dialog and returns the confirmed configuration, or empty if cancelled. */
+    /**
+     * Displays the modal dialog and returns the confirmed configuration.
+     *
+     * @return the confirmed dialog result, or empty if cancelled
+     */
     public Optional<Result> showModal() {
         setVisible(true);
         return Optional.ofNullable(acceptedResult);

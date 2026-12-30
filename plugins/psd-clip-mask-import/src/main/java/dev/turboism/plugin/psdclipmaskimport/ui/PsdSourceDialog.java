@@ -1,10 +1,9 @@
 package dev.turboism.plugin.psdclipmaskimport.ui;
 
+import dev.turboism.plugin.psd.PsdSources;
 import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskImportProgress;
 import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskPlan;
 import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskPlanner;
-
-import dev.turboism.plugin.psd.PsdSources;
 import dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Drawable;
@@ -44,31 +43,78 @@ public final class PsdSourceDialog {
     private static final int VIEW_WIDTH = 760, VIEW_HEIGHT = 420, GAP = 8, SCROLL_STEP = 40;
     private static final String CHECK_STATE = "JButton.selectedState", PARTIAL = "indeterminate";
 
+    /** User action selected in the PSD source dialog. */
     public enum Choice {
+        /** Dismiss the dialog without importing. */
         CLOSE,
+        /** Confirm the selected relationships and proceed with import. */
         CONFIRM,
+        /** Add an external PSD file to the source list. */
         ADD
     }
 
+    /** Factory creating modal dialogs for the source picker view. */
     @FunctionalInterface
     public interface DialogFactory {
+        /**
+         * Creates a Swing dialog.
+         *
+         * @param owner parent window
+         * @param title dialog title
+         * @param modal whether the dialog is modal
+         * @return newly created dialog
+         */
         JDialog create(Window owner, String title, boolean modal);
     }
 
+    /** Strategy for presenting a {@link View} and returning the user's {@link Choice}. */
     @FunctionalInterface
     public interface Prompt {
+        /**
+         * Displays the view and blocks until the user chooses an action.
+         *
+         * @param view dialog view to present
+         * @param externalCount number of external PSD files currently attached
+         * @return chosen action, or {@code null} when canceled
+         */
         Choice show(View view, int externalCount);
     }
 
+    /**
+     * Confirmed PSD source selection returned by {@link #choose}.
+     *
+     * @param sources chosen internal and external PSD sources
+     * @param plan previewed clip-mask plan
+     * @param included included source layer references
+     */
     public record Selection(PsdSources sources, PsdClipMaskPlan plan, Set<PsdClipMaskPlan.SourceRef> included) {}
 
     private PsdSourceDialog() {}
 
+    /**
+     * Prompts the user on the EDT to choose PSD sources and relationships to import.
+     *
+     * @param context plugin context
+     * @param model active Cubism model
+     * @param planner clip-mask planner
+     * @param progress progress surface for file loading
+     * @return confirmed selection, or {@code null} when canceled
+     */
     public static Selection choose(
             PluginContext context, CubismModel model, PsdClipMaskPlanner planner, PsdClipMaskImportProgress progress) {
         return choose(context, model, planner, progress, PsdSourceDialog::showOnEdt);
     }
 
+    /**
+     * Prompts the user via a custom {@link Prompt} to choose PSD sources and relationships to import.
+     *
+     * @param context plugin context
+     * @param model active Cubism model
+     * @param planner clip-mask planner
+     * @param progress progress surface for file loading
+     * @param prompt prompt implementation
+     * @return confirmed selection, or {@code null} when canceled
+     */
     public static Selection choose(
             PluginContext context,
             CubismModel model,
@@ -184,6 +230,7 @@ public final class PsdSourceDialog {
         }
     }
 
+    /** Stateful Swing view for inspecting and toggling PSD clipping relationships. */
     public static final class View {
         private final PluginLocalization i18n;
         private final List<PsdClipMaskDocumentSnapshot> documents;

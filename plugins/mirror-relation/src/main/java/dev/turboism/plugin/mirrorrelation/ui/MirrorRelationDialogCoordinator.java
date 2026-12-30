@@ -36,36 +36,108 @@ public final class MirrorRelationDialogCoordinator {
 
     /** Callbacks into plugin state and services needed by dialog workflows. */
     public interface Host {
+        /**
+         * Ensures required plugin services are initialized and available.
+         *
+         * @return {@code true} if services are ready to use
+         */
         boolean ensureServicesReady();
 
+        /**
+         * Resolves the model GUID for the given context menu selection.
+         *
+         * @param selection context menu selection
+         * @return model GUID, or {@code null} if unavailable
+         */
         String resolveModelGuid(ContextMenuSelection selection);
 
+        /**
+         * Returns the currently active Cubism model, if any.
+         *
+         * @return active model, or {@code null} when no model is open
+         */
         CubismModel activeModelOrNull();
 
+        /**
+         * Returns the mirror relation service.
+         *
+         * @return object mirror relation service
+         */
         ObjectMirrorRelationService mirrorService();
 
+        /**
+         * Returns the plugin localization bundle.
+         *
+         * @return localization helper
+         */
         PluginLocalization i18n();
 
+        /**
+         * Returns the relation persistence coordinator.
+         *
+         * @return persistence coordinator
+         */
         MirrorRelationPersistenceCoordinator persistence();
 
+        /**
+         * Finds an existing active relation that conflicts with the given endpoints.
+         *
+         * @param modelGuid model identifier
+         * @param firstGuid first endpoint GUID
+         * @param secondGuid optional second endpoint GUID
+         * @return conflicting active relation, or {@code null} if none
+         */
         ActiveRelation findConflictingRelation(String modelGuid, String firstGuid, String secondGuid);
 
+        /**
+         * Looks up an active relation by model and relation identifier.
+         *
+         * @param modelGuid model identifier
+         * @param relationId relation identifier
+         * @return matching active relation, or {@code null} if not found
+         */
         ActiveRelation findActive(String modelGuid, String relationId);
 
+        /**
+         * Activates a newly created relation and persists it.
+         *
+         * @param def relation definition to activate and store
+         */
         void activateAndStore(MirrorRelationDefinition def);
 
+        /**
+         * Inserts or updates the Parts tree node for the given active relation.
+         *
+         * @param active active relation state
+         */
         void upsertPartsTreeNode(ActiveRelation active);
 
+        /**
+         * Publishes a status notification to the editor UI.
+         *
+         * @param severity severity level label
+         * @param message localized status message
+         */
         void notifyStatus(String severity, String message);
     }
 
     private final Host host;
     private final AtomicBoolean conflictDialogVisible = new AtomicBoolean();
 
+    /**
+     * Creates a dialog coordinator backed by the given host callbacks.
+     *
+     * @param host callbacks into plugin state and services
+     */
     public MirrorRelationDialogCoordinator(final Host host) {
         this.host = host;
     }
 
+    /**
+     * Opens the duplicate-and-link modal dialog for a single selected object.
+     *
+     * @param selection context menu selection containing the source object
+     */
     public void openDuplicateDialog(final ContextMenuSelection selection) {
         if (!host.ensureServicesReady()) {
             return;
@@ -149,6 +221,11 @@ public final class MirrorRelationDialogCoordinator {
         });
     }
 
+    /**
+     * Opens the link-existing modal dialog for two selected objects of the same kind.
+     *
+     * @param selection context menu selection containing the two objects to link
+     */
     public void openLinkExistingDialog(final ContextMenuSelection selection) {
         if (!host.ensureServicesReady()) {
             return;
@@ -235,6 +312,12 @@ public final class MirrorRelationDialogCoordinator {
         });
     }
 
+    /**
+     * Opens the edit modal dialog for an existing mirror relation.
+     *
+     * @param modelGuid model identifier
+     * @param relationId relation identifier
+     */
     public void openEditDialog(final String modelGuid, final String relationId) {
         if (!host.ensureServicesReady()) {
             return;
@@ -295,6 +378,11 @@ public final class MirrorRelationDialogCoordinator {
         });
     }
 
+    /**
+     * Displays a warning when an endpoint already belongs to an active mirror relation.
+     *
+     * @param existing conflicting relation definition
+     */
     public void showDuplicateRelationWarning(final MirrorRelationDefinition existing) {
         final PluginLocalization i18n = host.i18n();
         final String message = i18n.format("duplicate.message", existing.displayName());
@@ -306,6 +394,11 @@ public final class MirrorRelationDialogCoordinator {
                 JOptionPane.WARNING_MESSAGE);
     }
 
+    /**
+     * Displays an error dialog explaining why topology validation failed.
+     *
+     * @param result failed topology check result
+     */
     public void showTopologyCheckFailedDialog(final TopologyCheckResult result) {
         final PluginLocalization i18n = host.i18n();
         final String summary = i18n.format("topology.failed", result.summary());
@@ -316,6 +409,11 @@ public final class MirrorRelationDialogCoordinator {
                 TurboismWindowFactory.editorOwner(), message, i18n.text("topology.title"), JOptionPane.ERROR_MESSAGE);
     }
 
+    /**
+     * Displays a warning dialog when a mirror sync conflict is reported.
+     *
+     * @param event conflict event describing the affected endpoints
+     */
     public void showConflictDialog(final MirrorConflictEvent event) {
         if (!conflictDialogVisible.compareAndSet(false, true)) {
             return;

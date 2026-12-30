@@ -44,7 +44,12 @@ public final class MirrorRelationParameterSuggestion {
 
     private MirrorRelationParameterSuggestion() {}
 
-    /** Suggests a mirrored partner name or identifier by swapping L/R or Left/Right markers. */
+    /**
+     * Suggests a mirrored partner name or identifier by swapping L/R or Left/Right markers.
+     *
+     * @param text source name or identifier
+     * @return suggested counterpart, or empty if no directional marker matched
+     */
     public static Optional<String> suggestCounterpart(final String text) {
         if (text == null || text.isBlank()) {
             return Optional.empty();
@@ -67,12 +72,25 @@ public final class MirrorRelationParameterSuggestion {
         return Optional.empty();
     }
 
-    /** Suggests a default display name for a mirrored duplicate when no L/R token exists. */
+    /**
+     * Suggests a default display name for a mirrored duplicate when no L/R token exists.
+     *
+     * @param sourceName original object display name
+     * @return suggested mirrored display name
+     */
     public static String suggestMirroredObjectName(final String sourceName) {
         return suggestCounterpart(sourceName).orElse(sourceName + " (Mirror)");
     }
 
-    /** Builds a smart initial parameter mapping row for one parameter bound on object A. */
+    /**
+     * Builds a smart initial parameter mapping row for one parameter bound on object A.
+     *
+     * @param bound parameter bound on source object A
+     * @param allModelParams all parameters in the active model
+     * @param axis mirror axis specification
+     * @param preferCreateIfMissing whether to propose creating a missing counterpart parameter
+     * @return suggested initial parameter rule
+     */
     public static MirrorParameterRule suggestInitialRule(
             final MirrorBoundParameterInfo bound,
             final List<MirrorBoundParameterInfo> allModelParams,

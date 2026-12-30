@@ -888,7 +888,9 @@ public final class BackupPlugin extends AbstractTurboismPlugin {
     WatchRegistration registerWatchDirectory(final Path directory) {
         final AutoBackupDirectoryWatcher.WatchRegistration registration =
                 directoryWatcher.registerWatchDirectory(directory);
-        return registration == null ? null : new WatchRegistration(registration.watchService(), registration.watchKey());
+        return registration == null
+                ? null
+                : new WatchRegistration(registration.watchService(), registration.watchKey());
     }
 
     /** One scanner pass; runs on the plugin's scan worker thread. */

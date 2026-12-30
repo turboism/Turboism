@@ -5,7 +5,6 @@ import dev.turboism.plugin.pasteinplace.model.PaletteTree;
 import dev.turboism.plugin.pasteinplace.model.PlacementPlan;
 import dev.turboism.plugin.pasteinplace.model.TargetDialogPrompt;
 import dev.turboism.plugin.pasteinplace.model.TargetMatcher;
-
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
@@ -16,19 +15,10 @@ import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.model.CubismModel;
-import dev.turboism.sdk.cubism.model.Deformer;
-import dev.turboism.sdk.cubism.model.Drawable;
-import dev.turboism.sdk.cubism.model.ModelObjectDeletePolicy;
-import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.ModelObjectService;
 import dev.turboism.sdk.cubism.model.PartId;
-import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
-import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
-import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
-import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
-import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
@@ -53,18 +43,37 @@ public class InPlacePasteService {
     private static final String STATUS_ID = "paste-in-place.status";
     private static final String PASTE_IN_PLACE_TRANSACTION_LABEL = "Turboism: Paste in Place";
     private static final String PASTE_TO_TARGETS_TRANSACTION_LABEL = "Turboism: Paste to Targets";
+    /** Minimum number of selected objects required to intercept native Copy/Paste. */
     public static final int MIN_NATIVE_INTERCEPT_SELECTION = 2;
 
-    /** Captured source selection for a native multi-selection copy inside one document. */
+    /**
+     * Captured source selection for a native multi-selection copy inside one document.
+     *
+     * @param documentId active document identifier
+     * @param selectedIds selected source object identifiers
+     * @param sourceDeformers parent deformer per source object
+     */
     public record CopySnapshot(
             String documentId, List<String> selectedIds, Map<String, Optional<DeformerId>> sourceDeformers) {
+        /**
+         * Validates and defensively copies snapshot fields.
+         *
+         * @param documentId active document identifier
+         * @param selectedIds selected source object identifiers
+         * @param sourceDeformers parent deformer per source object
+         */
         public CopySnapshot {
             Objects.requireNonNull(documentId, "documentId");
             selectedIds = List.copyOf(Objects.requireNonNull(selectedIds, "selectedIds"));
             sourceDeformers = Map.copyOf(Objects.requireNonNull(sourceDeformers, "sourceDeformers"));
         }
 
-        /** Returns whether native paste in {@code currentDocumentId} should be intercepted. */
+        /**
+         * Returns whether native paste in {@code currentDocumentId} should be intercepted.
+         *
+         * @param currentDocumentId active document identifier at paste time
+         * @return {@code true} if the snapshot matches a multi-selection in the same document
+         */
         public boolean matchesSameProjectMultiSelection(final String currentDocumentId) {
             return selectedIds.size() >= MIN_NATIVE_INTERCEPT_SELECTION
                     && currentDocumentId != null
@@ -80,6 +89,14 @@ public class InPlacePasteService {
     private final TargetDialogPrompt targetDialogPrompt;
     private final AtomicBoolean internalOperation = new AtomicBoolean(false);
 
+    /**
+     * Creates a paste service using a no-op target dialog prompt.
+     *
+     * @param context plugin context
+     * @param i18n localization bundle
+     * @param logger plugin logger
+     * @param notifier status notification consumer
+     */
     public InPlacePasteService(
             final PluginContext context,
             final PluginLocalization i18n,
@@ -88,6 +105,15 @@ public class InPlacePasteService {
         this(context, i18n, logger, notifier, (model, loc, uiRes, candidates, options) -> List.of());
     }
 
+    /**
+     * Creates a paste service with a custom target dialog prompt.
+     *
+     * @param context plugin context
+     * @param i18n localization bundle
+     * @param logger plugin logger
+     * @param notifier status notification consumer
+     * @param targetDialogPrompt target selection dialog callback
+     */
     public InPlacePasteService(
             final PluginContext context,
             final PluginLocalization i18n,
@@ -101,7 +127,11 @@ public class InPlacePasteService {
         this.targetDialogPrompt = Objects.requireNonNull(targetDialogPrompt, "targetDialogPrompt");
     }
 
-    /** Executes the action for one context-menu selection; safe to call on the UI thread. */
+    /**
+     * Executes the action for one context-menu selection; safe to call on the UI thread.
+     *
+     * @param selection context-menu selection to duplicate in place
+     */
     public void run(final ContextMenuSelection selection) {
         Objects.requireNonNull(selection, "selection");
         if (selection.items().isEmpty()) {
@@ -184,7 +214,11 @@ public class InPlacePasteService {
         }
     }
 
-    /** Opens the Paste to Targets dialog for {@code selection} and executes confirmed mappings. */
+    /**
+     * Opens the Paste to Targets dialog for {@code selection} and executes confirmed mappings.
+     *
+     * @param selection context-menu selection to duplicate to chosen targets
+     */
     public void openPasteToTargets(final ContextMenuSelection selection) {
         Objects.requireNonNull(selection, "selection");
         if (selection.items().isEmpty()) {
@@ -559,7 +593,11 @@ public class InPlacePasteService {
         }
     }
 
-    /** Returns whether this service is currently executing its own programmatic copy/paste. */
+    /**
+     * Returns whether this service is currently executing its own programmatic copy/paste.
+     *
+     * @return {@code true} while an internal operation is active
+     */
     public boolean isInternalOperation() {
         return internalOperation.get();
     }
@@ -569,6 +607,8 @@ public class InPlacePasteService {
      *
      * <p>Returns empty for single-object selections, unsupported selections, or unavailable models
      * so native Cubism behavior passes through untouched.
+     *
+     * @return captured copy snapshot, or empty when native copy should pass through
      */
     public Optional<CopySnapshot> captureNativeCopy() {
         if (context.cubism().activeModel().isEmpty()) {
@@ -607,6 +647,9 @@ public class InPlacePasteService {
      *
      * <p>Returns empty for single-object snapshots, cross-project pastes, or missing sources so
      * native Cubism paste passes through untouched.
+     *
+     * @param snapshot previously captured copy snapshot
+     * @return pre-paste palette snapshot, or empty when native paste should pass through
      */
     public Optional<PaletteTree> captureBeforeNativePaste(final CopySnapshot snapshot) {
         if (snapshot == null || context.cubism().activeModel().isEmpty()) {
@@ -633,6 +676,9 @@ public class InPlacePasteService {
     /**
      * Repositions newly pasted multi-selection copies once Cubism commits the native paste.
      *
+     * @param snapshot captured copy snapshot
+     * @param beforePaste palette tree captured immediately before paste
+     * @param beforeHistory history snapshot captured before paste
      * @return {@code true} when new palette objects were observed and handled; {@code false} when
      *     native paste has not committed any new palette objects yet
      */
@@ -692,6 +738,11 @@ public class InPlacePasteService {
         }
     }
 
+    /**
+     * Returns the identifier of the currently active document.
+     *
+     * @return active document identifier, or empty when unavailable
+     */
     public Optional<String> activeDocumentId() {
         return context.cubism()
                 .activeDocument()
@@ -699,13 +750,29 @@ public class InPlacePasteService {
                 .filter(id -> !id.isBlank());
     }
 
+    /**
+     * Target deformer assignment to apply to a pasted copy.
+     *
+     * @param copyId pasted copy identifier
+     * @param kind object kind of the copy
+     * @param targetDeformer desired parent deformer, or empty for root
+     */
     public record DeformerAssignment(String copyId, EditObjectKind kind, Optional<DeformerId> targetDeformer) {}
 
+    /**
+     * Reads the current palette tree from the active model.
+     *
+     * @return current palette tree snapshot
+     */
     public PaletteTree readPalette() {
         return PaletteTree.fromModel(context.cubism().model().active());
     }
 
-    /** Captures the native Undo history before a paste batch; unavailable history fails open. */
+    /**
+     * Captures the native Undo history before a paste batch; unavailable history fails open.
+     *
+     * @return captured history snapshot
+     */
     public HistorySnapshot captureHistorySnapshot() {
         try {
             final HistorySnapshot snapshot = context.cubism().history().snapshot();
@@ -782,7 +849,13 @@ public class InPlacePasteService {
         }
     }
 
-    /** Maps a source deformer parent to its cloned counterpart when the parent was copied together. */
+    /**
+     * Maps a source deformer parent to its cloned counterpart when the parent was copied together.
+     *
+     * @param sourceParent original parent deformer identifier
+     * @param copyIdBySourceId mapping from source object IDs to pasted copy IDs
+     * @return resolved target deformer identifier
+     */
     public static Optional<DeformerId> resolveTargetDeformer(
             final Optional<DeformerId> sourceParent, final Map<String, String> copyIdBySourceId) {
         if (sourceParent == null || sourceParent.isEmpty()) {
@@ -795,6 +868,12 @@ public class InPlacePasteService {
         return sourceParent;
     }
 
+    /**
+     * Builds a lookup map from source object ID to pasted copy ID.
+     *
+     * @param pairs matched source-to-copy pairs
+     * @return map from source ID to copy ID
+     */
     public static Map<String, String> buildCopyIdBySourceId(final List<PlacementPlan.Pair> pairs) {
         final Map<String, String> map = new HashMap<>(pairs.size());
         for (final PlacementPlan.Pair pair : pairs) {
@@ -805,15 +884,17 @@ public class InPlacePasteService {
 
     private static Optional<DeformerId> readParentDeformer(
             final CubismModel model, final String id, final EditObjectKind kind) {
-        return switch (kind) {
-            case ART_MESH -> model.drawables().find(new ArtMeshId(id)).parentDeformerId();
-            case WARP_DEFORMER -> model.warpDeformers().find(new DeformerId(id)).parentDeformerId();
-            case ROTATION_DEFORMER ->
-                model.rotationDeformers().find(new DeformerId(id)).parentDeformerId();
-            case PART, ART_PATH, GLUE -> null;
-        };
+        return InPlacePasteModelOps.readParentDeformer(model, id, kind);
     }
 
+    /**
+     * Applies planned reparent moves, deformer assignments, and transient deformer cleanup.
+     *
+     * @param plan computed placement plan
+     * @param deformerAssignments deformer parent assignments to apply
+     * @param transientDeformers transient host deformers to delete after the transaction
+     * @param after palette tree after native paste
+     */
     public void apply(
             final PlacementPlan plan,
             final List<DeformerAssignment> deformerAssignments,
@@ -879,159 +960,29 @@ public class InPlacePasteService {
         }
     }
 
-    /**
-     * Verifies that the native editor selection still resolves to the sources captured from the
-     * context menu. An unavailable query fails open so the native host remains usable.
-     */
     private boolean editorSelectionMatchesSources(final PaletteTree before, final List<PaletteTree.Node> sources) {
-        final SelectionQueryService selectionQuery;
-        try {
-            selectionQuery = context.selectionQuery();
-        } catch (RuntimeException failure) {
-            return true;
-        }
-        if (selectionQuery == null || !selectionQuery.isAvailable()) {
-            return true;
-        }
-        final List<String> currentIds;
-        try {
-            currentIds = selectionQuery.currentSelection().selectedModelObjectIds().stream()
-                    .map(ModelObjectId::value)
-                    .filter(id -> before.node(id).isPresent())
-                    .distinct()
-                    .toList();
-        } catch (dev.turboism.sdk.cubism.CubismServiceException | RuntimeException failure) {
-            logger.warn("Paste in Place skipped selection verification: " + failure.getMessage());
-            return true;
-        }
-        if (currentIds.isEmpty()) {
-            return false;
-        }
-        final InPlacePlacementPlanner.Outcome actual = InPlacePlacementPlanner.resolve(before, currentIds);
-        if (!(actual instanceof InPlacePlacementPlanner.Resolved resolved)) {
-            return false;
-        }
-        final Set<String> expectedIds = new LinkedHashSet<>();
-        for (final PaletteTree.Node source : sources) {
-            expectedIds.add(source.id());
-        }
-        final Set<String> actualIds = new LinkedHashSet<>();
-        for (final PaletteTree.Node source : resolved.sources()) {
-            actualIds.add(source.id());
-        }
-        return expectedIds.equals(actualIds);
+        return InPlacePasteModelOps.editorSelectionMatchesSources(context, logger, before, sources);
     }
 
-    /** Removes Cubism's auto-generated temporary rotation deformer after copies detach from it. */
     private void deleteTransientDeformers(
             final ModelObjectService objects, final List<PaletteTree.TransientDeformer> transientDeformers) {
-        for (final PaletteTree.TransientDeformer transientDeformer : transientDeformers) {
-            final ModelObjectKind kind = transientDeformer.kind() == EditObjectKind.WARP_DEFORMER
-                    ? ModelObjectKind.WARP_DEFORMER
-                    : ModelObjectKind.ROTATION_DEFORMER;
-            try {
-                objects.delete(
-                        new ModelObjectReference(kind, transientDeformer.id()),
-                        ModelObjectDeletePolicy.REJECT_REFERENCED);
-                logger.info("Paste in Place removed transient deformer=" + transientDeformer.id());
-            } catch (final RuntimeException failure) {
-                logger.warn("Paste in Place could not remove transient deformer="
-                        + transientDeformer.id()
-                        + ": "
-                        + failure.getMessage());
-            }
-        }
+        InPlacePasteModelOps.deleteTransientDeformers(objects, transientDeformers, logger);
     }
 
-    /** Executes post-paste mutations inside one authoring transaction so they share a single Undo step. */
     private void runInTransaction(final String label, final Runnable work) {
-        final AuthoringTransactionService transactions = context.cubism().authoringTransactions();
-        if (transactions == null) {
-            work.run();
-            return;
-        }
-        final RuntimeException[] innerFailure = new RuntimeException[1];
-        final AuthoringTransactionResult<Boolean> result =
-                transactions.execute(AuthoringTransactionOptions.of(label), () -> {
-                    try {
-                        work.run();
-                        return Boolean.TRUE;
-                    } catch (final RuntimeException failure) {
-                        innerFailure[0] = failure;
-                        throw failure;
-                    }
-                });
-        if (result.outcome() == AuthoringTransactionOutcome.UNAVAILABLE) {
-            work.run();
-            return;
-        }
-        if (result.outcome() == AuthoringTransactionOutcome.COMMITTED
-                || result.outcome() == AuthoringTransactionOutcome.NO_CHANGE) {
-            return;
-        }
-        if (innerFailure[0] != null) {
-            throw innerFailure[0];
-        }
-        throw new IllegalStateException("Authoring transaction failed ("
-                + result.outcome()
-                + "): "
-                + result.diagnosticId().orElse("unknown"));
+        InPlacePasteModelOps.runInTransaction(context, label, work);
     }
 
     private static void applyDeformerAssignment(final CubismModel model, final DeformerAssignment assignment) {
-        switch (assignment.kind()) {
-            case ART_MESH -> {
-                final Drawable drawable = model.drawables().find(new ArtMeshId(assignment.copyId()));
-                drawable.setTargetDeformer(assignment.targetDeformer());
-            }
-            case WARP_DEFORMER -> {
-                final Deformer deformer = model.warpDeformers().find(new DeformerId(assignment.copyId()));
-                deformer.setTargetDeformer(assignment.targetDeformer());
-            }
-            case ROTATION_DEFORMER -> {
-                final Deformer deformer = model.rotationDeformers().find(new DeformerId(assignment.copyId()));
-                deformer.setTargetDeformer(assignment.targetDeformer());
-            }
-            case PART, ART_PATH, GLUE -> {}
-        }
+        InPlacePasteModelOps.applyDeformerAssignment(model, assignment);
     }
 
-    /** Reverts the native paste step when planning or repositioning fails after paste ran. */
     private boolean rollbackPaste(final EditorCommandService commands) {
-        if (commands == null) {
-            return false;
-        }
-        try {
-            final EditorCommandResult result = commands.execute(EditorCommand.UNDO);
-            if (!result.executed()) {
-                logger.warn("Paste in Place could not undo native paste (" + result.status() + ")");
-                return false;
-            }
-            return true;
-        } catch (final RuntimeException failure) {
-            logger.warn("Paste in Place rollback failed: " + failure.getMessage());
-            return false;
-        }
+        return InPlacePasteModelOps.rollbackPaste(commands, logger);
     }
 
     private static ModelObjectReference reference(final PaletteTree after, final String id) {
-        final PaletteTree.Node node =
-                after.node(id).orElseThrow(() -> new IllegalArgumentException("Palette object is absent: " + id));
-        final ModelObjectKind kind = toModelKind(node.kind());
-        if (kind == null) {
-            throw new IllegalArgumentException("Palette object cannot be repositioned: " + node.name());
-        }
-        return new ModelObjectReference(kind, id);
-    }
-
-    private static ModelObjectKind toModelKind(final EditObjectKind kind) {
-        return switch (kind) {
-            case PART -> ModelObjectKind.PART;
-            case ART_MESH -> ModelObjectKind.ART_MESH;
-            case WARP_DEFORMER -> ModelObjectKind.WARP_DEFORMER;
-            case ROTATION_DEFORMER -> ModelObjectKind.ROTATION_DEFORMER;
-            case ART_PATH, GLUE -> null;
-        };
+        return InPlacePasteModelOps.reference(after, id);
     }
 
     private void requireExecuted(final EditorCommandResult result, final String failureKey) {
@@ -1055,7 +1006,12 @@ public class InPlacePasteService {
         notifier.accept(new StatusNotification(STATUS_ID, severity, message));
     }
 
-    /** Builds the notifier the plugin wires to the host UI capability service. */
+    /**
+     * Builds the notifier the plugin wires to the host UI capability service.
+     *
+     * @param context plugin context
+     * @return status notification consumer
+     */
     public static Consumer<StatusNotification> hostNotifier(final PluginContext context) {
         return notification -> {
             try {

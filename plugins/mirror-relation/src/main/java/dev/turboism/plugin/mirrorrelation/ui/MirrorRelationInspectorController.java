@@ -23,31 +23,97 @@ public final class MirrorRelationInspectorController {
 
     /** Callbacks into plugin state and actions needed by the inspector controller. */
     public interface Host {
+        /**
+         * Looks up an active relation by model and relation identifier.
+         *
+         * @param modelGuid model identifier
+         * @param relationId relation identifier
+         * @return matching active relation, or {@code null} if not found
+         */
         ActiveRelation findActive(String modelGuid, String relationId);
 
+        /**
+         * Returns the mirror relation service.
+         *
+         * @return object mirror relation service
+         */
         ObjectMirrorRelationService mirrorService();
 
+        /**
+         * Returns the plugin localization bundle.
+         *
+         * @return localization helper
+         */
         PluginLocalization i18n();
 
+        /**
+         * Enables or disables synchronization for the specified relation.
+         *
+         * @param modelGuid model identifier
+         * @param relationId relation identifier
+         * @param enabled {@code true} to enable, {@code false} to pause
+         */
         void setRelationEnabled(String modelGuid, String relationId, boolean enabled);
 
+        /**
+         * Runs an explicit one-shot mirror sync in the given direction.
+         *
+         * @param modelGuid model identifier
+         * @param relationId relation identifier
+         * @param direction synchronization direction
+         */
         void runExplicitSync(String modelGuid, String relationId, MirrorDirection direction);
 
+        /**
+         * Opens the edit dialog for the specified relation.
+         *
+         * @param modelGuid model identifier
+         * @param relationId relation identifier
+         */
         void openEditDialog(String modelGuid, String relationId);
 
+        /**
+         * Prompts for confirmation and unbinds the specified relation.
+         *
+         * @param modelGuid model identifier
+         * @param relationId relation identifier
+         */
         void confirmAndUnbind(String modelGuid, String relationId);
 
+        /**
+         * Applies and persists an updated relation definition.
+         *
+         * @param active active relation entry to update
+         * @param updated replacement relation definition
+         */
         void commitDefinitionUpdate(ActiveRelation active, MirrorRelationDefinition updated);
 
+        /**
+         * Remembers the user's preferred mirror axis for future dialogs.
+         *
+         * @param axis mirror axis specification to remember
+         */
         void rememberAxisPreference(MirrorAxisSpec axis);
     }
 
     private final Host host;
 
+    /**
+     * Creates an inspector controller backed by the given host callbacks.
+     *
+     * @param host callbacks into plugin state and actions
+     */
     public MirrorRelationInspectorController(final Host host) {
         this.host = host;
     }
 
+    /**
+     * Builds the declarative inspector view for the given relation.
+     *
+     * @param modelGuid model identifier
+     * @param relationId relation identifier
+     * @return inspector panel view, or empty if the relation is not active
+     */
     public Optional<PanelView> buildRelationInspector(final String modelGuid, final String relationId) {
         final ActiveRelation active = host.findActive(modelGuid, relationId);
         if (active == null) {
@@ -62,6 +128,14 @@ public final class MirrorRelationInspectorController {
                 def, active.health, active.healthMessage, leftName, rightName, host.i18n()));
     }
 
+    /**
+     * Handles an interactive action triggered from the mirror relation inspector.
+     *
+     * @param modelGuid model identifier
+     * @param relationId relation identifier
+     * @param actionId inspector action identifier
+     * @param event optional UI action event payload
+     */
     public void handleInspectorAction(
             final String modelGuid,
             final String relationId,
@@ -129,8 +203,8 @@ public final class MirrorRelationInspectorController {
                 }
             }
             case MirrorRelationInspectorView.ACTION_MIRROR_POSITION -> {
-                final boolean nextMirrorPos =
-                        MirrorRelationModelHelper.togglePayload(event, !def.axis().mirrorPosition());
+                final boolean nextMirrorPos = MirrorRelationModelHelper.togglePayload(
+                        event, !def.axis().mirrorPosition());
                 if (nextMirrorPos != def.axis().mirrorPosition()) {
                     applyAxisChange(active, def.axis().withMirrorPosition(nextMirrorPos));
                 }

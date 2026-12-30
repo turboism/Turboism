@@ -1,9 +1,5 @@
 package dev.turboism.plugin.psdclipmaskimport.ui;
 
-import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskImportProgress;
-import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskPlan;
-import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskPlanner;
-
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.Drawable;
 import java.awt.image.BufferedImage;
@@ -32,10 +28,20 @@ public final class PsdThumbnails implements AutoCloseable {
     private ArtMeshId loading;
     private volatile boolean closed;
 
+    /**
+     * Creates a thumbnail loader indexed over the given drawables.
+     *
+     * @param drawables model drawables available for thumbnail rendering
+     */
     public PsdThumbnails(List<Drawable> drawables) {
         for (var mesh : drawables) meshes.put(mesh.id(), mesh);
     }
 
+    /**
+     * Attaches a scroll viewport so thumbnail loading tracks visible rows.
+     *
+     * @param viewport scroll pane viewport
+     */
     public void attach(JViewport viewport) {
         if (closed || viewport == null || this.viewport == viewport) return;
         detachViewport();
@@ -51,6 +57,14 @@ public final class PsdThumbnails implements AutoCloseable {
         }
     }
 
+    /**
+     * Returns a cached thumbnail icon or schedules asynchronous loading for a visible row.
+     *
+     * @param ids ArtMesh identifiers bound to the layer
+     * @param list owning list component
+     * @param index row index in {@code list}
+     * @return cached thumbnail icon, or {@code null} if not yet loaded
+     */
     public Icon icon(List<ArtMeshId> ids, JList<?> list, int index) {
         if (closed || ids.size() != 1 || index < 0) return null;
         var id = ids.get(0);

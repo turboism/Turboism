@@ -1,9 +1,6 @@
 package dev.turboism.plugin.psdclipmaskimport.ui;
 
-import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskImportProgress;
 import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskPlan;
-import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskPlanner;
-
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.Component;
 import java.awt.FlowLayout;
@@ -18,11 +15,20 @@ public final class PsdRelationshipList extends JList<PsdRelationshipRows.Row> {
     private static final int ICON_SIZE = 32, ROW_INSET = 4, ROW_HEIGHT = ICON_SIZE + 2 * ROW_INSET;
     private static final int MIN_ROW_WIDTH = 640, GAP = 6, INDENT = 30, PADDING = 184;
     private static final String TOGGLE = "toggle-relationship", SPACE = " ", ARROW = "→";
-    private final PluginLocalization i18n;
-    private final Set<PsdClipMaskPlan.SourceRef> excluded;
-    private final Runnable changed;
-    private Map<PsdClipMaskPlan.SourceRef, Set<String>> notes = Map.of();
+    private final transient PluginLocalization i18n;
+    private final transient Set<PsdClipMaskPlan.SourceRef> excluded;
+    private final transient Runnable changed;
+    private transient Map<PsdClipMaskPlan.SourceRef, Set<String>> notes = Map.of();
 
+    /**
+     * Creates a relationship list component.
+     *
+     * @param rows relationship rows to display
+     * @param i18n localization bundle
+     * @param excluded mutable set of excluded source references
+     * @param changed callback invoked when row inclusion toggles
+     * @param thumbnails lazy thumbnail loader
+     */
     public PsdRelationshipList(
             List<PsdRelationshipRows.Row> rows,
             PluginLocalization i18n,
@@ -61,6 +67,11 @@ public final class PsdRelationshipList extends JList<PsdRelationshipRows.Row> {
         changed.run();
     }
 
+    /**
+     * Updates conflict and skip notes displayed alongside each row.
+     *
+     * @param notes map of source references to localized note strings
+     */
     public void updateNotes(Map<PsdClipMaskPlan.SourceRef, Set<String>> notes) {
         this.notes = notes;
         if (!isVisible()) return;

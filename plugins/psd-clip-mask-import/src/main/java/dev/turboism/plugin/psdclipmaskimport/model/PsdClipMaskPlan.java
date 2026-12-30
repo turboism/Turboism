@@ -161,11 +161,23 @@ public record PsdClipMaskPlan(List<Assignment> assignments, List<Conflict> confl
         ALREADY_MATCHES
     }
 
+    /**
+     * Returns the localization key for a skip reason.
+     *
+     * @param reason skip reason enum value
+     * @return localization key
+     */
     public static String skipReasonKey(final SkipReason reason) {
         return "psd.clip-mask-import.skip."
                 + reason.name().toLowerCase(Locale.ROOT).replace('_', '-');
     }
 
+    /**
+     * Formats ArtMesh identifiers as a comma-separated string.
+     *
+     * @param ids ordered ArtMesh identifiers
+     * @return comma-separated identifier list
+     */
     public static String formatIds(final List<ArtMeshId> ids) {
         final StringBuilder joined = new StringBuilder();
         for (int index = 0; index < ids.size(); index++) {

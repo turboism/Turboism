@@ -24,28 +24,46 @@ import java.util.Optional;
  */
 public final class MirrorRelationStore {
 
+    /** Archive extension namespace for mirror relation payloads. */
     public static final String ARCHIVE_NAMESPACE = "mirror-relation";
+    /** Maximum serialized payload size in bytes for per-model relations. */
     public static final int MAX_STORE_BYTES = 1024 * 1024;
+
     private static final int SCHEMA_VERSION = 1;
     private static final String DIRECTORY_PREFIX = "relations/";
     private static final String FILE_EXTENSION = ".json";
     private static final String PREFERENCES_PATH = "preferences.json";
+    /** Maximum serialized payload size in bytes for user preferences. */
     public static final int MAX_PREFERENCES_BYTES = 16 * 1024;
 
     private MirrorRelationStore() {}
 
-    /** Resolves the sandboxed storage path for one model's Mirror Relations. */
+    /**
+     * Resolves the sandboxed storage path for one model's Mirror Relations.
+     *
+     * @param modelGuid model GUID
+     * @return sandboxed storage path
+     */
     public static StoragePath storagePathForModel(final String modelGuid) {
         final String sanitized = Objects.requireNonNull(modelGuid, "modelGuid").replaceAll("[^A-Za-z0-9_-]", "_");
         return new StoragePath(StorageRoot.DATA, DIRECTORY_PREFIX + sanitized + FILE_EXTENSION);
     }
 
-    /** Resolves the sandboxed storage path for user dialog preferences. */
+    /**
+     * Resolves the sandboxed storage path for user dialog preferences.
+     *
+     * @return preferences storage path
+     */
     public static StoragePath preferencesStoragePath() {
         return new StoragePath(StorageRoot.DATA, PREFERENCES_PATH);
     }
 
-    /** Serializes the last selected mirror axis preference to UTF-8 JSON. */
+    /**
+     * Serializes the last selected mirror axis preference to UTF-8 JSON.
+     *
+     * @param axis mirror axis specification
+     * @return serialized JSON string
+     */
     public static String serializeAxisPreference(final MirrorAxisSpec axis) {
         final MirrorAxisSpec spec = Objects.requireNonNull(axis, "axis");
         return "{\n  \"schemaVersion\": "
@@ -63,7 +81,12 @@ public final class MirrorRelationStore {
                 + "}\n}\n";
     }
 
-    /** Parses the last selected mirror axis preference, returning empty when absent or malformed. */
+    /**
+     * Parses the last selected mirror axis preference, returning empty when absent or malformed.
+     *
+     * @param json serialized JSON string
+     * @return parsed mirror axis specification, or empty if absent/malformed
+     */
     public static Optional<MirrorAxisSpec> parseAxisPreference(final String json) {
         if (json == null || json.isBlank()) {
             return Optional.empty();
@@ -86,7 +109,12 @@ public final class MirrorRelationStore {
         }
     }
 
-    /** Serializes a model's Mirror Relations to deterministic UTF-8 JSON. */
+    /**
+     * Serializes a model's Mirror Relations to deterministic UTF-8 JSON.
+     *
+     * @param relations mirror relation definitions to serialize
+     * @return serialized JSON string
+     */
     public static String serialize(final List<MirrorRelationDefinition> relations) {
         final StringBuilder sb = new StringBuilder();
         sb.append("{\n  \"schemaVersion\": ").append(SCHEMA_VERSION).append(",\n  \"relations\": [");
@@ -101,7 +129,12 @@ public final class MirrorRelationStore {
         return sb.toString();
     }
 
-    /** Parses persisted JSON into immutable {@link MirrorRelationDefinition} records. */
+    /**
+     * Parses persisted JSON into immutable {@link MirrorRelationDefinition} records.
+     *
+     * @param json serialized JSON string
+     * @return parsed mirror relation definitions
+     */
     public static List<MirrorRelationDefinition> parse(final String json) {
         if (json == null || json.isBlank()) {
             return List.of();

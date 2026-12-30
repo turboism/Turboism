@@ -351,6 +351,13 @@ public final class ExportPreflightWindow {
     /**
      * Creates a new preflight window using {@link TurboismWindowFactory}, returning {@code null}
      * in headless environments where AWT frames cannot be created.
+     *
+     * @param localization localization bundle for UI strings
+     * @param onRun callback invoked when running preflight
+     * @param onCancel callback invoked when canceling preflight
+     * @param onLocate callback invoked when locating an issue
+     * @param onClosed callback invoked when the window closes
+     * @return the created window, or {@code null} when headless
      */
     public static ExportPreflightWindow createOrNull(
             final PluginLocalization localization,
@@ -367,10 +374,15 @@ public final class ExportPreflightWindow {
         return new ExportPreflightWindow(frame, localization, onRun, onCancel, onLocate, onClosed);
     }
 
+    /**
+     * Returns the underlying Swing frame.
+     * @return the window frame
+     */
     public JFrame frame() {
         return frame;
     }
 
+    /** Shows the window if hidden and brings it to the front. */
     public void showAndFocus() {
         if (!frame.isVisible()) {
             frame.setLocationRelativeTo(null);
@@ -380,6 +392,7 @@ public final class ExportPreflightWindow {
         frame.requestFocus();
     }
 
+    /** Unregisters listeners and disposes the window frame. */
     public void dispose() {
         unregisterLookAndFeelListener();
         frame.dispose();
@@ -392,6 +405,7 @@ public final class ExportPreflightWindow {
         }
     }
 
+    /** Reapplies theme colors to all window components. */
     public void applyTheme() {
         final boolean dark = TurboismThemeTokens.isDark();
         final Color surfaceBg = TurboismThemeTokens.surfaceBackground(dark);
@@ -497,6 +511,10 @@ public final class ExportPreflightWindow {
                         verticalPadding, horizontalPadding, verticalPadding, horizontalPadding)));
     }
 
+    /**
+     * Builds the currently selected preflight options from toolbar controls.
+     * @return the selected preflight options
+     */
     public RuntimeExportPreflightOptions currentOptions() {
         final FormatChoice formatChoice = (FormatChoice) formatCombo.getSelectedItem();
         final Optional<CubismMocFormat> targetFormat = formatChoice == null ? Optional.empty() : formatChoice.format();
@@ -505,6 +523,10 @@ public final class ExportPreflightWindow {
                 .withRunInMemoryMocTrial(mocTrialCheck.isSelected());
     }
 
+    /**
+     * Updates controls and status indicators for running or idle state.
+     * @param running {@code true} while a preflight run is active
+     */
     public void setRunningState(final boolean running) {
         runButton.setEnabled(!running);
         cancelButton.setEnabled(running);
@@ -517,6 +539,10 @@ public final class ExportPreflightWindow {
         }
     }
 
+    /**
+     * Displays an error state with the given message.
+     * @param message error message to display
+     */
     public void setErrorState(final String message) {
         runButton.setEnabled(true);
         cancelButton.setEnabled(false);
@@ -527,10 +553,18 @@ public final class ExportPreflightWindow {
         statusLabel.setText(message == null ? "" : message);
     }
 
+    /**
+     * Updates the footer status line message.
+     * @param message status message to display
+     */
     public void setStatusMessage(final String message) {
         statusLabel.setText(message == null ? "" : message);
     }
 
+    /**
+     * Renders a completed preflight report in the window.
+     * @param report preflight report to display
+     */
     public void applyReport(final RuntimeExportPreflightReport report) {
         Objects.requireNonNull(report, "report");
         this.latestReport = report;
@@ -719,6 +753,11 @@ public final class ExportPreflightWindow {
         }
     }
 
+    /**
+     * Checks whether the given issue can be located in the active model.
+     * @param issue preflight issue to check
+     * @return {@code true} if the issue references a locatable ArtMesh
+     */
     public static boolean isLocatable(final RuntimeExportPreflightIssue issue) {
         if (issue == null) {
             return false;
@@ -730,6 +769,11 @@ public final class ExportPreflightWindow {
         return format("preflight.pill.format", "{0}: {1}", stageDisplayName(stage), statusTag);
     }
 
+    /**
+     * Returns the localized display label for a MOC format.
+     * @param format target MOC format, or {@code null} for auto
+     * @return display label
+     */
     public String formatDisplayName(final CubismMocFormat format) {
         if (format == null) {
             return text("preflight.format.auto", "Auto (Model / Host)");
@@ -744,6 +788,11 @@ public final class ExportPreflightWindow {
         };
     }
 
+    /**
+     * Returns the localized display label for a preflight stage.
+     * @param stage preflight stage, or {@code null} for all stages
+     * @return display label
+     */
     public String stageDisplayName(final RuntimeExportPreflightStage stage) {
         if (stage == null) {
             return text("preflight.stage.all", "All Stages");
@@ -762,6 +811,11 @@ public final class ExportPreflightWindow {
         };
     }
 
+    /**
+     * Returns the localized display label for an issue severity.
+     * @param severity issue severity
+     * @return display label
+     */
     public String severityDisplayName(final RuntimeExportPreflightSeverity severity) {
         if (severity == null) {
             return "";
@@ -773,6 +827,11 @@ public final class ExportPreflightWindow {
         };
     }
 
+    /**
+     * Returns the localized display label for a model object kind.
+     * @param objectKind raw object kind identifier
+     * @return display label
+     */
     public String objectKindDisplayName(final String objectKind) {
         if (objectKind == null || objectKind.isBlank()) {
             return "";

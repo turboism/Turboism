@@ -25,11 +25,30 @@ import java.util.Set;
  */
 public final class PaletteTree {
 
+    /** Synthetic root node identifier used when building from a model directly. */
     public static final String SYNTHETIC_ROOT_ID = "__turboism_model_root__";
+
     private static final String TEMPORARY_DEFORMER_ID_PREFIX = "TemporaryDeformer";
 
-    /** One palette object. */
+    /**
+     * One palette object.
+     *
+     * @param id editor-assigned object identifier
+     * @param name object display name
+     * @param kind object kind
+     * @param parentId parent node identifier, or empty for root
+     * @param index zero-based sibling index under the parent
+     */
     public record Node(String id, String name, EditObjectKind kind, String parentId, int index) {
+        /**
+         * Validates node fields.
+         *
+         * @param id editor-assigned object identifier
+         * @param name object display name
+         * @param kind object kind
+         * @param parentId parent node identifier, or empty for root
+         * @param index zero-based sibling index under the parent
+         */
         public Node {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(name, "name");
@@ -38,8 +57,19 @@ public final class PaletteTree {
         }
     }
 
-    /** One transient host-generated deformer excluded from palette-diff planning. */
+    /**
+     * One transient host-generated deformer excluded from palette-diff planning.
+     *
+     * @param id transient deformer identifier
+     * @param kind deformer object kind
+     */
     public record TransientDeformer(String id, EditObjectKind kind) {
+        /**
+         * Validates transient deformer fields.
+         *
+         * @param id transient deformer identifier
+         * @param kind deformer object kind
+         */
         public TransientDeformer {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(kind, "kind");
@@ -64,7 +94,12 @@ public final class PaletteTree {
         this.transientDeformers = Map.copyOf(transientDeformers);
     }
 
-    /** Captures the palette tree rooted at the structure root returned by the editor. */
+    /**
+     * Captures the palette tree rooted at the structure root returned by the editor.
+     *
+     * @param structureRoot root structure node
+     * @return immutable palette tree snapshot
+     */
     public static PaletteTree of(final EditObjectNode structureRoot) {
         Objects.requireNonNull(structureRoot, "structureRoot");
         final Map<String, Node> nodes = new LinkedHashMap<>();
@@ -78,6 +113,9 @@ public final class PaletteTree {
      *
      * <p>Avoids {@code ExternalAPI.EditBegin} and {@code CUndoManager.revert()}, which mutate
      * Cubism selection and Undo history when invoked during native Copy/Paste.
+     *
+     * @param model active Cubism model
+     * @return immutable palette tree snapshot
      */
     public static PaletteTree fromModel(final CubismModel model) {
         Objects.requireNonNull(model, "model");
@@ -201,27 +239,51 @@ public final class PaletteTree {
         return captured;
     }
 
-    /** Returns the structure root (the model's root Part). */
+    /**
+     * Returns the structure root (the model's root Part).
+     *
+     * @return root palette node
+     */
     public Node root() {
         return root;
     }
 
-    /** Returns the node with {@code id}, when this snapshot contains it. */
+    /**
+     * Returns the node with {@code id}, when this snapshot contains it.
+     *
+     * @param id object identifier
+     * @return matching node, or empty if absent
+     */
     public Optional<Node> node(final String id) {
         return Optional.ofNullable(nodes.get(id));
     }
 
-    /** Returns the ordered child ids of {@code parentId}; empty for a leaf or unknown parent. */
+    /**
+     * Returns the ordered child ids of {@code parentId}; empty for a leaf or unknown parent.
+     *
+     * @param parentId parent node identifier
+     * @return ordered child identifiers
+     */
     public List<String> childrenOf(final String parentId) {
         return children.getOrDefault(parentId, List.of());
     }
 
-    /** Returns every id in capture order. */
+    /**
+     * Returns every id in capture order.
+     *
+     * @return ordered set of captured node identifiers
+     */
     public Set<String> ids() {
         return new LinkedHashSet<>(nodes.keySet());
     }
 
-    /** Returns whether {@code ancestorId} contains {@code descendantId} at any depth. */
+    /**
+     * Returns whether {@code ancestorId} contains {@code descendantId} at any depth.
+     *
+     * @param ancestorId candidate ancestor identifier
+     * @param descendantId candidate descendant identifier
+     * @return {@code true} if {@code ancestorId} is an ancestor of {@code descendantId}
+     */
     public boolean isAncestor(final String ancestorId, final String descendantId) {
         String current =
                 nodes.containsKey(descendantId) ? nodes.get(descendantId).parentId() : null;
@@ -235,7 +297,11 @@ public final class PaletteTree {
         return false;
     }
 
-    /** Returns the ids in palette pre-order. */
+    /**
+     * Returns the ids in palette pre-order.
+     *
+     * @return pre-order list of node identifiers
+     */
     public List<String> preorder() {
         final List<String> order = new ArrayList<>(nodes.size());
         collect(root.id(), order);
@@ -256,12 +322,22 @@ public final class PaletteTree {
         return state;
     }
 
-    /** Returns the parent id of {@code id}, empty for the root or an unknown id. */
+    /**
+     * Returns the parent id of {@code id}, empty for the root or an unknown id.
+     *
+     * @param id child node identifier
+     * @return parent identifier, or empty for root/unknown
+     */
     public Optional<String> parentOf(final String id) {
         return node(id).map(Node::parentId).filter(parentId -> !parentId.isEmpty());
     }
 
-    /** Returns transient host-generated deformers created after {@code before}. */
+    /**
+     * Returns transient host-generated deformers created after {@code before}.
+     *
+     * @param before earlier palette snapshot
+     * @return newly created transient deformers
+     */
     public List<TransientDeformer> newTransientDeformersSince(final PaletteTree before) {
         Objects.requireNonNull(before, "before");
         if (transientDeformers.isEmpty()) {

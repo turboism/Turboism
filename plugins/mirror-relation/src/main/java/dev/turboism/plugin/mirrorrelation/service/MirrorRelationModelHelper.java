@@ -31,11 +31,21 @@ public final class MirrorRelationModelHelper {
 
     /** Runtime state for one active mirror relation in a model. */
     public static final class ActiveRelation {
+        /** Current immutable relation definition. */
         public volatile MirrorRelationDefinition definition;
+        /** Active host registration for live synchronization. */
         public Registration liveRegistration;
+        /** Latest reported health status. */
         public volatile MirrorRelationHealthStatus health = MirrorRelationHealthStatus.HEALTHY;
+        /** Latest localized health message. */
         public volatile String healthMessage = "";
 
+        /**
+         * Creates an active relation wrapper.
+         *
+         * @param definition initial mirror relation definition
+         * @param liveRegistration host live-sync registration
+         */
         public ActiveRelation(final MirrorRelationDefinition definition, final Registration liveRegistration) {
             this.definition = definition;
             this.liveRegistration = liveRegistration;
@@ -45,9 +55,21 @@ public final class MirrorRelationModelHelper {
         }
     }
 
-    /** Result of prechecking link topology across candidate axes. */
+    /**
+     * Result of prechecking link topology across candidate axes.
+     *
+     * @param axis selected or preferred mirror axis
+     * @param result topology validation result
+     */
     public record TopologyPrecheck(MirrorAxisSpec axis, TopologyCheckResult result) {}
 
+    /**
+     * Returns a copy of {@code def} rebound to {@code targetModelGuid}.
+     *
+     * @param def source relation definition
+     * @param targetModelGuid new model GUID
+     * @return rebound relation definition
+     */
     public static MirrorRelationDefinition rebindDefinitionModelGuid(
             final MirrorRelationDefinition def, final String targetModelGuid) {
         return new MirrorRelationDefinition(
@@ -69,15 +91,40 @@ public final class MirrorRelationModelHelper {
                 def.enabled());
     }
 
+    /**
+     * Compares two possibly scoped model GUIDs by their raw GUID prefix.
+     *
+     * @param first first model GUID
+     * @param second second model GUID
+     * @return {@code true} if both share the same raw model GUID
+     */
     public static boolean sameRawModelGuid(final String first, final String second) {
         return rawModelGuid(first).equals(rawModelGuid(second));
     }
 
+    /**
+     * Strips any trailing {@code @scope} suffix from a scoped model GUID.
+     *
+     * @param scopedModelGuid scoped or raw model GUID
+     * @return raw model GUID
+     */
     public static String rawModelGuid(final String scopedModelGuid) {
         final int sep = scopedModelGuid.indexOf(MODEL_SCOPE_SEPARATOR);
         return sep < 0 ? scopedModelGuid : scopedModelGuid.substring(0, sep);
     }
 
+    /**
+     * Returns a copy of {@code base} with updated editable fields.
+     *
+     * @param base original relation definition
+     * @param displayName updated display name
+     * @param axis updated mirror axis
+     * @param vertexMapAtoB updated vertex correspondence map
+     * @param defaultParamPolicy updated default parameter policy
+     * @param channels updated sync channels
+     * @param enabled updated enabled flag
+     * @return updated relation definition
+     */
     public static MirrorRelationDefinition withUpdatedFields(
             final MirrorRelationDefinition base,
             final String displayName,
@@ -105,10 +152,24 @@ public final class MirrorRelationModelHelper {
                 enabled);
     }
 
+    /**
+     * Checks whether {@code def} references {@code objectGuid} as either endpoint.
+     *
+     * @param def relation definition
+     * @param objectGuid candidate endpoint GUID
+     * @return {@code true} if {@code objectGuid} is the left or right endpoint
+     */
     public static boolean linksEndpoint(final MirrorRelationDefinition def, final String objectGuid) {
         return objectGuid != null && (objectGuid.equals(def.leftGuid()) || objectGuid.equals(def.rightGuid()));
     }
 
+    /**
+     * Checks whether two relations link the same pair of endpoints in either order.
+     *
+     * @param first first relation definition
+     * @param second second relation definition
+     * @return {@code true} if both link the same endpoint pair
+     */
     public static boolean sameEndpointPair(
             final MirrorRelationDefinition first, final MirrorRelationDefinition second) {
         final String a1 = first.leftGuid();
@@ -118,7 +179,16 @@ public final class MirrorRelationModelHelper {
         return (a1.equals(a2) && b1.equals(b2)) || (a1.equals(b2) && b1.equals(a2));
     }
 
-    /** Validates topology before opening the link dialog, prioritizing last axis then midpoint axes. */
+    /**
+     * Validates topology before opening the link dialog, prioritizing last axis then midpoint axes.
+     *
+     * @param mirrorService host mirror relation service
+     * @param lastPreferredAxis user's last preferred mirror axis
+     * @param modelGuid active model GUID
+     * @param left left endpoint target
+     * @param right right endpoint target
+     * @return precheck outcome with chosen axis and topology result
+     */
     public static TopologyPrecheck precheckLinkTopology(
             final ObjectMirrorRelationService mirrorService,
             final MirrorAxisSpec lastPreferredAxis,
@@ -148,6 +218,12 @@ public final class MirrorRelationModelHelper {
         return new TopologyPrecheck(preferred, failure);
     }
 
+    /**
+     * Normalizes canvas-zero axes to object-midpoint axes for linking existing objects.
+     *
+     * @param axis candidate mirror axis, or {@code null}
+     * @return normalized mirror axis specification
+     */
     public static MirrorAxisSpec normalizeLinkAxis(final MirrorAxisSpec axis) {
         if (axis == null) {
             return MirrorAxisSpec.midpointVertical();
@@ -165,6 +241,16 @@ public final class MirrorRelationModelHelper {
         }
     }
 
+    /**
+     * Resolves a live target from the mirror service, or builds a placeholder target if missing.
+     *
+     * @param mirrorService host mirror relation service
+     * @param modelGuid active model GUID
+     * @param kind mirror object kind
+     * @param guid endpoint object GUID
+     * @param id fallback object ID
+     * @return resolved or placeholder target
+     */
     public static MirrorRelationTarget resolveTargetOrPlaceholder(
             final ObjectMirrorRelationService mirrorService,
             final String modelGuid,
@@ -175,6 +261,16 @@ public final class MirrorRelationModelHelper {
         return live != null ? live : new MirrorRelationTarget(kind, guid, id, id.isBlank() ? guid : id);
     }
 
+    /**
+     * Resolves the display name of an endpoint, falling back to {@code fallbackId} or {@code guid}.
+     *
+     * @param mirrorService host mirror relation service
+     * @param modelGuid active model GUID
+     * @param kind mirror object kind
+     * @param guid endpoint object GUID
+     * @param fallbackId fallback object ID
+     * @return endpoint display name
+     */
     public static String resolveEndpointName(
             final ObjectMirrorRelationService mirrorService,
             final String modelGuid,
@@ -190,7 +286,14 @@ public final class MirrorRelationModelHelper {
         return fallbackId == null || fallbackId.isBlank() ? guid : fallbackId;
     }
 
-    /** Picks the nearest non-root owning Part of object A, falling back to object B, then root. */
+    /**
+     * Picks the nearest non-root owning Part of object A, falling back to object B, then root.
+     *
+     * @param partA parent Part of endpoint A
+     * @param partB parent Part of endpoint B
+     * @param validPartIds set of valid Part IDs in the model
+     * @return selected parent Part ID, or empty for root
+     */
     public static Optional<PartId> selectNearestParentPart(
             final Optional<PartId> partA, final Optional<PartId> partB, final Set<PartId> validPartIds) {
         if (partA != null && partA.isPresent() && validPartIds.contains(partA.get())) {
@@ -202,6 +305,14 @@ public final class MirrorRelationModelHelper {
         return Optional.empty();
     }
 
+    /**
+     * Resolves the owning Part ID of a mirror target in {@code model}.
+     *
+     * @param model active Cubism model
+     * @param kind mirror object kind
+     * @param target mirror endpoint target
+     * @return parent Part ID, or empty if unavailable
+     */
     public static Optional<PartId> resolveObjectParentPartId(
             final CubismModel model, final MirrorObjectKind kind, final MirrorRelationTarget target) {
         if (model == null || target == null || target.objectId().isBlank()) {
@@ -219,6 +330,12 @@ public final class MirrorRelationModelHelper {
         }
     }
 
+    /**
+     * Maps a context-menu {@link ObjectKind} to a {@link MirrorObjectKind}.
+     *
+     * @param kind context-menu object kind
+     * @return matching mirror object kind, or {@code null} if unsupported
+     */
     public static MirrorObjectKind toMirrorKind(final ObjectKind kind) {
         return switch (kind) {
             case ART_MESH -> MirrorObjectKind.ART_MESH;
@@ -228,6 +345,12 @@ public final class MirrorRelationModelHelper {
         };
     }
 
+    /**
+     * Extracts a text payload from an optional UI action event.
+     *
+     * @param event optional UI action event
+     * @return text payload, or empty string if absent
+     */
     public static String textPayload(final Optional<UiActionEvent> event) {
         if (event != null && event.isPresent() && event.get().value() instanceof UiActionEvent.TextValue text) {
             return text.value();
@@ -235,6 +358,12 @@ public final class MirrorRelationModelHelper {
         return "";
     }
 
+    /**
+     * Extracts a selection payload from an optional UI action event.
+     *
+     * @param event optional UI action event
+     * @return selection payload, or empty string if absent
+     */
     public static String selectionPayload(final Optional<UiActionEvent> event) {
         if (event != null && event.isPresent() && event.get().value() instanceof UiActionEvent.SelectionValue sel) {
             return sel.value();
@@ -242,6 +371,13 @@ public final class MirrorRelationModelHelper {
         return "";
     }
 
+    /**
+     * Extracts a boolean toggle payload from an optional UI action event.
+     *
+     * @param event optional UI action event
+     * @param fallback fallback value if event has no toggle payload
+     * @return toggle state
+     */
     public static boolean togglePayload(final Optional<UiActionEvent> event, final boolean fallback) {
         if (event != null && event.isPresent() && event.get().value() instanceof UiActionEvent.ToggleValue toggle) {
             return toggle.value();
@@ -249,6 +385,12 @@ public final class MirrorRelationModelHelper {
         return fallback;
     }
 
+    /**
+     * Parses a {@link MirrorAxisMode} enum name, returning {@code null} if invalid.
+     *
+     * @param raw enum name string
+     * @return parsed axis mode, or {@code null}
+     */
     public static MirrorAxisMode parseAxisMode(final String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
@@ -260,6 +402,12 @@ public final class MirrorRelationModelHelper {
         }
     }
 
+    /**
+     * Parses a {@link MirrorDefaultParamPolicy} enum name, returning {@code null} if invalid.
+     *
+     * @param raw enum name string
+     * @return parsed default policy, or {@code null}
+     */
     public static MirrorDefaultParamPolicy parseDefaultPolicy(final String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
@@ -271,6 +419,12 @@ public final class MirrorRelationModelHelper {
         }
     }
 
+    /**
+     * Parses a finite float from text, returning {@code null} if blank, malformed, or non-finite.
+     *
+     * @param raw numeric string
+     * @return parsed finite float, or {@code null}
+     */
     public static Float parseFiniteFloat(final String raw) {
         if (raw == null || raw.isBlank()) {
             return null;

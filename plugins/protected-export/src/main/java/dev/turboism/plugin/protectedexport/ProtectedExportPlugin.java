@@ -4,7 +4,6 @@ import dev.turboism.plugin.protectedexport.service.ProtectedExportPlanner;
 import dev.turboism.plugin.protectedexport.service.ProtectedExportSettings;
 import dev.turboism.plugin.protectedexport.service.ProtectedExportWatermarkInspector;
 import dev.turboism.plugin.protectedexport.ui.ExportPreflightWindow;
-
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -1197,10 +1196,11 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
                         .equals(document.model().orElseThrow().modelId())) {
             return null;
         }
-
         final CubismModel activeModel = cubism.model().active();
         final ModelId activeModelId = activeModel == null ? null : activeModel.id();
-        if (activeModelId == null || !callbackModelId.equals(activeModelId) || activeModelId.value().isBlank()) {
+        if (activeModelId == null
+                || !callbackModelId.equals(activeModelId)
+                || activeModelId.value().isBlank()) {
             return null;
         }
         return activeModel;

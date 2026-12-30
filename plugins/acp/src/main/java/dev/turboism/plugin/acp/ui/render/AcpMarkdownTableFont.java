@@ -20,7 +20,9 @@ import javax.swing.text.StyleConstants;
  */
 public final class AcpMarkdownTableFont {
 
+    /** Unicode box-drawing horizontal bar glyph. */
     public static final String BOX_HORIZONTAL = "─";
+
     private static final int TABLE_FONT_DEFAULT_SIZE = 12;
     private static final int TABLE_FONT_MIN_SIZE = 8;
     private static final int TABLE_FONT_MAX_SIZE = 20;
@@ -102,11 +104,23 @@ public final class AcpMarkdownTableFont {
 
     private AcpMarkdownTableFont() {}
 
+    /**
+     * Resolves the aligned table font size for the given base text attributes.
+     *
+     * @param base base paragraph attribute set
+     * @return resolved monospace font size in points
+     */
     public static int tableFontSize(final SimpleAttributeSet base) {
         final int requested = Math.round(StyleConstants.getFontSize(base));
         return resolve(requested > 0 ? requested : TABLE_FONT_DEFAULT_SIZE).size();
     }
 
+    /**
+     * Resolves and caches an aligned table font for the requested point size.
+     *
+     * @param size desired font size in points
+     * @return resolved font metrics and box-drawing glyph set
+     */
     public static ResolvedFont resolve(final int size) {
         final int resolved = Math.max(1, size);
         ResolvedFont cached = TABLE_FONTS.get(resolved);
@@ -117,6 +131,13 @@ public final class AcpMarkdownTableFont {
         return cached;
     }
 
+    /**
+     * Computes the display column width of {@code text} under the resolved table font.
+     *
+     * @param text string to measure
+     * @param size requested table font size in points
+     * @return total display column width
+     */
     public static int tableDisplayWidth(final String text, final int size) {
         final ResolvedFont tableFont = resolve(size);
         int width = 0;
@@ -128,11 +149,24 @@ public final class AcpMarkdownTableFont {
         return width;
     }
 
+    /**
+     * Returns whether the given font family and size have exact 2:1 CJK-to-ASCII cell alignment.
+     *
+     * @param family font family name
+     * @param size font size in points
+     * @return {@code true} if the font metrics satisfy table alignment invariants
+     */
     public static boolean isAlignedTableFont(final String family, final int size) {
         final Font font = new Font(family, Font.PLAIN, Math.max(1, size));
         return alignedMetrics(font, metricsOf(font));
     }
 
+    /**
+     * Returns the fallback East Asian display column width (0, 1, or 2) for a Unicode code point.
+     *
+     * @param codePoint Unicode code point
+     * @return display column width
+     */
     public static int codePointDisplayWidth(final int codePoint) {
         final int type = Character.getType(codePoint);
         if (type == Character.NON_SPACING_MARK
@@ -231,8 +265,8 @@ public final class AcpMarkdownTableFont {
     }
 
     private static List<String> installedFontFamilies() {
-        return new ArrayList<>(List.of(
-                GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()));
+        return new ArrayList<>(
+                List.of(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()));
     }
 
     private static boolean alignedMetrics(final Font font, final FontMetrics metrics) {
@@ -303,19 +337,40 @@ public final class AcpMarkdownTableFont {
                 || Character.isISOControl(codePoint);
     }
 
+    /**
+     * Resolved monospace table font along with its box-drawing glyphs and advance metrics.
+     *
+     * @param family resolved font family name
+     * @param size resolved font size in points
+     * @param glyphs box-drawing or ASCII border glyph set
+     * @param borderColumns column width of a single border glyph
+     * @param unitWidth pixel advance of a single narrow column
+     * @param metrics AWT font metrics for the resolved font
+     */
     public record ResolvedFont(
-            String family,
-            int size,
-            Glyphs glyphs,
-            int borderColumns,
-            int unitWidth,
-            FontMetrics metrics) {
+            String family, int size, Glyphs glyphs, int borderColumns, int unitWidth, FontMetrics metrics) {
+        /**
+         * Validates that required font fields are non-null.
+         *
+         * @param family resolved font family name
+         * @param size resolved font size in points
+         * @param glyphs box-drawing or ASCII border glyph set
+         * @param borderColumns column width of a single border glyph
+         * @param unitWidth pixel advance of a single narrow column
+         * @param metrics AWT font metrics for the resolved font
+         */
         public ResolvedFont {
             Objects.requireNonNull(family, "family");
             Objects.requireNonNull(glyphs, "glyphs");
             Objects.requireNonNull(metrics, "metrics");
         }
 
+        /**
+         * Returns the display column count occupied by {@code codePoint} in this font.
+         *
+         * @param codePoint Unicode code point
+         * @return column count ({@code 0} for zero-width marks, otherwise at least {@code 1})
+         */
         public int columnsFor(final int codePoint) {
             if (isZeroWidthCodePoint(codePoint)) {
                 return 0;
@@ -328,6 +383,22 @@ public final class AcpMarkdownTableFont {
         }
     }
 
+    /**
+     * Set of border characters used to draw Markdown tables.
+     *
+     * @param boxed whether Unicode box-drawing glyphs are used
+     * @param topLeft top-left corner glyph
+     * @param topTee top T-junction glyph
+     * @param topRight top-right corner glyph
+     * @param midLeft middle-left T-junction glyph
+     * @param midCross interior cross junction glyph
+     * @param midRight middle-right T-junction glyph
+     * @param bottomLeft bottom-left corner glyph
+     * @param bottomTee bottom T-junction glyph
+     * @param bottomRight bottom-right corner glyph
+     * @param horizontal horizontal rule glyph
+     * @param vertical vertical border glyph
+     */
     public record Glyphs(
             boolean boxed,
             String topLeft,
@@ -341,6 +412,7 @@ public final class AcpMarkdownTableFont {
             String bottomRight,
             String horizontal,
             String vertical) {
+        /** Unicode box-drawing glyph set. */
         public static final Glyphs BOXED = new Glyphs(
                 true,
                 BOX_TOP_LEFT,
@@ -354,6 +426,7 @@ public final class AcpMarkdownTableFont {
                 BOX_BOT_RIGHT,
                 BOX_HORIZONTAL,
                 BOX_VERTICAL);
+        /** Fallback ASCII border glyph set. */
         public static final Glyphs ASCII = new Glyphs(
                 false,
                 ASCII_JOIN,

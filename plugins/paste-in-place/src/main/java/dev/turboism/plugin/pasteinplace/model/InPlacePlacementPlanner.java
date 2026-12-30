@@ -26,23 +26,54 @@ public final class InPlacePlacementPlanner {
     /** Outcome of one planning attempt. */
     public sealed interface Outcome permits Resolved, Planned, Rejected {}
 
-    /** The validated, palette-ordered source selection. */
+    /**
+     * The validated, palette-ordered source selection.
+     *
+     * @param sources palette-ordered source nodes
+     */
     public record Resolved(List<PaletteTree.Node> sources) implements Outcome {
+        /**
+         * Validates and defensively copies the source node list.
+         *
+         * @param sources palette-ordered source nodes
+         */
         public Resolved {
             sources = List.copyOf(Objects.requireNonNull(sources, "sources"));
         }
     }
 
-    /** A plan plus non-fatal observations. */
+    /**
+     * A plan plus non-fatal observations.
+     *
+     * @param plan computed placement plan
+     * @param warnings non-fatal rename or placement warnings
+     */
     public record Planned(PlacementPlan plan, List<String> warnings) implements Outcome {
+        /**
+         * Validates and defensively copies the planned result.
+         *
+         * @param plan computed placement plan
+         * @param warnings non-fatal rename or placement warnings
+         */
         public Planned {
             Objects.requireNonNull(plan, "plan");
             warnings = List.copyOf(Objects.requireNonNull(warnings, "warnings"));
         }
     }
 
-    /** A refused plan; {@code code} is stable for tests and status messages. */
+    /**
+     * A refused plan; {@code code} is stable for tests and status messages.
+     *
+     * @param code stable rejection code
+     * @param detail human-readable rejection detail
+     */
     public record Rejected(String code, String detail) implements Outcome {
+        /**
+         * Validates rejection fields.
+         *
+         * @param code stable rejection code
+         * @param detail human-readable rejection detail
+         */
         public Rejected {
             Objects.requireNonNull(code, "code");
             Objects.requireNonNull(detail, "detail");
@@ -51,7 +82,13 @@ public final class InPlacePlacementPlanner {
 
     private InPlacePlacementPlanner() {}
 
-    /** Validates the selection and returns its sources in palette order. */
+    /**
+     * Validates the selection and returns its sources in palette order.
+     *
+     * @param before palette tree before the paste operation
+     * @param selectedIds selected object identifiers
+     * @return resolved source nodes or a rejection outcome
+     */
     public static Outcome resolve(final PaletteTree before, final List<String> selectedIds) {
         final List<PaletteTree.Node> sources = new ArrayList<>();
         final Set<String> seen = new LinkedHashSet<>();
@@ -92,7 +129,14 @@ public final class InPlacePlacementPlanner {
         return new Resolved(topLevel);
     }
 
-    /** Pairs the pasted objects with the resolved sources and plans the repositioning moves. */
+    /**
+     * Pairs the pasted objects with the resolved sources and plans the repositioning moves.
+     *
+     * @param before palette tree before the native paste
+     * @param selectedIds selected source object identifiers
+     * @param after palette tree after the native paste
+     * @return planned moves or a rejection outcome
+     */
     public static Outcome plan(final PaletteTree before, final List<String> selectedIds, final PaletteTree after) {
         Objects.requireNonNull(before, "before");
         Objects.requireNonNull(selectedIds, "selectedIds");

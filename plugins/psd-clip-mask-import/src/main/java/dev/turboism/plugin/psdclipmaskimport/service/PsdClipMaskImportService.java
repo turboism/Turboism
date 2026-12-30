@@ -1,10 +1,9 @@
 package dev.turboism.plugin.psdclipmaskimport.service;
 
+import dev.turboism.plugin.psd.PsdSources;
 import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskImportProgress;
 import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskPlan;
 import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskPlanner;
-
-import dev.turboism.plugin.psd.PsdSources;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.clipmask.ClipMaskReplacement;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -58,13 +57,27 @@ public final class PsdClipMaskImportService implements AutoCloseable {
 
     private static final int MAX_NO_WRITE_SKIP_ROWS = 10;
 
-    /** Confirmed PSD source selection returned by the UI chooser. */
-    public record SourceSelection(
-            PsdSources sources, PsdClipMaskPlan plan, Set<PsdClipMaskPlan.SourceRef> included) {}
+    /**
+     * Confirmed PSD source selection returned by the UI chooser.
+     *
+     * @param sources chosen PSD sources
+     * @param plan previewed clip-mask plan
+     * @param included source relationships selected by the user
+     */
+    public record SourceSelection(PsdSources sources, PsdClipMaskPlan plan, Set<PsdClipMaskPlan.SourceRef> included) {}
 
     /** UI callback that prompts the user to select PSD sources and confirm relationships. */
     @FunctionalInterface
     public interface SourceChooser {
+        /**
+         * Prompts the user to select PSD sources and relationships to import.
+         *
+         * @param context plugin context
+         * @param model active Cubism model
+         * @param planner clip-mask planner
+         * @param progress progress surface for this run
+         * @return confirmed selection, or {@code null} when canceled
+         */
         SourceSelection choose(
                 PluginContext context,
                 CubismModel model,
@@ -116,7 +129,11 @@ public final class PsdClipMaskImportService implements AutoCloseable {
                 failure -> context.logger().error("PSD Clip Mask Import background operation failed safely.", failure));
     }
 
-    /** Starts one import asynchronously, or focuses the active progress window on a repeated click. */
+    /**
+     * Starts one import asynchronously, or focuses the active progress window on a repeated click.
+     *
+     * @return {@code true} if a new import run was started
+     */
     public boolean requestImport() {
         return runner.requestImport();
     }
@@ -164,14 +181,32 @@ public final class PsdClipMaskImportService implements AutoCloseable {
         return importClipMasks(new PsdSources(java.util.Set.of(), List.of()));
     }
 
+    /**
+     * Runs the import workflow for the given PSD sources with a no-op progress surface.
+     *
+     * @param selection selected PSD sources
+     * @return import result summary
+     */
     public ImportResult importClipMasks(PsdSources selection) {
         return importClipMasks(PsdClipMaskImportProgress.noop(), selection, null);
     }
 
+    /**
+     * Runs the import workflow for the given PSD sources with an explicit progress surface.
+     *
+     * @param progress progress surface for this run
+     * @param selection selected PSD sources
+     * @return import result summary
+     */
     public ImportResult importClipMasks(final PsdClipMaskImportProgress progress, PsdSources selection) {
         return importClipMasks(progress, selection, null);
     }
 
+    /**
+     * Prompts the user to choose PSD sources and commits the confirmed clip-mask plan.
+     *
+     * @param progress progress surface for this run
+     */
     public void chooseAndImport(final PsdClipMaskImportProgress progress) {
         try {
             var model = models.active();
@@ -295,6 +330,10 @@ public final class PsdClipMaskImportService implements AutoCloseable {
      * source refs, and the localized reason. All content is plugin-owned plan
      * data plus localized copy; raw host exception text and planner-owned
      * English detail strings never appear here.
+     *
+     * @param plan clip-mask plan with zero writable assignments
+     * @param result import result counts
+     * @return localized status message
      */
     public String noWriteText(final PsdClipMaskPlan plan, final ImportResult result) {
         final StringBuilder message = new StringBuilder();
@@ -329,6 +368,9 @@ public final class PsdClipMaskImportService implements AutoCloseable {
     /**
      * Stable lowercase key for one skip reason; keeps the localized UI free
      * of planner-owned English detail strings.
+     *
+     * @param reason skip reason enum value
+     * @return localization key for the skip reason
      */
     public static String skipReasonKey(final PsdClipMaskPlan.SkipReason reason) {
         return "psd.clip-mask-import.skip."
@@ -352,6 +394,12 @@ public final class PsdClipMaskImportService implements AutoCloseable {
         return joined.toString();
     }
 
+    /**
+     * Formats a list of ArtMesh identifiers as a comma-separated string.
+     *
+     * @param ids ordered ArtMesh identifiers
+     * @return comma-separated identifier list
+     */
     public static String ids(final List<ArtMeshId> ids) {
         final StringBuilder joined = new StringBuilder();
         for (int index = 0; index < ids.size(); index++) {

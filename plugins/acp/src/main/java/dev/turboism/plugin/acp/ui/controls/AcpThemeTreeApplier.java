@@ -27,12 +27,18 @@ public final class AcpThemeTreeApplier {
 
     private AcpThemeTreeApplier() {}
 
+    /**
+     * Configures themed scroll bars and wheel scrolling on a scroll pane.
+     *
+     * @param scroll scroll pane to configure
+     * @param compact whether to use compact scrollbar width
+     * @param palette dynamic theme color palette
+     */
     public static void configureScrollPane(
             final JScrollPane scroll, final boolean compact, final AcpThemePalette palette) {
         Objects.requireNonNull(scroll, "scroll");
-        final int thickness = compact
-                ? AcpThemedComponentUIs.COMPACT_SCROLLBAR_WIDTH
-                : AcpThemedComponentUIs.SCROLLBAR_WIDTH;
+        final int thickness =
+                compact ? AcpThemedComponentUIs.COMPACT_SCROLLBAR_WIDTH : AcpThemedComponentUIs.SCROLLBAR_WIDTH;
         scroll.setWheelScrollingEnabled(true);
         configureScrollBar(scroll.getVerticalScrollBar(), thickness, true, palette);
         configureScrollBar(scroll.getHorizontalScrollBar(), thickness, false, palette);
@@ -47,8 +53,14 @@ public final class AcpThemeTreeApplier {
         bar.setUI(new AcpThemedComponentUIs.ThemedScrollBarUI(palette));
     }
 
-    public static void styleButton(
-            final AbstractButton button, final Enum<?> variant, final AcpThemePalette palette) {
+    /**
+     * Styles a button using the specified visual variant and dynamic theme palette.
+     *
+     * @param button button to style
+     * @param variant visual button variant enum
+     * @param palette dynamic theme color palette
+     */
+    public static void styleButton(final AbstractButton button, final Enum<?> variant, final AcpThemePalette palette) {
         Objects.requireNonNull(button, "button");
         Objects.requireNonNull(variant, "variant");
         button.putClientProperty(AcpThemedComponentUIs.VARIANT_PROPERTY, variant);
@@ -64,6 +76,12 @@ public final class AcpThemeTreeApplier {
         button.setUI(new AcpThemedComponentUIs.ThemedButtonUI(palette));
     }
 
+    /**
+     * Styles a text field with dynamic outline border and text palette colors.
+     *
+     * @param field text field to style
+     * @param palette dynamic theme color palette
+     */
     public static void styleTextField(final JTextField field, final AcpThemePalette palette) {
         Objects.requireNonNull(field, "field");
         field.setBorder(BorderFactory.createCompoundBorder(
@@ -72,6 +90,12 @@ public final class AcpThemeTreeApplier {
         applyTextPalette(field, palette);
     }
 
+    /**
+     * Styles a combo box with custom themed UI and dynamic outline border.
+     *
+     * @param combo combo box to style
+     * @param palette dynamic theme color palette
+     */
     public static void styleComboBox(final JComboBox<?> combo, final AcpThemePalette palette) {
         Objects.requireNonNull(combo, "combo");
         combo.setOpaque(false);
@@ -84,6 +108,13 @@ public final class AcpThemeTreeApplier {
         combo.setForeground(palette.foreground());
     }
 
+    /**
+     * Applies a themed titled border to a section panel.
+     *
+     * @param panel panel to decorate
+     * @param title section title text
+     * @param palette dynamic theme color palette
+     */
     public static void styleTitledSection(final JPanel panel, final String title, final AcpThemePalette palette) {
         Objects.requireNonNull(panel, "panel");
         final TitledBorder border = BorderFactory.createTitledBorder(
@@ -92,6 +123,15 @@ public final class AcpThemeTreeApplier {
         panel.setBorder(BorderFactory.createCompoundBorder(border, BorderFactory.createEmptyBorder(6, 6, 6, 6)));
     }
 
+    /**
+     * Recursively applies semantic theme colors across a Swing component subtree.
+     *
+     * @param component root component to theme
+     * @param palette dynamic theme color palette
+     * @param preserveForegroundProperty client property name marking components that keep custom foregrounds
+     * @param mutedForegroundProperty client property name marking labels that use muted foregrounds
+     * @param attachedPopupLookup lookup returning any popup menu attached to a button
+     */
     public static void applyThemeTree(
             final Component component,
             final AcpThemePalette palette,
@@ -170,6 +210,12 @@ public final class AcpThemeTreeApplier {
         }
     }
 
+    /**
+     * Applies input text background, foreground, caret, and selection colors to a text component.
+     *
+     * @param text text component to style
+     * @param palette dynamic theme color palette
+     */
     public static void applyTextPalette(final JTextComponent text, final AcpThemePalette palette) {
         text.setBackground(palette.inputBackground());
         text.setForeground(palette.foreground());

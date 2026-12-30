@@ -56,11 +56,29 @@ public final class PsdClipMaskPlanner {
         return planSelection(psdDocuments, snapshot(psdDocuments, drawables));
     }
 
+    /**
+     * Snapshot of a drawable's current clip-mask state.
+     *
+     * @param maskIds ordered mask ArtMesh identifiers
+     * @param invertedMask whether the clip mask is inverted
+     */
     public record MaskState(List<ArtMeshId> maskIds, boolean invertedMask) {}
 
+    /**
+     * Immutable snapshot of the model drawables relevant to planning.
+     *
+     * @param ids all drawable identifiers present in the model
+     * @param masks current mask state for candidate target drawables
+     */
     public record ModelState(Set<ArtMeshId> ids, Map<ArtMeshId, MaskState> masks) {}
 
-    /** Keeps selection changes independent of live editor objects. */
+    /**
+     * Keeps selection changes independent of live editor objects.
+     *
+     * @param documents PSD document snapshots to inspect
+     * @param drawables active model drawables
+     * @return immutable model state snapshot
+     */
     public static ModelState snapshot(List<PsdClipMaskDocumentSnapshot> documents, List<Drawable> drawables) {
         var targets = new HashSet<ArtMeshId>();
         for (var document : documents) collectTargets(document.layers(), targets);
@@ -84,11 +102,25 @@ public final class PsdClipMaskPlanner {
         }
     }
 
+    /**
+     * Plans all clipping relationships from {@code psdDocuments} against {@code state}.
+     *
+     * @param psdDocuments PSD document snapshots
+     * @param state model state snapshot
+     * @return computed clip-mask plan
+     */
     public PsdClipMaskPlan planSelection(List<PsdClipMaskDocumentSnapshot> psdDocuments, ModelState state) {
         return planSelection(psdDocuments, state, ref -> true);
     }
 
-    /** Retains all base layers even when the user excludes their own clipping relationships. */
+    /**
+     * Retains all base layers even when the user excludes their own clipping relationships.
+     *
+     * @param psdDocuments PSD document snapshots
+     * @param state model state snapshot
+     * @param included predicate selecting which source relationships to include
+     * @return computed clip-mask plan
+     */
     public PsdClipMaskPlan planSelection(
             List<PsdClipMaskDocumentSnapshot> psdDocuments,
             ModelState state,

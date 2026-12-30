@@ -1,9 +1,6 @@
 package dev.turboism.plugin.psdclipmaskimport.ui;
 
 import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskImportProgress;
-import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskPlan;
-import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskPlanner;
-
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismProgressDialog;
 import java.util.Objects;
@@ -22,6 +19,11 @@ public final class PsdClipMaskImportProgressDialog implements PsdClipMaskImportP
     private volatile String currentMessage;
     private TurboismProgressDialog dialog;
 
+    /**
+     * Creates a localized progress dialog controller.
+     *
+     * @param localization localization bundle for progress strings
+     */
     public PsdClipMaskImportProgressDialog(final PluginLocalization localization) {
         final PluginLocalization i18n = Objects.requireNonNull(localization, "localization");
         title = i18n.text("psd.clip-mask-import.progress.title");

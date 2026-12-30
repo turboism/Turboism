@@ -50,15 +50,31 @@ public final class MirrorRelationPersistenceCoordinator {
     private volatile MirrorAxisSpec lastPreferredAxis = MirrorAxisSpec.midpointVertical();
     private volatile boolean axisPreferencePersisted;
 
+    /**
+     * Creates a persistence coordinator bound to the plugin's closed flag.
+     *
+     * @param closed flag indicating plugin shutdown
+     */
     public MirrorRelationPersistenceCoordinator(final AtomicBoolean closed) {
         this.closed = closed;
     }
 
+    /**
+     * Initializes the coordinator with the plugin context.
+     *
+     * @param context plugin context
+     */
     public void init(final PluginContext context) {
         this.context = context;
         this.logger = context.logger();
     }
 
+    /**
+     * Binds the optional document archive extension service.
+     *
+     * @param openModelGuidsSupplier supplier of currently open model GUIDs
+     * @param definitionSnapshotter function returning current relation definitions for a model GUID
+     */
     public void bindArchiveService(
             final Supplier<Set<String>> openModelGuidsSupplier,
             final Function<String, List<MirrorRelationDefinition>> definitionSnapshotter) {
@@ -72,6 +88,13 @@ public final class MirrorRelationPersistenceCoordinator {
         }
     }
 
+    /**
+     * Applies updated archive settings and triggers bidirectional migration when toggled.
+     *
+     * @param next new archive settings
+     * @param openModelGuidsSupplier supplier of currently open model GUIDs
+     * @param definitionSnapshotter function returning current relation definitions for a model GUID
+     */
     public void applyArchiveSettings(
             final DocumentArchiveSettings next,
             final Supplier<Set<String>> openModelGuidsSupplier,
@@ -90,6 +113,11 @@ public final class MirrorRelationPersistenceCoordinator {
         }
     }
 
+    /**
+     * Logs failed document archive load or persist lifecycle events.
+     *
+     * @param event post-operation archive lifecycle event
+     */
     public void observeArchiveLifecycleAfter(final DocumentArchiveLifecycleEvent.After event) {
         if (closed.get() || event == null || event.succeeded()) {
             return;
@@ -104,6 +132,15 @@ public final class MirrorRelationPersistenceCoordinator {
         }
     }
 
+    /**
+     * Collects all known open model GUIDs across loaded, active, and current model references.
+     *
+     * @param loadedModelGuids GUIDs of models with loaded relations
+     * @param activeModelGuids GUIDs of models with active registrations
+     * @param lastKnownActiveModelGuid most recently observed active model GUID
+     * @param activeModel currently active Cubism model, or {@code null}
+     * @return deduplicated set of open model GUIDs
+     */
     public Set<String> collectOpenModelGuids(
             final Set<String> loadedModelGuids,
             final Set<String> activeModelGuids,
@@ -122,10 +159,16 @@ public final class MirrorRelationPersistenceCoordinator {
         return guids;
     }
 
+    /**
+     * Returns the most recently preferred mirror axis specification.
+     *
+     * @return last preferred mirror axis
+     */
     public MirrorAxisSpec lastPreferredAxis() {
         return lastPreferredAxis;
     }
 
+    /** Asynchronously loads the persisted mirror axis preference into memory. */
     public void loadAxisPreferenceAsync() {
         if (closed.get()) {
             return;
@@ -142,6 +185,11 @@ public final class MirrorRelationPersistenceCoordinator {
         });
     }
 
+    /**
+     * Caches and asynchronously persists the user's preferred mirror axis.
+     *
+     * @param axis preferred mirror axis specification
+     */
     public void rememberAxisPreference(final MirrorAxisSpec axis) {
         if (axis == null) {
             return;
@@ -164,6 +212,15 @@ public final class MirrorRelationPersistenceCoordinator {
         });
     }
 
+    /**
+     * Asynchronously loads persisted mirror relations for a model and delivers them on the UI thread.
+     *
+     * @param modelGuid target model GUID
+     * @param expectedGen expected model generation counter
+     * @param currentGenSupplier supplier of the current model generation counter
+     * @param uiDispatcher UI thread dispatcher
+     * @param onLoadedOnUi callback invoked on the UI thread with loaded definitions
+     */
     public void loadModelRelationsAsync(
             final String modelGuid,
             final long expectedGen,
@@ -227,6 +284,12 @@ public final class MirrorRelationPersistenceCoordinator {
         });
     }
 
+    /**
+     * Asynchronously persists a model's mirror relation snapshot to storage and archive.
+     *
+     * @param modelGuid target model GUID
+     * @param snapshot relation definitions to persist
+     */
     public void persistModelRelationsAsync(final String modelGuid, final List<MirrorRelationDefinition> snapshot) {
         if (closed.get() || modelGuid == null || modelGuid.isBlank()) {
             return;
@@ -259,6 +322,7 @@ public final class MirrorRelationPersistenceCoordinator {
         });
     }
 
+    /** Waits until all queued background storage I/O tasks have completed (for tests). */
     public void awaitIdleForTest() {
         try {
             storageIo.submit(() -> {}).get(SHUTDOWN_FLUSH_TIMEOUT_SECONDS, TimeUnit.SECONDS);
@@ -267,6 +331,7 @@ public final class MirrorRelationPersistenceCoordinator {
         }
     }
 
+    /** Shuts down the storage I/O executor, awaiting pending writes up to the flush timeout. */
     public void shutdown() {
         storageIo.shutdown();
         try {

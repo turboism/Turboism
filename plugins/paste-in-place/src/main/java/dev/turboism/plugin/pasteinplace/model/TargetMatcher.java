@@ -21,8 +21,23 @@ import java.util.Set;
  */
 public final class TargetMatcher {
 
-    /** Addressable target Part or Deformer option shown in the dialog dropdown. */
+    /**
+     * Addressable target Part or Deformer option shown in the dialog dropdown.
+     *
+     * @param targetId target object identifier
+     * @param kind target object kind
+     * @param name target display name
+     * @param displayPath hierarchical display path
+     */
     public record TargetOption(String targetId, EditObjectKind kind, String name, String displayPath) {
+        /**
+         * Validates target option fields.
+         *
+         * @param targetId target object identifier
+         * @param kind target object kind
+         * @param name target display name
+         * @param displayPath hierarchical display path
+         */
         public TargetOption {
             Objects.requireNonNull(targetId, "targetId");
             Objects.requireNonNull(kind, "kind");
@@ -30,15 +45,31 @@ public final class TargetMatcher {
             Objects.requireNonNull(displayPath, "displayPath");
         }
 
-        /** Convenience constructor for a Part target option. */
+        /**
+         * Convenience constructor for a Part target option.
+         *
+         * @param partId target Part identifier
+         * @param name target Part display name
+         * @param displayPath hierarchical display path
+         */
         public TargetOption(final String partId, final String name, final String displayPath) {
             this(partId, EditObjectKind.PART, name, displayPath);
         }
 
+        /**
+         * Returns the target identifier.
+         *
+         * @return target identifier
+         */
         public String partId() {
             return targetId;
         }
 
+        /**
+         * Returns whether this target option represents a warp or rotation deformer.
+         *
+         * @return {@code true} if this option is a deformer
+         */
         public boolean isDeformer() {
             return kind == EditObjectKind.WARP_DEFORMER || kind == EditObjectKind.ROTATION_DEFORMER;
         }
@@ -49,14 +80,31 @@ public final class TargetMatcher {
         }
     }
 
-    /** Minimal prefix/suffix diff inferred between two strings. */
+    /**
+     * Minimal prefix/suffix diff inferred between two strings.
+     *
+     * @param from differing substring in the source string
+     * @param to replacement substring in the target string
+     */
     public record StringDiff(String from, String to) {
+        /**
+         * Validates diff fields.
+         *
+         * @param from differing substring in the source string
+         * @param to replacement substring in the target string
+         */
         public StringDiff {
             Objects.requireNonNull(from, "from");
             Objects.requireNonNull(to, "to");
         }
 
-        /** Infers the minimal differing middle slice between {@code source} and {@code target}. */
+        /**
+         * Infers the minimal differing middle slice between {@code source} and {@code target}.
+         *
+         * @param source original string
+         * @param target edited string
+         * @return inferred diff, or {@code null} when strings are equal or no non-empty source slice exists
+         */
         public static StringDiff infer(final String source, final String target) {
             if (source == null || target == null || source.equals(target)) {
                 return null;
@@ -146,6 +194,9 @@ public final class TargetMatcher {
      *
      * <p>Checks Left/Right before Up/Down and Front/Back so compound labels such as "外套前 右"
      * flip to "外套前 左" rather than "外套后 右". Returns {@code text} unchanged when no token matches.
+     *
+     * @param text input label or identifier
+     * @return counterpart label, or {@code text} unchanged if no directional token matched
      */
     public static String autoMatchCounterpart(final String text) {
         if (text == null || text.isEmpty()) {
@@ -170,8 +221,13 @@ public final class TargetMatcher {
      * Finds the counterpart target Part for {@code sourceParent} by per-row directional matching.
      *
      * <p>Falls back to {@code sourceParent} when no counterpart Part exists in {@code candidates}.
+     *
+     * @param sourceParent source parent option
+     * @param candidates available candidate target options
+     * @return matched counterpart option, or {@code sourceParent} if none matched
      */
-    public static TargetOption matchParentAutomatically(final TargetOption sourceParent, final List<TargetOption> candidates) {
+    public static TargetOption matchParentAutomatically(
+            final TargetOption sourceParent, final List<TargetOption> candidates) {
         Objects.requireNonNull(sourceParent, "sourceParent");
         Objects.requireNonNull(candidates, "candidates");
         final String expectedPath = autoMatchCounterpart(sourceParent.displayPath());
@@ -197,6 +253,10 @@ public final class TargetMatcher {
      * Computes the initial copy name for one row: directional counterpart if matched, otherwise a
      * Cubism-style numbered name (e.g. {@code sourceName2}). Reserves the returned name in
      * {@code reservedNames}.
+     *
+     * @param sourceName source object display name
+     * @param reservedNames mutable set of already-reserved names
+     * @return resolved initial copy name
      */
     public static String resolveInitialCopyName(final String sourceName, final Set<String> reservedNames) {
         Objects.requireNonNull(sourceName, "sourceName");
@@ -215,6 +275,10 @@ public final class TargetMatcher {
      * Computes the initial unique copy ID for one row: directional counterpart if matched and
      * unused, otherwise a Cubism-style next-available ID (e.g. {@code ArtMesh197} for
      * {@code ArtMesh196}). Reserves the returned ID in {@code reservedIds}.
+     *
+     * @param sourceId source object identifier
+     * @param reservedIds mutable set of already-reserved identifiers
+     * @return resolved initial unique copy identifier
      */
     public static String resolveInitialCopyId(final String sourceId, final Set<String> reservedIds) {
         Objects.requireNonNull(sourceId, "sourceId");
@@ -233,6 +297,12 @@ public final class TargetMatcher {
      * Infers a target Part for an untouched row from one user-edited parent change.
      *
      * <p>Returns empty when no clear string diff exists or no candidate matches.
+     *
+     * @param editedSourceParent original parent of the edited row
+     * @param editedTargetParent user-selected target parent of the edited row
+     * @param candidateSourceParent original parent of the untouched row
+     * @param allCandidates available candidate target options
+     * @return inferred target parent option, or empty if none matched
      */
     public static Optional<TargetOption> inferSimilarParent(
             final TargetOption editedSourceParent,
@@ -268,7 +338,12 @@ public final class TargetMatcher {
         return Optional.empty();
     }
 
-    /** Builds ordered Part target options with readable hierarchy paths from {@code tree}. */
+    /**
+     * Builds ordered Part target options with readable hierarchy paths from {@code tree}.
+     *
+     * @param tree palette tree snapshot
+     * @return ordered list of Part target options
+     */
     public static List<TargetOption> buildTargetOptions(final PaletteTree tree) {
         final List<TargetOption> options = new ArrayList<>();
         for (final String id : tree.preorder()) {
@@ -284,7 +359,12 @@ public final class TargetMatcher {
         return List.copyOf(options);
     }
 
-    /** Builds ordered Warp and Rotation Deformer target options with deformer-tree paths. */
+    /**
+     * Builds ordered Warp and Rotation Deformer target options with deformer-tree paths.
+     *
+     * @param model active Cubism model
+     * @return ordered list of deformer target options
+     */
     public static List<TargetOption> buildDeformerOptions(final CubismModel model) {
         final Map<String, Deformer> byId = new LinkedHashMap<>();
         final Map<String, EditObjectKind> kindById = new LinkedHashMap<>();

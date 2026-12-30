@@ -33,16 +33,39 @@ public final class WebDavBackupWindowCoordinator {
 
     /** Callbacks into the owning plugin for configuration, retries, and lifecycle state. */
     public interface Host {
+        /**
+         * Returns whether the plugin is currently enabled.
+         *
+         * @return {@code true} when enabled
+         */
         boolean isEnabled();
 
+        /**
+         * Returns the active plugin context, or {@code null} when disabled.
+         *
+         * @return active plugin context or {@code null}
+         */
         PluginContext currentContext();
 
+        /** Refreshes the cached WebDAV sync target from persisted settings. */
         void refreshTarget();
 
+        /**
+         * Retries a single failed sync event by id.
+         *
+         * @param eventId identifier of the failed sync event
+         */
         void retrySyncEvent(long eventId);
 
+        /** Retries all failed sync events. */
         void retryFailedEvents();
 
+        /**
+         * Resolves the UI host capability service for the given context.
+         *
+         * @param active active plugin context
+         * @return UI host capability service, or {@code null} when unavailable
+         */
         UiHostCapabilityService uiHost(PluginContext active);
     }
 
@@ -57,6 +80,14 @@ public final class WebDavBackupWindowCoordinator {
     private long windowGeneration;
     private WebDavBackupWindow backupWindow;
 
+    /**
+     * Creates a window coordinator for the WebDAV Backup UI.
+     *
+     * @param host callbacks into owning plugin state
+     * @param syncHistory sync history displayed in the window
+     * @param uploadSequence sequence counter for background task identifiers
+     * @param restoredSubdir relative subdirectory under plugin dataDir for restored backups
+     */
     public WebDavBackupWindowCoordinator(
             final Host host,
             final WebDavSyncHistory syncHistory,
@@ -68,6 +99,12 @@ public final class WebDavBackupWindowCoordinator {
         this.restoredSubdir = Objects.requireNonNull(restoredSubdir, "restoredSubdir");
     }
 
+    /**
+     * Binds the UI scheduler and logger used for window lifecycle operations.
+     *
+     * @param scheduler UI thread scheduler
+     * @param logger plugin logger
+     */
     public void bindUiRuntime(final UiScheduler scheduler, final PluginLogger logger) {
         synchronized (windowLock) {
             cachedUiScheduler = scheduler;
@@ -75,6 +112,7 @@ public final class WebDavBackupWindowCoordinator {
         }
     }
 
+    /** Clears the cached UI scheduler and logger references. */
     public void clearUiRuntime() {
         synchronized (windowLock) {
             cachedUiScheduler = null;
@@ -82,6 +120,11 @@ public final class WebDavBackupWindowCoordinator {
         }
     }
 
+    /**
+     * Returns the currently open backup window instance for testing.
+     *
+     * @return current backup window, or {@code null} if not created
+     */
     public WebDavBackupWindow backupWindowForTests() {
         synchronized (windowLock) {
             return backupWindow;
@@ -133,6 +176,7 @@ public final class WebDavBackupWindowCoordinator {
         });
     }
 
+    /** Disposes the open backup window if present and invalidates pending opens. */
     public void disposeWindow() {
         final WebDavBackupWindow captured;
         final UiScheduler scheduler;
@@ -230,6 +274,12 @@ public final class WebDavBackupWindowCoordinator {
         };
     }
 
+    /**
+     * Lists remote backup snapshots asynchronously using the given candidate configuration.
+     *
+     * @param candidate WebDAV configuration to query
+     * @param onResult callback receiving the remote list result
+     */
     public void listRemoteBackups(
             final WebDavConfig candidate, final Consumer<WebDavBackupWindow.RemoteListResult> onResult) {
         Objects.requireNonNull(candidate, "candidate");
@@ -272,6 +322,13 @@ public final class WebDavBackupWindowCoordinator {
         }
     }
 
+    /**
+     * Downloads and restores a remote backup entry asynchronously into the plugin data directory.
+     *
+     * @param candidate WebDAV configuration to download from
+     * @param entry remote backup entry to restore
+     * @param onResult callback receiving the restore result
+     */
     public void restoreRemoteBackup(
             final WebDavConfig candidate,
             final RemoteBackupEntry entry,
@@ -334,6 +391,11 @@ public final class WebDavBackupWindowCoordinator {
         }
     }
 
+    /**
+     * Ensures the restored backups directory exists and opens it in the host file manager.
+     *
+     * @return result describing whether the directory was opened
+     */
     public WebDavBackupWindow.OpenDirectoryResult openRestoredDirectory() {
         final PluginContext active = host.currentContext();
         if (active == null) {
@@ -389,8 +451,13 @@ public final class WebDavBackupWindowCoordinator {
         }
     }
 
-    public void probeConnection(
-            final WebDavConfig candidate, final Consumer<WebDavBackupWindow.ProbeResult> onResult) {
+    /**
+     * Probes connectivity against the given candidate WebDAV configuration asynchronously.
+     *
+     * @param candidate WebDAV configuration to verify
+     * @param onResult callback receiving the probe result
+     */
+    public void probeConnection(final WebDavConfig candidate, final Consumer<WebDavBackupWindow.ProbeResult> onResult) {
         Objects.requireNonNull(candidate, "candidate");
         Objects.requireNonNull(onResult, "onResult");
         final PluginContext active = host.currentContext();

@@ -22,24 +22,43 @@ import java.util.Objects;
  */
 public final class MirrorRelationInspectorView {
 
+    /** Inspector action ID for renaming the mirror relation. */
     public static final String ACTION_RENAME = "inspector.rename";
+    /** Inspector action ID for toggling whether the relation is enabled. */
     public static final String ACTION_TOGGLE_ENABLED = "inspector.toggle-enabled";
+    /** Inspector action ID for selecting the left endpoint object. */
     public static final String ACTION_SELECT_LEFT = "inspector.select-left";
+    /** Inspector action ID for selecting the right endpoint object. */
     public static final String ACTION_SELECT_RIGHT = "inspector.select-right";
+    /** Inspector action ID for selecting both endpoint objects. */
     public static final String ACTION_SELECT_BOTH = "inspector.select-both";
+    /** Inspector action ID for changing the mirror axis mode. */
     public static final String ACTION_AXIS_MODE = "inspector.axis-mode";
+    /** Inspector action ID for toggling position mirroring along the axis. */
     public static final String ACTION_MIRROR_POSITION = "inspector.mirror-position";
+    /** Inspector action ID for editing the custom axis pivot X coordinate. */
     public static final String ACTION_AXIS_PIVOT_X = "inspector.axis-pivot-x";
+    /** Inspector action ID for editing the custom axis pivot Y coordinate. */
     public static final String ACTION_AXIS_PIVOT_Y = "inspector.axis-pivot-y";
+    /** Inspector action ID for editing the custom axis angle in degrees. */
     public static final String ACTION_AXIS_ANGLE = "inspector.axis-angle";
+    /** Inspector action ID for toggling geometry channel synchronization. */
     public static final String ACTION_CHANNEL_GEOMETRY = "inspector.channel-geometry";
+    /** Inspector action ID for toggling opacity channel synchronization. */
     public static final String ACTION_CHANNEL_OPACITY = "inspector.channel-opacity";
+    /** Inspector action ID for toggling draw-order channel synchronization. */
     public static final String ACTION_CHANNEL_DRAW_ORDER = "inspector.channel-draw-order";
+    /** Inspector action ID for toggling blend-shape channel synchronization. */
     public static final String ACTION_CHANNEL_BLENDSHAPES = "inspector.channel-blendshapes";
+    /** Inspector action ID for changing the default parameter mapping policy. */
     public static final String ACTION_DEFAULT_POLICY = "inspector.default-policy";
+    /** Inspector action ID for syncing from endpoint A to endpoint B. */
     public static final String ACTION_SYNC_AB = "inspector.sync-a-to-b";
+    /** Inspector action ID for syncing from endpoint B to endpoint A. */
     public static final String ACTION_SYNC_BA = "inspector.sync-b-to-a";
+    /** Inspector action ID for opening the full mirror relation edit dialog. */
     public static final String ACTION_OPEN_DIALOG = "inspector.open-dialog";
+    /** Inspector action ID for unbinding the mirror relation. */
     public static final String ACTION_UNBIND = "inspector.unbind";
 
     private static final String CONTROL_NAME = "mirror.inspector.name";
@@ -66,7 +85,17 @@ public final class MirrorRelationInspectorView {
 
     private MirrorRelationInspectorView() {}
 
-    /** Renders an immutable Inspector view reflecting live state for one Mirror Relation. */
+    /**
+     * Renders an immutable Inspector view reflecting live state for one Mirror Relation.
+     *
+     * @param def mirror relation definition
+     * @param health current relation health status
+     * @param healthMessage optional diagnostic message describing the health state
+     * @param leftLabel display label for the left endpoint
+     * @param rightLabel display label for the right endpoint
+     * @param i18n plugin localization bundle
+     * @return declarative inspector panel view
+     */
     public static PanelView build(
             final MirrorRelationDefinition def,
             final MirrorRelationHealthStatus health,
