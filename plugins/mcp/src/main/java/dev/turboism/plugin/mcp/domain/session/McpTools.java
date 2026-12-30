@@ -13,6 +13,7 @@ import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.plugin.mcp.support.McpSchemas;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
+import dev.turboism.sdk.cubism.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.CubismServiceException;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
@@ -42,6 +43,7 @@ import dev.turboism.sdk.ui.UiScheduler;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -237,33 +239,39 @@ public final class McpTools {
                         READ_ONLY_HINTS),
                 tool(
                         CLIP_MASKS_LIST,
-                        "List ArtMesh clip masks",
-                        "Lists ArtMesh clip-mask records of the active model. id filters by the "
-                                + "Inspector-editable, user-visible ID (e.g. Warp1); guid filters by the "
-                                + "generated, non-editable internal stable identifier; name filters by the "
-                                + "user-visible mesh display name (case-insensitive substring). All filters may "
-                                + "be combined (AND); omitting all lists every record. "
+                        "List clip masks",
+                        "Lists clip-mask records of the active model across ArtMesh, ArtPath, offscreen Part, "
+                                + "and offscreen Alias targets. id filters by the Inspector-editable, user-visible "
+                                + "ID (e.g. Warp1); guid filters by the generated, non-editable internal stable "
+                                + "identifier; name filters by the user-visible display name (case-insensitive "
+                                + "substring); targetKind filters by target kind (ART_MESH, ART_PATH, PART, or "
+                                + "ALIAS). All filters may be combined (AND); omitting all lists every record. "
                                 + McpListQuery.HELP,
                         McpSchemas.object(
                                 McpListQuery.inputs(properties(
                                         entry(
                                                 "id",
                                                 McpToolsCodec.stringSchema(
-                                                        "User-visible, Inspector-editable ArtMesh ID to return (exact match).",
+                                                        "User-visible, Inspector-editable object ID to return (exact match).",
                                                         1,
                                                         256)),
                                         entry(
                                                 "guid",
                                                 McpToolsCodec.stringSchema(
-                                                        "Generated, non-editable internal ArtMesh GUID to return (exact match).",
+                                                        "Generated, non-editable internal object GUID to return (exact match).",
                                                         1,
                                                         256)),
                                         entry(
                                                 "name",
                                                 McpToolsCodec.stringSchema(
-                                                        "Mesh display name to match (case-insensitive substring).",
+                                                        "Object display name to match (case-insensitive substring).",
                                                         1,
-                                                        256)))),
+                                                        256)),
+                                        entry(
+                                                "targetKind",
+                                                McpToolsCodec.enumSchema(
+                                                        "Clip-mask target kind to return.",
+                                                        List.of("ART_MESH", "ART_PATH", "PART", "ALIAS"))))),
                                 List.of()),
                         READ_ONLY_HINTS),
                 tool(
@@ -674,6 +682,7 @@ public final class McpTools {
                 "id",
                 "guid",
                 "name",
+                "targetKind",
                 McpListQuery.CONTAINS,
                 McpListQuery.PAGE,
                 McpListQuery.SIZE,
@@ -685,6 +694,7 @@ public final class McpTools {
         final Optional<String> idFilter = optionalString(arguments, "id");
         final Optional<String> guidFilter = optionalString(arguments, "guid");
         final Optional<String> nameFilter = optionalString(arguments, "name");
+        final Optional<ClipMaskTargetKind> targetKindFilter = optionalTargetKind(arguments);
         return readService(() -> {
             final McpExpectedState.Snapshot snapshot = query.resolveState(cubism);
             final List<ClipMaskRecord> records = clipMasks.collectClipMaskRecords().stream()
@@ -692,6 +702,8 @@ public final class McpTools {
                     .filter(record -> guidFilter.isEmpty() || record.guid().equals(guidFilter.orElseThrow()))
                     .filter(record ->
                             nameFilter.isEmpty() || containsIgnoreCase(record.displayName(), nameFilter.orElseThrow()))
+                    .filter(record ->
+                            targetKindFilter.isEmpty() || record.targetKind() == targetKindFilter.orElseThrow())
                     .filter(record -> query.accept(record.id(), record.guid(), record.displayName()))
                     .toList();
             return query.finish(
@@ -705,6 +717,20 @@ public final class McpTools {
                                             .toList())),
                     snapshot);
         });
+    }
+
+    private static Optional<ClipMaskTargetKind> optionalTargetKind(final Map<String, Object> arguments) {
+        final Optional<String> raw = optionalString(arguments, "targetKind");
+        if (raw.isEmpty()) {
+            return Optional.empty();
+        }
+        final String normalized = raw.orElseThrow().trim().toUpperCase(Locale.ROOT);
+        try {
+            return Optional.of(ClipMaskTargetKind.valueOf(normalized));
+        } catch (IllegalArgumentException failure) {
+            throw new ToolInputException("Unsupported targetKind: " + raw.orElseThrow()
+                    + ". Expected one of ART_MESH, ART_PATH, PART, ALIAS.");
+        }
     }
 
     private static McpListQuery listQuery(final Map<String, Object> arguments) {

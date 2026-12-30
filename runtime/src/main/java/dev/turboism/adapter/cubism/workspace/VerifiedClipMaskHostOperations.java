@@ -7,6 +7,7 @@ import dev.turboism.mapping.verification.ClipmaskAliases;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.ClipMaskSnapshot;
+import dev.turboism.sdk.cubism.ClipMaskTargetKind;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -20,6 +21,7 @@ public final class VerifiedClipMaskHostOperations implements ClipMaskReadAdapter
             ClipmaskAliases.APP_CONTROLLER_CURRENT_DOCUMENT,
             ClipmaskAliases.MODELING_DOCUMENT_MODEL_SOURCE,
             ClipmaskAliases.MODEL_SOURCE_ALL_ART_MESHES,
+            ClipmaskAliases.MODEL_SOURCE_ALL_ART_PATHS,
             ClipmaskAliases.DRAWABLE_SOURCE_GUID,
             ClipmaskAliases.DRAWABLE_SOURCE_CLIP_GUID_LIST,
             ClipmaskAliases.DRAWABLE_SOURCE_INVERT_CLIPPING_MASK,
@@ -30,9 +32,30 @@ public final class VerifiedClipMaskHostOperations implements ClipMaskReadAdapter
             ClipmaskAliases.MODELING_DOCUMENT_CLASS,
             ClipmaskAliases.MODEL_SOURCE_CLASS,
             ClipmaskAliases.ART_MESH_SOURCE_CLASS,
+            ClipmaskAliases.ART_PATH_SOURCE_CLASS,
             ClipmaskAliases.DRAWABLE_SOURCE_CLASS,
             ClipmaskAliases.DRAWABLE_GUID_CLASS,
             ClipmaskAliases.GUID_CLASS);
+
+    /** Additive 5.3.00+ aliases required for offscreen Part clip-mask traversal. */
+    public static final Set<String> OFFSCREEN_PART_ALIASES = Set.of(
+            ClipmaskAliases.MODEL_SOURCE_ALL_PARTS,
+            ClipmaskAliases.PART_SOURCE_CLASS,
+            ClipmaskAliases.PART_SOURCE_GUID,
+            ClipmaskAliases.PART_SOURCE_USE_OFFSCREEN,
+            ClipmaskAliases.PART_SOURCE_CLIP_GUID_LIST,
+            ClipmaskAliases.PART_SOURCE_INVERT_CLIPPING_MASK,
+            ClipmaskAliases.PART_GUID_CLASS);
+
+    /** Additive 5.3.00+ aliases required for offscreen Alias clip-mask traversal. */
+    public static final Set<String> OFFSCREEN_ALIAS_ALIASES = Set.of(
+            ClipmaskAliases.MODEL_SOURCE_ALL_ALIASES,
+            ClipmaskAliases.ALIAS_SOURCE_CLASS,
+            ClipmaskAliases.ALIAS_SOURCE_GUID,
+            ClipmaskAliases.ALIAS_SOURCE_USE_OFFSCREEN,
+            ClipmaskAliases.ALIAS_SOURCE_CLIP_GUID_LIST,
+            ClipmaskAliases.ALIAS_SOURCE_INVERT_CLIPPING_MASK,
+            ClipmaskAliases.ALIAS_GUID_CLASS);
 
     /** Aliases independently required by this implementation, not copied from its trust manifest. */
     public static final Set<String> REQUIRED_ALIASES = requiredAliases();
@@ -106,32 +129,47 @@ public final class VerifiedClipMaskHostOperations implements ClipMaskReadAdapter
                 return List.of();
             }
             requireInstance(ClipmaskAliases.MODEL_SOURCE_CLASS, modelSource);
-            final Object rawMeshes = resolver.invoke(ClipmaskAliases.MODEL_SOURCE_ALL_ART_MESHES, modelSource);
-            if (rawMeshes == null) {
-                return List.of();
-            }
-            if (!(rawMeshes instanceof Iterable<?> meshes)) {
-                throw validationFailure();
-            }
 
             final List<ClipMaskSnapshot> snapshots = new ArrayList<>();
-            for (Object mesh : meshes) {
-                requireInstance(ClipmaskAliases.ART_MESH_SOURCE_CLASS, mesh);
-                requireInstance(ClipmaskAliases.DRAWABLE_SOURCE_CLASS, mesh);
-                final Object rawClipList = resolver.invoke(ClipmaskAliases.DRAWABLE_SOURCE_CLIP_GUID_LIST, mesh);
-                if (!(rawClipList instanceof Iterable<?> clipGuids)) {
-                    throw validationFailure();
-                }
-                final List<String> orderedMaskIds = guidValues(clipGuids);
-                if (orderedMaskIds.isEmpty()) {
-                    continue;
-                }
-                final String targetId = drawableGuidValue(resolver.invoke(ClipmaskAliases.DRAWABLE_SOURCE_GUID, mesh));
-                final Object rawInverted = resolver.invoke(ClipmaskAliases.DRAWABLE_SOURCE_INVERT_CLIPPING_MASK, mesh);
-                if (!(rawInverted instanceof Boolean inverted)) {
-                    throw validationFailure();
-                }
-                snapshots.add(new ClipMaskSnapshot(targetId, orderedMaskIds, inverted));
+            collectDrawableTargets(
+                    modelSource,
+                    ClipmaskAliases.MODEL_SOURCE_ALL_ART_MESHES,
+                    ClipmaskAliases.ART_MESH_SOURCE_CLASS,
+                    ClipMaskTargetKind.ART_MESH,
+                    snapshots);
+            collectDrawableTargets(
+                    modelSource,
+                    ClipmaskAliases.MODEL_SOURCE_ALL_ART_PATHS,
+                    ClipmaskAliases.ART_PATH_SOURCE_CLASS,
+                    ClipMaskTargetKind.ART_PATH,
+                    snapshots);
+            if (resolver.authorizesFeature(
+                    ClipMaskReadAdapter.ADAPTER_SLICE_ID, ClipMaskReadAdapter.CAPABILITY_ID, OFFSCREEN_PART_ALIASES)) {
+                collectOffscreenTargets(
+                        modelSource,
+                        ClipmaskAliases.MODEL_SOURCE_ALL_PARTS,
+                        ClipmaskAliases.PART_SOURCE_CLASS,
+                        ClipmaskAliases.PART_SOURCE_USE_OFFSCREEN,
+                        ClipmaskAliases.PART_SOURCE_CLIP_GUID_LIST,
+                        ClipmaskAliases.PART_SOURCE_GUID,
+                        ClipmaskAliases.PART_GUID_CLASS,
+                        ClipmaskAliases.PART_SOURCE_INVERT_CLIPPING_MASK,
+                        ClipMaskTargetKind.PART,
+                        snapshots);
+            }
+            if (resolver.authorizesFeature(
+                    ClipMaskReadAdapter.ADAPTER_SLICE_ID, ClipMaskReadAdapter.CAPABILITY_ID, OFFSCREEN_ALIAS_ALIASES)) {
+                collectOffscreenTargets(
+                        modelSource,
+                        ClipmaskAliases.MODEL_SOURCE_ALL_ALIASES,
+                        ClipmaskAliases.ALIAS_SOURCE_CLASS,
+                        ClipmaskAliases.ALIAS_SOURCE_USE_OFFSCREEN,
+                        ClipmaskAliases.ALIAS_SOURCE_CLIP_GUID_LIST,
+                        ClipmaskAliases.ALIAS_SOURCE_GUID,
+                        ClipmaskAliases.ALIAS_GUID_CLASS,
+                        ClipmaskAliases.ALIAS_SOURCE_INVERT_CLIPPING_MASK,
+                        ClipMaskTargetKind.ALIAS,
+                        snapshots);
             }
             return List.copyOf(snapshots);
         } catch (AdapterHostException exception) {
@@ -146,19 +184,96 @@ public final class VerifiedClipMaskHostOperations implements ClipMaskReadAdapter
         }
     }
 
+    private void collectDrawableTargets(
+            final Object modelSource,
+            final String listAlias,
+            final String elementClassAlias,
+            final ClipMaskTargetKind targetKind,
+            final List<ClipMaskSnapshot> snapshots) {
+        final Object rawItems = resolver.invoke(listAlias, modelSource);
+        if (rawItems == null) {
+            return;
+        }
+        if (!(rawItems instanceof Iterable<?> items)) {
+            throw validationFailure();
+        }
+        for (Object item : items) {
+            requireInstance(elementClassAlias, item);
+            requireInstance(ClipmaskAliases.DRAWABLE_SOURCE_CLASS, item);
+            final Object rawClipList = resolver.invoke(ClipmaskAliases.DRAWABLE_SOURCE_CLIP_GUID_LIST, item);
+            if (!(rawClipList instanceof Iterable<?> clipGuids)) {
+                throw validationFailure();
+            }
+            final List<String> orderedMaskIds = guidValues(clipGuids);
+            if (orderedMaskIds.isEmpty()) {
+                continue;
+            }
+            final String targetId = guidValue(
+                    resolver.invoke(ClipmaskAliases.DRAWABLE_SOURCE_GUID, item), ClipmaskAliases.DRAWABLE_GUID_CLASS);
+            final Object rawInverted = resolver.invoke(ClipmaskAliases.DRAWABLE_SOURCE_INVERT_CLIPPING_MASK, item);
+            if (!(rawInverted instanceof Boolean inverted)) {
+                throw validationFailure();
+            }
+            snapshots.add(new ClipMaskSnapshot(targetId, orderedMaskIds, inverted, targetKind));
+        }
+    }
+
+    private void collectOffscreenTargets(
+            final Object modelSource,
+            final String listAlias,
+            final String elementClassAlias,
+            final String useOffscreenAlias,
+            final String clipGuidListAlias,
+            final String guidAlias,
+            final String guidClassAlias,
+            final String invertAlias,
+            final ClipMaskTargetKind targetKind,
+            final List<ClipMaskSnapshot> snapshots) {
+        final Object rawItems = resolver.invoke(listAlias, modelSource);
+        if (rawItems == null) {
+            return;
+        }
+        if (!(rawItems instanceof Iterable<?> items)) {
+            throw validationFailure();
+        }
+        for (Object item : items) {
+            requireInstance(elementClassAlias, item);
+            final Object rawOffscreen = resolver.invoke(useOffscreenAlias, item);
+            if (!(rawOffscreen instanceof Boolean useOffscreen)) {
+                throw validationFailure();
+            }
+            if (!useOffscreen) {
+                continue;
+            }
+            final Object rawClipList = resolver.invoke(clipGuidListAlias, item);
+            if (!(rawClipList instanceof Iterable<?> clipGuids)) {
+                throw validationFailure();
+            }
+            final List<String> orderedMaskIds = guidValues(clipGuids);
+            if (orderedMaskIds.isEmpty()) {
+                continue;
+            }
+            final String targetId = guidValue(resolver.invoke(guidAlias, item), guidClassAlias);
+            final Object rawInverted = resolver.invoke(invertAlias, item);
+            if (!(rawInverted instanceof Boolean inverted)) {
+                throw validationFailure();
+            }
+            snapshots.add(new ClipMaskSnapshot(targetId, orderedMaskIds, inverted, targetKind));
+        }
+    }
+
     private List<String> guidValues(final Iterable<?> rawGuids) {
         final List<String> values = new ArrayList<>();
         for (Object rawGuid : rawGuids) {
-            requireInstance(ClipmaskAliases.DRAWABLE_GUID_CLASS, rawGuid);
-            values.add(drawableGuidValue(rawGuid));
+            values.add(guidValue(rawGuid, ClipmaskAliases.DRAWABLE_GUID_CLASS));
         }
         return List.copyOf(values);
     }
 
-    private String drawableGuidValue(final Object drawableGuid) {
-        requireInstance(ClipmaskAliases.DRAWABLE_GUID_CLASS, drawableGuid);
-        requireInstance(ClipmaskAliases.GUID_CLASS, drawableGuid);
-        final Object value = resolver.invoke(ClipmaskAliases.GUID_VALUE, drawableGuid);
+    private String guidValue(final Object guidObject, final String expectedGuidClassAlias) {
+        requireInstance(expectedGuidClassAlias, guidObject);
+        requireInstance(ClipmaskAliases.GUID_CLASS, guidObject);
+        final Object value = resolver.invoke(ClipmaskAliases.GUID_VALUE, guidObject);
         if (!(value instanceof String text) || text.isBlank()) {
             throw validationFailure();
         }

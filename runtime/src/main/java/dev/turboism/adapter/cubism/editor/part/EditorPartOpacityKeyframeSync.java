@@ -310,6 +310,20 @@ abstract class EditorPartOpacityKeyframeSync {
         }
 
         @Override
+        public String guid() {
+            final PartBinding value = current();
+            final Object rawGuid = resolver.invoke("cubism.editor-model.art-mesh-source.guid", value.source());
+            if (rawGuid == null) {
+                throw new IllegalStateException("Part source returned null GUID.");
+            }
+            final Object text = resolver.invoke("cubism.editor-model.guid.value", rawGuid);
+            if (!(text instanceof String guidText) || guidText.isBlank()) {
+                throw new IllegalStateException("Part GUID could not be read.");
+            }
+            return guidText;
+        }
+
+        @Override
         public int index() {
             final PartBinding value = current();
             requireTreeAuthorization();

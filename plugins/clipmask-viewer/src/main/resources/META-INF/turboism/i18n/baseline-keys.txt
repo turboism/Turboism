@@ -1,6 +1,7 @@
 action.refresh
 button.open
 checkbox.show.unrelated
+filter.kind.label
 filter.label
 legend.both
 legend.pure.mask
@@ -25,11 +26,17 @@ table.count
 table.id
 table.mask.column
 table.masks.column
+table.type.column
 table.user.column
 table.users.column
+target.kind.alias
+target.kind.art_mesh
+target.kind.art_path
+target.kind.part
 tooltip.guid
 tooltip.inverted
 tooltip.mask.count
+tooltip.type
 value.none
 window.title
 zoom.slider

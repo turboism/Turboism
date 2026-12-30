@@ -1,6 +1,8 @@
 package dev.turboism.plugin.clipmaskviewer.ui;
 
+import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskRecordAdapter;
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskViewerState;
+import dev.turboism.sdk.cubism.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -24,8 +26,11 @@ import java.awt.datatransfer.StringSelection;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import javax.swing.BorderFactory;
@@ -181,7 +186,27 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
         root.add(center, BorderLayout.CENTER);
 
         final JPanel footer = new JPanel(new BorderLayout());
-        // The filter bar stays in every mode, and the zoom controls appear in graph mode only.
+        // The target-kind and text filter bars stay in every mode, and the zoom controls appear in graph mode only.
+        final JPanel kindFilterBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        kindFilterBar.add(new JLabel(localization.text("filter.kind.label")));
+        final Map<ClipMaskTargetKind, JCheckBox> kindCheckBoxes = new EnumMap<>(ClipMaskTargetKind.class);
+        final Runnable applyTargetKinds = () -> {
+            final EnumSet<ClipMaskTargetKind> allowed = EnumSet.noneOf(ClipMaskTargetKind.class);
+            for (var entry : kindCheckBoxes.entrySet()) {
+                if (entry.getValue().isSelected()) {
+                    allowed.add(entry.getKey());
+                }
+            }
+            graphPanel.setAllowedTargetKinds(allowed);
+            maskModel.setAllowedTargetKinds(allowed);
+            userModel.setAllowedTargetKinds(allowed);
+        };
+        for (ClipMaskTargetKind kind : ClipMaskTargetKind.values()) {
+            final JCheckBox box = new JCheckBox(ClipMaskRecordAdapter.targetKindLabel(kind, localization), true);
+            box.addActionListener(ignored -> applyTargetKinds.run());
+            kindCheckBoxes.put(kind, box);
+            kindFilterBar.add(box);
+        }
         final JPanel zoomBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         final JPanel filterBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         final JTextField filterField = new JTextField(14);
@@ -227,6 +252,7 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
         zoomPercentLabel.setFont(zoomPercentLabel.getFont().deriveFont(Font.PLAIN, 11f));
         zoomBar.add(zoomSlider);
         zoomBar.add(zoomPercentLabel);
+        footer.add(kindFilterBar, BorderLayout.WEST);
         footer.add(filterBar, BorderLayout.CENTER);
         root.add(footer, BorderLayout.SOUTH);
 
@@ -437,9 +463,11 @@ public final class ClipMaskViewerWindow extends JDialog implements WindowView {
         table.getColumnModel().getColumn(0).setCellRenderer(renderer);
         table.getColumnModel().getColumn(1).setCellRenderer(renderer);
         table.getColumnModel().getColumn(2).setCellRenderer(renderer);
-        table.getColumnModel().getColumn(0).setPreferredWidth(220);
+        table.getColumnModel().getColumn(3).setCellRenderer(renderer);
+        table.getColumnModel().getColumn(0).setPreferredWidth(200);
         table.getColumnModel().getColumn(1).setPreferredWidth(120);
-        table.getColumnModel().getColumn(2).setPreferredWidth(560);
+        table.getColumnModel().getColumn(2).setPreferredWidth(90);
+        table.getColumnModel().getColumn(3).setPreferredWidth(490);
         return table;
     }
 }

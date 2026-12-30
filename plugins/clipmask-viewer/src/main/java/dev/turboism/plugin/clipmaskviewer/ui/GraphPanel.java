@@ -2,6 +2,7 @@ package dev.turboism.plugin.clipmaskviewer.ui;
 
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskRecordAdapter;
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskViewerState;
+import dev.turboism.sdk.cubism.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService.ClipMaskRecord;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.UiHostColorMode;
@@ -22,6 +23,7 @@ import java.awt.Stroke;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -127,6 +129,8 @@ final class GraphPanel extends JComponent {
     private String filter = "";
     /** Hidden classes, valued mask, user, both, or unrelated. A hidden class and its direct neighbors disappear, and the legend strikes the item through. */
     private final Set<String> hiddenCategories = new HashSet<>();
+    /** Allowed clip-mask target kinds. */
+    private Set<ClipMaskTargetKind> allowedTargetKinds = EnumSet.allOf(ClipMaskTargetKind.class);
     /** Screen hit rectangle of each legend item in the last paint, in the 5-item order of the labels and fills arrays. */
     private final List<Rectangle> legendHitBounds = new ArrayList<>();
     /** GUID of the node selected by a click. It coexists with the editor highlight and takes priority. */
@@ -312,6 +316,19 @@ final class GraphPanel extends JComponent {
         this.showUnrelated = show;
     }
 
+    /** Replaces the allowed target kinds and rebuilds the graph when changed. */
+    void setAllowedTargetKinds(final Set<ClipMaskTargetKind> kinds) {
+        final Set<ClipMaskTargetKind> next = kinds == null
+                ? EnumSet.allOf(ClipMaskTargetKind.class)
+                : (kinds.isEmpty() ? EnumSet.noneOf(ClipMaskTargetKind.class) : EnumSet.copyOf(kinds));
+        if (next.equals(allowedTargetKinds)) {
+            return;
+        }
+        this.allowedTargetKinds = next;
+        rebuild();
+        repaint();
+    }
+
     void setHighlightedGuids(final Set<String> guids) {
         this.highlightedGuids = guids == null ? Set.of() : Set.copyOf(guids);
         repaint();
@@ -397,7 +414,8 @@ final class GraphPanel extends JComponent {
     void rebuild() {
         nodes.clear();
         nodesByGuid.clear();
-        final List<ClipMaskRecord> pool = showUnrelated ? state.records() : state.filterRelated();
+        final List<ClipMaskRecord> rawPool = showUnrelated ? state.records() : state.filterRelated();
+        final List<ClipMaskRecord> pool = filterPoolByTargetKinds(rawPool);
         // Class-visible set V: all nodes minus the hidden-class nodes and their direct neighbors, hidden as a block.
         final Set<String> visibleCategoryGuids = visibleCategoryGuids(pool);
         // Filter node set: a match on displayName or id, never on guid, plus the direct neighbors, which are the mask
@@ -628,6 +646,35 @@ final class GraphPanel extends JComponent {
         return visible;
     }
 
+    /**
+     * Filters the pool by {@link #allowedTargetKinds}, keeping any record whose target kind is
+     * allowed plus any mask node referenced by an allowed masked target so directed mask edges
+     * remain intact.
+     */
+    private List<ClipMaskRecord> filterPoolByTargetKinds(final List<ClipMaskRecord> pool) {
+        if (allowedTargetKinds.size() == ClipMaskTargetKind.values().length) {
+            return pool;
+        }
+        if (allowedTargetKinds.isEmpty()) {
+            return List.of();
+        }
+        final Set<String> requiredMaskGuids = new HashSet<>();
+        for (ClipMaskRecord record : pool) {
+            if (record != null && allowedTargetKinds.contains(record.targetKind())) {
+                requiredMaskGuids.addAll(record.orderedMaskGuids());
+            }
+        }
+        final List<ClipMaskRecord> filtered = new ArrayList<>();
+        for (ClipMaskRecord record : pool) {
+            if (record != null
+                    && (allowedTargetKinds.contains(record.targetKind())
+                            || requiredMaskGuids.contains(record.guid()))) {
+                filtered.add(record);
+            }
+        }
+        return filtered;
+    }
+
     /** Maps a record to a class: a pure mask becomes mask, a mask that is also a user becomes both, a masked record becomes user, and the rest become unrelated. */
     private String categoryOf(final ClipMaskRecord record) {
         final boolean isMask = state.maskUsers().containsKey(record.guid());
@@ -739,6 +786,12 @@ final class GraphPanel extends JComponent {
                 final int countWidth = fm.stringWidth(countLabel);
                 g2.setColor(palette.nodeCountText());
                 g2.drawString(countLabel, node.x - countWidth / 2, node.y + NODE_RADIUS + fm.getAscent() + 2);
+                if (record.targetKind() != ClipMaskTargetKind.ART_MESH) {
+                    final String kindTag =
+                            "[" + ClipMaskRecordAdapter.targetKindLabel(record.targetKind(), localization) + "]";
+                    final int tagWidth = fm.stringWidth(kindTag);
+                    g2.drawString(kindTag, node.x - tagWidth / 2, node.y + NODE_RADIUS + (fm.getAscent() + 2) * 2);
+                }
             }
         } finally {
             g2.dispose();
@@ -866,6 +919,9 @@ final class GraphPanel extends JComponent {
             if (record.id() != null && !record.id().isEmpty() && !record.id().equals(record.displayName())) {
                 sb.append("<br/>").append(TurboismCardPageView.escapeHtml(record.id()));
             }
+            sb.append("<br/>")
+                    .append(localization.format(
+                            "tooltip.type", ClipMaskRecordAdapter.targetKindLabel(record.targetKind(), localization)));
             sb.append("<br/>")
                     .append(localization.format("tooltip.guid", ClipMaskRecordAdapter.shortGuid(record.guid())));
             sb.append("<br/>")

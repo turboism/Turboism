@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskViewerState;
+import dev.turboism.sdk.cubism.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService.ClipMaskRecord;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -26,19 +27,22 @@ class ClipMaskTableModelsTest {
                 new ClipMaskTableModels.MaskPrimaryTableModel(fixture.state, fixture.localization);
 
         assertEquals(2, model.getRowCount());
-        assertEquals(3, model.getColumnCount());
+        assertEquals(4, model.getColumnCount());
         assertEquals("mask-1", model.getMaskGuidAt(0));
         assertEquals("mask-2", model.getMaskGuidAt(1));
         assertEquals("table.mask.column", model.getColumnName(0));
         assertEquals("table.id", model.getColumnName(1));
-        assertEquals("table.masks.column", model.getColumnName(2));
+        assertEquals("table.type.column", model.getColumnName(2));
+        assertEquals("table.masks.column", model.getColumnName(3));
         assertEquals("mask-1", model.getValueAt(0, 0));
         assertEquals("ArtMesh_9", model.getValueAt(0, 1));
+        assertEquals("target.kind.art_mesh", model.getValueAt(0, 2));
         // mask without its own record: no GUID, no "not found" text, id falls back to —
         assertEquals("value.none", model.getValueAt(1, 0));
         assertEquals("value.none", model.getValueAt(1, 1));
-        assertTrue(String.valueOf(model.getValueAt(0, 2)).contains("user-1"));
-        assertTrue(String.valueOf(model.getValueAt(0, 2)).contains("user-2"));
+        assertEquals("value.none", model.getValueAt(1, 2));
+        assertTrue(String.valueOf(model.getValueAt(0, 3)).contains("user-1"));
+        assertTrue(String.valueOf(model.getValueAt(0, 3)).contains("user-2"));
     }
 
     @Test
@@ -52,18 +56,20 @@ class ClipMaskTableModelsTest {
                 new ClipMaskTableModels.UserPrimaryTableModel(fixture.state, fixture.localization);
 
         assertEquals(4, model.getRowCount());
-        assertEquals(3, model.getColumnCount());
+        assertEquals(4, model.getColumnCount());
         assertEquals("dupe-1", model.getUserAt(0).guid());
         assertEquals("dupe-2", model.getUserAt(1).guid());
         assertEquals("plain-1", model.getUserAt(2).guid());
         assertEquals("plain-2", model.getUserAt(3).guid());
         assertEquals("table.user.column", model.getColumnName(0));
         assertEquals("table.id", model.getColumnName(1));
-        assertEquals("table.users.column", model.getColumnName(2));
+        assertEquals("table.type.column", model.getColumnName(2));
+        assertEquals("table.users.column", model.getColumnName(3));
         assertEquals("dupe-1", model.getValueAt(0, 0));
         assertEquals("Dupe One", model.getValueAt(0, 1));
-        assertTrue(String.valueOf(model.getValueAt(0, 2)).contains("mask-1"));
-        assertTrue(String.valueOf(model.getValueAt(0, 2)).contains("mask-2"));
+        assertEquals("target.kind.art_mesh", model.getValueAt(0, 2));
+        assertTrue(String.valueOf(model.getValueAt(0, 3)).contains("mask-1"));
+        assertTrue(String.valueOf(model.getValueAt(0, 3)).contains("mask-2"));
     }
 
     @Test
@@ -107,6 +113,37 @@ class ClipMaskTableModelsTest {
         assertFalse(maskModel.isRowHighlighted(1));
         assertFalse(userModel.isRowHighlighted(0));
         assertTrue(userModel.isRowHighlighted(1));
+    }
+
+    @Test
+    void filtersRowsByAllowedTargetKindsAndDisplaysLocalizedTypeColumn() {
+        final StateFixture fixture = new StateFixture(
+                new ClipMaskRecord("mask-1", "ArtMesh_M", "MaskMesh", false, List.of(), ClipMaskTargetKind.ART_MESH),
+                new ClipMaskRecord(
+                        "mesh-1", "ArtMesh_1", "MeshUser", false, List.of("mask-1"), ClipMaskTargetKind.ART_MESH),
+                new ClipMaskRecord(
+                        "path-1", "ArtPath_1", "PathUser", false, List.of("mask-1"), ClipMaskTargetKind.ART_PATH),
+                new ClipMaskRecord("part-1", "Part_1", "PartUser", false, List.of("mask-1"), ClipMaskTargetKind.PART),
+                new ClipMaskRecord(
+                        "alias-1", "Alias_1", "AliasUser", false, List.of("mask-1"), ClipMaskTargetKind.ALIAS));
+        final ClipMaskTableModels.MaskPrimaryTableModel maskModel =
+                new ClipMaskTableModels.MaskPrimaryTableModel(fixture.state, fixture.localization);
+        final ClipMaskTableModels.UserPrimaryTableModel userModel =
+                new ClipMaskTableModels.UserPrimaryTableModel(fixture.state, fixture.localization);
+
+        assertEquals(4, userModel.getRowCount());
+        userModel.setAllowedTargetKinds(Set.of(ClipMaskTargetKind.PART, ClipMaskTargetKind.ALIAS));
+        assertEquals(2, userModel.getRowCount());
+        assertEquals("target.kind.alias", userModel.getValueAt(0, 2));
+        assertEquals("target.kind.part", userModel.getValueAt(1, 2));
+
+        maskModel.setAllowedTargetKinds(Set.of(ClipMaskTargetKind.PART));
+        assertEquals(1, maskModel.getRowCount());
+        assertTrue(String.valueOf(maskModel.getValueAt(0, 3)).contains("PartUser"));
+        assertFalse(String.valueOf(maskModel.getValueAt(0, 3)).contains("MeshUser"));
+
+        maskModel.setAllowedTargetKinds(Set.of());
+        assertEquals(0, maskModel.getRowCount());
     }
 
     private static final class StateFixture {
