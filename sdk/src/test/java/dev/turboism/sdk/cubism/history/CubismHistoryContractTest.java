@@ -372,6 +372,31 @@ class CubismHistoryContractTest {
 
         assertEquals(HistoryAction.DetailLevel.FULL, fullDetail(child, change).detailLevel());
 
+        final HistoryTarget artPathChild =
+                new HistoryTarget("ART_PATH", Optional.of("ArtPath1"), Optional.of("Outline"));
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, fullDetail(artPathChild, change).detailLevel());
+        final HistoryRelationChange deformerRelation = new HistoryRelationChange(
+                HistoryRelationChange.Kind.DEFORMER_PARENT,
+                new HistoryRelationChange.Endpoint(
+                        HistoryRelationChange.State.TARGET,
+                        Optional.of(new HistoryTarget("WARP_DEFORMER", Optional.of("WarpA"), Optional.of("Warp A")))),
+                new HistoryRelationChange.Endpoint(
+                        HistoryRelationChange.State.TARGET,
+                        Optional.of(new HistoryTarget("WARP_DEFORMER", Optional.of("WarpB"), Optional.of("Warp B")))));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> fullDetail(
+                        artPathChild,
+                        new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()),
+                                Optional.of(deformerRelation))));
+
         final HistoryRelationChange noOp = new HistoryRelationChange(
                 HistoryRelationChange.Kind.PART_MEMBERSHIP,
                 relation.before(),

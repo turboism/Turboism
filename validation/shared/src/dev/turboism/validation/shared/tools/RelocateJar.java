@@ -24,13 +24,11 @@ import org.objectweb.asm.commons.Remapper;
  * <p>Usage: {@code RelocateJar <input.jar> <output.jar> <from/prefix> <to/prefix>}</p>
  */
 public final class RelocateJar {
-    private RelocateJar() {
-    }
+    private RelocateJar() {}
 
     public static void main(final String[] args) throws Exception {
         if (args.length != 4) {
-            throw new IllegalStateException(
-                "usage: RelocateJar <input.jar> <output.jar> <fromPrefix> <toPrefix>");
+            throw new IllegalStateException("usage: RelocateJar <input.jar> <output.jar> <fromPrefix> <toPrefix>");
         }
         final Path source = Path.of(args[0]);
         final Path target = Path.of(args[1]);
@@ -81,7 +79,7 @@ public final class RelocateJar {
         attributes.putValue("Manifest-Version", "1.0");
         attributes.putValue("Implementation-Title", "Relocated " + from);
         try (OutputStream out = Files.newOutputStream(target);
-             JarOutputStream jar = new JarOutputStream(out)) {
+                JarOutputStream jar = new JarOutputStream(out)) {
             jar.putNextEntry(new JarEntry("META-INF/MANIFEST.MF"));
             final var manifest = new java.util.jar.Manifest();
             manifest.getMainAttributes().putAll(attributes);
@@ -96,8 +94,8 @@ public final class RelocateJar {
             }
         }
         System.out.println("RELOCATE_DONE classes=" + relocated
-            + " resources=" + resources.size()
-            + " from=" + from + " to=" + to);
+                + " resources=" + resources.size()
+                + " from=" + from + " to=" + to);
     }
 
     /** Rewrites internal names, descriptors and string constants that reference the old prefix. */
@@ -126,5 +124,4 @@ public final class RelocateJar {
             return super.mapValue(value);
         }
     }
-
 }

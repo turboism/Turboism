@@ -138,6 +138,7 @@ tasks.register<Exec>("checkCodeQuality") {
         "scripts/test/shared-utils-guardrail-allowlist.json",
         "scripts/test/host-mapping-guardrail-allowlist.json",
         "scripts/test/adapter-reflection-guardrail-allowlist.json",
+        "scripts/test/validation-guardrail-allowlist.json",
         fileTree("scripts/python_sdk_template") { include("_runtime*.py") },
         "scripts/python_sdk_template/plugin_cli.py",
         fileTree("scripts/python_sdk_template") { include("_plugin_cli_*.py") },
@@ -253,7 +254,8 @@ tasks.register<Exec>("checkValidationToolsSync") {
     description = "Rejects duplicated validation probe tool sources outside validation/shared/src."
     workingDir(rootDir)
     inputs.file("scripts/test/check_validation_tools_sync.py")
-    inputs.files(fileTree("validation") { include("**/*.java") })
+    inputs.file("validation/shared/probe-host-mappings.json")
+    inputs.files(fileTree("validation") { include("**/*.java", "**/build.sh") })
     VerificationStamps.apply(this)
     commandLine("python3", "scripts/test/check_validation_tools_sync.py", rootDir.absolutePath)
 }
@@ -567,21 +569,34 @@ tasks.register<Exec>("formatShell") {
 }
 
 /*
- * Static typecheck gate for all non-test Python scripts under scripts/.
+ * Static typecheck gate for all active Python directories (scripts/, packaging/, plugins/, testing/).
  * Fails closed when mypy is absent or does not match the pinned version, or when any
  * unexempted error, exceeded ceiling, or stale ratchet ceiling is detected.
  */
 tasks.register<Exec>("checkPythonTypecheck") {
     group = "verification"
     description =
-        "Typechecks all non-test Python scripts under scripts/ with pinned mypy and fail-closed ratchet baseline."
+        "Typechecks active Python directories (scripts/, packaging/, plugins/, testing/) with pinned mypy and fail-closed ratchet baseline."
     workingDir(rootDir)
     inputs.files(
         "scripts/check_python_typecheck.py",
+        "scripts/check_python_lint.py",
         "scripts/test/python-typecheck-ratchet-allowlist.json",
         fileTree("scripts") {
             include("**/*.py")
             exclude("test/**", "**/test_*.py", "**/__pycache__/**")
+        },
+        fileTree("packaging") {
+            include("**/*.py")
+            exclude("**/__pycache__/**")
+        },
+        fileTree("plugins") {
+            include("**/*.py")
+            exclude("**/__pycache__/**")
+        },
+        fileTree("testing") {
+            include("**/*.py")
+            exclude("**/__pycache__/**")
         },
     )
     VerificationStamps.apply(this)
@@ -589,14 +604,14 @@ tasks.register<Exec>("checkPythonTypecheck") {
 }
 
 /*
- * Fail-closed file and function size ratchet gate for scripts/ (.py and .sh).
- * Blocks new oversized scripts (>1000 lines) and Python functions (>250 lines) while locking
- * pre-existing legacy monoliths to monotonically decreasing ceilings.
+ * Fail-closed file and function size ratchet gate for managed script roots (scripts/ and packaging/).
+ * Blocks new oversized scripts (>1000 lines) and Python/Shell functions (>250 lines) while locking
+ * pre-existing legacy monoliths to monotonically decreasing ceilings with zero idle slack.
  */
 tasks.register<Exec>("checkScriptRatchets") {
     group = "verification"
     description =
-        "Enforces fail-closed file and Python function size ratchets across non-test scripts/ files."
+        "Enforces fail-closed file and Python/Shell function size ratchets across managed scripts/ and packaging/ files."
     workingDir(rootDir)
     inputs.files(
         "scripts/check_script_ratchets.py",
@@ -604,6 +619,10 @@ tasks.register<Exec>("checkScriptRatchets") {
         fileTree("scripts") {
             include("**/*.py", "**/*.sh")
             exclude("test/**", "**/__pycache__/**")
+        },
+        fileTree("packaging") {
+            include("**/*.py", "**/*.sh")
+            exclude("**/__pycache__/**")
         },
     )
     VerificationStamps.apply(this)

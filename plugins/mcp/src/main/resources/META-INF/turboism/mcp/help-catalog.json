@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "operationCount": 239,
+  "operationCount": 243,
   "guideCount": 7,
   "domains": [ {
     "domain": "model_objects",
@@ -44,6 +44,12 @@
     "readCount": 1,
     "writeCount": 1,
     "scopes": [ "all", "read_only" ]
+  }, {
+    "domain": "modeling",
+    "toolCount": 2,
+    "readCount": 1,
+    "writeCount": 1,
+    "scopes": [ "all", "read_only", "modeling", "authoring" ]
   }, {
     "domain": "glues",
     "toolCount": 2,
@@ -9799,6 +9805,511 @@
         }
       },
       "required": [ "action", "message", "ok", "resultStatus" ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.modeling.solo.read",
+    "portableName": "turboism_modeling_solo_read",
+    "domain": "modeling",
+    "op": "solo.read",
+    "familyTool": "turboism.family.modeling",
+    "title": "Read Modeling-View Solo State",
+    "description": "Reads the active Cubism modeling view's solo state, target object IDs, mask color, temporary lock summary, and Cubism 5.3.00+ solo opacity/color display controls.",
+    "effect": "READ",
+    "readOnly": true,
+    "scopes": [ "all", "read_only", "modeling", "authoring" ],
+    "inputFields": [ ],
+    "outputFields": [ {
+      "name": "available",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "error",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "message",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "ok",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "state.active",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.applyColor",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "state.applyOpacity",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "state.maskColorRgba",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.maskColorRgba.alpha",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.maskColorRgba.blue",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.maskColorRgba.green",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.maskColorRgba.red",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.supportsDisplayControls",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.targetObjectIds",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "temporaryLockSummary",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "temporaryLockSummary.nonTargetObjectsLocked",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "temporaryLockSummary.persistedToModel",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "temporaryLockSummary.recordedInUndoHistory",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "temporaryLockSummary.targetObjectCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "temporaryLockSummary.temporaryLocksActive",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    } ],
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": { },
+      "required": [ ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "state": {
+          "additionalProperties": false,
+          "properties": {
+            "active": {
+              "type": "boolean"
+            },
+            "applyColor": {
+              "type": "boolean"
+            },
+            "applyOpacity": {
+              "type": "boolean"
+            },
+            "maskColorRgba": {
+              "additionalProperties": false,
+              "properties": {
+                "alpha": {
+                  "type": "number"
+                },
+                "blue": {
+                  "type": "number"
+                },
+                "green": {
+                  "type": "number"
+                },
+                "red": {
+                  "type": "number"
+                }
+              },
+              "required": [ "alpha", "blue", "green", "red" ],
+              "type": "object"
+            },
+            "supportsDisplayControls": {
+              "type": "boolean"
+            },
+            "targetObjectIds": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [ "active", "maskColorRgba", "supportsDisplayControls", "targetObjectIds" ],
+          "type": "object"
+        },
+        "temporaryLockSummary": {
+          "additionalProperties": false,
+          "properties": {
+            "nonTargetObjectsLocked": {
+              "type": "boolean"
+            },
+            "persistedToModel": {
+              "type": "boolean"
+            },
+            "recordedInUndoHistory": {
+              "type": "boolean"
+            },
+            "targetObjectCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "temporaryLocksActive": {
+              "type": "boolean"
+            }
+          },
+          "required": [ "nonTargetObjectsLocked", "persistedToModel", "recordedInUndoHistory", "targetObjectCount", "temporaryLocksActive" ],
+          "type": "object"
+        }
+      },
+      "required": [ "available", "ok" ],
+      "type": "object"
+    },
+    "relatedGuides": [ ]
+  }, {
+    "name": "turboism.modeling.solo.write",
+    "portableName": "turboism_modeling_solo_write",
+    "domain": "modeling",
+    "op": "solo.write",
+    "familyTool": "turboism.family.modeling",
+    "title": "Update Modeling-View Solo State",
+    "description": "Updates the active Cubism modeling view's solo mode, target object IDs, mask color, and (on Cubism 5.3.00+) solo opacity/color display controls in a single EDT pass, synchronizing native temporary solo locks without modifying the model file or Undo history.",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "readOnly": false,
+    "scopes": [ "all", "modeling", "authoring" ],
+    "inputFields": [ {
+      "name": "active",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "applyColor",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "applyOpacity",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "maskColorRgba",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "maskColorRgba.alpha",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "maskColorRgba.blue",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "maskColorRgba.green",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "maskColorRgba.red",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "targetObjectIds",
+      "type": "array",
+      "required": false,
+      "description": ""
+    } ],
+    "outputFields": [ {
+      "name": "available",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "error",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "message",
+      "type": "string",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "ok",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "state.active",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.applyColor",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "state.applyOpacity",
+      "type": "boolean",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "state.maskColorRgba",
+      "type": "object",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.maskColorRgba.alpha",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.maskColorRgba.blue",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.maskColorRgba.green",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.maskColorRgba.red",
+      "type": "number",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.supportsDisplayControls",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "state.targetObjectIds",
+      "type": "array",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "temporaryLockSummary",
+      "type": "object",
+      "required": false,
+      "description": ""
+    }, {
+      "name": "temporaryLockSummary.nonTargetObjectsLocked",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "temporaryLockSummary.persistedToModel",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "temporaryLockSummary.recordedInUndoHistory",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "temporaryLockSummary.targetObjectCount",
+      "type": "integer",
+      "required": true,
+      "description": ""
+    }, {
+      "name": "temporaryLockSummary.temporaryLocksActive",
+      "type": "boolean",
+      "required": true,
+      "description": ""
+    } ],
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "active": {
+          "type": "boolean"
+        },
+        "applyColor": {
+          "type": "boolean"
+        },
+        "applyOpacity": {
+          "type": "boolean"
+        },
+        "maskColorRgba": {
+          "additionalProperties": false,
+          "properties": {
+            "alpha": {
+              "type": "number"
+            },
+            "blue": {
+              "type": "number"
+            },
+            "green": {
+              "type": "number"
+            },
+            "red": {
+              "type": "number"
+            }
+          },
+          "required": [ "alpha", "blue", "green", "red" ],
+          "type": "object"
+        },
+        "targetObjectIds": {
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 4096,
+          "type": "array"
+        }
+      },
+      "required": [ ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "state": {
+          "additionalProperties": false,
+          "properties": {
+            "active": {
+              "type": "boolean"
+            },
+            "applyColor": {
+              "type": "boolean"
+            },
+            "applyOpacity": {
+              "type": "boolean"
+            },
+            "maskColorRgba": {
+              "additionalProperties": false,
+              "properties": {
+                "alpha": {
+                  "type": "number"
+                },
+                "blue": {
+                  "type": "number"
+                },
+                "green": {
+                  "type": "number"
+                },
+                "red": {
+                  "type": "number"
+                }
+              },
+              "required": [ "alpha", "blue", "green", "red" ],
+              "type": "object"
+            },
+            "supportsDisplayControls": {
+              "type": "boolean"
+            },
+            "targetObjectIds": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [ "active", "maskColorRgba", "supportsDisplayControls", "targetObjectIds" ],
+          "type": "object"
+        },
+        "temporaryLockSummary": {
+          "additionalProperties": false,
+          "properties": {
+            "nonTargetObjectsLocked": {
+              "type": "boolean"
+            },
+            "persistedToModel": {
+              "type": "boolean"
+            },
+            "recordedInUndoHistory": {
+              "type": "boolean"
+            },
+            "targetObjectCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "temporaryLocksActive": {
+              "type": "boolean"
+            }
+          },
+          "required": [ "nonTargetObjectsLocked", "persistedToModel", "recordedInUndoHistory", "targetObjectCount", "temporaryLocksActive" ],
+          "type": "object"
+        }
+      },
+      "required": [ "available", "ok" ],
       "type": "object"
     },
     "relatedGuides": [ ]

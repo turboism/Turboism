@@ -4,7 +4,6 @@ import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.TurboismPlugin;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -43,8 +42,7 @@ import java.util.Properties;
 public final class SeparateSavePathHostValidationPlugin implements TurboismPlugin {
 
     private static final String RESULT = "host-validation-result.properties";
-    private static final String EXPECT_ENABLED_PROPERTY =
-        "turboism.validation.separateSavePath.expectEnabled";
+    private static final String EXPECT_ENABLED_PROPERTY = "turboism.validation.separateSavePath.expectEnabled";
     private static final long READY_TIMEOUT_MILLIS = 240_000L;
     private static final long SETTLE_STEP_MILLIS = 2_000L;
 
@@ -97,8 +95,7 @@ public final class SeparateSavePathHostValidationPlugin implements TurboismPlugi
         runAssertions(failures);
         final boolean pass = failures.isEmpty();
         writeResult(pass, failures);
-        logger.info("SEPARATE_SAVE_PATH_RESULT status=" + (pass ? "PASS" : "FAIL")
-            + " failures=" + failures.size());
+        logger.info("SEPARATE_SAVE_PATH_RESULT status=" + (pass ? "PASS" : "FAIL") + " failures=" + failures.size());
         for (String failure : failures) {
             logger.warn("SEPARATE_SAVE_PATH_FAILURE " + failure);
         }
@@ -121,8 +118,8 @@ public final class SeparateSavePathHostValidationPlugin implements TurboismPlugi
                 final Path report = stateDir.getParent().resolve("runtime/preview-runtime-report.json");
                 final String json = Files.readString(report);
                 if (json.contains("\"identityState\":\"MATCHED\"")
-                    && json.contains("\"adapterState\":\"READY\"")
-                    && json.contains("\"runtimeState\":\"RUNNING\"")) {
+                        && json.contains("\"adapterState\":\"READY\"")
+                        && json.contains("\"runtimeState\":\"RUNNING\"")) {
                     return true;
                 }
                 lastFailure = "runtime-report-not-ready";
@@ -143,18 +140,19 @@ public final class SeparateSavePathHostValidationPlugin implements TurboismPlugi
     private void runAssertions(final List<String> failures) {
         // The runner seeds the shell-owned store before startup. The ordinary plugin
         // reads it through the SDK; it never writes shell config to set up its own proof.
-        final FileChooserHistoryService service = context.services().find(FileChooserHistoryService.class)
-            .orElse(FileChooserHistoryService.unavailable());
+        final FileChooserHistoryService service = context.services()
+                .find(FileChooserHistoryService.class)
+                .orElse(FileChooserHistoryService.unavailable());
         if (!service.isAvailable()) {
             failures.add("file chooser history service unavailable");
             return;
         }
         final Path projectDir = Path.of("separate-save-path/project-saves");
         final Path exportDir = Path.of("separate-save-path/export-saves");
-        final Optional<Path> projectReadBack = readSafely(
-            service::projectRecentDirectory, "projectRecentDirectory", failures);
-        final Optional<Path> exportReadBack = readSafely(
-            service::exportRecentDirectory, "exportRecentDirectory", failures);
+        final Optional<Path> projectReadBack =
+                readSafely(service::projectRecentDirectory, "projectRecentDirectory", failures);
+        final Optional<Path> exportReadBack =
+                readSafely(service::exportRecentDirectory, "exportRecentDirectory", failures);
         checkDirectory(projectReadBack, projectDir, "projectRecentDirectory fixture", failures);
         checkDirectory(exportReadBack, exportDir, "exportRecentDirectory fixture", failures);
 
@@ -173,21 +171,39 @@ public final class SeparateSavePathHostValidationPlugin implements TurboismPlugi
         }
 
         // Each entry point must reject writes. A no-op writable service is also a failure.
-        expectReadOnly(() -> service.setProjectRecentDirectory(stateDir.resolve("forbidden-project")),
-            "setProjectRecentDirectory", failures);
-        expectReadOnly(() -> service.setExportRecentDirectory(stateDir.resolve("forbidden-export")),
-            "setExportRecentDirectory", failures);
-        expectReadOnly(() -> {
-            try (FileChooserHistoryService.Registration ignored = service.registerProvider(
-                    new FileChooserHistoryService.Provider() {
-                        public Optional<Path> loadProjectDirectory() { return Optional.empty(); }
-                        public Optional<Path> loadExportDirectory() { return Optional.empty(); }
-                        public void saveProjectDirectory(Path dir) { throw new AssertionError("unexpected provider write"); }
-                        public void saveExportDirectory(Path dir) { throw new AssertionError("unexpected provider write"); }
-                    })) {
-                // Close an erroneously accepted registration without leaving it installed.
-            }
-        }, "registerProvider", failures);
+        expectReadOnly(
+                () -> service.setProjectRecentDirectory(stateDir.resolve("forbidden-project")),
+                "setProjectRecentDirectory",
+                failures);
+        expectReadOnly(
+                () -> service.setExportRecentDirectory(stateDir.resolve("forbidden-export")),
+                "setExportRecentDirectory",
+                failures);
+        expectReadOnly(
+                () -> {
+                    try (FileChooserHistoryService.Registration ignored =
+                            service.registerProvider(new FileChooserHistoryService.Provider() {
+                                public Optional<Path> loadProjectDirectory() {
+                                    return Optional.empty();
+                                }
+
+                                public Optional<Path> loadExportDirectory() {
+                                    return Optional.empty();
+                                }
+
+                                public void saveProjectDirectory(Path dir) {
+                                    throw new AssertionError("unexpected provider write");
+                                }
+
+                                public void saveExportDirectory(Path dir) {
+                                    throw new AssertionError("unexpected provider write");
+                                }
+                            })) {
+                        // Close an erroneously accepted registration without leaving it installed.
+                    }
+                },
+                "registerProvider",
+                failures);
         if (!projectReadBack.equals(readSafely(service::projectRecentDirectory, "project after rejection", failures))) {
             failures.add("project history changed after rejected writes");
         }
@@ -215,15 +231,12 @@ public final class SeparateSavePathHostValidationPlugin implements TurboismPlugi
 
         // 5. exportSeparationEnabled matches the expectEnabled property
         //    (fresh isolated home: false unless overridden).
-        final boolean expectEnabled = Boolean.parseBoolean(
-            System.getProperty(EXPECT_ENABLED_PROPERTY, "false"));
+        final boolean expectEnabled = Boolean.parseBoolean(System.getProperty(EXPECT_ENABLED_PROPERTY, "false"));
         final boolean actualEnabled = service.exportSeparationEnabled();
         if (actualEnabled != expectEnabled) {
-            failures.add("exportSeparationEnabled mismatch: expected "
-                + expectEnabled + " actual " + actualEnabled);
+            failures.add("exportSeparationEnabled mismatch: expected " + expectEnabled + " actual " + actualEnabled);
         } else {
-            logger.info("SEPARATE_SAVE_PATH_ENABLED_FLAG expected=" + expectEnabled
-                + " actual=" + actualEnabled);
+            logger.info("SEPARATE_SAVE_PATH_ENABLED_FLAG expected=" + expectEnabled + " actual=" + actualEnabled);
         }
     }
 
@@ -238,9 +251,13 @@ public final class SeparateSavePathHostValidationPlugin implements TurboismPlugi
         }
     }
 
-    private static void checkDirectory(final Optional<Path> actual, final Path expected,
-            final String name, final List<String> failures) {
-        if (actual.isEmpty() || !actual.get().toAbsolutePath().normalize().equals(expected.toAbsolutePath().normalize())) {
+    private static void checkDirectory(
+            final Optional<Path> actual, final Path expected, final String name, final List<String> failures) {
+        if (actual.isEmpty()
+                || !actual.get()
+                        .toAbsolutePath()
+                        .normalize()
+                        .equals(expected.toAbsolutePath().normalize())) {
             failures.add(name + " mismatch: expected " + expected + " actual " + actual);
         }
     }
@@ -249,11 +266,7 @@ public final class SeparateSavePathHostValidationPlugin implements TurboismPlugi
         Optional<Path> read();
     }
 
-    private static Optional<Path> readSafely(
-        final DirectoryRead read,
-        final String name,
-        final List<String> failures
-    ) {
+    private static Optional<Path> readSafely(final DirectoryRead read, final String name, final List<String> failures) {
         try {
             final Optional<Path> value = read.read();
             if (value.isEmpty()) {
@@ -281,25 +294,22 @@ public final class SeparateSavePathHostValidationPlugin implements TurboismPlugi
             properties.load(in);
         } catch (IOException failure) {
             failures.add("save-directory-history.properties read failed: "
-                + failure.getClass().getSimpleName());
+                    + failure.getClass().getSimpleName());
             return null;
         }
         return properties;
     }
 
     private void checkPersistedSlot(
-        final Properties properties,
-        final String key,
-        final Path expected,
-        final List<String> failures
-    ) {
+            final Properties properties, final String key, final Path expected, final List<String> failures) {
         final String expectedText = expected.toAbsolutePath().normalize().toString();
         final String value = properties.getProperty(key);
         if (value == null || value.isBlank()) {
             failures.add("save-directory-history.properties missing " + key);
-        } else if (!expectedText.equals(Path.of(value).toAbsolutePath().normalize().toString())) {
-            failures.add("save-directory-history.properties " + key + " mismatch: expected \""
-                + expectedText + " actual " + value);
+        } else if (!expectedText.equals(
+                Path.of(value).toAbsolutePath().normalize().toString())) {
+            failures.add("save-directory-history.properties " + key + " mismatch: expected \"" + expectedText
+                    + " actual " + value);
         } else {
             logger.info("SEPARATE_SAVE_PATH_PERSISTED " + key + "=" + value);
         }
@@ -307,14 +317,21 @@ public final class SeparateSavePathHostValidationPlugin implements TurboismPlugi
 
     private void writeResult(final boolean pass, final List<String> failures) {
         final StringBuilder result = new StringBuilder()
-            .append("status=").append(pass ? "PASS" : "FAIL").append('\n')
-            .append("phase=matrix\n")
-            .append("schemaVersion=2\n")
-            .append("contract=plugin-read-only-seeded-history\n")
-            .append("failures=").append(failures.size()).append('\n');
+                .append("status=")
+                .append(pass ? "PASS" : "FAIL")
+                .append('\n')
+                .append("phase=matrix\n")
+                .append("schemaVersion=2\n")
+                .append("contract=plugin-read-only-seeded-history\n")
+                .append("failures=")
+                .append(failures.size())
+                .append('\n');
         for (int index = 0; index < failures.size(); index++) {
-            result.append("failure.").append(index).append('=')
-                .append(failures.get(index).replace('\n', ' ')).append('\n');
+            result.append("failure.")
+                    .append(index)
+                    .append('=')
+                    .append(failures.get(index).replace('\n', ' '))
+                    .append('\n');
         }
         try {
             Files.writeString(stateDir.resolve(RESULT), result);

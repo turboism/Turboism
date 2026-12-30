@@ -10,55 +10,93 @@ import java.nio.file.Path;
 /** Runs after the real Turboism premain; official classes are metadata only. */
 public final class SingleAgentPremainSelfCheck {
     private static int checks;
+
     private SingleAgentPremainSelfCheck() {}
+
     private static void require(boolean value, String message) {
-        checks++; if (!value) throw new AssertionError(message + " check=" + checks);
+        checks++;
+        if (!value) throw new AssertionError(message + " check=" + checks);
     }
+
     public static void main(String[] args) throws Exception {
         dev.turboism.runtime.log.RuntimeDiagnostics.install((level, component, message, failure) ->
                 System.out.println("DIAGNOSTIC " + level + " " + component + " " + message
-                        + (failure == null ? "" : " failure=" + failure.getClass().getName())));
+                        + (failure == null
+                                ? ""
+                                : " failure=" + failure.getClass().getName())));
         require(args.length == 2, "official JAR and installed|badsha|unsupported|unreviewed-origin required");
-        require(ManagementFactory.getRuntimeMXBean().getInputArguments().stream().filter(a -> a.startsWith("-javaagent:")).count() == 1,
+        require(
+                ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
+                                .filter(a -> a.startsWith("-javaagent:"))
+                                .count()
+                        == 1,
                 "test is not using a single Agent");
         require(TurboismAgent.class.getClassLoader() == null, "real premain was not canonical bootstrap loaded");
         if (args[1].equals("badsha") || args[1].equals("unsupported")) {
-            require(!TriangulationSingleAgentValidationHook.status().equals("INSTALLED"), "rejected companion was installed");
-            require(TriangulationSingleAgentValidationHook.status().equals(args[1].equals("badsha") ? "REJECTED" : "OWNERSHIP_REJECTED"),
+            require(
+                    !TriangulationSingleAgentValidationHook.status().equals("INSTALLED"),
+                    "rejected companion was installed");
+            require(
+                    TriangulationSingleAgentValidationHook.status()
+                            .equals(args[1].equals("badsha") ? "REJECTED" : "OWNERSHIP_REJECTED"),
                     "unexpected rejection status: " + TriangulationSingleAgentValidationHook.status());
             boolean absent = false;
-            try { Class.forName("dev.turboism.validation.triweave.WeaveAbAgent", false, ClassLoader.getSystemClassLoader()); }
-            catch (ClassNotFoundException expected) { absent = true; }
+            try {
+                Class.forName(
+                        "dev.turboism.validation.triweave.WeaveAbAgent", false, ClassLoader.getSystemClassLoader());
+            } catch (ClassNotFoundException expected) {
+                absent = true;
+            }
             require(absent, "rejected sidecar was appended to the system class path");
-            System.out.println("SINGLE_AGENT_REAL_PREMAIN PASS mode=" + args[1] + " checks=" + checks + " officialCodeInvoked=false");
+            System.out.println("SINGLE_AGENT_REAL_PREMAIN PASS mode=" + args[1] + " checks=" + checks
+                    + " officialCodeInvoked=false");
             return;
         }
         require(args[1].equals("installed") || args[1].equals("unreviewed-origin"), "unknown test mode");
-        require(TriangulationSingleAgentValidationHook.owned() && TriangulationSingleAgentValidationHook.status().equals("INSTALLED"),
-                "real premain companion status=" + TriangulationSingleAgentValidationHook.status()
-                        + " failure=" + TriangulationSingleAgentValidationHook.failureReason());
+        require(
+                TriangulationSingleAgentValidationHook.owned()
+                        && TriangulationSingleAgentValidationHook.status().equals("INSTALLED"),
+                "real premain companion status=" + TriangulationSingleAgentValidationHook.status() + " failure="
+                        + TriangulationSingleAgentValidationHook.failureReason());
         ClassLoader app = ClassLoader.getSystemClassLoader();
         Class<?> capture = Class.forName("dev.turboism.validation.triweave.Capture", false, app);
         require(capture.getClassLoader() == app, "official-typed capture was incorrectly bootstrap loaded");
         capture.getDeclaredMethods();
         Class<?> list = Class.forName("com.live2d.graphics3d.editableMesh.triangulation.TriangleList", false, app);
-        list.getDeclaredMethods(); list.getDeclaredFields(); list.getDeclaredConstructors();
+        list.getDeclaredMethods();
+        list.getDeclaredFields();
+        list.getDeclaredConstructors();
         Class<?> host = Class.forName("com.live2d.graphics3d.editableMesh.triangulation.h", false, app);
-        host.getDeclaredMethods(); host.getDeclaredFields(); host.getDeclaredConstructors();
+        host.getDeclaredMethods();
+        host.getDeclaredFields();
+        host.getDeclaredConstructors();
         require(host.getClassLoader() == app && list.getClassLoader() == app, "official definitions changed loader");
-        boolean sameOrigin = host.getProtectionDomain().getCodeSource().getLocation().toURI().normalize()
+        boolean sameOrigin = host.getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI()
+                .normalize()
                 .equals(Path.of(args[0]).toRealPath().toUri());
         require(sameOrigin == args[1].equals("installed"), "incorrect test origin");
-        require(Class.forName(LazyTriangulationEdgeBridge.class.getName(), false, app) == LazyTriangulationEdgeBridge.class,
+        require(
+                Class.forName(LazyTriangulationEdgeBridge.class.getName(), false, app)
+                        == LazyTriangulationEdgeBridge.class,
                 "host resolves a different production bridge");
-        for (String name : new String[] {"com.live2d.graphics3d.editableMesh.triangulation.j",
-                "com.live2d.graphics3d.editableMesh.triangulation.TriPoint", "com.live2d.graphics3d.editableMesh.triangulation.l",
-                "com.live2d.graphics3d.editableMesh.triangulation.r", "com.live2d.graphics3d.type.GVector2",
-                "kotlin._Assertions", "kotlin.jvm.internal.Intrinsics"}) {
+        for (String name : new String[] {
+            "com.live2d.graphics3d.editableMesh.triangulation.j",
+            "com.live2d.graphics3d.editableMesh.triangulation.TriPoint",
+            "com.live2d.graphics3d.editableMesh.triangulation.l",
+            "com.live2d.graphics3d.editableMesh.triangulation.r",
+            "com.live2d.graphics3d.type.GVector2",
+            "kotlin._Assertions",
+            "kotlin.jvm.internal.Intrinsics"
+        }) {
             Class<?> type = Class.forName(name, false, app);
-            System.out.println("DEPENDENCY_ORIGIN " + name + " " + type.getProtectionDomain().getCodeSource().getLocation());
+            System.out.println("DEPENDENCY_ORIGIN " + name + " "
+                    + type.getProtectionDomain().getCodeSource().getLocation());
         }
-        Path definition = Path.of(System.getProperty("turboism.validation.tlWeave.outputDir"),
+        Path definition = Path.of(
+                System.getProperty("turboism.validation.tlWeave.outputDir"),
                 "tri-weave-def-" + System.getProperty("turboism.validation.tlWeave.runId") + ".log");
         long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
         String wanted = sameOrigin ? "capture=applied" : "gate=reject reason=codeSource";
@@ -73,7 +111,8 @@ public final class SingleAgentPremainSelfCheck {
             // Admission is structural since the weave dropped its byte preimages, so the
             // probe reports the captured definitions instead of a retired fingerprint.
             var initial = TriangulationSingleAgentValidationHook.initialDefinitions();
-            for (var entry : TriangulationSingleAgentValidationHook.capturedDefinitions().entrySet()) {
+            for (var entry :
+                    TriangulationSingleAgentValidationHook.capturedDefinitions().entrySet()) {
                 byte[] before = initial.get(entry.getKey());
                 byte[] captured = entry.getValue();
                 boolean unchanged = before != null && java.util.Arrays.equals(before, captured);
@@ -86,9 +125,11 @@ public final class SingleAgentPremainSelfCheck {
         try (AutoCloseable lease = LazyTriangulationEdgeBridge.enter(host)) {
             require((lease != null) == sameOrigin, "real premain/probe combination changed its admission");
         }
-        boolean metadataScene = "scene".equals(System.getProperty(TriangulationSingleAgentValidationHook.PREFIX + "mode"));
+        boolean metadataScene =
+                "scene".equals(System.getProperty(TriangulationSingleAgentValidationHook.PREFIX + "mode"));
         if (metadataScene) {
-            require(java.awt.GraphicsEnvironment.isHeadless() && java.awt.Frame.getFrames().length == 0,
+            require(
+                    java.awt.GraphicsEnvironment.isHeadless() && java.awt.Frame.getFrames().length == 0,
                     "scene metadata check must have no Editor window");
         }
         System.out.println("SINGLE_AGENT_REAL_PREMAIN PASS mode=" + args[1] + " checks=" + checks

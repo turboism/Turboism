@@ -599,6 +599,7 @@ public final class NativePhysicsBridge {
             final VerifiedMemberResolver resolver, final Object settingsSet, final Object modelSource) {
         invoke(settingsSet, "setup", modelSource);
         resolver.invoke(ALIAS_UPDATE_INSTANCES, modelSource);
+        NativePhysicsWindowController.refreshOpenPhysicsPanel();
     }
 
     private static Map<String, ParameterId> parameterIdsByGuid(

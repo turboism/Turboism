@@ -32,12 +32,6 @@ public final class McpHttpServer implements AutoCloseable {
     /** Cross-package constant or field for max port. */
     public static final int MAX_PORT = 65535;
 
-    static final String PORT_PROPERTY = "turboism.mcp.port";
-    static final String REQUESTS_PER_MINUTE_PROPERTY = "turboism.mcp.requestsPerMinute";
-    static final String REQUIRE_AUTH_FOR_READ_PROPERTY = "turboism.mcp.requireAuthForRead";
-    static final String SESSION_IDLE_TIMEOUT_MINUTES_PROPERTY = "turboism.mcp.sessionIdleTimeoutMinutes";
-    static final String AUTO_PORT_FALLBACK_PROPERTY = "turboism.mcp.autoPortFallback";
-    static final String MAX_PORT_PROBE_COUNT_PROPERTY = "turboism.mcp.maxPortProbeCount";
     /**
      * Request threads. All requests share this pool, so one thread stays reserved for
      * lifecycle and read requests while {@link #HOST_WORK_SLOTS} threads may wait on a

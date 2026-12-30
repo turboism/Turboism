@@ -15,6 +15,7 @@ final class ApplePersistenceFile {
     static final String REQUEST_ID = "mi3d-apple-menu-save";
     static final String FILE_NAME = "mi3d-apple-model.cmo3";
     static final long MAX_BYTES = 256L * 1024 * 1024;
+
     enum Profile {
         APPLE(REQUEST_ID, FILE_NAME, MAX_BYTES),
         CAT("mi3d-cat-menu-save", "mi3d-cat-model.cmo3", MAX_BYTES),
@@ -23,31 +24,50 @@ final class ApplePersistenceFile {
         SURFACE("mi3d-surface-menu-save", "mi3d-surface-model.cmo3", 64L * 1024 * 1024);
         final String requestId, fileName;
         final long maximumBytes;
+
         Profile(String requestId, String fileName, long maximumBytes) {
-            this.requestId=requestId;this.fileName=fileName;this.maximumBytes=maximumBytes;
+            this.requestId = requestId;
+            this.fileName = fileName;
+            this.maximumBytes = maximumBytes;
         }
     }
-    record Artifact(String relativePath, long bytes, String sha256) { }
-    private ApplePersistenceFile() { }
 
-    static Artifact save(UserFileAccessService files, EditorCommandService commands, Path state,
-            Runnable requireCurrentDocument) throws Exception {
+    record Artifact(String relativePath, long bytes, String sha256) {}
+
+    private ApplePersistenceFile() {}
+
+    static Artifact save(
+            UserFileAccessService files, EditorCommandService commands, Path state, Runnable requireCurrentDocument)
+            throws Exception {
         return save(files, commands, state, requireCurrentDocument, Profile.APPLE);
     }
 
-    static Artifact save(UserFileAccessService files, EditorCommandService commands, Path state,
-            Runnable requireCurrentDocument, Profile profile) throws Exception {
+    static Artifact save(
+            UserFileAccessService files,
+            EditorCommandService commands,
+            Path state,
+            Runnable requireCurrentDocument,
+            Profile profile)
+            throws Exception {
         if (SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("save grant wait must be off EDT");
         Path target = target(state, profile);
-        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) throw new IllegalStateException("save target already exists");
-        var result = files.request(new UserFileRequest(profile.requestId, "Save imported model", List.of("cmo3"),
-            UserFileMode.WRITE, UserFileLifetime.ONE_OPERATION)).toCompletableFuture().get(60, TimeUnit.SECONDS);
-        if (result.status() != UserFileRequestStatus.GRANTED) throw new IllegalStateException("apple save grant: " + result.status());
+        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS))
+            throw new IllegalStateException("save target already exists");
+        var result = files.request(new UserFileRequest(
+                        profile.requestId,
+                        "Save imported model",
+                        List.of("cmo3"),
+                        UserFileMode.WRITE,
+                        UserFileLifetime.ONE_OPERATION))
+                .toCompletableFuture()
+                .get(60, TimeUnit.SECONDS);
+        if (result.status() != UserFileRequestStatus.GRANTED)
+            throw new IllegalStateException("apple save grant: " + result.status());
         try (var handle = result.handle().orElseThrow()) {
             var task = new FutureTask<EditorCommandResult>(() -> {
                 requireCurrentDocument.run();
-                return commands.execute(new EditorFileCommandRequest(EditorFileCommand.SAVE_AS, handle,
-                    EditorOverwritePolicy.REJECT_EXISTING));
+                return commands.execute(new EditorFileCommandRequest(
+                        EditorFileCommand.SAVE_AS, handle, EditorOverwritePolicy.REJECT_EXISTING));
             });
             SwingUtilities.invokeAndWait(task);
             var command = task.get();
@@ -72,28 +92,37 @@ final class ApplePersistenceFile {
         try (var channel = Files.newByteChannel(target, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
             var buffer = ByteBuffer.allocate(8192);
             while (true) {
-                buffer.clear(); int count = channel.read(buffer); if (count < 0) break;
+                buffer.clear();
+                int count = channel.read(buffer);
+                if (count < 0) break;
                 total += count;
                 if (total > before.size()) throw new IllegalStateException("apple artifact grew while reading");
-                buffer.flip(); digest.update(buffer);
+                buffer.flip();
+                digest.update(buffer);
             }
         }
         target(state, profile);
         var after = Files.readAttributes(target, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        if (!after.isRegularFile() || total != before.size() || after.size() != before.size()
-                || !Objects.equals(before.fileKey(), after.fileKey()) || !before.lastModifiedTime().equals(after.lastModifiedTime()))
+        if (!after.isRegularFile()
+                || total != before.size()
+                || after.size() != before.size()
+                || !Objects.equals(before.fileKey(), after.fileKey())
+                || !before.lastModifiedTime().equals(after.lastModifiedTime()))
             throw new IllegalStateException("apple artifact changed while reading");
-        return new Artifact("persistence/" + profile.fileName, total, HexFormat.of().formatHex(digest.digest()));
+        return new Artifact(
+                "persistence/" + profile.fileName, total, HexFormat.of().formatHex(digest.digest()));
     }
 
     private static Path target(Path state, Profile profile) throws Exception {
         Path root = state.toAbsolutePath().normalize();
-        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) throw new IllegalStateException("missing state directory");
+        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS))
+            throw new IllegalStateException("missing state directory");
         for (Path p = root; p != null; p = p.getParent())
             if (Files.isSymbolicLink(p)) throw new IllegalStateException("linked state path");
         Path parent = root.resolve("persistence");
         if (!Files.exists(parent, LinkOption.NOFOLLOW_LINKS)) Files.createDirectory(parent);
-        if (!Files.isDirectory(parent, LinkOption.NOFOLLOW_LINKS)) throw new IllegalStateException("invalid persistence directory");
+        if (!Files.isDirectory(parent, LinkOption.NOFOLLOW_LINKS))
+            throw new IllegalStateException("invalid persistence directory");
         Path target = parent.resolve(profile.fileName);
         if (Files.isSymbolicLink(target)) throw new IllegalStateException("linked apple artifact");
         return target;

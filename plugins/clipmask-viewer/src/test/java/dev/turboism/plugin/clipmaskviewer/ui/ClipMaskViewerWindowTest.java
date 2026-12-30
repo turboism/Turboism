@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskViewerState;
+import dev.turboism.sdk.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.clipmask.ClipMaskReplacement;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
@@ -113,6 +114,45 @@ class ClipMaskViewerWindowTest {
                 ClipMaskViewerWindow.orderConflictColor(dev.turboism.sdk.ui.UiHostColorMode.DARK);
         assertTrue(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(lightWarning));
         assertFalse(dev.turboism.sdk.ui.window.TurboismThemeTokens.isDark(darkWarning));
+    }
+
+    @Test
+    void targetKindCheckBoxesFilterTablesOnClick() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            PluginLocalization texts = FakePluginContext.passThroughLocalization(Locale.ENGLISH);
+            PluginLogger logger = (PluginLogger) Proxy.newProxyInstance(
+                    PluginLogger.class.getClassLoader(), new Class<?>[] {PluginLogger.class}, (p, m, a) -> null);
+            PluginContext context = (PluginContext) Proxy.newProxyInstance(
+                    PluginContext.class.getClassLoader(),
+                    new Class<?>[] {PluginContext.class},
+                    (p, m, a) -> m.getName().equals("logger") ? logger : null);
+            ClipMaskViewerWindow window = new ClipMaskViewerWindow(texts, context, () -> {}, () -> {});
+            try {
+                var snapshot = ClipMaskViewerState.analyze(List.of(
+                        new ClipMaskRecord(
+                                "m1", "ArtMesh_M1", "Mask One", false, List.of(), ClipMaskTargetKind.ART_MESH),
+                        new ClipMaskRecord(
+                                "u1", "ArtMesh_1", "MeshUser", false, List.of("m1"), ClipMaskTargetKind.ART_MESH),
+                        new ClipMaskRecord(
+                                "p1", "ArtPath_1", "PathUser", false, List.of("m1"), ClipMaskTargetKind.ART_PATH),
+                        new ClipMaskRecord("pt1", "Part_1", "PartUser", false, List.of("m1"), ClipMaskTargetKind.PART),
+                        new ClipMaskRecord(
+                                "al1", "Alias_1", "AliasUser", false, List.of("m1"), ClipMaskTargetKind.ALIAS)));
+                window.showSnapshot(snapshot);
+                window.setVisible(true);
+                List<JTable> tables = components(window, JTable.class);
+                JTable userTable = tables.get(1);
+                assertEquals(4, userTable.getRowCount());
+                button(window, "target.kind.art_mesh").doClick();
+                button(window, "target.kind.art_path").doClick();
+                assertEquals(2, userTable.getRowCount());
+                button(window, "target.kind.part").doClick();
+                assertEquals(1, userTable.getRowCount());
+            } finally {
+                window.dispose();
+            }
+        });
     }
 
     @Test

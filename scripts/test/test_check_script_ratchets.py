@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -23,6 +24,7 @@ def _write_config(
     *,
     default_max_file_lines: int = 20,
     default_max_function_lines: int = 10,
+    managed_roots: list[str] | None = None,
     legacy_file_limits: dict[str, int] | None = None,
     legacy_function_limits: dict[str, int] | None = None,
     extra: dict[str, Any] | None = None,
@@ -33,6 +35,7 @@ def _write_config(
         "schemaVersion": 1,
         "defaultMaxFileLines": default_max_file_lines,
         "defaultMaxFunctionLines": default_max_function_lines,
+        "managedRoots": managed_roots if managed_roots is not None else ["scripts/"],
         "includedExtensions": [".py", ".sh"],
         "excludedPathPrefixes": ["scripts/test/"],
         "legacyFileLimits": legacy_file_limits or {},
@@ -255,6 +258,123 @@ class CheckScriptRatchetsTest(unittest.TestCase):
             stale_violations = ratchets.check_script_ratchets(root, cfg)
             self.assertEqual(len(stale_violations), 1)
             self.assertIn("remove stale entry from legacyFunctionLimits", stale_violations[0])
+
+    def test_enforces_multiple_managed_roots_including_packaging(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = _write_config(
+                root,
+                default_max_file_lines=10,
+                default_max_function_lines=6,
+                managed_roots=["scripts/", "packaging/"],
+                legacy_file_limits={"packaging/windows-installer/legacy.py": 12},
+                legacy_function_limits={"packaging/windows-installer/legacy.py::big_fn": 8},
+            )
+            pkg_file = root / "packaging" / "windows-installer" / "legacy.py"
+            pkg_file.parent.mkdir(parents=True, exist_ok=True)
+            lines = [
+                "def big_fn():",
+                "    a = 1",
+                "    b = 2",
+                "    c = 3",
+                "    d = 4",
+                "    e = 5",
+                "    f = 6",
+                "    return a + b + c + d + e + f",
+                "X = 1",
+                "Y = 2",
+                "Z = 3",
+                "W = 4",
+            ]
+            pkg_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            self.assertEqual(ratchets.check_script_ratchets(root, cfg), [])
+
+            new_pkg_file = root / "packaging" / "java-installer" / "oversized.py"
+            new_pkg_file.parent.mkdir(parents=True, exist_ok=True)
+            new_pkg_file.write_text(
+                "\n".join(f"V_{i} = {i}" for i in range(11)) + "\n",
+                encoding="utf-8",
+            )
+            violations = ratchets.check_script_ratchets(root, cfg)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("packaging/java-installer/oversized.py", violations[0])
+
+    def test_flags_idle_slack_and_tightens_ratchet_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = _write_config(
+                root,
+                default_max_file_lines=10,
+                default_max_function_lines=5,
+                managed_roots=["scripts/", "packaging/"],
+                legacy_file_limits={"packaging/tool.py": 15},
+                legacy_function_limits={"packaging/tool.py::worker": 9},
+            )
+            pkg_file = root / "packaging" / "tool.py"
+            pkg_file.parent.mkdir(parents=True, exist_ok=True)
+            body = [
+                "def worker():",
+                "    a = 1",
+                "    b = 2",
+                "    c = 3",
+                "    d = 4",
+                "    e = 5",
+                "    return a + b + c + d + e",
+                "X = 1",
+                "Y = 2",
+                "Z = 3",
+                "W = 4",
+                "Q = 5",
+            ]
+            pkg_file.write_text("\n".join(body) + "\n", encoding="utf-8")
+
+            # File is 12 lines (< 15 ceiling) and worker is 7 lines (< 9 ceiling) -> must fail closed.
+            violations = ratchets.check_script_ratchets(root, cfg)
+            self.assertEqual(len(violations), 2)
+            self.assertTrue(any("below legacy file ceiling (15)" in v for v in violations))
+            self.assertTrue(any("below legacy function ceiling (9)" in v for v in violations))
+
+            # --tighten-ratchet lowers ceilings to exact observed counts and subsequent check passes.
+            self.assertEqual(
+                ratchets.main(["--root", str(root), "--config", str(cfg), "--tighten-ratchet"]),
+                0,
+            )
+            updated = json.loads(cfg.read_text(encoding="utf-8"))
+            self.assertEqual(updated["legacyFileLimits"], {"packaging/tool.py": 12})
+            self.assertEqual(updated["legacyFunctionLimits"], {"packaging/tool.py::worker": 7})
+            self.assertEqual(ratchets.check_script_ratchets(root, cfg), [])
+
+            # --tighten-ratchet must refuse to modify config when a regression exists.
+            body.append("OVERFLOW = 1")
+            pkg_file.write_text("\n".join(body) + "\n", encoding="utf-8")
+            before_text = cfg.read_text(encoding="utf-8")
+            self.assertEqual(
+                ratchets.main(["--root", str(root), "--config", str(cfg), "--tighten-ratchet"]),
+                1,
+            )
+            self.assertEqual(cfg.read_text(encoding="utf-8"), before_text)
+
+    def test_gradle_inputs_match_managed_roots(self) -> None:
+        config = ratchets.load_ratchet_config(REPO_ROOT / ratchets.DEFAULT_CONFIG_RELPATH)
+        gradle_text = (REPO_ROOT / "gradle/verification/code-quality.gradle.kts").read_text(
+            encoding="utf-8"
+        )
+        match = re.search(
+            r'tasks\.register<Exec>\("checkScriptRatchets"\)\s*\{(?P<body>.*?)\n\}',
+            gradle_text,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(
+            match, "checkScriptRatchets task block not found in code-quality.gradle.kts"
+        )
+        assert match is not None
+        declared_dirs = set(re.findall(r'fileTree\("([^"]+)"\)', match.group("body")))
+        expected_dirs = {prefix.rstrip("/") for prefix in config.managed_roots}
+        self.assertEqual(
+            declared_dirs,
+            expected_dirs,
+            "Gradle checkScriptRatchets fileTree inputs must match script-ratchets.json managedRoots",
+        )
 
 
 if __name__ == "__main__":

@@ -15,7 +15,11 @@ public final class FreshEdgeContainsSelfCheck {
     private static final class Edge {
         final int a;
         final int b;
-        Edge(int a, int b) { this.a = a; this.b = b; }
+
+        Edge(int a, int b) {
+            this.a = a;
+            this.b = b;
+        }
     }
 
     private static void require(boolean value) {
@@ -23,8 +27,8 @@ public final class FreshEdgeContainsSelfCheck {
         if (!value) throw new AssertionError("check " + checks);
     }
 
-    private static void original(ArrayList<Edge> list, Edge edge, boolean intersects,
-            boolean constrained, List<String> trace) {
+    private static void original(
+            ArrayList<Edge> list, Edge edge, boolean intersects, boolean constrained, List<String> trace) {
         trace.add("intersection:" + intersects);
         if (!intersects) return;
         trace.add("constraint:" + constrained);
@@ -36,8 +40,8 @@ public final class FreshEdgeContainsSelfCheck {
         }
     }
 
-    private static void candidate(ArrayList<Edge> list, Edge edge, boolean intersects,
-            boolean constrained, List<String> trace) {
+    private static void candidate(
+            ArrayList<Edge> list, Edge edge, boolean intersects, boolean constrained, List<String> trace) {
         trace.add("intersection:" + intersects);
         if (!intersects) return;
         trace.add("constraint:" + constrained);
@@ -58,8 +62,10 @@ public final class FreshEdgeContainsSelfCheck {
             ArrayList<Edge> optimized = new ArrayList<>();
             // Seed both with identical stored identities, including duplicate references.
             Edge seed = new Edge(1, 2);
-            reference.add(seed); reference.add(seed);
-            optimized.add(seed); optimized.add(seed);
+            reference.add(seed);
+            reference.add(seed);
+            optimized.add(seed);
+            optimized.add(seed);
             for (int triangle = 0; triangle < 80; triangle++) {
                 Edge[] fresh = {new Edge(1, 2), new Edge(2, 1), new Edge(1, 2)};
                 require(fresh[0] != fresh[2]);
@@ -80,7 +86,8 @@ public final class FreshEdgeContainsSelfCheck {
         ArrayList<Edge> reference = new ArrayList<>();
         ArrayList<Edge> optimized = new ArrayList<>();
         Edge reused = new Edge(3, 4);
-        reference.add(reused); optimized.add(reused);
+        reference.add(reused);
+        optimized.add(reused);
         original(reference, reused, true, false, new ArrayList<>());
         candidate(optimized, reused, true, false, new ArrayList<>());
         require(reference.size() == 1 && optimized.size() == 2);

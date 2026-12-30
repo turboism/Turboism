@@ -53,11 +53,8 @@ public final class SyntheticAssets {
                 new Point2(x + width, y),
                 new Point2(x + width, y + height),
                 new Point2(x, y + height));
-        final List<Point2> uvs = List.of(
-                new Point2(0f, 0f),
-                new Point2(1f, 0f),
-                new Point2(1f, 1f),
-                new Point2(0f, 1f));
+        final List<Point2> uvs =
+                List.of(new Point2(0f, 0f), new Point2(1f, 0f), new Point2(1f, 1f), new Point2(0f, 1f));
         final List<Integer> indices = List.of(0, 1, 2, 0, 2, 3);
         return new ArtMeshGeometry(positions, uvs, indices);
     }

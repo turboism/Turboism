@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.part;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorEditPartObjectSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartBasicSettingsSelectorContract;
@@ -21,6 +22,7 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
 /** Part opacity and basic settings read projections for {@link EditorPartOpacityAccess}. */
 abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSync {
@@ -224,7 +226,8 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
     @Override
     boolean booleanSetting(final PartBinding binding, final String alias, final String message) {
         requireBasicSettingsReadAuthorization();
-        final Object value = part(sites -> sites.methodByAlias(alias).invoke(binding.source()));
+        final Object value = part(sites ->
+                EditorPartCallSiteRouting.booleanSettingCallSite(sites, alias).invoke(binding.source()));
         if (!(value instanceof Boolean flag)) throw unavailable(message);
         return flag;
     }
@@ -248,14 +251,15 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
             throw unavailable("Editor Part edit color is invalid.");
         }
         return Optional.of(new Color(
-                colorComponent("cubism.editor-model.color.red", value),
-                colorComponent("cubism.editor-model.color.green", value),
-                colorComponent("cubism.editor-model.color.blue", value),
-                colorComponent("cubism.editor-model.color.alpha", value)));
+                colorComponent(GeneratedEditorPartCallSites::colorRed, value),
+                colorComponent(GeneratedEditorPartCallSites::colorGreen, value),
+                colorComponent(GeneratedEditorPartCallSites::colorBlue, value),
+                colorComponent(GeneratedEditorPartCallSites::colorAlpha, value)));
     }
 
-    float colorComponent(final String alias, final Object color) {
-        final Object value = part(sites -> sites.methodByAlias(alias).invoke(color));
+    float colorComponent(
+            final Function<GeneratedEditorPartCallSites, VerifiedMethodCallSite> accessor, final Object color) {
+        final Object value = part(sites -> accessor.apply(sites).invoke(color));
         if (!(value instanceof Number number) || !Float.isFinite(number.floatValue())) {
             throw unavailable("Editor Part edit color component is invalid.");
         }
@@ -457,8 +461,8 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
         }
         requirePartInspector5302Authorization();
         final PartBinding current = requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
-        final Object host = part(sites ->
-                sites.staticFieldByAlias(alphaCompositionAlias(composition)).readStatic());
+        final Object host = part(sites -> EditorPartCallSiteRouting.alphaCompositionField(sites, composition)
+                .readStatic());
         final Object currentHost =
                 part(sites -> sites.partSourceAlphaComposition().invoke(current.source()));
         if (currentHost == host) return;
@@ -514,15 +518,10 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
 
     boolean duplicateObjectId(final String identity, final Object source, final Object model, final String candidate) {
         modelGuard.requireCurrent(identity, model);
-        for (String collectionAlias : new String[] {
-            "cubism.editor-model.model-source.parts",
-            "cubism.editor-model.model-source.all-deformers",
-            "cubism.editor-model.model-source.all-glues",
-            "cubism.editor-model.model-source.all-art-meshes"
-        }) {
-            final List<?> values = list(
-                    part(sites -> sites.methodByAlias(collectionAlias).invoke(source)),
-                    "Editor object source collection");
+        for (Function<GeneratedEditorPartCallSites, VerifiedMethodCallSite> accessor :
+                EditorPartCallSiteRouting.MODEL_SOURCE_COLLECTION_ACCESSORS) {
+            final List<?> values =
+                    list(part(sites -> accessor.apply(sites).invoke(source)), "Editor object source collection");
             for (Object value : values) {
                 final Object idObject =
                         part(sites -> sites.parameterControllableSourceId().invoke(value));
@@ -600,7 +599,8 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
             throw new UnsupportedOperationException(featureLabel
                     + " is unavailable on this Cubism host (its verified record carries no " + alias + " member).");
         }
-        final Object value = part(sites -> sites.methodByAlias(alias).invoke(binding.source()));
+        final Object value = part(sites ->
+                EditorPartCallSiteRouting.extendedPartReadCallSite(sites, alias).invoke(binding.source()));
         if (!(value instanceof Boolean flag)) {
             throw unavailable("Editor " + featureLabel + " is invalid.");
         }
@@ -663,7 +663,8 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
                 source,
                 current,
                 actionName,
-                () -> part(sites -> sites.methodByAlias(writeAlias).invoke(current.source(), Boolean.valueOf(value))),
+                () -> part(sites -> EditorPartCallSiteRouting.extendedPartWriteCallSite(sites, writeAlias)
+                        .invoke(current.source(), Boolean.valueOf(value))),
                 () -> extendedPartBoolean(current, readAlias, featureLabel) == value);
         requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
     }
@@ -676,8 +677,8 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
             throw new UnsupportedOperationException(
                     featureLabel + " is unavailable on this Cubism host without verified Part form color selectors.");
         }
-        final Object hostColor =
-                part(sites -> sites.methodByAlias(formColorAlias).invoke(currentForm(binding.part())));
+        final Object hostColor = part(sites -> EditorPartCallSiteRouting.partFormColorCallSite(sites, formColorAlias)
+                .invoke(currentForm(binding.part())));
         if (hostColor == null) {
             throw unavailable("Editor " + featureLabel + " is unavailable.");
         }
@@ -724,8 +725,8 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
         }
         requirePartInspector5302Authorization();
         final PartBinding current = requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
-        final Object hostColor =
-                part(sites -> sites.methodByAlias(formColorAlias).invoke(currentForm(current.part())));
+        final Object hostColor = part(sites -> (multiply ? sites.partFormMultiplyColor() : sites.partFormScreenColor())
+                .invoke(currentForm(current.part())));
         if (hostColor == null) {
             throw unavailable("Editor " + featureLabel + " is unavailable.");
         }
@@ -748,10 +749,10 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
 
     Color readFloatColor(final Object hostColor) {
         return new Color(
-                colorComponent("cubism.editor-model.float-color.red", hostColor),
-                colorComponent("cubism.editor-model.float-color.green", hostColor),
-                colorComponent("cubism.editor-model.float-color.blue", hostColor),
-                colorComponent("cubism.editor-model.float-color.alpha", hostColor));
+                colorComponent(GeneratedEditorPartCallSites::floatColorRed, hostColor),
+                colorComponent(GeneratedEditorPartCallSites::floatColorGreen, hostColor),
+                colorComponent(GeneratedEditorPartCallSites::floatColorBlue, hostColor),
+                colorComponent(GeneratedEditorPartCallSites::floatColorAlpha, hostColor));
     }
 
     boolean sameFloatColor(final Object hostColor, final Color expected) {
@@ -802,17 +803,6 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
 
     static boolean isValidCubismId(final String id) {
         return InspectorIdRules.isValidCubismId(id);
-    }
-
-    static String alphaCompositionAlias(final AlphaComposition composition) {
-        return switch (composition) {
-            case OVER -> "cubism.editor-model.alpha-composition.over";
-            case ATOP -> "cubism.editor-model.alpha-composition.atop";
-            case OUT -> "cubism.editor-model.alpha-composition.out";
-            case CONJOINT -> "cubism.editor-model.alpha-composition.conjoint";
-            case DISJOINT -> "cubism.editor-model.alpha-composition.disjoint";
-            case UNKNOWN -> throw new IllegalArgumentException("alpha composition must be a concrete mode");
-        };
     }
 
     static List<?> list(final Object value, final String label) {

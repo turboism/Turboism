@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.clipmask-viewer
-version: 0.69.0
+version: 0.69.1
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Inspects clip-mask relationships, duplicates, order conflicts, and related ArtMe
 
 | Detail | Value |
 |---|---|
-| Version | `0.69.0` |
+| Version | `0.69.1` |
 | Plugin ID | `dev.turboism.plugin.clipmask-viewer` |
 | Category | `analysis` |
 | Tags | clip-mask, viewer, graph |
@@ -114,6 +114,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Window does not open | Check for a headless environment or an unavailable clip-mask read capability in the log. |
 
 ## Changelog
+
+### 0.69.1
+
+- Support ArtPath, offscreen Part, and offscreen Alias clip-mask targets with a Type column, graph node badges/tooltips, and target-kind filter toggles.
 
 ### 0.69.0
 

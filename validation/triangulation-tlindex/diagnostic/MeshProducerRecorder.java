@@ -9,10 +9,19 @@ public final class MeshProducerRecorder {
     private static Scope active;
     private static long nextScope;
     private static boolean abandonedInvocation;
+
     private MeshProducerRecorder() {}
 
-    record Event(long invocation, int cycle, String sourceId, long threadId,
-                 long startedNanos, long returnedNanos, MeshResultSnapshot.Result result, String failure) {}
+    record Event(
+            long invocation,
+            int cycle,
+            String sourceId,
+            long threadId,
+            long startedNanos,
+            long returnedNanos,
+            MeshResultSnapshot.Result result,
+            String failure) {}
+
     private record Ticket(long scope, long invocation, String sourceId, long threadId, long startedNanos) {}
 
     static final class Scope implements AutoCloseable {
@@ -28,8 +37,7 @@ public final class MeshProducerRecorder {
         private boolean closed;
 
         private Scope(int cycle, List<String> expected, IdentityHashMap<Object, String> sources) {
-            require(cycle > 0 && expected != null && !expected.isEmpty() && sources != null,
-                "missing command scope");
+            require(cycle > 0 && expected != null && !expected.isEmpty() && sources != null, "missing command scope");
             require(new HashSet<>(expected).size() == expected.size(), "duplicate selected source");
             require(sources.size() == expected.size(), "source/mesh count mismatch");
             require(!sources.containsKey(null) && !sources.containsValue(null), "null mesh/source");
@@ -56,15 +64,20 @@ public final class MeshProducerRecorder {
         /** Includes unsuccessful observations, so a failed diagnostic can preserve partial evidence. */
         List<Event> events() {
             synchronized (MeshProducerRecorder.class) {
-                return events.stream().sorted(java.util.Comparator.comparingLong(Event::invocation)).toList();
+                return events.stream()
+                        .sorted(java.util.Comparator.comparingLong(Event::invocation))
+                        .toList();
             }
         }
 
         int retainedMeshCount() {
-            synchronized (MeshProducerRecorder.class) { return sources.size(); }
+            synchronized (MeshProducerRecorder.class) {
+                return sources.size();
+            }
         }
 
-        @Override public void close() {
+        @Override
+        public void close() {
             synchronized (MeshProducerRecorder.class) {
                 if (closed) return;
                 closed = true;
@@ -97,8 +110,12 @@ public final class MeshProducerRecorder {
                 active.failure = "UNBOUND_PRODUCER_MESH";
                 return null;
             }
-            Ticket ticket = new Ticket(active.number, ++active.invocations, source,
-                Thread.currentThread().getId(), System.nanoTime());
+            Ticket ticket = new Ticket(
+                    active.number,
+                    ++active.invocations,
+                    source,
+                    Thread.currentThread().getId(),
+                    System.nanoTime());
             active.inFlight++;
             active.pending.put(ticket, Boolean.TRUE);
             return ticket;
@@ -119,8 +136,15 @@ public final class MeshProducerRecorder {
             require(ticket.sourceId().equals(active.sources.get(mesh)), "producer mesh changed");
             require(ticket.threadId() == Thread.currentThread().getId(), "producer thread changed");
             MeshResultSnapshot.Result result = snapshotProduced(mesh);
-            active.events.add(new Event(ticket.invocation(), active.cycle, ticket.sourceId(), ticket.threadId(),
-                ticket.startedNanos(), System.nanoTime(), result, null));
+            active.events.add(new Event(
+                    ticket.invocation(),
+                    active.cycle,
+                    ticket.sourceId(),
+                    ticket.threadId(),
+                    ticket.startedNanos(),
+                    System.nanoTime(),
+                    result,
+                    null));
         } catch (Throwable observationFailure) {
             recordFailure(ticket, "PRODUCER_RETURN_OBSERVATION_FAILED");
         } finally {
@@ -142,8 +166,15 @@ public final class MeshProducerRecorder {
     private static void recordFailure(Ticket ticket, String reason) {
         active.failure = reason;
         try {
-            active.events.add(new Event(ticket.invocation(), active.cycle, ticket.sourceId(), ticket.threadId(),
-                ticket.startedNanos(), System.nanoTime(), null, reason));
+            active.events.add(new Event(
+                    ticket.invocation(),
+                    active.cycle,
+                    ticket.sourceId(),
+                    ticket.threadId(),
+                    ticket.startedNanos(),
+                    System.nanoTime(),
+                    null,
+                    reason));
         } catch (Throwable cannotRecord) {
             // Failure stays latched even if allocating diagnostic evidence is unavailable.
         }
@@ -159,12 +190,14 @@ public final class MeshProducerRecorder {
         Object triangles = call(mesh, "getCached_indices$core");
         require(xy instanceof float[] && triangles instanceof int[], "missing produced arrays");
         MeshResultSnapshot.Result result = MeshResultSnapshot.snapshot(count, edge, (float[]) xy, (int[]) triangles);
-        require(edge == integer(call(mesh, "get_edge_edit_version"))
-                && position == integer(call(mesh, "get_postion_edit_version"))
-                && vertexCache == integer(call(mesh, "getCache_version_gl_vertex$core"))
-                && count == integer(call(mesh, "getPointCount"))
-                && xy == call(mesh, "getCached_positions$core")
-                && triangles == call(mesh, "getCached_indices$core"), "mesh changed during producer observation");
+        require(
+                edge == integer(call(mesh, "get_edge_edit_version"))
+                        && position == integer(call(mesh, "get_postion_edit_version"))
+                        && vertexCache == integer(call(mesh, "getCache_version_gl_vertex$core"))
+                        && count == integer(call(mesh, "getPointCount"))
+                        && xy == call(mesh, "getCached_positions$core")
+                        && triangles == call(mesh, "getCached_indices$core"),
+                "mesh changed during producer observation");
         return result;
     }
 
@@ -172,14 +205,17 @@ public final class MeshProducerRecorder {
         require(value instanceof Integer, "unexpected native integer");
         return (Integer) value;
     }
+
     private static Object call(Object receiver, String method) throws Exception {
-        try { return receiver.getClass().getMethod(method).invoke(receiver); }
-        catch (InvocationTargetException failure) {
+        try {
+            return receiver.getClass().getMethod(method).invoke(receiver);
+        } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof Exception error) throw error;
             if (failure.getCause() instanceof Error error) throw error;
             throw failure;
         }
     }
+
     private static void require(boolean condition, String message) {
         if (!condition) throw new IllegalStateException(message);
     }

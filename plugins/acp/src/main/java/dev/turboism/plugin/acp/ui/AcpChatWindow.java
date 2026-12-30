@@ -12,6 +12,7 @@ import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpAuthMethod;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpMarkdownExporter;
+import dev.turboism.plugin.acp.support.AcpModelContextView;
 import dev.turboism.plugin.acp.support.AcpPlanTracker;
 import dev.turboism.plugin.acp.support.AcpPluginSettings;
 import dev.turboism.plugin.acp.support.AcpProjectAccess;
@@ -538,6 +539,13 @@ public final class AcpChatWindow implements AcpChatController.View {
     }
 
     /**
+     * @return the model-entity and viewport selection context handle
+     */
+    public AcpModelContextView modelContext() {
+        return composerInput.modelContext();
+    }
+
+    /**
      * Updates the active project label in the title bar.
      *
      * @param projectName the active project name
@@ -594,7 +602,13 @@ public final class AcpChatWindow implements AcpChatController.View {
 
     @Override
     public void showConfigFailure(final String optionId, final List<AcpConfigOption> confirmedOptions) {
-        sessionPresenter.showConfigFailure(optionId, confirmedOptions);
+        sessionPresenter.showConfigFailure(optionId, confirmedOptions, null);
+    }
+
+    @Override
+    public void showConfigFailure(
+            final String optionId, final List<AcpConfigOption> confirmedOptions, final String detail) {
+        sessionPresenter.showConfigFailure(optionId, confirmedOptions, detail);
     }
 
     @Override
@@ -808,12 +822,13 @@ public final class AcpChatWindow implements AcpChatController.View {
     }
 
     /**
-     * Sets the quick-command plugin settings.
+     * Sets the plugin settings used by composer quick commands and custom models.
      *
      * @param settings the plugin settings
      */
     public void setQuickCommandSettings(final AcpPluginSettings settings) {
         composerInput.setQuickCommandSettings(settings);
+        composerOptionsPresenter.setSettings(settings);
     }
 
     boolean runQuickCommand(final String text) {
@@ -919,12 +934,6 @@ public final class AcpChatWindow implements AcpChatController.View {
         ERROR,
         TOOL,
         THINKING
-    }
-
-    enum StatusTone {
-        CONNECTED,
-        WORKING,
-        ERROR
     }
 
     /** Selector item carrying the profile id; the label is rendered from the catalog. */

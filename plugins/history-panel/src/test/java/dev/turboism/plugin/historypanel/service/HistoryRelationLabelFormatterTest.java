@@ -336,6 +336,157 @@ class HistoryRelationLabelFormatterTest {
                 .anyMatch(run -> run.text().contains(hostileChild)));
     }
 
+    @Test
+    void formatsArtPathPartMembershipWithoutChildIconAcrossTransitions() {
+        final HistoryRelationLabelFormatter formatter = new HistoryRelationLabelFormatter(LOCALIZATION);
+        final HistoryTarget artPath = target("ART_PATH", "art-path-1", "LinePath");
+        final HistoryTarget oldPart = target("PART", "part-old", "OldPart");
+        final HistoryTarget newPart = target("PART", "part-new", "NewPart");
+
+        final UiInlineLabel reparent = formatter
+                .format(
+                        relation(
+                                HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                targetEndpoint(oldPart),
+                                targetEndpoint(newPart)),
+                        artPath)
+                .orElseThrow();
+        final UiInlineLabel join = formatter
+                .format(
+                        relation(HistoryRelationChange.Kind.PART_MEMBERSHIP, rootEndpoint(), targetEndpoint(newPart)),
+                        artPath)
+                .orElseThrow();
+        final UiInlineLabel detach = formatter
+                .format(
+                        relation(HistoryRelationChange.Kind.PART_MEMBERSHIP, targetEndpoint(oldPart), rootEndpoint()),
+                        artPath)
+                .orElseThrow();
+
+        assertEquals("LinePath 加入 部件图标 NewPart", reparent.fallbackText());
+        assertEquals("LinePath 加入 部件图标 NewPart", join.fallbackText());
+        assertEquals("LinePath 移出部件 部件图标 OldPart", detach.fallbackText());
+        assertEquals(List.of(CubismIcon.PART), icons(reparent));
+        assertEquals(List.of(CubismIcon.PART), icons(join));
+        assertEquals(List.of(CubismIcon.PART), icons(detach));
+        assertFalse(reparent.fallbackText().startsWith(" "));
+        assertFalse(join.fallbackText().startsWith(" "));
+        assertFalse(detach.fallbackText().startsWith(" "));
+    }
+
+    @Test
+    void formatsArtPathPartMembershipWithKoreanParticlesAndMaxSupplementaryBounds() {
+        final HistoryRelationLabelFormatter koreanFormatter =
+                new HistoryRelationLabelFormatter(catalog("messages_ko.properties", Locale.KOREAN));
+        final HistoryTarget parent = target("PART", "part-body", "Body");
+
+        final UiInlineLabel noBatchim = koreanFormatter
+                .format(
+                        relation(HistoryRelationChange.Kind.PART_MEMBERSHIP, rootEndpoint(), targetEndpoint(parent)),
+                        target("ART_PATH", "art-path-a", "LineA"))
+                .orElseThrow();
+        final UiInlineLabel withBatchim = koreanFormatter
+                .format(
+                        relation(HistoryRelationChange.Kind.PART_MEMBERSHIP, rootEndpoint(), targetEndpoint(parent)),
+                        target("ART_PATH", "art-path-batchim", "선"))
+                .orElseThrow();
+        final UiInlineLabel batchimDetach = koreanFormatter
+                .format(
+                        relation(HistoryRelationChange.Kind.PART_MEMBERSHIP, targetEndpoint(parent), rootEndpoint()),
+                        target("ART_PATH", "art-path-batchim", "선"))
+                .orElseThrow();
+
+        assertEquals("LineA를 파트 아이콘 Body에 추가", noBatchim.fallbackText());
+        assertEquals("선을 파트 아이콘 Body에 추가", withBatchim.fallbackText());
+        assertEquals("선을 파트 아이콘 Body에서 이동", batchimDetach.fallbackText());
+        assertEquals(List.of(CubismIcon.PART), icons(noBatchim));
+        assertEquals(List.of(CubismIcon.PART), icons(withBatchim));
+
+        final HistoryRelationLabelFormatter formatter = new HistoryRelationLabelFormatter(LOCALIZATION);
+        final String maxName = "💠".repeat(128);
+        final UiInlineLabel maxLabel = formatter
+                .format(
+                        relation(
+                                HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                targetEndpoint(target("PART", "part-old", "Old")),
+                                targetEndpoint(target("PART", "part-max", maxName))),
+                        target("ART_PATH", "art-path-max", maxName))
+                .orElseThrow();
+
+        assertEquals(maxName + " 加入 部件图标 " + maxName, maxLabel.fallbackText());
+        assertEquals(List.of(CubismIcon.PART), icons(maxLabel));
+        assertTrue(maxLabel.fallbackText().length() <= UiInlineLabel.MAX_TOTAL_TEXT_LENGTH);
+        assertTrue(maxLabel.runs().size() <= UiInlineLabel.MAX_RUNS);
+        assertTrue(maxLabel.runs().stream().allMatch(HistoryRelationLabelFormatterTest::withinInlineBounds));
+    }
+
+    @Test
+    void rejectsArtPathForDeformerParentAsParentOrWhenUnnamedOrUnknown() {
+        final HistoryRelationLabelFormatter formatter = new HistoryRelationLabelFormatter(LOCALIZATION);
+        final HistoryTarget artPath = target("ART_PATH", "art-path-1", "LinePath");
+        final HistoryTarget mesh = target("ART_MESH", "mesh-1", "Mesh");
+        final HistoryTarget warp = target("WARP_DEFORMER", "warp-1", "Warp");
+        final HistoryTarget part = target("PART", "part-1", "Part");
+
+        // ART_PATH is never a valid DEFORMER_PARENT child or parent.
+        assertTrue(formatter
+                .format(
+                        relation(HistoryRelationChange.Kind.DEFORMER_PARENT, rootEndpoint(), targetEndpoint(warp)),
+                        artPath)
+                .isEmpty());
+        assertTrue(formatter
+                .format(
+                        relation(HistoryRelationChange.Kind.DEFORMER_PARENT, targetEndpoint(warp), rootEndpoint()),
+                        artPath)
+                .isEmpty());
+        assertTrue(formatter
+                .format(
+                        relation(HistoryRelationChange.Kind.DEFORMER_PARENT, rootEndpoint(), targetEndpoint(artPath)),
+                        mesh)
+                .isEmpty());
+
+        // ART_PATH can never be a PART_MEMBERSHIP parent (old or new).
+        assertTrue(formatter
+                .format(
+                        relation(HistoryRelationChange.Kind.PART_MEMBERSHIP, rootEndpoint(), targetEndpoint(artPath)),
+                        mesh)
+                .isEmpty());
+        assertTrue(formatter
+                .format(
+                        relation(
+                                HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                targetEndpoint(artPath),
+                                targetEndpoint(part)),
+                        mesh)
+                .isEmpty());
+        assertTrue(formatter
+                .format(
+                        relation(HistoryRelationChange.Kind.PART_MEMBERSHIP, targetEndpoint(artPath), rootEndpoint()),
+                        mesh)
+                .isEmpty());
+
+        // Unnamed, blank-ID, or UNKNOWN endpoints stay fail-closed.
+        assertTrue(formatter
+                .format(
+                        relation(HistoryRelationChange.Kind.PART_MEMBERSHIP, rootEndpoint(), targetEndpoint(part)),
+                        new HistoryTarget("ART_PATH", Optional.of("art-path-1"), Optional.empty()))
+                .isEmpty());
+        assertTrue(formatter
+                .format(
+                        relation(HistoryRelationChange.Kind.PART_MEMBERSHIP, rootEndpoint(), targetEndpoint(part)),
+                        new HistoryTarget("ART_PATH", Optional.empty(), Optional.of("LinePath")))
+                .isEmpty());
+        assertTrue(formatter
+                .format(
+                        relation(HistoryRelationChange.Kind.PART_MEMBERSHIP, unknownEndpoint(), targetEndpoint(part)),
+                        artPath)
+                .isEmpty());
+        assertTrue(formatter
+                .format(
+                        relation(HistoryRelationChange.Kind.PART_MEMBERSHIP, targetEndpoint(part), unknownEndpoint()),
+                        artPath)
+                .isEmpty());
+    }
+
     private static HistoryRelationChange relation(
             final HistoryRelationChange.Kind kind,
             final HistoryRelationChange.Endpoint before,

@@ -5,13 +5,13 @@ import static dev.turboism.validation.externalpsd.RawExportCoordination.selector
 import static dev.turboism.validation.externalpsd.RawExportCoordination.valueOrUnavailable;
 import static dev.turboism.validation.externalpsd.TargetResolution.remainingMillis;
 
-import dev.turboism.sdk.cubism.psd.PsdReplaceResult;
 import dev.turboism.sdk.cubism.id.RawImageId;
-import javax.swing.SwingUtilities;
+import dev.turboism.sdk.cubism.psd.PsdReplaceResult;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongConsumer;
+import javax.swing.SwingUtilities;
 
 /**
  * Bounded diagnostic observation and settle protocol for one native export target.
@@ -26,36 +26,38 @@ final class DiagnosticObservationRecorder {
     static final long BOUNDED_SETTLE_INITIAL_BACKOFF_MILLIS = 100L;
     static final long BOUNDED_SETTLE_MAX_BACKOFF_MILLIS = 500L;
 
-    static PsdValidationContent.Fingerprint targetFingerprint(final byte[] bytes,
-        final String label) {
-        return targetFingerprint(bytes, label,
-            PsdValidationContent.Profile.SEVEN_LAYER_CONTROL);
+    static PsdValidationContent.Fingerprint targetFingerprint(final byte[] bytes, final String label) {
+        return targetFingerprint(bytes, label, PsdValidationContent.Profile.SEVEN_LAYER_CONTROL);
     }
 
-    static PsdValidationContent.Fingerprint targetFingerprint(final byte[] bytes,
-        final String label, final PsdValidationContent.Profile profile) {
+    static PsdValidationContent.Fingerprint targetFingerprint(
+            final byte[] bytes, final String label, final PsdValidationContent.Profile profile) {
         try {
             return PsdValidationContent.targetLayerRgbFingerprint(bytes, profile);
         } catch (PsdValidationContent.ValidationException invalid) {
-            throw new IllegalStateException(label + " is not a supported validation PSD: "
-                + invalid.getMessage(), invalid);
+            throw new IllegalStateException(
+                    label + " is not a supported validation PSD: " + invalid.getMessage(), invalid);
         }
     }
 
-    static void recordTargetFingerprint(final Properties result, final String prefix,
-        final PsdValidationContent.Fingerprint fingerprint) {
+    static void recordTargetFingerprint(
+            final Properties result, final String prefix, final PsdValidationContent.Fingerprint fingerprint) {
         final PsdValidationContent.Bounds bounds = fingerprint.bounds();
         result.setProperty(prefix + ".sha256", fingerprint.sha256());
-        result.setProperty(prefix + ".bounds",
-            bounds.top() + "," + bounds.left() + "," + bounds.bottom() + "," + bounds.right());
+        result.setProperty(
+                prefix + ".bounds", bounds.top() + "," + bounds.left() + "," + bounds.bottom() + "," + bounds.right());
         result.setProperty(prefix + ".width", Integer.toString(fingerprint.width()));
         result.setProperty(prefix + ".height", Integer.toString(fingerprint.height()));
         result.setProperty(prefix + ".channelIds", fingerprint.channelIds().toString());
     }
 
-    static void recordDiagnosticCapture(final Properties result, final String prefix,
-        final TargetResolution.Target target, final DiagnosticObservation observation, final String boundary,
-        final String diagnostic) {
+    static void recordDiagnosticCapture(
+            final Properties result,
+            final String prefix,
+            final TargetResolution.Target target,
+            final DiagnosticObservation observation,
+            final String boundary,
+            final String diagnostic) {
         final String normalizedPrefix = RawExportCoordination.normalizePrefix(prefix);
         result.setProperty(normalizedPrefix + ".boundary", valueOrUnavailable(boundary));
         result.setProperty(normalizedPrefix + ".requestedRawId", target.raw().value());
@@ -69,27 +71,30 @@ final class DiagnosticObservationRecorder {
         }
     }
 
-    static DiagnosticObservation diagnosticUnavailable(final String diagnostic,
-        final PsdValidationContent.Fingerprint fingerprint, final TargetResolution.TargetIdentity observed,
-        final long freshExportStartedAtEpochMillis, final long freshExportCompletedAtEpochMillis,
-        final long metadataStartedAtEpochMillis, final long metadataCompletedAtEpochMillis) {
+    static DiagnosticObservation diagnosticUnavailable(
+            final String diagnostic,
+            final PsdValidationContent.Fingerprint fingerprint,
+            final TargetResolution.TargetIdentity observed,
+            final long freshExportStartedAtEpochMillis,
+            final long freshExportCompletedAtEpochMillis,
+            final long metadataStartedAtEpochMillis,
+            final long metadataCompletedAtEpochMillis) {
         return new DiagnosticObservation(
-            DiagnosticStatus.UNAVAILABLE,
-            diagnostic,
-            RawExportCoordination.UNAVAILABLE_VALUE,
-            RawExportCoordination.UNAVAILABLE_VALUE,
-            RawExportCoordination.UNAVAILABLE_VALUE,
-            RawExportCoordination.UNAVAILABLE_VALUE,
-            false,
-            false,
-            fingerprint,
-            observed,
-            false,
-            freshExportStartedAtEpochMillis,
-            freshExportCompletedAtEpochMillis,
-            metadataStartedAtEpochMillis,
-            metadataCompletedAtEpochMillis
-        );
+                DiagnosticStatus.UNAVAILABLE,
+                diagnostic,
+                RawExportCoordination.UNAVAILABLE_VALUE,
+                RawExportCoordination.UNAVAILABLE_VALUE,
+                RawExportCoordination.UNAVAILABLE_VALUE,
+                RawExportCoordination.UNAVAILABLE_VALUE,
+                false,
+                false,
+                fingerprint,
+                observed,
+                false,
+                freshExportStartedAtEpochMillis,
+                freshExportCompletedAtEpochMillis,
+                metadataStartedAtEpochMillis,
+                metadataCompletedAtEpochMillis);
     }
 
     /**
@@ -97,64 +102,70 @@ final class DiagnosticObservationRecorder {
      * evidence. The nested status values are intentionally lower-case for machine-readable field
      * presence; the top-level status and native-return status remain explicit enums.
      */
-    static void recordDiagnosticObservation(final Properties result, final String prefix,
-        final DiagnosticObservation observation) {
+    static void recordDiagnosticObservation(
+            final Properties result, final String prefix, final DiagnosticObservation observation) {
         Objects.requireNonNull(result, "result");
         final String normalizedPrefix = RawExportCoordination.normalizePrefix(prefix);
         final DiagnosticObservation value = Objects.requireNonNull(observation, "observation");
         result.setProperty(normalizedPrefix + ".status", value.status().name());
         result.setProperty(normalizedPrefix + ".diagnostic", value.diagnostic());
-        result.setProperty(normalizedPrefix + ".relations.status",
-            value.relationsAvailable() ? "AVAILABLE" : "UNAVAILABLE");
+        result.setProperty(
+                normalizedPrefix + ".relations.status", value.relationsAvailable() ? "AVAILABLE" : "UNAVAILABLE");
         result.setProperty(normalizedPrefix + ".relations.rawIds", value.rawIds());
         result.setProperty(normalizedPrefix + ".relations.modelImageIds", value.modelImageIds());
         result.setProperty(normalizedPrefix + ".selectorProjection", value.selectorProjection());
-        result.setProperty(normalizedPrefix + ".livePsd.status",
-            value.livePsdAvailable() ? "AVAILABLE" : "UNAVAILABLE");
+        result.setProperty(
+                normalizedPrefix + ".livePsd.status", value.livePsdAvailable() ? "AVAILABLE" : "UNAVAILABLE");
         result.setProperty(normalizedPrefix + ".livePsd", value.livePsd());
-        result.setProperty(normalizedPrefix + ".target.identityVerified",
-            Boolean.toString(value.targetIdentityVerified()));
-        PersistSaveChecks.recordTargetIdentity(result, normalizedPrefix + ".target.observed",
-            value.observedTarget());
-        result.setProperty(normalizedPrefix + ".observation.freshExportStartedAtEpochMs",
-            Long.toString(value.freshExportStartedAtEpochMillis()));
-        result.setProperty(normalizedPrefix + ".observation.freshExportCompletedAtEpochMs",
-            Long.toString(value.freshExportCompletedAtEpochMillis()));
-        result.setProperty(normalizedPrefix + ".observation.metadataStartedAtEpochMs",
-            Long.toString(value.metadataStartedAtEpochMillis()));
-        result.setProperty(normalizedPrefix + ".observation.metadataCompletedAtEpochMs",
-            Long.toString(value.metadataCompletedAtEpochMillis()));
+        result.setProperty(
+                normalizedPrefix + ".target.identityVerified", Boolean.toString(value.targetIdentityVerified()));
+        PersistSaveChecks.recordTargetIdentity(result, normalizedPrefix + ".target.observed", value.observedTarget());
+        result.setProperty(
+                normalizedPrefix + ".observation.freshExportStartedAtEpochMs",
+                Long.toString(value.freshExportStartedAtEpochMillis()));
+        result.setProperty(
+                normalizedPrefix + ".observation.freshExportCompletedAtEpochMs",
+                Long.toString(value.freshExportCompletedAtEpochMillis()));
+        result.setProperty(
+                normalizedPrefix + ".observation.metadataStartedAtEpochMs",
+                Long.toString(value.metadataStartedAtEpochMillis()));
+        result.setProperty(
+                normalizedPrefix + ".observation.metadataCompletedAtEpochMs",
+                Long.toString(value.metadataCompletedAtEpochMillis()));
         if (value.status() != DiagnosticStatus.AVAILABLE || value.freshNativeRgb() == null) {
             result.setProperty(normalizedPrefix + ".freshNativeRgb.status", "unavailable");
         } else {
             result.setProperty(normalizedPrefix + ".freshNativeRgb.status", "available");
-            result.setProperty(normalizedPrefix + ".freshNativeRgb.source",
-                "fresh native export decoded by validation-only fixture helper");
-            recordTargetFingerprint(result, normalizedPrefix + ".freshNativeRgb",
-                value.freshNativeRgb());
+            result.setProperty(
+                    normalizedPrefix + ".freshNativeRgb.source",
+                    "fresh native export decoded by validation-only fixture helper");
+            recordTargetFingerprint(result, normalizedPrefix + ".freshNativeRgb", value.freshNativeRgb());
         }
     }
 
     /** Records only the public completion result; PsdReplaceResult exposes no native return value. */
-    static void recordImportCompletion(final Properties result, final String prefix,
-        final PsdReplaceResult replaced) {
+    static void recordImportCompletion(final Properties result, final String prefix, final PsdReplaceResult replaced) {
         Objects.requireNonNull(result, "result");
         Objects.requireNonNull(replaced, "replaced");
         final String completionPrefix = RawExportCoordination.joinPrefix(prefix, "importCompletion");
         result.setProperty(completionPrefix + ".observed", "true");
         result.setProperty(completionPrefix + ".publicCompletion.observed", "true");
-        result.setProperty(completionPrefix + ".publicCompletion.status",
-            replaced.status().name());
+        result.setProperty(
+                completionPrefix + ".publicCompletion.status", replaced.status().name());
         result.setProperty(completionPrefix + ".status", replaced.status().name());
         result.setProperty(completionPrefix + ".diagnostic", replaced.diagnostic());
         result.setProperty(completionPrefix + ".beforeRawId", replaced.before().value());
-        result.setProperty(completionPrefix + ".afterRawId",
-            replaced.after().map(RawImageId::value).orElse(RawExportCoordination.UNAVAILABLE_VALUE));
-        result.setProperty(completionPrefix + ".consumedRevision",
-            Boolean.toString(replaced.consumedRevision().isPresent()));
+        result.setProperty(
+                completionPrefix + ".afterRawId",
+                replaced.after().map(RawImageId::value).orElse(RawExportCoordination.UNAVAILABLE_VALUE));
+        result.setProperty(
+                completionPrefix + ".consumedRevision",
+                Boolean.toString(replaced.consumedRevision().isPresent()));
         if (replaced.relations().isPresent()) {
-            RawExportCoordination.recordRelationProjection(result, completionPrefix + ".relations",
-                replaced.relations().orElseThrow());
+            RawExportCoordination.recordRelationProjection(
+                    result,
+                    completionPrefix + ".relations",
+                    replaced.relations().orElseThrow());
         } else {
             RawExportCoordination.recordUnavailableRelationProjection(result, completionPrefix + ".relations");
         }
@@ -164,11 +175,11 @@ final class DiagnosticObservationRecorder {
         recordNativeReturnUnavailable(result, completionPrefix);
     }
 
-    static void recordNativeReturnUnavailable(final Properties result,
-        final String prefix) {
+    static void recordNativeReturnUnavailable(final Properties result, final String prefix) {
         result.setProperty(prefix + ".nativeReturn.observation", "UNAVAILABLE");
-        result.setProperty(prefix + ".nativeReturn.diagnostic",
-            "PsdReplaceResult exposes public completion only; native return is not observable");
+        result.setProperty(
+                prefix + ".nativeReturn.diagnostic",
+                "PsdReplaceResult exposes public completion only; native return is not observable");
     }
 
     /**
@@ -178,39 +189,43 @@ final class DiagnosticObservationRecorder {
      * calls remain synchronous: elapsed time is checked before and after each call, but an SDK call
      * that cannot be cancelled can make this worker return after the advisory window.
      */
-    static BoundedSettleResult awaitBoundedSettle(final DiagnosticObservation initial,
-        final ObservationSupplier supplier, final int maxAttempts, final long maxDurationMillis,
-        final LongConsumer pacing) {
+    static BoundedSettleResult awaitBoundedSettle(
+            final DiagnosticObservation initial,
+            final ObservationSupplier supplier,
+            final int maxAttempts,
+            final long maxDurationMillis,
+            final LongConsumer pacing) {
         Objects.requireNonNull(supplier, "supplier");
         return awaitBoundedSettleBounded(
-            initial,
-            remainingMillis -> supplier.get(),
-            maxAttempts,
-            maxDurationMillis,
-            pacing,
-            observation -> { }
-        );
+                initial, remainingMillis -> supplier.get(), maxAttempts, maxDurationMillis, pacing, observation -> {});
     }
 
-    static BoundedSettleResult awaitBoundedSettle(final DiagnosticObservation initial,
-        final BoundedObservationSupplier supplier, final int maxAttempts,
-        final long maxDurationMillis, final LongConsumer pacing) {
-        return awaitBoundedSettleBounded(
-            initial, supplier, maxAttempts, maxDurationMillis, pacing, observation -> { });
+    static BoundedSettleResult awaitBoundedSettle(
+            final DiagnosticObservation initial,
+            final BoundedObservationSupplier supplier,
+            final int maxAttempts,
+            final long maxDurationMillis,
+            final LongConsumer pacing) {
+        return awaitBoundedSettleBounded(initial, supplier, maxAttempts, maxDurationMillis, pacing, observation -> {});
     }
 
-    static BoundedSettleResult awaitBoundedSettle(final DiagnosticObservation initial,
-        final BoundedObservationSupplier supplier, final int maxAttempts,
-        final long maxDurationMillis, final LongConsumer pacing,
-        final ObservationRecorder recorder) {
-        return awaitBoundedSettleBounded(
-            initial, supplier, maxAttempts, maxDurationMillis, pacing, recorder);
+    static BoundedSettleResult awaitBoundedSettle(
+            final DiagnosticObservation initial,
+            final BoundedObservationSupplier supplier,
+            final int maxAttempts,
+            final long maxDurationMillis,
+            final LongConsumer pacing,
+            final ObservationRecorder recorder) {
+        return awaitBoundedSettleBounded(initial, supplier, maxAttempts, maxDurationMillis, pacing, recorder);
     }
 
     static BoundedSettleResult awaitBoundedSettleBounded(
-        final DiagnosticObservation initial, final BoundedObservationSupplier supplier,
-        final int maxAttempts, final long maxDurationMillis, final LongConsumer pacing,
-        final ObservationRecorder recorder) {
+            final DiagnosticObservation initial,
+            final BoundedObservationSupplier supplier,
+            final int maxAttempts,
+            final long maxDurationMillis,
+            final LongConsumer pacing,
+            final ObservationRecorder recorder) {
         if (SwingUtilities.isEventDispatchThread()) {
             throw new IllegalStateException("bounded settle must run on the probe worker");
         }
@@ -222,12 +237,18 @@ final class DiagnosticObservationRecorder {
         Objects.requireNonNull(pacing, "pacing");
         Objects.requireNonNull(recorder, "recorder");
         final String criterion = "two consecutive complete observations equal (observation-stable "
-            + "only; does not prove native completion); maxAttempts="
-            + maxAttempts + ", maxDurationMs=" + maxDurationMillis;
+                + "only; does not prove native completion); maxAttempts="
+                + maxAttempts + ", maxDurationMs=" + maxDurationMillis;
         final long started = System.nanoTime();
         if (initial == null || !initial.complete()) {
-            return settleResult(SettleStatus.UNAVAILABLE, 0, started, criterion,
-                "initial public observation is unavailable", initial, false);
+            return settleResult(
+                    SettleStatus.UNAVAILABLE,
+                    0,
+                    started,
+                    criterion,
+                    "initial public observation is unavailable",
+                    initial,
+                    false);
         }
         final long durationNanos = TimeUnit.MILLISECONDS.toNanos(maxDurationMillis);
         final long deadline = started + durationNanos;
@@ -241,90 +262,125 @@ final class DiagnosticObservationRecorder {
             attempts++;
             final DiagnosticObservation current;
             try {
-                current = supplier.get(Math.max(1L,
-                    (remainingNanos + 999_999L) / 1_000_000L));
+                current = supplier.get(Math.max(1L, (remainingNanos + 999_999L) / 1_000_000L));
             } catch (ObservationBudgetExceededException late) {
-                return settleResult(SettleStatus.TIMEOUT, attempts, started, criterion,
-                    late.getMessage(), last, false);
+                return settleResult(SettleStatus.TIMEOUT, attempts, started, criterion, late.getMessage(), last, false);
             } catch (Exception failure) {
-                if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
-                return settleResult(SettleStatus.FAILED, attempts, started, criterion,
-                    failure.toString(), last, false);
+                if (failure instanceof InterruptedException)
+                    Thread.currentThread().interrupt();
+                return settleResult(SettleStatus.FAILED, attempts, started, criterion, failure.toString(), last, false);
             }
             if (System.nanoTime() >= deadline) {
-                return settleResult(SettleStatus.TIMEOUT, attempts, started, criterion,
-                    "observation returned after the settle deadline; late value was not recorded "
-                        + "or considered stable", last, false);
+                return settleResult(
+                        SettleStatus.TIMEOUT,
+                        attempts,
+                        started,
+                        criterion,
+                        "observation returned after the settle deadline; late value was not recorded "
+                                + "or considered stable",
+                        last,
+                        false);
             }
             last = current;
             if (current != null) {
                 try {
                     recorder.record(current);
                 } catch (RuntimeException failure) {
-                    return settleResult(SettleStatus.FAILED, attempts, started, criterion,
-                        "observation recording failed: " + failure, last, false);
+                    return settleResult(
+                            SettleStatus.FAILED,
+                            attempts,
+                            started,
+                            criterion,
+                            "observation recording failed: " + failure,
+                            last,
+                            false);
                 }
             }
             if (current == null || !current.complete()) {
-                return settleResult(SettleStatus.UNAVAILABLE, attempts, started, criterion,
-                    "public observation became unavailable", current, false);
+                return settleResult(
+                        SettleStatus.UNAVAILABLE,
+                        attempts,
+                        started,
+                        criterion,
+                        "public observation became unavailable",
+                        current,
+                        false);
             }
             if (sameDiagnosticObservation(previous, current)) {
-                return settleResult(SettleStatus.STABLE, attempts, started, criterion,
-                    "consecutive complete observations matched; observation-stable only", current,
-                    true);
+                return settleResult(
+                        SettleStatus.STABLE,
+                        attempts,
+                        started,
+                        criterion,
+                        "consecutive complete observations matched; observation-stable only",
+                        current,
+                        true);
             }
             previous = current;
             if (attempts < maxAttempts && System.nanoTime() < deadline) {
-                final long remainingForPacing = Math.max(0L,
-                    remainingMillis(started, maxDurationMillis));
-                final long waitMillis = Math.min(backoffMillis,
-                    Math.max(0L, remainingForPacing));
+                final long remainingForPacing = Math.max(0L, remainingMillis(started, maxDurationMillis));
+                final long waitMillis = Math.min(backoffMillis, Math.max(0L, remainingForPacing));
                 if (waitMillis > 0) {
                     try {
                         pacing.accept(TimeUnit.MILLISECONDS.toNanos(waitMillis));
                     } catch (RuntimeException failure) {
-                        return settleResult(SettleStatus.FAILED, attempts, started, criterion,
-                            "settle pacing failed: " + failure, last, false);
+                        return settleResult(
+                                SettleStatus.FAILED,
+                                attempts,
+                                started,
+                                criterion,
+                                "settle pacing failed: " + failure,
+                                last,
+                                false);
                     }
                 }
-                backoffMillis = Math.min(BOUNDED_SETTLE_MAX_BACKOFF_MILLIS,
-                    Math.max(BOUNDED_SETTLE_INITIAL_BACKOFF_MILLIS, backoffMillis * 2));
+                backoffMillis = Math.min(
+                        BOUNDED_SETTLE_MAX_BACKOFF_MILLIS,
+                        Math.max(BOUNDED_SETTLE_INITIAL_BACKOFF_MILLIS, backoffMillis * 2));
             }
         }
-        return settleResult(SettleStatus.TIMEOUT, attempts, started, criterion,
-            "observations did not become stable within the bounded window", last, false);
+        return settleResult(
+                SettleStatus.TIMEOUT,
+                attempts,
+                started,
+                criterion,
+                "observations did not become stable within the bounded window",
+                last,
+                false);
     }
 
-    static boolean sameDiagnosticObservation(final DiagnosticObservation first,
-        final DiagnosticObservation second) {
-        return first != null && second != null
-            && first.status() == second.status()
-            && first.diagnostic().equals(second.diagnostic())
-            && first.rawIds().equals(second.rawIds())
-            && first.modelImageIds().equals(second.modelImageIds())
-            && first.selectorProjection().equals(second.selectorProjection())
-            && first.livePsd().equals(second.livePsd())
-            && first.relationsAvailable() == second.relationsAvailable()
-            && first.livePsdAvailable() == second.livePsdAvailable()
-            && Objects.equals(first.freshNativeRgb(), second.freshNativeRgb())
-            && Objects.equals(first.observedTarget(), second.observedTarget())
-            && first.targetIdentityVerified() == second.targetIdentityVerified();
+    static boolean sameDiagnosticObservation(final DiagnosticObservation first, final DiagnosticObservation second) {
+        return first != null
+                && second != null
+                && first.status() == second.status()
+                && first.diagnostic().equals(second.diagnostic())
+                && first.rawIds().equals(second.rawIds())
+                && first.modelImageIds().equals(second.modelImageIds())
+                && first.selectorProjection().equals(second.selectorProjection())
+                && first.livePsd().equals(second.livePsd())
+                && first.relationsAvailable() == second.relationsAvailable()
+                && first.livePsdAvailable() == second.livePsdAvailable()
+                && Objects.equals(first.freshNativeRgb(), second.freshNativeRgb())
+                && Objects.equals(first.observedTarget(), second.observedTarget())
+                && first.targetIdentityVerified() == second.targetIdentityVerified();
     }
 
-    static BoundedSettleResult settleResult(final SettleStatus status, final int attempts,
-        final long started, final String criterion, final String diagnostic,
-        final DiagnosticObservation last, final boolean stable) {
-        return new BoundedSettleResult(status, attempts, elapsedMillis(started), criterion,
-            diagnostic, stable, last);
+    static BoundedSettleResult settleResult(
+            final SettleStatus status,
+            final int attempts,
+            final long started,
+            final String criterion,
+            final String diagnostic,
+            final DiagnosticObservation last,
+            final boolean stable) {
+        return new BoundedSettleResult(status, attempts, elapsedMillis(started), criterion, diagnostic, stable, last);
     }
 
     static long elapsedMillis(final long started) {
         return TimeUnit.NANOSECONDS.toMillis(Math.max(0L, System.nanoTime() - started));
     }
 
-    static void recordBoundedSettle(final Properties result, final String prefix,
-        final BoundedSettleResult settled) {
+    static void recordBoundedSettle(final Properties result, final String prefix, final BoundedSettleResult settled) {
         final String normalizedPrefix = RawExportCoordination.normalizePrefix(prefix);
         result.setProperty(normalizedPrefix + ".status", settled.status().name());
         result.setProperty(normalizedPrefix + ".stable", Boolean.toString(settled.stable()));
@@ -333,40 +389,41 @@ final class DiagnosticObservationRecorder {
         result.setProperty(normalizedPrefix + ".criterion", settled.criterion());
         result.setProperty(normalizedPrefix + ".diagnostic", settled.diagnostic());
         result.setProperty(normalizedPrefix + ".nativeCompletion", "UNAVAILABLE");
-        result.setProperty(normalizedPrefix + ".deadline.mode",
-            "ADVISORY_SYNCHRONOUS_SDK_CALLS");
+        result.setProperty(normalizedPrefix + ".deadline.mode", "ADVISORY_SYNCHRONOUS_SDK_CALLS");
         result.setProperty(normalizedPrefix + ".deadline.hard", "false");
         result.setProperty(normalizedPrefix + ".deadline.sdkCallsCancellable", "false");
-        result.setProperty(normalizedPrefix + ".deadline.diagnostic",
-            "worker elapsed time is checked before and after each observation; public SDK "
-                + "invokeAndWait/export calls are synchronous and cannot be cancelled safely");
+        result.setProperty(
+                normalizedPrefix + ".deadline.diagnostic",
+                "worker elapsed time is checked before and after each observation; public SDK "
+                        + "invokeAndWait/export calls are synchronous and cannot be cancelled safely");
         if (settled.lastObservation() != null) {
-            recordDiagnosticObservation(result, normalizedPrefix + ".last",
-                settled.lastObservation());
+            recordDiagnosticObservation(result, normalizedPrefix + ".last", settled.lastObservation());
         }
     }
 
-    static void recordSettleNotAttempted(final Properties result, final String prefix,
-        final String diagnostic) {
+    static void recordSettleNotAttempted(final Properties result, final String prefix, final String diagnostic) {
         final String normalizedPrefix = RawExportCoordination.normalizePrefix(prefix);
         result.setProperty(normalizedPrefix + ".status", "NOT_ATTEMPTED");
         result.setProperty(normalizedPrefix + ".stable", "false");
         result.setProperty(normalizedPrefix + ".attempts", "0");
         result.setProperty(normalizedPrefix + ".durationMs", "0");
-        result.setProperty(normalizedPrefix + ".criterion",
-            "requires public APPLIED completion and a fresh native observation");
+        result.setProperty(
+                normalizedPrefix + ".criterion", "requires public APPLIED completion and a fresh native observation");
         result.setProperty(normalizedPrefix + ".diagnostic", diagnostic);
         result.setProperty(normalizedPrefix + ".nativeCompletion", "UNAVAILABLE");
-        result.setProperty(normalizedPrefix + ".deadline.mode",
-            "ADVISORY_SYNCHRONOUS_SDK_CALLS");
+        result.setProperty(normalizedPrefix + ".deadline.mode", "ADVISORY_SYNCHRONOUS_SDK_CALLS");
         result.setProperty(normalizedPrefix + ".deadline.hard", "false");
         result.setProperty(normalizedPrefix + ".deadline.sdkCallsCancellable", "false");
-        result.setProperty(normalizedPrefix + ".deadline.diagnostic",
-            "settle was not attempted; public SDK completion is not a native return signal");
+        result.setProperty(
+                normalizedPrefix + ".deadline.diagnostic",
+                "settle was not attempted; public SDK completion is not a native return signal");
     }
 
-    static void recordFreshDiagnosticFailure(final Properties result,
-        final String completionPrefix, final String settlePrefix, final Throwable failure) {
+    static void recordFreshDiagnosticFailure(
+            final Properties result,
+            final String completionPrefix,
+            final String settlePrefix,
+            final Throwable failure) {
         Objects.requireNonNull(result, "result");
         Objects.requireNonNull(failure, "failure");
         final String completion = RawExportCoordination.normalizePrefix(completionPrefix);
@@ -378,14 +435,14 @@ final class DiagnosticObservationRecorder {
         result.setProperty(completion + ".diagnosticFailure.phase", "fresh-native-export");
         recordNativeReturnUnavailable(result, completion);
         recordSettleNotAttempted(
-            result,
-            settlePrefix,
-            "fresh native diagnostic observation failed before settle: " + failure);
+                result, settlePrefix, "fresh native diagnostic observation failed before settle: " + failure);
     }
 
     static void recordFreshDiagnosticFailurePreservingPrimary(
-        final Properties result, final String completionPrefix, final String settlePrefix,
-        final Throwable primary) {
+            final Properties result,
+            final String completionPrefix,
+            final String settlePrefix,
+            final Throwable primary) {
         try {
             recordFreshDiagnosticFailure(result, completionPrefix, settlePrefix, primary);
         } catch (Throwable evidenceFailure) {
@@ -403,20 +460,18 @@ final class DiagnosticObservationRecorder {
         return remainingDiagnosticBudgetMillis(started, budgetMillis, "diagnostic stage");
     }
 
-    static long remainingDiagnosticBudgetMillis(final long started,
-        final long budgetMillis, final String operation) {
+    static long remainingDiagnosticBudgetMillis(final long started, final long budgetMillis, final String operation) {
         if (budgetMillis <= 0L) return budgetMillis;
         final long remaining = remainingMillis(started, budgetMillis);
         if (remaining == 0L) {
-            throw new ObservationBudgetExceededException(
-                operation + " exceeded the remaining settle budget; SDK calls are synchronous "
-                    + "and non-cancellable");
+            throw new ObservationBudgetExceededException(operation
+                    + " exceeded the remaining settle budget; SDK calls are synchronous " + "and non-cancellable");
         }
         return remaining;
     }
 
-    static void requireBudgetAvailable(final long started, final long budgetMillis,
-        final String operation) throws ObservationBudgetExceededException {
+    static void requireBudgetAvailable(final long started, final long budgetMillis, final String operation)
+            throws ObservationBudgetExceededException {
         if (budgetMillis > 0L) {
             remainingDiagnosticBudgetMillis(started, budgetMillis, operation);
         }
@@ -432,34 +487,48 @@ final class DiagnosticObservationRecorder {
      * fingerprint. Metadata is evidence about observed bindings only; it is never a substitute
      * for the decoded fingerprint.
      */
-    record DiagnosticObservation(DiagnosticStatus status, String diagnostic,
-        String rawIds, String modelImageIds, String selectorProjection, String livePsd,
-        boolean relationsAvailable, boolean livePsdAvailable,
-        PsdValidationContent.Fingerprint freshNativeRgb, TargetResolution.TargetIdentity observedTarget,
-        boolean targetIdentityVerified, long freshExportStartedAtEpochMillis,
-        long freshExportCompletedAtEpochMillis, long metadataStartedAtEpochMillis,
-        long metadataCompletedAtEpochMillis) {
-        DiagnosticObservation(final DiagnosticStatus status, final String diagnostic,
-            final String rawIds, final String modelImageIds, final String selectorProjection,
-            final String livePsd, final boolean relationsAvailable,
-            final boolean livePsdAvailable, final PsdValidationContent.Fingerprint freshNativeRgb) {
+    record DiagnosticObservation(
+            DiagnosticStatus status,
+            String diagnostic,
+            String rawIds,
+            String modelImageIds,
+            String selectorProjection,
+            String livePsd,
+            boolean relationsAvailable,
+            boolean livePsdAvailable,
+            PsdValidationContent.Fingerprint freshNativeRgb,
+            TargetResolution.TargetIdentity observedTarget,
+            boolean targetIdentityVerified,
+            long freshExportStartedAtEpochMillis,
+            long freshExportCompletedAtEpochMillis,
+            long metadataStartedAtEpochMillis,
+            long metadataCompletedAtEpochMillis) {
+        DiagnosticObservation(
+                final DiagnosticStatus status,
+                final String diagnostic,
+                final String rawIds,
+                final String modelImageIds,
+                final String selectorProjection,
+                final String livePsd,
+                final boolean relationsAvailable,
+                final boolean livePsdAvailable,
+                final PsdValidationContent.Fingerprint freshNativeRgb) {
             this(
-                status,
-                diagnostic,
-                rawIds,
-                modelImageIds,
-                selectorProjection,
-                livePsd,
-                relationsAvailable,
-                livePsdAvailable,
-                freshNativeRgb,
-                TargetResolution.TargetIdentity.unavailable(),
-                false,
-                0L,
-                0L,
-                0L,
-                0L
-            );
+                    status,
+                    diagnostic,
+                    rawIds,
+                    modelImageIds,
+                    selectorProjection,
+                    livePsd,
+                    relationsAvailable,
+                    livePsdAvailable,
+                    freshNativeRgb,
+                    TargetResolution.TargetIdentity.unavailable(),
+                    false,
+                    0L,
+                    0L,
+                    0L,
+                    0L);
         }
 
         DiagnosticObservation {
@@ -469,54 +538,56 @@ final class DiagnosticObservationRecorder {
             modelImageIds = RawExportCoordination.valueOrUnavailable(modelImageIds);
             selectorProjection = RawExportCoordination.valueOrUnavailable(selectorProjection);
             livePsd = RawExportCoordination.valueOrUnavailable(livePsd);
-            observedTarget = observedTarget == null
-                ? TargetResolution.TargetIdentity.unavailable() : observedTarget;
+            observedTarget = observedTarget == null ? TargetResolution.TargetIdentity.unavailable() : observedTarget;
             if (freshExportStartedAtEpochMillis < 0L
-                || freshExportCompletedAtEpochMillis < 0L
-                || metadataStartedAtEpochMillis < 0L
-                || metadataCompletedAtEpochMillis < 0L) {
+                    || freshExportCompletedAtEpochMillis < 0L
+                    || metadataStartedAtEpochMillis < 0L
+                    || metadataCompletedAtEpochMillis < 0L) {
                 throw new IllegalArgumentException("diagnostic observation times must not be negative");
             }
         }
 
-        static DiagnosticObservation available(final String rawIds, final String modelImageIds,
-            final String selectorProjection, final String livePsd,
-            final PsdValidationContent.Fingerprint freshNativeRgb) {
+        static DiagnosticObservation available(
+                final String rawIds,
+                final String modelImageIds,
+                final String selectorProjection,
+                final String livePsd,
+                final PsdValidationContent.Fingerprint freshNativeRgb) {
             return new DiagnosticObservation(
-                DiagnosticStatus.AVAILABLE,
-                "",
-                rawIds,
-                modelImageIds,
-                selectorProjection,
-                livePsd,
-                true,
-                true,
-                freshNativeRgb
-            );
+                    DiagnosticStatus.AVAILABLE,
+                    "",
+                    rawIds,
+                    modelImageIds,
+                    selectorProjection,
+                    livePsd,
+                    true,
+                    true,
+                    freshNativeRgb);
         }
 
         static DiagnosticObservation unavailable(final String diagnostic) {
             return unavailable(diagnostic, null);
         }
 
-        static DiagnosticObservation unavailable(final String diagnostic,
-            final PsdValidationContent.Fingerprint freshNativeRgb) {
+        static DiagnosticObservation unavailable(
+                final String diagnostic, final PsdValidationContent.Fingerprint freshNativeRgb) {
             return new DiagnosticObservation(
-                DiagnosticStatus.UNAVAILABLE,
-                diagnostic,
-                RawExportCoordination.UNAVAILABLE_VALUE,
-                RawExportCoordination.UNAVAILABLE_VALUE,
-                RawExportCoordination.UNAVAILABLE_VALUE,
-                RawExportCoordination.UNAVAILABLE_VALUE,
-                false,
-                false,
-                freshNativeRgb
-            );
+                    DiagnosticStatus.UNAVAILABLE,
+                    diagnostic,
+                    RawExportCoordination.UNAVAILABLE_VALUE,
+                    RawExportCoordination.UNAVAILABLE_VALUE,
+                    RawExportCoordination.UNAVAILABLE_VALUE,
+                    RawExportCoordination.UNAVAILABLE_VALUE,
+                    false,
+                    false,
+                    freshNativeRgb);
         }
 
         boolean complete() {
             return status == DiagnosticStatus.AVAILABLE
-                && relationsAvailable && livePsdAvailable && freshNativeRgb != null;
+                    && relationsAvailable
+                    && livePsdAvailable
+                    && freshNativeRgb != null;
         }
     }
 
@@ -527,9 +598,14 @@ final class DiagnosticObservationRecorder {
         UNAVAILABLE
     }
 
-    record BoundedSettleResult(SettleStatus status, int attempts, long durationMillis,
-        String criterion, String diagnostic, boolean stable,
-        DiagnosticObservation lastObservation) {
+    record BoundedSettleResult(
+            SettleStatus status,
+            int attempts,
+            long durationMillis,
+            String criterion,
+            String diagnostic,
+            boolean stable,
+            DiagnosticObservation lastObservation) {
         BoundedSettleResult {
             status = Objects.requireNonNull(status, "status");
             if (attempts < 0) throw new IllegalArgumentException("attempts must not be negative");

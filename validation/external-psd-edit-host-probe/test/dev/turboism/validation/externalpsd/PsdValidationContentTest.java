@@ -45,16 +45,19 @@ public final class PsdValidationContentTest {
         assertEquals(2048, before.width(), "F1 target width");
         final byte[] changed = PsdValidationContent.invertTargetLayerRgb(fixture.bytes(), profile);
         assertOnlyExpectedBytesChanged(fixture.bytes(), changed, fixture.rgbOffsets());
-        assertTrue(!before.sha256().equals(
-            PsdValidationContent.targetLayerRgbFingerprint(changed, profile).sha256()),
-            "F1 RGB content changes");
-        assertArrayEquals(fixture.bytes(),
-            PsdValidationContent.invertTargetLayerRgb(changed, profile), "F1 exact round trip");
+        assertTrue(
+                !before.sha256()
+                        .equals(PsdValidationContent.targetLayerRgbFingerprint(changed, profile)
+                                .sha256()),
+                "F1 RGB content changes");
+        assertArrayEquals(
+                fixture.bytes(), PsdValidationContent.invertTargetLayerRgb(changed, profile), "F1 exact round trip");
         rejectF1(Fixture.valid().bytes, "seven-layer input is not F1");
         try {
             fingerprint(fixture.bytes());
             throw new AssertionError("F1 must require its explicit profile");
-        } catch (PsdValidationContent.ValidationException expected) { }
+        } catch (PsdValidationContent.ValidationException expected) {
+        }
         final byte[] wrongId = fixture.bytes().clone();
         putU32(wrongId, fixture.targetIdOffset(), 21);
         rejectF1(wrongId, "target layer ID must agree with the reviewed record");
@@ -69,19 +72,24 @@ public final class PsdValidationContentTest {
         rejectF1(invalidCanvas, "F1 canvas is fixed");
         final byte[] alphaOnly = fixture.bytes().clone();
         alphaOnly[fixture.alphaSampleOffset()] ^= (byte) 0xff;
-        assertEquals(before.sha256(), PsdValidationContent.targetLayerRgbFingerprint(
-            alphaOnly, profile).sha256(), "F1 alpha changes are outside target RGB");
+        assertEquals(
+                before.sha256(),
+                PsdValidationContent.targetLayerRgbFingerprint(alphaOnly, profile)
+                        .sha256(),
+                "F1 alpha changes are outside target RGB");
         final byte[] compositeOnly = fixture.bytes().clone();
         compositeOnly[compositeOnly.length - 1] ^= (byte) 0xff;
-        assertEquals(before.sha256(), PsdValidationContent.targetLayerRgbFingerprint(
-            compositeOnly, profile).sha256(), "F1 composite changes are outside target RGB");
+        assertEquals(
+                before.sha256(),
+                PsdValidationContent.targetLayerRgbFingerprint(compositeOnly, profile)
+                        .sha256(),
+                "F1 composite changes are outside target RGB");
     }
 
     private static void rejectF1(final byte[] bytes, final String label) {
         final byte[] original = bytes.clone();
         try {
-            PsdValidationContent.invertTargetLayerRgb(bytes,
-                PsdValidationContent.Profile.F1_2048_20);
+            PsdValidationContent.invertTargetLayerRgb(bytes, PsdValidationContent.Profile.F1_2048_20);
             throw new AssertionError(label);
         } catch (PsdValidationContent.ValidationException expected) {
             assertArrayEquals(original, bytes, "F1 rejection leaves the input untouched");
@@ -97,13 +105,15 @@ public final class PsdValidationContentTest {
         final byte[] changed = PsdValidationContent.invertTargetLayerRgb(original, profile);
         final var after = PsdValidationContent.targetLayerRgbFingerprint(changed, profile);
         assertTrue(!before.sha256().equals(after.sha256()), "real F1 RGB mutation");
-        assertArrayEquals(original, PsdValidationContent.invertTargetLayerRgb(changed, profile),
-            "real F1 byte-preserving round trip");
+        assertArrayEquals(
+                original,
+                PsdValidationContent.invertTargetLayerRgb(changed, profile),
+                "real F1 byte-preserving round trip");
         System.out.println("F1 source RGB=" + before.sha256() + " inverted=" + after.sha256());
     }
 
-    private record F1Fixture(byte[] bytes, int[] rgbOffsets, int targetIdOffset,
-        int groupTypeOffset, int alphaSampleOffset) { }
+    private record F1Fixture(
+            byte[] bytes, int[] rgbOffsets, int targetIdOffset, int groupTypeOffset, int alphaSampleOffset) {}
 
     private static F1Fixture f1Fixture() {
         return f1Fixture(false);
@@ -116,10 +126,15 @@ public final class PsdValidationContentTest {
         final byte[] changed = PsdValidationContent.invertTargetLayerRgb(original, profile);
         final var after = PsdValidationContent.targetLayerRgbFingerprint(changed, profile);
         assertTrue(!before.sha256().equals(after.sha256()), "literal F1 RGB changed");
-        assertArrayEquals(original, PsdValidationContent.invertTargetLayerRgb(changed, profile),
-            "literal F1 exact byte round trip");
-        assertEquals(before.sha256(), PsdValidationContent.targetLayerRgbFingerprint(original, profile).sha256(),
-            "literal F1 source unchanged");
+        assertArrayEquals(
+                original,
+                PsdValidationContent.invertTargetLayerRgb(changed, profile),
+                "literal F1 exact byte round trip");
+        assertEquals(
+                before.sha256(),
+                PsdValidationContent.targetLayerRgbFingerprint(original, profile)
+                        .sha256(),
+                "literal F1 source unchanged");
     }
 
     private static F1Fixture f1Fixture(final boolean literalTarget) {
@@ -128,7 +143,10 @@ public final class PsdValidationContentTest {
         channel.u16(1);
         for (int y = 0; y < size; y++) channel.u16(32);
         for (int y = 0; y < size; y++) {
-            for (int x = 0; x < 16; x++) { channel.u8(129); channel.u8(64); }
+            for (int x = 0; x < 16; x++) {
+                channel.u8(129);
+                channel.u8(64);
+            }
         }
         final byte[] channelBytes = channel.toByteArray();
         final Bytes literal = new Bytes();
@@ -149,23 +167,38 @@ public final class PsdValidationContentTest {
         int targetDataOffset = -1;
         for (int i = 0; i < 24; i++) {
             final int group = i == 0 || i == 12 ? 3 : i == 11 || i == 23 ? 2 : 0;
-            records.u32(0); records.u32(0);
-            records.u32(group == 0 ? size : 0); records.u32(group == 0 ? size : 0);
+            records.u32(0);
+            records.u32(0);
+            records.u32(group == 0 ? size : 0);
+            records.u32(group == 0 ? size : 0);
             records.u16(4);
             for (int c = 0; c < 4; c++) {
                 records.u16(c == 3 ? -1 : c);
-                records.u32(group == 0
-                    ? (literalTarget && i == 22 && c < 3 ? literalBytes.length : channelBytes.length) : 2);
+                records.u32(
+                        group == 0
+                                ? (literalTarget && i == 22 && c < 3 ? literalBytes.length : channelBytes.length)
+                                : 2);
             }
-            records.ascii("8BIM"); records.ascii("norm");
-            records.u8(255); records.zeros(3);
+            records.ascii("8BIM");
+            records.ascii("norm");
+            records.u8(255);
+            records.zeros(3);
             final Bytes extra = new Bytes();
-            extra.u32(0); extra.u32(0);
-            extra.u8(1); extra.ascii("x"); extra.zeros(2);
-            extra.ascii("8BIM"); extra.ascii("lyid"); extra.u32(4);
-            final int idOffset = extra.size(); extra.u32(i);
+            extra.u32(0);
+            extra.u32(0);
+            extra.u8(1);
+            extra.ascii("x");
+            extra.zeros(2);
+            extra.ascii("8BIM");
+            extra.ascii("lyid");
+            extra.u32(4);
+            final int idOffset = extra.size();
+            extra.u32(i);
             if (group != 0) {
-                extra.ascii("8BIM"); extra.ascii("lsct"); extra.u32(4); extra.u32(group);
+                extra.ascii("8BIM");
+                extra.ascii("lsct");
+                extra.u32(4);
+                extra.u32(group);
             }
             records.u32(extra.size());
             if (i == 22) targetIdOffset = records.size() + idOffset;
@@ -178,15 +211,23 @@ public final class PsdValidationContentTest {
             }
         }
         final Bytes file = new Bytes();
-        file.ascii("8BPS"); file.u16(1); file.zeros(6); file.u16(4);
-        file.u32(size); file.u32(size); file.u16(8); file.u16(3);
-        file.u32(0); file.u32(0);
+        file.ascii("8BPS");
+        file.u16(1);
+        file.zeros(6);
+        file.u16(4);
+        file.u32(size);
+        file.u32(size);
+        file.u16(8);
+        file.u16(3);
+        file.u32(0);
+        file.u32(0);
         file.u32(8 + records.size() + pixels.size());
         file.u32(records.size() + pixels.size());
         final int recordStart = file.size();
         file.bytes(records.toByteArray());
         final int targetStart = file.size() + targetDataOffset;
-        file.bytes(pixels.toByteArray()); file.u32(0);
+        file.bytes(pixels.toByteArray());
+        file.u32(0);
         file.u16(1);
         for (int c = 0; c < 4; c++) for (int y = 0; y < size; y++) file.u16(32);
         for (int c = 0; c < 4; c++) {
@@ -199,8 +240,12 @@ public final class PsdValidationContentTest {
                 offsets[n++] = targetStart + c * channelBytes.length + x;
             }
         }
-        return new F1Fixture(file.toByteArray(), offsets, recordStart + targetIdOffset,
-            recordStart + groupTypeOffset, targetStart + 3 * channelBytes.length + 2 + size * 2 + 1);
+        return new F1Fixture(
+                file.toByteArray(),
+                offsets,
+                recordStart + targetIdOffset,
+                recordStart + groupTypeOffset,
+                targetStart + 3 * channelBytes.length + 2 + size * 2 + 1);
     }
 
     private static void testMutationAndFingerprint() {
@@ -216,34 +261,36 @@ public final class PsdValidationContentTest {
 
         // The fixture exercises a literal packet, repeat packet, row boundary, and the
         // maximum 128-sample repeat packet in the full-size layer.
-        assertEquals(0x00, fixture.bytes[fixture.targetLiteralControlOffset] & 0xff,
-            "literal packet control");
-        assertEquals(0x9d, fixture.bytes[fixture.targetRepeatControlOffset] & 0xff,
-            "repeat packet control");
-        assertEquals(0x63, fixture.bytes[fixture.targetFullLiteralControlOffset] & 0xff,
-            "full-row literal control");
-        assertEquals(0x81, fixture.bytes[fixture.canvasRepeatControlOffset] & 0xff,
-            "maximum repeat control");
+        assertEquals(0x00, fixture.bytes[fixture.targetLiteralControlOffset] & 0xff, "literal packet control");
+        assertEquals(0x9d, fixture.bytes[fixture.targetRepeatControlOffset] & 0xff, "repeat packet control");
+        assertEquals(0x63, fixture.bytes[fixture.targetFullLiteralControlOffset] & 0xff, "full-row literal control");
+        assertEquals(0x81, fixture.bytes[fixture.canvasRepeatControlOffset] & 0xff, "maximum repeat control");
 
         final byte[] mutated = PsdValidationContent.invertTargetLayerRgb(fixture.bytes);
         assertEquals(fixture.bytes.length, mutated.length, "mutation preserves file length");
         assertOnlyExpectedBytesChanged(fixture.bytes, mutated, fixture.targetRgbSampleOffsets);
-        assertRangeEquals(fixture.bytes, mutated, fixture.targetAlphaStart,
-            fixture.targetAlphaStart + fixture.targetAlphaLength, "target alpha");
-        assertRangeEquals(fixture.bytes, mutated, fixture.compositeStart,
-            fixture.compositeStart + fixture.compositeLength, "composite");
+        assertRangeEquals(
+                fixture.bytes,
+                mutated,
+                fixture.targetAlphaStart,
+                fixture.targetAlphaStart + fixture.targetAlphaLength,
+                "target alpha");
+        assertRangeEquals(
+                fixture.bytes,
+                mutated,
+                fixture.compositeStart,
+                fixture.compositeStart + fixture.compositeLength,
+                "composite");
 
         final PsdValidationContent.Fingerprint after = fingerprint(mutated);
         assertTrue(!before.sha256().equals(after.sha256()), "target fingerprint changes");
         assertEquals(before.bounds(), after.bounds(), "bounds survive mutation");
-        assertEquals(before.channelIds(), after.channelIds(),
-            "RGB channel identifiers survive mutation");
+        assertEquals(before.channelIds(), after.channelIds(), "RGB channel identifiers survive mutation");
 
         // XOR is intentionally its own inverse, including repeat packet sample bytes.
         final byte[] restored = PsdValidationContent.invertTargetLayerRgb(mutated);
         assertArrayEquals(fixture.bytes, restored, "second mutation restores original bytes");
-        assertEquals(before.sha256(), fingerprint(restored).sha256(),
-            "second mutation restores target fingerprint");
+        assertEquals(before.sha256(), fingerprint(restored).sha256(), "second mutation restores target fingerprint");
     }
 
     private static void testFingerprintIgnoresNameAndComposite() {
@@ -252,17 +299,22 @@ public final class PsdValidationContentTest {
 
         final byte[] renamed = fixture.bytes.clone();
         renamed[fixture.targetNameByteOffset] ^= 0x01;
-        assertEquals(original, fingerprint(renamed).sha256(),
-            "layer-name-only change is outside target content fingerprint");
+        assertEquals(
+                original,
+                fingerprint(renamed).sha256(),
+                "layer-name-only change is outside target content fingerprint");
 
         final byte[] compositeChanged = fixture.bytes.clone();
         compositeChanged[fixture.compositeSampleOffset] ^= 0xff;
-        assertEquals(original, fingerprint(compositeChanged).sha256(),
-            "composite-only change is outside target content fingerprint");
+        assertEquals(
+                original,
+                fingerprint(compositeChanged).sha256(),
+                "composite-only change is outside target content fingerprint");
 
         final byte[] targetChanged = PsdValidationContent.invertTargetLayerRgb(fixture.bytes);
-        assertTrue(!original.equals(fingerprint(targetChanged).sha256()),
-            "target RGB sample change is inside target content fingerprint");
+        assertTrue(
+                !original.equals(fingerprint(targetChanged).sha256()),
+                "target RGB sample change is inside target content fingerprint");
     }
 
     private static void testFingerprintUsesDecodedRgbAndIgnoresAlphaEncoding() {
@@ -270,26 +322,33 @@ public final class PsdValidationContentTest {
         final String baselineFingerprint = fingerprint(baseline.bytes).sha256();
 
         final Fixture equivalentRgb = Fixture.equivalentRgbEncoding();
-        assertTrue(!Arrays.equals(baseline.bytes, equivalentRgb.bytes),
-            "equivalent RGB fixture uses different RLE bytes");
-        assertEquals(baselineFingerprint, fingerprint(equivalentRgb.bytes).sha256(),
-            "equivalent repeat/literal/no-op RGB encoding has the same fingerprint");
+        assertTrue(
+                !Arrays.equals(baseline.bytes, equivalentRgb.bytes), "equivalent RGB fixture uses different RLE bytes");
+        assertEquals(
+                baselineFingerprint,
+                fingerprint(equivalentRgb.bytes).sha256(),
+                "equivalent repeat/literal/no-op RGB encoding has the same fingerprint");
 
         final Fixture alphaChanged = Fixture.alphaContentChanged();
-        assertTrue(!Arrays.equals(baseline.bytes, alphaChanged.bytes),
-            "alpha-only fixture changes bytes");
-        assertEquals(baselineFingerprint, fingerprint(alphaChanged.bytes).sha256(),
-            "alpha-only content does not affect target RGB fingerprint");
+        assertTrue(!Arrays.equals(baseline.bytes, alphaChanged.bytes), "alpha-only fixture changes bytes");
+        assertEquals(
+                baselineFingerprint,
+                fingerprint(alphaChanged.bytes).sha256(),
+                "alpha-only content does not affect target RGB fingerprint");
 
         final Fixture alphaReencoded = Fixture.equivalentAlphaEncoding();
-        assertTrue(alphaReencoded.targetAlphaLength != baseline.targetAlphaLength,
-            "equivalent alpha encoding changes declared encoded length");
-        assertEquals(baselineFingerprint, fingerprint(alphaReencoded.bytes).sha256(),
-            "equivalent alpha encoding does not affect target RGB fingerprint");
+        assertTrue(
+                alphaReencoded.targetAlphaLength != baseline.targetAlphaLength,
+                "equivalent alpha encoding changes declared encoded length");
+        assertEquals(
+                baselineFingerprint,
+                fingerprint(alphaReencoded.bytes).sha256(),
+                "equivalent alpha encoding does not affect target RGB fingerprint");
 
         final byte[] changedRgb = PsdValidationContent.invertTargetLayerRgb(baseline.bytes);
-        assertTrue(!baselineFingerprint.equals(fingerprint(changedRgb).sha256()),
-            "decoded target RGB modification changes fingerprint");
+        assertTrue(
+                !baselineFingerprint.equals(fingerprint(changedRgb).sha256()),
+                "decoded target RGB modification changes fingerprint");
     }
 
     private static void testMalformedRowsAndPacketsAreRejected() {
@@ -315,8 +374,7 @@ public final class PsdValidationContentTest {
         expectReject("repeat packet overrun", repeatOverrun);
 
         final byte[] channelLength = fixture.bytes.clone();
-        putU32(channelLength, fixture.targetRedChannelLengthOffset,
-            fixture.targetRedChannelLength - 1);
+        putU32(channelLength, fixture.targetRedChannelLengthOffset, fixture.targetRedChannelLength - 1);
         expectReject("channel length mismatch", channelLength);
 
         final byte[] compositeRowLength = fixture.bytes.clone();
@@ -324,13 +382,11 @@ public final class PsdValidationContentTest {
         expectReject("composite row length", compositeRowLength);
 
         final byte[] layerSectionBoundary = fixture.bytes.clone();
-        putU32(layerSectionBoundary, fixture.layerMaskLengthOffset,
-            fixture.layerMaskLength + 1L);
+        putU32(layerSectionBoundary, fixture.layerMaskLengthOffset, fixture.layerMaskLength + 1L);
         expectReject("layer section length boundary", layerSectionBoundary);
 
         final byte[] layerInfoBoundary = fixture.bytes.clone();
-        putU32(layerInfoBoundary, fixture.layerInfoLengthOffset,
-            fixture.layerInfoLength + 1L);
+        putU32(layerInfoBoundary, fixture.layerInfoLengthOffset, fixture.layerInfoLength + 1L);
         expectReject("layer info length boundary", layerInfoBoundary);
 
         // All rejection paths must fail before exposing a partially mutated clone or changing
@@ -343,8 +399,9 @@ public final class PsdValidationContentTest {
             PsdValidationContent.invertTargetLayerRgb(invalidSource);
             throw new AssertionError("invalid input unexpectedly mutated");
         } catch (PsdValidationContent.ValidationException expected) {
-            assertTrue(expected.getMessage() != null && !expected.getMessage().isBlank(),
-                "invalid input has a diagnostic");
+            assertTrue(
+                    expected.getMessage() != null && !expected.getMessage().isBlank(),
+                    "invalid input has a diagnostic");
             assertArrayEquals(invalidBefore, invalidSource, "rejection leaves source unchanged");
         }
     }
@@ -390,18 +447,16 @@ public final class PsdValidationContentTest {
     }
 
     private static void testRealSampleIfRequested() throws IOException {
-        final String configuredPath = System.getProperty(
-            "turboism.validation.externalpsd.sample", "");
+        final String configuredPath = System.getProperty("turboism.validation.externalpsd.sample", "");
         if (configuredPath.isBlank()) return;
         final Path sample = Path.of(configuredPath);
         final byte[] original = Files.readAllBytes(sample);
         final PsdValidationContent.Fingerprint before = fingerprint(original);
         final byte[] changed = PsdValidationContent.invertTargetLayerRgb(original);
         final PsdValidationContent.Fingerprint after = fingerprint(changed);
-        assertTrue(!before.sha256().equals(after.sha256()),
-            "real sample target fingerprint changes in memory");
-        assertArrayEquals(original, PsdValidationContent.invertTargetLayerRgb(changed),
-            "real sample XOR restores in memory");
+        assertTrue(!before.sha256().equals(after.sha256()), "real sample target fingerprint changes in memory");
+        assertArrayEquals(
+                original, PsdValidationContent.invertTargetLayerRgb(changed), "real sample XOR restores in memory");
         System.out.println("PASS: real PSD sample read-only validation " + sample);
     }
 
@@ -415,14 +470,15 @@ public final class PsdValidationContentTest {
             PsdValidationContent.invertTargetLayerRgb(candidate);
             throw new AssertionError(description + " unexpectedly accepted");
         } catch (PsdValidationContent.ValidationException expected) {
-            assertTrue(expected.getMessage() != null && !expected.getMessage().isBlank(),
-                description + " has a diagnostic");
+            assertTrue(
+                    expected.getMessage() != null && !expected.getMessage().isBlank(),
+                    description + " has a diagnostic");
             assertArrayEquals(before, candidate, description + " leaves input unchanged");
         }
     }
 
-    private static void assertOnlyExpectedBytesChanged(final byte[] before, final byte[] after,
-        final int[] expectedOffsets) {
+    private static void assertOnlyExpectedBytesChanged(
+            final byte[] before, final byte[] after, final int[] expectedOffsets) {
         final Set<Integer> expected = new HashSet<>();
         for (final int offset : expectedOffsets) expected.add(offset);
         int differences = 0;
@@ -430,16 +486,15 @@ public final class PsdValidationContentTest {
             if (before[offset] == after[offset]) continue;
             differences++;
             assertTrue(expected.contains(offset), "unexpected changed byte at " + offset);
-            assertEquals(before[offset] ^ (byte) 0xff, after[offset],
-                "sample byte is bitwise inverted at " + offset);
+            assertEquals(before[offset] ^ (byte) 0xff, after[offset], "sample byte is bitwise inverted at " + offset);
         }
         assertEquals(expected.size(), differences, "all and only RGB sample bytes changed");
     }
 
-    private static void assertRangeEquals(final byte[] expected, final byte[] actual,
-        final int start, final int end, final String description) {
-        assertArrayEquals(Arrays.copyOfRange(expected, start, end),
-            Arrays.copyOfRange(actual, start, end), description);
+    private static void assertRangeEquals(
+            final byte[] expected, final byte[] actual, final int start, final int end, final String description) {
+        assertArrayEquals(
+                Arrays.copyOfRange(expected, start, end), Arrays.copyOfRange(actual, start, end), description);
     }
 
     private static void putU16(final byte[] bytes, final int offset, final int value) {
@@ -464,22 +519,19 @@ public final class PsdValidationContentTest {
         }
     }
 
-    private static void assertEquals(final String expected, final String actual,
-        final String message) {
+    private static void assertEquals(final String expected, final String actual, final String message) {
         if (!expected.equals(actual)) {
             throw new AssertionError(message + " expected=" + expected + " actual=" + actual);
         }
     }
 
-    private static void assertEquals(final Object expected, final Object actual,
-        final String message) {
+    private static void assertEquals(final Object expected, final Object actual, final String message) {
         if (!expected.equals(actual)) {
             throw new AssertionError(message + " expected=" + expected + " actual=" + actual);
         }
     }
 
-    private static void assertArrayEquals(final byte[] expected, final byte[] actual,
-        final String message) {
+    private static void assertArrayEquals(final byte[] expected, final byte[] actual, final String message) {
         if (!Arrays.equals(expected, actual)) {
             throw new AssertionError(message);
         }
@@ -512,19 +564,32 @@ public final class PsdValidationContentTest {
         private final int layerInfoLengthOffset;
         private final int layerInfoLength;
 
-        private Fixture(final byte[] bytes, final int[] targetRgbSampleOffsets,
-            final int targetNameByteOffset, final int compositeSampleOffset,
-            final int compositeStart, final int compositeLength, final int targetAlphaStart,
-            final int targetAlphaLength, final int targetFirstRowLengthOffset,
-            final int targetRepeatRowLengthOffset,
-            final int targetLiteralControlOffset, final int targetRepeatControlOffset,
-            final int targetFullLiteralControlOffset, final int canvasRepeatControlOffset,
-            final int targetRedCompressionOffset, final int targetRedChannelLengthOffset,
-            final int targetRedChannelLength, final int targetChannelIdOffset,
-            final int targetRecordStart, final int compositeFirstRowLengthOffset,
-            final int compositeCompressionOffset, final int layerMaskLengthOffset,
-            final int layerMaskLength, final int layerInfoLengthOffset,
-            final int layerInfoLength) {
+        private Fixture(
+                final byte[] bytes,
+                final int[] targetRgbSampleOffsets,
+                final int targetNameByteOffset,
+                final int compositeSampleOffset,
+                final int compositeStart,
+                final int compositeLength,
+                final int targetAlphaStart,
+                final int targetAlphaLength,
+                final int targetFirstRowLengthOffset,
+                final int targetRepeatRowLengthOffset,
+                final int targetLiteralControlOffset,
+                final int targetRepeatControlOffset,
+                final int targetFullLiteralControlOffset,
+                final int canvasRepeatControlOffset,
+                final int targetRedCompressionOffset,
+                final int targetRedChannelLengthOffset,
+                final int targetRedChannelLength,
+                final int targetChannelIdOffset,
+                final int targetRecordStart,
+                final int compositeFirstRowLengthOffset,
+                final int compositeCompressionOffset,
+                final int layerMaskLengthOffset,
+                final int layerMaskLength,
+                final int layerInfoLengthOffset,
+                final int layerInfoLength) {
             this.bytes = bytes;
             this.targetRgbSampleOffsets = targetRgbSampleOffsets;
             this.targetNameByteOffset = targetNameByteOffset;
@@ -568,8 +633,8 @@ public final class PsdValidationContentTest {
             return create(false, true, false);
         }
 
-        private static Fixture create(final boolean equivalentRgb, final boolean equivalentAlpha,
-            final boolean alphaChanged) {
+        private static Fixture create(
+                final boolean equivalentRgb, final boolean equivalentAlpha, final boolean alphaChanged) {
             final List<Layer> layers = new ArrayList<>();
             layers.add(Layer.create(0, 0, CANVAS_SIZE, CANVAS_SIZE, "layer0"));
             layers.add(Layer.create(0, 0, 100, 100, "layer1"));
@@ -577,8 +642,7 @@ public final class PsdValidationContentTest {
             layers.add(Layer.create(200, 200, 300, 300, "layer3"));
             layers.add(Layer.create(250, 250, 350, 350, "layer4"));
             layers.add(Layer.create(350, 350, 450, 450, "layer5"));
-            layers.add(Layer.create(450, 450, 550, 550, "layer6", equivalentRgb,
-                equivalentAlpha, alphaChanged));
+            layers.add(Layer.create(450, 450, 550, 550, "layer6", equivalentRgb, equivalentAlpha, alphaChanged));
 
             final Bytes layerInfo = new Bytes();
             layerInfo.u16(layers.size());
@@ -653,14 +717,10 @@ public final class PsdValidationContentTest {
                             targetRedStart = currentDataOffset;
                             targetRedLength = channel.data.length;
                             targetFirstRowLengthOffset = currentDataOffset + channel.firstRowLengthOffset;
-                            targetRepeatRowLengthOffset = currentDataOffset
-                                + channel.repeatRowLengthOffset;
-                            targetLiteralControlOffset = currentDataOffset
-                                + channel.firstLiteralControlOffset;
-                            targetRepeatControlOffset = currentDataOffset
-                                + channel.firstRepeatControlOffset;
-                            targetFullLiteralControlOffset = currentDataOffset
-                                + channel.fullLiteralControlOffset;
+                            targetRepeatRowLengthOffset = currentDataOffset + channel.repeatRowLengthOffset;
+                            targetLiteralControlOffset = currentDataOffset + channel.firstLiteralControlOffset;
+                            targetRepeatControlOffset = currentDataOffset + channel.firstRepeatControlOffset;
+                            targetFullLiteralControlOffset = currentDataOffset + channel.fullLiteralControlOffset;
                         }
                         if (channelIndex < 3) {
                             for (final int offset : channel.sampleOffsets) {
@@ -676,16 +736,32 @@ public final class PsdValidationContentTest {
                 recordOffset += layer.record.length;
             }
 
-            return new Fixture(bytes, targetSamples.stream().mapToInt(Integer::intValue).toArray(),
-                targetNameByteOffset, compositeStart + composite.sampleOffset, compositeStart,
-                composite.data.length, targetAlphaStart, targetAlphaLength,
-                targetFirstRowLengthOffset, targetRepeatRowLengthOffset,
-                targetLiteralControlOffset, targetRepeatControlOffset,
-                targetFullLiteralControlOffset, canvasRepeatControlOffset, targetRedStart,
-                targetRedLengthOffset, targetRedLength, targetChannelIdOffset, targetRecordStart,
-                compositeStart + composite.firstRowLengthOffset,
-                compositeStart + composite.compressionOffset, layerMaskLengthOffset, outerLength,
-                layerInfoLengthOffset, layerInfo.size());
+            return new Fixture(
+                    bytes,
+                    targetSamples.stream().mapToInt(Integer::intValue).toArray(),
+                    targetNameByteOffset,
+                    compositeStart + composite.sampleOffset,
+                    compositeStart,
+                    composite.data.length,
+                    targetAlphaStart,
+                    targetAlphaLength,
+                    targetFirstRowLengthOffset,
+                    targetRepeatRowLengthOffset,
+                    targetLiteralControlOffset,
+                    targetRepeatControlOffset,
+                    targetFullLiteralControlOffset,
+                    canvasRepeatControlOffset,
+                    targetRedStart,
+                    targetRedLengthOffset,
+                    targetRedLength,
+                    targetChannelIdOffset,
+                    targetRecordStart,
+                    compositeStart + composite.firstRowLengthOffset,
+                    compositeStart + composite.compressionOffset,
+                    layerMaskLengthOffset,
+                    outerLength,
+                    layerInfoLengthOffset,
+                    layerInfo.size());
         }
 
         private static byte[] resourceSection() {
@@ -705,34 +781,34 @@ public final class PsdValidationContentTest {
         private final List<Channel> channels;
         private final int nameByteOffset;
 
-        private Layer(final byte[] record, final List<Channel> channels,
-            final int nameByteOffset) {
+        private Layer(final byte[] record, final List<Channel> channels, final int nameByteOffset) {
             this.record = record;
             this.channels = channels;
             this.nameByteOffset = nameByteOffset;
         }
 
-        private static Layer create(final int top, final int left, final int bottom,
-            final int right, final String name) {
+        private static Layer create(
+                final int top, final int left, final int bottom, final int right, final String name) {
             return create(top, left, bottom, right, name, false, false, false);
         }
 
-        private static Layer create(final int top, final int left, final int bottom,
-            final int right, final String name, final boolean equivalentRgb,
-            final boolean equivalentAlpha, final boolean alphaChanged) {
+        private static Layer create(
+                final int top,
+                final int left,
+                final int bottom,
+                final int right,
+                final String name,
+                final boolean equivalentRgb,
+                final boolean equivalentAlpha,
+                final boolean alphaChanged) {
             final int width = right - left;
             final int height = bottom - top;
-            final boolean target = top == 450 && left == 450
-                && bottom == 550 && right == 550;
+            final boolean target = top == 450 && left == 450 && bottom == 550 && right == 550;
             final List<Channel> channels = List.of(
-                Channel.create(0, width, height, target, 0, equivalentRgb, equivalentAlpha,
-                    alphaChanged),
-                Channel.create(1, width, height, target, 1, equivalentRgb, equivalentAlpha,
-                    alphaChanged),
-                Channel.create(2, width, height, target, 2, equivalentRgb, equivalentAlpha,
-                    alphaChanged),
-                Channel.create(-1, width, height, target, 3, equivalentRgb, equivalentAlpha,
-                    alphaChanged));
+                    Channel.create(0, width, height, target, 0, equivalentRgb, equivalentAlpha, alphaChanged),
+                    Channel.create(1, width, height, target, 1, equivalentRgb, equivalentAlpha, alphaChanged),
+                    Channel.create(2, width, height, target, 2, equivalentRgb, equivalentAlpha, alphaChanged),
+                    Channel.create(-1, width, height, target, 3, equivalentRgb, equivalentAlpha, alphaChanged));
             final Bytes record = new Bytes();
             record.u32(top);
             record.u32(left);
@@ -801,11 +877,17 @@ public final class PsdValidationContentTest {
         private final int firstRepeatControlOffset;
         private final int fullLiteralControlOffset;
 
-        private Channel(final int id, final byte[] data, final List<Integer> sampleOffsets,
-            final int firstRowLengthOffset, final int repeatRowLengthOffset,
-            final int firstControlOffset,
-            final int firstLiteralControlOffset, final int firstRepeatControlOffset,
-            final int fullLiteralControlOffset, final int channelIndex) {
+        private Channel(
+                final int id,
+                final byte[] data,
+                final List<Integer> sampleOffsets,
+                final int firstRowLengthOffset,
+                final int repeatRowLengthOffset,
+                final int firstControlOffset,
+                final int firstLiteralControlOffset,
+                final int firstRepeatControlOffset,
+                final int fullLiteralControlOffset,
+                final int channelIndex) {
             this.id = id;
             this.data = data;
             this.sampleOffsets = sampleOffsets;
@@ -819,9 +901,15 @@ public final class PsdValidationContentTest {
             this.fullLiteralControlOffset = fullLiteralControlOffset;
         }
 
-        private static Channel create(final int id, final int width, final int height,
-            final boolean target, final int channelIndex, final boolean equivalentRgb,
-            final boolean equivalentAlpha, final boolean alphaChanged) {
+        private static Channel create(
+                final int id,
+                final int width,
+                final int height,
+                final boolean target,
+                final int channelIndex,
+                final boolean equivalentRgb,
+                final boolean equivalentAlpha,
+                final boolean alphaChanged) {
             final Bytes data = new Bytes();
             data.u16(1);
             final int rowTableOffset = data.size();
@@ -833,14 +921,12 @@ public final class PsdValidationContentTest {
             int fullLiteralControlOffset = -1;
             for (int row = 0; row < height; row++) {
                 final int rowStart = data.size();
-                final boolean alternate = target
-                    && ((channelIndex < 3 && equivalentRgb)
-                    || (channelIndex == 3 && equivalentAlpha));
+                final boolean alternate =
+                        target && ((channelIndex < 3 && equivalentRgb) || (channelIndex == 3 && equivalentAlpha));
                 if (target && alternate) {
                     firstControlOffset = rowStart;
                     firstLiteralControlOffset = rowStart;
-                    final byte[] values = targetRowValues(width, row, channelIndex,
-                        alphaChanged);
+                    final byte[] values = targetRowValues(width, row, channelIndex, alphaChanged);
                     if (row == 0 || row == 1) {
                         encodeLiteral(data, values, 0, values.length, sampleOffsets);
                     } else if (row == 2) {
@@ -855,8 +941,7 @@ public final class PsdValidationContentTest {
                 } else if (row == 0 && target) {
                     firstControlOffset = rowStart;
                     firstLiteralControlOffset = rowStart;
-                    final byte[] values = targetRowValues(width, row, channelIndex,
-                        alphaChanged);
+                    final byte[] values = targetRowValues(width, row, channelIndex, alphaChanged);
                     data.u8(0);
                     sampleOffsets.add(data.size());
                     data.u8(values[0] & 0xff);
@@ -866,21 +951,18 @@ public final class PsdValidationContentTest {
                     data.u8(values[1] & 0xff);
                 } else if (row == 1 && target) {
                     firstRepeatControlOffset = rowStart;
-                    final byte[] values = targetRowValues(width, row, channelIndex,
-                        alphaChanged);
+                    final byte[] values = targetRowValues(width, row, channelIndex, alphaChanged);
                     encodeRepeat(data, values[0] & 0xff, values.length, sampleOffsets);
                 } else if (row == 2 && target) {
                     fullLiteralControlOffset = rowStart;
-                    final byte[] values = targetRowValues(width, row, channelIndex,
-                        alphaChanged);
+                    final byte[] values = targetRowValues(width, row, channelIndex, alphaChanged);
                     encodeLiteral(data, values, 0, values.length, sampleOffsets);
                 } else if (!target && width == CANVAS_SIZE) {
                     if (row == 0 && channelIndex == 0) firstControlOffset = rowStart;
                     encodeRepeatChunks(data, width, 0x10 + channelIndex, null);
                 } else {
                     if (target) {
-                        final byte[] values = targetRowValues(width, row, channelIndex,
-                            alphaChanged);
+                        final byte[] values = targetRowValues(width, row, channelIndex, alphaChanged);
                         encodeRepeat(data, values[0] & 0xff, values.length, sampleOffsets);
                     } else {
                         encodeRepeatChunks(data, width, 0x60 + channelIndex, null);
@@ -892,14 +974,21 @@ public final class PsdValidationContentTest {
             if (target && firstControlOffset < 0) {
                 throw new AssertionError("target channel did not encode row zero");
             }
-            return new Channel(id, data.toByteArray(), sampleOffsets, rowTableOffset,
-                rowTableOffset + 2, firstControlOffset, firstLiteralControlOffset,
-                firstRepeatControlOffset,
-                fullLiteralControlOffset, channelIndex);
+            return new Channel(
+                    id,
+                    data.toByteArray(),
+                    sampleOffsets,
+                    rowTableOffset,
+                    rowTableOffset + 2,
+                    firstControlOffset,
+                    firstLiteralControlOffset,
+                    firstRepeatControlOffset,
+                    fullLiteralControlOffset,
+                    channelIndex);
         }
 
-        private static byte[] targetRowValues(final int width, final int row,
-            final int channelIndex, final boolean alphaChanged) {
+        private static byte[] targetRowValues(
+                final int width, final int row, final int channelIndex, final boolean alphaChanged) {
             final byte[] values = new byte[width];
             for (int sample = 0; sample < width; sample++) {
                 final int value;
@@ -912,14 +1001,17 @@ public final class PsdValidationContentTest {
                 } else {
                     value = 0x60 + channelIndex;
                 }
-                values[sample] = (byte) ((alphaChanged && channelIndex == 3)
-                    ? value ^ 0x01 : value);
+                values[sample] = (byte) ((alphaChanged && channelIndex == 3) ? value ^ 0x01 : value);
             }
             return values;
         }
 
-        private static void encodeLiteral(final Bytes data, final byte[] values,
-            final int offset, final int length, final List<Integer> sampleOffsets) {
+        private static void encodeLiteral(
+                final Bytes data,
+                final byte[] values,
+                final int offset,
+                final int length,
+                final List<Integer> sampleOffsets) {
             if (length < 1 || length > 128 || offset < 0 || offset + length > values.length) {
                 throw new AssertionError("invalid fixture literal packet");
             }
@@ -930,8 +1022,8 @@ public final class PsdValidationContentTest {
             }
         }
 
-        private static void encodeRepeat(final Bytes data, final int value, final int count,
-            final List<Integer> sampleOffsets) {
+        private static void encodeRepeat(
+                final Bytes data, final int value, final int count, final List<Integer> sampleOffsets) {
             if (count < 2 || count > 128) {
                 throw new AssertionError("invalid fixture repeat packet");
             }
@@ -947,8 +1039,11 @@ public final class PsdValidationContentTest {
         private final int firstRowLengthOffset;
         private final int sampleOffset;
 
-        private Composite(final byte[] data, final int compressionOffset,
-            final int firstRowLengthOffset, final int sampleOffset) {
+        private Composite(
+                final byte[] data,
+                final int compressionOffset,
+                final int firstRowLengthOffset,
+                final int sampleOffset) {
             this.data = data;
             this.compressionOffset = compressionOffset;
             this.firstRowLengthOffset = firstRowLengthOffset;
@@ -967,18 +1062,15 @@ public final class PsdValidationContentTest {
                     final int rowStart = data.size();
                     if (firstSampleOffset < 0) firstSampleOffset = rowStart + 1;
                     encodeRepeatChunks(data, CANVAS_SIZE, 1, null);
-                    data.patchU16(
-                        rowTableOffset + ((channel * CANVAS_SIZE + row) * 2),
-                        data.size() - rowStart);
+                    data.patchU16(rowTableOffset + ((channel * CANVAS_SIZE + row) * 2), data.size() - rowStart);
                 }
             }
-            return new Composite(data.toByteArray(), compressionOffset, rowTableOffset,
-                firstSampleOffset);
+            return new Composite(data.toByteArray(), compressionOffset, rowTableOffset, firstSampleOffset);
         }
     }
 
-    private static void encodeRepeatChunks(final Bytes data, final int width, final int value,
-        final List<Integer> ignored) {
+    private static void encodeRepeatChunks(
+            final Bytes data, final int width, final int value, final List<Integer> ignored) {
         int remaining = width;
         while (remaining > 0) {
             final int count = Math.min(128, remaining);
@@ -997,9 +1089,13 @@ public final class PsdValidationContentTest {
     private static final class Bytes {
         private final ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-        private int size() { return output.size(); }
+        private int size() {
+            return output.size();
+        }
 
-        private void u8(final int value) { output.write(value & 0xff); }
+        private void u8(final int value) {
+            output.write(value & 0xff);
+        }
 
         private void u16(final int value) {
             output.write((value >>> 8) & 0xff);

@@ -114,7 +114,8 @@ public final class PasteInPlaceHostValidationPlugin implements TurboismPlugin {
     }
 
     private void exercise(final StringBuilder report) throws Exception {
-        final String documentId = context.cubism().activeDocument().orElseThrow().documentId();
+        final String documentId =
+                context.cubism().activeDocument().orElseThrow().documentId();
         report.append("documentId=").append(documentId).append('\n');
 
         final List<EditorClipboardLifecycleEvent> clipboardEvents = new CopyOnWriteArrayList<>();
@@ -132,7 +133,11 @@ public final class PasteInPlaceHostValidationPlugin implements TurboismPlugin {
 
             final Palette.Node first = meshes.get(0);
             final Palette.Node second = meshes.get(1);
-            context.cubism().model().active().drawables().select(List.of(new ArtMeshId(first.id), new ArtMeshId(second.id)));
+            context.cubism()
+                    .model()
+                    .active()
+                    .drawables()
+                    .select(List.of(new ArtMeshId(first.id), new ArtMeshId(second.id)));
 
             final EditorCommandService commands = context.services().require(EditorCommandService.class);
             final boolean copied = commands.execute(EditorCommand.COPY).executed();
@@ -167,7 +172,10 @@ public final class PasteInPlaceHostValidationPlugin implements TurboismPlugin {
             final Set<String> newIds = new LinkedHashSet<>(after.nodes.keySet());
             newIds.removeAll(before.nodes.keySet());
             assertions.record(
-                    "paste.createdCount", ">=2", newIds.size(), newIds.size() >= 2 ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+                    "paste.createdCount",
+                    ">=2",
+                    newIds.size(),
+                    newIds.size() >= 2 ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
             if (newIds.size() < 2) {
                 return;
             }
@@ -180,7 +188,10 @@ public final class PasteInPlaceHostValidationPlugin implements TurboismPlugin {
                 final Palette.Node copy = after.nodes.get(copyId);
                 if (copy == null || copy.kind != sourceNode.kind) {
                     assertions.record(
-                            "reparent.kind." + index, sourceNode.kind, copy == null ? "null" : copy.kind, ProbeTerminal.FAIL);
+                            "reparent.kind." + index,
+                            sourceNode.kind,
+                            copy == null ? "null" : copy.kind,
+                            ProbeTerminal.FAIL);
                     return;
                 }
                 final Palette current = readPalette(documentId);

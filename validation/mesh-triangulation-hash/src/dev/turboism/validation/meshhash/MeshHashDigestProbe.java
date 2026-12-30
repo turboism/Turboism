@@ -31,8 +31,7 @@ public final class MeshHashDigestProbe {
     private static int points = -1;
     private static int edges = -1;
 
-    private MeshHashDigestProbe() {
-    }
+    private MeshHashDigestProbe() {}
 
     /** Entry point injected before each return of the host's mesh update method. */
     public static void capture(final Object mesh) {
@@ -82,24 +81,23 @@ public final class MeshHashDigestProbe {
             final Path output = outputPath();
             if (output == null) return;
             final String body = "mode=" + mode
-                + "\ncaptures=" + captures
-                + "\ndigest=" + digest
-                + "\nlastIndicesLength=" + lastIndicesLength
-                + "\npoints=" + points
-                + "\nedges=" + edges
-                + "\ntripleState=" + tripleState
-                + "\ntripleDetail=" + tripleDetail
-                + "\nmeshHook=" + meshHook
-                + "\nblocked=" + blocked
-                + "\n";
+                    + "\ncaptures=" + captures
+                    + "\ndigest=" + digest
+                    + "\nlastIndicesLength=" + lastIndicesLength
+                    + "\npoints=" + points
+                    + "\nedges=" + edges
+                    + "\ntripleState=" + tripleState
+                    + "\ntripleDetail=" + tripleDetail
+                    + "\nmeshHook=" + meshHook
+                    + "\nblocked=" + blocked
+                    + "\n";
             try {
                 final Path parent = output.getParent();
                 if (parent != null) Files.createDirectories(parent);
                 final Path temporary = output.resolveSibling(output.getFileName() + ".tmp");
                 Files.write(temporary, body.getBytes(StandardCharsets.UTF_8));
                 try {
-                    Files.move(temporary, output, StandardCopyOption.REPLACE_EXISTING,
-                        StandardCopyOption.ATOMIC_MOVE);
+                    Files.move(temporary, output, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
                 } catch (java.nio.file.AtomicMoveNotSupportedException fallback) {
                     Files.move(temporary, output, StandardCopyOption.REPLACE_EXISTING);
                 }

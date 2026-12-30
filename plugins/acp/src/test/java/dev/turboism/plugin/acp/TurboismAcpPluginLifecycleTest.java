@@ -558,6 +558,147 @@ final class TurboismAcpPluginLifecycleTest {
         }
     }
 
+    @Test
+    void lifecycleEventsInvalidateEntityIndexUpdateSelectionAndClearOnDisable() throws Exception {
+        final ScopeAwareConfig config = new ScopeAwareConfig();
+        final DisposableScope scope = new DisposableScope();
+        final TurboismAcpPlugin plugin = new TurboismAcpPlugin();
+        final PluginContext context =
+                context(config, scope, new AtomicInteger(), new AtomicInteger(), new AtomicInteger());
+        plugin.init(context);
+        plugin.enable();
+        try {
+            final var index = (dev.turboism.plugin.acp.support.AcpModelEntityIndex) field(plugin, "entityIndex");
+            index.snapshot(context);
+            assertEquals(false, index.isDirty());
+
+            // SelectionChangedEvent updates currentSelection.
+            final var emptySummary = new dev.turboism.sdk.cubism.service.query.SelectionSummary(
+                    Optional.empty(), Optional.empty(), Optional.empty(), List.of(), List.of(), List.of(), List.of());
+            final var selectionSummary = new dev.turboism.sdk.cubism.service.query.SelectionSummary(
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamAngleX")),
+                    List.of(new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMeshHair")),
+                    List.of(),
+                    List.of(new dev.turboism.sdk.cubism.id.ModelObjectId("ArtMeshHair")));
+            plugin.onSelectionChanged(
+                    new dev.turboism.sdk.cubism.event.SelectionChangedEvent(emptySummary, selectionSummary));
+            final var captured =
+                    (dev.turboism.plugin.acp.support.AcpSelectionContext) field(plugin, "currentSelection");
+            assertTrue(captured.hasSelection());
+            assertEquals(List.of("ArtMeshHair"), captured.selectedObjectIds());
+            assertEquals(Optional.of("ArtMeshHair"), captured.activeArtMeshId());
+            assertEquals(Optional.of("ParamAngleX"), captured.activeParameterId());
+
+            // History RECORD / TRANSACTION and failed UNDO must not invalidate.
+            plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD, true, 1, 1));
+            assertEquals(false, index.isDirty());
+            plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.TRANSACTION, true, 2, 2));
+            assertEquals(false, index.isDirty());
+            plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO, false, 2, 2));
+            assertEquals(false, index.isDirty());
+
+            // Succeeded UNDO, REDO, MOVE_TO invalidate.
+            for (var kind : List.of(
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO,
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.REDO,
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.MOVE_TO)) {
+                index.snapshot(context);
+                plugin.onHistoryLifecycle(
+                        new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(kind, true, 2, 1));
+                assertTrue(index.isDirty(), "History " + kind + " must invalidate entity index");
+            }
+
+            // Document SAVE must not invalidate; CLOSE clears both index and selection.
+            index.snapshot(context);
+            plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SAVE,
+                    true,
+                    Optional.of("model.cmo3"),
+                    Optional.of(dev.turboism.sdk.cubism.DocumentKind.MODEL)));
+            assertEquals(false, index.isDirty());
+
+            plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.CLOSE,
+                    true,
+                    Optional.of("model.cmo3"),
+                    Optional.of(dev.turboism.sdk.cubism.DocumentKind.MODEL)));
+            assertTrue(index.isDirty());
+            assertEquals(dev.turboism.plugin.acp.support.AcpSelectionContext.EMPTY, field(plugin, "currentSelection"));
+
+            // ModelObjectLifecycleEvent.After invalidates only on success.
+            index.snapshot(context);
+            plugin.onModelObjectLifecycle(new dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Operation.RENAME,
+                    dev.turboism.sdk.cubism.model.ModelObjectKind.ART_MESH,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    false,
+                    Optional.empty()));
+            assertEquals(false, index.isDirty());
+            plugin.onModelObjectLifecycle(new dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Operation.RENAME,
+                    dev.turboism.sdk.cubism.model.ModelObjectKind.ART_MESH,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    true,
+                    Optional.empty()));
+            assertTrue(index.isDirty());
+
+            // ParameterStructureLifecycleEvent.After invalidates only on success.
+            index.snapshot(context);
+            plugin.onParameterStructureLifecycle(
+                    new dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.After(
+                            dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER,
+                            "model-1",
+                            List.of(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            false));
+            assertEquals(false, index.isDirty());
+            plugin.onParameterStructureLifecycle(
+                    new dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.After(
+                            dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER,
+                            "model-1",
+                            List.of(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            true));
+            assertTrue(index.isDirty());
+
+            // CubismActivityChangedEvent clears selection and invalidates index when active project changes.
+            index.snapshot(context);
+            plugin.onSelectionChanged(
+                    new dev.turboism.sdk.cubism.event.SelectionChangedEvent(emptySummary, selectionSummary));
+            final var now = java.time.Instant.now();
+            final var projectA = new dev.turboism.sdk.cubism.ProjectSnapshot(
+                    "proj-a", "A.cmo3", Optional.empty(), List.of(), List.of());
+            plugin.onCubismActivityChanged(new dev.turboism.sdk.cubism.event.CubismActivityChangedEvent(
+                    new dev.turboism.sdk.cubism.CubismActivitySnapshot(true, Optional.of(projectA), now),
+                    new dev.turboism.sdk.cubism.CubismActivitySnapshot(true, Optional.empty(), now)));
+            assertTrue(index.isDirty());
+            assertEquals(dev.turboism.plugin.acp.support.AcpSelectionContext.EMPTY, field(plugin, "currentSelection"));
+
+            // disable() clears index and selection.
+            index.snapshot(context);
+            plugin.onSelectionChanged(
+                    new dev.turboism.sdk.cubism.event.SelectionChangedEvent(emptySummary, selectionSummary));
+            plugin.disable();
+            assertTrue(index.isDirty());
+            assertEquals(dev.turboism.plugin.acp.support.AcpSelectionContext.EMPTY, field(plugin, "currentSelection"));
+        } finally {
+            plugin.shutdown();
+            scope.close();
+        }
+    }
+
     private static void drainQueuedUi(final TestUiScheduler scheduler) {
         while (!scheduler.opens.isEmpty()) {
             onEdt(scheduler.opens.remove(0));
