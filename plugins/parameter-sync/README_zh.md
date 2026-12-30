@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-sync
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.7` |
+| 版本 | `0.68.8` |
 | 插件 ID | `dev.turboism.plugin.parameter-sync` |
 | 类别 | `modeling` |
 | 标签 | parameter, sync, link, workflow |
@@ -118,6 +118,10 @@ interface: swing
 | 同步已暂停 | 通过右键菜单的“切换参数同步”或弹窗顶部的复选框恢复启用。 |
 
 ## 更新日志
+
+### 0.68.8
+
+- 激活多组命名同步规则与成员级映射模式（正向归一化、反向归一化、直接复制、比例加偏移），升级 v5 持久化并无损兼容 v1–v4 配置，支持跨组共享参数单跳合并。
 
 ### 0.68.7
 
