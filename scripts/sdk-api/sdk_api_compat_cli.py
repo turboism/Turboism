@@ -378,6 +378,283 @@ def cmd_verify_python_current(args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_check_compat_policy(
+    args: argparse.Namespace,
+    repo_root: Path,
+    use_git: bool,
+    all_failures: list[tuple[str, list[CompatibilityViolation]]],
+) -> CompatPolicy:
+    compat_policy = CompatPolicy()
+    if args.java_current is None and args.python_sdk_dir is None:
+        return compat_policy
+    policy_path: Path | None = args.compat_policy
+    if policy_path is None and use_git:
+        default_policy = repo_root / JAVA_COMPAT_POLICY_REL
+        if default_policy.is_file():
+            policy_path = default_policy
+    if policy_path is not None:
+        try:
+            compat_policy = load_compat_policy(policy_path)
+        except CompatPolicyError as exc:
+            all_failures.append(
+                (
+                    f"SDK compatibility policy ({policy_path.name})",
+                    [
+                        CompatibilityViolation(
+                            surface="java",
+                            code="JAVA_COMPAT_POLICY_INVALID",
+                            symbol=str(policy_path),
+                            message=str(exc),
+                            remediation=(
+                                f"Fix the schema or entries in {JAVA_COMPAT_POLICY_REL} "
+                                "(valid schema_version, unique symbols, required rationale)."
+                            ),
+                        )
+                    ],
+                )
+            )
+    return compat_policy
+
+
+def _run_java_compat_checks(
+    args: argparse.Namespace,
+    repo_root: Path,
+    base_ref: str | None,
+    use_git: bool,
+    current_version: str | None,
+    compat_policy: CompatPolicy,
+    all_failures: list[tuple[str, list[CompatibilityViolation]]],
+    checked_baselines: list[str],
+) -> bool:
+    retirements = RetirementManifest()
+    manifest_path: Path | None = args.retirements_manifest
+    if manifest_path is None:
+        default_manifest = repo_root / JAVA_RETIREMENTS_REL
+        if default_manifest.is_file():
+            manifest_path = default_manifest
+    if manifest_path is not None:
+        try:
+            retirements = load_retirement_manifest(manifest_path)
+        except RetirementManifestError as exc:
+            all_failures.append(
+                (
+                    f"Java SDK retirement manifest ({manifest_path.name})",
+                    [
+                        CompatibilityViolation(
+                            surface="java",
+                            code="JAVA_RETIREMENT_MANIFEST_INVALID",
+                            symbol=str(manifest_path),
+                            message=str(exc),
+                            remediation=(
+                                f"Fix the schema or entries in {JAVA_RETIREMENTS_REL} "
+                                "(valid schema_version, unique symbols, remove_in_major > 0)."
+                            ),
+                        )
+                    ],
+                )
+            )
+
+    reviewed_cubism_versions: tuple[str, ...] = ()
+    reviewed_releases_path: Path | None = args.reviewed_releases
+    if reviewed_releases_path is None:
+        default_reviewed = repo_root / CUBISM_REVIEWED_RELEASES_REL
+        if default_reviewed.is_file():
+            reviewed_releases_path = default_reviewed
+    if reviewed_releases_path is not None:
+        try:
+            reviewed_cubism_versions = load_reviewed_cubism_versions(reviewed_releases_path)
+        except CompatPolicyError as exc:
+            all_failures.append(
+                (
+                    f"Cubism reviewed releases ({reviewed_releases_path.name})",
+                    [
+                        CompatibilityViolation(
+                            surface="java",
+                            code="JAVA_COMPAT_POLICY_INVALID",
+                            symbol=str(reviewed_releases_path),
+                            message=str(exc),
+                            remediation=(
+                                f"Fix {CUBISM_REVIEWED_RELEASES_REL} so it conforms to "
+                                "turboism.reviewed-releases/v1 with unique well-formed versions."
+                            ),
+                        )
+                    ],
+                )
+            )
+
+    current_java = parse_java_surface(args.java_current.read_text(encoding="utf-8"))
+    java_baselines = _resolve_java_baselines(
+        repo_root,
+        args.java_snapshot,
+        base_ref,
+        use_git,
+        current_version=current_version,
+    )
+    if not java_baselines:
+        print(
+            "SDK API compatibility check failed: no Java SDK API baseline could be resolved.",
+            file=sys.stderr,
+        )
+        return False
+
+    parsed_java_baselines = [
+        (label, parse_java_surface(raw_text), baseline_version)
+        for label, raw_text, baseline_version in java_baselines
+    ]
+    manifest_violations = validate_retirement_manifest(
+        retirements,
+        [(surface, version) for _lbl, surface, version in parsed_java_baselines],
+        current_version=current_version,
+    )
+    if manifest_violations:
+        all_failures.append(("Java SDK retirement manifest", manifest_violations))
+
+    policy_violations = validate_compat_policy(
+        compat_policy,
+        current_java,
+        baselines=[surface for _lbl, surface, _version in parsed_java_baselines],
+    )
+    if policy_violations:
+        all_failures.append(("Java SDK compatibility policy", policy_violations))
+
+    plugins_dir = repo_root / "plugins"
+    resolved_plugins_dir = plugins_dir if plugins_dir.is_dir() else None
+    for label, baseline_java, baseline_version in parsed_java_baselines:
+        checked_baselines.append(f"java:{label}")
+        violations = check_java_compatibility(
+            baseline_java,
+            current_java,
+            current_version=current_version,
+            baseline_version=baseline_version,
+            retirements=retirements,
+            plugins_dir=resolved_plugins_dir,
+            compat_policy=compat_policy,
+            reviewed_cubism_versions=reviewed_cubism_versions,
+        )
+        if violations:
+            all_failures.append((f"Java SDK vs {label}", violations))
+    return True
+
+
+def _run_python_compat_checks(
+    args: argparse.Namespace,
+    repo_root: Path,
+    base_ref: str | None,
+    use_git: bool,
+    current_version: str | None,
+    compat_policy: CompatPolicy,
+    all_failures: list[tuple[str, list[CompatibilityViolation]]],
+    checked_baselines: list[str],
+) -> bool:
+    current_python = extract_python_package_surface(args.python_sdk_dir)
+    py_policy_violations = validate_python_compat_policy(compat_policy, current_python)
+    if py_policy_violations:
+        all_failures.append(("Python SDK compatibility policy", py_policy_violations))
+    python_baselines = _resolve_python_baselines(repo_root, args.python_snapshot, base_ref, use_git)
+    if not python_baselines:
+        print(
+            "SDK API compatibility check failed: no Python SDK API baseline could be resolved.",
+            file=sys.stderr,
+        )
+        return False
+    for label, baseline_python in python_baselines:
+        mod_count = len(baseline_python["modules"])
+        cls_count = sum(len(m["classes"]) for m in baseline_python["modules"].values())
+        checked_baselines.append(f"python:{label} [{mod_count} modules, {cls_count} classes]")
+        violations = check_python_compatibility(
+            baseline_python,
+            current_python,
+            current_version=current_version,
+            compat_policy=compat_policy,
+        )
+        if violations:
+            all_failures.append((f"Python SDK vs {label}", violations))
+    return True
+
+
+def _run_bridge_compat_checks(
+    args: argparse.Namespace,
+    repo_root: Path,
+    base_ref: str | None,
+    use_git: bool,
+    all_failures: list[tuple[str, list[CompatibilityViolation]]],
+    checked_baselines: list[str],
+) -> None:
+    bridge_contract_path: Path | None = args.bridge_contract
+    if bridge_contract_path is None:
+        default_bridge_contract = repo_root / PYTHON_BRIDGE_CONTRACT_REL
+        if default_bridge_contract.is_file():
+            bridge_contract_path = default_bridge_contract
+
+    if bridge_contract_path is None:
+        return
+
+    try:
+        current_bridge = load_bridge_contract(bridge_contract_path)
+    except BridgeContractError as exc:
+        all_failures.append(
+            (
+                f"Python-Java bridge wire contract ({bridge_contract_path.name})",
+                [
+                    CompatibilityViolation(
+                        surface="bridge",
+                        code="BRIDGE_CONTRACT_INVALID",
+                        symbol=str(bridge_contract_path),
+                        message=str(exc),
+                        remediation=f"Fix the schema or entries in {PYTHON_BRIDGE_CONTRACT_REL}.",
+                    )
+                ],
+            )
+        )
+        checked_baselines.append(f"bridge:{bridge_contract_path.name}")
+        return
+
+    checked_baselines.append(f"bridge:snapshot {bridge_contract_path.name}")
+    runtime_path = repo_root / PYTHON_RUNTIME_REL
+    host_manager_path = repo_root / PYTHON_HOST_MANAGER_REL
+    gateway_path = repo_root / PYTHON_GATEWAY_SESSION_REL
+    missing_sources = [
+        str(p) for p in (runtime_path, host_manager_path, gateway_path) if not p.is_file()
+    ]
+    if missing_sources:
+        all_failures.append(
+            (
+                "Python-Java bridge wire contract sources",
+                [
+                    CompatibilityViolation(
+                        surface="bridge",
+                        code="BRIDGE_CONTRACT_SOURCE_MISSING",
+                        symbol=", ".join(missing_sources),
+                        message=f"Missing required bridge source file(s): {', '.join(missing_sources)}.",
+                        remediation="Ensure --repo-root points to the Turboism repository root.",
+                    )
+                ],
+            )
+        )
+        return
+
+    codec_path = repo_root / PYTHON_MSGPACK_CODEC_REL
+    consistency_violations = validate_bridge_wire_contract(
+        current_bridge,
+        runtime_source=load_python_runtime_sources(runtime_path),
+        host_manager_source=load_java_package_sources(host_manager_path),
+        gateway_source=load_java_package_sources(gateway_path),
+        codec_source=(codec_path.read_text(encoding="utf-8") if codec_path.is_file() else None),
+    )
+    if consistency_violations:
+        all_failures.append(
+            (
+                f"Python-Java bridge wire contract vs {bridge_contract_path.name}",
+                consistency_violations,
+            )
+        )
+    for label, baseline_bridge in _resolve_bridge_baselines(repo_root, base_ref, use_git):
+        checked_baselines.append(f"bridge:{label}")
+        bridge_violations = check_bridge_wire_compatibility(baseline_bridge, current_bridge)
+        if bridge_violations:
+            all_failures.append((f"Python-Java bridge wire contract vs {label}", bridge_violations))
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     """Handle the ``check`` subcommand for Java, Python, and bridge compatibility checks."""
     repo_root = args.repo_root.resolve()
@@ -388,250 +665,33 @@ def cmd_check(args: argparse.Namespace) -> int:
     all_failures: list[tuple[str, list[CompatibilityViolation]]] = []
     checked_baselines: list[str] = []
 
-    compat_policy = CompatPolicy()
-    if args.java_current is not None or args.python_sdk_dir is not None:
-        policy_path: Path | None = args.compat_policy
-        if policy_path is None and use_git:
-            default_policy = repo_root / JAVA_COMPAT_POLICY_REL
-            if default_policy.is_file():
-                policy_path = default_policy
-        if policy_path is not None:
-            try:
-                compat_policy = load_compat_policy(policy_path)
-            except CompatPolicyError as exc:
-                all_failures.append(
-                    (
-                        f"SDK compatibility policy ({policy_path.name})",
-                        [
-                            CompatibilityViolation(
-                                surface="java",
-                                code="JAVA_COMPAT_POLICY_INVALID",
-                                symbol=str(policy_path),
-                                message=str(exc),
-                                remediation=(
-                                    f"Fix the schema or entries in {JAVA_COMPAT_POLICY_REL} "
-                                    "(valid schema_version, unique symbols, required rationale)."
-                                ),
-                            )
-                        ],
-                    )
-                )
+    compat_policy = _load_check_compat_policy(args, repo_root, use_git, all_failures)
 
-    if args.java_current is not None:
-        retirements = RetirementManifest()
-        manifest_path: Path | None = args.retirements_manifest
-        if manifest_path is None:
-            default_manifest = repo_root / JAVA_RETIREMENTS_REL
-            if default_manifest.is_file():
-                manifest_path = default_manifest
-        if manifest_path is not None:
-            try:
-                retirements = load_retirement_manifest(manifest_path)
-            except RetirementManifestError as exc:
-                all_failures.append(
-                    (
-                        f"Java SDK retirement manifest ({manifest_path.name})",
-                        [
-                            CompatibilityViolation(
-                                surface="java",
-                                code="JAVA_RETIREMENT_MANIFEST_INVALID",
-                                symbol=str(manifest_path),
-                                message=str(exc),
-                                remediation=(
-                                    f"Fix the schema or entries in {JAVA_RETIREMENTS_REL} "
-                                    "(valid schema_version, unique symbols, remove_in_major > 0)."
-                                ),
-                            )
-                        ],
-                    )
-                )
+    if args.java_current is not None and not _run_java_compat_checks(
+        args,
+        repo_root,
+        base_ref,
+        use_git,
+        current_version,
+        compat_policy,
+        all_failures,
+        checked_baselines,
+    ):
+        return 1
 
-        reviewed_cubism_versions: tuple[str, ...] = ()
-        reviewed_releases_path: Path | None = args.reviewed_releases
-        if reviewed_releases_path is None:
-            default_reviewed = repo_root / CUBISM_REVIEWED_RELEASES_REL
-            if default_reviewed.is_file():
-                reviewed_releases_path = default_reviewed
-        if reviewed_releases_path is not None:
-            try:
-                reviewed_cubism_versions = load_reviewed_cubism_versions(reviewed_releases_path)
-            except CompatPolicyError as exc:
-                all_failures.append(
-                    (
-                        f"Cubism reviewed releases ({reviewed_releases_path.name})",
-                        [
-                            CompatibilityViolation(
-                                surface="java",
-                                code="JAVA_COMPAT_POLICY_INVALID",
-                                symbol=str(reviewed_releases_path),
-                                message=str(exc),
-                                remediation=(
-                                    f"Fix {CUBISM_REVIEWED_RELEASES_REL} so it conforms to "
-                                    "turboism.reviewed-releases/v1 with unique well-formed versions."
-                                ),
-                            )
-                        ],
-                    )
-                )
+    if args.python_sdk_dir is not None and not _run_python_compat_checks(
+        args,
+        repo_root,
+        base_ref,
+        use_git,
+        current_version,
+        compat_policy,
+        all_failures,
+        checked_baselines,
+    ):
+        return 1
 
-        current_java = parse_java_surface(args.java_current.read_text(encoding="utf-8"))
-        java_baselines = _resolve_java_baselines(
-            repo_root,
-            args.java_snapshot,
-            base_ref,
-            use_git,
-            current_version=current_version,
-        )
-        if not java_baselines:
-            print(
-                "SDK API compatibility check failed: no Java SDK API baseline could be resolved.",
-                file=sys.stderr,
-            )
-            return 1
-
-        parsed_java_baselines = [
-            (label, parse_java_surface(raw_text), baseline_version)
-            for label, raw_text, baseline_version in java_baselines
-        ]
-        manifest_violations = validate_retirement_manifest(
-            retirements,
-            [(surface, version) for _lbl, surface, version in parsed_java_baselines],
-            current_version=current_version,
-        )
-        if manifest_violations:
-            all_failures.append(("Java SDK retirement manifest", manifest_violations))
-
-        policy_violations = validate_compat_policy(
-            compat_policy,
-            current_java,
-            baselines=[surface for _lbl, surface, _version in parsed_java_baselines],
-        )
-        if policy_violations:
-            all_failures.append(("Java SDK compatibility policy", policy_violations))
-
-        plugins_dir = repo_root / "plugins"
-        resolved_plugins_dir = plugins_dir if plugins_dir.is_dir() else None
-        for label, baseline_java, baseline_version in parsed_java_baselines:
-            checked_baselines.append(f"java:{label}")
-            violations = check_java_compatibility(
-                baseline_java,
-                current_java,
-                current_version=current_version,
-                baseline_version=baseline_version,
-                retirements=retirements,
-                plugins_dir=resolved_plugins_dir,
-                compat_policy=compat_policy,
-                reviewed_cubism_versions=reviewed_cubism_versions,
-            )
-            if violations:
-                all_failures.append((f"Java SDK vs {label}", violations))
-
-    if args.python_sdk_dir is not None:
-        current_python = extract_python_package_surface(args.python_sdk_dir)
-        py_policy_violations = validate_python_compat_policy(compat_policy, current_python)
-        if py_policy_violations:
-            all_failures.append(("Python SDK compatibility policy", py_policy_violations))
-        python_baselines = _resolve_python_baselines(
-            repo_root, args.python_snapshot, base_ref, use_git
-        )
-        if not python_baselines:
-            print(
-                "SDK API compatibility check failed: no Python SDK API baseline could be resolved.",
-                file=sys.stderr,
-            )
-            return 1
-        for label, baseline_python in python_baselines:
-            mod_count = len(baseline_python["modules"])
-            cls_count = sum(len(m["classes"]) for m in baseline_python["modules"].values())
-            checked_baselines.append(f"python:{label} [{mod_count} modules, {cls_count} classes]")
-            violations = check_python_compatibility(
-                baseline_python,
-                current_python,
-                current_version=current_version,
-                compat_policy=compat_policy,
-            )
-            if violations:
-                all_failures.append((f"Python SDK vs {label}", violations))
-
-    bridge_contract_path: Path | None = args.bridge_contract
-    if bridge_contract_path is None:
-        default_bridge_contract = repo_root / PYTHON_BRIDGE_CONTRACT_REL
-        if default_bridge_contract.is_file():
-            bridge_contract_path = default_bridge_contract
-
-    if bridge_contract_path is not None:
-        try:
-            current_bridge = load_bridge_contract(bridge_contract_path)
-        except BridgeContractError as exc:
-            all_failures.append(
-                (
-                    f"Python-Java bridge wire contract ({bridge_contract_path.name})",
-                    [
-                        CompatibilityViolation(
-                            surface="bridge",
-                            code="BRIDGE_CONTRACT_INVALID",
-                            symbol=str(bridge_contract_path),
-                            message=str(exc),
-                            remediation=(
-                                f"Fix the schema or entries in {PYTHON_BRIDGE_CONTRACT_REL}."
-                            ),
-                        )
-                    ],
-                )
-            )
-            checked_baselines.append(f"bridge:{bridge_contract_path.name}")
-        else:
-            checked_baselines.append(f"bridge:snapshot {bridge_contract_path.name}")
-            runtime_path = repo_root / PYTHON_RUNTIME_REL
-            host_manager_path = repo_root / PYTHON_HOST_MANAGER_REL
-            gateway_path = repo_root / PYTHON_GATEWAY_SESSION_REL
-            missing_sources = [
-                str(p) for p in (runtime_path, host_manager_path, gateway_path) if not p.is_file()
-            ]
-            if missing_sources:
-                all_failures.append(
-                    (
-                        "Python-Java bridge wire contract sources",
-                        [
-                            CompatibilityViolation(
-                                surface="bridge",
-                                code="BRIDGE_CONTRACT_SOURCE_MISSING",
-                                symbol=", ".join(missing_sources),
-                                message=f"Missing required bridge source file(s): {', '.join(missing_sources)}.",
-                                remediation="Ensure --repo-root points to the Turboism repository root.",
-                            )
-                        ],
-                    )
-                )
-            else:
-                codec_path = repo_root / PYTHON_MSGPACK_CODEC_REL
-                consistency_violations = validate_bridge_wire_contract(
-                    current_bridge,
-                    runtime_source=load_python_runtime_sources(runtime_path),
-                    host_manager_source=load_java_package_sources(host_manager_path),
-                    gateway_source=load_java_package_sources(gateway_path),
-                    codec_source=(
-                        codec_path.read_text(encoding="utf-8") if codec_path.is_file() else None
-                    ),
-                )
-                if consistency_violations:
-                    all_failures.append(
-                        (
-                            f"Python-Java bridge wire contract vs {bridge_contract_path.name}",
-                            consistency_violations,
-                        )
-                    )
-                for label, baseline_bridge in _resolve_bridge_baselines(
-                    repo_root, base_ref, use_git
-                ):
-                    checked_baselines.append(f"bridge:{label}")
-                    bridge_violations = check_bridge_wire_compatibility(
-                        baseline_bridge, current_bridge
-                    )
-                    if bridge_violations:
-                        all_failures.append(
-                            (f"Python-Java bridge wire contract vs {label}", bridge_violations)
-                        )
+    _run_bridge_compat_checks(args, repo_root, base_ref, use_git, all_failures, checked_baselines)
 
     if not checked_baselines:
         print(

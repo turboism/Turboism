@@ -1027,10 +1027,7 @@ public final class VerifiedEditorCommandAdapter
             final java.util.function.Function<CollectedAnimationExporter.CollectedAnimationStaging, EditorCommandResult>
                     exportOffEdt) {
         final CollectedAnimationExporter.CollectedAnimationStaging staging = onEdt(prepareOnEdt);
-        if (staging.immediateResult() != null) {
-            return staging.immediateResult();
-        }
-        return exportOffEdt.apply(staging);
+        return staging.immediateResult() != null ? staging.immediateResult() : exportOffEdt.apply(staging);
     }
 
     private static <T> T onEdt(final Operation<T> operation) {
