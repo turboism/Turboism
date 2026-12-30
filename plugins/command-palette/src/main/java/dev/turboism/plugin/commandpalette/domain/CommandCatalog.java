@@ -59,6 +59,9 @@ public final class CommandCatalog {
     /** Extension identifying Cubism animation project files. */
     private static final String ANIMATION_PROJECT_EXTENSION = ".can3";
 
+    private static final Comparator<CommandMatcher.Entry> NAME_ORDER =
+            Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER);
+
     private CommandCatalog() {}
 
     /**
@@ -69,11 +72,22 @@ public final class CommandCatalog {
      * @return immutable sorted list of palette entries
      */
     public static List<CommandMatcher.Entry> entries(final PluginContext context) {
+        return baseEntries(context);
+    }
+
+    /**
+     * Returns sorted base palette entries (host commands, plugin actions, and recent projects)
+     * without querying model entities.
+     *
+     * @param context plugin context used to query host services
+     * @return immutable sorted list of base palette entries
+     */
+    public static List<CommandMatcher.Entry> baseEntries(final PluginContext context) {
         final ActionCatalogService.ShortcutSnapshot shortcuts = shortcuts(context);
         final List<CommandMatcher.Entry> entries = new ArrayList<>(commands(context, shortcuts));
         entries.addAll(actions(context, shortcuts));
         entries.addAll(projects(context));
-        entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
+        entries.sort(NAME_ORDER);
         return List.copyOf(entries);
     }
 
@@ -87,13 +101,65 @@ public final class CommandCatalog {
      */
     public static List<CommandMatcher.Entry> entries(final PluginContext context, final ModelEntityIndex entityIndex) {
         Objects.requireNonNull(entityIndex, "entityIndex");
-        final ActionCatalogService.ShortcutSnapshot shortcuts = shortcuts(context);
-        final List<CommandMatcher.Entry> entries = new ArrayList<>(commands(context, shortcuts));
-        entries.addAll(actions(context, shortcuts));
-        entries.addAll(projects(context));
-        entries.addAll(entityIndex.entries(context));
-        entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
-        return List.copyOf(entries);
+        return entries(context, entityIndex.snapshot(context));
+    }
+
+    /**
+     * Returns all palette entries — host commands, plugin actions, recent projects, and model
+     * entities from {@code modelSnapshot} — ordered by display name using linear merge.
+     *
+     * @param context plugin context used to query host services
+     * @param modelSnapshot pre-sorted model entity snapshot
+     * @return immutable sorted list of palette entries
+     */
+    public static List<CommandMatcher.Entry> entries(
+            final PluginContext context, final ModelEntitySnapshot modelSnapshot) {
+        Objects.requireNonNull(modelSnapshot, "modelSnapshot");
+        return mergeEntries(baseEntries(context), modelSnapshot.entries());
+    }
+
+    /**
+     * Merges two entry lists already sorted by {@link String#CASE_INSENSITIVE_ORDER} on display
+     * name in {@code O(M + N)} time, preserving base-before-entity tie order and returning
+     * {@code baseEntries} directly when {@code modelEntries} is empty.
+     *
+     * @param baseEntries sorted base palette entries
+     * @param modelEntries sorted model entity entries
+     * @return immutable merged list ordered by display name
+     */
+    public static List<CommandMatcher.Entry> mergeEntries(
+            final List<CommandMatcher.Entry> baseEntries, final List<CommandMatcher.Entry> modelEntries) {
+        Objects.requireNonNull(baseEntries, "baseEntries");
+        Objects.requireNonNull(modelEntries, "modelEntries");
+        if (modelEntries.isEmpty()) {
+            return List.copyOf(baseEntries);
+        }
+        if (baseEntries.isEmpty()) {
+            return List.copyOf(modelEntries);
+        }
+        final int baseSize = baseEntries.size();
+        final int modelSize = modelEntries.size();
+        final List<CommandMatcher.Entry> merged = new ArrayList<>(baseSize + modelSize);
+        int baseIndex = 0;
+        int modelIndex = 0;
+        while (baseIndex < baseSize && modelIndex < modelSize) {
+            final CommandMatcher.Entry base = baseEntries.get(baseIndex);
+            final CommandMatcher.Entry model = modelEntries.get(modelIndex);
+            if (NAME_ORDER.compare(base, model) <= 0) {
+                merged.add(base);
+                baseIndex++;
+            } else {
+                merged.add(model);
+                modelIndex++;
+            }
+        }
+        while (baseIndex < baseSize) {
+            merged.add(baseEntries.get(baseIndex++));
+        }
+        while (modelIndex < modelSize) {
+            merged.add(modelEntries.get(modelIndex++));
+        }
+        return List.copyOf(merged);
     }
 
     /** Availability of model entity data for the active modeling document. */
@@ -216,7 +282,7 @@ public final class CommandCatalog {
                 if (hierarchy != null) {
                     if (hierarchy.isPresent()) {
                         collectFromHierarchy(hierarchy.get(), localization, seenIds, entries);
-                        entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
+                        entries.sort(NAME_ORDER);
                         return new ModelEntitySnapshot(entries, ModelEntityStatus.AVAILABLE);
                     }
                     return ModelEntitySnapshot.NO_MODEL;
@@ -265,7 +331,7 @@ public final class CommandCatalog {
             }
         }
 
-        entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
+        entries.sort(NAME_ORDER);
         final ModelEntityStatus status = objectQuerySucceeded || !entries.isEmpty()
                 ? ModelEntityStatus.AVAILABLE
                 : ModelEntityStatus.NO_ACTIVE_MODEL;
