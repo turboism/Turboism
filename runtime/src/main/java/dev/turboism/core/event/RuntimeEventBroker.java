@@ -11,14 +11,12 @@ import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.Registration;
 import java.time.Duration;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -37,7 +35,6 @@ public final class RuntimeEventBroker {
 
     private static final int DEFAULT_MAILBOX_CAPACITY = 64;
     private static final Duration DEFAULT_SLOW_DELIVERY = Duration.ofSeconds(5);
-    private static final int MAX_SYNC_VETO_REENTRANCY_DEPTH = 16;
     private static final String PROGRAMMATIC_FAILURE_BOUNDARY = "event.subscribe";
 
     private final EventSubscriptionRegistry registry = new EventSubscriptionRegistry();
@@ -47,12 +44,11 @@ public final class RuntimeEventBroker {
     private final RuntimeEventContractCatalog contractCatalog = new RuntimeEventContractCatalog();
     private final PublicEventRouteCatalog publicRoutes = new PublicEventRouteCatalog();
     private final EventSubscriberFailureRecorder failureRecorder;
+    private final RuntimeEventSyncDispatcher syncDispatcher;
+    private final RuntimeEventRetainedStore retainedStore;
+    private final RuntimeEventSubscriberRegistrar subscriberRegistrar;
     private final ConcurrentMap<Class<?>, AtomicReference<?>> runtimeObservationBaselines = new ConcurrentHashMap<>();
-    private final ConcurrentMap<RetainedEventKey, RetainedRuntimeEvent> retainedRuntimeEvents =
-            new ConcurrentHashMap<>();
-    private final AtomicLong retainedPublicationOrder = new AtomicLong();
     private final CopyOnWriteArrayList<Consumer<Class<?>>> subscriptionDemandListeners = new CopyOnWriteArrayList<>();
-    private final ThreadLocal<Integer> syncVetoDepth = ThreadLocal.withInitial(() -> 0);
     private final boolean synchronousOnly;
 
     /**
@@ -71,6 +67,10 @@ public final class RuntimeEventBroker {
         this.diagnostics = new EventDeliveryDiagnostics(ignored -> {}, DEFAULT_SLOW_DELIVERY);
         this.generations = new EventOwnerGenerations(null, DEFAULT_MAILBOX_CAPACITY, diagnostics);
         this.pipeline = new EventDeliveryPipeline(null, generations, registry, diagnostics, publicRoutes);
+        this.syncDispatcher = new RuntimeEventSyncDispatcher(registry, generations, diagnostics, pipeline);
+        this.retainedStore = new RuntimeEventRetainedStore(registry, generations, pipeline, publicRoutes);
+        this.subscriberRegistrar =
+                new RuntimeEventSubscriberRegistrar(registry, generations, publicRoutes, failureRecorder);
     }
 
     /**
@@ -142,6 +142,10 @@ public final class RuntimeEventBroker {
         this.diagnostics = new EventDeliveryDiagnostics(diagnosticSink, slowDeliveryThreshold);
         this.generations = new EventOwnerGenerations(value, mailboxCapacity, diagnostics);
         this.pipeline = new EventDeliveryPipeline(value, generations, registry, diagnostics, publicRoutes);
+        this.syncDispatcher = new RuntimeEventSyncDispatcher(registry, generations, diagnostics, pipeline);
+        this.retainedStore = new RuntimeEventRetainedStore(registry, generations, pipeline, publicRoutes);
+        this.subscriberRegistrar =
+                new RuntimeEventSubscriberRegistrar(registry, generations, publicRoutes, failureRecorder);
     }
 
     /**
@@ -786,15 +790,7 @@ public final class RuntimeEventBroker {
             final PluginEventOwnerKey owner,
             final EventSubscriberDescriptor descriptor,
             final boolean remoteAsyncDelivery) {
-        final PluginEventOwnerKey key = generations.requireSubscribable(owner);
-        final EventSubscriberDescriptor target = Objects.requireNonNull(descriptor, "descriptor");
-        if (target.isCustomEvent()) {
-            publicRoutes.requireCustomSubscription(key, target.customProviderId(), target.customEventId());
-        } else {
-            publicRoutes.requireSubscription(key, target.eventType());
-        }
-        return subscribeDescriptor(
-                key, target, new EventSubscriberInvoker(), remoteAsyncDelivery || target.isBridged());
+        return subscriberRegistrar.registerDescriptor(owner, descriptor, remoteAsyncDelivery, this::subscribe);
     }
 
     /**
@@ -809,35 +805,7 @@ public final class RuntimeEventBroker {
             final PluginEventOwnerKey owner,
             final List<EventSubscriberDescriptor> descriptors,
             final List<?> entrypoints) {
-        final PluginEventOwnerKey key = generations.requireSubscribable(owner);
-        final List<EventSubscriberDescriptor> values = List.copyOf(Objects.requireNonNull(descriptors, "descriptors"));
-        for (EventSubscriberDescriptor descriptor : values) {
-            if (descriptor.isCustomEvent()) {
-                publicRoutes.requireCustomSubscription(key, descriptor.customProviderId(), descriptor.customEventId());
-            } else {
-                publicRoutes.requireSubscription(key, descriptor.eventType());
-            }
-        }
-        final EventFailureInterceptor interceptor = new EventFailureInterceptor(entrypoints);
-        failureRecorder.registerInterceptor(key, interceptor);
-        final EventSubscriberInvoker invoker = new EventSubscriberInvoker();
-        final List<Registration> registrations = new java.util.ArrayList<>(values.size());
-        try {
-            for (EventSubscriberDescriptor descriptor : values) {
-                registrations.add(subscribeDescriptor(key, descriptor, invoker));
-            }
-            return List.copyOf(registrations);
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            for (int index = registrations.size() - 1; index >= 0; index--) {
-                try {
-                    registrations.get(index).close();
-                } catch (Throwable ignored) {
-                    FatalErrors.rethrowIfFatal(ignored);
-                }
-            }
-            throw failure;
-        }
+        return subscriberRegistrar.registerAnnotated(owner, descriptors, entrypoints, this::subscribe);
     }
 
     /**
@@ -891,91 +859,8 @@ public final class RuntimeEventBroker {
             final java.util.function.Function<T, ? extends TransformCallback> eventFactory,
             final java.util.function.Function<EventBus.TurboismEvent, T> candidate,
             final java.util.function.Predicate<T> validator) {
-        Objects.requireNonNull(eventType, "eventType");
-        RuntimeEventContractCatalog.requireSyncInterceptDispatchAllowed(eventType);
-        Objects.requireNonNull(initialValue, "initialValue");
-        Objects.requireNonNull(eventFactory, "eventFactory");
-        Objects.requireNonNull(candidate, "candidate");
-        Objects.requireNonNull(validator, "validator");
-        final List<EventSubscription<? extends EventBus.TurboismEvent>> plan = registry.dispatchPlan(eventType);
-        if (!hasActiveSubscription(plan)) {
-            return new TransformResult<>(initialValue, java.util.Optional.empty());
-        }
-        final int depth = syncVetoDepth.get();
-        if (depth >= MAX_SYNC_VETO_REENTRANCY_DEPTH) {
-            diagnostics.report(
-                    EventDeliveryDiagnostics.internalOwner(),
-                    eventType.getName(),
-                    DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
-            return new TransformResult<>(initialValue, java.util.Optional.empty());
-        }
-        syncVetoDepth.set(depth + 1);
-        try {
-            T current = initialValue;
-            for (EventSubscription<? extends EventBus.TurboismEvent> subscription : plan) {
-                if (!subscription.active()) {
-                    continue;
-                }
-                final EventOwnerMailbox owner = generations.find(subscription.owner());
-                if (owner == null
-                        || !pipeline.mayDeliver(subscription, eventType)
-                        || !owner.beginSynchronousDeliverySnapshot(subscription)) {
-                    continue;
-                }
-                final long startedNanos = System.nanoTime();
-                String retainedVeto = null;
-                try {
-                    try (TransformCallback callback =
-                            Objects.requireNonNull(eventFactory.apply(current), "eventFactory result")) {
-                        final EventBus.TurboismEvent event =
-                                Objects.requireNonNull(callback.event(), "transform event");
-                        requireCompatibleTransformEvent(eventType, subscription, event);
-                        try {
-                            subscription.deliverDispatched(event);
-                            if (event instanceof dev.turboism.sdk.event.CancellableEvent cancellable
-                                    && cancellable.isCancelled()) {
-                                retainedVeto = cancellable.cancellationReason().orElse(eventType.getName());
-                            } else {
-                                final T transformed = candidate.apply(event);
-                                if (transformed != null && validator.test(transformed)) {
-                                    current = transformed;
-                                }
-                            }
-                        } catch (Throwable failure) {
-                            FatalErrors.rethrowIfFatal(failure);
-                            diagnostics.report(
-                                    owner.key(), eventType.getName(), DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
-                            if (event instanceof dev.turboism.sdk.event.CancellableEvent cancellable
-                                    && cancellable.isCancelled()) {
-                                retainedVeto = cancellable.cancellationReason().orElse(eventType.getName());
-                            }
-                        }
-                    }
-                } finally {
-                    owner.deliveryFinished();
-                    diagnostics.reportSlowDeliveryIfOverrun(owner.key(), eventType, startedNanos);
-                }
-                if (retainedVeto != null) {
-                    return new TransformResult<>(current, java.util.Optional.of(retainedVeto));
-                }
-            }
-            return new TransformResult<>(current, java.util.Optional.empty());
-        } finally {
-            if (depth == 0) {
-                syncVetoDepth.remove();
-            } else {
-                syncVetoDepth.set(depth);
-            }
-        }
-    }
-
-    private static boolean hasActiveSubscription(final List<EventSubscription<? extends EventBus.TurboismEvent>> plan) {
-        for (int i = 0, size = plan.size(); i < size; i++) {
-            if (plan.get(i).active()) {
-                return true;
-            }
-        }
-        return false;
+        return syncDispatcher.publishRuntimeCancellableTransform(
+                eventType, initialValue, eventFactory, candidate, validator);
     }
 
     /**
@@ -1030,83 +915,7 @@ public final class RuntimeEventBroker {
     public java.util.Optional<String> publishRuntimeCancellableScoped(
             final Class<? extends EventBus.TurboismEvent> eventType,
             final java.util.function.Supplier<? extends CancellableCallback> callbackFactory) {
-        Objects.requireNonNull(eventType, "eventType");
-        RuntimeEventContractCatalog.requireSyncInterceptDispatchAllowed(eventType);
-        Objects.requireNonNull(callbackFactory, "callbackFactory");
-        final List<EventSubscription<? extends EventBus.TurboismEvent>> plan = registry.dispatchPlan(eventType);
-        if (!hasActiveSubscription(plan)) {
-            return java.util.Optional.empty();
-        }
-        final int depth = syncVetoDepth.get();
-        if (depth >= MAX_SYNC_VETO_REENTRANCY_DEPTH) {
-            diagnostics.report(
-                    EventDeliveryDiagnostics.internalOwner(),
-                    eventType.getName(),
-                    DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
-            return java.util.Optional.empty();
-        }
-        syncVetoDepth.set(depth + 1);
-        try {
-            for (EventSubscription<? extends EventBus.TurboismEvent> subscription : plan) {
-                if (!subscription.active()) {
-                    continue;
-                }
-                final EventOwnerMailbox owner = generations.find(subscription.owner());
-                if (owner == null
-                        || !pipeline.mayDeliver(subscription, eventType)
-                        || !owner.beginSynchronousDeliverySnapshot(subscription)) {
-                    continue;
-                }
-                final long startedNanos = System.nanoTime();
-                String retainedVeto = null;
-                try {
-                    try (CancellableCallback callback =
-                            Objects.requireNonNull(callbackFactory.get(), "callbackFactory result")) {
-                        final dev.turboism.sdk.event.CancellableEvent event =
-                                Objects.requireNonNull(callback.event(), "cancellable event");
-                        requireCompatibleTransformEvent(eventType, subscription, event);
-                        try {
-                            subscription.deliverDispatched(event);
-                        } catch (Throwable failure) {
-                            FatalErrors.rethrowIfFatal(failure);
-                            diagnostics.report(
-                                    owner.key(), eventType.getName(), DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
-                        } finally {
-                            if (event.isCancelled()) {
-                                retainedVeto = event.cancellationReason().orElse(eventType.getName());
-                            }
-                        }
-                    }
-                } finally {
-                    owner.deliveryFinished();
-                    diagnostics.reportSlowDeliveryIfOverrun(owner.key(), eventType, startedNanos);
-                }
-                if (retainedVeto != null) {
-                    return java.util.Optional.of(retainedVeto);
-                }
-            }
-            return java.util.Optional.empty();
-        } finally {
-            if (depth == 0) {
-                syncVetoDepth.remove();
-            } else {
-                syncVetoDepth.set(depth);
-            }
-        }
-    }
-
-    /**
-     * Rejects a transform event that does not match the published type or the route's registered
-     * type. A mismatched event would otherwise reach a listener that never agreed to receive it.
-     */
-    private static void requireCompatibleTransformEvent(
-            final Class<? extends EventBus.TurboismEvent> eventType,
-            final EventSubscription<? extends EventBus.TurboismEvent> subscription,
-            final EventBus.TurboismEvent event) {
-        if (!eventType.isInstance(event) || !subscription.type().isInstance(event)) {
-            throw new IllegalArgumentException("Runtime transform factory produced an incompatible event: "
-                    + event.getClass().getName());
-        }
+        return syncDispatcher.publishRuntimeCancellableScoped(eventType, callbackFactory);
     }
 
     /** One callback-scoped Runtime transform event. */
@@ -1159,58 +968,6 @@ public final class RuntimeEventBroker {
         public boolean isCancelled() {
             return cancellationReason.isPresent();
         }
-    }
-
-    private Registration subscribeDescriptor(
-            final PluginEventOwnerKey owner,
-            final EventSubscriberDescriptor descriptor,
-            final EventSubscriberInvoker invoker) {
-        return subscribeDescriptor(owner, descriptor, invoker, descriptor.isBridged());
-    }
-
-    private Registration subscribeDescriptor(
-            final PluginEventOwnerKey owner,
-            final EventSubscriberDescriptor descriptor,
-            final EventSubscriberInvoker invoker,
-            final boolean remoteAsyncDelivery) {
-        RuntimeEventContractCatalog.requireThreadAffinityAllowed(descriptor.eventType(), descriptor.threadAffinity());
-        final String operationId = descriptor.failureBoundary();
-        if (descriptor.isCustomEvent()) {
-            final EventRouteKey routeKey = new EventRouteKey(descriptor.customProviderId(), descriptor.customEventId());
-            final EventSubscription<PluginCustomEvent> subscription;
-            synchronized (generations.require(owner).monitor()) {
-                generations.requireSubscribable(owner);
-                subscription = registry.registerCustom(
-                        owner,
-                        routeKey,
-                        descriptor.priority(),
-                        descriptor.threadAffinity(),
-                        descriptor.entrypointOrdinal(),
-                        descriptor.methodOrdinal(),
-                        true,
-                        true,
-                        remoteAsyncDelivery,
-                        operationId,
-                        event -> failureRecorder.invokeSafely(owner, invoker, descriptor, event));
-            }
-            return () -> registry.removeCustom(routeKey, subscription);
-        }
-        // Descriptor pairs eventType with a handler already guarded by eventType.cast().
-        @SuppressWarnings({"unchecked", "rawtypes"})
-        final Registration registration = subscribe(
-                owner,
-                (Class) descriptor.eventType(),
-                descriptor.priority(),
-                descriptor.threadAffinity(),
-                descriptor.entrypointOrdinal(),
-                descriptor.methodOrdinal(),
-                true,
-                true,
-                true,
-                remoteAsyncDelivery,
-                operationId,
-                event -> failureRecorder.invokeSafely(owner, invoker, descriptor, event));
-        return registration;
     }
 
     /**
@@ -1322,8 +1079,8 @@ public final class RuntimeEventBroker {
         final T value = Objects.requireNonNull(event, "event");
         RuntimeEventContractCatalog.requireSyncObservationDispatchAllowed(value.getClass());
         final RetainedEventKey key = RetainedEventKey.singleSlot(value.getClass());
-        final RetainedRuntimeEvent retained = retainRuntimeEvent(key, value, true);
-        pipeline.publishSynchronous(value, key, retained.sequence());
+        final long sequence = retainedStore.retain(key, value, true);
+        pipeline.publishSynchronous(value, key, sequence);
     }
 
     /**
@@ -1336,8 +1093,8 @@ public final class RuntimeEventBroker {
         final T value = Objects.requireNonNull(event, "event");
         RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
         final RetainedEventKey key = RetainedEventKey.singleSlot(value.getClass());
-        final RetainedRuntimeEvent retained = retainRuntimeEvent(key, value, false);
-        pipeline.publishRouted(value, key, retained.sequence());
+        final long sequence = retainedStore.retain(key, value, false);
+        pipeline.publishRouted(value, key, sequence);
     }
 
     /**
@@ -1356,8 +1113,8 @@ public final class RuntimeEventBroker {
         final T value = Objects.requireNonNull(event, "event");
         RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
         final RetainedEventKey key = RetainedEventKey.of(value.getClass(), retentionKey);
-        final RetainedRuntimeEvent retained = retainRuntimeEvent(key, value, false);
-        pipeline.publishRouted(value, key, retained.sequence());
+        final long sequence = retainedStore.retain(key, value, false);
+        pipeline.publishRouted(value, key, sequence);
     }
 
     /**
@@ -1378,10 +1135,7 @@ public final class RuntimeEventBroker {
         final T value = Objects.requireNonNull(event, "event");
         RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
         final RetainedEventKey key = RetainedEventKey.of(value.getClass(), retentionKey);
-        final RetainedRuntimeEvent evicted = retainedRuntimeEvents.remove(key);
-        if (evicted != null) {
-            evictRetainedFromSubscribers(key, evicted.sequence());
-        }
+        retainedStore.evict(key);
         pipeline.publishRouted(value, key, EventDeliveryPipeline.UNRETAINED_SEQUENCE);
     }
 
@@ -1394,83 +1148,19 @@ public final class RuntimeEventBroker {
     public void evictRuntimeRetained(
             final Class<? extends EventBus.TurboismEvent> eventType, final Object retentionKey) {
         final RetainedEventKey key = RetainedEventKey.of(Objects.requireNonNull(eventType, "eventType"), retentionKey);
-        final RetainedRuntimeEvent evicted = retainedRuntimeEvents.remove(key);
-        if (evicted != null) {
-            evictRetainedFromSubscribers(key, evicted.sequence());
-        }
-    }
-
-    private void evictRetainedFromSubscribers(final RetainedEventKey key, final long maxEvictedSequence) {
-        for (EventSubscription<? extends EventBus.TurboismEvent> subscription :
-                registry.dispatchPlan(key.eventType())) {
-            if (!subscription.active()) {
-                continue;
-            }
-            final EventOwnerMailbox owner = generations.find(subscription.owner());
-            if (owner != null) {
-                owner.evictRetained(subscription, key, maxEvictedSequence);
-            }
-        }
+        retainedStore.evict(key);
     }
 
     int retainedSequenceCount(final PluginEventOwnerKey owner) {
-        final EventOwnerMailbox mailbox = generations.find(owner);
-        if (mailbox == null) {
-            return 0;
-        }
-        final List<EventSubscription<? extends EventBus.TurboismEvent>> routes = registry.routesOf(owner);
-        int total = 0;
-        synchronized (mailbox.monitor()) {
-            for (EventSubscription<? extends EventBus.TurboismEvent> route : routes) {
-                total += route.retainedSequenceCount();
-            }
-        }
-        return total;
-    }
-
-    private RetainedRuntimeEvent retainRuntimeEvent(
-            final RetainedEventKey key, final EventBus.TurboismEvent value, final boolean synchronous) {
-        return retainedRuntimeEvents.compute(
-                key,
-                (ignored, previous) ->
-                        new RetainedRuntimeEvent(key, retainedPublicationOrder.incrementAndGet(), value, synchronous));
+        return retainedStore.retainedSequenceCount(owner);
     }
 
     private void replayRetained(final EventSubscription<? extends EventBus.TurboismEvent> subscription) {
-        if (!subscription.replayRetained()) {
-            return;
-        }
-        retainedRuntimeEvents.values().stream()
-                .sorted(Comparator.comparingLong(RetainedRuntimeEvent::sequence))
-                .forEach(retained -> {
-                    final Class<?> concreteType = retained.event().getClass();
-                    if (!subscription.active()
-                            || !subscription.type().isAssignableFrom(concreteType)
-                            || !publicRoutes.mayReceive(subscription.owner(), concreteType)) {
-                        return;
-                    }
-                    if (retained.synchronous()
-                            && !subscription.remoteAsyncDelivery()
-                            && subscription.threadAffinity() != EventThreadAffinity.UI) {
-                        pipeline.deliverSynchronous(
-                                retained.event(),
-                                subscription,
-                                retained.key(),
-                                retained.sequence(),
-                                () -> Objects.equals(retainedRuntimeEvents.get(retained.key()), retained));
-                        return;
-                    }
-                    pipeline.enqueueRetainedReplay(
-                            retained.event(),
-                            subscription,
-                            retained.key(),
-                            retained.sequence(),
-                            () -> Objects.equals(retainedRuntimeEvents.get(retained.key()), retained));
-                });
+        retainedStore.replay(subscription);
     }
 
     private void replayRetained(final PluginEventOwnerKey owner) {
-        registry.routesOf(owner).forEach(this::replayRetained);
+        retainedStore.replay(owner);
     }
 
     private void beginInitializing(final PluginEventOwnerKey owner) {
@@ -1690,9 +1380,6 @@ public final class RuntimeEventBroker {
         /** The owner is fully closed and its mailbox is released. */
         CLOSED
     }
-
-    private record RetainedRuntimeEvent(
-            RetainedEventKey key, long sequence, EventBus.TurboismEvent event, boolean synchronous) {}
 
     /**
      * Structured, contained failure raised while delivering one event subscriber.

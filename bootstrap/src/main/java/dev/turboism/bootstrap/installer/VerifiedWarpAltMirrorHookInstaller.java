@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.warpalt.WarpAltMirrorHostProfile;
 import dev.turboism.adapter.cubism.warpalt.WarpAltMirrorNativeMethodTransformer;
 import dev.turboism.bootstrap.HookInstrumentation;
 import dev.turboism.bootstrap.LoadedClassIndex;
+import dev.turboism.bootstrap.TurboismAgent;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -24,7 +25,7 @@ import java.util.function.Consumer;
  */
 public final class VerifiedWarpAltMirrorHookInstaller implements AutoCloseable {
     /** Active premain installer reference shared between the contributor and agent failure cleanup. */
-    public static final AtomicReference<VerifiedWarpAltMirrorHookInstaller> CURRENT = new AtomicReference<>();
+    public static final AtomicReference<AutoCloseable> CURRENT = TurboismAgent.PremainMirrorHookSlots.WARP_ALT_MIRROR;
 
     /**
      * Closes {@code candidate} if it is still the active premain installer.

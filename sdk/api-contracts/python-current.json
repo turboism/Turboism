@@ -17941,6 +17941,12 @@
             "slots": false
           },
           "fields": {
+            "apply_physics_and_motion_sync": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
             "end_frame": {
               "annotation": "int",
               "has_default": true,
@@ -18766,6 +18772,12 @@
             "slots": false
           },
           "fields": {
+            "apply_physics_and_motion_sync": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
             "end_frame": {
               "annotation": "int",
               "has_default": true,

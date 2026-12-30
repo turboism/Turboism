@@ -204,7 +204,7 @@
     "allowedTargetPrefixes": [ "script/shm/", "script/msgpack/", "script/gateway/", "script/host/" ]
   } ],
   "subPackageWaivers": { },
-  "bootstrapClassifiedSubPackages": [ "carrier", "contributor", "installer", "startup" ],
+  "bootstrapClassifiedSubPackages": [ "carrier", "contributor", "installer", "startup", "wiring" ],
   "kernelModules": [ {
     "projectPath": ":persistence-core",
     "ownerLabel": "Persistence-core",

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.clipmask-viewer
-version: 0.68.9
+version: 0.69.0
 kind: feature
 status: preview
 delivery: store-candidate
@@ -16,11 +16,11 @@ interface: swing
 
 > **Turboism 官方插件** · **状态：预览版**
 
-检查裁剪蒙版关系、重复项、顺序冲突以及相关 ArtMesh，而不修改模型。
+检查裁剪蒙版关系、重复项、顺序冲突以及相关 ArtMesh，支持与 Cubism Editor 双向选择同步以及可撤销的裁剪蒙版归一化与清理操作。
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.9` |
+| 版本 | `0.69.0` |
 | 插件 ID | `dev.turboism.plugin.clipmask-viewer` |
 | 类别 | `analysis` |
 | 标签 | clip-mask, viewer, graph |
@@ -32,7 +32,8 @@ interface: swing
 
 - 在 Turboism 面板中添加一个区段，并添加用于打开查看器的 Turboism 菜单操作。
 - 提供图形、以蒙版为主的表格和以用户为主的表格视图，支持筛选、缩放和刷新。
-- 高亮显示编辑器选择内容，并可将所选 GUID 复制到系统剪贴板。
+- 支持与 Cubism Editor 双向高亮与选择同步（可选聚焦视口），并可将所选 GUID 复制到系统剪贴板。
+- 提供一键可撤销的顺序冲突归一化、内联单个蒙版移除、反转蒙版切换和清空全部蒙版等事务性编辑操作。
 
 ## 要求与兼容性
 
@@ -55,13 +56,15 @@ interface: swing
 
 1. 从 Turboism 面板区段或 Turboism 菜单打开裁剪蒙版查看器。
 2. 选择图形或表格视图，然后使用筛选和无关节点切换开关缩小结果范围。
-3. 选择某一行或节点以检查其关系；需要 GUID 时使用复制操作。
+3. 选择某一行或节点以检查其关系并同步选择到 Cubism Editor（双击或开启聚焦视口可定位对象）；使用操作栏或右键菜单执行复制、批量选择、归一化与清理操作。
 
 ## 功能能力
 
 | 声明的能力 | 对用户的影响 |
 |---|---|
 | `cubism.clipmask.read` | 读取裁剪蒙版和 ArtMesh 关系快照。 |
+| `cubism.clipmask.replace-ordered-sources` | 执行有序裁剪蒙版替换以支持归一化和内联编辑。 |
+| `cubism.transaction.real-write-undo` | 将裁剪蒙版编辑包装在可撤销的 Cubism Editor 事务中。 |
 | `ui.embedded-panel.contribute` | 将启动器区段添加到 Turboism 面板。 |
 | `ui.menu.contribute` | 将查看器命令添加到 Turboism 菜单。 |
 | `ui.status.notify` | 通过主机状态通知报告剪贴板和查看器结果。 |
@@ -71,6 +74,8 @@ interface: swing
 | 权限 | 范围 | 请求原因 |
 |---|---|---|
 | `turboism.cubism.model.read` | `application` | 读取裁剪蒙版和 ArtMesh 快照，以及用于重复项检查器和查看器的编辑器选择内容。 |
+| `turboism.cubism.model.write` | `application` | 在 Cubism Editor 中选择 ArtMesh，并提交可撤销的裁剪蒙版顺序归一化与清理编辑。 |
+| `turboism.cubism.mesh.read` | `application` | 解析 ArtMesh 标识以支持双向选择同步与裁剪蒙版编辑。 |
 | `turboism.ui.panel.contribute` | `application` | 将裁剪蒙版查看器的可折叠区段注入 Turboism 面板。 |
 | `turboism.action.register` | `application` | 注册 Turboism 选项卡按钮和菜单项背后的 clipmask-viewer.open.viewer 操作。 |
 | `turboism.ui.menu.contribute` | `application` | 通过 Turboism 菜单公开裁剪蒙版重复项检查器。 |
@@ -97,8 +102,8 @@ interface: swing
 ## 状态与限制
 
 - **状态：**预览版。
-- 只读：不会更改裁剪蒙版分配或模型对象。
-- 需要经审查的裁剪蒙版和编辑器选择读取服务；在无头 JVM 中，Swing 查看器不可用。
+- 当选择或写入服务/权限不可用时，会自动降级为只读检查模式。
+- 需要经审查的裁剪蒙版和编辑器选择服务；在无头 JVM 中，Swing 查看器不可用。
 
 ## 故障排除
 
@@ -109,6 +114,11 @@ interface: swing
 | 窗口未打开 | 检查日志中是否存在无头环境或不可用的裁剪蒙版读取能力。 |
 
 ## 更新日志
+
+### 0.69.0
+
+- 新增与 Cubism Editor 的双向选择同步（支持可选聚焦视口与回声循环防护）。
+- 新增顺序冲突分组、一键可撤销裁剪蒙版顺序归一化，以及内联单个蒙版移除、反转切换和清空全部蒙版操作，并在缺少权限或服务时优雅降级为只读模式。
 
 ### 0.68.9
 
