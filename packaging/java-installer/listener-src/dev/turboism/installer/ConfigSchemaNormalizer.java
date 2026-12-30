@@ -18,7 +18,6 @@ final class ConfigSchemaNormalizer {
     private static final String OPTIMIZATION_DEFAULTS_VERSION_FIELD = "optimizationDefaultsVersion";
     private static final long UNVERSIONED_OPTIMIZATION_DEFAULTS_VERSION = 0L;
     private static final long V1_OPTIMIZATION_DEFAULTS_VERSION = 1L;
-    private static final long CURRENT_OPTIMIZATION_DEFAULTS_VERSION = 2L;
     private static final String MESA_GL_THREAD_FIELD = "mesaGlThread";
     private static final Set<String> V1_FIELDS = Set.of(
             "format",
@@ -551,7 +550,7 @@ final class ConfigSchemaNormalizer {
             return false;
         }
         final long version = optimizationDefaultsVersion(document);
-        if (version >= CURRENT_OPTIMIZATION_DEFAULTS_VERSION) {
+        if (version >= ConfigMerge.CURRENT_OPTIMIZATION_DEFAULTS_VERSION) {
             return false;
         }
         final boolean explicitOff = isExplicitOffPreset(document);
@@ -580,7 +579,7 @@ final class ConfigSchemaNormalizer {
         if (!launcher.isEmpty()) {
             document.put("launcher", launcher);
         }
-        document.put(OPTIMIZATION_DEFAULTS_VERSION_FIELD, CURRENT_OPTIMIZATION_DEFAULTS_VERSION);
+        document.put(OPTIMIZATION_DEFAULTS_VERSION_FIELD, ConfigMerge.CURRENT_OPTIMIZATION_DEFAULTS_VERSION);
         return true;
     }
 

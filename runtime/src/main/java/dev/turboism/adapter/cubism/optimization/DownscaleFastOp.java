@@ -10,7 +10,6 @@ import static dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp.MASK_ROW_
 import static dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp.NEIGHBORHOOD_CONTENT;
 import static dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp.NEIGHBORHOOD_EMPTY;
 import static dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp.NEIGHBOR_MAX_ALPHA_THRESHOLD;
-import static dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp.PARALLEL_FANOUT_COUNT;
 import static dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp.PARALLEL_PIXEL_THRESHOLD;
 import static dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp.PARALLEL_ROW_CHUNK;
 import static dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp.RGB_MASK;
@@ -246,7 +245,7 @@ public final class DownscaleFastOp {
         final boolean canParallel = allowInnerParallel && (long) width * height >= PARALLEL_PIXEL_THRESHOLD;
         final int rowChunks = (height + PARALLEL_ROW_CHUNK - 1) / PARALLEL_ROW_CHUNK;
         if (canParallel && rowChunks > 1) {
-            PARALLEL_FANOUT_COUNT.incrementAndGet();
+            EdgeCleanFastOp.PARALLEL_FANOUT_COUNT.incrementAndGet();
             IntStream.range(0, rowChunks).parallel().forEach(chunk -> {
                 if (interruptTarget != null && interruptTarget.isInterrupted()) {
                     return;
@@ -264,7 +263,7 @@ public final class DownscaleFastOp {
 
         final int colStrips = (width + GREY_RAMP_COL_STRIP_WIDTH - 1) / GREY_RAMP_COL_STRIP_WIDTH;
         if (canParallel && colStrips > 1) {
-            PARALLEL_FANOUT_COUNT.incrementAndGet();
+            EdgeCleanFastOp.PARALLEL_FANOUT_COUNT.incrementAndGet();
             IntStream.range(0, colStrips).parallel().forEach(strip -> {
                 if (interruptTarget != null && interruptTarget.isInterrupted()) {
                     return;
@@ -469,7 +468,7 @@ public final class DownscaleFastOp {
             return mask;
         }
         final int bandCount = (height + MASK_ROW_CHUNK - 1) / MASK_ROW_CHUNK;
-        PARALLEL_FANOUT_COUNT.incrementAndGet();
+        EdgeCleanFastOp.PARALLEL_FANOUT_COUNT.incrementAndGet();
         IntStream.range(0, bandCount).parallel().forEach(band -> {
             if (interruptTarget != null && interruptTarget.isInterrupted()) {
                 return;
@@ -609,7 +608,7 @@ public final class DownscaleFastOp {
         final int chunkPixels =
                 Math.max(PARALLEL_PIXEL_THRESHOLD / ALPHA_MASK_CHUNK_DIVISOR, width * PARALLEL_ROW_CHUNK);
         final int chunkCount = (pixelCount + chunkPixels - 1) / chunkPixels;
-        PARALLEL_FANOUT_COUNT.incrementAndGet();
+        EdgeCleanFastOp.PARALLEL_FANOUT_COUNT.incrementAndGet();
         IntStream.range(0, chunkCount).parallel().forEach(chunk -> {
             if (interruptTarget != null && interruptTarget.isInterrupted()) {
                 return;

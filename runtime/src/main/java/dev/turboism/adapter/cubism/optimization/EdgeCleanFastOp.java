@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.optimization;
 
-import static dev.turboism.adapter.cubism.optimization.DownscaleFastOp.applyGreyRamp;
 import static dev.turboism.adapter.cubism.optimization.DownscaleFastOp.applyStockAlphaMask;
 import static dev.turboism.adapter.cubism.optimization.DownscaleFastOp.applyStockAlphaMaskRange;
 import static dev.turboism.adapter.cubism.optimization.DownscaleFastOp.buildBandMask;
@@ -441,6 +440,25 @@ public final class EdgeCleanFastOp {
 
     static long parallelFanoutCountForTest() {
         return PARALLEL_FANOUT_COUNT.get();
+    }
+
+    private static void applyGreyRamp(
+            final int[] pixels,
+            final int width,
+            final int height,
+            final boolean allowInnerParallel,
+            final Thread interruptTarget) {
+        DownscaleFastOp.applyGreyRamp(pixels, width, height, allowInnerParallel, interruptTarget);
+    }
+
+    private static void applyGreyRampVerticalStrip(
+            final int[] pixels,
+            final int width,
+            final int height,
+            final int xStart,
+            final int xEnd,
+            final Thread interruptTarget) {
+        DownscaleFastOp.applyGreyRampVerticalStrip(pixels, width, height, xStart, xEnd, interruptTarget);
     }
 
     static long whiteBandScratchAllocationCountForTest() {

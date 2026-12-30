@@ -80,6 +80,7 @@ final class ConfigMerge {
 
     static final String INSTALLATION_STATE_FILE = "cubism-installations.json";
     static final String TEMPLATE_RESOURCE = "/turboism/config.template.json";
+    static final long CURRENT_OPTIMIZATION_DEFAULTS_VERSION = 2L;
 
     static final class ConfigException extends Exception {
         ConfigException(String message) {

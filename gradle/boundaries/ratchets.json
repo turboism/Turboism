@@ -369,7 +369,7 @@
         "cubism/mirror/CubismMirrorHostHandles.java": 1056,
         "cubism/mirror/MirrorPoseAndParamSupport.java": 1035,
         "cubism/mirror/NativeMirrorSyncEngine.java": 1487,
-        "cubism/optimization/EdgeCleanFastOp.java": 1462,
+        "cubism/optimization/EdgeCleanFastOp.java": 1480,
         "cubism/optimization/FastPngEncoder.java": 1388,
         "cubism/optimization/RuntimeExportScope.java": 1041,
         "cubism/optimization/animation/AnimationAccelerationTransformer.java": 1230,
