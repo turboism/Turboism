@@ -11,6 +11,7 @@ import jdk.jfr.Threshold;
 final class NativeCommandJfrClock {
     static final String EVENT = "dev.turboism.validation.NativeCommandInvocation";
     static final String TOKEN = "T076_JFR_NATIVE_INVOCATION_V1";
+
     private NativeCommandJfrClock() {}
 
     @Name(EVENT)
@@ -33,9 +34,11 @@ final class NativeCommandJfrClock {
         public long afterReadEndEpochMillis;
     }
 
-    static NativeObserverFreeAutoConnect.Interval invokeMeasured(Method command, Object controller,
-            Object document, CommandCpuBoundary cpu, int cycle) throws Exception {
-        if (!SwingUtilities.isEventDispatchThread() || cycle < 1 || cycle > 3
+    static NativeObserverFreeAutoConnect.Interval invokeMeasured(
+            Method command, Object controller, Object document, CommandCpuBoundary cpu, int cycle) throws Exception {
+        if (!SwingUtilities.isEventDispatchThread()
+                || cycle < 1
+                || cycle > 3
                 || !TOKEN.equals(System.getProperty("turboism.validation.jfrNativeClock.optIn"))
                 || !FlightRecorder.isAvailable())
             throw new IllegalStateException("explicit task JFR invocation scope required");

@@ -41,10 +41,10 @@ public final class SessionGate {
     public static final long TRIGGER_POLL_MILLIS = 2_000L;
     /** Exit status a standalone probe reports when its trigger never arrives. */
     public static final int TRIGGER_TIMEOUT_HALT_CODE = 2;
+
     private static final String VALIDATION_PREFIX = "turboism.validation.";
     private static final String DEFAULT_TIMEOUT_MARKER = "PROBE_FLAG_TIMEOUT";
-    private static final String DEFAULT_SESSION_ENDED_MARKER =
-        "SESSION_GATE_FINISHED_WITHOUT_TRIGGER";
+    private static final String DEFAULT_SESSION_ENDED_MARKER = "SESSION_GATE_FINISHED_WITHOUT_TRIGGER";
 
     private SessionGate() {}
 
@@ -70,13 +70,11 @@ public final class SessionGate {
 
     /** The coordinator's per-step go-flag for this plugin (keyed by its state dir name). */
     public static Path goFlag(final Path pluginStateDir) {
-        return sessionDir(pluginStateDir).resolve("go")
-            .resolve(pluginStateDir.getFileName() + ".flag");
+        return sessionDir(pluginStateDir).resolve("go").resolve(pluginStateDir.getFileName() + ".flag");
     }
 
     public static Path doneMarker(final Path pluginStateDir) {
-        return sessionDir(pluginStateDir).resolve("steps")
-            .resolve(pluginStateDir.getFileName() + ".done");
+        return sessionDir(pluginStateDir).resolve("steps").resolve(pluginStateDir.getFileName() + ".done");
     }
 
     /**

@@ -1,10 +1,7 @@
 package dev.turboism.validation.meshhash;
 
-import java.io.IOException;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 
@@ -29,14 +26,12 @@ public final class MeshHashAgent {
     static final String TRIPLE_INTERNAL = "com/live2d/graphics3d/editableMesh/triangulation/l";
     static final String MESH_INTERNAL = "com/live2d/graphics3d/editableMesh/GEditableMesh2";
     private static final String MESH_UPDATE_DESCRIPTOR = "(Lcom/live2d/util/j/a;Z)V";
-    private static final String POINT_DESCRIPTOR =
-        "Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;";
+    private static final String POINT_DESCRIPTOR = "Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;";
     private static final String OPT_IN_TOKEN = "MESH_HASH_EXPLICIT_OPT_IN";
     private static final String MODE_PROBE = "probe";
     private static final String MODE_FIX = "fix";
 
-    private MeshHashAgent() {
-    }
+    private MeshHashAgent() {}
 
     public static void premain(final String ignored, final Instrumentation instrumentation) {
         try {
@@ -87,17 +82,19 @@ public final class MeshHashAgent {
     /** Selects the two reviewed host classes by exact internal name; everything else is untouched. */
     private static final class Transformer implements ClassFileTransformer {
         private final Config config;
-        private final CornerTripleHashPatcher patcher =
-            new CornerTripleHashPatcher(TRIPLE_INTERNAL, POINT_DESCRIPTOR);
+        private final CornerTripleHashPatcher patcher = new CornerTripleHashPatcher(TRIPLE_INTERNAL, POINT_DESCRIPTOR);
 
         Transformer(final Config config) {
             this.config = config;
         }
 
         @Override
-        public byte[] transform(final ClassLoader loader, final String className,
-                                final Class<?> classBeingRedefined, final java.security.ProtectionDomain domain,
-                                final byte[] classfileBuffer) {
+        public byte[] transform(
+                final ClassLoader loader,
+                final String className,
+                final Class<?> classBeingRedefined,
+                final java.security.ProtectionDomain domain,
+                final byte[] classfileBuffer) {
             if (classfileBuffer == null) return null;
             try {
                 if (TRIPLE_INTERNAL.equals(className)) {

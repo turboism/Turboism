@@ -5,9 +5,6 @@ import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
-import java.awt.image.DataBuffer;
-import java.awt.image.DataBufferByte;
-import java.awt.image.DataBufferInt;
 import java.util.Arrays;
 
 /**
@@ -28,33 +25,29 @@ public final class TiledDrawDelegate {
 
     private static final int TYPE_BYTE_GRAY = 10;
 
-    private TiledDrawDelegate() {
-    }
+    private TiledDrawDelegate() {}
 
-    public static void draw(BufferedImage dst, Graphics2D pageG, BufferedImage src,
-                            int x, int y) {
+    public static void draw(BufferedImage dst, Graphics2D pageG, BufferedImage src, int x, int y) {
         // s7: src copy target, same size/type as src — mirrors original.
-        BufferedImage s7 = jp.noids.util.UtCache.getBufferedImage(
-            src.getWidth(), src.getHeight(), src.getType());
+        BufferedImage s7 = jp.noids.util.UtCache.getBufferedImage(src.getWidth(), src.getHeight(), src.getType());
         BufferedImage s8 = null, s9 = null, s10 = null;
         Graphics2D g15 = null, g16 = null;
         try {
-            s8 = jp.noids.util.UtCache.getBufferedImage(
-                s7.getWidth(), s7.getHeight(), TYPE_BYTE_GRAY);
+            s8 = jp.noids.util.UtCache.getBufferedImage(s7.getWidth(), s7.getHeight(), TYPE_BYTE_GRAY);
 
             // bbox of the transformed tile in page space, clipped to page. The host pool
             // may return images larger than requested (type-keyed, >= w/h, <= 9x area), so
             // the box is computed from the union of the REAL s7/s8 bounds — matching the
             // original, whose draws cover each scratch's full extent.
             AffineTransform pageT = pageG.getTransform();
-            final Rectangle2D realRect = new Rectangle2D.Double(
-                x, y, s7.getWidth(), s7.getHeight());
-            Rectangle2D.union(realRect, new Rectangle2D.Double(
-                x, y, s8.getWidth(), s8.getHeight()), realRect);
+            final Rectangle2D realRect = new Rectangle2D.Double(x, y, s7.getWidth(), s7.getHeight());
+            Rectangle2D.union(realRect, new Rectangle2D.Double(x, y, s8.getWidth(), s8.getHeight()), realRect);
             Rectangle2D tr = pageT.createTransformedShape(realRect).getBounds2D();
             int bx, by, bw, bh;
-            if (Double.isNaN(tr.getX()) || Double.isNaN(tr.getY())
-                || Double.isNaN(tr.getWidth()) || Double.isNaN(tr.getHeight())) {
+            if (Double.isNaN(tr.getX())
+                    || Double.isNaN(tr.getY())
+                    || Double.isNaN(tr.getWidth())
+                    || Double.isNaN(tr.getHeight())) {
                 bx = by = bw = bh = 0;
             } else {
                 bx = (int) Math.floor(tr.getX()) - 1;
@@ -62,15 +55,21 @@ public final class TiledDrawDelegate {
                 bw = (int) Math.ceil(tr.getMaxX()) + 1 - bx;
                 bh = (int) Math.ceil(tr.getMaxY()) + 1 - by;
             }
-            if (bx < 0) { bw += bx; bx = 0; }
-            if (by < 0) { bh += by; by = 0; }
+            if (bx < 0) {
+                bw += bx;
+                bx = 0;
+            }
+            if (by < 0) {
+                bh += by;
+                by = 0;
+            }
             if (bw > dst.getWidth() - bx) bw = dst.getWidth() - bx;
             if (bh > dst.getHeight() - by) bh = dst.getHeight() - by;
 
             // Src-side work happens identically regardless of clipping — the
             // original copies + expands + builds the mask unconditionally.
-            jp.noids.graphics.f.a(src, s7, 0);          // raw raster copy
-            jp.noids.graphics.h.a(s7, 3);               // scanline edge fill, a<=3 threshold
+            jp.noids.graphics.f.a(src, s7, 0); // raw raster copy
+            jp.noids.graphics.h.a(s7, 3); // scanline edge fill, a<=3 threshold
 
             byte[] b11 = jp.noids.graphics.f.f(s8);
             int[] i12 = jp.noids.graphics.f.c(s7);
@@ -97,18 +96,18 @@ public final class TiledDrawDelegate {
             g16 = s9.createGraphics();
             g15 = s10.createGraphics();
 
-            jp.noids.graphics.f.a(s9, 0);               // bbox clear
+            jp.noids.graphics.f.a(s9, 0); // bbox clear
             Arrays.fill(b14, (byte) 0);
 
             AffineTransform shifted = new AffineTransform(pageT);
             shifted.preConcatenate(AffineTransform.getTranslateInstance(-bx, -by));
 
             g16.setTransform(shifted);
-            jp.noids.graphics.i.a(g16);                  // quality set, BICUBIC
+            jp.noids.graphics.i.a(g16); // quality set, BICUBIC
             g16.drawImage(s7, x, y, null);
 
             g15.setTransform(shifted);
-            jp.noids.graphics.i.c(g15);                  // quality set, BILINEAR
+            jp.noids.graphics.i.c(g15); // quality set, BILINEAR
             g15.drawImage(s8, x, y, null);
 
             // Merge only the requested bbox: s9/s10 may be pooled oversize images whose
@@ -123,7 +122,7 @@ public final class TiledDrawDelegate {
 
             AffineTransform oldT = pageG.getTransform();
             RenderingHints oldH = pageG.getRenderingHints();
-            jp.noids.graphics.i.b(pageG);                // speed set, NEAREST
+            jp.noids.graphics.i.b(pageG); // speed set, NEAREST
             pageG.setTransform(new AffineTransform());
             pageG.drawImage(s9, bx, by, null);
             pageG.setTransform(oldT);

@@ -54,6 +54,7 @@ abstract class EdgeOps {
     /** Models the production cancel exception propagation, not its type. */
     static final class ModeledCancel extends Exception {
         private static final long serialVersionUID = 1L;
+
         ModeledCancel() {
             super("modeled-cancel(jp.noids.framework.e.a)");
         }
@@ -71,18 +72,15 @@ abstract class EdgeOps {
     /** Models {@code j/a.d()} progress/cancel points; positions must match. */
     void progress() throws ModeledCancel {
         events.add("progress.d");
-        if (progressCallsUntilCancel != Integer.MAX_VALUE
-            && --progressCallsUntilCancel < 0) {
+        if (progressCallsUntilCancel != Integer.MAX_VALUE && --progressCallsUntilCancel < 0) {
             throw new ModeledCancel();
         }
     }
 
     /** Batch boundary hook; the indexed candidate builds its temporary index here. */
-    void beginBatch() {
-    }
+    void beginBatch() {}
 
-    void endBatch() {
-    }
+    void endBatch() {}
 
     /** Whether a batch-local index is currently live; always false for the reference. */
     boolean batchIndexActive() {
@@ -93,8 +91,7 @@ abstract class EdgeOps {
 
     /** Kotlin Intrinsics.checkNotNullParameter shape (stdlib 1.7.21 → NPE). */
     static NullPointerException nullTypeException() {
-        return new NullPointerException(
-            "Parameter specified as non-null is null: "
+        return new NullPointerException("Parameter specified as non-null is null: "
                 + "method GEditableMesh2.addEdgeIfNotExists, parameter type");
     }
 

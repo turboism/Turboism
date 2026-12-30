@@ -77,15 +77,22 @@ public final class PluginSmokeHostValidationPlugin implements TurboismPlugin {
     private void runSmoke() {
         final String targetDir = System.getProperty(TARGET_DIR_PROPERTY, "").trim();
         final String targetId = System.getProperty(TARGET_ID_PROPERTY, "").trim();
-        final String targetUiMode = System.getProperty(TARGET_UI_MODE_PROPERTY, "none").trim();
+        final String targetUiMode =
+                System.getProperty(TARGET_UI_MODE_PROPERTY, "none").trim();
 
         final StringBuilder report = new StringBuilder();
         report.append("probe=plugin-smoke-host-probe\n");
         report.append("probeKind=lifecycle-smoke\n");
         report.append("probeScope=lifecycle-service-ui-smoke\n");
-        report.append("targetPluginDir=").append(ProbeAssertions.singleLine(targetDir)).append('\n');
-        report.append("targetPluginId=").append(ProbeAssertions.singleLine(targetId)).append('\n');
-        report.append("targetPluginUiMode=").append(ProbeAssertions.singleLine(targetUiMode)).append('\n');
+        report.append("targetPluginDir=")
+                .append(ProbeAssertions.singleLine(targetDir))
+                .append('\n');
+        report.append("targetPluginId=")
+                .append(ProbeAssertions.singleLine(targetId))
+                .append('\n');
+        report.append("targetPluginUiMode=")
+                .append(ProbeAssertions.singleLine(targetUiMode))
+                .append('\n');
 
         try {
             assertions.record(
@@ -162,7 +169,8 @@ public final class PluginSmokeHostValidationPlugin implements TurboismPlugin {
                 0,
                 errors.isEmpty()
                         ? "0"
-                        : errors.size() + ":" + errors.get(0).code() + ":" + errors.get(0).message(),
+                        : errors.size() + ":" + errors.get(0).code() + ":"
+                                + errors.get(0).message(),
                 errors.isEmpty() ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
     }
 
@@ -185,8 +193,8 @@ public final class PluginSmokeHostValidationPlugin implements TurboismPlugin {
         assertions.record(
                 "ui.edtResponsive",
                 "visibleFrames>=1",
-                "visibleFrames=" + visibleFrames.get() + ",visibleWindows=" + visibleWindows.get()
-                        + ",uiMode=" + targetUiMode,
+                "visibleFrames=" + visibleFrames.get() + ",visibleWindows=" + visibleWindows.get() + ",uiMode="
+                        + targetUiMode,
                 visibleFrames.get() >= 1 ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
     }
 

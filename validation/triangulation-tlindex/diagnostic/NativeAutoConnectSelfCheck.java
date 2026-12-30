@@ -6,7 +6,9 @@ import javax.swing.SwingUtilities;
 /** Guard/dispatch checks only; real editor command behavior remains a host test. */
 public final class NativeAutoConnectSelfCheck {
     private static int checks;
+
     private NativeAutoConnectSelfCheck() {}
+
     public static void main(String[] args) throws Exception {
         Object a = new String("same"), b = new String("same");
         require(NativeAutoConnect.sameIdentities(List.of(a, b), List.of(b, a)));
@@ -26,7 +28,9 @@ public final class NativeAutoConnectSelfCheck {
         try {
             NativeAutoConnect.invokeNamed(commands, "failure");
             throw new AssertionError("native error not propagated");
-        } catch (UnsupportedOperationException expected) { checks++; }
+        } catch (UnsupportedOperationException expected) {
+            checks++;
+        }
         File fixture = new File("/tmp/autoconnect-owned.cmo3");
         CountingFile actual = new CountingFile(fixture.getPath());
         Controller controller = new Controller(actual);
@@ -55,53 +59,110 @@ public final class NativeAutoConnectSelfCheck {
         reject(() -> ref.get().verifyFixture(fixture));
         System.out.println("Native auto-connect guard checks PASS: " + checks);
     }
+
     public static final class Controller {
         private File file;
-        Controller(File file) { this.file = file; }
-        public Controller getCurrentDoc() { return this; }
-        public Controller getFileContent() { return this; }
-        public File getFile() { return file; }
-        public Object getCurrentEditMode() { return this; }
+
+        Controller(File file) {
+            this.file = file;
+        }
+
+        public Controller getCurrentDoc() {
+            return this;
+        }
+
+        public Controller getFileContent() {
+            return this;
+        }
+
+        public File getFile() {
+            return file;
+        }
+
+        public Object getCurrentEditMode() {
+            return this;
+        }
     }
+
     public static final class CountingFile extends File {
         private static final long serialVersionUID = 1L;
         int canonicalCalls;
-        CountingFile(String path) { super(path); }
-        @Override public File getCanonicalFile() throws java.io.IOException {
+
+        CountingFile(String path) {
+            super(path);
+        }
+
+        @Override
+        public File getCanonicalFile() throws java.io.IOException {
             if (SwingUtilities.isEventDispatchThread()) throw new AssertionError("filesystem I/O on EDT");
             canonicalCalls++;
             return super.getCanonicalFile();
         }
     }
+
     private static void onEdt(Action action) throws Exception {
         AtomicReference<Throwable> failure = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> {
-            try { action.run(); } catch (Throwable problem) { failure.set(problem); }
+            try {
+                action.run();
+            } catch (Throwable problem) {
+                failure.set(problem);
+            }
         });
         if (failure.get() != null) throw new AssertionError("EDT checks failed", failure.get());
     }
+
     public static final class Panel {}
+
     public static class BasePanelMode {
-        public Object getToolPanel() { return null; }
+        public Object getToolPanel() {
+            return null;
+        }
     }
+
     public static final class PanelMode extends BasePanelMode {
         final Panel panel = new Panel();
-        @Override public Panel getToolPanel() { return panel; }
+
+        @Override
+        public Panel getToolPanel() {
+            return panel;
+        }
     }
+
     public static final class Commands {
         boolean option;
-        public void option(boolean value) { option = value; }
-        public int number(int value) { return value; }
+
+        public void option(boolean value) {
+            option = value;
+        }
+
+        public int number(int value) {
+            return value;
+        }
+
         public void ambiguous(CharSequence value) {}
+
         public void ambiguous(java.io.Serializable value) {}
-        public void failure() { throw new UnsupportedOperationException("native"); }
+
+        public void failure() {
+            throw new UnsupportedOperationException("native");
+        }
     }
-    private interface Action { void run() throws Exception; }
+
+    private interface Action {
+        void run() throws Exception;
+    }
+
     private static void reject(Action action) throws Exception {
-        try { action.run(); }
-        catch (IllegalStateException expected) { checks++; return; }
+        try {
+            action.run();
+        } catch (IllegalStateException expected) {
+            checks++;
+            return;
+        }
         throw new AssertionError("expected rejection");
     }
+
     private static void require(boolean value) {
         if (!value) throw new AssertionError("check failed");
         checks++;

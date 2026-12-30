@@ -42,8 +42,10 @@ public final class ActiveModelGate {
         final CompletableFuture<CubismModel> ready = new CompletableFuture<>();
         final Runnable probe = () -> tryComplete(context, ready);
         final EventBus eventBus = context.eventBus();
-        try (Registration docAfter = eventBus.subscribe(ProjectDocumentLifecycleEvent.After.class, event -> probe.run());
-                Registration fileAfter = eventBus.subscribe(ProjectFileLifecycleEvent.After.class, event -> probe.run());
+        try (Registration docAfter =
+                        eventBus.subscribe(ProjectDocumentLifecycleEvent.After.class, event -> probe.run());
+                Registration fileAfter =
+                        eventBus.subscribe(ProjectFileLifecycleEvent.After.class, event -> probe.run());
                 Registration activity = eventBus.subscribe(CubismActivityChangedEvent.class, event -> probe.run())) {
             probe.run();
             if (ready.isDone()) {
