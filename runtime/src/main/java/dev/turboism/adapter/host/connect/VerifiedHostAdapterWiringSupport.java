@@ -880,7 +880,7 @@ public final class VerifiedHostAdapterWiringSupport {
      *
      * @param resolver primary editor resolver
      * @param toolbar optional toolbar material
-     * @param panel optional panel material
+     * @param panelResolver optional panel resolver
      * @param topMenu optional top-menu material
      * @param controlAppearance optional control-appearance resolver
      * @param overlay optional overlay material

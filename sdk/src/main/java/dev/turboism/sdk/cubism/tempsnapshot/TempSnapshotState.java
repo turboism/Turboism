@@ -25,6 +25,12 @@ public record TempSnapshotState(
 
     /**
      * Defensive copy for {@code slots}.
+     *
+     * @param available {@code true} when the host snapshot slice is bound and a modeling view is active
+     * @param modelingViewActive {@code true} when the active Cubism Editor view is a modeling view
+     * @param slots immutable per-slot states (4 entries when {@code available}, empty otherwise)
+     * @param visibleSlotIndex zero-based index of the currently visible snapshot slot, or {@code -1} if none
+     * @param pendingSaveSlotIndex zero-based index of a slot with a pending save capture, or {@code -1} if none
      */
     public TempSnapshotState {
         slots = List.copyOf(Objects.requireNonNull(slots, "slots"));

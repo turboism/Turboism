@@ -17,6 +17,11 @@ public record TempSnapshotOperationResult(
 
     /**
      * Validates non-null result components.
+     *
+     * @param status outcome status of the operation
+     * @param slotIndex zero-based target slot index ({@code 0..3}), or {@code -1} when not slot-specific
+     * @param state refreshed temporary snapshot state captured after the operation
+     * @param detail bounded human-readable description of the outcome
      */
     public TempSnapshotOperationResult {
         Objects.requireNonNull(status, "status");
