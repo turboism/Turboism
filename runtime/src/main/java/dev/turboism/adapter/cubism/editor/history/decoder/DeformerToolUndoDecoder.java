@@ -115,17 +115,7 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
             final HistoryDecoderCallSites handles,
             final Object entry,
             final WriterFootprint.TargetCollector collector) {
-        if (!resolver.hasAlias(AUTO_FACE_OBJ)) {
-            collector.withholdSelf();
-            return;
-        }
-        final Object controller;
-        try {
-            controller = handles.methodByAlias(AUTO_FACE_OBJ).invoke(entry);
-        } catch (RuntimeException unavailable) {
-            collector.withholdSelf();
-            return;
-        }
+        final Object controller = safeInvoke(resolver, handles, AUTO_FACE_OBJ, entry);
         if (controller == null) {
             collector.withholdSelf();
             return;
@@ -138,13 +128,7 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
             final HistoryDecoderCallSites handles,
             final Object entry,
             final WriterFootprint.TargetCollector collector) {
-        final Object deformer;
-        try {
-            deformer = handles.methodByAlias(ORIGINAL_SHAPE_DEFORMER).invoke(entry);
-        } catch (RuntimeException unavailable) {
-            collector.withholdSelf();
-            return;
-        }
+        final Object deformer = safeInvoke(resolver, handles, ORIGINAL_SHAPE_DEFORMER, entry);
         if (deformer == null) {
             collector.withholdSelf();
             return;
@@ -509,7 +493,22 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         }
         try {
             return HistoryDecoderCallSites.withHandles(
-                    resolver, handles -> handles.methodByAlias(alias).invoke(receiver));
+                    resolver, handles -> safeInvoke(resolver, handles, alias, receiver));
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private static Object safeInvoke(
+            final VerifiedMemberResolver resolver,
+            final HistoryDecoderCallSites handles,
+            final String alias,
+            final Object receiver) {
+        if (receiver == null || !resolver.hasAlias(alias)) {
+            return null;
+        }
+        try {
+            return handles.methodByAlias(alias).invoke(receiver);
         } catch (RuntimeException unavailable) {
             return null;
         }
