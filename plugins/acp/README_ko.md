@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.38
+version: 0.68.39
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.38` |
+| 버전 | `0.68.39` |
 | 플러그인 ID | `dev.turboism.plugin.acp` |
 | 카테고리 | `integration` |
 | 태그 | automation, acp, agent |
@@ -148,6 +148,12 @@ interface: swing
 - **세션을 불러올 수 없음**: 저장된 영구 세션이 만료되었을 수 있으며 플러그인이 자동으로 새 세션으로 폴백합니다.
 
 ## 변경 이력
+
+### 0.68.39
+
+- 컨텍스트 메뉴나 왼쪽 스와이프로 세션을 삭제하기 전에 확인 대화상자를 표시하며, 고정된 세션에는 경고를 표시하고 기본 버튼을 취소로 설정했습니다.
+- 세션을 Markdown 파일로 내보낼 때 기존 파일이 있으면 덮어쓰기 확인 대화상자를 표시하도록 했습니다.
+- 사이드바 검색 빈 상태에 **검색 지우기** 버튼을 추가하여 일치하지 않는 검색어를 빠르게 초기화할 수 있게 했습니다.
 
 ### 0.68.38
 

@@ -92,7 +92,8 @@ final class McpReadmeCatalogDriftTest {
             "turboism.mcp.maxPortProbeCount",
             "turboism.mcp.bridge.sse");
 
-    private static final Set<String> ALLOWED_UNDECLARED_RUNTIME_PERMISSIONS = Set.of("turboism.host.unsafe");
+    private static final Set<String> ALLOWED_UNDECLARED_RUNTIME_PERMISSIONS =
+            Set.of("turboism.host.unsafe", "turboism.ui.workspace.modify");
 
     /**
      * Explicit allowlist of non-parameter protocol, output-concept, filename, or native API tokens

@@ -326,7 +326,7 @@
         "cubism/editor/timeline/ProjectedScene.java": 1122,
         "cubism/editor/timeline/TimelineAnimationCallSites.java": 1404,
         "cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java": 1103,
-        "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1748,
+        "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1744,
         "cubism/editor/warp/EditorWarpMirrorAccess.java": 1527,
         "cubism/integration/EditApiRouter.java": 1137,
         "cubism/mesh/NativeMeshMirrorBridge.java": 1645,
@@ -442,7 +442,7 @@
     "kernel": {
       "legacyFileLimits": {
         "KernelRuntime.java": 1147,
-        "LocalPluginRuntime.java": 1189
+        "LocalPluginRuntime.java": 1188
       }
     },
     "keybinding": {
@@ -570,14 +570,13 @@
         "dev/turboism/plugin/mcp/domain/common/McpKeyformWritePlan.java": 1101,
         "dev/turboism/plugin/mcp/domain/common/McpTransactionDomain.java": 1078,
         "dev/turboism/plugin/mcp/domain/keyform/McpKeyformHead3dProjector.java": 1061,
-        "dev/turboism/plugin/mcp/domain/keyform/McpKeyformWriteDomain.java": 1043,
         "dev/turboism/plugin/mcp/domain/mesh/McpArtMeshGeometryDomain.java": 1129,
         "dev/turboism/plugin/mcp/domain/mesh/McpArtMeshGeometrySchemas.java": 1125,
         "dev/turboism/plugin/mcp/domain/mesh/McpArtPathDomain.java": 1175,
         "dev/turboism/plugin/mcp/domain/mesh/McpAtlasDomain.java": 1084,
         "dev/turboism/plugin/mcp/domain/session/McpHistoryCommandDomain.java": 1079,
         "dev/turboism/plugin/mcp/domain/session/McpParameterControllerDomain.java": 1014,
-        "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1197,
+        "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1169,
         "dev/turboism/plugin/mcp/domain/session/McpPsdRoundTripDomain.java": 1036,
         "dev/turboism/plugin/mcp/domain/session/McpSpatialSummaryDomain.java": 1032,
         "dev/turboism/plugin/mcp/geometry/McpAnimationFrameEvaluator.java": 1354,
