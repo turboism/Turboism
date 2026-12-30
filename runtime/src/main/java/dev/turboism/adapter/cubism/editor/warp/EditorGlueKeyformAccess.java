@@ -318,7 +318,8 @@ final class EditorGlueKeyformAccess implements GlueKeyform {
     }
 
     private void setNativeIntensity(final Object target, final float intensity) {
-        resolver.invoke("cubism.editor-model.glue-form.set-intensity", target, Float.valueOf(intensity));
+        EditorDeformerEvaluationSupport.runWithWarpSites(
+                resolver, sites -> sites.glueFormSetIntensity().invoke(target, Float.valueOf(intensity)));
     }
 
     private Form target(final GlueAuthoringSnapshot snapshot) {

@@ -33,8 +33,14 @@ public final class McpVisualInspectSchemas {
     public static final int MAX_TARGET_PARTS = 64;
     /** Constant or field for max pick points. */
     public static final int MAX_PICK_POINTS = 64;
+    /** Constant or field for max pick rects. */
+    public static final int MAX_PICK_RECTS = 32;
     /** Constant or field for max hits per point. */
     public static final int MAX_HITS_PER_POINT = 64;
+    /** Constant or field for max hits per rect. */
+    public static final int MAX_HITS_PER_RECT = 128;
+    /** Constant or field for max pose parameters. */
+    public static final int MAX_POSE_PARAMETERS = 256;
     /** Constant or field for max pick radius px. */
     public static final double MAX_PICK_RADIUS_PX = 64.0;
 
@@ -167,6 +173,7 @@ public final class McpVisualInspectSchemas {
         final Map<String, Object> input = object(
                 properties(
                         entry("points", nonEmptyBoundedArray(pointSchema(), MAX_PICK_POINTS)),
+                        entry("rects", nonEmptyBoundedArray(modelRoiSchema(), MAX_PICK_RECTS)),
                         entry("coordinateSpace", enumSchema(COORDINATE_SPACES)),
                         entry("modelToPixelTransform", pickTransformInputSchema()),
                         entry("radiusPx", boundedNumber(0.0, MAX_PICK_RADIUS_PX)),
@@ -174,17 +181,24 @@ public final class McpVisualInspectSchemas {
                         entry("includeHidden", booleanSchema()),
                         entry("includeTransparent", booleanSchema()),
                         entry("maxHitsPerPoint", boundedInt(1, MAX_HITS_PER_POINT)),
+                        entry("maxHitsPerRect", boundedInt(1, MAX_HITS_PER_RECT)),
                         entry("targetIds", boundedArray(id(), MAX_TARGET_ART_MESHES)),
+                        entry(
+                                "parameters",
+                                linked(
+                                        entry("type", "object"),
+                                        entry("additionalProperties", numberSchema()),
+                                        entry("maxProperties", MAX_POSE_PARAMETERS))),
                         entry("expectedState", McpRenderDomain.bindingSchema())),
-                List.of("points"));
+                List.of());
         return definition(
                 McpVisualInspectDomain.PICK,
-                "Pick ArtMeshes and deformer chains from pixel or model coordinates",
-                "Resolves one or more pixel-space points (using modelToPixelTransform from turboism.render.inspect, "
-                        + "pose_grid, deformer, or art_mesh) or model-space points against evaluated ArtMesh triangles on the CPU. "
-                        + "Returns intersecting ArtMeshes in top-to-bottom draw order with triangle index, barycentric "
-                        + "coordinates, sampled texture alpha, effective alpha, and parent Deformer and Part chains. "
-                        + "Read-only; never modifies model state or Undo history.",
+                "Pick ArtMeshes and deformer chains from points or rects",
+                "Resolves one or more pixel-space or model-space points and/or rectangular regions (rects) against "
+                        + "evaluated ArtMesh triangles on the CPU, with optional detached parameter pose overrides "
+                        + "(parameters) evaluated off the UI thread without mutating live parameters or Undo history. "
+                        + "Returns intersecting ArtMeshes in front-to-back draw order with geometry/alpha details and "
+                        + "parent Deformer and Part chains. Read-only.",
                 input,
                 pickOutput());
     }
@@ -753,6 +767,46 @@ public final class McpVisualInspectSchemas {
                         entry("hitCount", nonNegativeInteger()),
                         entry("hits", array(hitRow))),
                 List.of("queryPoint", "modelPoint", "hitCount", "hits"));
+        final Map<String, Object> rectHitRow = object(
+                properties(
+                        entry("artMeshId", stringSchema()),
+                        entry("name", stringSchema()),
+                        entry("drawOrder", nonNegativeInteger()),
+                        entry("opacity", numberSchema()),
+                        entry("visibleInHierarchy", booleanSchema()),
+                        entry("boundsModel", modelRoiSchema()),
+                        entry("intersectionBoundsModel", modelRoiSchema()),
+                        entry("intersectingTriangleCount", nonNegativeInteger()),
+                        entry("sampleModelPoint", pointSchema()),
+                        entry("sampledAlpha", nullable(numberSchema())),
+                        entry("effectiveAlpha", numberSchema()),
+                        entry("parentDeformerId", nullableString()),
+                        entry("deformerChain", array(deformerChainNode)),
+                        entry("parentPartId", nullableString()),
+                        entry("partChain", array(partChainNode))),
+                List.of(
+                        "artMeshId",
+                        "name",
+                        "drawOrder",
+                        "opacity",
+                        "visibleInHierarchy",
+                        "boundsModel",
+                        "intersectionBoundsModel",
+                        "intersectingTriangleCount",
+                        "sampleModelPoint",
+                        "sampledAlpha",
+                        "effectiveAlpha",
+                        "parentDeformerId",
+                        "deformerChain",
+                        "parentPartId",
+                        "partChain"));
+        final Map<String, Object> rectResult = object(
+                properties(
+                        entry("queryRect", modelRoiSchema()),
+                        entry("modelRect", modelRoiSchema()),
+                        entry("hitCount", nonNegativeInteger()),
+                        entry("hits", array(rectHitRow))),
+                List.of("queryRect", "modelRect", "hitCount", "hits"));
         final Map<String, Object> props = new LinkedHashMap<>();
         props.put("ok", constant(true));
         props.put("state", McpRenderDomain.bindingSchema());
@@ -763,6 +817,7 @@ public final class McpVisualInspectSchemas {
         props.put("includeTransparent", booleanSchema());
         props.put("evaluatedMeshCount", nonNegativeInteger());
         props.put("results", array(pointResult));
+        props.put("rectResults", array(rectResult));
         return oneOf(object(Map.copyOf(props), List.of("ok", "state", "coordinateSpace", "results")), errorOutput());
     }
 }

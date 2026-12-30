@@ -32,7 +32,7 @@ final class EditorDeformerMorphAccess {
 
     @FunctionalInterface
     interface PayloadWriter<P> {
-        void write(VerifiedMemberResolver resolver, Object form, P payload);
+        void write(GeneratedEditorWarpCallSites sites, Object form, P payload);
     }
 
     record Spec<F, P>(
@@ -91,11 +91,11 @@ final class EditorDeformerMorphAccess {
             if (before.keys.stream()
                             .anyMatch(k -> k.parameterGuid().equals(parameterGuid)
                                     && Math.abs(k.value() - key) <= parameter.epsilon())
-                    || !Boolean.TRUE.equals(resolver.invoke(
-                            "cubism.editor-model.morph-target-set.can-add-key",
-                            before.targetSet,
-                            parameter.source(),
-                            key))) throw new IllegalArgumentException(domain + " morph parameter already has a key");
+                    || !Boolean.TRUE.equals(EditorDeformerEvaluationSupport.withWarpSites(
+                            resolver,
+                            sites ->
+                                    sites.morphTargetSetCanAddKey().invoke(before.targetSet, parameter.source(), key))))
+                throw new IllegalArgumentException(domain + " morph parameter already has a key");
             var undo = new EditorArtMeshMorphUndo(resolver, source, before.forms, before.targetSet, current, refresh);
             Object[] created = new Object[1];
             Runnable unchanged = () -> {
@@ -111,27 +111,23 @@ final class EditorDeformerMorphAccess {
                     },
                     () -> {
                         unchanged.run();
-                        Object guid = resolver.invoke("cubism.editor-model.parameter-source.guid", parameter.source());
-                        Object utils = resolver.readStaticField("cubism.editor-model.morph-authoring-utils.instance");
-                        created[0] = resolver.invoke(
-                                "cubism.editor-model.morph-authoring-utils.create-key",
-                                utils,
-                                model,
-                                source,
-                                key,
-                                guid,
-                                null);
-                        if (created[0] == null)
-                            throw new IllegalStateException("native " + domain + " morph creation was cancelled");
-                        var seeded = read.get();
-                        // Native creation may interpolate another key. Write the requested absolute payload.
-                        if (!before.protectedSame(seeded) || seeded.keys.size() != before.keys.size() + 1)
-                            throw new IllegalStateException("native " + domain + " morph membership differs");
-                        Object form = seeded.formRefs.get(seeded.formRefs.size() - 1);
-                        if (payloadInput != null) {
-                            spec.writePayload().write(resolver, form, payloadInput);
-                        }
-                        resolver.invoke("cubism.editor-model.deformer-form.set-opacity", form, targetOpacity);
+                        EditorDeformerEvaluationSupport.runWithWarpSites(resolver, sites -> {
+                            Object guid = sites.parameterSourceGuid().invoke(parameter.source());
+                            Object utils = sites.morphAuthoringUtilsInstance().readStatic();
+                            created[0] =
+                                    sites.morphAuthoringUtilsCreateKey().invoke(utils, model, source, key, guid, null);
+                            if (created[0] == null)
+                                throw new IllegalStateException("native " + domain + " morph creation was cancelled");
+                            var seeded = read.get();
+                            // Native creation may interpolate another key. Write the requested absolute payload.
+                            if (!before.protectedSame(seeded) || seeded.keys.size() != before.keys.size() + 1)
+                                throw new IllegalStateException("native " + domain + " morph membership differs");
+                            Object form = seeded.formRefs.get(seeded.formRefs.size() - 1);
+                            if (payloadInput != null) {
+                                spec.writePayload().write(sites, form, payloadInput);
+                            }
+                            sites.deformerFormSetOpacity().invoke(form, targetOpacity);
+                        });
                         ExtendedInterpolationSync.rebuild(resolver, source);
                         // Verification reads stored forms and targets, not evaluated instances.
                         // Coalesce the expensive whole-model setup at the root commit.

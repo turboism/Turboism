@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.warp;
 
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -51,7 +52,7 @@ abstract class EditorDeformerMorphState<F, P> {
 
     @FunctionalInterface
     interface FormParser<F, M> {
-        F parse(VerifiedMemberResolver r, Object form, String id, M metadata);
+        F parse(GeneratedEditorWarpCallSites sites, Object form, String id, M metadata);
     }
 
     static void authorize(VerifiedMemberResolver r, Contract contract) {
@@ -73,124 +74,184 @@ abstract class EditorDeformerMorphState<F, P> {
             throw contract.unsupported().get();
     }
 
+    private record Captured<F>(
+            Object parent,
+            Object grid,
+            Object forms,
+            Object targets,
+            Object targetSet,
+            Object constraints,
+            String sourceGuid,
+            String baseGuid,
+            List<Object> extensions,
+            List<Object> bindingRefs,
+            List<Object> constraintEntries,
+            List<Object> formRefs,
+            List<Object> targetRefs,
+            Set<String> boundParameterGuids,
+            Set<String> ordinaryGuids,
+            Map<String, Object> ordinaryFormRefs,
+            Map<String, Stored<F>> stored,
+            Map<String, Parameter> parameters,
+            List<Key> keys,
+            EditorExtendedMorphSnapshot extendedMorphSnapshot,
+            Object deformerMetadata) {}
+
     <M> EditorDeformerMorphState(
             VerifiedMemberResolver r,
             Object source,
             Object modelSource,
             Object model,
             Contract contract,
-            BiFunction<VerifiedMemberResolver, Object, M> readMetadata,
+            BiFunction<GeneratedEditorWarpCallSites, Object, M> readMetadata,
             ToLongFunction<M> formUnitCount,
             FormParser<F, M> parseForm) {
         authorize(r, contract);
         this.unsupported = contract.unsupported();
         this.source = source;
-        if (!Boolean.FALSE.equals(
-                call(r, "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy", source)))
-            throw failUnsupported();
-        final Object extendedMorphSet =
-                call(r, "cubism.editor-model.parameter-controllable-source.extended-morph-set", source);
-        if (extendedMorphSet != null && !ExtendedInterpolationSync.isSupported(r, source)) throw failUnsupported();
-        this.extendedMorphSnapshot = EditorExtendedMorphSnapshot.capture(r, source, extendedMorphSet);
-        parent = call(r, "cubism.editor-model.parameter-controllable-source.target-deformer-source", source);
-        extensions = list(call(r, "cubism.editor-model.parameter-controllable-source.extensions", source));
-        sourceGuid = guid(r, call(r, "cubism.editor-model.deformer-source.guid", source));
-        M metadata = readMetadata.apply(r, source);
-        this.deformerMetadata = metadata;
-        grid = call(r, "cubism.editor-model.parameter-controllable.keyform-grid", source);
-        bindingRefs = list(call(r, "cubism.editor-model.keyform-grid.bindings", grid));
-        var defaultByBinding = EditorMorphGridSupport.defaultByBinding(r, bindingRefs, unsupported);
-        var boundParams = new HashSet<String>();
-        for (Object binding : bindingRefs) {
-            boundParams.add(guid(r, call(r, "cubism.editor-model.keyform-binding.parameter-guid", binding)));
-        }
-        boundParameterGuids = Set.copyOf(boundParams);
-        forms = call(r, contract.keyformsAlias(), source);
-        targetSet = call(r, "cubism.editor-model.parameter-controllable.morph-target-set", source);
-        if (call(r, "cubism.editor-model.morph-target-set.owner", targetSet) != source) throw failUnsupported();
-        targets = call(r, "cubism.editor-model.morph-target-set.morph-targets", targetSet);
-        if (!Boolean.FALSE.equals(call(r, "cubism.editor-model.native-list.immutable", forms))
-                || !Boolean.FALSE.equals(call(r, "cubism.editor-model.native-list.immutable", targets)))
-            throw failUnsupported();
-        constraints = call(r, "cubism.editor-model.morph-target-set.constraints", targetSet);
-        constraintEntries = list(call(r, "cubism.editor-model.morph-constraints.entries", constraints));
-        formRefs = list(forms);
-        targetRefs = list(targets);
-        long unitCount = formUnitCount.applyAsLong(metadata);
-        if (formRefs.isEmpty() || formRefs.size() > 1_000_000 / unitCount) throw failUnsupported();
-        var formMap = new LinkedHashMap<String, Stored<F>>();
-        var ordinaryForms = new LinkedHashMap<String, Object>();
-        String base = null;
-        for (Object form : formRefs) {
-            if (call(r, "cubism.editor-history.semantic.deformer-form.source", form) != source) throw failUnsupported();
-            Object formGuidObj = call(r, "cubism.editor-history.semantic.form.guid", form);
-            String id = formGuid(r, formGuidObj);
-            F parsed = parseForm.parse(r, form, id, metadata);
-            var state = new Stored<>(
-                    parsed,
-                    color(r, call(r, "cubism.editor-model.deformer-form.multiply-color", form)),
-                    color(r, call(r, "cubism.editor-model.deformer-form.screen-color", form)),
-                    nullableText(call(r, "cubism.editor-model.form.name", form)),
-                    nullableText(call(r, "cubism.editor-model.form.notes", form)));
-            formMap.putIfAbsent(id, state);
-            var cells = list(call(r, "cubism.editor-history.semantic.keyform-grid.forms-for-guid", grid, formGuidObj));
-            if (!cells.isEmpty()) {
-                ordinaryForms.putIfAbsent(id, form);
-                if (bindingRefs.isEmpty()) {
-                    if (base != null || cells.size() != 1) throw failUnsupported();
-                    if (!EditorMorphGridSupport.isDefaultGridRow(r, cells.get(0), defaultByBinding, unsupported))
-                        throw failUnsupported();
-                    base = id;
-                } else {
-                    for (Object cell : cells) {
-                        if (EditorMorphGridSupport.isDefaultGridRow(r, cell, defaultByBinding, unsupported)) {
-                            if (base != null && !base.equals(id)) throw failUnsupported();
-                            base = id;
+        final Captured<F> captured = EditorDeformerEvaluationSupport.withWarpSites(r, sites -> {
+            if (!Boolean.FALSE.equals(call(sites.parameterControllableSourceLockedInHierarchy(), source)))
+                throw failUnsupported();
+            final Object extendedMorphSet = call(sites.parameterControllableSourceExtendedMorphSet(), source);
+            if (extendedMorphSet != null && !ExtendedInterpolationSync.isSupported(r, source)) throw failUnsupported();
+            final EditorExtendedMorphSnapshot extSnapshot =
+                    EditorExtendedMorphSnapshot.capture(r, source, extendedMorphSet);
+            final Object parentVal = call(sites.parameterControllableSourceTargetDeformerSource(), source);
+            final List<Object> extensionsVal = list(call(sites.parameterControllableSourceExtensions(), source));
+            final String sourceGuidVal = guid(sites, call(sites.deformerSourceGuid(), source));
+            final M metadata = readMetadata.apply(sites, source);
+            final Object gridVal = call(sites.parameterControllableKeyformGrid(), source);
+            final List<Object> bindingRefsVal = list(call(sites.keyformGridBindings(), gridVal));
+            var defaultByBinding = EditorMorphGridSupport.defaultByBinding(r, bindingRefsVal, unsupported);
+            var boundParams = new HashSet<String>();
+            for (Object binding : bindingRefsVal) {
+                boundParams.add(guid(sites, call(sites.keyformBindingParameterGuid(), binding)));
+            }
+            final Set<String> boundParameterGuidsVal = Set.copyOf(boundParams);
+            final Object formsVal =
+                    switch (contract.keyformsAlias()) {
+                        case "cubism.editor-model.warp-source.keyforms" -> call(sites.warpSourceKeyforms(), source);
+                        case "cubism.editor-model.rotation-source.keyforms" ->
+                            call(sites.rotationSourceKeyforms(), source);
+                        default ->
+                            throw new IllegalArgumentException(
+                                    "Unsupported keyforms alias: " + contract.keyformsAlias());
+                    };
+            final Object targetSetVal = call(sites.parameterControllableMorphTargetSet(), source);
+            if (call(sites.morphTargetSetOwner(), targetSetVal) != source) throw failUnsupported();
+            final Object targetsVal = call(sites.morphTargetSetMorphTargets(), targetSetVal);
+            if (!Boolean.FALSE.equals(call(sites.nativeListImmutable(), formsVal))
+                    || !Boolean.FALSE.equals(call(sites.nativeListImmutable(), targetsVal))) throw failUnsupported();
+            final Object constraintsVal = call(sites.morphTargetSetConstraints(), targetSetVal);
+            final List<Object> constraintEntriesVal = list(call(sites.morphConstraintsEntries(), constraintsVal));
+            final List<Object> formRefsVal = list(formsVal);
+            final List<Object> targetRefsVal = list(targetsVal);
+            long unitCount = formUnitCount.applyAsLong(metadata);
+            if (formRefsVal.isEmpty() || formRefsVal.size() > 1_000_000 / unitCount) throw failUnsupported();
+            var formMap = new LinkedHashMap<String, Stored<F>>();
+            var ordinaryForms = new LinkedHashMap<String, Object>();
+            String base = null;
+            for (Object form : formRefsVal) {
+                if (call(sites.deformerFormSource(), form) != source) throw failUnsupported();
+                Object formGuidObj = call(sites.formGuid(), form);
+                String id = formGuid(sites, formGuidObj);
+                F parsed = parseForm.parse(sites, form, id, metadata);
+                var state = new Stored<>(
+                        parsed,
+                        color(sites, call(sites.deformerFormMultiplyColor(), form)),
+                        color(sites, call(sites.deformerFormScreenColor(), form)),
+                        nullableText(call(sites.formName(), form)),
+                        nullableText(call(sites.formNotes(), form)));
+                formMap.putIfAbsent(id, state);
+                var cells = list(call(sites.keyformGridFormsForGuid(), gridVal, formGuidObj));
+                if (!cells.isEmpty()) {
+                    ordinaryForms.putIfAbsent(id, form);
+                    if (bindingRefsVal.isEmpty()) {
+                        if (base != null || cells.size() != 1) throw failUnsupported();
+                        if (!EditorMorphGridSupport.isDefaultGridRow(r, cells.get(0), defaultByBinding, unsupported))
+                            throw failUnsupported();
+                        base = id;
+                    } else {
+                        for (Object cell : cells) {
+                            if (EditorMorphGridSupport.isDefaultGridRow(r, cell, defaultByBinding, unsupported)) {
+                                if (base != null && !base.equals(id)) throw failUnsupported();
+                                base = id;
+                            }
                         }
                     }
                 }
             }
-        }
-        if (base == null) throw failUnsupported();
-        baseGuid = base;
-        ordinaryGuids = Set.copyOf(ordinaryForms.keySet());
-        ordinaryFormRefs = Map.copyOf(ordinaryForms);
-        stored = Map.copyOf(formMap);
-        var ps = new LinkedHashMap<String, Parameter>();
-        for (Object p : list(call(
-                r,
-                "cubism.editor-model.parameter-set.parameters",
-                call(r, "cubism.editor-model.model.parameter-set", model)))) {
-            Object def = call(r, "cubism.editor-model.parameter.source", p);
-            if (call(r, "cubism.editor-model.parameter-source.model-source", def) != modelSource)
-                throw failUnsupported();
-            String id = guid(r, call(r, "cubism.editor-model.parameter-source.guid", def));
-            var parameter = new Parameter(
-                    def,
-                    text(call(
-                            r,
-                            "cubism.editor-model.id.value",
-                            call(r, "cubism.editor-model.parameter-source.id", def))),
-                    nullableText(call(r, "cubism.editor-model.parameter-source.name", def)),
-                    bool(call(r, "cubism.editor-model.parameter-source.morph-target", def)),
-                    bool(call(r, "cubism.editor-model.parameter-source.repeat", def)),
-                    number(call(r, "cubism.editor-model.parameter-source.minimum", def)),
-                    number(call(r, "cubism.editor-model.parameter-source.default", def)),
-                    number(call(r, "cubism.editor-model.parameter-source.maximum", def)),
-                    number(call(r, "cubism.editor-model.parameter-source.snap-epsilon", def)),
-                    number(call(r, "cubism.editor-model.parameter.value", p)));
-            if (ps.put(id, parameter) != null) throw failUnsupported();
-        }
-        parameters = Map.copyOf(ps);
-        var ks = new ArrayList<Key>();
-        for (Object target : targetRefs) {
-            if (call(r, "cubism.editor-model.morph-target.owner", target) != source) throw failUnsupported();
-            ks.add(new Key(
-                    guid(r, call(r, "cubism.editor-model.morph-target.parameter-guid", target)),
-                    number(call(r, "cubism.editor-model.morph-target.key-value", target)),
-                    formGuid(r, call(r, "cubism.editor-model.morph-target.keyform-guid", target))));
-        }
-        keys = List.copyOf(ks);
+            if (base == null) throw failUnsupported();
+            var ps = new LinkedHashMap<String, Parameter>();
+            for (Object p : list(call(sites.parameterSetParameters(), call(sites.modelParameterSet(), model)))) {
+                Object def = call(sites.parameterSource(), p);
+                if (call(sites.parameterSourceModelSource(), def) != modelSource) throw failUnsupported();
+                String id = guid(sites, call(sites.parameterSourceGuid(), def));
+                var parameter = new Parameter(
+                        def,
+                        text(call(sites.idValue(), call(sites.parameterSourceId(), def))),
+                        nullableText(call(sites.parameterSourceName(), def)),
+                        bool(call(sites.parameterSourceMorphTarget(), def)),
+                        bool(call(sites.parameterSourceRepeat(), def)),
+                        number(call(sites.parameterSourceMinimum(), def)),
+                        number(call(sites.parameterSourceDefault(), def)),
+                        number(call(sites.parameterSourceMaximum(), def)),
+                        number(call(sites.parameterSourceSnapEpsilon(), def)),
+                        number(call(sites.parameterValue(), p)));
+                if (ps.put(id, parameter) != null) throw failUnsupported();
+            }
+            var ks = new ArrayList<Key>();
+            for (Object target : targetRefsVal) {
+                if (call(sites.morphTargetOwner(), target) != source) throw failUnsupported();
+                ks.add(new Key(
+                        guid(sites, call(sites.morphTargetParameterGuid(), target)),
+                        number(call(sites.morphTargetKeyValue(), target)),
+                        formGuid(sites, call(sites.morphTargetKeyformGuid(), target))));
+            }
+            return new Captured<>(
+                    parentVal,
+                    gridVal,
+                    formsVal,
+                    targetsVal,
+                    targetSetVal,
+                    constraintsVal,
+                    sourceGuidVal,
+                    base,
+                    extensionsVal,
+                    bindingRefsVal,
+                    constraintEntriesVal,
+                    formRefsVal,
+                    targetRefsVal,
+                    boundParameterGuidsVal,
+                    Set.copyOf(ordinaryForms.keySet()),
+                    Map.copyOf(ordinaryForms),
+                    Map.copyOf(formMap),
+                    Map.copyOf(ps),
+                    List.copyOf(ks),
+                    extSnapshot,
+                    metadata);
+        });
+        this.parent = captured.parent();
+        this.grid = captured.grid();
+        this.forms = captured.forms();
+        this.targets = captured.targets();
+        this.targetSet = captured.targetSet();
+        this.constraints = captured.constraints();
+        this.sourceGuid = captured.sourceGuid();
+        this.baseGuid = captured.baseGuid();
+        this.extensions = captured.extensions();
+        this.bindingRefs = captured.bindingRefs();
+        this.constraintEntries = captured.constraintEntries();
+        this.formRefs = captured.formRefs();
+        this.targetRefs = captured.targetRefs();
+        this.boundParameterGuids = captured.boundParameterGuids();
+        this.ordinaryGuids = captured.ordinaryGuids();
+        this.ordinaryFormRefs = captured.ordinaryFormRefs();
+        this.stored = captured.stored();
+        this.parameters = captured.parameters();
+        this.keys = captured.keys();
+        this.extendedMorphSnapshot = captured.extendedMorphSnapshot();
+        this.deformerMetadata = captured.deformerMetadata();
     }
 
     final <M> M metadata(Class<M> type) {
@@ -319,8 +380,8 @@ abstract class EditorDeformerMorphState<F, P> {
         return true;
     }
 
-    static Object call(VerifiedMemberResolver r, String alias, Object owner, Object... args) {
-        return r.invoke(alias, Objects.requireNonNull(owner, alias), args);
+    static Object call(VerifiedMethodCallSite site, Object owner, Object... args) {
+        return site.invoke(Objects.requireNonNull(owner, "owner"), args);
     }
 
     static float number(Object v, Supplier<UnsupportedOperationException> failure) {
@@ -339,20 +400,20 @@ abstract class EditorDeformerMorphState<F, P> {
         return unsupported.get();
     }
 
-    private String guid(VerifiedMemberResolver r, Object value) {
-        return text(call(r, "cubism.editor-model.guid.value", value));
+    private String guid(GeneratedEditorWarpCallSites sites, Object value) {
+        return text(call(sites.guidValue(), value));
     }
 
-    private String formGuid(VerifiedMemberResolver r, Object value) {
-        return text(call(r, "cubism.editor-model.form-guid.value", value));
+    private String formGuid(GeneratedEditorWarpCallSites sites, Object value) {
+        return text(call(sites.formGuidValue(), value));
     }
 
-    private List<Float> color(VerifiedMemberResolver r, Object c) {
+    private List<Float> color(GeneratedEditorWarpCallSites sites, Object c) {
         return List.of(
-                number(call(r, "cubism.editor-model.float-color.red", c)),
-                number(call(r, "cubism.editor-model.float-color.green", c)),
-                number(call(r, "cubism.editor-model.float-color.blue", c)),
-                number(call(r, "cubism.editor-model.float-color.alpha", c)));
+                number(call(sites.floatColorRed(), c)),
+                number(call(sites.floatColorGreen(), c)),
+                number(call(sites.floatColorBlue(), c)),
+                number(call(sites.floatColorAlpha(), c)));
     }
 
     private List<Object> list(Object value) {

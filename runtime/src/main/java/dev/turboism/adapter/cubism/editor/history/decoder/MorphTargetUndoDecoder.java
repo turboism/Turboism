@@ -59,7 +59,7 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
             final int depth,
             final NativeHistoryDecoderRegistry registry) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final HistoryDecoderCallSites handles = context.handles();
+        final HistoryDecoderRuntime handles = context.handles();
         final String boundedLabel = context.boundedLabel(label);
         if (isAddEntry(resolver, entry)) {
             return decodeAdd(resolver, handles, entry, boundedLabel);
@@ -72,14 +72,14 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
 
     private static NativeHistoryDecodeResult decodeAdd(
             final VerifiedMemberResolver resolver,
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object entry,
             final String label) {
-        final Object rawAdd = handles.morphTargetAddIsAdd().invoke(entry);
+        final Object rawAdd = handles.structure().morphTargetAddIsAdd().invoke(entry);
         if (!(rawAdd instanceof Boolean isAdd)) {
             return NativeHistoryDecodeResult.failed("history.detail.morph-target-shape-invalid");
         }
-        final Object rawObj = handles.morphTargetAddObj().invoke(entry);
+        final Object rawObj = handles.structure().morphTargetAddObj().invoke(entry);
         final Optional<HistoryTarget> resolved = safeResolveModelTarget(resolver, rawObj);
         final Optional<String> targetId =
                 resolved.flatMap(HistoryTarget::id).or(() -> safeControllableId(resolver, handles, rawObj));
@@ -106,13 +106,13 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
 
     private static NativeHistoryDecodeResult decodeParam(
             final VerifiedMemberResolver resolver,
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object entry,
             final String label) {
         final Optional<String> before =
-                formatFloat(handles.morphTargetParamOldValue().invoke(entry));
+                formatFloat(handles.structure().morphTargetParamOldValue().invoke(entry));
         final Optional<String> after =
-                formatFloat(handles.morphTargetParamNewValue().invoke(entry));
+                formatFloat(handles.structure().morphTargetParamNewValue().invoke(entry));
         final HistoryTarget target = resolveParamTarget(resolver, handles, entry);
         return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
                 label,
@@ -125,11 +125,11 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static NativeHistoryDecodeResult decodeBaseMap(
-            final HistoryDecoderCallSites handles, final Object entry, final String label) {
-        final Optional<String> before =
-                countIterable(handles.morphTargetBaseParamOldEntries().invoke(entry));
-        final Optional<String> after =
-                countIterable(handles.morphTargetBaseParamNewEntries().invoke(entry));
+            final HistoryDecoderRuntime handles, final Object entry, final String label) {
+        final Optional<String> before = countIterable(
+                handles.structure().morphTargetBaseParamOldEntries().invoke(entry));
+        final Optional<String> after = countIterable(
+                handles.structure().morphTargetBaseParamNewEntries().invoke(entry));
         final HistoryTarget target = new HistoryTarget(TYPE_MORPH_TARGET, Optional.empty(), Optional.empty());
         return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
                 label,
@@ -144,33 +144,33 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
     private static boolean isAddEntry(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.MORPH_TARGET_ADD_REQUIRED_ALIASES)
-                && HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactClass(ADD_CLASS, entry));
+                && HistoryDecoderRuntime.withHandles(resolver, handles -> handles.isExactClass(ADD_CLASS, entry));
     }
 
     private static boolean isParamEntry(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.MORPH_TARGET_PARAM_REQUIRED_ALIASES)
-                && HistoryDecoderCallSites.withHandles(resolver, handles -> handles.isExactClass(PARAM_CLASS, entry));
+                && HistoryDecoderRuntime.withHandles(resolver, handles -> handles.isExactClass(PARAM_CLASS, entry));
     }
 
     private static boolean isBaseMapEntry(final VerifiedMemberResolver resolver, final Object entry) {
         return NativeHistoryDecoderRegistry.authorized(
                         resolver, EditorHistorySemanticSelectorContract.MORPH_TARGET_BASE_PARAM_REQUIRED_ALIASES)
-                && HistoryDecoderCallSites.withHandles(
-                        resolver, handles -> handles.isExactClass(BASE_MAP_CLASS, entry));
+                && HistoryDecoderRuntime.withHandles(resolver, handles -> handles.isExactClass(BASE_MAP_CLASS, entry));
     }
 
     private static HistoryTarget resolveParamTarget(
-            final VerifiedMemberResolver resolver, final HistoryDecoderCallSites handles, final Object entry) {
+            final VerifiedMemberResolver resolver, final HistoryDecoderRuntime handles, final Object entry) {
         if (!resolver.hasAlias(PARAM_MORPH_TARGET) || !resolver.hasAlias(MORPH_TARGET_OWNER)) {
             return new HistoryTarget(TYPE_MORPH_TARGET, Optional.empty(), Optional.empty());
         }
         try {
-            final Object morphTarget = handles.morphTargetParamMorphTarget().invoke(entry);
+            final Object morphTarget =
+                    handles.structure().morphTargetParamMorphTarget().invoke(entry);
             if (morphTarget == null) {
                 return new HistoryTarget(TYPE_MORPH_TARGET, Optional.empty(), Optional.empty());
             }
-            final Object owner = handles.morphTargetOwner().invoke(morphTarget);
+            final Object owner = handles.core().morphTargetOwner().invoke(morphTarget);
             final Optional<HistoryTarget> resolved = safeResolveModelTarget(resolver, owner);
             final Optional<String> targetId =
                     resolved.flatMap(HistoryTarget::id).or(() -> safeControllableId(resolver, handles, owner));
@@ -182,17 +182,17 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static Optional<String> safeControllableId(
-            final VerifiedMemberResolver resolver, final HistoryDecoderCallSites handles, final Object source) {
+            final VerifiedMemberResolver resolver, final HistoryDecoderRuntime handles, final Object source) {
         if (source == null || !resolver.hasAlias(CONTROLLABLE_ID) || !resolver.hasAlias(ID_VALUE)) {
             return Optional.empty();
         }
         try {
-            final Object rawId = handles.controllableSourceId().invoke(source);
+            final Object rawId = handles.core().controllableSourceId().invoke(source);
             if (rawId == null) {
                 return Optional.empty();
             }
-            final String id =
-                    ModelTargetProjection.semanticString(handles.idValue().invoke(rawId));
+            final String id = ModelTargetProjection.semanticString(
+                    handles.core().idValue().invoke(rawId));
             return id.isEmpty() ? Optional.empty() : Optional.of(id);
         } catch (RuntimeException unavailable) {
             return Optional.empty();

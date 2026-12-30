@@ -401,6 +401,9 @@
     "cubism.doc.model.deformer.warp.bezier.CBezierGrid": {
       "default": "com/live2d/cubism/doc/model/deformer/warp/bezier/CBezierGrid"
     },
+    "cubism.doc.model.deformer.warp.bezier.CBezierGrid.a": {
+      "default": "com/live2d/cubism/doc/model/deformer/warp/bezier/CBezierGrid$a"
+    },
     "cubism.doc.model.deformer.warp.bezier.CBezierPt": {
       "default": "com/live2d/cubism/doc/model/deformer/warp/bezier/CBezierPt"
     },
@@ -641,6 +644,9 @@
     },
     "cubism.doc.model.extension.warpBezier.CWarpDeformerBezierExtension": {
       "default": "com/live2d/cubism/doc/model/extension/warpBezier/CWarpDeformerBezierExtension"
+    },
+    "cubism.doc.model.extension.warpBezier.WarpEditType": {
+      "default": "com/live2d/cubism/doc/model/extension/warpBezier/WarpEditType"
     },
     "cubism.doc.model.extension.warpBezier.a": {
       "default": "com/live2d/cubism/doc/model/extension/warpBezier/a"
@@ -1708,6 +1714,9 @@
         "5.2.00..5.3.03": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/e"
       }
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.b": {
+      "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/b"
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.expr.OWExprSettingWidget": {
       "default": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/expr/OWExprSettingWidget",
       "overrides": {
@@ -1888,6 +1897,9 @@
       "overrides": {
         "5.0.00..5.2.03": null
       }
+    },
+    "cubism.setting.AppSetting.WarpDeformer": {
+      "default": "com/live2d/cubism/setting/AppSetting$WarpDeformer"
     },
     "cubism.setting.P": {
       "default": "com/live2d/cubism/setting/P"
@@ -2350,8 +2362,14 @@
     "cubism.view.context.guiEntity.AGButtonEntity": {
       "default": "com/live2d/cubism/view/context/guiEntity/AGButtonEntity"
     },
+    "cubism.view.context.guiEntity.AGSimpleIconButtonEntity": {
+      "default": "com/live2d/cubism/view/context/guiEntity/AGSimpleIconButtonEntity"
+    },
     "cubism.view.context.guiEntity.GMouseHandlerComponent": {
       "default": "com/live2d/cubism/view/context/guiEntity/GMouseHandlerComponent"
+    },
+    "cubism.view.context.guiEntity.GToggleIconButtonEntity": {
+      "default": "com/live2d/cubism/view/context/guiEntity/GToggleIconButtonEntity"
     },
     "cubism.view.context.guiEntity.q": {
       "default": "com/live2d/cubism/view/context/guiEntity/q"
@@ -2928,11 +2946,20 @@
     "doc.selection.ITransformBetweenLocalAndCanvas": {
       "default": "com/live2d/doc/selection/ITransformBetweenLocalAndCanvas"
     },
+    "doc.selection.ITransformBetweenLocalAndCanvas.a": {
+      "default": "com/live2d/doc/selection/ITransformBetweenLocalAndCanvas$a"
+    },
     "doc.selection.PointSelector": {
       "default": "com/live2d/doc/selection/PointSelector"
     },
     "doc.selection.d": {
       "default": "com/live2d/doc/selection/d"
+    },
+    "doc.selection.d.a": {
+      "default": "com/live2d/doc/selection/d$a"
+    },
+    "doc.selection.m": {
+      "default": "com/live2d/doc/selection/m"
     },
     "doc.selection.o": {
       "default": "com/live2d/doc/selection/o"
@@ -3107,6 +3134,9 @@
     },
     "graphics3d.component.GClipping": {
       "default": "com/live2d/graphics3d/component/GClipping"
+    },
+    "graphics3d.component.GComponent": {
+      "default": "com/live2d/graphics3d/component/GComponent"
     },
     "graphics3d.component.GGroupRenderer": {
       "default": "com/live2d/graphics3d/component/GGroupRenderer"

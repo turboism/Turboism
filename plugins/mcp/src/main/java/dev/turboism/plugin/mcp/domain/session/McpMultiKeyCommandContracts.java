@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain.session;
 import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.immutableMap;
 
+import dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest;
 import dev.turboism.sdk.cubism.command.EditorEditMultiKeyForArtPathRequest;
 import dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
@@ -319,5 +320,66 @@ final class McpMultiKeyCommandContracts {
                                                                 "items",
                                                                 McpParameterizedCommandRegistry.numberSchema())))),
                                 List.of("parameterId", "keyValues"))));
+    }
+
+    static EditorAutoBlend4CornerRequest parseAutoBlend4Corner(final Map<String, Object> arguments) {
+        return new EditorAutoBlend4CornerRequest(
+                McpHistoryCommandDomain.requiredBoolean(arguments, "blendMesh"),
+                McpHistoryCommandDomain.requiredBoolean(arguments, "blendDeformer"),
+                McpHistoryCommandDomain.requiredBoolean(arguments, "blendOpacity"),
+                McpHistoryCommandDomain.requiredBoolean(arguments, "blendDrawOrder"),
+                optionalString(arguments, "parameter1Id"),
+                optionalString(arguments, "parameter2Id"),
+                optionalBoolean(arguments, "applyTopLeft", true),
+                optionalBoolean(arguments, "applyTopRight", true),
+                optionalBoolean(arguments, "applyBottomLeft", true),
+                optionalBoolean(arguments, "applyBottomRight", true),
+                autoBlendTargetScope(arguments),
+                autoBlendBaseType(arguments),
+                optionalBoolean(arguments, "ignoreLocked", false),
+                optionalBoolean(arguments, "ignoreInvisible", false),
+                optionalBoolean(arguments, "blendMultiplyColor", false),
+                optionalBoolean(arguments, "blendScreenColor", false));
+    }
+
+    private static EditorAutoBlend4CornerRequest.TargetType autoBlendTargetScope(final Map<String, Object> arguments) {
+        final String raw = optionalString(arguments, "targetScope");
+        if (raw == null) {
+            return EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT;
+        }
+        try {
+            return EditorAutoBlend4CornerRequest.TargetType.valueOf(raw.toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException failure) {
+            throw new McpHistoryCommandDomain.InputException(
+                    "targetScope must be SELECTED_OBJECT, ALL_OBJECT, ALL_DRAWABLE, or ALL_DEFORMER");
+        }
+    }
+
+    private static EditorAutoBlend4CornerRequest.BaseType autoBlendBaseType(final Map<String, Object> arguments) {
+        final String raw = optionalString(arguments, "baseType");
+        if (raw == null) {
+            return EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM;
+        }
+        try {
+            return EditorAutoBlend4CornerRequest.BaseType.valueOf(raw.toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException failure) {
+            throw new McpHistoryCommandDomain.InputException(
+                    "baseType must be USE_DEFAULT_VALUE_OF_PARAM or USE_CENTER_OF_PARAM");
+        }
+    }
+
+    private static String optionalString(final Map<String, Object> arguments, final String key) {
+        if (!arguments.containsKey(key) || arguments.get(key) == null) {
+            return null;
+        }
+        return McpHistoryCommandDomain.requiredString(arguments, key);
+    }
+
+    private static boolean optionalBoolean(
+            final Map<String, Object> arguments, final String key, final boolean defaultValue) {
+        if (!arguments.containsKey(key) || arguments.get(key) == null) {
+            return defaultValue;
+        }
+        return McpHistoryCommandDomain.requiredBoolean(arguments, key);
     }
 }

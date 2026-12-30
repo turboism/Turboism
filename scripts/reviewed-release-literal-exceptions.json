@@ -13,26 +13,11 @@
     "evidence": "scripts/preview/run-atlas-nesting-host-validation.sh: UI lifecycle timing is pinned to the observed 5.3.03 progress window (see validation/atlas-nesting-host-probe/REPORT.md). Other versions run functional validation without UI timing; admission versions remain derived from the plugin compatibility matrix.",
     "versions": [ "5.3.03" ]
   }, {
-    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/AutoBackupVerificationManifest.java",
-    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/AutoBackupVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
-  }, {
-    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/BoundingBoxOverlayButtonVerificationManifest.java",
-    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/BoundingBoxOverlayButtonVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
-  }, {
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/CanvasOverlayVerificationManifest.java",
     "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/CanvasOverlayVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
   }, {
-    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/ClipMaskVerificationManifest.java",
-    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/ClipMaskVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
-  }, {
-    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/ControlAppearanceVerificationManifest.java",
-    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/ControlAppearanceVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
-  }, {
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/DeformerLifecycleVerificationManifest.java",
     "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/DeformerLifecycleVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
-  }, {
-    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorModelVerificationManifest.java",
-    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorModelVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
   }, {
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorSwingHistoryVerificationManifest.java",
     "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorSwingHistoryVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
@@ -40,35 +25,14 @@
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/OwExpressionPoseVerificationManifest.java",
     "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/OwExpressionPoseVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
   }, {
-    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EmbeddedPanelVerificationManifest.java",
-    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EmbeddedPanelVerificationManifest.java: ui-embedded-panel records exist for all reviewed generations after 5.0.x propagation; the manifest lists exactly the emitted record set"
-  }, {
-    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/MainToolbarVerificationManifest.java",
-    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/MainToolbarVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
-  }, {
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/NativeControlAppearancePersistenceVerificationManifest.java",
     "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/NativeControlAppearancePersistenceVerificationManifest.java: Task-scoped runtime admission for the exact-host 5.3.03 validation lane."
-  }, {
-    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/ProjectWorkspaceVerificationManifest.java",
-    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/ProjectWorkspaceVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
-  }, {
-    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/ProtectedExportVerificationManifest.java",
-    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/ProtectedExportVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
   }, {
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/StartupSuppressionVerificationManifest.java",
     "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/StartupSuppressionVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
   }, {
-    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/StatusBarVerificationManifest.java",
-    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/StatusBarVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
-  }, {
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/TextureAtlasVerificationManifest.java",
     "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/TextureAtlasVerificationManifest.java: Task-scoped runtime admission for the exact-host 5.3.03 validation lane."
-  }, {
-    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/TopMenuVerificationManifest.java",
-    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/TopMenuVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
-  }, {
-    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/WorkspaceControlVerificationManifest.java",
-    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/WorkspaceControlVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
   }, {
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorFileCommandsVerificationManifest.java",
     "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/EditorFileCommandsVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."

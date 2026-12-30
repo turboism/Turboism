@@ -2,19 +2,20 @@ package dev.turboism.adapter.cubism.service.log;
 
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
-import dev.turboism.core.reflect.MethodHandleCache;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.RuntimeTimerHandle;
 import dev.turboism.core.runtime.RuntimeTimerSubmission;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.runtime.CubismLogBatchEvent;
 import dev.turboism.sdk.runtime.CubismLogService;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -49,14 +50,8 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
     private static final String HOST_ERROR_COMPONENT = "cubism-host";
     private static final String TURBOISM_LOGGER_NAME = "dev.turboism";
     private static final String TURBOISM_LOGGER_PREFIX = "dev.turboism.";
+    private static final String TABLE_NAME = "cubism-log4j2";
     private static final String KERNEL_LOG_WRITER_THREAD_NAME = "Turboism-KernelLog-Writer";
-    private static final String METHOD_GET_LEVEL = "getLevel";
-    private static final String METHOD_LEVEL_NAME = "name";
-    private static final String METHOD_GET_MESSAGE = "getMessage";
-    private static final String METHOD_GET_FORMATTED_MESSAGE = "getFormattedMessage";
-    private static final String METHOD_GET_TIME_MILLIS = "getTimeMillis";
-    private static final String METHOD_GET_LOGGER_NAME = "getLoggerName";
-    private static final String METHOD_GET_THROWN = "getThrown";
     private static final Pattern URI = Pattern.compile("(?i)\\b(?:https?|file)://[^\\s\\\"']+");
     private static final Pattern UNC_PATH = Pattern.compile("\\\\\\\\[^\\s\\\"'<>]+(?:\\\\[^\\s\\\"'<>]+)+");
     private static final Pattern WINDOWS_PATH = Pattern.compile("(?i)(?<![A-Za-z0-9])(?:[A-Z]:[\\\\/])[^\\s\\\"'<>]+");
@@ -87,7 +82,68 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
     private long droppedEventEntries;
     private volatile Object wrappedAppender;
     private volatile Object originalAppender;
-    private volatile ClassLoader hostClassLoader;
+    private volatile Log4j2Bindings log4j2Bindings;
+
+    /** Package-private typed view for unit-test log events when Log4j2 is not on the classpath. */
+    interface LogEventView {
+        String levelName();
+
+        String formattedMessage();
+
+        long timeMillis();
+
+        String loggerName();
+
+        Throwable thrown();
+    }
+
+    private static final class Log4j2Bindings {
+        final Class<?> appenderInterface;
+        final MethodHandle getContext;
+        final MethodHandle getConfiguration;
+        final MethodHandle updateLoggers;
+        final MethodHandle getRootLogger;
+        final MethodHandle getAppenders;
+        final MethodHandle removeAppender;
+        final MethodHandle addAppender;
+        final MethodHandle appenderAppend;
+        final MethodHandle eventGetLevel;
+        final MethodHandle levelName;
+        final MethodHandle eventGetMessage;
+        final MethodHandle messageGetFormattedMessage;
+        final MethodHandle eventGetTimeMillis;
+        final MethodHandle eventGetLoggerName;
+        final MethodHandle eventGetThrown;
+
+        private Log4j2Bindings(final ClassLoader hostClassLoader) throws HostHandles.HostMemberRefused {
+            final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE_NAME, hostClassLoader);
+            this.appenderInterface = binder.loadClass("appender");
+            this.getContext = binder.staticCall("getContext", MethodType.methodType(Object.class, boolean.class));
+            this.getConfiguration =
+                    binder.virtual("getConfiguration", MethodType.methodType(Object.class, Object.class));
+            this.updateLoggers = binder.virtual("updateLoggers", MethodType.methodType(void.class, Object.class));
+            this.getRootLogger = binder.virtual("getRootLogger", MethodType.methodType(Object.class, Object.class));
+            this.getAppenders = binder.virtual("getAppenders", MethodType.methodType(Object.class, Object.class));
+            this.removeAppender =
+                    binder.virtual("removeAppender", MethodType.methodType(void.class, Object.class, String.class));
+            this.addAppender = binder.virtual(
+                    "addAppender",
+                    MethodType.methodType(void.class, Object.class, Object.class, Object.class, Object.class));
+            this.appenderAppend =
+                    binder.virtual("appenderAppend", MethodType.methodType(void.class, Object.class, Object.class));
+            this.eventGetLevel = binder.virtual("eventGetLevel", MethodType.methodType(Object.class, Object.class));
+            this.levelName = binder.virtual("levelName", MethodType.methodType(String.class, Object.class));
+            this.eventGetMessage = binder.virtual("eventGetMessage", MethodType.methodType(Object.class, Object.class));
+            this.messageGetFormattedMessage =
+                    binder.virtual("messageGetFormattedMessage", MethodType.methodType(String.class, Object.class));
+            this.eventGetTimeMillis =
+                    binder.virtual("eventGetTimeMillis", MethodType.methodType(long.class, Object.class));
+            this.eventGetLoggerName =
+                    binder.virtual("eventGetLoggerName", MethodType.methodType(String.class, Object.class));
+            this.eventGetThrown =
+                    binder.virtual("eventGetThrown", MethodType.methodType(Throwable.class, Object.class));
+        }
+    }
 
     private record LogEntryEvent(LogEntry entry) implements EventBus.TurboismEvent {}
 
@@ -165,24 +221,17 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
      * @param hostClassLoader the host class loader
      */
     public synchronized void connect(final ClassLoader hostClassLoader) {
-        this.hostClassLoader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
+        Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         if (closed.get()) {
             return;
         }
         try {
-            final Class<?> logManager =
-                    HostClassCache.load(hostClassLoader, "org.apache.logging.log4j.LogManager", true);
-            final Object context = HostHandleBinder.invokeMethod(
-                    HostHandleBinder.publicMethod(logManager, "getContext", boolean.class), null, false);
-            final Class<?> loggerContextClass =
-                    HostClassCache.load(hostClassLoader, "org.apache.logging.log4j.core.LoggerContext", true);
-            final Object configuration = HostHandleBinder.invokeMethod(
-                    HostHandleBinder.publicMethod(loggerContextClass, "getConfiguration"), context);
-            final Class<?> configurationClass = configuration.getClass();
-            final Object rootLoggerConfig = HostHandleBinder.invokeMethod(
-                    HostHandleBinder.publicMethod(configurationClass, "getRootLogger"), configuration);
-            final Object appenders = HostHandleBinder.invokeMethod(
-                    HostHandleBinder.publicMethod(rootLoggerConfig.getClass(), "getAppenders"), rootLoggerConfig);
+            final Log4j2Bindings bindings = new Log4j2Bindings(hostClassLoader);
+            this.log4j2Bindings = bindings;
+            final Object context = bindings.getContext.invokeExact(false);
+            final Object configuration = bindings.getConfiguration.invokeExact(context);
+            final Object rootLoggerConfig = bindings.getRootLogger.invokeExact(configuration);
+            final Object appenders = bindings.getAppenders.invokeExact(rootLoggerConfig);
             final String topology = describeAppenders(appenders);
             RuntimeDiagnostics.debug("cubism-log", "Appender topology: " + topology);
             final Object logPaneAppender = appenders instanceof java.util.Map<?, ?> map ? map.get("CTextPane") : null;
@@ -192,12 +241,13 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
             wrappedAppender = null;
             originalAppender = null;
             if (logPaneAppender != null) {
-                wrapLogPaneAppender(context, rootLoggerConfig, logPaneAppender, hostClassLoader);
+                wrapLogPaneAppender(bindings, context, rootLoggerConfig, logPaneAppender, hostClassLoader);
             } else {
                 RuntimeDiagnostics.warn(
                         "cubism-log", "Native log appender was not found; pre-render filtering is unavailable");
             }
-        } catch (ReflectiveOperationException | LinkageError failure) {
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             RuntimeDiagnostics.error("cubism-log", "Cubism Log4j2 probe failed", failure);
         }
     }
@@ -208,64 +258,39 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
      * and publishes every event to subscribers with the real log4j level.
      */
     private void wrapLogPaneAppender(
+            final Log4j2Bindings bindings,
             final Object loggerContext,
             final Object rootLoggerConfig,
             final Object original,
             final ClassLoader hostClassLoader)
-            throws ReflectiveOperationException {
-        final Class<?> appenderInterface =
-                HostClassCache.load(hostClassLoader, "org.apache.logging.log4j.core.Appender", true);
+            throws Throwable {
         final Object delegate = original;
-        final Object proxy =
-                Proxy.newProxyInstance(hostClassLoader, new Class<?>[] {appenderInterface}, (p, method, args) -> {
+        final Object proxy = Proxy.newProxyInstance(
+                hostClassLoader, new Class<?>[] {bindings.appenderInterface}, (p, method, args) -> {
                     final String name = method.getName();
-                    switch (name) {
-                        case "append" -> {
-                            final Object event = args[0];
-                            if (event != null) {
-                                final LogEntry entry = handleLogEvent(event);
-                                if (filter.get().matches(entry)) {
-                                    try {
-                                        HostHandleBinder.invokeMethod(method, delegate, args);
-                                    } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-                                        RuntimeDiagnostics.error(
-                                                "cubism-log", "Native log pane append failed safely", failure);
-                                    }
+                    if ("append".equals(name)) {
+                        final Object event = args != null && args.length > 0 ? args[0] : null;
+                        if (event != null) {
+                            final LogEntry entry = handleLogEvent(event);
+                            if (filter.get().matches(entry)) {
+                                try {
+                                    bindings.appenderAppend.invokeExact(delegate, event);
+                                } catch (Throwable failure) {
+                                    FatalErrors.rethrowIfFatal(failure);
+                                    RuntimeDiagnostics.error(
+                                            "cubism-log", "Native log pane append failed safely", failure);
                                 }
                             }
-                            return null;
                         }
-                        case "getName" -> {
-                            return HostHandleBinder.invokeMethod(method, delegate, args);
-                        }
-                        case "getLayout",
-                                "getFilter",
-                                "getIgnoreExceptions",
-                                "isStarted",
-                                "isStopped",
-                                "getState",
-                                "getHandler",
-                                "start",
-                                "stop",
-                                "setIgnoreExceptions" -> {
-                            return HostHandleBinder.invokeMethod(method, delegate, args);
-                        }
-                        default -> {
-                            return HostHandleBinder.invokeMethod(method, delegate, args);
-                        }
+                        return null;
                     }
+                    final MethodHandle target = HostHandles.unreflect(method).bindTo(delegate);
+                    return args == null ? target.invokeWithArguments() : target.invokeWithArguments(args);
                 });
-        HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(rootLoggerConfig.getClass(), "removeAppender", String.class),
-                rootLoggerConfig,
-                "CTextPane");
-        final java.lang.reflect.Method addAppender = findAddAppender(rootLoggerConfig.getClass(), appenderInterface);
-        HostHandleBinder.invokeMethod(addAppender, rootLoggerConfig, proxy, null, null);
+        bindings.removeAppender.invokeExact(rootLoggerConfig, "CTextPane");
+        bindings.addAppender.invokeExact(rootLoggerConfig, proxy, (Object) null, (Object) null);
         // Commit the configuration change; without this log4j2 keeps routing to the removed appender.
-        final Class<?> loggerContextClass =
-                HostClassCache.load(hostClassLoader, "org.apache.logging.log4j.core.LoggerContext", true);
-        HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(loggerContextClass, "updateLoggers"), loggerContext);
+        bindings.updateLoggers.invokeExact(loggerContext);
         wrappedAppender = proxy;
         originalAppender = original;
         RuntimeDiagnostics.debug("cubism-log", "Native log appender wrapped for pre-render filtering");
@@ -284,18 +309,25 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
 
     /** Converts a log4j2 LogEvent into a typed log entry (real level, no text guessing). */
     private LogEntry toEntry(final Object event) {
+        if (event instanceof LogEventView view) {
+            return new LogEntry(
+                    toSdkLevel(String.valueOf(view.levelName())),
+                    view.formattedMessage() == null ? "" : view.formattedMessage(),
+                    view.timeMillis() * 1_000_000L);
+        }
+        final Log4j2Bindings bindings = this.log4j2Bindings;
+        if (bindings == null) {
+            return new LogEntry(LogLevel.INFO, String.valueOf(event), System.nanoTime());
+        }
         try {
-            final Object level =
-                    HostHandleBinder.invokeMethod(MethodHandleCache.method(event.getClass(), METHOD_GET_LEVEL), event);
-            final String levelName = String.valueOf(HostHandleBinder.invokeMethod(
-                    MethodHandleCache.method(level.getClass(), METHOD_LEVEL_NAME), level));
-            final Object messageObject = HostHandleBinder.invokeMethod(
-                    MethodHandleCache.method(event.getClass(), METHOD_GET_MESSAGE), event);
-            final String message = extractFormattedMessage(messageObject);
-            final long timestamp = (Long) HostHandleBinder.invokeMethod(
-                    MethodHandleCache.method(event.getClass(), METHOD_GET_TIME_MILLIS), event);
-            return new LogEntry(toSdkLevel(levelName), message, timestamp * 1_000_000L);
-        } catch (ReflectiveOperationException | LinkageError failure) {
+            final Object level = bindings.eventGetLevel.invokeExact(event);
+            final String levelName = level == null ? "" : (String) bindings.levelName.invokeExact(level);
+            final Object messageObject = bindings.eventGetMessage.invokeExact(event);
+            final String message = extractFormattedMessage(bindings, messageObject);
+            final long timestamp = (long) bindings.eventGetTimeMillis.invokeExact(event);
+            return new LogEntry(toSdkLevel(String.valueOf(levelName)), message, timestamp * 1_000_000L);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             return new LogEntry(LogLevel.INFO, String.valueOf(event), System.nanoTime());
         }
     }
@@ -326,35 +358,47 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
         }
     }
 
-    private static String extractFormattedMessage(final Object messageObject) {
+    private static String extractFormattedMessage(final Log4j2Bindings bindings, final Object messageObject) {
         if (messageObject == null) {
             return "";
         }
         try {
-            final Object formatted = HostHandleBinder.invokeMethod(
-                    MethodHandleCache.method(messageObject.getClass(), METHOD_GET_FORMATTED_MESSAGE), messageObject);
-            return formatted == null ? "" : String.valueOf(formatted);
-        } catch (ReflectiveOperationException | LinkageError ignored) {
+            final String formatted = (String) bindings.messageGetFormattedMessage.invokeExact(messageObject);
+            return formatted == null ? "" : formatted;
+        } catch (Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
             return String.valueOf(messageObject);
         }
     }
 
-    private static String extractLoggerName(final Object event) {
+    private String extractLoggerName(final Object event) {
+        if (event instanceof LogEventView view) {
+            return view.loggerName();
+        }
+        final Log4j2Bindings bindings = this.log4j2Bindings;
+        if (bindings == null) {
+            return null;
+        }
         try {
-            final Object loggerName = HostHandleBinder.invokeMethod(
-                    MethodHandleCache.method(event.getClass(), METHOD_GET_LOGGER_NAME), event);
-            return loggerName == null ? null : String.valueOf(loggerName);
-        } catch (ReflectiveOperationException | LinkageError ignored) {
+            return (String) bindings.eventGetLoggerName.invokeExact(event);
+        } catch (Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
             return null;
         }
     }
 
-    private static Throwable extractThrown(final Object event) {
+    private Throwable extractThrown(final Object event) {
+        if (event instanceof LogEventView view) {
+            return view.thrown();
+        }
+        final Log4j2Bindings bindings = this.log4j2Bindings;
+        if (bindings == null) {
+            return null;
+        }
         try {
-            final Object thrown =
-                    HostHandleBinder.invokeMethod(MethodHandleCache.method(event.getClass(), METHOD_GET_THROWN), event);
-            return thrown instanceof Throwable failure ? failure : null;
-        } catch (ReflectiveOperationException | LinkageError ignored) {
+            return (Throwable) bindings.eventGetThrown.invokeExact(event);
+        } catch (Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
             return null;
         }
     }
@@ -633,58 +677,25 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
         for (Registration registration : toClose) {
             registration.close();
         }
-        if (wrappedAppender != null && originalAppender != null && hostClassLoader != null) {
+        final Log4j2Bindings bindings = this.log4j2Bindings;
+        if (wrappedAppender != null && originalAppender != null && bindings != null) {
             try {
-                final Class<?> logManager =
-                        HostClassCache.load(hostClassLoader, "org.apache.logging.log4j.LogManager", true);
-                final Object context = HostHandleBinder.invokeMethod(
-                        HostHandleBinder.publicMethod(logManager, "getContext", boolean.class), null, false);
-                final Class<?> loggerContextClass =
-                        HostClassCache.load(hostClassLoader, "org.apache.logging.log4j.core.LoggerContext", true);
-                final Object configuration = HostHandleBinder.invokeMethod(
-                        HostHandleBinder.publicMethod(loggerContextClass, "getConfiguration"), context);
-                final Object rootLoggerConfig = HostHandleBinder.invokeMethod(
-                        HostHandleBinder.publicMethod(configuration.getClass(), "getRootLogger"), configuration);
-                final Object appenders = HostHandleBinder.invokeMethod(
-                        HostHandleBinder.publicMethod(rootLoggerConfig.getClass(), "getAppenders"), rootLoggerConfig);
+                final Object context = bindings.getContext.invokeExact(false);
+                final Object configuration = bindings.getConfiguration.invokeExact(context);
+                final Object rootLoggerConfig = bindings.getRootLogger.invokeExact(configuration);
+                final Object appenders = bindings.getAppenders.invokeExact(rootLoggerConfig);
                 if (appenders instanceof java.util.Map<?, ?> map && map.get("CTextPane") == wrappedAppender) {
-                    HostHandleBinder.invokeMethod(
-                            HostHandleBinder.publicMethod(rootLoggerConfig.getClass(), "removeAppender", String.class),
-                            rootLoggerConfig,
-                            "CTextPane");
-                    HostHandleBinder.invokeMethod(
-                            findAddAppender(rootLoggerConfig.getClass(), appenderInterface(hostClassLoader)),
-                            rootLoggerConfig,
-                            originalAppender,
-                            null,
-                            null);
-                    HostHandleBinder.invokeMethod(
-                            HostHandleBinder.publicMethod(loggerContextClass, "updateLoggers"), context);
+                    bindings.removeAppender.invokeExact(rootLoggerConfig, "CTextPane");
+                    bindings.addAppender.invokeExact(rootLoggerConfig, originalAppender, (Object) null, (Object) null);
+                    bindings.updateLoggers.invokeExact(context);
                 }
-            } catch (ReflectiveOperationException | LinkageError ignored) {
+            } catch (Throwable ignored) {
+                FatalErrors.rethrowIfFatal(ignored);
                 // Restore is best-effort on close.
             }
         }
         wrappedAppender = null;
         originalAppender = null;
-        hostClassLoader = null;
-    }
-
-    private static Class<?> appenderInterface(final ClassLoader loader) throws ClassNotFoundException {
-        return HostClassCache.load(loader, "org.apache.logging.log4j.core.Appender", true);
-    }
-
-    private static java.lang.reflect.Method findAddAppender(
-            final Class<?> loggerConfigType, final Class<?> appenderInterface) throws NoSuchMethodException {
-        for (java.lang.reflect.Method method : loggerConfigType.getMethods()) {
-            if (!"addAppender".equals(method.getName())) {
-                continue;
-            }
-            final Class<?>[] parameterTypes = method.getParameterTypes();
-            if (parameterTypes.length == 3 && parameterTypes[0].isAssignableFrom(appenderInterface)) {
-                return method;
-            }
-        }
-        throw new NoSuchMethodException("LoggerConfig.addAppender(Appender, Level, Filter)");
+        log4j2Bindings = null;
     }
 }

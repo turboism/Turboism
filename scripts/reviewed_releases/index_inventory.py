@@ -18,6 +18,7 @@ from turboism_dev.json_io import read_json
 index_VERIFICATION_DIR = VERIFICATION_DIR
 index_MANIFEST_ROOT = Path("runtime/src/main/java/dev/turboism/mapping/verification")
 index_TEMPLATE_ROOT = Path("scripts/verification-sources/templates")
+index_FAMILY_DIR = Path("scripts/verification-sources/families")
 
 index_VERIFICATION_ID_LITERAL = re.compile(r'"([a-z0-9][a-z0-9._-]*\.static)"')
 index_TEMPLATE_RECORD_PIN = re.compile(
@@ -89,13 +90,29 @@ def index_manifest_verification_ids(root: Path) -> dict[str, str]:
 
 
 def index_template_record_pins(root: Path) -> dict[str, str]:
-    """Maps record filenames referenced by template placeholders to the file."""
+    """Maps record filenames referenced by template placeholders or declarative manifests to the file."""
     pins: dict[str, str] = {}
     template_base = root / index_TEMPLATE_ROOT
     if template_base.is_dir():
         for source in sorted(template_base.rglob("*.java")):
             for record_name in index_TEMPLATE_RECORD_PIN.findall(read_source(source)):
                 pins.setdefault(record_name, source.name)
+    family_base = root / index_FAMILY_DIR
+    if family_base.is_dir():
+        for family_path in sorted(family_base.glob("*.json")):
+            document = read_json(family_path)
+            manifest = document.get("manifest")
+            if not isinstance(manifest, dict):
+                continue
+            class_name = manifest.get("className")
+            source_name = (
+                f"{class_name}.java"
+                if isinstance(class_name, str) and class_name
+                else family_path.name
+            )
+            for record_name in document.get("records") or ():
+                if isinstance(record_name, str) and record_name:
+                    pins.setdefault(record_name, source_name)
     return pins
 
 

@@ -41,6 +41,7 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
 
     @Override
     public EditParameterGroupNode parameterStructure() throws EditSessionException {
+        ops.requireAdmitting();
         return ops.dispatch("GetParameterStructure", access -> {
             ops.require(
                     access,
@@ -53,6 +54,7 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
 
     @Override
     public boolean addParameter(final AddParameter request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("AddParameter", access -> {
             ops.require(
@@ -106,6 +108,7 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
 
     @Override
     public boolean addParameterGroup(final AddParameterGroup request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("AddParameterGroup", access -> {
             ops.require(
@@ -142,6 +145,7 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
 
     @Override
     public boolean editParameter(final EditParameter request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("EditParameter", access -> {
             ops.require(
@@ -166,6 +170,7 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
 
     @Override
     public boolean editParameterGroup(final EditParameterGroup request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("EditParameterGroup", access -> {
             ops.require(
@@ -227,6 +232,7 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
 
     @Override
     public boolean deleteParameter(final DeleteParameter request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("DeleteParameter", access -> {
             ops.require(
@@ -252,6 +258,7 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
 
     @Override
     public boolean deleteParameterGroup(final DeleteParameterGroup request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("DeleteParameterGroup", access -> {
             ops.require(
@@ -282,6 +289,7 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
 
     @Override
     public boolean moveParameter(final MoveParameter request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("MoveParameter", access -> {
             ops.require(
@@ -308,6 +316,7 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
 
     @Override
     public boolean moveParameterGroup(final MoveParameterGroup request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("MoveParameterGroup", access -> {
             ops.require(

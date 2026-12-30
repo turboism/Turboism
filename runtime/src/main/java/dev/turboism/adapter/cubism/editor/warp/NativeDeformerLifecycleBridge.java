@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.warp;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
@@ -48,71 +49,38 @@ import java.util.function.Supplier;
  */
 final class NativeDeformerLifecycleBridge {
 
-    private static final String ALIAS_APP_INSTANCE = "cubism.editor-model.app-controller.instance";
-    private static final String ALIAS_CURRENT_DOCUMENT = "cubism.editor-model.app-controller.current-document";
-    private static final String ALIAS_MODELING_DOCUMENT_CLASS = "cubism.editor-model.modeling-document.class";
-    private static final String ALIAS_MODELING_EDIT_MODE = "cubism.editor-model.modeling-document.edit-mode";
-    private static final String ALIAS_MODELING_LAST_ACTIVE_VIEW =
-            "cubism.editor-model.modeling-document.last-active-view";
-    private static final String ALIAS_VIEW_COMPLETE_PACK = "cubism.editor-model.view.complete-pack";
-    private static final String ALIAS_UPDATE_INSTANCES = "cubism.editor-model.model-source.update-instances";
-    private static final String ALIAS_UNDO_ADD = "cubism.editor-model.undo.add";
-    private static final String ALIAS_MODEL_ALL_ART_MESHES = "cubism.editor-model.model.all-art-meshes";
-    private static final String ALIAS_DRAWABLE_SOURCE = "cubism.editor-model.art-mesh.source";
-    private static final String ALIAS_DRAWABLE_SOURCE_GUID = "cubism.editor-model.art-mesh-source.guid";
-    private static final String ALIAS_SOURCE_ID = "cubism.editor-model.parameter-controllable-source.id";
-    private static final String ALIAS_ID_VALUE = "cubism.editor-model.id.value";
-    private static final String ALIAS_DEFORMER_SOURCE = "cubism.editor-model.deformer.source";
-    private static final String ALIAS_WARP_SOURCE_ROW = "cubism.editor-model.warp-source.row";
-    private static final String ALIAS_WARP_SOURCE_COL = "cubism.editor-model.warp-source.col";
-    private static final String ALIAS_WARP_FORM_POSITIONS = "cubism.editor-model.warp-form.positions";
-    private static final String ALIAS_MODEL_PARAMETER_SET = "cubism.editor-model.model.parameter-set";
-    private static final String ALIAS_PARAMETER_SET_PARAMETERS = "cubism.editor-model.parameter-set.parameters";
-    private static final String ALIAS_PARAMETER_SOURCE = "cubism.editor-model.parameter.source";
-    private static final String ALIAS_PARAMETER_SOURCE_ID = "cubism.editor-model.parameter-source.id";
-    private static final String ALIAS_MODEL_SOURCE_HANDLER = "cubism.editor-model.model-source.handler";
-    private static final String ALIAS_MODEL_SOURCE_ALL_DEFORMERS = "cubism.editor-model.model-source.all-deformers";
-    private static final String ALIAS_MODEL_SOURCE_ALL_OBJECTS = "cubism.editor-model.model-source.all-objects";
-    private static final String ALIAS_SOURCE_GUID = "cubism.editor-model.parameter-controllable-source.guid";
-    private static final String ALIAS_LOCKED_IN_HIERARCHY =
-            "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy";
-    private static final String ALIAS_TARGET_DEFORMER_SOURCE =
-            "cubism.editor-model.parameter-controllable-source.target-deformer-source";
-    private static final String ALIAS_GUID_VALUE = "cubism.editor-model.guid.value";
     private static final String ALIAS_ART_MESH_SOURCE_CLASS = "cubism.editor-model.art-mesh-source.class";
     private static final String ALIAS_WARP_SOURCE_CLASS = "cubism.editor-model.warp-source.class";
     private static final String ALIAS_ROTATION_SOURCE_CLASS = "cubism.editor-model.rotation-source.class";
     private static final String ALIAS_ART_PATH_SOURCE_CLASS = "cubism.editor-model.art-path-source.class";
-
-    private static final String ALIAS_WARP_CURRENT_KEYFORM = "cubism.deformer-lifecycle.warp-deformer.current-keyform";
-    private static final String ALIAS_WARP_BEZIER_CACHE =
-            "cubism.deformer-lifecycle.warp-deformer.bezier-controller-cache";
-    private static final String ALIAS_WARP_HANDLER = "cubism.deformer-lifecycle.warp-deformer.handler";
-    private static final String ALIAS_WARP_HANDLER_CREATE_UNDO =
-            "cubism.deformer-lifecycle.warp-deformer-handler.create-undo-keyform";
-    private static final String ALIAS_WARP_RESHAPE_INSTANCE = "cubism.deformer-lifecycle.warp-reshape.helper.instance";
-    private static final String ALIAS_WARP_RESHAPE_EXECUTE = "cubism.deformer-lifecycle.warp-reshape.helper.reshape";
-
-    private static final String ALIAS_PARAM_UTILS_INSTANCE = "cubism.deformer-lifecycle.param-utils.instance";
     private static final String ALIAS_PARAM_UTILS_ADD_V50 =
             "cubism.deformer-lifecycle.param-utils.add-rotation-param-v50";
     private static final String ALIAS_PARAM_UTILS_ADD_V53 =
             "cubism.deformer-lifecycle.param-utils.add-rotation-param-v53";
 
-    private static final String ALIAS_AUTO_CREATE_INIT = "cubism.deformer-lifecycle.auto-create.creator.init";
-    private static final String ALIAS_AUTO_CREATE_EXECUTE = "cubism.deformer-lifecycle.auto-create.creator.execute";
-    private static final String ALIAS_AUTO_CREATE_SLOT_CLASS = "cubism.deformer-lifecycle.auto-create.slot.class";
-    private static final String ALIAS_AUTO_CREATE_SLOT_VALUE_OF = "cubism.deformer-lifecycle.auto-create.slot.value-of";
-
-    private static final String ALIAS_SMART_EXPAND_INSTANCE = "cubism.deformer-lifecycle.smart-expand.helper.instance";
-    private static final String ALIAS_SMART_EXPAND_EXECUTE = "cubism.deformer-lifecycle.smart-expand.helper.expand";
-
-    private static final String ALIAS_MODEL_HANDLER_CLASS = "cubism.deformer-lifecycle.model-handler.class";
-    private static final String ALIAS_MODEL_HANDLER_DELETE_AND_REFLECT =
-            "cubism.deformer-lifecycle.model-handler.delete-and-reflect";
-
     private static final int DEFAULT_PARAMETER_GROUP_INDEX = -1;
     static final Set<EditorRefreshRequirement> LIFECYCLE_REFRESH = EnumSet.of(EditorRefreshRequirement.MARK_DIRTY);
+
+    private static final EditorCallSiteScope<GeneratedDeformerLifecycleCallSites> LIFECYCLE_CALL_SITES =
+            new EditorCallSiteScope<>(
+                    GeneratedDeformerLifecycleCallSites::bind,
+                    GeneratedDeformerLifecycleCallSites::isClosed,
+                    GeneratedDeformerLifecycleCallSites::close);
+
+    private static <T> T withLifecycleSites(
+            final VerifiedMemberResolver lifecycleResolver,
+            final java.util.function.Function<GeneratedDeformerLifecycleCallSites, T> action) {
+        return LIFECYCLE_CALL_SITES.withHandles(lifecycleResolver, action);
+    }
+
+    private static void runWithLifecycleSites(
+            final VerifiedMemberResolver lifecycleResolver,
+            final java.util.function.Consumer<GeneratedDeformerLifecycleCallSites> action) {
+        LIFECYCLE_CALL_SITES.withHandles(lifecycleResolver, sites -> {
+            action.accept(sites);
+            return null;
+        });
+    }
 
     private NativeDeformerLifecycleBridge() {}
 
@@ -158,56 +126,72 @@ final class NativeDeformerLifecycleBridge {
         requireCoordinator(coordinator, binding, "Auto-create deformers");
 
         final CoordinatorAuthoringWriter writer = new CoordinatorAuthoringWriter(coordinator, editorResolver, binding);
-        return EditorHostThread.dispatch("Auto-create deformers", () -> {
-            currentGuard.requireCurrent(identity, model);
-            final ModelingContext ctx = resolveModelingContext(editorResolver);
-            final Map<String, Object> drawableGuidsById = collectDrawableGuids(editorResolver, model);
-            final Map<Object, Object> nativeAssignments = new LinkedHashMap<>();
-            for (final Map.Entry<ArtMeshId, AutoDeformerSlot> entry : assignments.entrySet()) {
-                final ArtMeshId meshId = Objects.requireNonNull(entry.getKey(), "artMeshId");
-                final AutoDeformerSlot slot = Objects.requireNonNull(entry.getValue(), "slot");
-                final Object drawableGuid = drawableGuidsById.get(meshId.value());
-                if (drawableGuid == null) {
-                    throw new NoSuchElementException("Cubism ArtMesh is absent: " + meshId.value());
-                }
-                final Object nativeSlot = lifecycleResolver.invokeStatic(ALIAS_AUTO_CREATE_SLOT_VALUE_OF, slot.name());
-                if (nativeSlot == null || !lifecycleResolver.isInstance(ALIAS_AUTO_CREATE_SLOT_CLASS, nativeSlot)) {
-                    throw new IllegalStateException("Native auto-create deformer slot is unavailable: " + slot);
-                }
-                nativeAssignments.put(drawableGuid, nativeSlot);
-            }
+        return EditorHostThread.dispatch(
+                "Auto-create deformers",
+                () -> EditorDeformerEvaluationSupport.withWarpSites(
+                        editorResolver,
+                        editorSites -> withLifecycleSites(lifecycleResolver, lifecycleSites -> {
+                            currentGuard.requireCurrent(identity, model);
+                            final ModelingContext ctx = resolveModelingContext(editorResolver);
+                            final Map<String, Object> drawableGuidsById = collectDrawableGuids(editorResolver, model);
+                            final Map<Object, Object> nativeAssignments = new LinkedHashMap<>();
+                            for (final Map.Entry<ArtMeshId, AutoDeformerSlot> entry : assignments.entrySet()) {
+                                final ArtMeshId meshId = Objects.requireNonNull(entry.getKey(), "artMeshId");
+                                final AutoDeformerSlot slot = Objects.requireNonNull(entry.getValue(), "slot");
+                                final Object drawableGuid = drawableGuidsById.get(meshId.value());
+                                if (drawableGuid == null) {
+                                    throw new NoSuchElementException("Cubism ArtMesh is absent: " + meshId.value());
+                                }
+                                final Object nativeSlot =
+                                        lifecycleSites.autoCreateSlotValueOf().invokeStatic(slot.name());
+                                if (nativeSlot == null
+                                        || !lifecycleSites.autoCreateSlotClass().isInstance(nativeSlot)) {
+                                    throw new IllegalStateException(
+                                            "Native auto-create deformer slot is unavailable: " + slot);
+                                }
+                                nativeAssignments.put(drawableGuid, nativeSlot);
+                            }
 
-            final Object creator =
-                    lifecycleResolver.construct(ALIAS_AUTO_CREATE_INIT, model, ctx.completePack(), ctx.editMode());
-            final Map<Object, Object> createdBySlot = new LinkedHashMap<>();
-            final String subjectId = identity + ":deformers:auto-create";
+                            final Object creator = lifecycleSites
+                                    .autoCreateCreatorInit()
+                                    .construct(model, ctx.completePack(), ctx.editMode());
+                            final Map<Object, Object> createdBySlot = new LinkedHashMap<>();
+                            final String subjectId = identity + ":deformers:auto-create";
 
-            writer.apply(EditorAuthoringWrite.of("cubism.deformer.auto-create", "Turboism: Auto-Create Deformers")
-                    .subject(subjectId)
-                    .refusalLabel("Deformers.autoCreate")
-                    .admit((edit, label) -> {
-                        lifecycleResolver.invoke(
-                                ALIAS_AUTO_CREATE_EXECUTE, creator, nativeAssignments, createdBySlot, edit);
-                        refreshModel(editorResolver, modelSource);
-                    })
-                    .mutate(() -> refreshModel(editorResolver, modelSource))
-                    .verifyApplied(() -> verifyAutoCreatedDeformers(editorResolver, createdBySlot))
-                    .refresh(LIFECYCLE_REFRESH)
-                    .build());
+                            writer.apply(EditorAuthoringWrite.of(
+                                            "cubism.deformer.auto-create", "Turboism: Auto-Create Deformers")
+                                    .subject(subjectId)
+                                    .refusalLabel("Deformers.autoCreate")
+                                    .admit((edit, label) -> {
+                                        runWithLifecycleSites(
+                                                lifecycleResolver,
+                                                ls -> ls.autoCreateCreatorExecute()
+                                                        .invoke(creator, nativeAssignments, createdBySlot, edit));
+                                        refreshModel(editorResolver, modelSource);
+                                    })
+                                    .mutate(() -> refreshModel(editorResolver, modelSource))
+                                    .verifyApplied(() -> verifyAutoCreatedDeformers(editorResolver, createdBySlot))
+                                    .refresh(LIFECYCLE_REFRESH)
+                                    .build());
 
-            currentGuard.requireCurrent(identity, model);
-            final Map<AutoDeformerSlot, DeformerId> createdMap = new LinkedHashMap<>();
-            for (final Map.Entry<Object, Object> entry : createdBySlot.entrySet()) {
-                if (entry.getKey() instanceof Enum<?> slotEnum && entry.getValue() != null) {
-                    final Object idObj = editorResolver.invoke(ALIAS_SOURCE_ID, entry.getValue());
-                    final Object idVal = idObj == null ? null : editorResolver.invoke(ALIAS_ID_VALUE, idObj);
-                    if (idVal instanceof String idText && !idText.isBlank()) {
-                        createdMap.put(AutoDeformerSlot.valueOf(slotEnum.name()), new DeformerId(idText));
-                    }
-                }
-            }
-            return new AutoCreateDeformersResult(createdMap);
-        });
+                            currentGuard.requireCurrent(identity, model);
+                            final Map<AutoDeformerSlot, DeformerId> createdMap = new LinkedHashMap<>();
+                            for (final Map.Entry<Object, Object> entry : createdBySlot.entrySet()) {
+                                if (entry.getKey() instanceof Enum<?> slotEnum && entry.getValue() != null) {
+                                    final Object idObj = editorSites
+                                            .parameterControllableSourceId()
+                                            .invoke(entry.getValue());
+                                    final Object idVal = idObj == null
+                                            ? null
+                                            : editorSites.idValue().invoke(idObj);
+                                    if (idVal instanceof String idText && !idText.isBlank()) {
+                                        createdMap.put(
+                                                AutoDeformerSlot.valueOf(slotEnum.name()), new DeformerId(idText));
+                                    }
+                                }
+                            }
+                            return new AutoCreateDeformersResult(createdMap);
+                        })));
     }
 
     static void smartExpand(
@@ -253,23 +237,29 @@ final class NativeDeformerLifecycleBridge {
         requireCoordinator(coordinator, binding, "Smart warp expansion");
 
         final CoordinatorAuthoringWriter writer = new CoordinatorAuthoringWriter(coordinator, editorResolver, binding);
-        EditorHostThread.dispatch("Smart-expand Warp Deformer", () -> {
-            currentGuard.requireCurrent(identity, model);
-            final Object helper = lifecycleResolver.readStaticField(ALIAS_SMART_EXPAND_INSTANCE);
-            final String subjectId = identity + ":deformer:" + deformerId;
-            writer.apply(EditorAuthoringWrite.of("cubism.deformer.smart-expand", "Turboism: Smart Expand Warp Deformer")
-                    .subject(subjectId)
-                    .refusalLabel("WarpDeformer.smartExpand")
-                    .admit((edit, label) -> {
-                        lifecycleResolver.invoke(ALIAS_SMART_EXPAND_EXECUTE, helper, List.of(warpSource), edit);
-                        refreshModel(editorResolver, modelSource);
-                    })
-                    .mutate(() -> refreshModel(editorResolver, modelSource))
-                    .verifyApplied(() -> verifyWarpSourceReadable(editorResolver, deformerId, warpSource))
-                    .refresh(LIFECYCLE_REFRESH)
-                    .build());
-            return null;
-        });
+        EditorHostThread.dispatch(
+                "Smart-expand Warp Deformer",
+                () -> withLifecycleSites(lifecycleResolver, lifecycleSites -> {
+                    currentGuard.requireCurrent(identity, model);
+                    final Object helper =
+                            lifecycleSites.smartExpandHelperInstance().readStatic();
+                    final String subjectId = identity + ":deformer:" + deformerId;
+                    writer.apply(EditorAuthoringWrite.of(
+                                    "cubism.deformer.smart-expand", "Turboism: Smart Expand Warp Deformer")
+                            .subject(subjectId)
+                            .refusalLabel("WarpDeformer.smartExpand")
+                            .admit((edit, label) -> {
+                                runWithLifecycleSites(
+                                        lifecycleResolver,
+                                        ls -> ls.smartExpandHelperExpand().invoke(helper, List.of(warpSource), edit));
+                                refreshModel(editorResolver, modelSource);
+                            })
+                            .mutate(() -> refreshModel(editorResolver, modelSource))
+                            .verifyApplied(() -> verifyWarpSourceReadable(editorResolver, deformerId, warpSource))
+                            .refresh(LIFECYCLE_REFRESH)
+                            .build());
+                    return null;
+                }));
     }
 
     static void reshape(
@@ -321,34 +311,45 @@ final class NativeDeformerLifecycleBridge {
         requireCoordinator(coordinator, binding, "Warp reshape");
 
         final CoordinatorAuthoringWriter writer = new CoordinatorAuthoringWriter(coordinator, editorResolver, binding);
-        EditorHostThread.dispatch("Reshape Warp Deformer", () -> {
-            currentGuard.requireCurrent(identity, model);
-            final Object helper = lifecycleResolver.readStaticField(ALIAS_WARP_RESHAPE_INSTANCE);
-            final Object keyform = lifecycleResolver.invoke(ALIAS_WARP_CURRENT_KEYFORM, warpInstance);
-            final Object bezierCache =
-                    lifecycleResolver.invoke(ALIAS_WARP_BEZIER_CACHE, warpInstance, Integer.valueOf(editLevel));
-            final Object handler = lifecycleResolver.invoke(ALIAS_WARP_HANDLER, warpInstance);
-            final String subjectId = identity + ":deformer:" + deformerId;
+        EditorHostThread.dispatch(
+                "Reshape Warp Deformer",
+                () -> withLifecycleSites(lifecycleResolver, lifecycleSites -> {
+                    currentGuard.requireCurrent(identity, model);
+                    final Object helper =
+                            lifecycleSites.warpReshapeHelperInstance().readStatic();
+                    final Object keyform =
+                            lifecycleSites.warpDeformerCurrentKeyform().invoke(warpInstance);
+                    final Object bezierCache = lifecycleSites
+                            .warpDeformerBezierControllerCache()
+                            .invoke(warpInstance, Integer.valueOf(editLevel));
+                    final Object handler = lifecycleSites.warpDeformerHandler().invoke(warpInstance);
+                    final String subjectId = identity + ":deformer:" + deformerId;
 
-            writer.apply(EditorAuthoringWrite.of("cubism.deformer.reshape", "Turboism: Reshape Warp Deformer")
-                    .subject(subjectId)
-                    .refusalLabel("WarpDeformer.reshape")
-                    .admit((edit, label) -> {
-                        final Object undo = lifecycleResolver.invoke(ALIAS_WARP_HANDLER_CREATE_UNDO, handler, label);
-                        if (!Boolean.TRUE.equals(editorResolver.invoke(ALIAS_UNDO_ADD, edit, undo, Boolean.TRUE))) {
-                            throw new IllegalStateException("Warp reshape Undo admission failed.");
-                        }
-                    })
-                    .mutate(() -> {
-                        lifecycleResolver.invoke(ALIAS_WARP_RESHAPE_EXECUTE, helper, model, keyform, bezierCache);
-                        refreshModel(editorResolver, modelSource);
-                    })
-                    .verifyApplied(
-                            () -> verifyWarpKeyformPositionsPresent(editorResolver, lifecycleResolver, warpInstance))
-                    .refresh(LIFECYCLE_REFRESH)
-                    .build());
-            return null;
-        });
+                    writer.apply(EditorAuthoringWrite.of("cubism.deformer.reshape", "Turboism: Reshape Warp Deformer")
+                            .subject(subjectId)
+                            .refusalLabel("WarpDeformer.reshape")
+                            .admit((edit, label) -> {
+                                final Object undo = withLifecycleSites(
+                                        lifecycleResolver,
+                                        ls -> ls.warpDeformerHandlerCreateUndoKeyform()
+                                                .invoke(handler, label));
+                                if (!addUndoEdit(editorResolver, edit, undo)) {
+                                    throw new IllegalStateException("Warp reshape Undo admission failed.");
+                                }
+                            })
+                            .mutate(() -> {
+                                runWithLifecycleSites(
+                                        lifecycleResolver,
+                                        ls -> ls.warpReshapeHelperReshape()
+                                                .invoke(helper, model, keyform, bezierCache));
+                                refreshModel(editorResolver, modelSource);
+                            })
+                            .verifyApplied(() ->
+                                    verifyWarpKeyformPositionsPresent(editorResolver, lifecycleResolver, warpInstance))
+                            .refresh(LIFECYCLE_REFRESH)
+                            .build());
+                    return null;
+                }));
     }
 
     static boolean hasOriginalShape(final VerifiedMemberResolver editorResolver, final Object deformerSource) {
@@ -557,45 +558,50 @@ final class NativeDeformerLifecycleBridge {
         requireCoordinator(coordinator, binding, "Add rotation deformer parameter");
 
         final CoordinatorAuthoringWriter writer = new CoordinatorAuthoringWriter(coordinator, editorResolver, binding);
-        return EditorHostThread.dispatch("Add rotation deformer parameter", () -> {
-            currentGuard.requireCurrent(identity, model);
-            final Object helper = lifecycleResolver.readStaticField(ALIAS_PARAM_UTILS_INSTANCE);
-            final String subjectId = identity + ":deformer:" + deformerId;
-            writer.apply(EditorAuthoringWrite.of(
-                            "cubism.deformer.add-rotation-parameter", "Turboism: Add Rotation Deformer Parameter")
-                    .subject(subjectId)
-                    .refusalLabel("RotationDeformer.addRotationParameter")
-                    .admit((edit, label) -> {
-                        if (hasV53) {
-                            lifecycleResolver.invoke(
-                                    ALIAS_PARAM_UTILS_ADD_V53,
-                                    helper,
-                                    model,
-                                    List.of(rotationInstance),
-                                    parameterName,
-                                    parameterId.value(),
-                                    Float.valueOf(maxAngle),
-                                    edit,
-                                    Integer.valueOf(DEFAULT_PARAMETER_GROUP_INDEX));
-                        } else {
-                            lifecycleResolver.invoke(
-                                    ALIAS_PARAM_UTILS_ADD_V50,
-                                    helper,
-                                    model,
-                                    List.of(rotationInstance),
-                                    parameterName,
-                                    parameterId.value(),
-                                    Float.valueOf(maxAngle),
-                                    edit);
-                        }
-                        refreshModel(editorResolver, modelSource);
-                    })
-                    .mutate(() -> refreshModel(editorResolver, modelSource))
-                    .verifyApplied(() -> hasParameterId(editorResolver, model, parameterId.value()))
-                    .refresh(LIFECYCLE_REFRESH)
-                    .build());
-            return parameterId;
-        });
+        return EditorHostThread.dispatch(
+                "Add rotation deformer parameter",
+                () -> withLifecycleSites(lifecycleResolver, lifecycleSites -> {
+                    currentGuard.requireCurrent(identity, model);
+                    final Object helper = lifecycleSites.paramUtilsInstance().readStatic();
+                    final String subjectId = identity + ":deformer:" + deformerId;
+                    writer.apply(EditorAuthoringWrite.of(
+                                    "cubism.deformer.add-rotation-parameter",
+                                    "Turboism: Add Rotation Deformer Parameter")
+                            .subject(subjectId)
+                            .refusalLabel("RotationDeformer.addRotationParameter")
+                            .admit((edit, label) -> {
+                                runWithLifecycleSites(lifecycleResolver, ls -> {
+                                    if (hasV53) {
+                                        ls.paramUtilsAddRotationParamV53()
+                                                .invoke(
+                                                        helper,
+                                                        model,
+                                                        List.of(rotationInstance),
+                                                        parameterName,
+                                                        parameterId.value(),
+                                                        Float.valueOf(maxAngle),
+                                                        edit,
+                                                        Integer.valueOf(DEFAULT_PARAMETER_GROUP_INDEX));
+                                    } else {
+                                        ls.paramUtilsAddRotationParamV50()
+                                                .invoke(
+                                                        helper,
+                                                        model,
+                                                        List.of(rotationInstance),
+                                                        parameterName,
+                                                        parameterId.value(),
+                                                        Float.valueOf(maxAngle),
+                                                        edit);
+                                    }
+                                });
+                                refreshModel(editorResolver, modelSource);
+                            })
+                            .mutate(() -> refreshModel(editorResolver, modelSource))
+                            .verifyApplied(() -> hasParameterId(editorResolver, model, parameterId.value()))
+                            .refresh(LIFECYCLE_REFRESH)
+                            .build());
+                    return parameterId;
+                }));
     }
 
     static DeformerDeleteAndReflectResult deleteAndReflectToChildren(
@@ -649,48 +655,65 @@ final class NativeDeformerLifecycleBridge {
         final List<ParameterId> reflectedParameters =
                 boundParameters == null ? List.of() : List.copyOf(new LinkedHashSet<>(boundParameters));
         final CoordinatorAuthoringWriter writer = new CoordinatorAuthoringWriter(coordinator, editorResolver, binding);
-        return EditorHostThread.dispatch("Delete deformer and reflect to children", () -> {
-            currentGuard.requireCurrent(identity, model);
-            final String targetGuidValue = readGuidValue(editorResolver, deformerSource);
-            if (targetGuidValue == null || !containsDeformerGuid(editorResolver, modelSource, targetGuidValue)) {
-                throw new NoSuchElementException("Cubism Deformer is absent: " + deformerId);
-            }
-            if (Boolean.TRUE.equals(editorResolver.invoke(ALIAS_LOCKED_IN_HIERARCHY, deformerSource))) {
-                throw new IllegalStateException(
-                        "Deformer is locked in hierarchy and cannot be deleted and reflected: " + deformerId);
-            }
-            final Object modelHandler = editorResolver.invoke(ALIAS_MODEL_SOURCE_HANDLER, modelSource);
-            if (modelHandler == null || !lifecycleResolver.isInstance(ALIAS_MODEL_HANDLER_CLASS, modelHandler)) {
-                throw new IllegalStateException("Editor ModelHandler is unavailable for deformer delete and reflect.");
-            }
-            final List<ModelObjectReference> affectedChildren =
-                    collectDirectDeformerChildren(editorResolver, modelSource, targetGuidValue);
-            final String subjectId = identity + ":deformer:" + deformerId;
+        return EditorHostThread.dispatch(
+                "Delete deformer and reflect to children",
+                () -> EditorDeformerEvaluationSupport.withWarpSites(
+                        editorResolver,
+                        editorSites -> withLifecycleSites(lifecycleResolver, lifecycleSites -> {
+                            currentGuard.requireCurrent(identity, model);
+                            final String targetGuidValue = readGuidValue(editorResolver, deformerSource);
+                            if (targetGuidValue == null
+                                    || !containsDeformerGuid(editorResolver, modelSource, targetGuidValue)) {
+                                throw new NoSuchElementException("Cubism Deformer is absent: " + deformerId);
+                            }
+                            if (Boolean.TRUE.equals(editorSites
+                                    .parameterControllableSourceLockedInHierarchy()
+                                    .invoke(deformerSource))) {
+                                throw new IllegalStateException(
+                                        "Deformer is locked in hierarchy and cannot be deleted and reflected: "
+                                                + deformerId);
+                            }
+                            final Object modelHandler =
+                                    editorSites.modelSourceHandler().invoke(modelSource);
+                            if (modelHandler == null
+                                    || !lifecycleSites.modelHandlerClass().isInstance(modelHandler)) {
+                                throw new IllegalStateException(
+                                        "Editor ModelHandler is unavailable for deformer delete and reflect.");
+                            }
+                            final List<ModelObjectReference> affectedChildren =
+                                    collectDirectDeformerChildren(editorResolver, modelSource, targetGuidValue);
+                            final String subjectId = identity + ":deformer:" + deformerId;
 
-            writer.apply(EditorAuthoringWrite.of(
-                            "cubism.deformer.delete-and-reflect", "Turboism: Delete Deformer and Reflect to Children")
-                    .subject(subjectId)
-                    .refusalLabel("Deformer.deleteAndReflectToChildren")
-                    .admit((edit, label) -> {
-                        final Object undoable = lifecycleResolver.invoke(
-                                ALIAS_MODEL_HANDLER_DELETE_AND_REFLECT,
-                                modelHandler,
-                                List.of(deformerSource),
-                                model,
-                                Boolean.TRUE);
-                        if (undoable != null) {
-                            editorResolver.invoke(ALIAS_UNDO_ADD, edit, undoable);
-                        }
-                        refreshModel(editorResolver, modelSource);
-                    })
-                    .mutate(() -> refreshModel(editorResolver, modelSource))
-                    .verifyApplied(() -> !containsDeformerGuid(editorResolver, modelSource, targetGuidValue))
-                    .refresh(LIFECYCLE_REFRESH)
-                    .build());
+                            writer.apply(EditorAuthoringWrite.of(
+                                            "cubism.deformer.delete-and-reflect",
+                                            "Turboism: Delete Deformer and Reflect to Children")
+                                    .subject(subjectId)
+                                    .refusalLabel("Deformer.deleteAndReflectToChildren")
+                                    .admit((edit, label) -> {
+                                        final Object undoable = withLifecycleSites(
+                                                lifecycleResolver,
+                                                ls -> ls.modelHandlerDeleteAndReflect()
+                                                        .invoke(
+                                                                modelHandler,
+                                                                List.of(deformerSource),
+                                                                model,
+                                                                Boolean.TRUE));
+                                        if (undoable != null) {
+                                            EditorDeformerEvaluationSupport.runWithWarpSites(
+                                                    editorResolver,
+                                                    es -> es.undoAdd().invoke(edit, undoable));
+                                        }
+                                        refreshModel(editorResolver, modelSource);
+                                    })
+                                    .mutate(() -> refreshModel(editorResolver, modelSource))
+                                    .verifyApplied(
+                                            () -> !containsDeformerGuid(editorResolver, modelSource, targetGuidValue))
+                                    .refresh(LIFECYCLE_REFRESH)
+                                    .build());
 
-            return new DeformerDeleteAndReflectResult(
-                    new DeformerId(deformerId), affectedChildren, reflectedParameters);
-        });
+                            return new DeformerDeleteAndReflectResult(
+                                    new DeformerId(deformerId), affectedChildren, reflectedParameters);
+                        })));
     }
 
     static void requireLifecycleAliases(
@@ -715,47 +738,54 @@ final class NativeDeformerLifecycleBridge {
     }
 
     static ModelingContext resolveModelingContext(final VerifiedMemberResolver editorResolver) {
-        final Object app = editorResolver.invokeStatic(ALIAS_APP_INSTANCE);
-        final Object doc = editorResolver.invoke(ALIAS_CURRENT_DOCUMENT, app);
-        if (doc == null || !editorResolver.isInstance(ALIAS_MODELING_DOCUMENT_CLASS, doc)) {
-            throw new IllegalStateException("Active Cubism document is not a modeling document.");
-        }
-        final Object editMode = editorResolver.invoke(ALIAS_MODELING_EDIT_MODE, doc);
-        final Object view = editorResolver.invoke(ALIAS_MODELING_LAST_ACTIVE_VIEW, doc);
-        final Object completePack = editorResolver.invoke(ALIAS_VIEW_COMPLETE_PACK, view);
-        return new ModelingContext(editMode, completePack);
+        return EditorDeformerEvaluationSupport.withWarpSites(editorResolver, sites -> {
+            final Object app = sites.appControllerInstance().invokeStatic();
+            final Object doc = sites.appControllerCurrentDocument().invoke(app);
+            if (doc == null || !sites.modelingDocumentClass().isInstance(doc)) {
+                throw new IllegalStateException("Active Cubism document is not a modeling document.");
+            }
+            final Object editMode = sites.modelingDocumentEditMode().invoke(doc);
+            final Object view = sites.modelingDocumentLastActiveView().invoke(doc);
+            final Object completePack = sites.viewCompletePack().invoke(view);
+            return new ModelingContext(editMode, completePack);
+        });
     }
 
     private static Map<String, Object> collectDrawableGuids(
             final VerifiedMemberResolver editorResolver, final Object model) {
-        final Map<String, Object> map = new LinkedHashMap<>();
-        final Object all = editorResolver.invoke(ALIAS_MODEL_ALL_ART_MESHES, model);
-        if (all instanceof Iterable<?> iterable) {
-            for (final Object drawable : iterable) {
-                if (drawable == null) continue;
-                final Object src = editorResolver.invoke(ALIAS_DRAWABLE_SOURCE, drawable);
-                if (src == null) continue;
-                final Object idObj = editorResolver.invoke(ALIAS_SOURCE_ID, src);
-                final Object idVal = idObj == null ? null : editorResolver.invoke(ALIAS_ID_VALUE, idObj);
-                final Object guid = editorResolver.invoke(ALIAS_DRAWABLE_SOURCE_GUID, src);
-                if (idVal instanceof String s && guid != null) {
-                    map.put(s, guid);
+        return EditorDeformerEvaluationSupport.withWarpSites(editorResolver, sites -> {
+            final Map<String, Object> map = new LinkedHashMap<>();
+            final Object all = sites.modelAllArtMeshes().invoke(model);
+            if (all instanceof Iterable<?> iterable) {
+                for (final Object drawable : iterable) {
+                    if (drawable == null) continue;
+                    final Object src = sites.artMeshSource().invoke(drawable);
+                    if (src == null) continue;
+                    final Object idObj = sites.parameterControllableSourceId().invoke(src);
+                    final Object idVal = idObj == null ? null : sites.idValue().invoke(idObj);
+                    final Object guid = sites.artMeshSourceGuid().invoke(src);
+                    if (idVal instanceof String s && guid != null) {
+                        map.put(s, guid);
+                    }
                 }
             }
-        }
-        return map;
+            return map;
+        });
     }
 
     static void refreshModel(final VerifiedMemberResolver editorResolver, final Object modelSource) {
-        editorResolver.invoke(ALIAS_UPDATE_INSTANCES, modelSource);
+        EditorDeformerEvaluationSupport.runWithWarpSites(
+                editorResolver, sites -> sites.modelSourceUpdateInstances().invoke(modelSource));
     }
 
     static boolean addUndoEdit(final VerifiedMemberResolver editorResolver, final Object edit, final Object undo) {
-        return Boolean.TRUE.equals(editorResolver.invoke(ALIAS_UNDO_ADD, edit, undo, Boolean.TRUE));
+        return Boolean.TRUE.equals(EditorDeformerEvaluationSupport.withWarpSites(
+                editorResolver, sites -> sites.undoAdd().invoke(edit, undo, Boolean.TRUE)));
     }
 
     static Object readDeformerSource(final VerifiedMemberResolver editorResolver, final Object deformerInstance) {
-        return editorResolver.invoke(ALIAS_DEFORMER_SOURCE, deformerInstance);
+        return EditorDeformerEvaluationSupport.withWarpSites(
+                editorResolver, sites -> sites.deformerSource().invoke(deformerInstance));
     }
 
     private static boolean verifyAutoCreatedDeformers(
@@ -777,20 +807,24 @@ final class NativeDeformerLifecycleBridge {
         if (!deformerId.equals(readSourceId(editorResolver, warpSource))) {
             return false;
         }
-        final Object rows = editorResolver.invoke(ALIAS_WARP_SOURCE_ROW, warpSource);
-        final Object cols = editorResolver.invoke(ALIAS_WARP_SOURCE_COL, warpSource);
-        return rows instanceof Number r && r.intValue() > 0 && cols instanceof Number c && c.intValue() > 0;
+        return EditorDeformerEvaluationSupport.withWarpSites(editorResolver, sites -> {
+            final Object rows = sites.warpSourceRow().invoke(warpSource);
+            final Object cols = sites.warpSourceCol().invoke(warpSource);
+            return rows instanceof Number r && r.intValue() > 0 && cols instanceof Number c && c.intValue() > 0;
+        });
     }
 
     private static boolean verifyWarpKeyformPositionsPresent(
             final VerifiedMemberResolver editorResolver,
             final VerifiedMemberResolver lifecycleResolver,
             final Object warpInstance) {
-        final Object currentKeyform = lifecycleResolver.invoke(ALIAS_WARP_CURRENT_KEYFORM, warpInstance);
+        final Object currentKeyform = withLifecycleSites(
+                lifecycleResolver, ls -> ls.warpDeformerCurrentKeyform().invoke(warpInstance));
         if (currentKeyform == null) {
             return false;
         }
-        final Object positions = editorResolver.invoke(ALIAS_WARP_FORM_POSITIONS, currentKeyform);
+        final Object positions = EditorDeformerEvaluationSupport.withWarpSites(
+                editorResolver, sites -> sites.warpFormPositions().invoke(currentKeyform));
         if (!(positions instanceof float[] arr) || arr.length == 0) {
             return false;
         }
@@ -804,105 +838,119 @@ final class NativeDeformerLifecycleBridge {
 
     private static boolean hasParameterId(
             final VerifiedMemberResolver editorResolver, final Object model, final String expectedParameterId) {
-        final Object parameterSet = editorResolver.invoke(ALIAS_MODEL_PARAMETER_SET, model);
-        if (parameterSet == null) {
+        return EditorDeformerEvaluationSupport.withWarpSites(editorResolver, sites -> {
+            final Object parameterSet = sites.modelParameterSet().invoke(model);
+            if (parameterSet == null) {
+                return false;
+            }
+            final Object rawParams = sites.parameterSetParameters().invoke(parameterSet);
+            if (!(rawParams instanceof Iterable<?> parameters)) {
+                return false;
+            }
+            for (final Object parameter : parameters) {
+                if (parameter == null) {
+                    continue;
+                }
+                final Object paramSource = sites.parameterSource().invoke(parameter);
+                if (paramSource == null) {
+                    continue;
+                }
+                final Object idObj = sites.parameterSourceId().invoke(paramSource);
+                final Object idVal = idObj == null ? null : sites.idValue().invoke(idObj);
+                if (expectedParameterId.equals(idVal)) {
+                    return true;
+                }
+            }
             return false;
-        }
-        final Object rawParams = editorResolver.invoke(ALIAS_PARAMETER_SET_PARAMETERS, parameterSet);
-        if (!(rawParams instanceof Iterable<?> parameters)) {
-            return false;
-        }
-        for (final Object parameter : parameters) {
-            if (parameter == null) {
-                continue;
-            }
-            final Object paramSource = editorResolver.invoke(ALIAS_PARAMETER_SOURCE, parameter);
-            if (paramSource == null) {
-                continue;
-            }
-            final Object idObj = editorResolver.invoke(ALIAS_PARAMETER_SOURCE_ID, paramSource);
-            final Object idVal = idObj == null ? null : editorResolver.invoke(ALIAS_ID_VALUE, idObj);
-            if (expectedParameterId.equals(idVal)) {
-                return true;
-            }
-        }
-        return false;
+        });
     }
 
     static String readSourceId(final VerifiedMemberResolver editorResolver, final Object source) {
-        final Object idObj = editorResolver.invoke(ALIAS_SOURCE_ID, source);
-        final Object idVal = idObj == null ? null : editorResolver.invoke(ALIAS_ID_VALUE, idObj);
-        return idVal instanceof String text ? text : null;
+        return EditorDeformerEvaluationSupport.withWarpSites(editorResolver, sites -> {
+            final Object idObj = sites.parameterControllableSourceId().invoke(source);
+            final Object idVal = idObj == null ? null : sites.idValue().invoke(idObj);
+            return idVal instanceof String text ? text : null;
+        });
     }
 
     private static String readGuidValue(final VerifiedMemberResolver editorResolver, final Object source) {
-        final Object guid = editorResolver.invoke(ALIAS_SOURCE_GUID, source);
-        final Object value = guid == null ? null : editorResolver.invoke(ALIAS_GUID_VALUE, guid);
-        return value instanceof String text && !text.isBlank() ? text : null;
+        return EditorDeformerEvaluationSupport.withWarpSites(editorResolver, sites -> {
+            final Object guid = sites.parameterControllableSourceGuid().invoke(source);
+            final Object value = guid == null ? null : sites.guidValue().invoke(guid);
+            return value instanceof String text && !text.isBlank() ? text : null;
+        });
     }
 
     private static boolean containsDeformerGuid(
             final VerifiedMemberResolver editorResolver, final Object modelSource, final String targetGuidValue) {
-        final Object rawDeformers = editorResolver.invoke(ALIAS_MODEL_SOURCE_ALL_DEFORMERS, modelSource);
-        if (!(rawDeformers instanceof Iterable<?> deformers)) {
+        return EditorDeformerEvaluationSupport.withWarpSites(editorResolver, sites -> {
+            final Object rawDeformers = sites.modelSourceAllDeformers().invoke(modelSource);
+            if (!(rawDeformers instanceof Iterable<?> deformers)) {
+                return false;
+            }
+            for (final Object candidate : deformers) {
+                if (candidate == null) {
+                    continue;
+                }
+                if (targetGuidValue.equals(readGuidValue(editorResolver, candidate))) {
+                    return true;
+                }
+            }
             return false;
-        }
-        for (final Object candidate : deformers) {
-            if (candidate == null) {
-                continue;
-            }
-            if (targetGuidValue.equals(readGuidValue(editorResolver, candidate))) {
-                return true;
-            }
-        }
-        return false;
+        });
     }
 
     private static List<ModelObjectReference> collectDirectDeformerChildren(
             final VerifiedMemberResolver editorResolver, final Object modelSource, final String targetGuidValue) {
-        final Object rawObjects = editorResolver.invoke(ALIAS_MODEL_SOURCE_ALL_OBJECTS, modelSource);
-        if (!(rawObjects instanceof Iterable<?> objects)) {
-            return List.of();
-        }
-        final List<ModelObjectReference> children = new ArrayList<>();
-        for (final Object candidate : objects) {
-            if (candidate == null) {
-                continue;
+        return EditorDeformerEvaluationSupport.withWarpSites(editorResolver, sites -> {
+            final Object rawObjects = sites.modelSourceAllObjects().invoke(modelSource);
+            if (!(rawObjects instanceof Iterable<?> objects)) {
+                return List.of();
             }
-            final Object parentDeformer = editorResolver.invoke(ALIAS_TARGET_DEFORMER_SOURCE, candidate);
-            if (parentDeformer == null) {
-                continue;
+            final List<ModelObjectReference> children = new ArrayList<>();
+            for (final Object candidate : objects) {
+                if (candidate == null) {
+                    continue;
+                }
+                final Object parentDeformer =
+                        sites.parameterControllableSourceTargetDeformerSource().invoke(candidate);
+                if (parentDeformer == null) {
+                    continue;
+                }
+                if (!targetGuidValue.equals(readGuidValue(editorResolver, parentDeformer))) {
+                    continue;
+                }
+                final String childId = readSourceId(editorResolver, candidate);
+                if (childId == null || childId.isBlank()) {
+                    continue;
+                }
+                final ModelObjectKind kind = classifyChildKind(editorResolver, sites, candidate);
+                if (kind != null) {
+                    children.add(new ModelObjectReference(kind, childId));
+                }
             }
-            if (!targetGuidValue.equals(readGuidValue(editorResolver, parentDeformer))) {
-                continue;
-            }
-            final String childId = readSourceId(editorResolver, candidate);
-            if (childId == null || childId.isBlank()) {
-                continue;
-            }
-            final ModelObjectKind kind = classifyChildKind(editorResolver, candidate);
-            if (kind != null) {
-                children.add(new ModelObjectReference(kind, childId));
-            }
-        }
-        return List.copyOf(children);
+            return List.copyOf(children);
+        });
     }
 
-    private static ModelObjectKind classifyChildKind(final VerifiedMemberResolver editorResolver, final Object source) {
+    private static ModelObjectKind classifyChildKind(
+            final VerifiedMemberResolver editorResolver,
+            final GeneratedEditorWarpCallSites sites,
+            final Object source) {
         if (editorResolver.hasAlias(ALIAS_ART_MESH_SOURCE_CLASS)
-                && editorResolver.isInstance(ALIAS_ART_MESH_SOURCE_CLASS, source)) {
+                && sites.artMeshSourceClass().isInstance(source)) {
             return ModelObjectKind.ART_MESH;
         }
         if (editorResolver.hasAlias(ALIAS_WARP_SOURCE_CLASS)
-                && editorResolver.isInstance(ALIAS_WARP_SOURCE_CLASS, source)) {
+                && sites.warpSourceClass().isInstance(source)) {
             return ModelObjectKind.WARP_DEFORMER;
         }
         if (editorResolver.hasAlias(ALIAS_ROTATION_SOURCE_CLASS)
-                && editorResolver.isInstance(ALIAS_ROTATION_SOURCE_CLASS, source)) {
+                && sites.rotationSourceClass().isInstance(source)) {
             return ModelObjectKind.ROTATION_DEFORMER;
         }
         if (editorResolver.hasAlias(ALIAS_ART_PATH_SOURCE_CLASS)
-                && editorResolver.isInstance(ALIAS_ART_PATH_SOURCE_CLASS, source)) {
+                && sites.artPathSourceClass().isInstance(source)) {
             return ModelObjectKind.ART_PATH;
         }
         return null;
