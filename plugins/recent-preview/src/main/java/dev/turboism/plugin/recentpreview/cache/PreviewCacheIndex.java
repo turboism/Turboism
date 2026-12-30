@@ -208,7 +208,7 @@ public final class PreviewCacheIndex implements PreviewCache {
      * @return the key
      */
     public static String key(final String recentFileIdValue) {
-        return dev.turboism.plugin.ioutils.PluginSha256.hex(recentFileIdValue);
+        return dev.turboism.plugin.digest.PluginSha256.hex(recentFileIdValue);
     }
 
     /**

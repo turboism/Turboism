@@ -178,7 +178,7 @@ final class TextureAtlasPolygonAutoLayoutService {
                     }
                     canonical.append('\n');
                 });
-        return dev.turboism.plugin.ioutils.PluginSha256.hex(canonical.toString())
+        return dev.turboism.plugin.digest.PluginSha256.hex(canonical.toString())
                 .substring(0, 16);
     }
 }

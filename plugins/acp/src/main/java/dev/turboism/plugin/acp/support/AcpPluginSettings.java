@@ -1,7 +1,7 @@
 package dev.turboism.plugin.acp.support;
 
+import dev.turboism.plugin.digest.PluginSha256;
 import dev.turboism.plugin.ioutils.PluginAtomicFiles;
-import dev.turboism.plugin.ioutils.PluginSha256;
 import dev.turboism.plugin.settingsbinding.ScopedPropertiesBridge;
 import dev.turboism.sdk.config.PluginConfigException;
 import dev.turboism.sdk.config.PluginConfigRegistry;

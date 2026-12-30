@@ -59,6 +59,7 @@ include(
     "plugins:rotation-chain-ik-fk",
     "plugins:virtual-bone-deformer",
     "plugins:shared:declarative-mesh",
+    "plugins:shared:digest-utils",
     "plugins:shared:io-utils",
     "plugins:shared:psd",
     "plugins:shared:settings-binding",
