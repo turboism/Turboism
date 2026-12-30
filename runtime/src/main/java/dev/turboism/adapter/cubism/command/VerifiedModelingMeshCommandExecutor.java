@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.modeling.VerifiedModelingScaleCallSites;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
@@ -20,7 +21,6 @@ import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -54,6 +54,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
 
     private final VerifiedCommandSupport support;
     private final VerifiedMemberResolver modelingCommandResolver;
+    private VerifiedModelingScaleCallSites scaleCallSites;
     private volatile VerifiedEditorCommandAdapter.MeshEditCommandLifecycle meshEditCommandLifecycle =
             (operation, commandId, action) -> action.get();
 
@@ -61,6 +62,13 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
             final VerifiedCommandSupport support, final VerifiedMemberResolver modelingCommandResolver) {
         this.support = Objects.requireNonNull(support, "support");
         this.modelingCommandResolver = modelingCommandResolver;
+    }
+
+    private synchronized VerifiedModelingScaleCallSites scaleCallSites() {
+        if (scaleCallSites == null) {
+            scaleCallSites = VerifiedModelingScaleCallSites.bind(modelingCommandResolver);
+        }
+        return scaleCallSites;
     }
 
     /**
@@ -126,50 +134,167 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
     }
 
     private EditorCommandResult resizeArtMeshWithScale(final EditorResizeArtMeshWithScaleRequest request) {
+        final float scaleX = (float) request.scaleX();
+        final float scaleY = (float) request.scaleY();
+        if (!Float.isFinite(scaleX) || scaleX <= 0.0f || !Float.isFinite(scaleY) || scaleY <= 0.0f) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
         support.requireResolvable(Aliases.CANVAS_SIMPLE_UNDO, Aliases.CANVAS_GROUP_ADD);
-        final double scaleX = request.scaleX();
-        final double scaleY = request.scaleY();
-        return support.executeSelectedModelingEdit(
+        support.requireCommonModelingSelectors(
                 modelingCommandResolver,
+                VerifiedModelingScaleCallSites.MODELING_VIEW_CONTEXT_FORM_ANIMATION_VIEW,
+                Aliases.MODELING_DEFORMER_SOURCE_CLASS,
+                Aliases.MODELING_DRAWABLE_SOURCE_CLASS,
+                Aliases.MODELING_ROTATION_DEFORMER_SOURCE_CLASS,
+                Aliases.MODELING_CONTROLLABLE_GUID,
+                Aliases.MODELING_CONTROLLABLE_KEYFORMS,
+                Aliases.MODELING_CONTROLLABLE_GET_HANDLER,
+                Aliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_KEYFORM_EDIT,
+                VerifiedModelingScaleCallSites.MODELING_MODEL_GET_OBJECT,
+                VerifiedModelingScaleCallSites.MODELING_CONTROLLABLE_CURRENT_KEYFORM,
+                VerifiedModelingScaleCallSites.MODELING_WARP_DEFORMER_FORM_CLASS,
+                VerifiedModelingScaleCallSites.MODELING_DRAWABLE_FORM_CLASS,
+                VerifiedModelingScaleCallSites.MODELING_DRAWABLE_FORM_BOUNDS_RECT,
+                VerifiedModelingScaleCallSites.MODELING_GRECTF_CTOR,
+                VerifiedModelingScaleCallSites.MODELING_GRECTF_GET_CENTER,
+                VerifiedModelingScaleCallSites.MODELING_GVECTOR2_GET_X,
+                VerifiedModelingScaleCallSites.MODELING_GVECTOR2_GET_Y,
+                VerifiedModelingScaleCallSites.MODELING_CAFFINE_CTOR,
+                VerifiedModelingScaleCallSites.MODELING_CAFFINE_TRANSLATE,
+                VerifiedModelingScaleCallSites.MODELING_CAFFINE_SCALE,
+                VerifiedModelingScaleCallSites.MODELING_AFFINE_TRANSFORM_CTOR,
+                VerifiedModelingScaleCallSites.MODELING_ACFORM_TRANSFORM_DEFAULT,
+                VerifiedModelingScaleCallSites.MODELING_COPYABLE_COPY_DEFAULT,
+                VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_CLASS,
+                VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_GET_SCALE,
+                VerifiedModelingScaleCallSites.MODELING_ROTATION_DEFORMER_FORM_SET_SCALE,
+                Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES);
+        VerifiedCommandSupport.requireResolvable(
+                modelingCommandResolver, Aliases.MODELING_EDIT_MODE_BEGIN_EDIT, Aliases.MODELING_EDIT_MODE_END_EDIT);
+
+        final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
+        final VerifiedCommandCallSites sites = support.callSites(modelingCommandResolver);
+        final VerifiedModelingScaleCallSites scaleSites = scaleCallSites();
+
+        // Native CUB3-2246 guard: FormAnimationView extends ModelingView and must be rejected.
+        if (scaleSites.viewContextFormAnimationViewClass().isInstance(context.viewContext())) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        if (support.isModelingEditing(modelingCommandResolver, context.editMode())) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+
+        final List<?> rawSelected = support.selectedObjects(modelingCommandResolver, context.editMode());
+        final List<Object> targets = new ArrayList<>(rawSelected.size());
+        final boolean nonUniformScale = Double.compare(request.scaleX(), request.scaleY()) != 0;
+        for (Object obj : rawSelected) {
+            if (obj == null) {
+                continue;
+            }
+            if (sites.modelingDeformerSourceClass().isInstance(obj)
+                    || sites.modelingDrawableSourceClass().isInstance(obj)) {
+                // RotationDeformerForm only maintains a single scalar scale; reject non-uniform scale fast.
+                if (nonUniformScale
+                        && sites.modelingRotationDeformerSourceClass().isInstance(obj)) {
+                    return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+                }
+                targets.add(obj);
+            }
+        }
+        // Native CUB3-1018 guard: empty eligible selection.
+        if (targets.isEmpty()) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+
+        final List<Object> targetForms = new ArrayList<>();
+        if (request.currentKeyformOnly()) {
+            if (context.model() == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+            }
+            for (Object source : targets) {
+                final Object guid = sites.modelingControllableGuidDynM().invoke(source);
+                if (guid == null) {
+                    return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+                }
+                final Object runtimeObj = scaleSites.modelGetObject().invoke(context.model(), guid);
+                if (runtimeObj == null) {
+                    return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+                }
+                final Object currentForm =
+                        scaleSites.controllableCurrentKeyform().invoke(runtimeObj);
+                // Native CUB3-1019 (all missing) and CUB3-1020 (partial missing) fail closed headlessly.
+                if (currentForm == null) {
+                    return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+                }
+                targetForms.add(currentForm);
+            }
+        } else {
+            for (Object source : targets) {
+                final Object rawKeyforms = sites.modelingControllableKeyforms().invoke(source);
+                if (!(rawKeyforms instanceof List<?> forms)) {
+                    continue;
+                }
+                for (Object form : forms) {
+                    if (form != null) {
+                        targetForms.add(form);
+                    }
+                }
+            }
+        }
+        if (targetForms.isEmpty()) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+
+        final String undoLabel = "Resize ArtMesh With Scale";
+        return support.executeModelingEditTransaction(
+                modelingCommandResolver,
+                context,
+                targets,
                 request.commandId(),
-                "Resize ArtMesh With Scale",
-                (context, selected, groupUndo) -> {
+                undoLabel,
+                (ctx, ignored, groupUndo) -> {
+                    final VerifiedMethodCallSite groupAdd =
+                            support.callSites(support.resolver()).canvasGroupAdd();
+                    for (Object source : targets) {
+                        final Object handler =
+                                sites.modelingControllableGetHandlerDynM().invoke(source);
+                        if (handler == null) {
+                            throw new IllegalStateException(
+                                    "Controllable handler is required to register keyform edit undo");
+                        }
+                        final Object keyformUndo = scaleSites
+                                .controllableHandlerCreateUndoKeyformEdit()
+                                .invoke(handler, undoLabel);
+                        if (keyformUndo == null) {
+                            throw new IllegalStateException("Keyform edit undo must not be null");
+                        }
+                        groupAdd.invoke(groupUndo, keyformUndo);
+                    }
+
                     int updatedForms = 0;
-                    for (Object obj : selected) {
-                        if (obj == null
-                                || !support.callSites(modelingCommandResolver)
-                                        .modelingArtMeshClass()
-                                        .isInstance(obj)) {
-                            continue;
-                        }
-                        final Object keyforms = support.callSites(modelingCommandResolver)
-                                .modelingArtMeshKeyforms()
-                                .invoke(obj);
-                        if (!(keyforms instanceof List<?> forms)) {
-                            continue;
-                        }
-                        for (Object form : forms) {
-                            if (form == null) {
+                    for (Object form : targetForms) {
+                        if (scaleSites.warpDeformerFormClass().isInstance(form)) {
+                            final Object unitRect = scaleSites.newGrectfCtor().construct(0.0f, 0.0f, 1.0f, 1.0f);
+                            applyAffineFormScale(scaleSites, form, unitRect, scaleX, scaleY, undoLabel, groupUndo);
+                            updatedForms++;
+                        } else if (scaleSites.drawableFormClass().isInstance(form)) {
+                            final Object boundsRect =
+                                    scaleSites.drawableFormBoundsRect().invoke(form);
+                            if (boundsRect == null) {
                                 continue;
                             }
-                            final Object rawPositions = support.callSites(modelingCommandResolver)
-                                    .modelingArtMeshFormGetPositions()
-                                    .invoke(form);
-                            if (!(rawPositions instanceof float[] positions)
-                                    || positions.length < 2
-                                    || (positions.length & 1) != 0) {
-                                continue;
-                            }
-                            final float[] scaled = scaleAroundBoundingBoxCenter(positions, scaleX, scaleY);
-                            registerSimpleUndo("Resize ArtMesh With Scale", form, groupUndo);
-                            support.callSites(modelingCommandResolver)
-                                    .modelingArtMeshFormSetPositions()
-                                    .invoke(form, (Object) scaled);
-                            final Object readback = support.callSites(modelingCommandResolver)
-                                    .modelingArtMeshFormGetPositions()
-                                    .invoke(form);
-                            if (!(readback instanceof float[] actual) || !Arrays.equals(actual, scaled)) {
-                                throw new IllegalStateException("ArtMesh vertex positions readback mismatch");
+                            applyAffineFormScale(scaleSites, form, boundsRect, scaleX, scaleY, undoLabel, groupUndo);
+                            updatedForms++;
+                        } else if (scaleSites.rotationDeformerFormClass().isInstance(form)) {
+                            final float oldScale = (Float)
+                                    scaleSites.rotationDeformerFormGetScale().invoke(form);
+                            final float newScale = oldScale * scaleX;
+                            scaleSites.rotationDeformerFormSetScale().invoke(form, newScale);
+                            final float actualScale = (Float)
+                                    scaleSites.rotationDeformerFormGetScale().invoke(form);
+                            if (Float.compare(actualScale, newScale) != 0) {
+                                throw new IllegalStateException("Rotation deformer scale readback mismatch: expected="
+                                        + newScale + " actual=" + actualScale);
                             }
                             updatedForms++;
                         }
@@ -177,16 +302,33 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                     if (updatedForms == 0) {
                         return false;
                     }
-                    support.callSites(modelingCommandResolver)
-                            .modelingModelSourceUpdateInstances()
-                            .invoke(context.modelSource());
+                    sites.modelingModelSourceUpdateInstances().invoke(ctx.modelSource());
                     return true;
-                },
-                Aliases.MODELING_ART_MESH_CLASS,
-                Aliases.MODELING_ART_MESH_KEYFORMS,
-                Aliases.MODELING_ART_MESH_FORM_GET_POSITIONS,
-                Aliases.MODELING_ART_MESH_FORM_SET_POSITIONS,
-                Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES);
+                });
+    }
+
+    private void applyAffineFormScale(
+            final VerifiedModelingScaleCallSites scaleSites,
+            final Object form,
+            final Object boundsRect,
+            final float scaleX,
+            final float scaleY,
+            final String undoLabel,
+            final Object groupUndo) {
+        final Object center = Objects.requireNonNull(
+                scaleSites.grectfGetCenter().invoke(boundsRect), "GRectF.getCenter() must not return null");
+        final float centerX = (Float) scaleSites.gvector2GetX().invoke(center);
+        final float centerY = (Float) scaleSites.gvector2GetY().invoke(center);
+        final Object affine = scaleSites.newCaffineCtor().construct();
+        scaleSites.caffineTranslate().invoke(affine, centerX, centerY);
+        scaleSites.caffineScale().invoke(affine, scaleX, scaleY);
+        scaleSites.caffineTranslate().invoke(affine, -centerX, -centerY);
+        registerSimpleUndo(undoLabel, form, groupUndo);
+        final Object transform = scaleSites.newAffineTransformCtor().construct(affine);
+        final Object transformed = Objects.requireNonNull(
+                scaleSites.acformTransformDefaultStatic().invokeStatic(form, transform, null, 2, null),
+                "ACForm.transform$default must not return null");
+        scaleSites.copyableCopyDefaultStatic().invokeStatic(form, transformed, null, 2, null);
     }
 
     private EditorCommandResult generateMesh(
@@ -602,30 +744,6 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
         final Object undo =
                 support.callSites(support.resolver()).newCanvasSimpleUndo().construct(label, target, null);
         support.callSites(support.resolver()).canvasGroupAdd().invoke(groupUndo, undo);
-    }
-
-    private static float[] scaleAroundBoundingBoxCenter(
-            final float[] positions, final double scaleX, final double scaleY) {
-        double minX = Double.POSITIVE_INFINITY;
-        double maxX = Double.NEGATIVE_INFINITY;
-        double minY = Double.POSITIVE_INFINITY;
-        double maxY = Double.NEGATIVE_INFINITY;
-        for (int i = 0; i < positions.length; i += 2) {
-            final double x = positions[i];
-            final double y = positions[i + 1];
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
-        }
-        final double centerX = (minX + maxX) * 0.5;
-        final double centerY = (minY + maxY) * 0.5;
-        final float[] scaled = new float[positions.length];
-        for (int i = 0; i < positions.length; i += 2) {
-            scaled[i] = (float) (centerX + (positions[i] - centerX) * scaleX);
-            scaled[i + 1] = (float) (centerY + (positions[i + 1] - centerY) * scaleY);
-        }
-        return scaled;
     }
 
     private static int countDescriptorParameters(final String descriptor) {

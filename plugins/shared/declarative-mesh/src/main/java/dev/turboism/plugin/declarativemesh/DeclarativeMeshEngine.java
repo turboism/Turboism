@@ -1,7 +1,16 @@
 package dev.turboism.plugin.declarativemesh;
 
-import dev.turboism.plugin.declarativemesh.CoordinateFrames.CroppedAlphaContext;
-import dev.turboism.plugin.declarativemesh.MeshTopologyValidator.QualityReport;
+import dev.turboism.plugin.declarativemesh.geometry.ContourTracer;
+import dev.turboism.plugin.declarativemesh.geometry.CoordinateFrames;
+import dev.turboism.plugin.declarativemesh.geometry.CoordinateFrames.CroppedAlphaContext;
+import dev.turboism.plugin.declarativemesh.geometry.MeshTopologyValidator;
+import dev.turboism.plugin.declarativemesh.geometry.MeshTopologyValidator.QualityReport;
+import dev.turboism.plugin.declarativemesh.geometry.SilhouetteAnalyzer;
+import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe;
+import dev.turboism.plugin.declarativemesh.solver.ContourOffsetGridSolver;
+import dev.turboism.plugin.declarativemesh.solver.FeatureAnchoredPatchSolver;
+import dev.turboism.plugin.declarativemesh.solver.MedialAxisStripSolver;
+import dev.turboism.plugin.declarativemesh.solver.PolarRadialSolver;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.TexturePixels;

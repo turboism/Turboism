@@ -1,6 +1,8 @@
 package dev.turboism.plugin.mcp.geometry;
 
 import static dev.turboism.plugin.mcp.geometry.McpMeshRasterizer.*;
+import static dev.turboism.plugin.mcp.geometry.McpRasterInspectTypes.*;
+import static dev.turboism.plugin.mcp.geometry.McpRasterPickTypes.*;
 
 import java.awt.BasicStroke;
 import java.awt.Font;
@@ -997,17 +999,10 @@ final class McpMeshRasterizerInspectOverlay {
             final int imageWidth,
             final int imageHeight) {
         final int rgb = OVERLAY_PALETTE[(index - 1) % OVERLAY_PALETTE.length];
-        final java.awt.Color border = new java.awt.Color(
-                (rgb >> RED_SHIFT) & CHANNEL_MASK,
-                (rgb >> GREEN_SHIFT) & CHANNEL_MASK,
-                rgb & CHANNEL_MASK,
-                OVERLAY_BORDER_ALPHA);
-        final java.awt.Color bg = new java.awt.Color(
-                (rgb >> RED_SHIFT) & CHANNEL_MASK,
-                (rgb >> GREEN_SHIFT) & CHANNEL_MASK,
-                rgb & CHANNEL_MASK,
-                OVERLAY_BG_ALPHA);
-        g.setColor(border);
+        final int r = (rgb >> RED_SHIFT) & CHANNEL_MASK;
+        final int gr = (rgb >> GREEN_SHIFT) & CHANNEL_MASK;
+        final int b = rgb & CHANNEL_MASK;
+        g.setColor(new java.awt.Color(r, gr, b, OVERLAY_BORDER_ALPHA));
         g.drawRect(box.x(), box.y(), Math.max(1, box.width() - 1), Math.max(1, box.height() - 1));
         final String label = "#" + index;
         final int textW = fm.stringWidth(label);
@@ -1016,7 +1011,7 @@ final class McpMeshRasterizerInspectOverlay {
         final int pillH = textH + OVERLAY_LABEL_PAD_Y * 2;
         final int lx = McpMeshRasterizerPrimitives.clampInt(box.x(), 0, Math.max(0, imageWidth - pillW));
         final int ly = McpMeshRasterizerPrimitives.clampInt(box.y(), 0, Math.max(0, imageHeight - pillH));
-        g.setColor(bg);
+        g.setColor(new java.awt.Color(r, gr, b, OVERLAY_BG_ALPHA));
         g.fillRect(lx, ly, pillW, pillH);
         g.setColor(java.awt.Color.WHITE);
         g.drawString(label, lx + OVERLAY_LABEL_PAD_X, ly + OVERLAY_LABEL_PAD_Y + textH - 1);

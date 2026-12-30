@@ -1,6 +1,8 @@
 package dev.turboism.plugin.mcp.geometry;
 
 import static dev.turboism.plugin.mcp.geometry.McpMeshRasterizer.*;
+import static dev.turboism.plugin.mcp.geometry.McpRasterInspectTypes.*;
+import static dev.turboism.plugin.mcp.geometry.McpRasterPickTypes.*;
 
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.BlendMode;

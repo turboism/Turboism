@@ -65,7 +65,7 @@ class ModelImportPluginTest {
         String error;
         PluginLocalization localization;
         SurfaceImport.Prepared prepared;
-        dev.turboism.plugin.modelimport3d.viewer.ViewerScene importPreview;
+        dev.turboism.plugin.modelimport3d.scene.ViewerScene importPreview;
         SurfaceWarpLayerAuthoring.Prepared layered;
         SurfaceVertexAuthoring.Prepared vertices;
         int appearances;
