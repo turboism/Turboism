@@ -288,14 +288,21 @@ final class LoopPhaseOffsetDialog extends JDialog {
             return null;
         }
         final AnimationCyclicPhaseOffsetRequest request = buildRequest(guids);
-        final AnimationCyclicPhaseOffsetPlan plan = scene.planCyclicPhaseOffset(request);
-        renderPlan(plan);
-        applyButton.setEnabled(plan.isValid());
-        statusLabel.setText(
-                plan.isValid()
-                        ? text.apply("phaseOffset.status.previewValid")
-                        : text.apply("phaseOffset.status.invalid"));
-        return plan;
+        try {
+            final AnimationCyclicPhaseOffsetPlan plan = scene.planCyclicPhaseOffset(request);
+            renderPlan(plan);
+            applyButton.setEnabled(plan.isValid());
+            statusLabel.setText(
+                    plan.isValid()
+                            ? text.apply("phaseOffset.status.previewValid")
+                            : text.apply("phaseOffset.status.invalid"));
+            return plan;
+        } catch (RuntimeException ex) {
+            renderRuntimeError(ex);
+            statusLabel.setText(text.apply("phaseOffset.status.invalid"));
+            applyButton.setEnabled(false);
+            return null;
+        }
     }
 
     AnimationCyclicPhaseOffsetResult applyNow() {
@@ -313,6 +320,11 @@ final class LoopPhaseOffsetDialog extends JDialog {
             return result;
         } catch (AnimationTimelineEditException ex) {
             renderIssues(ex.issues());
+            statusLabel.setText(text.apply("phaseOffset.status.invalid"));
+            applyButton.setEnabled(false);
+            return null;
+        } catch (RuntimeException ex) {
+            renderRuntimeError(ex);
             statusLabel.setText(text.apply("phaseOffset.status.invalid"));
             applyButton.setEnabled(false);
             return null;
@@ -449,6 +461,14 @@ final class LoopPhaseOffsetDialog extends JDialog {
                     .append('\n');
         }
         previewArea.setText(sb.toString());
+        previewArea.setCaretPosition(0);
+    }
+
+    private void renderRuntimeError(final RuntimeException ex) {
+        final String detail = ex.getMessage() != null && !ex.getMessage().isBlank()
+                ? ex.getMessage()
+                : ex.getClass().getSimpleName();
+        previewArea.setText("Operation failed: " + detail + '\n');
         previewArea.setCaretPosition(0);
     }
 

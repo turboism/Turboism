@@ -10,10 +10,8 @@ import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -124,7 +122,7 @@ final class AnimationCyclicPhaseOffsetPlanner {
                 loopEnd,
                 request.basePhaseOffsetFrames(),
                 request.cascadeStepFrames(),
-                issues.isEmpty() ? attrPlans : attrPlans,
+                attrPlans,
                 issues);
     }
 
@@ -382,7 +380,7 @@ final class AnimationCyclicPhaseOffsetPlanner {
                 wrappedSegments,
                 target.kind(),
                 beforeLoop.isEmpty() ? null : preservedStartInHandle,
-                afterLoop.isEmpty() ? preservedEndCurveType : preservedEndCurveType,
+                preservedEndCurveType,
                 afterLoop.isEmpty() ? null : preservedEndOutHandle);
 
         // Assemble full track keyframe list, clamping outer splice handles if needed for monotonicity
@@ -509,12 +507,6 @@ final class AnimationCyclicPhaseOffsetPlanner {
             final int loopEnd,
             final AnimationAttributeKind kind,
             final AnimationCurveTools.ScalarLoopClosure autoClosure) {
-        // Collect all breakpoints in [loopStart, loopEnd]: always includes loopStart and loopEnd
-        final Map<Integer, AnimationKeyframe> keyByFrame = new LinkedHashMap<>();
-        for (final AnimationKeyframe kf : sorted) {
-            keyByFrame.put(kf.frame(), kf);
-        }
-
         // Build full segments across sorted keyframes, then clip to [loopStart, loopEnd]
         final List<Segment> clipped = new ArrayList<>();
         final int firstFrame = sorted.get(0).frame();
