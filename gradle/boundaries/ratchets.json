@@ -535,7 +535,7 @@
     ":plugins:acp": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/acp/protocol/AcpClient.java": 1571,
+        "dev/turboism/plugin/acp/protocol/AcpClient.java": 1551,
         "dev/turboism/plugin/acp/ui/AcpMessageRenderer.java": 1701,
         "dev/turboism/plugin/acp/ui/AcpThemeControls.java": 1752
       }

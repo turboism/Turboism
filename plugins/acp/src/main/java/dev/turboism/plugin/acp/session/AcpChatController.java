@@ -75,6 +75,7 @@ public final class AcpChatController implements AutoCloseable, AcpListener {
     long generationCounter;
     long sessionGeneration;
     volatile AcpSession session;
+    volatile String ephemeralSessionId;
     volatile McpHttpConnection mcpConnection;
     volatile AgentLaunchSpec launchSpec;
     volatile String activeHarnessId;

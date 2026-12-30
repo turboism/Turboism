@@ -59,7 +59,7 @@ final class AcpStreamDispatch {
                     onComplete.run();
                     if (activeGeneration(load.source(), load.sessionId(), generation)) {
                         controller.view.showCommandDescriptors(
-                                load.source().commandDescriptors(load.sessionId()),
+                                mergeBuiltinCommands(load.source().commandDescriptors(load.sessionId())),
                                 load.source().nativeCodex());
                     }
                     if (label != null) controller.view.showHistory(saved, label);
@@ -153,9 +153,19 @@ final class AcpStreamDispatch {
         if (source == null || !activeSession(source, sessionId)) return;
         ui(() -> {
             if (activeSession(source, sessionId)) {
-                controller.view.showCommandDescriptors(source.commandDescriptors(sessionId), source.nativeCodex());
+                controller.view.showCommandDescriptors(
+                        mergeBuiltinCommands(source.commandDescriptors(sessionId)), source.nativeCodex());
             }
         });
+    }
+
+    private static List<dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor> mergeBuiltinCommands(
+            final List<dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor> agentCommands) {
+        final var merged = new java.util.ArrayList<
+                dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor>(agentCommands.size() + 1);
+        merged.add(AcpSessionOperations.ONE_OFF_COMMAND_DESCRIPTOR);
+        merged.addAll(agentCommands);
+        return dev.turboism.plugin.acp.support.AcpSlashCommandSupport.normalizeDescriptors(merged);
     }
 
     void terminated(final AcpClient source) {
@@ -167,6 +177,7 @@ final class AcpStreamDispatch {
             controller.sessionApprovedTools.clear();
             synchronized (controller.stateLock) {
                 controller.session = null;
+                controller.ephemeralSessionId = null;
                 controller.activeConfigUpdate = null;
             }
             controller.mcpConnection = null;
@@ -266,17 +277,20 @@ final class AcpStreamDispatch {
 
     boolean activeSession(final AcpClient source, final String sessionId) {
         final AcpSession current = controller.session;
+        final String ephemeral = controller.ephemeralSessionId;
         return controller.client.get() == source
-                && current != null
-                && current.sessionId().equals(sessionId);
+                && ((current != null && current.sessionId().equals(sessionId))
+                        || (ephemeral != null && ephemeral.equals(sessionId)));
     }
 
     boolean activeGeneration(final AcpClient source, final String sessionId, final long generation) {
         synchronized (controller.stateLock) {
+            final boolean matchesSession = (controller.session != null
+                            && controller.session.sessionId().equals(sessionId))
+                    || (controller.ephemeralSessionId != null && controller.ephemeralSessionId.equals(sessionId));
             return !controller.closed.get()
                     && controller.client.get() == source
-                    && controller.session != null
-                    && controller.session.sessionId().equals(sessionId)
+                    && matchesSession
                     && controller.sessionGeneration == generation;
         }
     }

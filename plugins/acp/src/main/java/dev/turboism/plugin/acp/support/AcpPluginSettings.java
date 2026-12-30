@@ -33,13 +33,24 @@ public final class AcpPluginSettings implements AutoCloseable {
     private static final String INITIAL_PROMPT = "initialPrompt";
     private static final String PROXY_ADDRESS = "proxyAddress";
     private static final String TARGET_SDK = "targetSdk";
+    private static final String MCP_TOOL_SHAPE = "mcpToolShape";
     private static final String GUIDE_SHOWN = "guideShown";
     private static final String QUICK_COMMANDS = "quickCommands";
     private static final String APPROVED_CUSTOM_COMMAND_FILE = "approved-custom-command.sha256";
     private static final int MAX_STORED_CHARS = 8192;
     private static final int MAX_INITIAL_PROMPT_CHARS = 64 * 1024;
 
-    static final Set<String> PORTABLE_KEYS = Set.of(INITIAL_PROMPT, TARGET_SDK, GUIDE_SHOWN, QUICK_COMMANDS);
+    /** Default MCP tool exposure shape passed to ACP sessions to keep context size bounded. */
+    public static final String DEFAULT_MCP_TOOL_SHAPE = "grouped";
+
+    /** Tool shape value that defers to the MCP server default policy without sending a flag. */
+    public static final String SERVER_DEFAULT_MCP_TOOL_SHAPE = "server";
+
+    private static final Set<String> ALLOWED_MCP_TOOL_SHAPES =
+            Set.of(DEFAULT_MCP_TOOL_SHAPE, "minimal", "flat", SERVER_DEFAULT_MCP_TOOL_SHAPE);
+
+    static final Set<String> PORTABLE_KEYS =
+            Set.of(INITIAL_PROMPT, TARGET_SDK, MCP_TOOL_SHAPE, GUIDE_SHOWN, QUICK_COMMANDS);
     static final Set<String> NON_PORTABLE_KEYS = Set.of(CUSTOM_COMMAND, PROXY_ADDRESS, SESSION_ID);
 
     private final PluginConfigRegistry config;
@@ -54,6 +65,7 @@ public final class AcpPluginSettings implements AutoCloseable {
     private String initialPromptSnapshot = "";
     private String proxyAddressSnapshot = "";
     private AcpTargetSdk targetSdkSnapshot = AcpTargetSdk.AUTO;
+    private String mcpToolShapeSnapshot = DEFAULT_MCP_TOOL_SHAPE;
     private boolean guideShownSnapshot;
     private String inferredAgentId;
 
@@ -105,6 +117,7 @@ public final class AcpPluginSettings implements AutoCloseable {
             initialPromptSnapshot = boundedPrompt(read(INITIAL_PROMPT, ""));
             proxyAddressSnapshot = Objects.requireNonNullElse(normalizeStored(read(PROXY_ADDRESS, null)), "");
             targetSdkSnapshot = AcpTargetSdk.fromId(read(TARGET_SDK, null));
+            mcpToolShapeSnapshot = normalizeMcpToolShape(read(MCP_TOOL_SHAPE, null));
             guideShownSnapshot = Boolean.parseBoolean(read(GUIDE_SHOWN, null));
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: DisposableScope closes write and read before rethrow with fatal prioritized
@@ -314,6 +327,46 @@ public final class AcpPluginSettings implements AutoCloseable {
         }
         targetSdkSnapshot = next;
         return true;
+    }
+
+    /**
+     * Returns the configured MCP tool exposure shape for ACP sessions.
+     *
+     * @return one of {@code grouped}, {@code minimal}, {@code flat}, or {@code server}
+     */
+    public synchronized String mcpToolShape() {
+        return mcpToolShapeSnapshot;
+    }
+
+    /**
+     * Persists the MCP tool exposure shape for ACP sessions.
+     *
+     * @param shape one of {@code grouped}, {@code minimal}, {@code flat}, or {@code server}
+     * @return {@code true} if persistence succeeded
+     */
+    public synchronized boolean writeMcpToolShape(final String shape) {
+        final String next = normalizeMcpToolShape(shape);
+        final String previous = mcpToolShapeSnapshot;
+        try {
+            write(MCP_TOOL_SHAPE, DEFAULT_MCP_TOOL_SHAPE.equals(next) ? null : next);
+        } catch (PluginConfigException failure) {
+            try {
+                write(MCP_TOOL_SHAPE, DEFAULT_MCP_TOOL_SHAPE.equals(previous) ? null : previous);
+            } catch (PluginConfigException rollbackFailure) {
+                logger.warn("Turboism ACP MCP tool shape rollback could not be persisted");
+            }
+            return false;
+        }
+        mcpToolShapeSnapshot = next;
+        return true;
+    }
+
+    private static String normalizeMcpToolShape(final String raw) {
+        if (raw == null || raw.isBlank()) {
+            return DEFAULT_MCP_TOOL_SHAPE;
+        }
+        final String normalized = raw.strip().toLowerCase(java.util.Locale.ROOT);
+        return ALLOWED_MCP_TOOL_SHAPES.contains(normalized) ? normalized : DEFAULT_MCP_TOOL_SHAPE;
     }
 
     /**

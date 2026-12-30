@@ -6,7 +6,6 @@ import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpDigests;
 import dev.turboism.plugin.acp.support.AcpPermissionCancellation;
 import dev.turboism.plugin.acp.support.AcpPlanTracker;
-import dev.turboism.plugin.acp.support.AcpProjectAccess;
 import dev.turboism.plugin.acp.support.AcpQuestion;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
@@ -16,7 +15,6 @@ import dev.turboism.plugin.acp.support.AgentProtocol;
 import dev.turboism.sdk.io.BoundedLineReader;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.mcp.McpHttpConnection;
-import dev.turboism.sdk.mcp.McpStdioLaunch;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -57,8 +55,6 @@ public final class AcpClient implements AutoCloseable {
 
     private static final long RPC_INTERNAL_ERROR = -32603L;
     private static final String DEEPSEEK_AGENT_NAME = "deepseek-harness-acp";
-    private static final String ANTIGRAVITY_AGENT_NAME = "Antigravity ACP Server";
-    private static final String PORTABLE_NAMES = "--portable-tool-names";
     private static final String MCP_STARTUP_FAILURE =
             "mcp-client(turboism): initial connection or tool synchronization failed";
     private static final String SESSION_NEW = "session/new";
@@ -107,6 +103,7 @@ public final class AcpClient implements AutoCloseable {
     private volatile AcpCapabilities capabilities = AcpCapabilities.NONE;
     private volatile AcpAgentInfo agentInfo = AcpAgentInfo.UNKNOWN;
     private volatile List<AcpAuthMethod> authMethods = List.of();
+    private volatile String mcpToolShape = AcpMcpAttachmentSupport.DEFAULT_MCP_TOOL_SHAPE;
     private final java.util.concurrent.ThreadPoolExecutor permissionExecutor =
             new java.util.concurrent.ThreadPoolExecutor(
                     1,
@@ -1219,11 +1216,7 @@ public final class AcpClient implements AutoCloseable {
 
     private List<Object> mcpServers(
             final McpHttpConnection connection, final McpAttachment attachment, final Path directory) {
-        return switch (attachment) {
-            case STDIO -> List.of(stdioMcpServer(connection.stdioLaunch().orElseThrow(), directory));
-            case HTTP_READ_ONLY -> List.of(httpMcpServer(connection));
-            case NONE -> List.of();
-        };
+        return AcpMcpAttachmentSupport.mcpServers(connection, attachment, directory, agentInfo.name(), mcpToolShape);
     }
 
     /**
@@ -1253,24 +1246,11 @@ public final class AcpClient implements AutoCloseable {
         HTTP_READ_ONLY
     }
 
-    private Map<String, Object> stdioMcpServer(final McpStdioLaunch launch, final Path directory) {
-        final LinkedHashMap<String, Object> server = new LinkedHashMap<>();
-        server.put("name", "turboism");
-        server.put("command", launch.command());
-        final List<String> arguments = new ArrayList<>(launch.args());
-        arguments.add(new AcpProjectAccess(directory).file().toString());
-        if (ANTIGRAVITY_AGENT_NAME.equalsIgnoreCase(agentInfo.name())) arguments.add(PORTABLE_NAMES);
-        server.put("args", arguments);
-        server.put("env", List.of());
-        return server;
-    }
-
-    private static Map<String, Object> httpMcpServer(final McpHttpConnection connection) {
-        final LinkedHashMap<String, Object> server = new LinkedHashMap<>();
-        server.put("type", "http");
-        server.put("name", "turboism");
-        server.put("url", connection.endpoint().toString());
-        return server;
+    /** Sets the MCP tool exposure shape passed to the stdio bridge on subsequent sessions.
+     * @param toolShape one of {@code grouped}, {@code minimal}, {@code flat}, or {@code server}
+     */
+    public void setMcpToolShape(final String toolShape) {
+        this.mcpToolShape = AcpMcpAttachmentSupport.normalizeToolShape(toolShape);
     }
 
     /** Agent-side selectable outcome identifiers for a permission request. */

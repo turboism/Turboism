@@ -640,7 +640,9 @@ final class AcpChatControllerTest {
                     Map.of("jsonrpc", "2.0", "id", request.get("id"), "result", Map.of("stopReason", "end_turn")));
             fixture.view.awaitTimeline("complete:end_turn");
             controller.sendPrompt("/reviewer");
-            assertTrue(promptText(transport.requestAt(1)).startsWith(AcpChatController.SYSTEM_BOUNDARY));
+            final String nonCommandPrompt = promptText(transport.requestAt(1));
+            assertTrue(nonCommandPrompt.startsWith("/reviewer"));
+            assertTrue(nonCommandPrompt.contains(AcpChatController.SYSTEM_BOUNDARY));
         }
     }
 
@@ -743,8 +745,11 @@ final class AcpChatControllerTest {
                                                     "input",
                                                     Map.of("hint", "<target>")))))));
             assertEquals(
-                    List.of(new dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor(
-                            "/review", "Review staged changes", "<target>")),
+                    List.of(
+                            new dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor(
+                                    "/once", "Run a one-off instruction without conversation history", "<prompt>"),
+                            new dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor(
+                                    "/review", "Review staged changes", "<target>")),
                     delivered.get(2, java.util.concurrent.TimeUnit.SECONDS));
         }
     }
@@ -766,7 +771,8 @@ final class AcpChatControllerTest {
             final Map<String, Object> params = object(request.get("params"));
             final Map<String, Object> prompt = object(list(params.get("prompt")).get(0));
             final String text = (String) prompt.get("text");
-            assertTrue(text.startsWith(AcpChatController.SYSTEM_BOUNDARY));
+            assertTrue(text.startsWith("rename the object"));
+            assertTrue(text.contains(AcpChatController.SYSTEM_BOUNDARY));
             assertTrue(text.indexOf("Prefer concise Cubism edits.") > text.indexOf(AcpChatController.SYSTEM_BOUNDARY));
             assertTrue(text.contains("turboism://guides/modeling-reference"));
             assertTrue(text.contains("turboism://guides/plugin-development"));
@@ -777,7 +783,7 @@ final class AcpChatControllerTest {
             assertTrue(text.contains("https://turboism.dev/plugins/submit"));
             assertFalse(text.contains("Head_XY_Rot"));
             assertFalse(text.contains("local_fold"));
-            assertTrue(text.endsWith("rename the object"));
+            assertEquals("rename the object", AcpChatController.stripPromptPrefix(text));
 
             writeAgentMessage(
                     transport,
@@ -1012,8 +1018,9 @@ final class AcpChatControllerTest {
             final Map<String, Object> prompt = object(list(params.get("prompt")).get(0));
             final String text = (String) prompt.get("text");
             assertEquals(AcpChatController.MAX_PROMPT_CHARS, text.length());
-            assertTrue(text.startsWith(AcpChatController.SYSTEM_BOUNDARY));
-            assertTrue(text.endsWith(userPrompt));
+            assertTrue(text.startsWith(userPrompt));
+            assertTrue(text.contains(AcpChatController.SYSTEM_BOUNDARY));
+            assertEquals(userPrompt, AcpChatController.stripPromptPrefix(text));
         }
     }
 

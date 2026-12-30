@@ -403,7 +403,10 @@ public final class ParameterBatchTransferService {
         final StringDiff nameDiff = StringDiff.infer(editedSource.name(), editedTarget.name());
         final StringDiff idDiff = StringDiff.infer(
                 editedSource.parameterId().value(), editedTarget.parameterId().value());
-        if (nameDiff == null && idDiff == null) {
+        final ParameterSymmetryMatcher.Direction symmetryDirection = ParameterSymmetryMatcher.inferDirection(
+                        editedSource, editedTarget)
+                .orElse(null);
+        if (nameDiff == null && idDiff == null && symmetryDirection == null) {
             return List.of();
         }
 
@@ -428,17 +431,43 @@ public final class ParameterBatchTransferService {
             if (current != null && !current.equals(source.parameterId())) {
                 continue;
             }
-            if (!belongsToSameSeries(editedSource, source)) {
-                continue;
+            BoundParameterSnapshot matched = null;
+            if (belongsToSameSeries(editedSource, source)) {
+                matched = matchSimilarCandidate(session, source, nameDiff, idDiff, preserveTrailingDigits, reserved);
             }
-            final BoundParameterSnapshot matched =
-                    matchSimilarCandidate(session, source, nameDiff, idDiff, preserveTrailingDigits, reserved);
+            if (matched == null && symmetryDirection != null) {
+                final List<BoundParameterSnapshot> available = unreservedCandidates(session, source, reserved);
+                matched = ParameterSymmetryMatcher.findUniqueMirrorCandidate(source, available, symmetryDirection)
+                        .orElse(null);
+            }
             if (matched != null) {
                 suggestions.add(new SimilarChange(index, source, matched));
                 reserved.add(matched.parameterId());
             }
         }
         return List.copyOf(suggestions);
+    }
+
+    /**
+     * Infers symmetrical L/R target replacements for untouched bound rows with a unique mirror candidate.
+     *
+     * @param session the session
+     * @param currentTargets the current target selection per bound row
+     * @return the inferred mirror changes in row order
+     */
+    public List<SimilarChange> findMirrorChanges(final Session session, final List<ParameterId> currentTargets) {
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(currentTargets, "currentTargets");
+        return ParameterSymmetryMatcher.findMirrorChanges(
+                session, currentTargets, (source, reserved) -> unreservedCandidates(session, source, reserved));
+    }
+
+    private static List<BoundParameterSnapshot> unreservedCandidates(
+            final Session session, final BoundParameterSnapshot source, final Set<ParameterId> reserved) {
+        return compatibleCandidates(session, source).stream()
+                .filter(candidate -> !candidate.parameterId().equals(source.parameterId()))
+                .filter(candidate -> !reserved.contains(candidate.parameterId()))
+                .toList();
     }
 
     private BoundParameterSnapshot matchSimilarCandidate(
