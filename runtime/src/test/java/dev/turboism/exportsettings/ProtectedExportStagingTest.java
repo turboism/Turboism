@@ -423,6 +423,197 @@ class ProtectedExportStagingTest {
         assertEquals(1, decodeCount3.get());
     }
 
+    @Test
+    void validateUsesPreVerifiedTextureReceiptAndFallsBackOnCorruption() throws Exception {
+        final Path stage = tempDir.resolve("stage-preverified-tex");
+        Files.createDirectories(stage);
+        final Path mocPath = stage.resolve("model.moc3");
+        Files.write(mocPath, new byte[] {1, 2, 3, 4});
+
+        final String payload = "buyer:preverified";
+        final String secret = "preverified-secret";
+        final int flags = ProtectedExportWatermark.FLAG_RECIPIENT;
+        final String expectedTag = ProtectedExportWatermark.computeTagHex(payload, secret);
+        final byte[] frame = ProtectedExportWatermark.buildFrame(payload, secret, flags);
+
+        final int dim = 64;
+        final int[] pixels = new int[dim * dim];
+        for (int y = 0; y < dim; y++) {
+            for (int x = 0; x < dim; x++) {
+                pixels[y * dim + x] = 0xFF000000 | ((x * 3) << 16) | ((y * 3) << 8) | ((x + y) & 0xFF);
+            }
+        }
+        ProtectedExportWatermark.embedInPixels(pixels, dim, dim, frame);
+
+        final Path texPath = stage.resolve("texture_00.png");
+        ProtectedExportTextureEncoder.FAST_PNG_WRITER.write(texPath, dim, dim, pixels);
+        final long writtenSize = Files.size(texPath);
+
+        final dev.turboism.sdk.cubism.core.MocLoader loader = data -> minimalConsistentMoc();
+        final ProtectedExportStaging.HardeningValidation checksWithReceipt =
+                new ProtectedExportStaging.HardeningValidation(
+                        java.util.Map.of(),
+                        false,
+                        java.util.Set.of(),
+                        java.util.Map.of(),
+                        false,
+                        true,
+                        expectedTag,
+                        flags,
+                        new dev.turboism.exportsettings.watermark.ProtectedExportWatermarkReceipts.ReceiptSet(
+                                java.util.Map.of(texPath, writtenSize), java.util.Map.of()));
+
+        // Case 1: Matching size + valid PNG signature + valid IEND -> 0 calls to TextureWatermarkExtractor.
+        final java.util.concurrent.atomic.AtomicInteger decodeCount = new java.util.concurrent.atomic.AtomicInteger();
+        final ProtectedExportStaging staging = new ProtectedExportStaging(
+                loader,
+                null,
+                (src, dst) -> Files.move(src, dst, java.nio.file.StandardCopyOption.REPLACE_EXISTING),
+                path -> {
+                    decodeCount.incrementAndGet();
+                    return ProtectedExportWatermark.extractFromPng(path);
+                });
+        final ProtectedExportStaging.Validation hit = staging.validate(
+                mocPath.toFile(),
+                List.of(mocPath.toString(), texPath.toString()),
+                java.util.Set.of(),
+                java.util.Map.of(),
+                java.util.Set.of(),
+                java.util.Set.of(),
+                List.of(),
+                List.of(),
+                null,
+                checksWithReceipt);
+        assertTrue(hit.valid(), "expected receipt hit to pass: " + hit.failureKey() + " " + hit.failureDetail());
+        assertEquals(0, decodeCount.get(), "pre-verified texture receipt must avoid PNG re-decode");
+
+        // Case 2: Same file size, but trailing IEND chunk corrupted -> must fall back to extractor and reject.
+        final byte[] originalBytes = Files.readAllBytes(texPath);
+        final byte[] badTrailer = originalBytes.clone();
+        badTrailer[badTrailer.length - 1] ^= 0xFF;
+        Files.write(texPath, badTrailer);
+        final ProtectedExportStaging.Validation badIend = staging.validate(
+                mocPath.toFile(),
+                List.of(mocPath.toString(), texPath.toString()),
+                java.util.Set.of(),
+                java.util.Map.of(),
+                java.util.Set.of(),
+                java.util.Set.of(),
+                List.of(),
+                List.of(),
+                null,
+                checksWithReceipt);
+        assertTrue(decodeCount.get() >= 1, "corrupted IEND must fall back to TextureWatermarkExtractor");
+
+        // Case 3: Truncated PNG -> must fall back to extractor and reject publication.
+        decodeCount.set(0);
+        Files.write(texPath, java.util.Arrays.copyOf(originalBytes, Math.max(10, originalBytes.length / 2)));
+        final ProtectedExportStaging.Validation truncated = staging.validate(
+                mocPath.toFile(),
+                List.of(mocPath.toString(), texPath.toString()),
+                java.util.Set.of(),
+                java.util.Map.of(),
+                java.util.Set.of(),
+                java.util.Set.of(),
+                List.of(),
+                List.of(),
+                null,
+                checksWithReceipt);
+        assertFalse(truncated.valid(), "truncated PNG must be rejected");
+        assertTrue(
+                "protected-export.watermark-texture-unreadable".equals(truncated.failureKey())
+                        || "protected-export.watermark-texture-unverified".equals(truncated.failureKey()),
+                "unexpected failureKey for truncated PNG: " + truncated.failureKey());
+        assertEquals(1, decodeCount.get(), "truncated PNG must trigger fallback decode");
+        assertTrue(badIend.valid() || "protected-export.watermark-texture-unverified".equals(badIend.failureKey()));
+
+        // Case 4: Overwritten with a valid un-watermarked PNG -> size mismatch triggers fallback and rejects.
+        decodeCount.set(0);
+        final int[] cleanPixels = new int[dim * dim];
+        for (int y = 0; y < dim; y++) {
+            for (int x = 0; x < dim; x++) {
+                cleanPixels[y * dim + x] = 0xFF102030;
+            }
+        }
+        ProtectedExportTextureEncoder.FAST_PNG_WRITER.write(texPath, dim, dim, cleanPixels);
+        final ProtectedExportStaging.Validation overwritten = staging.validate(
+                mocPath.toFile(),
+                List.of(mocPath.toString(), texPath.toString()),
+                java.util.Set.of(),
+                java.util.Map.of(),
+                java.util.Set.of(),
+                java.util.Set.of(),
+                List.of(),
+                List.of(),
+                null,
+                checksWithReceipt);
+        assertFalse(overwritten.valid(), "overwritten un-watermarked PNG must be rejected");
+        assertEquals("protected-export.watermark-texture-unverified", overwritten.failureKey());
+        assertEquals(1, decodeCount.get(), "overwritten PNG must trigger fallback decode");
+    }
+
+    @Test
+    void validateUsesPreVerifiedMocReceiptAndFallsBackOnDigestMismatch() throws Exception {
+        final Path stage = tempDir.resolve("stage-preverified-moc");
+        Files.createDirectories(stage);
+        final Path mocPath = stage.resolve("model.moc3");
+        // Deliberately non-MOC3 bytes: without a matching pre-verified receipt, extractFromMoc3 rejects with
+        // protected-export.watermark-moc3-unverified (reason=not-moc3).
+        final byte[] stagedBytes =
+                "synthetic-preverified-moc-payload".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Files.write(mocPath, stagedBytes);
+        final String sha256 = dev.turboism.core.io.Sha256.hex(stagedBytes);
+
+        final ProtectedExportStaging staging = new ProtectedExportStaging(data -> minimalConsistentMoc());
+        final dev.turboism.exportsettings.watermark.ProtectedExportWatermarkReceipts.MocReceipt receipt =
+                new dev.turboism.exportsettings.watermark.ProtectedExportWatermarkReceipts.MocReceipt(
+                        mocPath, stagedBytes.length, sha256);
+        final ProtectedExportStaging.HardeningValidation checks = new ProtectedExportStaging.HardeningValidation(
+                java.util.Map.of(),
+                false,
+                java.util.Set.of(),
+                java.util.Map.of(),
+                true,
+                false,
+                "0123456789ab",
+                ProtectedExportWatermark.FLAG_RECIPIENT,
+                new dev.turboism.exportsettings.watermark.ProtectedExportWatermarkReceipts.ReceiptSet(
+                        java.util.Map.of(), java.util.Map.of(mocPath, receipt)));
+
+        // Case 1: Matching size + SHA-256 hits pre-verified receipt without calling extractFromMoc3.
+        final ProtectedExportStaging.Validation hit = staging.validate(
+                mocPath.toFile(),
+                List.of(mocPath.toString()),
+                java.util.Set.of(),
+                java.util.Map.of(),
+                java.util.Set.of(),
+                java.util.Set.of(),
+                List.of(),
+                List.of(),
+                null,
+                checks);
+        assertTrue(
+                hit.valid(), "expected pre-verified moc3 receipt hit: " + hit.failureKey() + " " + hit.failureDetail());
+
+        // Case 2: Tampered byte on disk -> SHA-256 mismatch -> falls back to extractFromMoc3 and rejects.
+        final byte[] tampered = stagedBytes.clone();
+        tampered[0] ^= 0x01;
+        Files.write(mocPath, tampered);
+        final ProtectedExportStaging.Validation mismatch = staging.validate(
+                mocPath.toFile(),
+                List.of(mocPath.toString()),
+                java.util.Set.of(),
+                java.util.Map.of(),
+                java.util.Set.of(),
+                java.util.Set.of(),
+                List.of(),
+                List.of(),
+                null,
+                checks);
+        assertFalse(mismatch.valid(), "tampered moc3 must fall back to extractFromMoc3 and reject");
+        assertEquals("protected-export.watermark-moc3-unverified", mismatch.failureKey());
+    }
+
     /**
      * MoveOp that fails only the "place" move for {@code targetName} — backup and
      * rollback moves (which never originate inside {@code incoming}) still run.

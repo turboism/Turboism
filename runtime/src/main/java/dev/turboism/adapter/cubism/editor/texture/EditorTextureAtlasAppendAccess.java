@@ -49,13 +49,7 @@ final class EditorTextureAtlasAppendAccess {
     private static final String OPERATION_ID = "cubism.texture.write";
     private static final String APPEND_LABEL = "Turboism: Append Texture Atlas Pages";
     private static final String RESIZE_LABEL = "Turboism: Resize Texture Atlas";
-    private static final String APP_INSTANCE = "cubism.editor-model.app-controller.instance";
-    private static final String UNDO_ADD_LISTENER = "cubism.editor-model.undo.add-listener";
-    private static final String UNDO_REVERT = "cubism.editor-model.texture-undo.undo";
     private static final String UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
-    private static final String UPDATE_INSTANCES = "cubism.editor-model.model-source.update-instances";
-    private static final String COMPLETE_PACK = "cubism.editor-model.app-controller.complete-pack";
-    private static final String REPAINT_CANVAS = "cubism.editor-model.complete-pack.repaint-canvas";
 
     private static final String ATLAS_CREATE = "cubism.editor-model.texture-atlas.create";
     private static final String ATLAS_ENTRIES = "cubism.texture-atlas.atlas.entries";
@@ -75,9 +69,6 @@ final class EditorTextureAtlasAppendAccess {
 
     private static final String TEXTURE_ATLASES = "cubism.editor-model.texture-manager.texture-atlases";
     private static final String ALL_ART_MESHES = "cubism.editor-model.model-source.all-art-meshes";
-    private static final String ART_MESH_SOURCE_CLASS = "cubism.editor-model.art-mesh-source.class";
-    private static final String SOURCE_ID = "cubism.editor-model.parameter-controllable-source.id";
-    private static final String ID_VALUE = "cubism.editor-model.id.value";
 
     static final Set<String> APPEND_ATLAS_REQUIRED_ALIASES = Set.of(
             ATLAS_CREATE,
