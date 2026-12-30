@@ -140,6 +140,10 @@ Lifecycle and safe-failure records can appear in Turboism's session log and Cubi
 
 ### 0.68.10
 
+- Rebuilt against updated shared PSD UV alpha coverage utilities.
+
+### 0.68.9
+
 - Name the Plugin Market delivery in the install-and-enable section alongside the bundled installer.
 
 ### 0.68.8

@@ -11,6 +11,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import com.sun.management.ThreadMXBean;
 import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactRoots;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
 import java.io.InputStream;
@@ -44,12 +46,11 @@ import org.junit.jupiter.api.io.TempDir;
  * Verifies bytecode rewriting across reviewed Cubism releases and bit-exact IEEE-754 parity for
  * physics simulation loops.
  */
-@HostAppLibArtifactTest(
-        reason = "Requires Cubism app/lib kotlin-stdlib and jdom JARs for host class loading and -Xverify:all.")
 class PhysicsAccelerationArtifactTest {
 
     private static final String REF_DIR_PROPERTY = "turboism.test.cubismRefDir";
     private static final String REF_DIR_ENV = "TURBOISM_CUBISM_REF";
+    private static final String ARTIFACTS_DIR_NAME = "cubism-host-artifacts";
     private static final String USER_HOME_PROPERTY = "user.home";
     private static final String ARCH_REFERENCE_SUFFIX = ".local/share/cubism-reference";
     private static final String CUBISM_JAR = "Live2D_Cubism.jar";
@@ -86,6 +87,49 @@ class PhysicsAccelerationArtifactTest {
     private static final String SRC_TO_G_ANGLE = "SRC_TO_G_ANGLE";
 
     @Test
+    @ReviewedCubismArtifactTest
+    void everyConfiguredReviewedArtifactStaticallyRewritesPhysicsEvaluator() throws Exception {
+        final Path root = ReviewedCubismArtifactRoots.resolveOrDefault(
+                Path.of(System.getProperty(USER_HOME_PROPERTY), ARTIFACTS_DIR_NAME));
+        assumeTrue(Files.isDirectory(root), "reviewed Cubism reference directory absent: " + root);
+        int rewritten = 0;
+
+        for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
+            final Path artifact = resolveVersionArtifact(root, version);
+            if (artifact == null) {
+                continue;
+            }
+            final HostArtifactDigest digest = HostArtifactDigest.from(artifact);
+            final PhysicsAccelerationTarget target = PhysicsAccelerationTarget.of(digest)
+                    .orElseThrow(() -> new AssertionError("reviewed artifact refused: " + version));
+            final URL[] jarUrls = new URL[] {artifact.toUri().toURL()};
+            try (URLClassLoader loader = new URLClassLoader(jarUrls, ClassLoader.getPlatformClassLoader());
+                    URLClassLoader wrongLoader = new URLClassLoader(jarUrls, ClassLoader.getPlatformClassLoader())) {
+                final String evaluatorOwner = target.evaluatorOwner();
+                final byte[] original = readClassBytes(artifact, evaluatorOwner);
+                final PhysicsAccelerationTransformer transformer =
+                        new PhysicsAccelerationTransformer(loader, artifact, original, target);
+                final ProtectionDomain domain = protectionDomain(artifact);
+
+                // Wrong loader must be declined without mutating counters or failure state.
+                assertNull(transformer.transform(null, wrongLoader, evaluatorOwner, null, domain, original));
+
+                final byte[] rewrittenBytes =
+                        transformer.transform(null, loader, evaluatorOwner, null, domain, original);
+                assertNotNull(rewrittenBytes, version + ": " + transformer.failure());
+                assertNull(transformer.failure(), version);
+                assertEquals(PhysicsAccelerationTarget.EXPECTED_MATCHES, transformer.matches(), version);
+                assertEquals(PhysicsAccelerationTarget.EXPECTED_TOTAL_SITES, transformer.sites(), version);
+                rewritten++;
+            }
+        }
+
+        assertEquals(ReviewedHostArtifacts.reviewedCubismVersions().size(), rewritten, "all reviewed JARs checked");
+    }
+
+    @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib kotlin-stdlib and jdom JARs for host class loading and -Xverify:all.")
     void everyConfiguredReviewedArtifactRewritesPhysicsEvaluator(@TempDir final Path tempDir) throws Exception {
         final Path root = referenceRoot();
         final Path extraLibsDir = findThirdPartyLibsDir(root);
@@ -189,6 +233,8 @@ class PhysicsAccelerationArtifactTest {
     }
 
     @Test
+    @HostAppLibArtifactTest(
+            reason = "Requires Cubism app/lib kotlin-stdlib and jdom JARs for live host physics simulation parity.")
     void physicsSimulationMatchesBitExactAcrossModernAndLegacyEvaluators() throws Throwable {
         final Path root = referenceRoot();
         final Path modernArtifact =

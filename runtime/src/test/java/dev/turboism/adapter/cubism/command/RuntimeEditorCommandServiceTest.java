@@ -665,6 +665,77 @@ class RuntimeEditorCommandServiceTest {
     }
 
     @Test
+    void documentMutatingImportCommandsRequireModelWriteInAdditionToFileRead() {
+        for (EditorFileCommand command : List.of(
+                EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION,
+                EditorFileCommand.MODELING_TEMPLATE,
+                EditorFileCommand.IMPORT_MOTION)) {
+            AtomicInteger calls = new AtomicInteger();
+            AtomicInteger resolutions = new AtomicInteger();
+            var readOnlyService = new RuntimeEditorCommandService(
+                    adapter(calls),
+                    gate(List.of(
+                            permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION),
+                            permission(PermissionIds.TURBOISM_FILE_READ))),
+                    request -> {
+                        resolutions.incrementAndGet();
+                        return new ResolvedEditorFileCommand(
+                                request.command(), Path.of("fixture.bin"), request.overwritePolicy());
+                    });
+            var request = new EditorFileCommandRequest(
+                    command, handle(UserFileMode.READ, "fixture.bin", false), EditorOverwritePolicy.REJECT_EXISTING);
+            assertEquals(
+                    EditorCommandResult.Status.PERMISSION_DENIED,
+                    readOnlyService.execute(request).status(),
+                    command.id() + " must require cubism.write");
+            assertEquals(0, resolutions.get(), command.id() + " must not consume file handle on permission denial");
+            assertEquals(0, calls.get());
+
+            var writeService = new RuntimeEditorCommandService(
+                    adapter(calls),
+                    gate(List.of(
+                            permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION),
+                            permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_WRITE_PERMISSION),
+                            permission(PermissionIds.TURBOISM_FILE_READ))),
+                    req -> new ResolvedEditorFileCommand(req.command(), Path.of("fixture.bin"), req.overwritePolicy()));
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    writeService.execute(request).status(),
+                    command.id() + " must execute when cubism.write and file.read are granted");
+            assertEquals(1, calls.get());
+        }
+    }
+
+    @Test
+    void everyEditorFileCommandDeclaresExpectedPermissionSet() {
+        for (final EditorFileCommand command : EditorFileCommand.values()) {
+            final Set<String> required = RuntimeEditorCommandService.filePermissions(command);
+            if (command.mode() == UserFileMode.READ) {
+                assertEquals(
+                        Set.of(
+                                RuntimeEditorCommandService.WRITE_PERMISSION,
+                                RuntimeEditorCommandService.READ_PERMISSION,
+                                PermissionIds.TURBOISM_FILE_READ),
+                        required,
+                        () -> "READ file command must require model write, model read, and file read: " + command);
+            } else if (command == EditorFileCommand.EXPORT_VIDEO) {
+                assertEquals(
+                        Set.of(
+                                PermissionIds.TURBOISM_PROCESS,
+                                RuntimeEditorCommandService.WRITE_PERMISSION,
+                                PermissionIds.TURBOISM_FILE_WRITE),
+                        required,
+                        () -> "EXPORT_VIDEO must require process, model write, and file write: " + command);
+            } else {
+                assertEquals(
+                        Set.of(RuntimeEditorCommandService.WRITE_PERMISSION, PermissionIds.TURBOISM_FILE_WRITE),
+                        required,
+                        () -> "WRITE file command must require model write and file write: " + command);
+            }
+        }
+    }
+
+    @Test
     void fileRequestsRequireModelAndMatchingFilePermission() {
         AtomicInteger calls = new AtomicInteger();
         EditorFileCommandRequest open = new EditorFileCommandRequest(
