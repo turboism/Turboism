@@ -14,10 +14,10 @@ final class SimpleUndoDecoder implements NativeHistoryDecoder {
             final int depth,
             final NativeHistoryDecoderRegistry registry) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final HistoryDecoderCallSites handles = context.handles();
-        final Object target = handles.simpleTarget().invoke(entry);
-        final Object undo = handles.simpleUndo().invoke(entry);
-        final Object redo = handles.simpleRedo().invoke(entry);
+        final HistoryDecoderRuntime handles = context.handles();
+        final Object target = handles.domain().simpleTarget().invoke(entry);
+        final Object undo = handles.domain().simpleUndo().invoke(entry);
+        final Object redo = handles.domain().simpleRedo().invoke(entry);
         final ListUndoDecoder.FormFamily family = ListUndoDecoder.FormFamily.of(resolver, undo);
         if (family == null || !family.isInstance(resolver, target)) {
             return BasicDataUndoDecoder.tryDecode(entry, label, target, undo, redo, context)

@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
-import dev.turboism.mapping.selector.MeshToolSessionSelectorContract;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.List;
 
@@ -10,26 +10,39 @@ final class NativeMeshVertexProjector {
     private NativeMeshVertexProjector() {}
 
     static List<Point2> project(final VerifiedMemberResolver resolver, final MeshEditSessionIdentity identity) {
-        final float[] positions = positions(
-                resolver, MeshToolSessionSelectorContract.EDITABLE_MESH_GL_POSITIONS, identity.editableMesh());
-        final Object count =
-                resolver.invoke(MeshToolSessionSelectorContract.EDITABLE_MESH_POINT_COUNT, identity.editableMesh());
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            return project(handles, identity);
+        }
+    }
+
+    static List<Point2> project(final GeneratedEditorMeshCallSites handles, final MeshEditSessionIdentity identity) {
+        final float[] positions = positions(handles.editableMeshGlPositions(), identity.editableMesh());
+        final Object count = handles.editableMeshPointCount().invoke(identity.editableMesh());
         if (!(count instanceof Number number) || number.intValue() < 0) {
             throw new IllegalStateException("native editable-mesh point count is unavailable");
         }
         MeshVertexProjector.validate(positions, number.intValue());
-        return projectPositions(resolver, identity, positions);
+        return projectPositions(handles, identity, positions);
     }
 
     static List<Point2> projectPositions(
             final VerifiedMemberResolver resolver,
             final MeshEditSessionIdentity identity,
             final float[] meshPositions) {
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            return projectPositions(handles, identity, meshPositions);
+        }
+    }
+
+    static List<Point2> projectPositions(
+            final GeneratedEditorMeshCallSites handles,
+            final MeshEditSessionIdentity identity,
+            final float[] meshPositions) {
         MeshVertexProjector.validate(meshPositions, meshPositions.length / 2);
         return MeshVertexProjector.project(
-                canvasPositions(resolver, identity, meshPositions),
+                canvasPositions(handles, identity, meshPositions),
                 meshPositions.length / 2,
-                (x, y) -> projectCamera(resolver, identity.camera(), x, y));
+                (x, y) -> projectCamera(handles, identity.camera(), x, y));
     }
 
     static Point2 unprojectToMesh(
@@ -37,17 +50,32 @@ final class NativeMeshVertexProjector {
             final MeshEditSessionIdentity identity,
             final float componentX,
             final float componentY) {
-        final Point2 document = unprojectCamera(resolver, identity.camera(), componentX, componentY);
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            return unprojectToMesh(handles, identity, componentX, componentY);
+        }
+    }
+
+    static Point2 unprojectToMesh(
+            final GeneratedEditorMeshCallSites handles,
+            final MeshEditSessionIdentity identity,
+            final float componentX,
+            final float componentY) {
+        final Point2 document = unprojectCamera(handles, identity.camera(), componentX, componentY);
         final float[] raw = new float[] {document.x(), document.y()};
-        final float[] local = localPositions(resolver, identity, raw);
+        final float[] local = localPositions(handles, identity, raw);
         return new Point2(local[0], local[1]);
     }
 
     static Point2 defaultMeshCenter(final VerifiedMemberResolver resolver, final MeshEditSessionIdentity identity) {
-        final float[] positions = positions(
-                resolver, MeshToolSessionSelectorContract.EDITABLE_MESH_GL_POSITIONS, identity.editableMesh());
-        final Object count =
-                resolver.invoke(MeshToolSessionSelectorContract.EDITABLE_MESH_POINT_COUNT, identity.editableMesh());
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            return defaultMeshCenter(handles, identity);
+        }
+    }
+
+    static Point2 defaultMeshCenter(
+            final GeneratedEditorMeshCallSites handles, final MeshEditSessionIdentity identity) {
+        final float[] positions = positions(handles.editableMeshGlPositions(), identity.editableMesh());
+        final Object count = handles.editableMeshPointCount().invoke(identity.editableMesh());
         if (count instanceof Number number && number.intValue() > 0 && positions.length >= 2) {
             float minX = Float.POSITIVE_INFINITY;
             float minY = Float.POSITIVE_INFINITY;
@@ -71,39 +99,35 @@ final class NativeMeshVertexProjector {
         if (identity.component() instanceof javax.swing.JComponent component
                 && component.getWidth() > 0
                 && component.getHeight() > 0) {
-            return unprojectToMesh(resolver, identity, component.getWidth() * 0.5f, component.getHeight() * 0.5f);
+            return unprojectToMesh(handles, identity, component.getWidth() * 0.5f, component.getHeight() * 0.5f);
         }
         return new Point2(0.0f, 0.0f);
     }
 
     private static float[] canvasPositions(
-            final VerifiedMemberResolver resolver, final MeshEditSessionIdentity identity, final float[] raw) {
+            final GeneratedEditorMeshCallSites handles, final MeshEditSessionIdentity identity, final float[] raw) {
         // Native lasso (Z$c.c / ac) hit-tests a Canvas copy of the staging mesh. Its converter
         // maps source triangles to the calculated form, except in source/image view modes.
-        final Object mode =
-                resolver.invoke(MeshToolSessionSelectorContract.MODELING_VIEW_MODE, identity.modelingView());
-        if (mode != resolver.readStaticField(MeshToolSessionSelectorContract.VIEW_MODE_CURRENT_FORM)) {
-            if (mode == resolver.readStaticField(MeshToolSessionSelectorContract.VIEW_MODE_SOURCE)
-                    || mode == resolver.readStaticField(MeshToolSessionSelectorContract.VIEW_MODE_IMAGE)) {
+        final Object mode = handles.modelingViewCurrentViewMode().invoke(identity.modelingView());
+        if (mode != handles.modelingViewModeCurrentForm().readStatic()) {
+            if (mode == handles.modelingViewModeSource().readStatic()
+                    || mode == handles.modelingViewModeImage().readStatic()) {
                 return raw;
             }
             throw new IllegalStateException("native mesh-edit view mode is unsupported");
         }
-        final Object model =
-                resolver.invoke(MeshToolSessionSelectorContract.MODELING_VIEW_MODEL, identity.modelingView());
-        final Object id = resolver.invoke(MeshToolSessionSelectorContract.ARTMESH_SOURCE_ID, identity.artMesh());
-        final Object artMesh = resolver.invoke(MeshToolSessionSelectorContract.MODEL_GET_OBJECT, model, id);
-        if (!resolver.isInstance(MeshToolSessionSelectorContract.ARTMESH_CLASS, artMesh)
-                || resolver.invoke(MeshToolSessionSelectorContract.ARTMESH_SOURCE, artMesh) != identity.artMesh()) {
+        final Object model = handles.modelingViewModel().invoke(identity.modelingView());
+        final Object id = handles.parameterControllableSourceId().invoke(identity.artMesh());
+        final Object artMesh = handles.modelGetObject().invoke(model, id);
+        if (!handles.artMeshClass().isInstance(artMesh)
+                || handles.artMeshSource().invoke(artMesh) != identity.artMesh()) {
             throw new IllegalStateException("native displayed ArtMesh does not match the mesh-edit source");
         }
-        final float[] source =
-                positions(resolver, MeshToolSessionSelectorContract.ARTMESH_SOURCE_POSITIONS, identity.artMesh());
-        final Object form = resolver.invoke(MeshToolSessionSelectorContract.ARTMESH_CALCULATED_FORM, artMesh);
-        final float[] current = positions(resolver, MeshToolSessionSelectorContract.ARTMESH_FORM_POSITIONS, form);
+        final float[] source = positions(handles.artMeshSourcePositions(), identity.artMesh());
+        final Object form = handles.parameterControllableCalculatedForm().invoke(artMesh);
+        final float[] current = positions(handles.artMeshFormPositions(), form);
         MeshVertexProjector.validate(current, source.length / 2);
-        final Object rawIndices =
-                resolver.invoke(MeshToolSessionSelectorContract.ARTMESH_SOURCE_INDICES, identity.artMesh());
+        final Object rawIndices = handles.artMeshSourceIndices().invoke(identity.artMesh());
         if (!(rawIndices instanceof int[] indices) || indices.length % 3 != 0) {
             throw new IllegalStateException("native ArtMesh source triangles are unavailable");
         }
@@ -112,19 +136,14 @@ final class NativeMeshVertexProjector {
                 throw new IllegalStateException("native ArtMesh source triangle index is out of range");
             }
         }
-        final Object converter = resolver.construct(
-                MeshToolSessionSelectorContract.MESH_COORDINATE_CONVERTER_CREATE, source, current, indices, 2);
+        final Object converter = handles.meshCoordinateConverterCreate().construct(source, current, indices, 2);
         // The direct transform overload requires an output buffer (Kotlin's default helper
         // allocates one). Preserve staging-mesh order/count, including newly added vertices.
-        return positions(resolver.invoke(
-                MeshToolSessionSelectorContract.MESH_COORDINATE_CONVERTER_TRANSFORM,
-                converter,
-                raw,
-                new float[raw.length]));
+        return positions(handles.meshCoordinateConverterTransform().invoke(converter, raw, new float[raw.length]));
     }
 
-    private static float[] positions(final VerifiedMemberResolver resolver, final String alias, final Object target) {
-        return positions(resolver.invoke(alias, target));
+    private static float[] positions(final VerifiedMethodCallSite callSite, final Object target) {
+        return positions(callSite.invoke(target));
     }
 
     private static float[] positions(final Object value) {
@@ -136,12 +155,11 @@ final class NativeMeshVertexProjector {
     }
 
     private static Point2 projectCamera(
-            final VerifiedMemberResolver resolver, final Object camera, final float x, final float y) {
-        final Object documentPoint = resolver.construct(MeshToolSessionSelectorContract.VECTOR_CREATE, x, y);
-        final Object componentPoint =
-                resolver.invoke(MeshToolSessionSelectorContract.CAMERA_DOCUMENT_TO_COMPONENT, camera, documentPoint);
-        final Object rawX = resolver.invoke(MeshToolSessionSelectorContract.VECTOR_X, componentPoint);
-        final Object rawY = resolver.invoke(MeshToolSessionSelectorContract.VECTOR_Y, componentPoint);
+            final GeneratedEditorMeshCallSites handles, final Object camera, final float x, final float y) {
+        final Object documentPoint = handles.vectorCreate().construct(x, y);
+        final Object componentPoint = handles.cameraDocumentToComponent().invoke(camera, documentPoint);
+        final Object rawX = handles.vectorX().invoke(componentPoint);
+        final Object rawY = handles.vectorY().invoke(componentPoint);
         if (!(rawX instanceof Number componentX) || !(rawY instanceof Number componentY)) {
             throw new IllegalStateException("camera projection coordinates are unavailable");
         }
@@ -153,10 +171,20 @@ final class NativeMeshVertexProjector {
             final Object camera,
             final float componentX,
             final float componentY) {
-        final Point2 origin = projectCamera(resolver, camera, 0.0f, 0.0f);
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            return unprojectCamera(handles, camera, componentX, componentY);
+        }
+    }
+
+    static Point2 unprojectCamera(
+            final GeneratedEditorMeshCallSites handles,
+            final Object camera,
+            final float componentX,
+            final float componentY) {
+        final Point2 origin = projectCamera(handles, camera, 0.0f, 0.0f);
         final float step = 1024.0f;
-        final Point2 unitX = projectCamera(resolver, camera, step, 0.0f);
-        final Point2 unitY = projectCamera(resolver, camera, 0.0f, step);
+        final Point2 unitX = projectCamera(handles, camera, step, 0.0f);
+        final Point2 unitY = projectCamera(handles, camera, 0.0f, step);
         final float a11 = (unitX.x() - origin.x()) / step;
         final float a21 = (unitX.y() - origin.y()) / step;
         final float a12 = (unitY.x() - origin.x()) / step;
@@ -176,34 +204,30 @@ final class NativeMeshVertexProjector {
     }
 
     private static float[] localPositions(
-            final VerifiedMemberResolver resolver, final MeshEditSessionIdentity identity, final float[] canvas) {
-        final Object mode =
-                resolver.invoke(MeshToolSessionSelectorContract.MODELING_VIEW_MODE, identity.modelingView());
-        if (mode != resolver.readStaticField(MeshToolSessionSelectorContract.VIEW_MODE_CURRENT_FORM)) {
-            if (mode == resolver.readStaticField(MeshToolSessionSelectorContract.VIEW_MODE_SOURCE)
-                    || mode == resolver.readStaticField(MeshToolSessionSelectorContract.VIEW_MODE_IMAGE)) {
+            final GeneratedEditorMeshCallSites handles, final MeshEditSessionIdentity identity, final float[] canvas) {
+        final Object mode = handles.modelingViewCurrentViewMode().invoke(identity.modelingView());
+        if (mode != handles.modelingViewModeCurrentForm().readStatic()) {
+            if (mode == handles.modelingViewModeSource().readStatic()
+                    || mode == handles.modelingViewModeImage().readStatic()) {
                 return canvas;
             }
             throw new IllegalStateException("native mesh-edit view mode is unsupported");
         }
-        final Object model =
-                resolver.invoke(MeshToolSessionSelectorContract.MODELING_VIEW_MODEL, identity.modelingView());
-        final Object id = resolver.invoke(MeshToolSessionSelectorContract.ARTMESH_SOURCE_ID, identity.artMesh());
-        final Object artMesh = resolver.invoke(MeshToolSessionSelectorContract.MODEL_GET_OBJECT, model, id);
-        if (!resolver.isInstance(MeshToolSessionSelectorContract.ARTMESH_CLASS, artMesh)
-                || resolver.invoke(MeshToolSessionSelectorContract.ARTMESH_SOURCE, artMesh) != identity.artMesh()) {
+        final Object model = handles.modelingViewModel().invoke(identity.modelingView());
+        final Object id = handles.parameterControllableSourceId().invoke(identity.artMesh());
+        final Object artMesh = handles.modelGetObject().invoke(model, id);
+        if (!handles.artMeshClass().isInstance(artMesh)
+                || handles.artMeshSource().invoke(artMesh) != identity.artMesh()) {
             throw new IllegalStateException("native displayed ArtMesh does not match the mesh-edit source");
         }
-        final float[] source =
-                positions(resolver, MeshToolSessionSelectorContract.ARTMESH_SOURCE_POSITIONS, identity.artMesh());
-        final Object form = resolver.invoke(MeshToolSessionSelectorContract.ARTMESH_CALCULATED_FORM, artMesh);
-        final float[] current = positions(resolver, MeshToolSessionSelectorContract.ARTMESH_FORM_POSITIONS, form);
+        final float[] source = positions(handles.artMeshSourcePositions(), identity.artMesh());
+        final Object form = handles.parameterControllableCalculatedForm().invoke(artMesh);
+        final float[] current = positions(handles.artMeshFormPositions(), form);
         MeshVertexProjector.validate(current, source.length / 2);
         if (java.util.Arrays.equals(source, current)) {
             return canvas;
         }
-        final Object rawIndices =
-                resolver.invoke(MeshToolSessionSelectorContract.ARTMESH_SOURCE_INDICES, identity.artMesh());
+        final Object rawIndices = handles.artMeshSourceIndices().invoke(identity.artMesh());
         if (!(rawIndices instanceof int[] indices) || indices.length < 3 || indices.length % 3 != 0) {
             return canvas;
         }
@@ -213,13 +237,9 @@ final class NativeMeshVertexProjector {
             }
         }
         try {
-            final Object converter = resolver.construct(
-                    MeshToolSessionSelectorContract.MESH_COORDINATE_CONVERTER_CREATE, current, source, indices, 2);
-            final Object transformed = resolver.invoke(
-                    MeshToolSessionSelectorContract.MESH_COORDINATE_CONVERTER_TRANSFORM,
-                    converter,
-                    canvas,
-                    new float[canvas.length]);
+            final Object converter = handles.meshCoordinateConverterCreate().construct(current, source, indices, 2);
+            final Object transformed =
+                    handles.meshCoordinateConverterTransform().invoke(converter, canvas, new float[canvas.length]);
             if (transformed instanceof float[] values && values.length == canvas.length) {
                 boolean finite = true;
                 for (float v : values) {

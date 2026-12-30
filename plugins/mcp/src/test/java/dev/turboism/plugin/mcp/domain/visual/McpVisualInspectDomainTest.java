@@ -1291,6 +1291,307 @@ final class McpVisualInspectDomainTest {
                         Map.of("width", 64, "height", 64, "overlays", Map.of("texelDensity", true))));
     }
 
+    @Test
+    void pickRectsResolvesModelAndPixelSpaceWithExactTriangleIntersectionAndBackwardCompat() {
+        final Fixture fixture = new Fixture();
+        // Add a diagonal triangle covering the bottom-right half of [2..4, 2..4]:
+        // vertices (2, 2), (4, 2), (4, 4). Its AABB is [2..4, 2..4], so rect [2.05..2.4, 3.6..3.95]
+        // overlaps its AABB but does NOT intersect the triangle itself.
+        fixture.drawables.put(
+                "mesh_diag",
+                fixture.drawable(
+                        "mesh_diag",
+                        "Diagonal",
+                        "arm_root",
+                        "part_body",
+                        150,
+                        1.0F,
+                        true,
+                        new float[] {2.0F, 2.0F, 4.0F, 2.0F, 4.0F, 4.0F},
+                        new float[] {0.1F, 0.5F, 0.4F, 0.5F, 0.4F, 0.9F},
+                        new int[] {0, 1, 2}));
+
+        // 1. Model-space rect overlapping center hits mesh_hand (drawOrder 200) before mesh_upper (drawOrder 100),
+        //    and excludes hidden mesh_hidden by default.
+        final Map<String, Object> modelRectRes = fixture.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of(
+                        "coordinateSpace",
+                        "model",
+                        "rects",
+                        List.of(
+                                Map.of("minX", -0.25, "minY", -0.25, "maxX", 0.25, "maxY", 0.25),
+                                // Overlaps mesh_diag AABB [2..4, 2..4] but outside diagonal triangle:
+                                Map.of("minX", 2.05, "minY", 3.6, "maxX", 2.4, "maxY", 3.95))));
+        assertEquals(false, modelRectRes.get("isError"), "Unexpected error: " + modelRectRes);
+        final Map<?, ?> body = (Map<?, ?>) modelRectRes.get("structuredContent");
+        assertEquals(List.of(), body.get("results"));
+        final List<?> rectResults = (List<?>) body.get("rectResults");
+        assertEquals(2, rectResults.size());
+
+        final Map<?, ?> centerRect = (Map<?, ?>) rectResults.get(0);
+        final List<?> centerHits = (List<?>) centerRect.get("hits");
+        assertEquals(2, centerHits.size());
+        final Map<?, ?> firstHit = (Map<?, ?>) centerHits.get(0);
+        final Map<?, ?> secondHit = (Map<?, ?>) centerHits.get(1);
+        assertEquals("mesh_hand", firstHit.get("artMeshId"));
+        assertEquals("mesh_upper", secondHit.get("artMeshId"));
+        assertNotNull(firstHit.get("boundsModel"));
+        assertNotNull(firstHit.get("intersectionBoundsModel"));
+        assertTrue(((Number) firstHit.get("intersectingTriangleCount")).intValue() >= 1);
+        assertFalse(((List<?>) firstHit.get("deformerChain")).isEmpty());
+        assertFalse(((List<?>) firstHit.get("partChain")).isEmpty());
+
+        // Exact triangle-vs-rect test must reject the AABB-only overlap:
+        final Map<?, ?> diagMissRect = (Map<?, ?>) rectResults.get(1);
+        assertEquals(0, ((Number) diagMissRect.get("hitCount")).intValue());
+
+        // 2. maxHitsPerRect=1 caps results to top-most hit (mesh_hand); includeHidden=true includes mesh_hidden.
+        final Map<String, Object> cappedRes = fixture.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of(
+                        "rects",
+                        List.of(Map.of("minX", -0.25, "minY", -0.25, "maxX", 0.25, "maxY", 0.25)),
+                        "maxHitsPerRect",
+                        1));
+        assertEquals(false, cappedRes.get("isError"));
+        final List<?> cappedHits = (List<?>) ((Map<?, ?>)
+                        ((List<?>) ((Map<?, ?>) cappedRes.get("structuredContent")).get("rectResults")).get(0))
+                .get("hits");
+        assertEquals(1, cappedHits.size());
+        assertEquals("mesh_hand", ((Map<?, ?>) cappedHits.get(0)).get("artMeshId"));
+
+        final Map<String, Object> withHiddenRes = fixture.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of(
+                        "rects",
+                        List.of(Map.of("minX", -0.8, "minY", -0.8, "maxX", -0.2, "maxY", -0.2)),
+                        "includeHidden",
+                        true));
+        assertEquals(false, withHiddenRes.get("isError"));
+        final List<?> hiddenHits = (List<?>) ((Map<?, ?>)
+                        ((List<?>) ((Map<?, ?>) withHiddenRes.get("structuredContent")).get("rectResults")).get(0))
+                .get("hits");
+        assertTrue(hiddenHits.stream().anyMatch(h -> "mesh_hidden".equals(((Map<?, ?>) h).get("artMeshId"))));
+
+        // 3. Pixel-space rect using modelToPixelTransform from render.inspect
+        final Map<String, Object> inspectRes = fixture.tools.call(
+                McpVisualInspectDomain.INSPECT,
+                Map.of(
+                        "width",
+                        128,
+                        "height",
+                        128,
+                        "roi",
+                        Map.of("minX", -1.5, "minY", -1.5, "maxX", 1.5, "maxY", 1.5)));
+        assertEquals(false, inspectRes.get("isError"));
+        final Object transform = ((Map<?, ?>) inspectRes.get("structuredContent")).get("modelToPixelTransform");
+        final Map<String, Object> pixelRectRes = fixture.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of(
+                        "coordinateSpace",
+                        "pixel",
+                        "modelToPixelTransform",
+                        transform,
+                        "rects",
+                        List.of(Map.of("minX", 56, "minY", 56, "maxX", 72, "maxY", 72))));
+        assertEquals(false, pixelRectRes.get("isError"), "Pixel rect pick failed: " + pixelRectRes);
+        final List<?> pixelHits = (List<?>) ((Map<?, ?>)
+                        ((List<?>) ((Map<?, ?>) pixelRectRes.get("structuredContent")).get("rectResults")).get(0))
+                .get("hits");
+        assertEquals("mesh_hand", ((Map<?, ?>) pixelHits.get(0)).get("artMeshId"));
+
+        // 4. Backward compatibility: points-only call omits rectResults
+        final Map<String, Object> pointsOnlyRes =
+                fixture.tools.call(McpVisualInspectDomain.PICK, Map.of("points", List.of(Map.of("x", 0.0, "y", 0.0))));
+        assertEquals(false, pointsOnlyRes.get("isError"));
+        final Map<?, ?> pointsOnlyBody = (Map<?, ?>) pointsOnlyRes.get("structuredContent");
+        assertFalse(pointsOnlyBody.containsKey("rectResults"));
+        assertEquals(1, ((List<?>) pointsOnlyBody.get("results")).size());
+    }
+
+    @Test
+    void pickWithDetachedParametersEvaluatesPoseWithoutMutatingLiveModel() {
+        final AtomicInteger paramSetCalls = new AtomicInteger();
+        final float[] liveParamValue = {0.0F};
+        final dev.turboism.sdk.cubism.model.Parameter paramX =
+                Fixture.proxy(dev.turboism.sdk.cubism.model.Parameter.class, (m, a) -> switch (m) {
+                    case "id" -> new dev.turboism.sdk.cubism.id.ParameterId("ParamX");
+                    case "guid" -> "guid-param-x";
+                    case "name" -> "ParamX";
+                    case "value", "getValue" -> liveParamValue[0];
+                    case "defaultValue", "getDefaultValue" -> 0.0F;
+                    case "minimum", "getMinimumValue" -> 0.0F;
+                    case "maximum", "getMaximumValue" -> 1.0F;
+                    case "repeat" -> Optional.of(false);
+                    case "keyValues" -> Fixture.floatSeq(new float[] {0.0F, 1.0F});
+                    case "bindings", "getParameterBindings" -> List.of();
+                    case "setValue" -> {
+                        paramSetCalls.incrementAndGet();
+                        throw new AssertionError("render.pick with parameters must never mutate live Parameter");
+                    }
+                    default -> throw new AssertionError("Unexpected Parameter call: " + m);
+                });
+
+        final int[] texPixels = new int[16];
+        java.util.Arrays.fill(texPixels, 0xFFFF4040);
+        final TexturePixels redTex = new TexturePixels(4, 4, texPixels);
+
+        final dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Axis axisX =
+                new dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Axis(
+                        "guid-param-x",
+                        new dev.turboism.sdk.cubism.id.ParameterId("ParamX"),
+                        0.0F,
+                        0.0F,
+                        1.0F,
+                        List.of(0.0F, 1.0F));
+        final dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Form form0 =
+                new dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Form(
+                        "f-0",
+                        List.of(
+                                new Point2(-1.0F, -1.0F),
+                                new Point2(1.0F, -1.0F),
+                                new Point2(1.0F, 1.0F),
+                                new Point2(-1.0F, 1.0F)),
+                        300,
+                        Optional.of(1.0F));
+        final dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Form form1 =
+                new dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Form(
+                        "f-1",
+                        List.of(
+                                new Point2(9.0F, -1.0F),
+                                new Point2(11.0F, -1.0F),
+                                new Point2(11.0F, 1.0F),
+                                new Point2(9.0F, 1.0F)),
+                        300,
+                        Optional.of(1.0F));
+        final dev.turboism.sdk.cubism.model.ArtMeshGeometry sourceGeom =
+                new dev.turboism.sdk.cubism.model.ArtMeshGeometry(
+                        List.of(
+                                new Point2(-1.0F, -1.0F),
+                                new Point2(1.0F, -1.0F),
+                                new Point2(1.0F, 1.0F),
+                                new Point2(-1.0F, 1.0F)),
+                        List.of(
+                                new Point2(0.0F, 0.0F),
+                                new Point2(1.0F, 0.0F),
+                                new Point2(1.0F, 1.0F),
+                                new Point2(0.0F, 1.0F)),
+                        List.of(0, 1, 2, 0, 2, 3));
+        final dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot authoring =
+                new dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot(
+                        new ArtMeshId("mesh_slide"),
+                        "src-slide",
+                        sourceGeom,
+                        List.of(axisX),
+                        List.of(
+                                new dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Cell(
+                                        "f-0",
+                                        List.of(new dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Coordinate(
+                                                "guid-param-x", 0.0F))),
+                                new dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Cell(
+                                        "f-1",
+                                        List.of(new dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Coordinate(
+                                                "guid-param-x", 1.0F)))),
+                        List.of(form0, form1),
+                        List.of());
+
+        final Drawable slideMesh = Fixture.proxy(Drawable.class, (m, a) -> switch (m) {
+            case "id" -> new ArtMeshId("mesh_slide");
+            case "guid" -> "guid-mesh-slide";
+            case "name" -> "Sliding Mesh";
+            case "parentDeformerId" -> Optional.empty();
+            case "parentPartId" -> Optional.empty();
+            case "drawOrder", "getDrawOrder" -> 300;
+            case "getOpacity" -> 1.0F;
+            case "visible", "visibleInHierarchy", "isVisible" -> true;
+            case "blendMode" -> dev.turboism.sdk.cubism.model.BlendMode.NORMAL;
+            case "multiplyColor", "screenColor" -> null;
+            case "maskIds" -> List.of();
+            case "invertedMask" -> false;
+            case "texturePixels" -> Optional.of(redTex);
+            case "vertexUvs" -> Fixture.floatSeq(new float[] {0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F});
+            case "indices", "getTriangleIndices" -> Fixture.intSeq(new int[] {0, 1, 2, 0, 2, 3});
+            case "vertexPositions", "getVertexPositions" ->
+                Fixture.floatSeq(new float[] {-1.0F, -1.0F, 1.0F, -1.0F, 1.0F, 1.0F, -1.0F, 1.0F});
+            case "authoringSnapshot" -> authoring;
+            default -> throw new UnsupportedOperationException(m);
+        });
+
+        final CubismModel model = Fixture.proxy(CubismModel.class, (m, a) -> switch (m) {
+            case "id" -> new ModelId("model-pose");
+            case "parameters" -> Fixture.proxy(Parameters.class, (pm, pa) -> List.of(paramX));
+            case "drawables" -> Fixture.proxy(Drawables.class, (dm, da) -> List.of(slideMesh));
+            case "deformers" -> Fixture.proxy(Deformers.class, (dm, da) -> List.of());
+            case "parts" -> Fixture.proxy(Parts.class, (pm, pa) -> List.of());
+            case "aliases" -> Fixture.proxy(dev.turboism.sdk.cubism.model.Aliases.class, (am, aa) -> List.of());
+            case "artPaths" -> Fixture.proxy(dev.turboism.sdk.cubism.model.ArtPaths.class, (am, aa) -> List.of());
+            case "glues" -> Fixture.proxy(Glues.class, (gm, ga) -> List.of());
+            case "textures" -> Fixture.proxy(ModelTextures.class, (tm, ta) -> List.of());
+            default -> throw new UnsupportedOperationException(m);
+        });
+        final ModelSnapshot modelSnap =
+                new ModelSnapshot("model-pose", "Model", List.of(), List.of(), List.of(), List.of());
+        final DocumentSnapshot docSnap =
+                new DocumentSnapshot("doc-pose", "Model", "Model.cmo3", Optional.empty(), Optional.of(modelSnap));
+        final HistorySnapshot historySnap = new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE, 1, 1, 0, List.of(), false, false, "doc-pose", "mgr-pose");
+        final CubismFacade cubism = Fixture.proxy(CubismFacade.class, (m, a) -> switch (m) {
+            case "activeDocument", "activeModelDocument" -> Optional.of(docSnap);
+            case "activeModel" -> Optional.of(modelSnap);
+            case "model" -> Fixture.proxy(dev.turboism.sdk.cubism.model.CubismModelAccess.class, (mm, ma) -> model);
+            case "history" ->
+                Fixture.proxy(dev.turboism.sdk.cubism.history.CubismHistory.class, (hm, ha) -> historySnap);
+            default -> throw new UnsupportedOperationException(m);
+        });
+        final McpExecutionBridge execution =
+                new McpExecutionBridge(FakeDirectUiScheduler.immediateWithAssertionLater());
+        final McpRenderDomain renderDomain = new McpRenderDomain(cubism, execution);
+        final McpToolCatalog tools = new McpVisualInspectDomain(cubism, execution, renderDomain).tools();
+
+        // Baseline (live ParamX=0): x=10 misses
+        final Map<String, Object> baselineRes =
+                tools.call(McpVisualInspectDomain.PICK, Map.of("points", List.of(Map.of("x", 10.0, "y", 0.0))));
+        assertEquals(false, baselineRes.get("isError"));
+        final Map<?, ?> baselineBody = (Map<?, ?>) baselineRes.get("structuredContent");
+        final Object baselinePoseHash = ((Map<?, ?>) baselineBody.get("state")).get("poseHash");
+        assertEquals(
+                0, ((Number) ((Map<?, ?>) ((List<?>) baselineBody.get("results")).get(0)).get("hitCount")).intValue());
+
+        // Detached pose (ParamX=1.0): x=10 hits both point and rect without mutating live ParamX
+        final Map<String, Object> posedRes = tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of(
+                        "points",
+                        List.of(Map.of("x", 10.0, "y", 0.0)),
+                        "rects",
+                        List.of(Map.of("minX", 9.5, "minY", -0.5, "maxX", 10.5, "maxY", 0.5)),
+                        "parameters",
+                        Map.of("ParamX", 1.0)));
+        assertEquals(false, posedRes.get("isError"), "Detached pose pick failed: " + posedRes);
+        final Map<?, ?> posedBody = (Map<?, ?>) posedRes.get("structuredContent");
+        final Object posedHash = ((Map<?, ?>) posedBody.get("state")).get("poseHash");
+        assertFalse(baselinePoseHash.equals(posedHash), "poseHash must reflect detached parameter overrides");
+        final List<?> pointHits = (List<?>) ((Map<?, ?>) ((List<?>) posedBody.get("results")).get(0)).get("hits");
+        assertEquals(1, pointHits.size());
+        assertEquals("mesh_slide", ((Map<?, ?>) pointHits.get(0)).get("artMeshId"));
+        final List<?> rectHits = (List<?>) ((Map<?, ?>) ((List<?>) posedBody.get("rectResults")).get(0)).get("hits");
+        assertEquals(1, rectHits.size());
+        assertEquals("mesh_slide", ((Map<?, ?>) rectHits.get(0)).get("artMeshId"));
+        assertEquals(0, paramSetCalls.get());
+        assertEquals(0.0F, liveParamValue[0]);
+
+        // Validation: unknown parameter and out-of-range parameter return errors
+        final Map<String, Object> unknownParamRes = tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of("points", List.of(Map.of("x", 0.0, "y", 0.0)), "parameters", Map.of("NoSuchParam", 0.5)));
+        assertEquals(true, unknownParamRes.get("isError"));
+        final Map<String, Object> outOfRangeRes = tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of("points", List.of(Map.of("x", 0.0, "y", 0.0)), "parameters", Map.of("ParamX", 5.0)));
+        assertEquals(true, outOfRangeRes.get("isError"));
+    }
+
     private static final class Fixture {
         final TexturePixels atlasRaster;
         final Map<String, Drawable> drawables = new LinkedHashMap<>();

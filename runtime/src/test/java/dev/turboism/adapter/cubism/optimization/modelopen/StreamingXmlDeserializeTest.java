@@ -1347,11 +1347,12 @@ final class StreamingXmlDeserializeTest {
                         "kotlin/reflect/jvm/ReflectJvmMapping.java",
                         "package kotlin.reflect.jvm; import java.lang.reflect.Field; import java.lang.reflect.Method; "
                                 + "import java.util.Map; import java.util.concurrent.ConcurrentHashMap; "
+                                + "import kotlin.reflect.KMutableProperty; import kotlin.reflect.KProperty; "
                                 + "public final class ReflectJvmMapping { "
                                 + "public static final Map<Object, Method> SETTERS = new ConcurrentHashMap<>(); "
                                 + "public static final Map<Object, Field> FIELDS = new ConcurrentHashMap<>(); "
-                                + "public static Method getJavaSetter(Object property) { return SETTERS.get(property); } "
-                                + "public static Field getJavaField(Object property) { return FIELDS.get(property); } }");
+                                + "public static Method getJavaSetter(KMutableProperty property) { return SETTERS.get(property); } "
+                                + "public static Field getJavaField(KProperty property) { return FIELDS.get(property); } }");
                 writeJava(
                         tmpDir,
                         "com/live2d/test/SharedEagerFloatCallbackNode.java",
@@ -1480,10 +1481,10 @@ final class StreamingXmlDeserializeTest {
                 writeJava(
                         tmpDir,
                         "com/live2d/serialize/impl/PropertySet.java",
-                        "package com.live2d.serialize.impl; import java.lang.reflect.Field; "
-                                + "public final class PropertySet { private final Object prop; private final Field field; "
-                                + "public PropertySet(Object p, Field f) { this.prop = p; this.field = f; } "
-                                + "public Object getProperty() { return prop; } "
+                        "package com.live2d.serialize.impl; import java.lang.reflect.Field; import kotlin.reflect.KProperty1; "
+                                + "public final class PropertySet { private final KProperty1 prop; private final Field field; "
+                                + "public PropertySet(KProperty1 p, Field f) { this.prop = p; this.field = f; } "
+                                + "public KProperty1 getProperty() { return prop; } "
                                 + "public Field getBackingField() { return field; } }");
                 writeJava(
                         tmpDir,
@@ -1535,7 +1536,7 @@ final class StreamingXmlDeserializeTest {
                                 + "      String key = c.getSimpleName() + \".\" + f.getName(); "
                                 + "      Object kProp = KOTLIN_PROPS.get(key); "
                                 + "      Field backing = Boolean.TRUE.equals(OMIT_BACKING_FIELD.get(key)) ? null : f; "
-                                + "      props.put(f.getName(), new PropertySet(kProp, backing)); } "
+                                + "      props.put(f.getName(), new PropertySet((kotlin.reflect.KProperty1) kProp, backing)); } "
                                 + "    created = new ClassSerializer(c, props); } "
                                 + "  cache.put(c, created); return created; } }");
                 writeJava(

@@ -4,6 +4,7 @@ import static dev.turboism.exportsettings.ProtectedExportHostVocabulary.*;
 
 import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,7 +26,7 @@ import java.util.Set;
  */
 final class ProtectedExportHostModelReadWriteOps {
 
-    private final VerifiedMemberResolver resolver;
+    private final GeneratedProtectedExportCallSites handles;
     private final boolean cubism52;
     private final Map<String, String> admittedFeatureGates;
 
@@ -38,9 +39,23 @@ final class ProtectedExportHostModelReadWriteOps {
             final VerifiedMemberResolver resolver,
             final boolean cubism52,
             final Map<String, String> admittedFeatureGates) {
-        this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this(
+                GeneratedProtectedExportCallSites.bind(Objects.requireNonNull(resolver, "resolver")),
+                cubism52,
+                admittedFeatureGates);
+    }
+
+    ProtectedExportHostModelReadWriteOps(
+            final GeneratedProtectedExportCallSites handles,
+            final boolean cubism52,
+            final Map<String, String> admittedFeatureGates) {
+        this.handles = Objects.requireNonNull(handles, "handles");
         this.cubism52 = cubism52;
         this.admittedFeatureGates = Objects.requireNonNull(admittedFeatureGates, "admittedFeatureGates");
+    }
+
+    GeneratedProtectedExportCallSites handles() {
+        return handles;
     }
 
     // ------------------------------------------------------------------
@@ -48,52 +63,61 @@ final class ProtectedExportHostModelReadWriteOps {
     // ------------------------------------------------------------------
 
     Object modelSourceDocument(final Object modelSource) {
-        return modelSource == null ? null : resolver.invoke(MS_DOCUMENT, modelSource);
+        return modelSource == null ? null : handles.msDocument().invoke(modelSource);
     }
 
     Object modelSourceCurrentInstance(final Object modelSource) {
-        return modelSource == null ? null : resolver.invoke(MS_INSTANCE, modelSource);
+        return modelSource == null ? null : handles.msInstance().invoke(modelSource);
     }
 
     List<?> allDeformers(final Object modelSource) {
-        return listOf(resolver.invoke(MS_DEFORMERS, requireModelSource(modelSource)));
+        final Object verified = requireModelSource(modelSource);
+        return listOf(handles.msDeformers().invoke(verified));
     }
 
     List<?> allObjects(final Object modelSource) {
-        return listOf(resolver.invoke(MS_OBJECTS, requireModelSource(modelSource)));
+        final Object verified = requireModelSource(modelSource);
+        return listOf(handles.msObjects().invoke(verified));
     }
 
     List<?> allArtMeshes(final Object modelSource) {
-        return listOf(resolver.invoke(MS_ART_MESHES, requireModelSource(modelSource)));
+        final Object verified = requireModelSource(modelSource);
+        return listOf(handles.msArtMeshes().invoke(verified));
     }
 
     List<?> allParts(final Object modelSource) {
-        return listOf(resolver.invoke(MS_PARTS, requireModelSource(modelSource)));
+        final Object verified = requireModelSource(modelSource);
+        return listOf(handles.msParts().invoke(verified));
     }
 
     Object rootPart(final Object modelSource) {
-        return resolver.invoke(MS_ROOT_PART, requireModelSource(modelSource));
+        final Object verified = requireModelSource(modelSource);
+        return handles.msRootPart().invoke(verified);
     }
 
     List<?> allParameters(final Object modelSource) {
-        return listOf(resolver.invoke(MS_PARAMETERS, requireModelSource(modelSource)));
+        final Object verified = requireModelSource(modelSource);
+        return listOf(handles.msParameters().invoke(verified));
     }
 
     List<?> allPhysicsSettings(final Object modelSource) {
-        return listOf(resolver.invoke(MS_PHYSICS, requireModelSource(modelSource)));
+        final Object verified = requireModelSource(modelSource);
+        return listOf(handles.msPhysics().invoke(verified));
     }
 
     List<?> allMotionSyncSettings(final Object modelSource) {
-        return listOf(resolver.invoke(MS_MOTION_SYNC, requireModelSource(modelSource)));
+        final Object verified = requireModelSource(modelSource);
+        return listOf(handles.msMotionSync().invoke(verified));
     }
 
     String modelSourceGuid(final Object modelSource) {
-        final Object guid = resolver.invoke(MS_GUID, requireModelSource(modelSource));
-        return guid == null ? null : (String) resolver.invoke(GUID_UUID, guid);
+        final Object verified = requireModelSource(modelSource);
+        final Object guid = handles.msGuid().invoke(verified);
+        return guid == null ? null : (String) handles.guidUuid().invoke(guid);
     }
 
     private Object requireModelSource(final Object modelSource) {
-        if (!resolver.isInstance(MODEL_SOURCE_CLASS, modelSource)) {
+        if (!handles.modelSourceClass().isInstance(modelSource)) {
             throw new IllegalStateException("object is not a verified model source");
         }
         return modelSource;
@@ -108,35 +132,35 @@ final class ProtectedExportHostModelReadWriteOps {
         // save-obfuscation flag; staging always writes the un-obfuscated form
         // because the copy's census must match the live census before the
         // planned obfuscation pass rewrites it.
-        return Boolean.TRUE.equals(
-                resolver.invoke(MS_SAVE_MODEL, requireModelSource(modelSource), target, Boolean.FALSE));
+        final Object verified = requireModelSource(modelSource);
+        return Boolean.TRUE.equals(handles.msSaveModel().invoke(verified, target, Boolean.FALSE));
     }
 
     List<?> liveParameters(final Object modelSource) {
         final Object instance = modelSourceCurrentInstance(modelSource);
-        if (instance == null || !resolver.isInstance(MODEL_CLASS, instance)) {
+        if (instance == null || !handles.modelClass().isInstance(instance)) {
             return List.of();
         }
-        final Object parameterSet = resolver.invoke(MODEL_PARAMETER_SET, instance);
-        if (parameterSet == null || !resolver.isInstance(PARAMETER_SET_CLASS, parameterSet)) {
+        final Object parameterSet = handles.modelParameterSet().invoke(instance);
+        if (parameterSet == null || !handles.parameterSetClass().isInstance(parameterSet)) {
             return List.of();
         }
-        return listOf(resolver.invoke(PARAMETER_SET_PARAMETERS, parameterSet));
+        return listOf(handles.parameterSetParameters().invoke(parameterSet));
     }
 
     String parameterInstanceId(final Object parameter) {
-        if (parameter == null || !resolver.isInstance(PARAMETER_INSTANCE_CLASS, parameter)) {
+        if (parameter == null || !handles.parameterInstanceClass().isInstance(parameter)) {
             return null;
         }
-        final Object id = resolver.invoke(PARAMETER_INSTANCE_ID, parameter);
-        return id == null ? null : (String) resolver.invoke(ID_STRING, id);
+        final Object id = handles.parameterInstanceId().invoke(parameter);
+        return id == null ? null : (String) handles.idString().invoke(id);
     }
 
     float parameterInstanceValue(final Object parameter) {
-        if (parameter == null || !resolver.isInstance(PARAMETER_INSTANCE_CLASS, parameter)) {
+        if (parameter == null || !handles.parameterInstanceClass().isInstance(parameter)) {
             return Float.NaN;
         }
-        final Object value = resolver.invoke(PARAMETER_INSTANCE_VALUE, parameter);
+        final Object value = handles.parameterInstanceValue().invoke(parameter);
         return value instanceof Number n ? n.floatValue() : Float.NaN;
     }
 
@@ -145,10 +169,10 @@ final class ProtectedExportHostModelReadWriteOps {
      * writes only ever land on the disposable copy's model instance.
      */
     void setParameterInstanceValue(final Object parameterInstance, final float value) {
-        if (!resolver.isInstance(PARAMETER_INSTANCE_CLASS, parameterInstance)) {
+        if (!handles.parameterInstanceClass().isInstance(parameterInstance)) {
             throw new IllegalStateException("object is not a parameter instance");
         }
-        resolver.invoke(PARAMETER_INSTANCE_SET_VALUE, parameterInstance, value);
+        handles.parameterInstanceSetValue().invoke(parameterInstance, value);
     }
 
     /**
@@ -157,35 +181,35 @@ final class ProtectedExportHostModelReadWriteOps {
      * no view context required.
      */
     void evaluateModelInstance(final Object modelInstance) {
-        if (!resolver.isInstance(MODEL_CLASS, modelInstance)) {
+        if (!handles.modelClass().isInstance(modelInstance)) {
             throw new IllegalStateException("object is not a model instance");
         }
-        resolver.invoke(MODEL_REINIT_EXE, modelInstance);
+        handles.modelReinitExe().invoke(modelInstance);
     }
 
     List<?> modelInstanceArtMeshes(final Object modelInstance) {
-        if (!resolver.isInstance(MODEL_CLASS, modelInstance)) {
+        if (!handles.modelClass().isInstance(modelInstance)) {
             return List.of();
         }
-        return listOf(resolver.invoke(MODEL_ART_MESHES, modelInstance));
+        return listOf(handles.modelArtMeshes().invoke(modelInstance));
     }
 
     Object artMeshInstanceSource(final Object artMeshInstance) {
-        if (!resolver.isInstance(ART_MESH_INSTANCE_CLASS, artMeshInstance)) {
+        if (!handles.artMeshInstanceClass().isInstance(artMeshInstance)) {
             return null;
         }
-        return resolver.invoke(ART_MESH_INSTANCE_SOURCE, artMeshInstance);
+        return handles.artMeshInstanceSource().invoke(artMeshInstance);
     }
 
     float[] evaluatedArtMeshPositions(final Object artMeshInstance) {
-        if (!resolver.isInstance(ART_MESH_INSTANCE_CLASS, artMeshInstance)) {
+        if (!handles.artMeshInstanceClass().isInstance(artMeshInstance)) {
             return null;
         }
-        final Object form = resolver.invoke(ART_MESH_INSTANCE_FORM, artMeshInstance);
-        if (!resolver.isInstance(ART_MESH_FORM_CLASS, form)) {
+        final Object form = handles.artMeshInstanceForm().invoke(artMeshInstance);
+        if (!handles.artMeshFormClass().isInstance(form)) {
             return null;
         }
-        final Object positions = resolver.invoke(ART_MESH_FORM_POSITIONS, form);
+        final Object positions = handles.artMeshFormPositions().invoke(form);
         return positions instanceof float[] array ? array.clone() : null;
     }
 
@@ -199,10 +223,10 @@ final class ProtectedExportHostModelReadWriteOps {
      * bindings of their own here; the caller filters by class.
      */
     List<?> deformerChildren(final Object deformerSource) {
-        if (!resolver.isInstance(DEFORMER_CLASS, deformerSource)) {
+        if (!handles.deformerClass().isInstance(deformerSource)) {
             return List.of();
         }
-        return listOf(resolver.invoke(DEFORMER_CHILDREN, deformerSource));
+        return listOf(handles.deformerChildren().invoke(deformerSource));
     }
 
     /**
@@ -211,17 +235,17 @@ final class ProtectedExportHostModelReadWriteOps {
      */
     void bakeDeformer(final Object modelSource, final Object modelInstance, final Object deformer) {
         final Object verifiedSource = requireModelSource(modelSource);
-        if (!resolver.isInstance(MODEL_CLASS, modelInstance)) {
+        if (!handles.modelClass().isInstance(modelInstance)) {
             throw new IllegalStateException("object is not a verified model instance");
         }
-        if (!resolver.isInstance(DEFORMER_CLASS, deformer)) {
+        if (!handles.deformerClass().isInstance(deformer)) {
             throw new IllegalStateException("object is not a verified deformer source");
         }
-        final Object handler = resolver.invoke(MS_HANDLER, verifiedSource);
-        if (handler == null || !resolver.isInstance(MODEL_HANDLER_CLASS, handler)) {
+        final Object handler = handles.msHandler().invoke(verifiedSource);
+        if (handler == null || !handles.modelHandlerClass().isInstance(handler)) {
             throw new IllegalStateException("model source does not expose a verified model handler");
         }
-        resolver.invoke(MODEL_HANDLER_BAKE_DEFORMER, handler, List.of(deformer), modelInstance, Boolean.TRUE);
+        handles.modelHandlerBakeDeformer().invoke(handler, List.of(deformer), modelInstance, Boolean.TRUE);
     }
 
     /**
@@ -229,8 +253,8 @@ final class ProtectedExportHostModelReadWriteOps {
      * ArtMesh obfuscation pass on the disposable copy (never on the authoring document).
      */
     void setObjectLocalName(final Object source, final String name) {
-        resolver.invoke(
-                SOURCE_SET_LOCAL_NAME, Objects.requireNonNull(source, "source"), Objects.requireNonNull(name, "name"));
+        handles.sourceSetLocalName()
+                .invoke(Objects.requireNonNull(source, "source"), Objects.requireNonNull(name, "name"));
     }
 
     /**
@@ -238,20 +262,20 @@ final class ProtectedExportHostModelReadWriteOps {
      * not drawable sources keeps the M5 pass scoped to ArtMesh identities.
      */
     void setDrawableId(final Object drawableSource, final String idString) {
-        if (!resolver.isInstance(DRAWABLE_CLASS, drawableSource)) {
+        if (!handles.drawableClass().isInstance(drawableSource)) {
             throw new IllegalStateException("object is not a drawable source");
         }
-        final Object newId = resolver.construct(DRAWABLE_ID_CREATE, idString);
-        resolver.invoke(DRAWABLE_ID_SET, drawableSource, newId);
+        final Object newId = handles.drawableIdCreate().construct(idString);
+        handles.drawableIdSet().invoke(drawableSource, newId);
     }
 
     /** Drawable-specific ID string of an ArtMesh/drawable source. */
     String drawableIdString(final Object drawableSource) {
-        if (!resolver.isInstance(DRAWABLE_CLASS, drawableSource)) {
+        if (!handles.drawableClass().isInstance(drawableSource)) {
             return null;
         }
-        final Object id = resolver.invoke(DRAWABLE_ID_GET, drawableSource);
-        return id == null ? null : (String) resolver.invoke(ID_STRING, id);
+        final Object id = handles.drawableIdGet().invoke(drawableSource);
+        return id == null ? null : (String) handles.idString().invoke(id);
     }
 
     /**
@@ -259,38 +283,38 @@ final class ProtectedExportHostModelReadWriteOps {
      * {@code CParameterId} reached through the source's own accessor.
      */
     String parameterSourceIdString(final Object parameterSource) {
-        if (!resolver.isInstance(PARAMETER_CLASS, parameterSource)) {
+        if (!handles.parameterClass().isInstance(parameterSource)) {
             return null;
         }
-        final Object id = resolver.invoke(PARAMETER_SOURCE_ID, parameterSource);
-        return id == null ? null : (String) resolver.invoke(ID_STRING, id);
+        final Object id = handles.parameterSourceId().invoke(parameterSource);
+        return id == null ? null : (String) handles.idString().invoke(id);
     }
 
     String parameterSourceName(final Object parameterSource) {
-        if (!resolver.isInstance(PARAMETER_CLASS, parameterSource)) {
+        if (!handles.parameterClass().isInstance(parameterSource)) {
             return null;
         }
-        final Object name = resolver.invoke(PARAMETER_SOURCE_NAME, parameterSource);
+        final Object name = handles.parameterSourceName().invoke(parameterSource);
         return name instanceof String text ? text : null;
     }
 
     Float parameterSourceMinValue(final Object parameterSource) {
-        return floatParameterMember(PARAMETER_SOURCE_MIN, parameterSource);
+        return floatParameterMember(handles.parameterSourceMin(), parameterSource);
     }
 
     Float parameterSourceMaxValue(final Object parameterSource) {
-        return floatParameterMember(PARAMETER_SOURCE_MAX, parameterSource);
+        return floatParameterMember(handles.parameterSourceMax(), parameterSource);
     }
 
     Float parameterSourceDefaultValue(final Object parameterSource) {
-        return floatParameterMember(PARAMETER_SOURCE_DEFAULT, parameterSource);
+        return floatParameterMember(handles.parameterSourceDefault(), parameterSource);
     }
 
     Boolean parameterSourceRepeat(final Object parameterSource) {
-        if (!resolver.isInstance(PARAMETER_CLASS, parameterSource)) {
+        if (!handles.parameterClass().isInstance(parameterSource)) {
             return null;
         }
-        final Object repeat = resolver.invoke(PARAMETER_SOURCE_REPEAT, parameterSource);
+        final Object repeat = handles.parameterSourceRepeat().invoke(parameterSource);
         return repeat instanceof Boolean flag ? flag : null;
     }
 
@@ -302,29 +326,30 @@ final class ProtectedExportHostModelReadWriteOps {
     List<?> keyformBindings(final Object controllableSource) {
         final java.util.Set<Object> grids = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         final List<Object> bindings = new ArrayList<>();
-        for (String gridAlias : new String[] {SOURCE_GRID, SOURCE_EXT_GRID}) {
-            final Object grid = controllableSource == null ? null : resolver.invoke(gridAlias, controllableSource);
-            if (grid == null || !grids.add(grid) || !resolver.isInstance(GRID_CLASS, grid)) {
+        for (VerifiedMethodCallSite gridSite :
+                new VerifiedMethodCallSite[] {handles.sourceGrid(), handles.sourceExtGrid()}) {
+            final Object grid = controllableSource == null ? null : gridSite.invoke(controllableSource);
+            if (grid == null || !grids.add(grid) || !handles.gridClass().isInstance(grid)) {
                 continue;
             }
-            bindings.addAll(listOf(resolver.invoke(GRID_BINDINGS, grid)));
+            bindings.addAll(listOf(handles.gridBindings().invoke(grid)));
         }
         return List.copyOf(bindings);
     }
 
     String keyformBindingParameterId(final Object binding) {
-        if (!resolver.isInstance(BINDING_CLASS, binding)) {
+        if (!handles.bindingClass().isInstance(binding)) {
             return null;
         }
-        final Object id = resolver.invoke(BINDING_PARAMETER_ID, binding);
-        return id == null ? null : (String) resolver.invoke(ID_STRING, id);
+        final Object id = handles.bindingParameterId().invoke(binding);
+        return id == null ? null : (String) handles.idString().invoke(id);
     }
 
     List<Float> keyformBindingKeys(final Object binding) {
-        if (!resolver.isInstance(BINDING_CLASS, binding)) {
+        if (!handles.bindingClass().isInstance(binding)) {
             return List.of();
         }
-        final Object keys = resolver.invoke(BINDING_KEYS, binding);
+        final Object keys = handles.bindingKeys().invoke(binding);
         if (!(keys instanceof List<?> list)) {
             return List.of();
         }
@@ -338,36 +363,37 @@ final class ProtectedExportHostModelReadWriteOps {
     }
 
     boolean isPartSource(final Object object) {
-        return resolver.isInstance(PART_CLASS, object);
+        return handles.partClass().isInstance(object);
     }
 
     boolean isGlueSource(final Object object) {
-        return resolver.isInstance(GLUE_CLASS, object);
+        return handles.glueClass().isInstance(object);
     }
 
     List<String> glueTargetGuids(final Object glueSource) {
-        if (!resolver.isInstance(GLUE_CLASS, glueSource)) {
+        if (!handles.glueClass().isInstance(glueSource)) {
             return List.of();
         }
         final List<String> targets = new ArrayList<>(2);
-        for (String alias : new String[] {GLUE_TARGET_A, GLUE_TARGET_B}) {
-            final Object mesh = resolver.invoke(alias, glueSource);
-            targets.add(mesh == null || !resolver.isInstance(ART_MESH_CLASS, mesh) ? null : objectGuid(mesh));
+        for (VerifiedMethodCallSite targetSite :
+                new VerifiedMethodCallSite[] {handles.glueTargetA(), handles.glueTargetB()}) {
+            final Object mesh = targetSite.invoke(glueSource);
+            targets.add(mesh == null || !handles.artMeshClass().isInstance(mesh) ? null : objectGuid(mesh));
         }
         return java.util.Collections.unmodifiableList(targets);
     }
 
     List<String> partChildGuids(final Object partSource) {
-        if (!resolver.isInstance(PART_CLASS, partSource)) {
+        if (!handles.partClass().isInstance(partSource)) {
             return List.of();
         }
-        final Object guids = resolver.invoke(PART_CHILD_GUIDS, partSource);
+        final Object guids = handles.partChildGuids().invoke(partSource);
         if (!(guids instanceof List<?> list)) {
             return List.of();
         }
         final List<String> children = new ArrayList<>();
         for (Object guid : list) {
-            final Object uuid = guid == null ? null : resolver.invoke(GUID_UUID, guid);
+            final Object uuid = guid == null ? null : handles.guidUuid().invoke(guid);
             if (uuid instanceof String text) {
                 children.add(text);
             }
@@ -376,15 +402,15 @@ final class ProtectedExportHostModelReadWriteOps {
     }
 
     boolean isControllableSource(final Object object) {
-        return resolver.isInstance(CONTROLLABLE_CLASS, object);
+        return handles.controllableClass().isInstance(object);
     }
 
     String sourceTargetDeformerGuid(final Object source) {
-        if (source == null || !resolver.isInstance(CONTROLLABLE_CLASS, source)) {
+        if (source == null || !handles.controllableClass().isInstance(source)) {
             return null;
         }
-        final Object target = resolver.invoke(SOURCE_TARGET_DEFORMER, source);
-        return target == null ? null : (String) resolver.invoke(GUID_UUID, target);
+        final Object target = handles.sourceTargetDeformer().invoke(source);
+        return target == null ? null : (String) handles.guidUuid().invoke(target);
     }
 
     /**
@@ -399,26 +425,26 @@ final class ProtectedExportHostModelReadWriteOps {
         if (source == null) {
             return List.of();
         }
-        if (resolver.isInstance(GLUE_CLASS, source)) {
+        if (handles.glueClass().isInstance(source)) {
             return glueTargetGuids(source);
         }
         final List<String> references = new ArrayList<>();
-        if (resolver.isInstance(ART_PATH_CLASS, source)) {
-            references.add(readGuid(resolver.invoke(ART_PATH_BRUSH, source)));
-            references.addAll(clipGuidStrings(resolver.invoke(DRAWABLE_CLIP_GUIDS, source)));
+        if (handles.artPathClass().isInstance(source)) {
+            references.add(readGuid(handles.artPathBrush().invoke(source)));
+            references.addAll(clipGuidStrings(handles.drawableClipGuids().invoke(source)));
             return java.util.Collections.unmodifiableList(references);
         }
-        if (!cubism52 && resolver.isInstance(ALIAS_CLASS, source)) {
-            references.add(readGuid(resolver.invoke(ALIAS_REFERENCE, source)));
-            references.addAll(clipGuidStrings(resolver.invoke(ALIAS_CLIP_GUIDS, source)));
+        if (!cubism52 && handles.aliasClass().isInstance(source)) {
+            references.add(readGuid(handles.aliasReference().invoke(source)));
+            references.addAll(clipGuidStrings(handles.aliasClipGuids().invoke(source)));
             return java.util.Collections.unmodifiableList(references);
         }
-        if (!cubism52 && resolver.isInstance(PART_CLASS, source)) {
-            references.addAll(clipGuidStrings(resolver.invoke(PART_CLIP_GUIDS, source)));
+        if (!cubism52 && handles.partClass().isInstance(source)) {
+            references.addAll(clipGuidStrings(handles.partClipGuids().invoke(source)));
             return java.util.Collections.unmodifiableList(references);
         }
-        if (resolver.isInstance(DRAWABLE_CLASS, source)) {
-            references.addAll(clipGuidStrings(resolver.invoke(DRAWABLE_CLIP_GUIDS, source)));
+        if (handles.drawableClass().isInstance(source)) {
+            references.addAll(clipGuidStrings(handles.drawableClipGuids().invoke(source)));
         }
         return java.util.Collections.unmodifiableList(references);
     }
@@ -432,39 +458,43 @@ final class ProtectedExportHostModelReadWriteOps {
             return List.of();
         }
         final List<String> flags = new ArrayList<>();
-        if (!cubism52 && resolver.isInstance(ALIAS_CLASS, source)) {
-            flags.add("invertClipping=" + flagValue(ALIAS_INVERT_CLIP, source));
-            flags.add("useOffscreen=" + flagValue(ALIAS_USE_OFFSCREEN, source));
-            flags.add("colorComposition=" + enumName(resolver.invoke(ALIAS_COLOR_COMPOSITION, source)));
-            flags.add("alphaComposition=" + enumName(resolver.invoke(ALIAS_ALPHA_COMPOSITION, source)));
-            flags.add("circulated=" + flagValue(ALIAS_CIRCULATED, source));
+        if (!cubism52 && handles.aliasClass().isInstance(source)) {
+            flags.add("invertClipping=" + flagValue(handles.aliasInvertClip(), source));
+            flags.add("useOffscreen=" + flagValue(handles.aliasUseOffscreen(), source));
+            flags.add("colorComposition="
+                    + enumName(handles.aliasColorComposition().invoke(source)));
+            flags.add("alphaComposition="
+                    + enumName(handles.aliasAlphaComposition().invoke(source)));
+            flags.add("circulated=" + flagValue(handles.aliasCirculated(), source));
             return List.copyOf(flags);
         }
-        if (!cubism52 && resolver.isInstance(PART_CLASS, source)) {
-            flags.add("useOffscreen=" + flagValue(PART_USE_OFFSCREEN, source));
-            flags.add("invertClipping=" + flagValue(PART_INVERT_CLIP, source));
-            flags.add("colorComposition=" + enumName(resolver.invoke(PART_COLOR_COMPOSITION, source)));
-            flags.add("alphaComposition=" + enumName(resolver.invoke(PART_ALPHA_COMPOSITION, source)));
+        if (!cubism52 && handles.partClass().isInstance(source)) {
+            flags.add("useOffscreen=" + flagValue(handles.partUseOffscreen(), source));
+            flags.add("invertClipping=" + flagValue(handles.partInvertClip(), source));
+            flags.add("colorComposition="
+                    + enumName(handles.partColorComposition().invoke(source)));
+            flags.add("alphaComposition="
+                    + enumName(handles.partAlphaComposition().invoke(source)));
             return List.copyOf(flags);
         }
-        if (resolver.isInstance(DRAWABLE_CLASS, source)) {
-            flags.add("invertClipping=" + flagValue(DRAWABLE_INVERT_CLIP, source));
+        if (handles.drawableClass().isInstance(source)) {
+            flags.add("invertClipping=" + flagValue(handles.drawableInvertClip(), source));
         }
         return List.copyOf(flags);
     }
 
     /** Float member of a parameter source, or {@code null} when unreadable. */
-    private Float floatParameterMember(final String alias, final Object parameterSource) {
-        if (!resolver.isInstance(PARAMETER_CLASS, parameterSource)) {
+    private Float floatParameterMember(final VerifiedMethodCallSite callSite, final Object parameterSource) {
+        if (!handles.parameterClass().isInstance(parameterSource)) {
             return null;
         }
-        final Object value = resolver.invoke(alias, parameterSource);
+        final Object value = callSite.invoke(parameterSource);
         return value instanceof Number number ? number.floatValue() : null;
     }
 
     /** The {@code getUuidString} of a GUID object, or {@code null} when unset. */
     String readGuid(final Object guid) {
-        return guid == null ? null : (String) resolver.invoke(GUID_UUID, guid);
+        return guid == null ? null : (String) handles.guidUuid().invoke(guid);
     }
 
     /** UUID strings of a GUID list member ({@code CArrayList<CClipGuid>} etc.). */
@@ -480,8 +510,8 @@ final class ProtectedExportHostModelReadWriteOps {
     }
 
     /** Boolean member rendered as a signature token value. */
-    String flagValue(final String alias, final Object source) {
-        return String.valueOf(resolver.invoke(alias, source));
+    String flagValue(final VerifiedMethodCallSite callSite, final Object source) {
+        return String.valueOf(callSite.invoke(source));
     }
 
     /** Enum member rendered by name; falls back to the value's string form. */
@@ -494,44 +524,46 @@ final class ProtectedExportHostModelReadWriteOps {
     // ------------------------------------------------------------------
 
     String objectGuid(final Object source) {
-        final Object guid = source == null ? null : resolver.invoke(SOURCE_GUID, source);
-        return guid == null ? null : (String) resolver.invoke(GUID_UUID, guid);
+        final Object guid = source == null ? null : handles.sourceGuid().invoke(source);
+        return guid == null ? null : (String) handles.guidUuid().invoke(guid);
     }
 
     String objectIdString(final Object source) {
-        final Object id = source == null ? null : resolver.invoke(SOURCE_ID, source);
-        return id == null ? null : (String) resolver.invoke(ID_STRING, id);
+        final Object id = source == null ? null : handles.sourceId().invoke(source);
+        return id == null ? null : (String) handles.idString().invoke(id);
     }
 
     String objectLocalName(final Object source) {
-        final Object name = source == null ? null : resolver.invoke(SOURCE_LOCAL_NAME, source);
+        final Object name = source == null ? null : handles.sourceLocalName().invoke(source);
         return name instanceof String text ? text : null;
     }
 
     boolean isDeformerSource(final Object object) {
-        return resolver.isInstance(DEFORMER_CLASS, object);
+        return handles.deformerClass().isInstance(object);
     }
 
     boolean isWarpDeformer(final Object object) {
-        return resolver.isInstance(WARP_CLASS, object);
+        return handles.warpClass().isInstance(object);
     }
 
     boolean isRotationDeformer(final Object object) {
-        return resolver.isInstance(ROTATION_CLASS, object);
+        return handles.rotationClass().isInstance(object);
     }
 
     boolean isArtMeshSource(final Object object) {
-        return resolver.isInstance(ART_MESH_CLASS, object);
+        return handles.artMeshClass().isInstance(object);
     }
 
     String deformerGuid(final Object deformerSource) {
-        final Object guid = deformerSource == null ? null : resolver.invoke(DEFORMER_GUID, deformerSource);
-        return guid == null ? null : (String) resolver.invoke(GUID_UUID, guid);
+        final Object guid =
+                deformerSource == null ? null : handles.deformerGuid().invoke(deformerSource);
+        return guid == null ? null : (String) handles.guidUuid().invoke(guid);
     }
 
     String deformerTargetGuid(final Object deformerSource) {
-        final Object guid = deformerSource == null ? null : resolver.invoke(DEFORMER_TARGET, deformerSource);
-        return guid == null ? null : (String) resolver.invoke(GUID_UUID, guid);
+        final Object guid =
+                deformerSource == null ? null : handles.deformerTarget().invoke(deformerSource);
+        return guid == null ? null : (String) handles.guidUuid().invoke(guid);
     }
 
     // ------------------------------------------------------------------
@@ -563,19 +595,20 @@ final class ProtectedExportHostModelReadWriteOps {
         if (object == null) {
             return false;
         }
-        for (String gridAlias : new String[] {SOURCE_GRID, SOURCE_EXT_GRID}) {
-            final Object grid = resolver.invoke(gridAlias, object);
-            if (grid == null || !seen.add(grid) || !resolver.isInstance(GRID_CLASS, grid)) {
+        for (VerifiedMethodCallSite gridSite :
+                new VerifiedMethodCallSite[] {handles.sourceGrid(), handles.sourceExtGrid()}) {
+            final Object grid = gridSite.invoke(object);
+            if (grid == null || !seen.add(grid) || !handles.gridClass().isInstance(grid)) {
                 continue;
             }
-            for (Object binding : listOf(resolver.invoke(GRID_BINDINGS, grid))) {
-                if (binding == null || !resolver.isInstance(BINDING_CLASS, binding)) {
+            for (Object binding : listOf(handles.gridBindings().invoke(grid))) {
+                if (binding == null || !handles.bindingClass().isInstance(binding)) {
                     continue;
                 }
-                if (Boolean.TRUE.equals(resolver.invoke(BINDING_ILLEGAL, binding))) {
+                if (Boolean.TRUE.equals(handles.bindingIllegal().invoke(binding))) {
                     return true;
                 }
-                final Object type = resolver.invoke(BINDING_EXT_TYPE, binding);
+                final Object type = handles.bindingExtType().invoke(binding);
                 if (type instanceof Enum<?> extended && !"LINEAR".equals(extended.name())) {
                     return true;
                 }
@@ -598,11 +631,29 @@ final class ProtectedExportHostModelReadWriteOps {
         }
         final List<String> detected = new ArrayList<>();
         for (Map.Entry<String, String> gate : admittedFeatureGates.entrySet()) {
-            if (Boolean.TRUE.equals(resolver.invoke(gate.getKey(), modelSource))) {
+            if (Boolean.TRUE.equals(featureGateCallSite(gate.getKey()).invoke(modelSource))) {
                 detected.add(gate.getValue());
             }
         }
         return List.copyOf(detected);
+    }
+
+    private VerifiedMethodCallSite featureGateCallSite(final String alias) {
+        return switch (alias) {
+            case MS_CONTAIN_MULTIPLY -> handles.msContainMultiply();
+            case MS_CONTAIN_SCREEN -> handles.msContainScreen();
+            case MS_CONTAIN_MORPH -> handles.msContainMorph();
+            case MS_CONTAIN_MORPH_ENH -> handles.msContainMorphEnh();
+            case MS_CONTAIN_ADVANCED_BLEND -> handles.msContainAdvancedBlend();
+            case MS_CONTAIN_ART_PATH -> handles.msContainArtPath();
+            case MS_CONTAIN_ALIAS -> handles.msContainAlias();
+            case MS_CONTAIN_INVERT_CLIP -> handles.msContainInvertClip();
+            case MS_CONTAIN_QUAD -> handles.msContainQuad();
+            case MS_CONTAIN_OFFSCREEN -> handles.msContainOffscreen();
+            case MS_CONTAIN_MOTION_SYNC -> handles.msContainMotionSync();
+            case MS_CONTAIN_MOTION_SYNC_FIX -> handles.msContainMotionSyncFix();
+            default -> throw new IllegalArgumentException("Unknown protected-export feature gate alias: " + alias);
+        };
     }
 
     // ------------------------------------------------------------------
@@ -633,16 +684,16 @@ final class ProtectedExportHostModelReadWriteOps {
             return List.of();
         }
         final List<String> detected = new ArrayList<>();
-        final Object morphSet = resolver.invoke(SOURCE_MORPH_SET, controllableSource);
+        final Object morphSet = handles.sourceMorphSet().invoke(controllableSource);
         if (morphSet != null
-                && resolver.isInstance(MORPH_SET_CLASS, morphSet)
-                && !listOf(resolver.invoke(MORPH_SET_TARGETS, morphSet)).isEmpty()) {
+                && handles.morphSetClass().isInstance(morphSet)
+                && !listOf(handles.morphSetTargets().invoke(morphSet)).isEmpty()) {
             detected.add("keyform-morph-target-set");
         }
-        if (resolver.invoke(SOURCE_EXT_MORPH_SET, controllableSource) != null) {
+        if (handles.sourceExtMorphSet().invoke(controllableSource) != null) {
             detected.add("extended-morph-target-set");
         }
-        for (Object extension : listOf(resolver.invoke(SOURCE_EXTENSIONS, controllableSource))) {
+        for (Object extension : listOf(handles.sourceExtensions().invoke(controllableSource))) {
             if (extension != null
                     && !STANDARD_EXTENSION_CLASSES.contains(extension.getClass().getName())) {
                 detected.add("extension:" + extension.getClass().getName());

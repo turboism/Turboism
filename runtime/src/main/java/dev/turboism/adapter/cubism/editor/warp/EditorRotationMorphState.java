@@ -33,37 +33,26 @@ final class EditorRotationMorphState
                 modelSource,
                 model,
                 CONTRACT,
-                (resolver, src) -> number(
-                        call(resolver, "cubism.editor-model.rotation-source.base-angle", src),
-                        EditorRotationMorphState::unsupported),
+                (sites, src) ->
+                        number(call(sites.rotationSourceBaseAngle(), src), EditorRotationMorphState::unsupported),
                 ignored -> 1L,
                 EditorRotationMorphState::parseForm);
         this.baseAngle = metadata(Float.class);
     }
 
     private static RotationMorphSnapshot.Form parseForm(
-            VerifiedMemberResolver r, Object form, String id, Float ignored) {
+            GeneratedEditorWarpCallSites sites, Object form, String id, Float ignored) {
         var rotationForm = new RotationDeformerForm(
-                number(call(r, "cubism.editor-model.rotation-form.angle", form), EditorRotationMorphState::unsupported),
-                number(
-                        call(r, "cubism.editor-model.rotation-form.origin-x", form),
-                        EditorRotationMorphState::unsupported),
-                number(
-                        call(r, "cubism.editor-model.rotation-form.origin-y", form),
-                        EditorRotationMorphState::unsupported),
-                number(call(r, "cubism.editor-model.rotation-form.scale", form), EditorRotationMorphState::unsupported),
-                bool(
-                        call(r, "cubism.editor-model.rotation-form.reflect-x", form),
-                        EditorRotationMorphState::unsupported),
-                bool(
-                        call(r, "cubism.editor-model.rotation-form.reflect-y", form),
-                        EditorRotationMorphState::unsupported));
+                number(call(sites.rotationFormAngle(), form), EditorRotationMorphState::unsupported),
+                number(call(sites.rotationFormOriginX(), form), EditorRotationMorphState::unsupported),
+                number(call(sites.rotationFormOriginY(), form), EditorRotationMorphState::unsupported),
+                number(call(sites.rotationFormScale(), form), EditorRotationMorphState::unsupported),
+                bool(call(sites.rotationFormReflectX(), form), EditorRotationMorphState::unsupported),
+                bool(call(sites.rotationFormReflectY(), form), EditorRotationMorphState::unsupported));
         return new RotationMorphSnapshot.Form(
                 id,
                 rotationForm,
-                number(
-                        call(r, "cubism.editor-model.deformer-form.opacity", form),
-                        EditorRotationMorphState::unsupported));
+                number(call(sites.deformerFormOpacity(), form), EditorRotationMorphState::unsupported));
     }
 
     RotationMorphSnapshot snapshot(DeformerId id) {
