@@ -268,6 +268,7 @@ val checkCubismVersionCoverage by
         workingDir(rootDir)
         inputs.files(
             "scripts/check_cubism_version_coverage.py",
+            "scripts/cubism_command_coverage.py",
             "scripts/cubism-version-coverage-boundaries.json",
             "scripts/materialize_verification_records.py",
             "scripts/preview/reviewed_host_artifacts.py",
