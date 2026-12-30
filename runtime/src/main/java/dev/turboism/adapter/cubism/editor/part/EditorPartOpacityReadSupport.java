@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.editor.part;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
-import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorEditPartObjectSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
@@ -227,26 +226,10 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
     @Override
     boolean booleanSetting(final PartBinding binding, final String alias, final String message) {
         requireBasicSettingsReadAuthorization();
-        final Object value = part(sites -> booleanSettingCallSite(sites, alias).invoke(binding.source()));
+        final Object value = part(sites ->
+                EditorPartCallSiteRouting.booleanSettingCallSite(sites, alias).invoke(binding.source()));
         if (!(value instanceof Boolean flag)) throw unavailable(message);
         return flag;
-    }
-
-    private static VerifiedMethodCallSite booleanSettingCallSite(
-            final GeneratedEditorPartCallSites sites, final String alias) {
-        return switch (alias) {
-            case "cubism.editor-model.parameter-controllable-source.visible" ->
-                sites.parameterControllableSourceVisible();
-            case "cubism.editor-model.parameter-controllable-source.visible-in-hierarchy" ->
-                sites.parameterControllableSourceVisibleInHierarchy();
-            case "cubism.editor-model.parameter-controllable-source.locked" ->
-                sites.parameterControllableSourceLocked();
-            case "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy" ->
-                sites.parameterControllableSourceLockedInHierarchy();
-            case "cubism.editor-model.part-source.sketch" -> sites.partSourceSketch();
-            case "cubism.editor-model.part-source.enable-draw-order-group" -> sites.partSourceEnableDrawOrderGroup();
-            default -> throw new IllegalArgumentException("Unknown Part boolean setting alias: " + alias);
-        };
     }
 
     @Override
@@ -478,8 +461,8 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
         }
         requirePartInspector5302Authorization();
         final PartBinding current = requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
-        final Object host =
-                part(sites -> alphaCompositionField(sites, composition).readStatic());
+        final Object host = part(sites -> EditorPartCallSiteRouting.alphaCompositionField(sites, composition)
+                .readStatic());
         final Object currentHost =
                 part(sites -> sites.partSourceAlphaComposition().invoke(current.source()));
         if (currentHost == host) return;
@@ -533,17 +516,10 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
         return List.copyOf(guids);
     }
 
-    private static final List<Function<GeneratedEditorPartCallSites, VerifiedMethodCallSite>>
-            MODEL_SOURCE_COLLECTION_ACCESSORS = List.of(
-                    GeneratedEditorPartCallSites::modelSourceParts,
-                    GeneratedEditorPartCallSites::modelSourceAllDeformers,
-                    GeneratedEditorPartCallSites::modelSourceAllGlues,
-                    GeneratedEditorPartCallSites::modelSourceAllArtMeshes);
-
     boolean duplicateObjectId(final String identity, final Object source, final Object model, final String candidate) {
         modelGuard.requireCurrent(identity, model);
         for (Function<GeneratedEditorPartCallSites, VerifiedMethodCallSite> accessor :
-                MODEL_SOURCE_COLLECTION_ACCESSORS) {
+                EditorPartCallSiteRouting.MODEL_SOURCE_COLLECTION_ACCESSORS) {
             final List<?> values =
                     list(part(sites -> accessor.apply(sites).invoke(source)), "Editor object source collection");
             for (Object value : values) {
@@ -623,8 +599,8 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
             throw new UnsupportedOperationException(featureLabel
                     + " is unavailable on this Cubism host (its verified record carries no " + alias + " member).");
         }
-        final Object value =
-                part(sites -> extendedPartReadCallSite(sites, alias).invoke(binding.source()));
+        final Object value = part(sites ->
+                EditorPartCallSiteRouting.extendedPartReadCallSite(sites, alias).invoke(binding.source()));
         if (!(value instanceof Boolean flag)) {
             throw unavailable("Editor " + featureLabel + " is invalid.");
         }
@@ -687,8 +663,8 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
                 source,
                 current,
                 actionName,
-                () -> part(sites ->
-                        extendedPartWriteCallSite(sites, writeAlias).invoke(current.source(), Boolean.valueOf(value))),
+                () -> part(sites -> EditorPartCallSiteRouting.extendedPartWriteCallSite(sites, writeAlias)
+                        .invoke(current.source(), Boolean.valueOf(value))),
                 () -> extendedPartBoolean(current, readAlias, featureLabel) == value);
         requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
     }
@@ -701,8 +677,8 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
             throw new UnsupportedOperationException(
                     featureLabel + " is unavailable on this Cubism host without verified Part form color selectors.");
         }
-        final Object hostColor =
-                part(sites -> partFormColorCallSite(sites, formColorAlias).invoke(currentForm(binding.part())));
+        final Object hostColor = part(sites -> EditorPartCallSiteRouting.partFormColorCallSite(sites, formColorAlias)
+                .invoke(currentForm(binding.part())));
         if (hostColor == null) {
             throw unavailable("Editor " + featureLabel + " is unavailable.");
         }
@@ -827,45 +803,6 @@ abstract class EditorPartOpacityReadSupport extends EditorPartOpacityKeyframeSyn
 
     static boolean isValidCubismId(final String id) {
         return InspectorIdRules.isValidCubismId(id);
-    }
-
-    static VerifiedFieldHandle alphaCompositionField(
-            final GeneratedEditorPartCallSites sites, final AlphaComposition composition) {
-        return switch (composition) {
-            case OVER -> sites.alphaCompositionOver();
-            case ATOP -> sites.alphaCompositionAtop();
-            case OUT -> sites.alphaCompositionOut();
-            case CONJOINT -> sites.alphaCompositionConjoint();
-            case DISJOINT -> sites.alphaCompositionDisjoint();
-            case UNKNOWN -> throw new IllegalArgumentException("alpha composition must be a concrete mode");
-        };
-    }
-
-    private static VerifiedMethodCallSite extendedPartReadCallSite(
-            final GeneratedEditorPartCallSites sites, final String alias) {
-        return switch (alias) {
-            case "cubism.editor-model.part-source.use-offscreen" -> sites.partSourceUseOffscreen();
-            case "cubism.editor-model.part-source.invert-clipping-mask" -> sites.partSourceInvertClippingMask();
-            default -> throw new IllegalArgumentException("Unknown extended Part read alias: " + alias);
-        };
-    }
-
-    private static VerifiedMethodCallSite extendedPartWriteCallSite(
-            final GeneratedEditorPartCallSites sites, final String alias) {
-        return switch (alias) {
-            case "cubism.editor-model.part-source.set-use-offscreen" -> sites.partSourceSetUseOffscreen();
-            case "cubism.editor-model.part-source.set-invert-clipping-mask" -> sites.partSourceSetInvertClippingMask();
-            default -> throw new IllegalArgumentException("Unknown extended Part write alias: " + alias);
-        };
-    }
-
-    private static VerifiedMethodCallSite partFormColorCallSite(
-            final GeneratedEditorPartCallSites sites, final String alias) {
-        return switch (alias) {
-            case "cubism.editor-model.part-form.multiply-color" -> sites.partFormMultiplyColor();
-            case "cubism.editor-model.part-form.screen-color" -> sites.partFormScreenColor();
-            default -> throw new IllegalArgumentException("Unknown Part form color alias: " + alias);
-        };
     }
 
     static List<?> list(final Object value, final String label) {

@@ -15,6 +15,7 @@ files:
   - runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedWave2ModelingCommandExecutor.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/artmesh/EditorArtMeshMorphAccess.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/artmesh/EditorArtMeshMorphState.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/part/EditorPartCallSiteRouting.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/part/EditorPartCopyMetadataResolver.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/part/EditorPartKeyformAccess.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/part/EditorPartOpacityAccess.java
