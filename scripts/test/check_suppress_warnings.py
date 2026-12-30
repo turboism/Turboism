@@ -72,7 +72,7 @@ SUPPRESS_WARNINGS_MAXIMUM_BY_MODULE: dict[str, int] = {
     "core/compatibility-policy": 0,
     "core/event-processor": 0,
     "bootstrap": 1,
-    "runtime": 298,
+    "runtime": 296,
     "runtime/tooling": 0,
     "plugins/acp": 8,
     "plugins/history-panel": 1,
