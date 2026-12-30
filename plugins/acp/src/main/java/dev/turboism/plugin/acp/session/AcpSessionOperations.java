@@ -6,6 +6,9 @@ import dev.turboism.plugin.acp.protocol.AcpProcessTransport;
 import dev.turboism.plugin.acp.protocol.AcpSession;
 import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpMarkdownExporter;
+import dev.turboism.plugin.acp.support.AcpMentionSupport;
+import dev.turboism.plugin.acp.support.AcpModelEntityIndex;
+import dev.turboism.plugin.acp.support.AcpSelectionContext;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
 import dev.turboism.plugin.acp.support.AcpTargetSdk;
@@ -34,7 +37,7 @@ final class AcpSessionOperations {
     private static final String SAFE_SESSION_TOKEN = "[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}";
     private static final long CLI_DELETE_TIMEOUT_MILLIS = 15_000L;
     private static final String USER_REQUEST_MARKER = "\n\nUser request:\n";
-    private static final String CONTEXT_SUFFIX_MARKER = "\n\n---\n" + AcpChatController.SYSTEM_BOUNDARY;
+    static final String CONTEXT_SUFFIX_MARKER = "\n\n---\n" + AcpChatController.SYSTEM_BOUNDARY;
     private static final String ONE_OFF_COMMAND = "/once";
     static final AcpSlashCommandSupport.CommandDescriptor ONE_OFF_COMMAND_DESCRIPTOR =
             new AcpSlashCommandSupport.CommandDescriptor(
@@ -555,6 +558,23 @@ final class AcpSessionOperations {
         return marker >= 0 ? text.substring(marker + USER_REQUEST_MARKER.length()) : text;
     }
 
+    private String buildTurnEntityAndSelectionContext(final String text, final int remainingBudget) {
+        final boolean includeSelection = controller.includeSelectionContext.getAsBoolean();
+        final AcpSelectionContext selection =
+                includeSelection ? controller.selectionContext.get() : AcpSelectionContext.EMPTY;
+        final boolean needsEntities =
+                (text != null && text.indexOf('@') >= 0) || (selection != null && selection.hasSelection());
+        final AcpModelEntityIndex.ModelEntitySnapshot snapshot = needsEntities
+                ? (controller.entityIndex.isDirty()
+                        ? controller.entityIndex.snapshot(controller.context)
+                        : controller.entityIndex.cachedSnapshot())
+                : AcpModelEntityIndex.ModelEntitySnapshot.NO_MODEL;
+        final List<AcpModelEntityIndex.ModelEntity> mentioned =
+                AcpMentionSupport.extractMentionedEntities(text, snapshot);
+        return AcpMentionSupport.formatTurnContextBlock(
+                selection, includeSelection, mentioned, snapshot, remainingBudget);
+    }
+
     private static String extractOneOffPrompt(final String text) {
         if (text == null) return null;
         final String stripped = text.strip();
@@ -602,7 +622,17 @@ final class AcpSessionOperations {
             }
         }
         final boolean command = AcpSlashCommandSupport.matches(text, active.commands(current.sessionId()));
-        if (command) contextSuffix = "";
+        if (command) {
+            contextSuffix = "";
+        } else {
+            final int remainingBudget = AcpChatController.MAX_PROMPT_CHARS - text.length() - contextSuffix.length();
+            if (remainingBudget > 0) {
+                final String dynamicContext = buildTurnEntityAndSelectionContext(text, remainingBudget);
+                if (!dynamicContext.isEmpty()) {
+                    contextSuffix = contextSuffix + dynamicContext;
+                }
+            }
+        }
         if (text.length() > AcpChatController.MAX_PROMPT_CHARS - contextSuffix.length()) {
             controller.context.logger().warn("ACP text limit exceeded; prompt was not sent");
             controller.ui(() -> controller.view.showSessionFailure("status.prompt-failed"));

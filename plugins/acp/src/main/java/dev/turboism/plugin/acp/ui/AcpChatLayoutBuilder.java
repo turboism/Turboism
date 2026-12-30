@@ -805,7 +805,12 @@ final class AcpChatLayoutBuilder {
         tab.add(accessRow, BorderLayout.NORTH);
         header.add(tab, BorderLayout.WEST);
         header.add(window.composerTrack, BorderLayout.CENTER);
-        header.add(window.attachmentStrip, BorderLayout.SOUTH);
+        final JPanel strips = new JPanel();
+        strips.setOpaque(false);
+        strips.setLayout(new javax.swing.BoxLayout(strips, javax.swing.BoxLayout.Y_AXIS));
+        strips.add(window.composerInput.selectionStrip());
+        strips.add(window.attachmentStrip);
+        header.add(strips, BorderLayout.SOUTH);
         panel.add(header, BorderLayout.NORTH);
         panel.setAccessTab(accessRow);
         window.submitSlot.setOpaque(false);
@@ -882,6 +887,7 @@ final class AcpChatLayoutBuilder {
         window.sessionList.stopAnimations();
         window.transcript.stopAnimations();
         window.messageRail.resetHover();
+        window.composerInput.selectionStrip().stopAnimations();
         window.attachmentStrip.stopAnimations();
         window.composerTrack.stopAnimations();
         window.scrollTrack.stop();

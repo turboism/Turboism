@@ -12,6 +12,7 @@ import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpAuthMethod;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpMarkdownExporter;
+import dev.turboism.plugin.acp.support.AcpModelContextView;
 import dev.turboism.plugin.acp.support.AcpPlanTracker;
 import dev.turboism.plugin.acp.support.AcpPluginSettings;
 import dev.turboism.plugin.acp.support.AcpProjectAccess;
@@ -535,6 +536,13 @@ public final class AcpChatWindow implements AcpChatController.View {
      */
     public boolean claimAutoConnect() {
         return sessionPresenter.claimAutoConnect();
+    }
+
+    /**
+     * @return the model-entity and viewport selection context handle
+     */
+    public AcpModelContextView modelContext() {
+        return composerInput.modelContext();
     }
 
     /**

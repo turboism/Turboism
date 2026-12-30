@@ -7,9 +7,11 @@ import dev.turboism.plugin.acp.protocol.AcpSession;
 import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpMarkdownExporter;
+import dev.turboism.plugin.acp.support.AcpModelEntityIndex;
 import dev.turboism.plugin.acp.support.AcpPlanTracker;
 import dev.turboism.plugin.acp.support.AcpPluginSettings;
 import dev.turboism.plugin.acp.support.AcpQuestion;
+import dev.turboism.plugin.acp.support.AcpSelectionContext;
 import dev.turboism.plugin.acp.support.AcpTargetSdk;
 import dev.turboism.plugin.acp.support.AgentLaunchSpec;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
@@ -33,6 +35,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -85,6 +88,10 @@ public final class AcpChatController implements AutoCloseable, AcpListener {
     volatile String boundAgentLabel;
     /** Reads the Cubism model document the conversation runs in; blank when none is open. */
     final Supplier<String> activeModel;
+
+    final AcpModelEntityIndex entityIndex;
+    final Supplier<AcpSelectionContext> selectionContext;
+    final BooleanSupplier includeSelectionContext;
 
     volatile boolean prompting;
     boolean initialPromptPending = true;
@@ -152,6 +159,37 @@ public final class AcpChatController implements AutoCloseable, AcpListener {
      * @param context the context
      * @param settings the settings
      * @param view the view
+     * @param activeModel the active model
+     * @param entityIndex the event-driven model entity index
+     * @param selectionContext supplier of the current editor selection context
+     * @param includeSelectionContext supplier reporting whether selection context should be attached
+     */
+    public AcpChatController(
+            final PluginContext context,
+            final AcpPluginSettings settings,
+            final View view,
+            final Supplier<String> activeModel,
+            final AcpModelEntityIndex entityIndex,
+            final Supplier<AcpSelectionContext> selectionContext,
+            final BooleanSupplier includeSelectionContext) {
+        this(
+                context,
+                settings,
+                view,
+                AcpClient::start,
+                CLIENT_START_TIMEOUT,
+                activeModel,
+                entityIndex,
+                selectionContext,
+                includeSelectionContext);
+    }
+
+    /**
+     * Creates a new {@code AcpChatController} instance.
+     *
+     * @param context the context
+     * @param settings the settings
+     * @param view the view
      * @param clientStarter the client starter
      */
     public AcpChatController(
@@ -197,7 +235,45 @@ public final class AcpChatController implements AutoCloseable, AcpListener {
             final ClientStarter clientStarter,
             final Duration clientStartTimeout,
             final Supplier<String> activeModel) {
+        this(
+                context,
+                settings,
+                view,
+                clientStarter,
+                clientStartTimeout,
+                activeModel,
+                new AcpModelEntityIndex(),
+                () -> AcpSelectionContext.EMPTY,
+                () -> true);
+    }
+
+    /**
+     * Creates a new {@code AcpChatController} instance.
+     *
+     * @param context the context
+     * @param settings the settings
+     * @param view the view
+     * @param clientStarter the client starter
+     * @param clientStartTimeout the client start timeout
+     * @param activeModel the active model
+     * @param entityIndex the event-driven model entity index
+     * @param selectionContext supplier of the current editor selection context
+     * @param includeSelectionContext supplier reporting whether selection context should be attached
+     */
+    public AcpChatController(
+            final PluginContext context,
+            final AcpPluginSettings settings,
+            final View view,
+            final ClientStarter clientStarter,
+            final Duration clientStartTimeout,
+            final Supplier<String> activeModel,
+            final AcpModelEntityIndex entityIndex,
+            final Supplier<AcpSelectionContext> selectionContext,
+            final BooleanSupplier includeSelectionContext) {
         this.activeModel = Objects.requireNonNull(activeModel, "activeModel");
+        this.entityIndex = Objects.requireNonNull(entityIndex, "entityIndex");
+        this.selectionContext = Objects.requireNonNull(selectionContext, "selectionContext");
+        this.includeSelectionContext = Objects.requireNonNull(includeSelectionContext, "includeSelectionContext");
         this.context = Objects.requireNonNull(context, "context");
         this.settings = Objects.requireNonNull(settings, "settings");
         this.clientStarter = Objects.requireNonNull(clientStarter, "clientStarter");
