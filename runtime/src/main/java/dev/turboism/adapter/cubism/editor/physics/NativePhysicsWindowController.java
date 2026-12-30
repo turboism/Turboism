@@ -67,10 +67,6 @@ final class NativePhysicsWindowController {
     private static final String VIEWER_MAIN_PANEL_OWNER_FIELD = "this$0";
     private static final String PREVIEW_PANEL_OWNER_FIELD = "this$0";
     private static final String VIEWER_PANEL_MAIN_GETTER = hostSymbol("viewerPanelMainGetter");
-    private static final String VIEWER_DIALOG_WRAPPER_GETTER = hostSymbol("viewerDialogWrapperGetter");
-    private static final String DIALOG_WINDOW_WRAPPER_GETTER = hostSymbol("dialogWindowWrapperGetter");
-    private static final String WINDOW_SWING_GETTER = hostSymbol("cFrame.getJWindow");
-    private static final String COMPONENT_SWING_GETTER = hostSymbol("cWidget.getJComponent");
     private static final String VIEWER_PANEL_GETTER = hostSymbol("viewerPanelGetter");
     private static final String VIEWER_PANEL_MODEL_DRAW_GETTER = hostSymbol("viewerPanelModelDrawGetter");
     private static final String VIEWER_PANEL_TABS_GETTER = hostSymbol("viewerPanelTabsGetter");
@@ -194,7 +190,8 @@ final class NativePhysicsWindowController {
     private static final String ERR_PLAYLIST_MISSING = "The requested playlist or scene group does not exist.";
     private static final String ERR_UNSUPPORTED_ACTION = "The host does not expose this physics window action.";
 
-    private static final CopyOnWriteArrayList<RegisteredViewer> REGISTERED_VIEWERS = new CopyOnWriteArrayList<>();
+    private static final CopyOnWriteArrayList<NativePhysicsPanelBridge.RegisteredViewer> REGISTERED_VIEWERS =
+            new CopyOnWriteArrayList<>();
     private static final CopyOnWriteArrayList<Runnable> OPEN_WAITERS = new CopyOnWriteArrayList<>();
 
     private NativePhysicsWindowController() {}
@@ -210,9 +207,24 @@ final class NativePhysicsWindowController {
         if (viewer == null || !VIEWER_CLASS.equals(viewer.getClass().getName())) {
             return;
         }
-        REGISTERED_VIEWERS.removeIf(entry -> entry.isCleared() || entry.viewer.get() == viewer);
-        REGISTERED_VIEWERS.add(new RegisteredViewer(new WeakReference<>(previewPanel), new WeakReference<>(viewer)));
+        REGISTERED_VIEWERS.removeIf(entry -> entry.isCleared() || entry.viewer().get() == viewer);
+        REGISTERED_VIEWERS.add(new NativePhysicsPanelBridge.RegisteredViewer(
+                new WeakReference<>(previewPanel), new WeakReference<>(viewer)));
+        NativePhysicsPanelBridge.attachContextMenusAsync(viewer, NativePhysicsWindowController::safeSelectedGroupId);
         notifyOpenWaiters();
+    }
+
+    static void attachPhysicsTableContextMenus(final Object viewer) {
+        NativePhysicsPanelBridge.attachContextMenus(viewer, NativePhysicsWindowController::safeSelectedGroupId);
+    }
+
+    private static String safeSelectedGroupId() {
+        try {
+            return selectedGroupId(NativePhysicsSimulatorBridge.hostContext());
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return "";
+        }
     }
 
     static void notifyOpenWaiters() {
@@ -352,6 +364,20 @@ final class NativePhysicsWindowController {
             repaintCanvas(context);
             return null;
         });
+    }
+
+    static void refreshOpenPhysicsPanel() {
+        refreshOpenPhysicsPanel(ViewerWindow::find, NativePhysicsPanelBridge::refreshPhysicsPanel);
+    }
+
+    static void refreshOpenPhysicsPanel(
+            final Supplier<ViewerWindow> windowFinder, final java.util.function.Consumer<Object> panelRefresher) {
+        NativePhysicsPanelBridge.refreshOpenPhysicsPanel(
+                () -> {
+                    final ViewerWindow window = windowFinder.get();
+                    return window == null ? null : window.viewer();
+                },
+                panelRefresher);
     }
 
     /** Pushes a reset calculation FPS value into an open simulator FPS combo. */
@@ -1046,43 +1072,11 @@ final class NativePhysicsWindowController {
         }
     }
 
-    /** Weakly tracked preview panel and owning {@code ViewerUI_Main} controller. */
-    private record RegisteredViewer(WeakReference<Object> previewPanel, WeakReference<Object> viewer) {
-
-        boolean isCleared() {
-            return previewPanel.get() == null || viewer.get() == null;
-        }
-
-        Window resolveWindow() {
-            final Object panel = previewPanel.get();
-            if (panel != null) {
-                final Object component = HostHandleBinder.tryInvokeZeroArg(panel, COMPONENT_SWING_GETTER);
-                if (component instanceof Component swingComponent && swingComponent.isShowing()) {
-                    final Window ancestor = SwingUtilities.getWindowAncestor(swingComponent);
-                    if (ancestor != null && ancestor.isShowing()) {
-                        return ancestor;
-                    }
-                }
-            }
-            final Object owner = viewer.get();
-            if (owner == null) {
-                return null;
-            }
-            final Object dialogWrapper = HostHandleBinder.tryInvokeZeroArg(owner, VIEWER_DIALOG_WRAPPER_GETTER);
-            final Object cWindow = dialogWrapper == null
-                    ? null
-                    : HostHandleBinder.tryInvokeZeroArg(dialogWrapper, DIALOG_WINDOW_WRAPPER_GETTER);
-            final Object swingWindow =
-                    cWindow == null ? null : HostHandleBinder.tryInvokeZeroArg(cWindow, WINDOW_SWING_GETTER);
-            return swingWindow instanceof Window window && window.isShowing() ? window : null;
-        }
-    }
-
     /** Open Physics Simulator window discovered from the preview registry or Editor window list. */
     record ViewerWindow(Window window, Object viewer) {
 
         static ViewerWindow find() {
-            for (final RegisteredViewer entry : REGISTERED_VIEWERS) {
+            for (final NativePhysicsPanelBridge.RegisteredViewer entry : REGISTERED_VIEWERS) {
                 if (entry.isCleared()) {
                     REGISTERED_VIEWERS.remove(entry);
                     continue;

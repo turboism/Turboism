@@ -68,6 +68,7 @@
 - `cubism.editor-model.template.write`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.host-conflict-polygons.control`: 검증된 레코드 없음 5.0.00–5.2.03
 - `cubism.host-conflict-polygons.read`: 검증된 레코드 없음 5.0.00–5.2.03
+- `cubism.modeling-solo.display-controls`: 검증된 레코드 없음 5.0.00–5.2.03
 - `cubism.editor-model.parameter-controller.group-blend` (파라미터 컨트롤러 그룹 블렌드 커브): 검증된 레코드 없음 5.0.00–5.2.03
 - `cubism.editor-model.parameter-controller.read` (파라미터 컨트롤러 읽기): 검증된 레코드 없음 5.0.00–5.1.03
 - `cubism.editor-model.parameter-controller.select-lock` (파라미터 컨트롤러 선택 잠금): 검증된 레코드 없음 5.0.00–5.2.03
@@ -246,6 +247,8 @@
 | `dev.turboism.sdk.cubism.model.WarpDeformer#smartExpand()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig.Spec` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.modeling.ModelingSoloService#setApplyColor()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.modeling.ModelingSoloService#setApplyOpacity()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.motionsync.MotionSyncService#owAnalyzedResult()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.motionsync.MotionSyncService.OwAnalyzedFrameSample` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.motionsync.MotionSyncService.OwAnalyzedResult` | type | 5.2.00–5.3.05 |
@@ -503,6 +506,9 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | `command:TOOL_MODE_PARAM_CTRL_TARGET_EDIT` | 5.0.00–5.3.02 | [5.3.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_TOOL_MODE_PARAM_CTRL_TARGET_EDIT was introduced in Cubism Editor 5.3.03. |
 | `command:PALETTE_MOVE_HERE` | 5.0.00–5.3.03 | [5.3.04](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_PALETTE_MOVE_HERE was introduced in Cubism Editor 5.3.04. |
 | `command:PALETTE_SET_MOVE_TARGET` | 5.0.00–5.3.03 | [5.3.04](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_PALETTE_SET_MOVE_TARGET was introduced in Cubism Editor 5.3.04. |
+| `cubism.modeling-solo.display-controls` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | CEViewContext_ModelingView solo opacity/color display controls (getEnableApplyOpacityForSolo, setEnableApplyOpacityForSolo, getEnableApplyColorForSolo, setEnableApplyColorForSolo) were introduced in Cubism Editor 5.3.00. |
+| `dev.turboism.sdk.cubism.modeling.ModelingSoloService#setApplyOpacity` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | CEViewContext_ModelingView.setEnableApplyOpacityForSolo(boolean) was introduced in Cubism Editor 5.3.00. |
+| `dev.turboism.sdk.cubism.modeling.ModelingSoloService#setApplyColor` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | CEViewContext_ModelingView.setEnableApplyColorForSolo(boolean) was introduced in Cubism Editor 5.3.00. |
 | `dev.turboism.sdk.cubism.deformbrush.DeformBrushShape` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native deformation brush shape enum (com/live2d/cubism/view/palette/tool/toolMode/BrushShapeType) was introduced in Cubism Editor 5.3.00. |
 | `dev.turboism.sdk.cubism.deformbrush.DeformBrushService#setShape` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native deformation brush shape accessors (getBrushShapeType/setBrushShapeType) were introduced in Cubism Editor 5.3.00. |
 | `dev.turboism.sdk.cubism.deformbrush.DeformBrushService#setRotationDegrees` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native deformation brush rotation accessors (getBrushRotate/setBrushRotate) were introduced in Cubism Editor 5.3.00. |
@@ -552,6 +558,7 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | target-classes/`mirror-sync.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`model-update-skip.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`modeling-guide.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`modeling-solo.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`motionsync-native-engine.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`motionsync-presets-ow.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`object-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |

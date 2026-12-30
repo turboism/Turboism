@@ -15,7 +15,6 @@ dev.turboism.sdk.config.ConfigValue
 dev.turboism.sdk.config.ConfigValueSource
 dev.turboism.sdk.cubism.ActiveReadProjections
 dev.turboism.sdk.cubism.CubismActivitySnapshot
-dev.turboism.sdk.cubism.DeformerType
 dev.turboism.sdk.cubism.DocumentKind
 dev.turboism.sdk.cubism.EditorExitResult
 dev.turboism.sdk.cubism.EditorLifecycleSnapshot
@@ -71,7 +70,6 @@ dev.turboism.sdk.cubism.edit.PartObjectOps
 dev.turboism.sdk.cubism.edit.SelectionOps
 dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent
 dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent
-dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent
 dev.turboism.sdk.cubism.event.CubismOperationEvent
 dev.turboism.sdk.cubism.event.CubismOperationOrigin
 dev.turboism.sdk.cubism.event.DeformerLockEvent

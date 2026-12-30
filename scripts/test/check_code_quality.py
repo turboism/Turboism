@@ -39,8 +39,11 @@ from code_quality.common import (  # noqa: E402, F401
     RUNTIME_JAVADOC_NAMED_SUBDOMAINS,
     RUNTIME_JAVADOC_SUBDOMAINS,
     SOURCE_SCAN_ROOTS,
+    VALIDATION_GUARDRAIL_ALLOWLIST_PATH,
+    VALIDATION_ROOT,
     QualityToolError,
     java_sources,
+    load_validation_guardrail_allowlist,
 )
 from code_quality.host_mapping import (  # noqa: E402, F401
     ADAPTER_CLASS_FOR_NAME_PATTERN,
@@ -183,7 +186,7 @@ PYTHON_DOCSTRING_BACKLOG_BY_DIR: dict[str, int] = {
     "<root>": 183,
     "artwork": 3,
     "compat_matrix": 15,
-    "dev": 116,
+    "dev": 110,
     "monitor": 13,
     "packaging": 50,
     "plugins": 22,

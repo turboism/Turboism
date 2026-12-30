@@ -331,7 +331,9 @@ final class KernelPluginServicesFactory implements AutoCloseable {
                                         "Missing required permission " + permissionId + " for " + operation);
                             }
                         },
-                        mcpConnections),
+                        mcpConnections,
+                        scope,
+                        eventOwner.key()),
                 exportSettings,
                 evidence);
         // The registry binding is removed before the guard below runs, so a dialog that is still

@@ -9,6 +9,7 @@ import dev.turboism.adapter.cubism.editor.object.EditorMorphGridSupport;
 import dev.turboism.adapter.cubism.editor.object.EditorReviewedGeneration;
 import dev.turboism.adapter.cubism.editor.object.ExtendedInterpolationSync;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -125,84 +126,86 @@ final class EditorArtMeshMorphState {
             final Object model) {
         requireAuthorized(r);
         if (Boolean.TRUE.equals(
-                call(r, "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy", source)))
+                invoke(sites.parameterControllableSourceLockedInHierarchy(), source, "locked-in-hierarchy")))
             throw unsupported();
         final Object extendedMorphSet =
-                call(r, "cubism.editor-model.parameter-controllable-source.extended-morph-set", source);
+                invoke(sites.parameterControllableSourceExtendedMorphSet(), source, "extended-morph-set");
         if (extendedMorphSet != null && !ExtendedInterpolationSync.isSupported(r, source)) throw unsupported();
         final EditorExtendedMorphSnapshot extendedMorphSnapshot =
                 EditorExtendedMorphSnapshot.capture(r, source, extendedMorphSet);
         final Object parentDeformer =
-                call(r, "cubism.editor-model.parameter-controllable-source.target-deformer-source", source);
-        final Object root = call(r, "cubism.editor-model.model-source.root-part", modelSource);
+                invoke(sites.parameterControllableSourceTargetDeformerSource(), source, "target-deformer-source");
+        final Object root = invoke(sites.modelSourceRootPart(), modelSource, "root-part");
         final Object parentPart = findParentPart(r, sites, root, source);
         if (parentPart == null) throw unsupported();
         final List<Object> extensions =
-                list(call(r, "cubism.editor-model.parameter-controllable-source.extensions", source));
-        final Object forms = call(r, "cubism.editor-model.art-mesh-source.keyforms", source);
-        final Object set = call(r, "cubism.editor-model.parameter-controllable.morph-target-set", source);
-        if (call(r, "cubism.editor-model.morph-target-set.owner", set) != source) throw unsupported();
-        final Object targets = call(r, "cubism.editor-model.morph-target-set.morph-targets", set);
-        if (!Boolean.FALSE.equals(call(r, "cubism.editor-model.native-list.immutable", forms))
-                || !Boolean.FALSE.equals(call(r, "cubism.editor-model.native-list.immutable", targets)))
+                list(invoke(sites.parameterControllableSourceExtensions(), source, "extensions"));
+        final Object forms = invoke(sites.artMeshSourceKeyforms(), source, "keyforms");
+        final Object set = invoke(sites.parameterControllableMorphTargetSet(), source, "morph-target-set");
+        if (invoke(sites.morphTargetSetOwner(), set, "morph-target-set.owner") != source) throw unsupported();
+        final Object targets = invoke(sites.morphTargetSetMorphTargets(), set, "morph-targets");
+        if (!Boolean.FALSE.equals(invoke(sites.nativeListImmutable(), forms, "native-list.immutable"))
+                || !Boolean.FALSE.equals(invoke(sites.nativeListImmutable(), targets, "native-list.immutable")))
             throw unsupported();
-        final Object constraints = call(r, "cubism.editor-model.morph-target-set.constraints", set);
+        final Object constraints = invoke(sites.morphTargetSetConstraints(), set, "constraints");
         final List<Object> constraintEntries =
-                list(call(r, "cubism.editor-model.morph-constraints.entries", constraints));
+                list(invoke(sites.morphConstraintsEntries(), constraints, "constraints.entries"));
         final var snapshot = new EditorArtMeshAuthoringReadAccess(r).read(id, source);
         final var attributes = new LinkedHashMap<String, Attributes>();
         final var formObjects = new LinkedHashMap<String, Object>();
         for (final Object form : list(forms)) {
             if (sites.artMeshFormSource().invoke(form) != source) throw unsupported();
-            final String guid = text(call(
-                    r, "cubism.editor-model.form-guid.value", sites.formGuid().invoke(form)));
+            final String guid =
+                    text(invoke(sites.formGuidValue(), sites.formGuid().invoke(form), "form-guid.value"));
             if (formObjects.put(guid, form) != null) throw unsupported();
             attributes.put(
                     guid,
                     new Attributes(
-                            number(call(r, "cubism.editor-model.drawable-form.opacity", form)),
-                            color(r, call(r, "cubism.editor-model.drawable-form.multiply-color", form)),
-                            color(r, call(r, "cubism.editor-model.drawable-form.screen-color", form)),
-                            text(call(
-                                    r,
-                                    "cubism.editor-model.coord-type.label",
-                                    call(r, "cubism.editor-model.drawable-form.coord-type", form))),
-                            nullableText(call(r, "cubism.editor-model.form.name", form)),
-                            nullableText(call(r, "cubism.editor-model.form.notes", form))));
+                            number(invoke(sites.drawableFormOpacity(), form, "drawable-form.opacity")),
+                            color(
+                                    sites,
+                                    invoke(sites.drawableFormMultiplyColor(), form, "drawable-form.multiply-color")),
+                            color(sites, invoke(sites.drawableFormScreenColor(), form, "drawable-form.screen-color")),
+                            text(invoke(
+                                    sites.coordTypeLabel(),
+                                    invoke(sites.drawableFormCoordType(), form, "drawable-form.coord-type"),
+                                    "coord-type.label")),
+                            nullableText(invoke(sites.formName(), form, "form.name")),
+                            nullableText(invoke(sites.formNotes(), form, "form.notes"))));
         }
         final var parameters = new LinkedHashMap<String, Parameter>();
         final var values = new LinkedHashMap<String, Float>();
         final var parameterObjects = new LinkedHashMap<String, Object>();
-        for (final Object parameter : list(call(
-                r,
-                "cubism.editor-model.parameter-set.parameters",
-                call(r, "cubism.editor-model.model.parameter-set", model)))) {
-            final Object definition = call(r, "cubism.editor-model.parameter.source", parameter);
-            if (call(r, "cubism.editor-model.parameter-source.model-source", definition) != modelSource)
+        for (final Object parameter : list(invoke(
+                sites.parameterSetParameters(),
+                invoke(sites.modelParameterSet(), model, "model.parameter-set"),
+                "parameter-set.parameters"))) {
+            final Object definition = invoke(sites.parameterSource(), parameter, "parameter.source");
+            if (invoke(sites.parameterSourceModelSource(), definition, "parameter-source.model-source") != modelSource)
                 throw unsupported();
-            final String guid = text(call(
-                    r,
-                    "cubism.editor-model.guid.value",
-                    call(r, "cubism.editor-model.parameter-source.guid", definition)));
+            final String guid = text(invoke(
+                    sites.guidValue(),
+                    invoke(sites.parameterSourceGuid(), definition, "parameter-source.guid"),
+                    "guid.value"));
             final Parameter value = new Parameter(
-                    text(call(
-                            r,
-                            "cubism.editor-model.id.value",
-                            call(r, "cubism.editor-model.parameter-source.id", definition))),
-                    nullableText(call(r, "cubism.editor-model.parameter-source.name", definition)),
-                    bool(call(r, "cubism.editor-model.parameter-source.morph-target", definition)),
-                    bool(call(r, "cubism.editor-model.parameter-source.repeat", definition)),
-                    number(call(r, "cubism.editor-model.parameter-source.minimum", definition)),
-                    number(call(r, "cubism.editor-model.parameter-source.default", definition)),
-                    number(call(r, "cubism.editor-model.parameter-source.maximum", definition)),
-                    number(call(r, "cubism.editor-model.parameter-source.snap-epsilon", definition)));
+                    text(invoke(
+                            sites.idValue(),
+                            invoke(sites.parameterSourceId(), definition, "parameter-source.id"),
+                            "id.value")),
+                    nullableText(invoke(sites.parameterSourceName(), definition, "parameter-source.name")),
+                    bool(invoke(sites.parameterSourceMorphTarget(), definition, "parameter-source.morph-target")),
+                    bool(invoke(sites.parameterSourceRepeat(), definition, "parameter-source.repeat")),
+                    number(invoke(sites.parameterSourceMinimum(), definition, "parameter-source.minimum")),
+                    number(invoke(sites.parameterSourceDefault(), definition, "parameter-source.default")),
+                    number(invoke(sites.parameterSourceMaximum(), definition, "parameter-source.maximum")),
+                    number(invoke(sites.parameterSourceSnapEpsilon(), definition, "parameter-source.snap-epsilon")));
             if (parameters.put(guid, value) != null) throw unsupported();
-            values.put(guid, number(call(r, "cubism.editor-model.parameter.value", parameter)));
+            values.put(guid, number(invoke(sites.parameterValue(), parameter, "parameter.value")));
             parameterObjects.put(guid, definition);
         }
         final List<Object> targetObjects = list(targets);
         for (final Object target : targetObjects) {
-            if (call(r, "cubism.editor-model.morph-target.owner", target) != source) throw unsupported();
+            if (invoke(sites.morphTargetOwner(), target, "morph-target.owner") != source) throw unsupported();
         }
         return new EditorArtMeshMorphState(
                 source,
@@ -240,7 +243,7 @@ final class EditorArtMeshMorphState {
                 Set.of("cubism.editor-model.part-source.class"));
         while (!queue.isEmpty()) {
             final Object part = queue.poll();
-            for (final Object child : list(call(r, "cubism.editor-model.part-source.children", part))) {
+            for (final Object child : list(invoke(sites.partSourceChildren(), part, "part-source.children"))) {
                 if (child == target) return part;
                 if (child != null
                         && visited.add(child)
@@ -496,18 +499,17 @@ final class EditorArtMeshMorphState {
             String name,
             String notes) {}
 
-    public static Object call(
-            final VerifiedMemberResolver r, final String suffix, final Object owner, final Object... args) {
-        return CALL_SITES_SCOPE.withHandles(
-                r, sites -> sites.methodByAlias(suffix).invoke(Objects.requireNonNull(owner, suffix), args));
+    private static Object invoke(
+            final VerifiedMethodCallSite site, final Object owner, final String label, final Object... args) {
+        return site.invoke(Objects.requireNonNull(owner, label), args);
     }
 
-    private static List<Float> color(final VerifiedMemberResolver r, final Object color) {
+    private static List<Float> color(final GeneratedArtMeshMorphStateCallSites sites, final Object color) {
         return List.of(
-                number(call(r, "cubism.editor-model.float-color.red", color)),
-                number(call(r, "cubism.editor-model.float-color.green", color)),
-                number(call(r, "cubism.editor-model.float-color.blue", color)),
-                number(call(r, "cubism.editor-model.float-color.alpha", color)));
+                number(invoke(sites.floatColorRed(), color, "float-color.red")),
+                number(invoke(sites.floatColorGreen(), color, "float-color.green")),
+                number(invoke(sites.floatColorBlue(), color, "float-color.blue")),
+                number(invoke(sites.floatColorAlpha(), color, "float-color.alpha")));
     }
 
     private static List<Object> list(final Object raw) {

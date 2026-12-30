@@ -23,6 +23,7 @@ spotless {
             "scripts/test/**/*.java",
             "testing/host-validation/**/*.java",
             "plugins/turbo-mesh/prototypes/**/*.java",
+            "validation/**/*.java",
         )
         palantirJavaFormat(libs.versions.palantirJavaFormat.get())
         removeUnusedImports()
@@ -64,7 +65,13 @@ spotless {
             "packaging/market-plugins.json",
             "sdk/api-contracts/python-current.json",
             "testing/fixtures/**",
-            "validation/**",
+            "validation/acp-auto-modeling-capability-audit/fixtures/**",
+            "validation/atlas-nesting-host-probe/compatibility-evidence.json",
+            "validation/cubism-version-matrix/**",
+            "validation/issue-50-updater/**",
+            "validation/parameter-lock/**",
+            "validation/texture-atlas-current-page/**",
+            "validation/triangulation-tlindex/**",
         )
         jackson().version(libs.versions.jackson.get())
     }

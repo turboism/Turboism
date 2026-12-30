@@ -15,23 +15,42 @@ public final class ContainsAddFusionSelfCheck {
         float x;
         float y;
         final int index;
-        Point(float x, float y, int index) { this.x = x; this.y = y; this.index = index; }
-        boolean same(Point other) { return x == other.x && y == other.y; }
+
+        Point(float x, float y, int index) {
+            this.x = x;
+            this.y = y;
+            this.index = index;
+        }
+
+        boolean same(Point other) {
+            return x == other.x && y == other.y;
+        }
     }
 
     private static final class Triangle {
         final Point[] points;
-        Triangle(Point a, Point b, Point c) { points = new Point[] {a, b, c}; }
-        @Override public int hashCode() { return 0; }
-        @Override public boolean equals(Object other) {
+
+        Triangle(Point a, Point b, Point c) {
+            points = new Point[] {a, b, c};
+        }
+
+        @Override
+        public int hashCode() {
+            return 0;
+        }
+
+        @Override
+        public boolean equals(Object other) {
             comparisons++;
             if (!(other instanceof Triangle t)) return false;
             // Same six permutations and float == semantics as the reviewed host.
-            int[][] permutations = {{0, 1, 2}, {1, 2, 0}, {2, 0, 1},
-                                    {2, 1, 0}, {1, 0, 2}, {0, 2, 1}};
+            int[][] permutations = {
+                {0, 1, 2}, {1, 2, 0}, {2, 0, 1},
+                {2, 1, 0}, {1, 0, 2}, {0, 2, 1}
+            };
             for (int[] p : permutations) {
-                if (points[0].same(t.points[p[0]]) && points[1].same(t.points[p[1]])
-                        && points[2].same(t.points[p[2]])) return true;
+                if (points[0].same(t.points[p[0]]) && points[1].same(t.points[p[1]]) && points[2].same(t.points[p[2]]))
+                    return true;
             }
             return false;
         }
@@ -40,13 +59,16 @@ public final class ContainsAddFusionSelfCheck {
     private static final class ListModel {
         final LinkedHashSet<Triangle> triangles = new LinkedHashSet<>();
         int debugAdds;
+
         void add(Triangle triangle, boolean debug) {
             if (debug) debugAdds++;
             triangles.add(triangle);
         }
+
         void original(Triangle triangle, boolean debug) {
             if (!triangles.contains(triangle)) add(triangle, debug);
         }
+
         void candidate(Triangle triangle, boolean debug) {
             // Preserve the original conditional side effect in debug mode.
             if (!debug || !triangles.contains(triangle)) add(triangle, debug);
@@ -68,8 +90,7 @@ public final class ContainsAddFusionSelfCheck {
     }
 
     private static Triangle triangle(float x, int index) {
-        return new Triangle(new Point(x, 0, index), new Point(x, 1, index + 1),
-                            new Point(x + 1, 0, index + 2));
+        return new Triangle(new Point(x, 0, index), new Point(x, 1, index + 1), new Point(x + 1, 0, index + 2));
     }
 
     public static void main(String[] args) {
@@ -98,14 +119,14 @@ public final class ContainsAddFusionSelfCheck {
                         // Mutate stored geometry in both sets via the same identity.
                         triangle.points[random.nextInt(3)].x = random.nextInt(8);
                     }
-                    case 1 -> require(original.triangles.remove(triangle)
-                                      == candidate.triangles.remove(triangle));
+                    case 1 -> require(original.triangles.remove(triangle) == candidate.triangles.remove(triangle));
                     case 2 -> {
                         if (!original.triangles.isEmpty()) {
                             Iterator<Triangle> a = original.triangles.iterator();
                             Iterator<Triangle> b = candidate.triangles.iterator();
                             require(a.next() == b.next());
-                            a.remove(); b.remove();
+                            a.remove();
+                            b.remove();
                         }
                     }
                     default -> {
@@ -120,7 +141,8 @@ public final class ContainsAddFusionSelfCheck {
                 }
                 same(original, candidate);
                 if (step % 503 == 502) {
-                    original.triangles.clear(); candidate.triangles.clear();
+                    original.triangles.clear();
+                    candidate.triangles.clear();
                     same(original, candidate);
                 }
             }

@@ -28,9 +28,18 @@ from turboism_dev.paths import repo_root
 
 ROOT = repo_root()
 
-HISTORICAL_JAVA_EXEMPT_PREFIXES: tuple[str, ...] = ("validation/",)
+HISTORICAL_JAVA_EXEMPT_PREFIXES: tuple[str, ...] = ()
 HISTORICAL_GRADLE_KTS_EXEMPT_PREFIXES: tuple[str, ...] = ("validation/",)
-EXPLICIT_JSON_EXEMPT_PREFIXES: tuple[str, ...] = ("testing/fixtures/", "validation/")
+EXPLICIT_JSON_EXEMPT_PREFIXES: tuple[str, ...] = (
+    "testing/fixtures/",
+    "validation/acp-auto-modeling-capability-audit/fixtures/",
+    "validation/atlas-nesting-host-probe/compatibility-evidence.json",
+    "validation/cubism-version-matrix/",
+    "validation/issue-50-updater/",
+    "validation/parameter-lock/",
+    "validation/texture-atlas-current-page/",
+    "validation/triangulation-tlindex/",
+)
 
 # Root build.gradle.kts Spotless Java + javaTemplates target prefixes/patterns.
 ROOT_SPOTLESS_JAVA_PREFIXES: tuple[str, ...] = (
@@ -40,6 +49,7 @@ ROOT_SPOTLESS_JAVA_PREFIXES: tuple[str, ...] = (
     "scripts/verification-sources/templates/",
     "testing/host-validation/",
     "plugins/turbo-mesh/prototypes/",
+    "validation/",
 )
 
 # Direct Java files in scripts/ (e.g. scripts/SdkApiRefs.java) matched by `scripts/*.java`.

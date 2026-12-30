@@ -9,6 +9,7 @@ include(
     "compatibility-policy",
     "event-processor",
     "plugins:demo",
+    "plugins:animation-curve-tools",
     "plugins:deformer-batch-rename",
     "plugins:model-import-3d",
     "plugins:ui-theme",

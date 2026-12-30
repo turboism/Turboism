@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.48
+version: 0.68.49
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.48` |
+| Version | `0.68.49` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 241 tools · 26 resources · 2 templates · 11 prompts |
+| Public catalog | 244 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -220,6 +220,7 @@ Supported options include `--instance <id|pid>`, `--project <name|id|path>`, `--
 | `turboism.history.undo` | Performs guarded Undo with generation, revision, and optional entry identities. |
 | `turboism.history.redo` | Performs guarded Redo with generation, revision, and optional entry identities. |
 | `turboism.transaction.execute` | Groups eligible reads and Undo-aware writes into one authoring transaction. |
+| `turboism.transaction.read_batch` | Runs up to 32 eligible read-only tools atomically in one UI-thread snapshot with backward `$ref` resolution and consistent state verification. |
 | `turboism.draft.create` | Opens a session-owned staging draft pinned to the current document/model/history revision without mutating the model. |
 | `turboism.draft.stage` | Validates and stages ordered transaction-eligible steps onto an open draft, incrementing its monotonic `draftSequence`. |
 | `turboism.draft.preview` | Computes non-mutating candidate diffs (parameter, model-object, snapshot, and target summaries) and staleness status for a staged draft. |
@@ -313,6 +314,8 @@ Supported options include `--instance <id|pid>`, `--project <name|id|path>`, `--
 | `turboism.templates.apply` | Applies a native Cubism Model Template to the active modeling document in one standalone Undo group (Cubism `5.1.00+`). |
 | `turboism.external_app.read` | Reads Cubism `5.1.00+` external-application WebSocket server status, active client sessions, authorized client entries (tokens masked), or per-token authorization state. |
 | `turboism.external_app.write` | Starts, stops, or restarts the Cubism `5.1.00+` external-application WebSocket server and manages client authorization entries (`set_auth`, `revoke_auth`, `save_auth`, `clear_old_auth`, `reset_auth`). |
+| `turboism.modeling.solo.read` | Reads the active Cubism modeling-view solo state, target object IDs, mask color, temporary lock summary, and Cubism `5.3.00+` display-control flags (`applyOpacity`, `applyColor`). |
+| `turboism.modeling.solo.write` | Updates the active Cubism modeling-view solo state, target object IDs, mask color, and Cubism `5.3.00+` display-control flags on the Swing EDT without modifying model files or Undo history. |
 | `turboism.plugins.list` | Lists installed plugins with runtime state, active generation, `hotReloadSafe` flag, and sanitized diagnostics (no host paths). |
 | `turboism.plugins.details` | Reads full metadata, permissions, capabilities, dependencies, and sanitized diagnostics for a specific `pluginId`. |
 | `turboism.plugins.dev_contract` | Returns the machine-readable host plugin development contract (SDK API/build info, Cubism version, permission IDs, service types, hot-reload preconditions). |
@@ -403,7 +406,7 @@ Supported options include `--instance <id|pid>`, `--project <name|id|path>`, `--
 | `turboism.render.inspect` | Renders a read-only diagnostic composite PNG of the active model with optional bounding boxes, pivots, and labels. |
 | `turboism.render.compare` | Compares two retained session captures with exact registration validation, RGB/alpha/region diff metrics, and optional diff highlight PNG. |
 | `turboism.render.release_capture` | Releases one, several, or all retained captures in the current MCP session's capture store. |
-| `turboism.render.pick` | Hit-tests visible ArtMeshes and deformers at explicit canvas coordinates without mutating selection or state. |
+| `turboism.render.pick` | Hit-tests visible ArtMeshes and deformers at explicit canvas points or rectangular regions (with optional detached pose overrides) without mutating selection, parameters, or Undo history. |
 | `turboism.validation.check` | Runs direct warp Jacobian fold checks, ArtMesh topology/overlap checks, and keyform slope continuity checks across up to 64 active model objects without prior snapshot tokens. |
 | `turboism.validation.interval_scan` | Read-only, raster-free adaptive interval scanner for intermediate-pose ArtMesh flips, degeneracies, edge stretch, and tracked-vertex trajectory deviation along parameter paths or animation timelines. |
 | `turboism.validation.vts_audit` | Read-only deterministic 60Hz VTube Studio (`.vtube.json`) closed-loop face-tracking auditor checking nod-to-mouth leak, single-eye sclera containment across 16 extreme poses, gaze polarity, fast blink/speech response, and pitch/brow gain (G-VTS1..G-VTS5). |
@@ -580,6 +583,7 @@ Single property and BlendShape reads return fields directly. Use `targets` for a
 | `turboism://environment/runtime-diagnostics` | Recent bounded and sanitized MCP runtime outcomes. |
 | `turboism://host/editor-commands` | Currently available supported Editor commands and typed request schemas. |
 | `turboism://external-app/status` | Live Cubism 5.1.00+ external-application WebSocket server status, active sessions, and authorized client summary (tokens masked). |
+| `turboism://active/modeling/solo` | Live Cubism modeling-view solo state, target object IDs, mask color, temporary lock summary, and Cubism 5.3.00+ display-control flags. |
 | `turboism://plugins/catalog` | Live installed-plugin catalog snapshot (path-redacted, updated via `PluginLifecycleEvent`). |
 | `turboism://plugins/dev-contract` | Machine-readable host plugin development contract (SDK/host versions, permission IDs, service types, hot-reload preconditions). |
 | `turboism://guides/modeling-reference` | Bundled Live2D Cubism rigging hierarchy, naming standard, facial/head/body workflow, physics rules, and MCP execution guide (`text/markdown`). |
@@ -620,7 +624,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 241 typed tool workflows. |
+| `mcp.tools` | Publishes 244 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
@@ -705,6 +709,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.49
+
+- Add modeling-view solo mode tools (`turboism.modeling.solo.read`, `turboism.modeling.solo.write`) and read-only resource `turboism://active/modeling/solo`, including Cubism 5.3.00+ solo opacity/color display controls.
 
 ### 0.68.48
 

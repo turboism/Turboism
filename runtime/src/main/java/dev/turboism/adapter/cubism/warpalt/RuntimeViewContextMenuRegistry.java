@@ -2,8 +2,8 @@ package dev.turboism.adapter.cubism.warpalt;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.resource.UiRasterImage;
@@ -11,8 +11,11 @@ import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -40,34 +43,14 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
 
     private static final RuntimeViewContextMenuRegistry INSTANCE = new RuntimeViewContextMenuRegistry();
 
-    private static final String BUTTON_CLASS = "com.live2d.cubism.view.context.guiEntity.GToggleIconButtonEntity";
-    private static final String ICON_SET_CLASS = hostSymbol("iconSetClass");
-    private static final String RESOURCE_CLASS = "com.live2d.graphics.CImageResource";
-    private static final String FUNCTION3_CLASS = "kotlin.jvm.functions.Function3";
-    private static final String GRECT_F_CLASS = "com.live2d.graphics3d.type.GRectF";
-    private static final String GENTITY_CLASS = "com.live2d.graphics3d.entity.GEntity";
-    private static final String GSCENE_GRAPH_CLASS = "com.live2d.graphics3d.sceneGraph.GSceneGraph";
-    private static final String FACTORY_METHOD_NAME = hostSymbol("factoryMethodName");
-    private static final int FACTORY_PARAM_COUNT = 9;
-    private static final int FACTORY_ICON_SET_PARAM_INDEX = 6;
     private static final int FACTORY_DEFAULT_MASK = 30;
     private static final String INVOKE_METHOD = "invoke";
-    private static final String SET_ON_ACTION_METHOD = hostSymbol("toggleIconButton.setOnAction");
     private static final String SET_BUTTON_ENABLED_METHOD = hostSymbol("aGButtonEntity.setButtonEnabled");
-    private static final String SET_BUTTON_SELECTED_METHOD = hostSymbol("aGButtonEntity.setButtonSelected");
-    private static final String SET_SELECTED_METHOD = "setSelected";
     private static final String SET_ENABLED_METHOD = "setEnabled";
     private static final String GET_PARENT_ENTITY_METHOD = hostSymbol("gEntity.getParentEntity");
-    private static final String GET_OBJECTS_ON_COMPONENT_METHOD = hostSymbol("gSceneGraph.getObjectsOnComponent");
     private static final String GET_CHILDREN_METHOD = hostSymbol("gEntity.getChildren");
-    private static final String GET_LIST_METHOD = hostSymbol("sceneBlending.listGetter");
-    private static final String ADD_METHOD = "add";
     private static final String REMOVE_METHOD = "remove";
     private static final String DISPOSE_METHOD = "dispose";
-    private static final String GET_RECT_ON_COMPONENT_METHOD = hostSymbol("aGButtonEntity.getRectOnComponent");
-    private static final String SET_BOUNDS_ON_COMPONENT_METHOD = hostSymbol("gSimplePaneEntity.setBoundsOnComponent");
-    private static final String GET_WIDTH_METHOD = "getWidth";
-    private static final String GET_HEIGHT_METHOD = "getHeight";
     private static final String GROUP_FIELD_LEGACY = hostSymbol("groupFieldLegacy");
     private static final String GROUP_FIELD_CURRENT = hostSymbol("groupFieldCurrent");
     private static final String WARP_ALT_CONTRIBUTION_ID = "warp-deformer-alt-symmetry.axis";
@@ -84,6 +67,22 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
     private static final Comparator<OrderedContribution> CONTRIBUTION_ORDER = Comparator.comparingInt(
                     OrderedContribution::order)
             .thenComparing(item -> item.contribution().contributionId());
+
+    private static final MethodType OBJ_TO_OBJ = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType OBJ_TO_VOID = MethodType.methodType(void.class, Object.class);
+    private static final MethodType OBJ_BOOL_TO_VOID = MethodType.methodType(void.class, Object.class, boolean.class);
+    private static final MethodType OBJ_OBJ_TO_VOID = MethodType.methodType(void.class, Object.class, Object.class);
+
+    private static ReflectiveOperationException asReflective(final Throwable failure) {
+        FatalErrors.rethrowIfFatal(failure);
+        if (failure instanceof ReflectiveOperationException reflective) {
+            return reflective;
+        }
+        if (failure instanceof RuntimeException runtime) {
+            throw runtime;
+        }
+        return new InvocationTargetException(failure);
+    }
 
     private final Object lock = new Object();
     private final Map<String, ContributionSpec> contributions = new LinkedHashMap<>();
@@ -302,51 +301,32 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             final UiRasterImage iconImage,
             final int state)
             throws ReflectiveOperationException {
-        final ClassLoader hostLoader = stripInstance.getClass().getClassLoader();
-        final Class<?> barClass = stripInstance.getClass();
-        final Class<?> buttonClass = HostClassCache.load(hostLoader, BUTTON_CLASS, false);
-
-        Method factory = null;
-        final Class<?> rectClass = HostClassCache.load(hostLoader, GRECT_F_CLASS, false);
-        for (final Method method : barClass.getDeclaredMethods()) {
-            if (!method.getName().equals(FACTORY_METHOD_NAME)
-                    || method.getParameterCount() != FACTORY_PARAM_COUNT
-                    || method.getReturnType() != buttonClass) {
-                continue;
-            }
-            final Class<?>[] types = method.getParameterTypes();
-            if (types[0] == barClass
-                    && types[1] == String.class
-                    && types[3] == rectClass
-                    && types[4] == boolean.class
-                    && types[5] == boolean.class
-                    && types[8] == Object.class) {
-                factory = method;
-                break;
-            }
-        }
-        if (factory == null) {
+        final StripHostHandles handles =
+                StripHostHandles.forLoader(stripInstance.getClass().getClassLoader());
+        if (handles.stripButtonFactory() == null) {
             throw new IllegalStateException("strip button factory not found");
         }
-        HostHandleBinder.open(factory);
+        final Object iconSet =
+                iconSetFor(rasterImage(contribution.stateIcons().getOrDefault(state, iconImage)), handles);
+        final Object button;
+        try {
+            button = handles.stripButtonFactory()
+                    .invokeExact(
+                            stripInstance,
+                            entityNameFor(contribution.contributionId(), state),
+                            (Object) null,
+                            (Object) null,
+                            false,
+                            false,
+                            iconSet,
+                            FACTORY_DEFAULT_MASK,
+                            (Object) null);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw asReflective(failure);
+        }
 
-        final Class<?> iconSetClass = factory.getParameterTypes()[FACTORY_ICON_SET_PARAM_INDEX];
-        final Object iconSet = iconSetFor(
-                rasterImage(contribution.stateIcons().getOrDefault(state, iconImage)), hostLoader, iconSetClass);
-        final Object button = HostHandleBinder.invokeMethod(
-                factory,
-                null,
-                stripInstance,
-                entityNameFor(contribution.contributionId(), state),
-                null,
-                null,
-                false,
-                false,
-                iconSet,
-                FACTORY_DEFAULT_MASK,
-                null);
-
-        setOnAction(button, contribution, state);
+        setOnAction(button, contribution, state, handles);
         return new BuiltButton(button, Map.of());
     }
 
@@ -369,42 +349,26 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
      * No theme color is baked into the resources, so changing themes also works
      * without rebuilding these GL images.</p>
      */
-    private static Object iconSetFor(final BufferedImage glyph, final ClassLoader hostLoader)
+    private static Object iconSetFor(final BufferedImage glyph, final StripHostHandles handles)
             throws ReflectiveOperationException {
-        return iconSetFor(glyph, hostLoader, HostClassCache.load(hostLoader, ICON_SET_CLASS, false));
-    }
-
-    private static Object iconSetFor(
-            final BufferedImage glyph, final ClassLoader hostLoader, final Class<?> iconSetClass)
-            throws ReflectiveOperationException {
-        final Class<?> resourceClass = HostClassCache.load(hostLoader, RESOURCE_CLASS, false);
-        final var resourceCtor = HostHandleBinder.publicConstructor(resourceClass, BufferedImage.class, boolean.class);
-        final Object normal = HostHandleBinder.newInstance(resourceCtor, glyph, true);
-        final Object selected = HostHandleBinder.newInstance(resourceCtor, glyph, true);
-        final Object rollover = HostHandleBinder.newInstance(resourceCtor, plateImage(glyph, HOVER_PLATE_COLOR), true);
-        final Object pressed = HostHandleBinder.newInstance(resourceCtor, plateImage(glyph, PRESSED_PLATE_COLOR), true);
-        final Object disabled = HostHandleBinder.newInstance(resourceCtor, glyph, true);
-        final Object selRollover =
-                HostHandleBinder.newInstance(resourceCtor, plateImage(glyph, HOVER_PLATE_COLOR), true);
-        final Object selPressed =
-                HostHandleBinder.newInstance(resourceCtor, plateImage(glyph, PRESSED_PLATE_COLOR), true);
-        return HostHandleBinder.newInstance(
-                HostHandleBinder.publicConstructor(
-                        iconSetClass,
-                        resourceClass,
-                        resourceClass,
-                        resourceClass,
-                        resourceClass,
-                        resourceClass,
-                        resourceClass,
-                        resourceClass),
-                normal,
-                selected,
-                rollover,
-                pressed,
-                disabled,
-                selRollover,
-                selPressed);
+        final MethodHandle resourceCtor = handles.newImageResource();
+        final MethodHandle iconSetCtor = handles.newIconSet();
+        if (resourceCtor == null || iconSetCtor == null) {
+            throw new IllegalStateException("icon set constructor not found");
+        }
+        try {
+            final Object normal = resourceCtor.invokeExact(glyph, true);
+            final Object selected = resourceCtor.invokeExact(glyph, true);
+            final Object rollover = resourceCtor.invokeExact(plateImage(glyph, HOVER_PLATE_COLOR), true);
+            final Object pressed = resourceCtor.invokeExact(plateImage(glyph, PRESSED_PLATE_COLOR), true);
+            final Object disabled = resourceCtor.invokeExact(glyph, true);
+            final Object selRollover = resourceCtor.invokeExact(plateImage(glyph, HOVER_PLATE_COLOR), true);
+            final Object selPressed = resourceCtor.invokeExact(plateImage(glyph, PRESSED_PLATE_COLOR), true);
+            return iconSetCtor.invokeExact(normal, selected, rollover, pressed, disabled, selRollover, selPressed);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw asReflective(failure);
+        }
     }
 
     /** Composites translucent interaction feedback behind the state glyph. */
@@ -422,10 +386,16 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
     }
 
     private static void setOnAction(
-            final Object button, final ViewContextMenuRegistry.StateButtonContribution contribution, final int state)
+            final Object button,
+            final ViewContextMenuRegistry.StateButtonContribution contribution,
+            final int state,
+            final StripHostHandles handles)
             throws ReflectiveOperationException {
-        final ClassLoader hostLoader = button.getClass().getClassLoader();
-        final Class<?> function3 = HostClassCache.load(hostLoader, FUNCTION3_CLASS, false);
+        final Class<?> function3 = handles.function3Class();
+        final MethodHandle setOnAction = handles.buttonSetOnAction();
+        if (function3 == null || setOnAction == null) {
+            throw new IllegalStateException("button setOnAction binding not found");
+        }
         final Object handler = Proxy.newProxyInstance(
                 function3.getClassLoader(), new Class<?>[] {function3}, (proxy, method, args) -> {
                     if (!method.getName().equals(INVOKE_METHOD)) return null;
@@ -454,8 +424,12 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
                     }
                     return null;
                 });
-        final Method setOnAction = HostHandleBinder.publicMethod(button.getClass(), SET_ON_ACTION_METHOD, function3);
-        HostHandleBinder.invokeMethod(setOnAction, button, handler);
+        try {
+            setOnAction.invokeExact(button, handler);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw asReflective(failure);
+        }
     }
 
     /**
@@ -465,45 +439,68 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
     private static void applyInitialState(
             final Object button, final Map<Integer, Object> stateEntities, final int state)
             throws ReflectiveOperationException {
-        final Class<?> buttonClass = button.getClass();
-        HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(buttonClass, SET_BUTTON_ENABLED_METHOD, boolean.class), button, true);
-        HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(buttonClass, SET_BUTTON_SELECTED_METHOD, boolean.class),
-                button,
-                state != 0);
-        final Object entity = stateEntities.get(state);
-        if (entity != null) {
-            HostHandleBinder.invokeMethod(
-                    HostHandleBinder.publicMethod(
-                            buttonClass,
-                            SET_SELECTED_METHOD,
-                            HostClassCache.load(buttonClass.getClassLoader(), GENTITY_CLASS, false)),
-                    button,
-                    entity);
+        final StripHostHandles handles =
+                StripHostHandles.forLoader(button.getClass().getClassLoader());
+        try {
+            if (handles.buttonSetButtonEnabled() != null) {
+                handles.buttonSetButtonEnabled().invokeExact(button, true);
+            }
+            if (handles.buttonSetButtonSelected() != null) {
+                handles.buttonSetButtonSelected().invokeExact(button, state != 0);
+            }
+            final Object entity = stateEntities.get(state);
+            if (entity != null && handles.buttonSetSelected() != null) {
+                handles.buttonSetSelected().invokeExact(button, entity);
+            }
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw asReflective(failure);
         }
     }
 
     static Field groupField(final Class<?> stripClass) throws NoSuchFieldException {
-        try {
-            final Field fieldE = HostHandleBinder.declaredField(stripClass, GROUP_FIELD_LEGACY);
-            if (List.class.isAssignableFrom(fieldE.getType())) {
-                HostHandleBinder.open(fieldE);
-                return fieldE;
-            }
-        } catch (NoSuchFieldException ignored) {
-            // Cubism 5.3+ stores the left cluster in field H.
+        final Field fieldE = HostHandleBinder.optionalDeclaredField(stripClass, GROUP_FIELD_LEGACY);
+        if (fieldE != null && List.class.isAssignableFrom(fieldE.getType())) {
+            return fieldE;
         }
-        final Field fieldH = HostHandleBinder.declaredField(stripClass, GROUP_FIELD_CURRENT);
-        HostHandleBinder.open(fieldH);
-        return fieldH;
+        return HostHandleBinder.declaredField(stripClass, GROUP_FIELD_CURRENT);
+    }
+
+    private static String groupFieldName(final Class<?> stripClass) {
+        try {
+            return groupField(stripClass).getName();
+        } catch (final NoSuchFieldException ignored) {
+            return GROUP_FIELD_CURRENT;
+        }
+    }
+
+    private static Object readGroupField(final Object stripInstance) throws ReflectiveOperationException {
+        final Class<?> stripClass = stripInstance.getClass();
+        final StripHostHandles handles = StripHostHandles.forLoader(stripClass.getClassLoader());
+        if (handles.stripClass() != null
+                && handles.stripClass().isAssignableFrom(stripClass)
+                && handles.stripGroupList() != null) {
+            try {
+                return handles.stripGroupList().invokeExact(stripInstance);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw asReflective(failure);
+            }
+        }
+        final Field field = groupField(stripClass);
+        try {
+            final MethodHandle getter = HostHandles.getter(field, OBJ_TO_OBJ);
+            return getter.invokeExact(stripInstance);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw asReflective(failure);
+        }
     }
 
     static int indexOfInGroup(final Object stripInstance, final Object button) {
         if (stripInstance == null || button == null) return -1;
         try {
-            final Field groupField = groupField(stripInstance.getClass());
-            final Object group = groupField.get(stripInstance);
+            final Object group = readGroupField(stripInstance);
             if (group instanceof List<?> list) {
                 return list.indexOf(button);
             }
@@ -562,10 +559,9 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
     // instanceof List<?> verifies the strip group field before narrowing to List<Object>.
     @SuppressWarnings("unchecked")
     static List<Object> groupList(final Object stripInstance) throws ReflectiveOperationException {
-        final Field groupField = groupField(stripInstance.getClass());
-        final Object group = groupField.get(stripInstance);
+        final Object group = readGroupField(stripInstance);
         if (!(group instanceof List<?> list)) {
-            throw new IllegalStateException("strip group " + groupField.getName() + " is not a list");
+            throw new IllegalStateException("strip group is not a list");
         }
         return (List<Object>) list;
     }
@@ -581,17 +577,15 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
      */
     static void insertIntoGroup(final Object stripInstance, final Object button, final int preferIndex)
             throws ReflectiveOperationException {
-        final Field groupField = groupField(stripInstance.getClass());
+        final String groupName = groupFieldName(stripInstance.getClass());
         final List<Object> target = groupList(stripInstance);
         if (target.contains(button)) return;
         if (preferIndex >= 0 && preferIndex <= target.size()) {
             target.add(preferIndex, button);
-            diagnostic("BUTTON_INSERTED group=" + groupField.getName() + " index=" + preferIndex + " preferIndex="
-                    + preferIndex);
+            diagnostic("BUTTON_INSERTED group=" + groupName + " index=" + preferIndex + " preferIndex=" + preferIndex);
         } else {
             target.add(target.size(), button);
-            diagnostic("BUTTON_INSERTED group=" + groupField.getName() + " index=" + target.size()
-                    + " after=leftClusterEnd(F)");
+            diagnostic("BUTTON_INSERTED group=" + groupName + " index=" + target.size() + " after=leftClusterEnd(F)");
         }
         reparentToStrip(stripInstance, button);
         ensureRect(button);
@@ -600,8 +594,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
     /** Removes the button from the strip's left-cluster group list. */
     static void removeFromGroup(final Object stripInstance, final Object button) throws ReflectiveOperationException {
         if (stripInstance == null || button == null) return;
-        final Field groupField = groupField(stripInstance.getClass());
-        final Object group = groupField.get(stripInstance);
+        final Object group = readGroupField(stripInstance);
         if (group instanceof List<?> list) {
             list.remove(button);
         }
@@ -617,28 +610,25 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
      */
     private static void reparentToStrip(final Object stripInstance, final Object button)
             throws ReflectiveOperationException {
-        final ClassLoader hostLoader = stripInstance.getClass().getClassLoader();
-        final Class<?> gEntityClass = HostClassCache.load(hostLoader, GENTITY_CLASS, false);
+        final StripHostHandles handles =
+                StripHostHandles.forLoader(stripInstance.getClass().getClassLoader());
         final Object sceneGraph = sceneGraphOf(stripInstance);
-        final Object objects = HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(sceneGraph.getClass(), GET_OBJECTS_ON_COMPONENT_METHOD), sceneGraph);
-        final Object children = HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(objects.getClass(), GET_CHILDREN_METHOD), objects);
-        final Object list = HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(children.getClass(), GET_LIST_METHOD), children);
-        if (list instanceof List<?> entities && entities.contains(button)) {
-            diagnostic("BUTTON_REPARENT_SKIP childIndex=" + entities.indexOf(button));
-            return;
+        try {
+            final Object objects = handles.sceneGraphGetObjectsOnComponent().invokeExact(sceneGraph);
+            final Object children = handles.entityGetChildren().invokeExact(objects);
+            final Object list = handles.entitiesGetList().invokeExact(children);
+            if (list instanceof List<?> entities && entities.contains(button)) {
+                diagnostic("BUTTON_REPARENT_SKIP childIndex=" + entities.indexOf(button));
+                return;
+            }
+            handles.entitiesAdd().invokeExact(children, button, APPEND_CHILD_INDEX);
+            final Object after = handles.entitiesGetList().invokeExact(children);
+            diagnostic("BUTTON_REPARENTED childIndex="
+                    + (after instanceof List<?> entities ? entities.indexOf(button) : -1));
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw asReflective(failure);
         }
-        HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(children.getClass(), ADD_METHOD, gEntityClass, int.class),
-                children,
-                button,
-                APPEND_CHILD_INDEX);
-        final Object after = HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(children.getClass(), GET_LIST_METHOD), children);
-        diagnostic(
-                "BUTTON_REPARENTED childIndex=" + (after instanceof List<?> entities ? entities.indexOf(button) : -1));
     }
 
     /**
@@ -648,10 +638,24 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
      * than by a version-specific name.
      */
     static Object sceneGraphOf(final Object stripInstance) throws ReflectiveOperationException {
-        final ClassLoader hostLoader = stripInstance.getClass().getClassLoader();
-        final Class<?> sceneGraphClass = HostClassCache.load(hostLoader, GSCENE_GRAPH_CLASS, false);
+        final Class<?> stripClass = stripInstance.getClass();
+        final StripHostHandles handles = StripHostHandles.forLoader(stripClass.getClassLoader());
+        if (handles.stripClass() != null
+                && handles.stripClass().isAssignableFrom(stripClass)
+                && handles.stripSceneGraph() != null) {
+            try {
+                return handles.stripSceneGraph().invokeExact(stripInstance);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw asReflective(failure);
+            }
+        }
+        final Class<?> sceneGraphClass = handles.sceneGraphClass();
+        if (sceneGraphClass == null) {
+            throw new IllegalStateException("strip scene-graph type not found");
+        }
         Method accessor = null;
-        for (final Method method : stripInstance.getClass().getMethods()) {
+        for (final Method method : HostHandleBinder.publicMethods(stripClass)) {
             if (method.getParameterCount() == 0 && method.getReturnType() == sceneGraphClass) {
                 if (accessor != null) {
                     throw new IllegalStateException("strip scene-graph accessor is ambiguous");
@@ -662,7 +666,12 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
         if (accessor == null) {
             throw new IllegalStateException("strip scene-graph accessor not found");
         }
-        return HostHandleBinder.invokeMethod(accessor, stripInstance);
+        try {
+            return HostHandles.virtual(accessor, OBJ_TO_OBJ).invokeExact(stripInstance);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw asReflective(failure);
+        }
     }
 
     /**
@@ -671,70 +680,92 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
      * zero-size rect (the factory is invoked with a null rect argument).
      */
     private static void ensureRect(final Object button) throws ReflectiveOperationException {
-        final Object rect = rectOf(button);
-        if (rect == null || width(rect) <= 0f || height(rect) <= 0f) {
-            setBoundsOnComponent(button, newRect(0f, 0f, DEFAULT_BUTTON_WIDTH, DEFAULT_BUTTON_HEIGHT, button));
+        final StripHostHandles handles =
+                StripHostHandles.forLoader(button.getClass().getClassLoader());
+        final Object rect = rectOf(button, handles);
+        if (rect == null || width(rect, handles) <= 0f || height(rect, handles) <= 0f) {
+            setBoundsOnComponent(
+                    button, newRect(0f, 0f, DEFAULT_BUTTON_WIDTH, DEFAULT_BUTTON_HEIGHT, handles), handles);
             diagnostic("BUTTON_RECT_DEFAULTED 40x24");
         }
     }
 
-    private static Object rectOf(final Object entity) {
+    private static Object rectOf(final Object entity, final StripHostHandles handles) {
+        if (handles.buttonGetRectOnComponent() == null) {
+            return null;
+        }
         try {
-            return HostHandleBinder.invokeMethod(
-                    HostHandleBinder.publicMethod(entity.getClass(), GET_RECT_ON_COMPONENT_METHOD), entity);
-        } catch (ReflectiveOperationException | RuntimeException failure) {
+            return handles.buttonGetRectOnComponent().invokeExact(entity);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             return null;
         }
     }
 
-    private static Object newRect(final float x, final float y, final float w, final float h, final Object sibling)
+    private static Object newRect(
+            final float x, final float y, final float w, final float h, final StripHostHandles handles)
             throws ReflectiveOperationException {
-        final Class<?> rectClass = HostClassCache.load(sibling.getClass().getClassLoader(), GRECT_F_CLASS, false);
-        return HostHandleBinder.newInstance(
-                HostHandleBinder.publicConstructor(rectClass, float.class, float.class, float.class, float.class),
-                x,
-                y,
-                w,
-                h);
+        try {
+            return handles.newRectF().invokeExact(x, y, w, h);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw asReflective(failure);
+        }
     }
 
-    private static void setBoundsOnComponent(final Object entity, final Object rect)
+    private static void setBoundsOnComponent(final Object entity, final Object rect, final StripHostHandles handles)
             throws ReflectiveOperationException {
-        HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(
-                        entity.getClass(), SET_BOUNDS_ON_COMPONENT_METHOD, rect.getClass(), float.class),
-                entity,
-                rect,
-                DEFAULT_BOUNDS_SCALE);
+        try {
+            handles.buttonSetBoundsOnComponent().invokeExact(entity, rect, DEFAULT_BOUNDS_SCALE);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw asReflective(failure);
+        }
     }
 
-    private static float width(final Object rect) throws ReflectiveOperationException {
-        return (Float)
-                HostHandleBinder.invokeMethod(HostHandleBinder.publicMethod(rect.getClass(), GET_WIDTH_METHOD), rect);
+    private static float width(final Object rect, final StripHostHandles handles) throws ReflectiveOperationException {
+        try {
+            return (float) handles.rectGetWidth().invokeExact(rect);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw asReflective(failure);
+        }
     }
 
-    private static float height(final Object rect) throws ReflectiveOperationException {
-        return (Float)
-                HostHandleBinder.invokeMethod(HostHandleBinder.publicMethod(rect.getClass(), GET_HEIGHT_METHOD), rect);
+    private static float height(final Object rect, final StripHostHandles handles) throws ReflectiveOperationException {
+        try {
+            return (float) handles.rectGetHeight().invokeExact(rect);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw asReflective(failure);
+        }
     }
 
     static void removeButton(final Object stripInstance, final Object button) {
         if (button == null) return;
         try {
+            final StripHostHandles handles =
+                    StripHostHandles.forLoader(button.getClass().getClassLoader());
+            final boolean isHostEntity =
+                    handles.entityClass() != null && handles.entityClass().isInstance(button);
+            final boolean isHostButton = handles.buttonBaseClass() != null
+                    && handles.buttonBaseClass().isInstance(button);
             try {
-                HostHandleBinder.invokeMethod(
-                        HostHandleBinder.publicMethod(button.getClass(), SET_BUTTON_ENABLED_METHOD, boolean.class),
-                        button,
-                        false);
+                if (isHostButton && handles.buttonSetButtonEnabled() != null) {
+                    handles.buttonSetButtonEnabled().invokeExact(button, false);
+                } else {
+                    invokePublicVoidBool(button, SET_BUTTON_ENABLED_METHOD, false);
+                }
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
                 // Best-effort disable before detaching from the scene graph.
             }
             try {
-                HostHandleBinder.invokeMethod(
-                        HostHandleBinder.publicMethod(button.getClass(), SET_ENABLED_METHOD, boolean.class),
-                        button,
-                        false);
+                if (isHostEntity && handles.entitySetEnabled() != null) {
+                    handles.entitySetEnabled().invokeExact(button, false);
+                } else {
+                    invokePublicVoidBool(button, SET_ENABLED_METHOD, false);
+                }
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
                 // Best-effort disable before detaching from the scene graph.
@@ -742,11 +773,13 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
 
             Object children = null;
             try {
-                final Object parent = HostHandleBinder.invokeMethod(
-                        HostHandleBinder.publicMethod(button.getClass(), GET_PARENT_ENTITY_METHOD), button);
+                final Object parent = (isHostEntity && handles.entityGetParentEntity() != null)
+                        ? handles.entityGetParentEntity().invokeExact(button)
+                        : invokePublicZeroArgObject(button, GET_PARENT_ENTITY_METHOD);
                 if (parent != null) {
-                    children = HostHandleBinder.invokeMethod(
-                            HostHandleBinder.publicMethod(parent.getClass(), GET_CHILDREN_METHOD), parent);
+                    children = (isHostEntity && handles.entityGetChildren() != null)
+                            ? handles.entityGetChildren().invokeExact(parent)
+                            : invokePublicZeroArgObject(parent, GET_CHILDREN_METHOD);
                 }
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
@@ -755,33 +788,37 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             if (children == null && stripInstance != null) {
                 try {
                     final Object sceneGraph = sceneGraphOf(stripInstance);
-                    final Object objects = HostHandleBinder.invokeMethod(
-                            HostHandleBinder.publicMethod(sceneGraph.getClass(), GET_OBJECTS_ON_COMPONENT_METHOD),
-                            sceneGraph);
-                    children = HostHandleBinder.invokeMethod(
-                            HostHandleBinder.publicMethod(objects.getClass(), GET_CHILDREN_METHOD), objects);
+                    if (handles.sceneGraphGetObjectsOnComponent() != null && handles.entityGetChildren() != null) {
+                        final Object objects =
+                                handles.sceneGraphGetObjectsOnComponent().invokeExact(sceneGraph);
+                        children = handles.entityGetChildren().invokeExact(objects);
+                    }
                 } catch (Throwable ignored) {
                     FatalErrors.rethrowIfFatal(ignored);
                     // Skip scene-graph detach when the strip is already torn down.
                 }
             }
             if (children != null) {
-                Method removeMethod = null;
-                for (final Method method : children.getClass().getMethods()) {
-                    if (method.getName().equals(REMOVE_METHOD)
-                            && method.getParameterCount() == 1
-                            && method.getParameterTypes()[0].isAssignableFrom(button.getClass())) {
-                        removeMethod = method;
-                        break;
+                if (isHostEntity && handles.entitiesRemove() != null) {
+                    handles.entitiesRemove().invokeExact(children, button);
+                } else {
+                    for (final Method method : HostHandleBinder.publicMethods(children.getClass())) {
+                        if (method.getName().equals(REMOVE_METHOD)
+                                && method.getParameterCount() == 1
+                                && method.getParameterTypes()[0].isAssignableFrom(button.getClass())) {
+                            HostHandles.virtual(method, OBJ_OBJ_TO_VOID).invokeExact(children, button);
+                            break;
+                        }
                     }
-                }
-                if (removeMethod != null) {
-                    HostHandleBinder.invokeMethod(removeMethod, children, button);
                 }
             }
 
             try {
-                HostHandleBinder.invokeMethod(HostHandleBinder.publicMethod(button.getClass(), DISPOSE_METHOD), button);
+                if (isHostEntity && handles.entityDispose() != null) {
+                    handles.entityDispose().invokeExact(button);
+                } else {
+                    invokePublicVoid(button, DISPOSE_METHOD);
+                }
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
                 // Best-effort native resource disposal during teardown.
@@ -790,6 +827,25 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             FatalErrors.rethrowIfFatal(failure);
             // Best-effort button removal never propagates to the host callback.
         }
+    }
+
+    private static void invokePublicVoidBool(final Object target, final String name, final boolean value)
+            throws Throwable {
+        final Method method = HostHandleBinder.publicMethod(target.getClass(), name, boolean.class);
+        HostHandles.virtual(method, OBJ_BOOL_TO_VOID).invokeExact(target, value);
+    }
+
+    private static void invokePublicVoid(final Object target, final String name) throws Throwable {
+        final Method method = HostHandleBinder.publicMethod(target.getClass(), name);
+        HostHandles.virtual(method, OBJ_TO_VOID).invokeExact(target);
+    }
+
+    private static Object invokePublicZeroArgObject(final Object target, final String name) throws Throwable {
+        final Method method = HostHandleBinder.optionalPublicMethod(target.getClass(), name);
+        if (method != null) {
+            return HostHandles.virtual(method, OBJ_TO_OBJ).invokeExact(target);
+        }
+        return null;
     }
 
     /**

@@ -53,7 +53,7 @@ public final class ModelTargetProjection {
         if (source == null) {
             return Optional.empty();
         }
-        return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+        return HistoryDecoderRuntime.withHandles(resolver, handles -> {
             if (handles.isExactClass(PART_CLASS, source)) {
                 return buildTarget(handles, source, TYPE_PART, PART_ID, PART_ID_VALUE, CONTROLLABLE_NAME);
             }
@@ -76,21 +76,23 @@ public final class ModelTargetProjection {
 
     /** Resolves an ArtPath brush source into an {@code ART_PATH_BRUSH} target. */
     static Optional<HistoryTarget> resolveArtPathBrush(final VerifiedMemberResolver resolver, final Object source) {
-        return HistoryDecoderCallSites.withHandles(resolver, handles -> resolveArtPathBrush(handles, source));
+        return HistoryDecoderRuntime.withHandles(resolver, handles -> resolveArtPathBrush(handles, source));
     }
 
     private static Optional<HistoryTarget> resolveArtPathBrush(
-            final HistoryDecoderCallSites handles, final Object source) {
+            final HistoryDecoderRuntime handles, final Object source) {
         if (source == null) {
             return Optional.empty();
         }
-        final Object rawId = handles.artPathBrushId().invoke(source);
-        String id = rawId == null ? "" : semanticString(handles.idValue().invoke(rawId));
+        final Object rawId = handles.core().artPathBrushId().invoke(source);
+        String id = rawId == null ? "" : semanticString(handles.core().idValue().invoke(rawId));
         if (id.isEmpty()) {
-            final Object rawGuid = handles.artPathBrushGuid().invoke(source);
-            id = rawGuid == null ? "" : semanticString(handles.guidValue().invoke(rawGuid));
+            final Object rawGuid = handles.core().artPathBrushGuid().invoke(source);
+            id = rawGuid == null
+                    ? ""
+                    : semanticString(handles.core().guidValue().invoke(rawGuid));
         }
-        final String name = semanticString(handles.artPathBrushName().invoke(source));
+        final String name = semanticString(handles.core().artPathBrushName().invoke(source));
         if (id.isEmpty() && name.isEmpty()) {
             return Optional.empty();
         }
@@ -102,10 +104,10 @@ public final class ModelTargetProjection {
 
     /** Resolves a scene source into a {@code SCENE} target. */
     static Optional<HistoryTarget> resolveScene(final VerifiedMemberResolver resolver, final Object source) {
-        return HistoryDecoderCallSites.withHandles(resolver, handles -> resolveScene(handles, source));
+        return HistoryDecoderRuntime.withHandles(resolver, handles -> resolveScene(handles, source));
     }
 
-    private static Optional<HistoryTarget> resolveScene(final HistoryDecoderCallSites handles, final Object source) {
+    private static Optional<HistoryTarget> resolveScene(final HistoryDecoderRuntime handles, final Object source) {
         if (source == null) {
             return Optional.empty();
         }
@@ -114,10 +116,10 @@ public final class ModelTargetProjection {
 
     /** Resolves a track source into a {@code TRACK} target. */
     static Optional<HistoryTarget> resolveTrack(final VerifiedMemberResolver resolver, final Object source) {
-        return HistoryDecoderCallSites.withHandles(resolver, handles -> resolveTrack(handles, source));
+        return HistoryDecoderRuntime.withHandles(resolver, handles -> resolveTrack(handles, source));
     }
 
-    private static Optional<HistoryTarget> resolveTrack(final HistoryDecoderCallSites handles, final Object source) {
+    private static Optional<HistoryTarget> resolveTrack(final HistoryDecoderRuntime handles, final Object source) {
         if (source == null) {
             return Optional.empty();
         }
@@ -167,41 +169,41 @@ public final class ModelTargetProjection {
             final VerifiedMemberResolver resolver,
             final Object source,
             final NativeHistoryDomainCatalog.TargetRule rule) {
-        return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+        return HistoryDecoderRuntime.withHandles(resolver, handles -> {
             String id = "";
             String name = "";
             if (rule.idStrategy() != NativeHistoryDomainCatalog.IdStrategy.DELEGATE_GUID_VALUE
                     && rule.nameAlias().isPresent()
                     && resolver.hasAlias(rule.nameAlias().orElseThrow())) {
                 name = semanticString(
-                        handles.methodByAlias(rule.nameAlias().orElseThrow()).invoke(source));
+                        handles.catalogMethod(rule.nameAlias().orElseThrow()).invoke(source));
             }
             switch (rule.idStrategy()) {
                 case ID_VALUE, GUID_VALUE -> {
                     if (rule.idAlias().isPresent() && rule.idValueAlias().isPresent()) {
-                        final Object rawId = handles.methodByAlias(
+                        final Object rawId = handles.catalogMethod(
                                         rule.idAlias().orElseThrow())
                                 .invoke(source);
                         if (rawId != null) {
                             id = semanticString(
-                                    handles.methodByAlias(rule.idValueAlias().orElseThrow())
+                                    handles.catalogMethod(rule.idValueAlias().orElseThrow())
                                             .invoke(rawId));
                         }
                     }
                 }
                 case DELEGATE_GUID_VALUE -> {
                     if (rule.ownerAlias().isPresent()) {
-                        final Object delegate = handles.methodByAlias(
+                        final Object delegate = handles.catalogMethod(
                                         rule.ownerAlias().orElseThrow())
                                 .invoke(source);
                         if (delegate != null) {
                             if (rule.idAlias().isPresent()
                                     && rule.idValueAlias().isPresent()) {
-                                final Object rawId = handles.methodByAlias(
+                                final Object rawId = handles.catalogMethod(
                                                 rule.idAlias().orElseThrow())
                                         .invoke(delegate);
                                 if (rawId != null) {
-                                    id = semanticString(handles.methodByAlias(
+                                    id = semanticString(handles.catalogMethod(
                                                     rule.idValueAlias().orElseThrow())
                                             .invoke(rawId));
                                 }
@@ -209,7 +211,7 @@ public final class ModelTargetProjection {
                             if (rule.nameAlias().isPresent()
                                     && resolver.hasAlias(rule.nameAlias().orElseThrow())) {
                                 name = semanticString(
-                                        handles.methodByAlias(rule.nameAlias().orElseThrow())
+                                        handles.catalogMethod(rule.nameAlias().orElseThrow())
                                                 .invoke(delegate));
                             }
                         }
@@ -217,17 +219,19 @@ public final class ModelTargetProjection {
                 }
                 case OWNER_CONTROLLABLE -> {
                     if (rule.ownerAlias().isPresent()) {
-                        final Object owner = handles.methodByAlias(
+                        final Object owner = handles.catalogMethod(
                                         rule.ownerAlias().orElseThrow())
                                 .invoke(source);
                         if (owner != null && resolver.hasAlias(CONTROLLABLE_ID) && resolver.hasAlias(ID_VALUE)) {
-                            final Object rawId = handles.controllableSourceId().invoke(owner);
+                            final Object rawId =
+                                    handles.core().controllableSourceId().invoke(owner);
                             if (rawId != null) {
-                                id = semanticString(handles.idValue().invoke(rawId));
+                                id = semanticString(handles.core().idValue().invoke(rawId));
                             }
                             if (name.isEmpty() && resolver.hasAlias(CONTROLLABLE_NAME)) {
-                                name = semanticString(
-                                        handles.controllableSourceLocalName().invoke(owner));
+                                name = semanticString(handles.core()
+                                        .controllableSourceLocalName()
+                                        .invoke(owner));
                             }
                         }
                     }
@@ -246,14 +250,15 @@ public final class ModelTargetProjection {
     /** Resolves a known parameter-controllable source using an explicit target type. */
     static HistoryTarget resolveTyped(
             final VerifiedMemberResolver resolver, final Object source, final String targetType) {
-        return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+        return HistoryDecoderRuntime.withHandles(resolver, handles -> {
             final boolean part = TYPE_PART.equals(targetType);
             final Object rawId =
-                    handles.methodByAlias(part ? PART_ID : CONTROLLABLE_ID).invoke(source);
+                    handles.catalogMethod(part ? PART_ID : CONTROLLABLE_ID).invoke(source);
             final Object idValue = rawId == null
                     ? null
-                    : handles.methodByAlias(part ? PART_ID_VALUE : ID_VALUE).invoke(rawId);
-            final Object nameValue = handles.controllableSourceLocalName().invoke(source);
+                    : handles.catalogMethod(part ? PART_ID_VALUE : ID_VALUE).invoke(rawId);
+            final Object nameValue =
+                    handles.core().controllableSourceLocalName().invoke(source);
             final String targetId = semanticString(idValue);
             final String targetName = semanticString(nameValue);
             return new HistoryTarget(
@@ -279,7 +284,7 @@ public final class ModelTargetProjection {
                 .toString();
     }
 
-    private static String exactNonPartType(final HistoryDecoderCallSites handles, final Object source) {
+    private static String exactNonPartType(final HistoryDecoderRuntime handles, final Object source) {
         if (handles.isExactClass(ART_MESH_CLASS, source)) {
             return TYPE_ART_MESH;
         }
@@ -302,7 +307,7 @@ public final class ModelTargetProjection {
     }
 
     private static boolean isExactInstanceIfPresent(
-            final HistoryDecoderCallSites handles, final String alias, final Object source) {
+            final HistoryDecoderRuntime handles, final String alias, final Object source) {
         try {
             return handles.isExactClass(alias, source);
         } catch (RuntimeException unavailable) {
@@ -311,25 +316,25 @@ public final class ModelTargetProjection {
     }
 
     private static boolean isInstanceIfPresent(
-            final HistoryDecoderCallSites handles, final String alias, final Object source) {
+            final HistoryDecoderRuntime handles, final String alias, final Object source) {
         try {
-            return handles.classCheck(alias).isInstance(source);
+            return handles.catalogClass(alias).isInstance(source);
         } catch (RuntimeException unavailable) {
             return false;
         }
     }
 
     private static Optional<HistoryTarget> buildTarget(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object source,
             final String targetType,
             final String idAlias,
             final String idValueAlias,
             final String nameAlias) {
-        final Object rawId = handles.methodByAlias(idAlias).invoke(source);
+        final Object rawId = handles.catalogMethod(idAlias).invoke(source);
         final Object idValue =
-                rawId == null ? null : handles.methodByAlias(idValueAlias).invoke(rawId);
-        final Object nameValue = handles.methodByAlias(nameAlias).invoke(source);
+                rawId == null ? null : handles.catalogMethod(idValueAlias).invoke(rawId);
+        final Object nameValue = handles.catalogMethod(nameAlias).invoke(source);
         final String id = semanticString(idValue);
         final String name = semanticString(nameValue);
         if (id.isEmpty() && name.isEmpty()) {

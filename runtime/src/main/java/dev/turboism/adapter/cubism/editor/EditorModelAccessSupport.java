@@ -119,6 +119,8 @@ abstract class EditorModelAccessSupport {
     volatile AnimationResourceLifecycleEvents animationResourceLifecycleEvents = new AnimationResourceLifecycleEvents();
     volatile AnimationParameterGroupLifecycleEvents animationParameterGroupLifecycleEvents =
             new AnimationParameterGroupLifecycleEvents();
+    volatile dev.turboism.sdk.cubism.modeling.ModelingSoloService modelingSoloService =
+            dev.turboism.sdk.cubism.modeling.ModelingSoloService.unavailable();
 
     EditorDocumentReadAccess documentReadAccess;
     EditorModelInstanceAccess modelInstanceAccess;
@@ -135,6 +137,15 @@ abstract class EditorModelAccessSupport {
     public void bindTextureAtlasLifecycleEvents(
             final dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents events) {
         this.textureAccess.bindTextureAtlasLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session modeling-solo service for {@link CubismModel#modelingSolo()}.
+     *
+     * @param service the session-scoped modeling solo service
+     */
+    public void bindModelingSoloService(final dev.turboism.sdk.cubism.modeling.ModelingSoloService service) {
+        this.modelingSoloService = Objects.requireNonNull(service, "service");
     }
 
     /**
@@ -689,6 +700,12 @@ abstract class EditorModelAccessSupport {
         public ReadScope openReadScope() {
             current();
             return objectReadAccess.openReadSnapshotScope();
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.modeling.ModelingSoloService modelingSolo() {
+            current();
+            return modelingSoloService;
         }
 
         @Override

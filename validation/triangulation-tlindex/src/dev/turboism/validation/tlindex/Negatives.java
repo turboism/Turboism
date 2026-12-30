@@ -28,27 +28,38 @@ import java.util.WeakHashMap;
 public final class Negatives {
     private Negatives() {}
 
-    static long ukey(int i, int j) {              // undirected (correct shape)
+    static long ukey(int i, int j) { // undirected (correct shape)
         return ((long) Math.min(i, j) << 32) | (Math.max(i, j) & 0xffffffffL);
     }
-    static long dkey(int i, int j) {              // directed (BROKEN)
+
+    static long dkey(int i, int j) { // directed (BROKEN)
         return ((long) i << 32) | (j & 0xffffffffL);
     }
 
     /** Parametric broken index. Each boolean switches one defect. */
-    static IdxList.Ops broken(boolean directed, boolean dedup,
-            boolean dirtyOnRemove, boolean sidePathCheck,
-            boolean orderedBucket, boolean sharedList) {
+    static IdxList.Ops broken(
+            boolean directed,
+            boolean dedup,
+            boolean dirtyOnRemove,
+            boolean sidePathCheck,
+            boolean orderedBucket,
+            boolean sharedList) {
         return new IdxList.Ops() {
             final class St {
                 final Map<Long, java.util.Collection<Object>> m = new HashMap<>();
                 final IdentityHashMap<Object, long[]> keys = new IdentityHashMap<>();
-                int sz; boolean dirty = true;
+                int sz;
+                boolean dirty = true;
             }
+
             final WeakHashMap<LinkedHashSet, St> S = new WeakHashMap<>();
+
             St st(LinkedHashSet s) {
                 St t = S.get(s);
-                if (t == null) { t = new St(); S.put(s, t); }
+                if (t == null) {
+                    t = new St();
+                    S.put(s, t);
+                }
                 return t;
             }
 
@@ -80,7 +91,10 @@ public final class Negatives {
             public void clear(LinkedHashSet s) {
                 s.clear();
                 St t = st(s);
-                t.m.clear(); t.keys.clear(); t.sz = 0; t.dirty = false;
+                t.m.clear();
+                t.keys.clear();
+                t.sz = 0;
+                t.dirty = false;
             }
 
             @SuppressWarnings("unchecked")
@@ -91,8 +105,7 @@ public final class Negatives {
                 }
                 long k = directed ? dkey(ja, jb) : ukey(ja, jb);
                 java.util.Collection<Object> b = t.m.get(k);
-                if (sharedList)
-                    return b == null ? new ArrayList<>() : (List) b;   // alias!
+                if (sharedList) return b == null ? new ArrayList<>() : (List) b; // alias!
                 ArrayList<Object> out = new ArrayList<>(b == null ? 0 : b.size());
                 if (b != null) out.addAll(b);
                 return out;
@@ -105,21 +118,27 @@ public final class Negatives {
                     if (ks == null) return false;
                     putAll(m, ks, o, dedup, ordered);
                 }
-                t.m.clear(); t.m.putAll(m);
-                t.sz = s.size(); t.dirty = false;
+                t.m.clear();
+                t.m.putAll(m);
+                t.sz = s.size();
+                t.dirty = false;
                 return true;
             }
 
-            void putAll(Map<Long, java.util.Collection<Object>> m, long[] ks,
-                        Object o, boolean dedup, boolean ordered) {
+            void putAll(
+                    Map<Long, java.util.Collection<Object>> m, long[] ks, Object o, boolean dedup, boolean ordered) {
                 for (int i = 0; i < ks.length; i++) {
                     if (dedup) {
                         boolean seen = false;
-                        for (int j = 0; j < i; j++) if (ks[j] == ks[i]) { seen = true; break; }
+                        for (int j = 0; j < i; j++)
+                            if (ks[j] == ks[i]) {
+                                seen = true;
+                                break;
+                            }
                         if (seen) continue;
                     }
-                    m.computeIfAbsent(ks[i],
-                        x -> ordered ? new ArrayList<>() : new HashSet<>()).add(o);
+                    m.computeIfAbsent(ks[i], x -> ordered ? new ArrayList<>() : new HashSet<>())
+                            .add(o);
                 }
             }
         };
@@ -130,15 +149,19 @@ public final class Negatives {
     public static IdxList.Ops directedKeys() {
         return broken(true, true, true, true, true, false);
     }
+
     public static IdxList.Ops noKeyDedup() {
         return broken(false, false, true, true, true, false);
     }
+
     public static IdxList.Ops noSidePathCheck() {
         return broken(false, true, true, false, true, false);
     }
+
     public static IdxList.Ops unorderedBucket() {
         return broken(false, true, true, true, false, false);
     }
+
     public static IdxList.Ops sharedBucketList() {
         return broken(false, true, true, true, true, true);
     }
@@ -147,9 +170,11 @@ public final class Negatives {
     public static IdxList.Ops noDirtyOnRemove() {
         return new IdxList.Ops() {
             final WeakHashMap<LinkedHashSet, Map<Long, ArrayList<Object>>> M = new WeakHashMap<>();
+
             Map<Long, ArrayList<Object>> m(LinkedHashSet s) {
                 return M.computeIfAbsent(s, x -> new HashMap<>());
             }
+
             public boolean add(LinkedHashSet s, Object tri, int a, int b, int c) {
                 boolean ch = s.add(tri);
                 if (ch) {
@@ -159,10 +184,16 @@ public final class Negatives {
                 }
                 return ch;
             }
+
             public boolean remove(LinkedHashSet s, Object tri) {
-                return s.remove(tri);                    // BROKEN: stale index
+                return s.remove(tri); // BROKEN: stale index
             }
-            public void clear(LinkedHashSet s) { s.clear(); m(s).clear(); }
+
+            public void clear(LinkedHashSet s) {
+                s.clear();
+                m(s).clear();
+            }
+
             public List tryQuery(LinkedHashSet s, int ja, int jb) {
                 ArrayList<Object> b = m(s).get(ukey(ja, jb));
                 ArrayList<Object> out = new ArrayList<>(b == null ? 0 : b.size());
@@ -179,13 +210,15 @@ public final class Negatives {
     public static IdxList.Ops coordKeys() {
         return new IdxList.Ops() {
             final WeakHashMap<LinkedHashSet, Map<Long, ArrayList<Object>>> M = new WeakHashMap<>();
+
             Map<Long, ArrayList<Object>> m(LinkedHashSet s) {
                 return M.computeIfAbsent(s, x -> new HashMap<>());
             }
-            long badKey(int i, int j) {          // emulate coord-domain keys:
+
+            long badKey(int i, int j) { // emulate coord-domain keys:
                 return ukey(Math.floorMod(i, 7), Math.floorMod(j, 7));
-            }                                    // indices congruent mod 7 merge
-                                                 // (the same-coords hazard)
+            } // indices congruent mod 7 merge
+            // (the same-coords hazard)
             public boolean add(LinkedHashSet s, Object tri, int a, int b, int c) {
                 boolean ch = s.add(tri);
                 if (ch) {
@@ -195,8 +228,16 @@ public final class Negatives {
                 }
                 return ch;
             }
-            public boolean remove(LinkedHashSet s, Object tri) { return s.remove(tri); }
-            public void clear(LinkedHashSet s) { s.clear(); m(s).clear(); }
+
+            public boolean remove(LinkedHashSet s, Object tri) {
+                return s.remove(tri);
+            }
+
+            public void clear(LinkedHashSet s) {
+                s.clear();
+                m(s).clear();
+            }
+
             public List tryQuery(LinkedHashSet s, int ja, int jb) {
                 ArrayList<Object> b = m(s).get(badKey(ja, jb));
                 ArrayList<Object> out = new ArrayList<>(b == null ? 0 : b.size());

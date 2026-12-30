@@ -39,6 +39,7 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
     private static final double MIN_TRANSFORM_DETERMINANT = 9.99999993922529e-9;
 
     private final VerifiedMemberResolver resolver;
+    private final GeneratedTextureAtlasCallSites handles;
     private final String sessionIdentity;
     private final TextureAtlasDataModelCapture capture;
     private final String exactVersion;
@@ -77,6 +78,7 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             final BooleanSupplier ambientScopeActive,
             final EditorAuthoringWriter authoringWriter) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.handles = GeneratedTextureAtlasCallSites.bind(this.resolver);
         this.sessionIdentity = requireText(sessionIdentity, "sessionIdentity");
         this.capture = Objects.requireNonNull(capture, "capture");
         this.exactVersion = requireText(exactVersion, "exactVersion");
@@ -162,22 +164,19 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         final List<StagedPlacementTransform> placementTransforms = preparePlacementTransforms(plan, current, images);
         if (placementTransforms == null) return ApplyOutcome.REJECTED;
         final List<Object> staged = stage(plan, images, binding.modelSource(), placementTransforms);
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-        final Object completePack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
+        final Object app = handles.editorModelAppControllerInstance().invokeStatic();
+        final Object completePack =
+                handles.editorModelAppControllerCompletePack().invoke(app);
         if (authoringWriter != null) {
             final List<Object> beforeAtlases = List.copyOf(atlases(binding.textureManager()));
             final EditorAuthoringWrite write = EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL)
                     .subject("texture-atlas:" + binding.modelId())
                     .refusalLabel(UNDO_LABEL)
                     .admit((edit, transactionLabel) -> {
-                        final Object undo = resolver.construct(
-                                "cubism.texture-atlas.undo.create",
-                                UNDO_LABEL,
-                                binding.modelSource(),
-                                beforeAtlases,
-                                staged);
-                        resolver.invoke("cubism.texture-atlas.undo.force-redo", undo);
-                        resolver.invoke("cubism.texture-atlas.group-undo.add", edit, undo);
+                        final Object undo = handles.undoCreate()
+                                .construct(UNDO_LABEL, binding.modelSource(), beforeAtlases, staged);
+                        handles.undoForceRedo().invoke(undo);
+                        handles.groupUndoAdd().invoke(edit, undo);
                         registerUndoListener(undo, binding, completePack);
                     })
                     .mutate(() -> relinkTextureInputs(binding.modelSource(), binding.textureManager(), true))
@@ -198,25 +197,21 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             pruneOutlineCache(images.keySet());
             return ApplyOutcome.APPLIED;
         }
-        final Object editMode = resolver.invoke("cubism.editor-model.modeling-document.edit-mode", binding.document());
-        final Object groupUndo = resolver.invoke("cubism.editor-model.edit-mode.begin", editMode, UNDO_LABEL);
+        final Object editMode = handles.editorModelModelingDocumentEditMode().invoke(binding.document());
+        final Object groupUndo = handles.editorModelEditModeBegin().invoke(editMode, UNDO_LABEL);
         boolean completed = false;
         try {
-            final Object undo = resolver.construct(
-                    "cubism.texture-atlas.undo.create",
-                    UNDO_LABEL,
-                    binding.modelSource(),
-                    atlases(binding.textureManager()),
-                    staged);
-            resolver.invoke("cubism.texture-atlas.undo.force-redo", undo);
-            resolver.invoke("cubism.texture-atlas.group-undo.add", groupUndo, undo);
+            final Object undo = handles.undoCreate()
+                    .construct(UNDO_LABEL, binding.modelSource(), atlases(binding.textureManager()), staged);
+            handles.undoForceRedo().invoke(undo);
+            handles.groupUndoAdd().invoke(groupUndo, undo);
             registerUndoListener(undo, binding, completePack);
             relinkTextureInputs(binding.modelSource(), binding.textureManager(), true);
             refresh(binding.modelSource(), completePack);
-            resolver.invoke("cubism.editor-model.modeling-document.mark-dirty", binding.document());
+            handles.editorModelModelingDocumentMarkDirty().invoke(binding.document());
             completed = true;
         } finally {
-            resolver.invoke("cubism.editor-model.edit-mode.end", editMode, Boolean.valueOf(!completed), null);
+            handles.editorModelEditModeEnd().invoke(editMode, Boolean.valueOf(!completed), null);
         }
         revisions.put(binding.dataModel(), current.revision() + 1);
         invalidateProjectionCache();
@@ -242,6 +237,7 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
     void deactivate() {
         capture.removeInvalidationListener(captureInvalidationListener);
         invalidateCache();
+        handles.close();
     }
 
     void invalidateCache() {
@@ -283,7 +279,7 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             refresh(binding.modelSource(), completePack);
             return null;
         });
-        final Object listenerAccepted = resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+        final Object listenerAccepted = handles.editorModelUndoAddListener().invoke(undo, listener);
         if (!(listenerAccepted instanceof Boolean accepted) || !accepted) {
             throw new IllegalStateException("Cubism rejected the texture-atlas Undo/Redo refresh listener.");
         }
@@ -311,32 +307,35 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         // Atlas authoring before its editor window is opened uses the direct binding route.
         // Use the same verified model transaction; no native UI object is needed.
         if (dataModel == null) return directBinding();
-        if (!resolver.isInstance("cubism.texture-atlas.data-model.class", dataModel)) return null;
-        final Object document = resolver.invoke("cubism.texture-atlas.data-model.document", dataModel);
-        final Object source = resolver.invoke("cubism.texture-atlas.data-model.model-source", dataModel);
-        if (!resolver.isInstance("cubism.editor-model.modeling-document.class", document) || source == null) {
+        if (!handles.dataModelClass().isInstance(dataModel)) return null;
+        final Object document = handles.dataModelDocument().invoke(dataModel);
+        final Object source = handles.dataModelModelSource().invoke(dataModel);
+        if (!handles.editorModelModelingDocumentClass().isInstance(document) || source == null) {
             return null;
         }
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-        final Object activeDocument =
-                app == null ? null : resolver.invoke("cubism.editor-model.app-controller.current-document", app);
+        final Object app = handles.editorModelAppControllerInstance().invokeStatic();
+        final Object activeDocument = app == null
+                ? null
+                : handles.editorModelAppControllerCurrentDocument().invoke(app);
         if (activeDocument != document
-                || resolver.invoke("cubism.editor-model.modeling-document.model-source", document) != source) {
+                || handles.editorModelModelingDocumentModelSource().invoke(document) != source) {
             return directBinding();
         }
-        final Object guid = resolver.invoke("cubism.editor-model.model-source.guid", source);
-        final String modelId = text(guid == null ? null : resolver.invoke("cubism.editor-model.guid.value", guid));
-        final Object textureManager = resolver.invoke("cubism.texture-atlas.model-source.texture-manager", source);
+        final Object guid = handles.editorModelModelSourceGuid().invoke(source);
+        final String modelId =
+                text(guid == null ? null : handles.editorModelGuidValue().invoke(guid));
+        final Object textureManager = handles.modelSourceTextureManager().invoke(source);
         if (modelId == null || textureManager == null) return null;
         return new Binding(document, source, dataModel, textureManager, sessionIdentity, modelId);
     }
 
     private Binding directBinding() {
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-        final Object document =
-                app == null ? null : resolver.invoke("cubism.editor-model.app-controller.current-document", app);
-        final Object source = resolver.isInstance("cubism.editor-model.modeling-document.class", document)
-                ? resolver.invoke("cubism.editor-model.modeling-document.model-source", document)
+        final Object app = handles.editorModelAppControllerInstance().invokeStatic();
+        final Object document = app == null
+                ? null
+                : handles.editorModelAppControllerCurrentDocument().invoke(app);
+        final Object source = handles.editorModelModelingDocumentClass().isInstance(document)
+                ? handles.editorModelModelingDocumentModelSource().invoke(document)
                 : null;
         if (document != directDocument || source != directSource) {
             directDocument = document;
@@ -345,9 +344,10 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             invalidateCache();
         }
         if (source == null) return null;
-        final Object guid = resolver.invoke("cubism.editor-model.model-source.guid", source);
-        final String modelId = text(guid == null ? null : resolver.invoke("cubism.editor-model.guid.value", guid));
-        final Object manager = resolver.invoke("cubism.texture-atlas.model-source.texture-manager", source);
+        final Object guid = handles.editorModelModelSourceGuid().invoke(source);
+        final String modelId =
+                text(guid == null ? null : handles.editorModelGuidValue().invoke(guid));
+        final Object manager = handles.modelSourceTextureManager().invoke(source);
         if (modelId == null || manager == null) return null;
         return new Binding(
                 document, source, source, manager, sessionIdentity + ":active-model:" + directGeneration, modelId);
@@ -360,9 +360,8 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         final boolean contourAuthoring = VerifiedTextureAtlasSelectorContract.profileFor(exactVersion)
                 .map(profile -> !profile.nativeInvocationAliases().isEmpty())
                 .orElse(false);
-        final Map<?, ?> drawableUses = contourAuthoring
-                ? TextureAtlasAuthoringOutlines.drawableUses(resolver, binding.textureManager())
-                : null;
+        final Map<?, ?> drawableUses =
+                contourAuthoring ? TextureAtlasAuthoringOutlines.drawableUses(handles, binding.textureManager()) : null;
 
         if (!projectionReuseEnabled) {
             return project(binding, revision, contourAuthoring, atlases, images, drawableUses, null, projectionEpoch)
@@ -443,15 +442,15 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
                     inspectedInputs != null ? inspectedInputs.get(imageId) : null;
             final int width = preInspected != null
                     ? preInspected.width()
-                    : integer(resolver.invoke("cubism.texture-atlas.image.width", imageObj));
+                    : integer(handles.imageWidth().invoke(imageObj));
             final int height = preInspected != null
                     ? preInspected.height()
-                    : integer(resolver.invoke("cubism.texture-atlas.image.height", imageObj));
+                    : integer(handles.imageHeight().invoke(imageObj));
             final TextureAtlasAuthoringOutlines.OutlineInputs inputs = contourAuthoring
                     ? (inspectedInputs != null
                             ? preInspected
                             : TextureAtlasAuthoringOutlines.inspectWithGuid(
-                                    resolver, drawableUses, imageObj, entry.guid(), width, height))
+                                    handles, drawableUses, imageObj, entry.guid(), width, height))
                     : null;
             if (h != null) {
                 h.mixString(imageId);
@@ -488,16 +487,15 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         for (int atlasIndex = 0; atlasIndex < atlases.size(); atlasIndex++) {
             final Object atlas = atlases.get(atlasIndex);
             final String atlasName = Objects.requireNonNull(
-                    text(resolver.invoke("cubism.texture-atlas.atlas.name", atlas)),
-                    "Verified texture atlas name is unavailable.");
-            final int pageWidth = integer(resolver.invoke("cubism.texture-atlas.atlas.width", atlas));
-            final int pageHeight = integer(resolver.invoke("cubism.texture-atlas.atlas.height", atlas));
+                    text(handles.atlasName().invoke(atlas)), "Verified texture atlas name is unavailable.");
+            final int pageWidth = integer(handles.atlasWidth().invoke(atlas));
+            final int pageHeight = integer(handles.atlasHeight().invoke(atlas));
             atlasNames.add(atlasName);
             pageSizes.add(new dev.turboism.sdk.cubism.textureatlas.TextureAtlasPageSize(pageWidth, pageHeight));
             if (pageWidth > atlasWidth) atlasWidth = pageWidth;
             if (pageHeight > atlasHeight) atlasHeight = pageHeight;
 
-            final List<?> entries = list(resolver.invoke("cubism.texture-atlas.atlas.entries", atlas));
+            final List<?> entries = list(handles.atlasEntries().invoke(atlas));
             if (h != null) {
                 h.mixInt(System.identityHashCode(atlas));
                 h.mixString(atlasName);
@@ -508,15 +506,15 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             final var polygonPlacements =
                     new ArrayList<dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlacement>(entries.size());
             for (Object entry : entries) {
-                if (!resolver.isInstance("cubism.texture-atlas.entry.class", entry)) continue;
+                if (!handles.entryClass().isInstance(entry)) continue;
                 totalEntries++;
-                final Object image = resolver.invoke("cubism.texture-atlas.entry.image", entry);
+                final Object image = handles.entryImage().invoke(entry);
                 String id = imageIdsByObj.get(image);
                 if (id == null) {
                     id = imageId(image);
                 }
-                final Object transform = resolver.invoke("cubism.texture-atlas.entry.transform", entry);
-                final boolean validAffine = resolver.isInstance("cubism.texture-atlas.affine.class", transform);
+                final Object transform = handles.entryTransform().invoke(entry);
+                final boolean validAffine = handles.affineClass().isInstance(transform);
                 if (h != null) {
                     h.mixInt(System.identityHashCode(image));
                     h.mixString(id);
@@ -604,8 +602,8 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             final ImageEntry entry = images.get(id);
             final Object image = entry.image();
             imageIdsByObj.put(image, id);
-            final int width = integer(resolver.invoke("cubism.texture-atlas.image.width", image));
-            final int height = integer(resolver.invoke("cubism.texture-atlas.image.height", image));
+            final int width = integer(handles.imageWidth().invoke(image));
+            final int height = integer(handles.imageHeight().invoke(image));
             h.mixString(id);
             h.mixInt(System.identityHashCode(image));
             h.mixInt(width);
@@ -613,7 +611,7 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             if (contourAuthoring) {
                 final TextureAtlasAuthoringOutlines.OutlineInputs inputs =
                         TextureAtlasAuthoringOutlines.inspectWithGuid(
-                                resolver, drawableUses, image, entry.guid(), width, height);
+                                handles, drawableUses, image, entry.guid(), width, height);
                 if (inputs != null) {
                     inspectedInputs.put(id, inputs);
                 }
@@ -626,24 +624,24 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         final double[] matrix = new double[6];
         for (Object atlas : atlases) {
             h.mixInt(System.identityHashCode(atlas));
-            final String name = text(resolver.invoke("cubism.texture-atlas.atlas.name", atlas));
+            final String name = text(handles.atlasName().invoke(atlas));
             h.mixString(name);
-            h.mixInt(integer(resolver.invoke("cubism.texture-atlas.atlas.width", atlas)));
-            h.mixInt(integer(resolver.invoke("cubism.texture-atlas.atlas.height", atlas)));
-            final List<?> entries = list(resolver.invoke("cubism.texture-atlas.atlas.entries", atlas));
+            h.mixInt(integer(handles.atlasWidth().invoke(atlas)));
+            h.mixInt(integer(handles.atlasHeight().invoke(atlas)));
+            final List<?> entries = list(handles.atlasEntries().invoke(atlas));
             h.mixInt(entries.size());
             for (Object entry : entries) {
-                if (!resolver.isInstance("cubism.texture-atlas.entry.class", entry)) continue;
+                if (!handles.entryClass().isInstance(entry)) continue;
                 totalEntries++;
-                final Object entryImage = resolver.invoke("cubism.texture-atlas.entry.image", entry);
+                final Object entryImage = handles.entryImage().invoke(entry);
                 String entryImageId = imageIdsByObj.get(entryImage);
                 if (entryImageId == null) {
                     entryImageId = imageId(entryImage);
                 }
                 h.mixInt(System.identityHashCode(entryImage));
                 h.mixString(entryImageId);
-                final Object transform = resolver.invoke("cubism.texture-atlas.entry.transform", entry);
-                if (resolver.isInstance("cubism.texture-atlas.affine.class", transform)) {
+                final Object transform = handles.entryTransform().invoke(entry);
+                if (handles.affineClass().isInstance(transform)) {
                     ((AffineTransform) transform).getMatrix(matrix);
                     for (double m : matrix) {
                         h.mixLong(Double.doubleToRawLongBits(m));
@@ -677,10 +675,9 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             List<TextureAtlasPlacement> rectangles,
             List<dev.turboism.sdk.cubism.textureatlas.TextureAtlasPageSize> sizes,
             List<dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlan> polygons) {
-        // The plan contract requires a page even before the model has an atlas. This
-        // empty planning canvas is read-only; apply stages the actual output pages in
-        // the same Undo transaction as their placements, without native initial packing.
+        // Return a read-only planning page before the model has native atlas pages.
         if (sizes.isEmpty()) return new TextureAtlasLayoutPlan(width, height, 1, List.of());
+        final List<String> uniqueNames = TextureAtlasAuthoringState.deduplicatePageNames(names);
         try {
             if (rectangles.size()
                     != polygons.stream()
@@ -691,13 +688,14 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             return new TextureAtlasLayoutPlan(
                     width,
                     height,
-                    names.size(),
-                    names,
+                    uniqueNames.size(),
+                    uniqueNames,
                     rectangles,
                     1D,
                     sizes.stream().distinct().count() == 1 ? List.of() : sizes);
         } catch (IllegalArgumentException overlappingBounds) {
-            return new TextureAtlasLayoutPlan(width, height, names.size(), names, List.of(), 1D, sizes, polygons);
+            return new TextureAtlasLayoutPlan(
+                    width, height, uniqueNames.size(), uniqueNames, List.of(), 1D, sizes, polygons);
         }
     }
 
@@ -720,10 +718,10 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             final TextureAtlasLayoutItem knownItem = itemsById.get(placement.textureId());
             final int srcWidth = knownItem != null
                     ? knownItem.width()
-                    : integer(resolver.invoke("cubism.texture-atlas.image.width", imageEntry.image()));
+                    : integer(handles.imageWidth().invoke(imageEntry.image()));
             final int srcHeight = knownItem != null
                     ? knownItem.height()
-                    : integer(resolver.invoke("cubism.texture-atlas.image.height", imageEntry.image()));
+                    : integer(handles.imageHeight().invoke(imageEntry.image()));
             if (srcWidth < 1 || srcHeight < 1) {
                 return null;
             }
@@ -770,14 +768,14 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         final List<Object> atlases = new ArrayList<>(plan.pageCount());
         final List<Object> atlasEntryLists = new ArrayList<>(plan.pageCount());
         for (int index = 0; index < plan.pageCount(); index++) {
-            final Object atlas = resolver.construct(
-                    "cubism.texture-atlas.atlas.create",
-                    modelSource,
-                    pageName(plan, index),
-                    plan.pageSize(index).width(),
-                    plan.pageSize(index).height());
+            final Object atlas = handles.atlasCreate()
+                    .construct(
+                            modelSource,
+                            pageName(plan, index),
+                            plan.pageSize(index).width(),
+                            plan.pageSize(index).height());
             atlases.add(atlas);
-            atlasEntryLists.add(resolver.invoke("cubism.texture-atlas.atlas.entries", atlas));
+            atlasEntryLists.add(handles.atlasEntries().invoke(atlas));
         }
         for (int pageIndex = 0; pageIndex < plan.polygonPages().size(); pageIndex++) {
             final Object atlas = atlases.get(pageIndex);
@@ -787,9 +785,8 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
                 if (imageEntry == null) {
                     throw new IllegalStateException("Polygon plan references an unavailable image.");
                 }
-                final Object affine = resolver.construct("cubism.texture-atlas.affine.create");
-                resolver.invoke(
-                        "cubism.texture-atlas.affine.translate", affine, (float) placement.x(), (float) placement.y());
+                final Object affine = handles.affineCreate().construct();
+                handles.affineTranslate().invoke(affine, (float) placement.x(), (float) placement.y());
                 if (affine instanceof AffineTransform transform) {
                     if (placement.angleDeg() != 0.0) {
                         transform.rotate(Math.toRadians(placement.angleDeg()));
@@ -798,17 +795,15 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
                         transform.scale(placement.scale(), placement.scale());
                     }
                 }
-                final Object entry =
-                        resolver.construct("cubism.texture-atlas.entry.create", atlas, imageEntry.guid(), affine);
+                final Object entry = handles.entryCreate().construct(atlas, imageEntry.guid(), affine);
                 append(atlasEntries, entry);
             }
         }
         for (StagedPlacementTransform stagedPlacement : placementTransforms) {
             final TextureAtlasPlacement placement = stagedPlacement.placement();
-            final Object affine = resolver.construct("cubism.texture-atlas.affine.create");
+            final Object affine = handles.affineCreate().construct();
             if (stagedPlacement.translationOnly()) {
-                resolver.invoke(
-                        "cubism.texture-atlas.affine.translate", affine, (float) placement.x(), (float) placement.y());
+                handles.affineTranslate().invoke(affine, (float) placement.x(), (float) placement.y());
             } else {
                 if (!(affine instanceof AffineTransform target)) {
                     throw new IllegalStateException("Verified texture atlas transform is unavailable.");
@@ -816,18 +811,15 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
                 target.setTransform(stagedPlacement.transform());
             }
             final Object atlas = atlases.get(placement.pageIndex());
-            final Object entry = resolver.construct(
-                    "cubism.texture-atlas.entry.create",
-                    atlas,
-                    stagedPlacement.imageEntry().guid(),
-                    affine);
+            final Object entry = handles.entryCreate()
+                    .construct(atlas, stagedPlacement.imageEntry().guid(), affine);
             append(atlasEntryLists.get(placement.pageIndex()), entry);
         }
         // Native editor confirmation generates the atlas bitmap before registering
         // its Undo. Merely replacing entries leaves a page awaiting confirmation.
         // Generate detached pages first so a failure cannot replace the old atlas.
         for (Object atlas : atlases) {
-            resolver.invoke("cubism.texture-atlas.atlas.update-texture", atlas, Boolean.TRUE, Boolean.TRUE, null);
+            handles.atlasUpdateTexture().invoke(atlas, Boolean.TRUE, Boolean.TRUE, null);
         }
         return List.copyOf(atlases);
     }
@@ -844,43 +836,41 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
      * because its drawable-use index is temporarily empty.
      */
     private Map<String, ImageEntry> imagesById(final Object textureManager) {
-        final List<?> rawImages = list(resolver.invoke("cubism.texture-atlas.texture-manager.images", textureManager));
+        final List<?> rawImages = list(handles.textureManagerImages().invoke(textureManager));
         final Map<String, ImageEntry> result = new HashMap<>(rawImages.size() * 2);
         for (Object image : rawImages) {
-            if (!resolver.isInstance("cubism.texture-atlas.image.class", image)) continue;
-            final Object guid = resolver.invoke("cubism.texture-atlas.image.guid", image);
-            final String id = text(guid == null ? null : resolver.invoke("cubism.editor-model.guid.value", guid));
+            if (!handles.imageClass().isInstance(image)) continue;
+            final Object guid = handles.imageGuid().invoke(image);
+            final String id =
+                    text(guid == null ? null : handles.editorModelGuidValue().invoke(guid));
             if (id != null) result.put(id, new ImageEntry(image, guid));
         }
         return result;
     }
 
     private List<?> atlases(final Object textureManager) {
-        return list(resolver.invoke("cubism.texture-atlas.texture-manager.atlases", textureManager));
+        return list(handles.textureManagerAtlases().invoke(textureManager));
     }
 
     private void relinkTextureInputs(final Object modelSource, final Object textureManager, final boolean selectAtlas) {
-        final Object helper = resolver.readStaticField("cubism.texture-atlas.texture-input-relink.helper-instance");
-        resolver.invoke("cubism.texture-atlas.texture-input-relink.rebuild", helper, modelSource);
-        resolver.invokeStatic("cubism.editor-model.model-source.verify", modelSource, Boolean.TRUE, null, 2, null);
+        final Object helper = handles.textureInputRelinkHelperInstance().readStatic();
+        handles.textureInputRelinkRebuild().invoke(helper, modelSource);
+        handles.editorModelModelSourceVerify().invokeStatic(modelSource, Boolean.TRUE, null, 2, null);
         // Undo/Redo must retain a later raw-image display selection. Forcing atlas mode
         // can leave current inputs pointing at removed pages when creation is undone next.
-        resolver.invoke(
-                !selectAtlas
-                        ? "cubism.texture-atlas.texture-manager.reinit-input"
-                        : "cubism.texture-atlas.texture-manager.change-input-to-atlas",
-                textureManager);
+        (!selectAtlas ? handles.textureManagerReinitInput() : handles.textureManagerChangeInputToAtlas())
+                .invoke(textureManager);
     }
 
     private void refresh(final Object modelSource, final Object completePack) {
-        resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
-        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+        handles.editorModelModelSourceUpdateInstances().invoke(modelSource);
+        handles.editorModelCompletePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
     }
 
     private String imageId(final Object image) {
-        if (!resolver.isInstance("cubism.texture-atlas.image.class", image)) return null;
-        final Object guid = resolver.invoke("cubism.texture-atlas.image.guid", image);
-        return text(guid == null ? null : resolver.invoke("cubism.editor-model.guid.value", guid));
+        if (!handles.imageClass().isInstance(image)) return null;
+        final Object guid = handles.imageGuid().invoke(image);
+        return text(guid == null ? null : handles.editorModelGuidValue().invoke(guid));
     }
 
     private long prepareCacheForBinding(final Binding binding) {

@@ -53,6 +53,18 @@
         ":testing:test-support"
       ]
     },
+    ":plugins:animation-curve-tools": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
     ":plugins:artmesh-mirror": {
       "annotationProcessor": [
         ":event-processor"
@@ -788,6 +800,14 @@
         "dev.turboism.plugin.acp.ui.render"
       ]
     },
+    ":plugins:animation-curve-tools": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.animationcurvetools",
+        "dev.turboism.plugin.animationcurvetools.domain",
+        "dev.turboism.plugin.animationcurvetools.ui"
+      ]
+    },
     ":plugins:atlas-bitmask-nesting": {
       "packageCycles": [],
       "packages": [
@@ -878,6 +898,7 @@
         "dev.turboism.plugin.mcp.domain.mesh",
         "dev.turboism.plugin.mcp.domain.mesh.deformbrush",
         "dev.turboism.plugin.mcp.domain.session",
+        "dev.turboism.plugin.mcp.domain.session.modeling",
         "dev.turboism.plugin.mcp.domain.validation",
         "dev.turboism.plugin.mcp.domain.visual",
         "dev.turboism.plugin.mcp.geometry",

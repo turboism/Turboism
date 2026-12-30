@@ -1,0 +1,314 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "xmlReader": "@serialize.XmlReader",
+    "xmlParam": "@serialize.XmlParam",
+    "archiveReader": "@serialize.archiver.ArchiveReader",
+    "serializeManager": "@serialize.impl.SerializeManager",
+    "classSerializer": "@serialize.impl.ClassSerializer",
+    "customClassSerializer": {
+      "default": "@serialize.impl.CustomClassSerializer",
+      "optional": true
+    },
+    "propertySet": "@serialize.impl.PropertySet",
+    "simpleSerializer": "@serialize.impl.SimpleSerializer.c",
+    "postProcess": "@serialize.IXmlSerializable_postProcess",
+    "cArrayList": "@type.CArrayList",
+    "guid": {
+      "default": "@type.Guid",
+      "optional": true
+    },
+    "floatColor": {
+      "default": "@type.CFloatColor",
+      "optional": true
+    },
+    "affine": {
+      "default": "@type.CAffine",
+      "optional": true
+    },
+    "size": {
+      "default": "@type.CSize",
+      "optional": true
+    },
+    "id": {
+      "default": "@core.id.Id",
+      "optional": true
+    },
+    "jdomFactory": {
+      "default": "org/jdom/UncheckedJDOMFactory",
+      "external": true
+    },
+    "jdomElement": {
+      "default": "org/jdom/Element",
+      "external": true
+    },
+    "jdomAttribute": {
+      "default": "org/jdom/Attribute",
+      "external": true
+    },
+    "jdomPi": {
+      "default": "org/jdom/ProcessingInstruction",
+      "external": true
+    },
+    "jdomParent": {
+      "default": "org/jdom/Parent",
+      "external": true
+    },
+    "jdomContent": {
+      "default": "org/jdom/Content",
+      "external": true
+    },
+    "function0": {
+      "default": "kotlin/jvm/functions/Function0",
+      "external": true
+    },
+    "kMutableProp1": {
+      "default": "kotlin/reflect/KMutableProperty1",
+      "external": true
+    },
+    "kCallable": {
+      "default": "kotlin/reflect/KCallable",
+      "external": true
+    },
+    "kCallablesJvm": {
+      "default": "kotlin/reflect/jvm/KCallablesJvm",
+      "external": true,
+      "optional": true
+    }
+  },
+  "bindings": {
+    "newXmlReader": {
+      "owner": "@class:xmlReader",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(Lcom/live2d/serialize/archiver/ArchiveReader;Ljava/util/HashMap;)V"
+    },
+    "parseProcessingInstruction": {
+      "owner": "@class:xmlReader",
+      "kind": "virtual",
+      "member": "parse_ProcessingInstruction",
+      "descriptor": "(Lorg/jdom/ProcessingInstruction;Lcom/live2d/type/CArrayList;)V"
+    },
+    "parseImport": {
+      "owner": "@class:xmlReader",
+      "kind": "virtual",
+      "member": "parseImport",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/type/CArrayList;)V"
+    },
+    "findSerializer": {
+      "owner": "@class:xmlReader",
+      "kind": "virtual",
+      "member": "findSerializer$core",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/serialize/impl/SimpleSerializer$c;"
+    },
+    "getClassByTagName": {
+      "owner": "@class:xmlReader",
+      "kind": "virtual",
+      "member": "getClassByTagName",
+      "descriptor": "(Ljava/lang/String;)Ljava/lang/Class;"
+    },
+    "getVersion": {
+      "owner": "@class:xmlReader",
+      "kind": "virtual",
+      "member": "getVersion",
+      "descriptor": "(Ljava/lang/String;)Ljava/lang/Integer;",
+      "optional": true
+    },
+    "getReadObjectRefs": {
+      "owner": "@class:xmlReader",
+      "kind": "getter",
+      "member": "readObjectRefs",
+      "descriptor": "Ljava/util/HashMap;"
+    },
+    "getPostProcessTasks": {
+      "owner": "@class:xmlReader",
+      "kind": "getter",
+      "member": "postProcessTasks",
+      "descriptor": "Ljava/util/ArrayList;"
+    },
+    "serializeManagerInstance": {
+      "owner": "@class:serializeManager",
+      "kind": "getter",
+      "member": "INSTANCE",
+      "descriptor": "Lcom/live2d/serialize/impl/SerializeManager;"
+    },
+    "findOrBuildObjectSerializer": {
+      "owner": "@class:serializeManager",
+      "kind": "virtual",
+      "member": "findOrBuildObjectSerializer",
+      "descriptor": "(Ljava/lang/Class;Lcom/live2d/serialize/XmlParam;)Lcom/live2d/serialize/impl/AClassSerializer;"
+    },
+    "getPropertyMap": {
+      "owner": "@class:classSerializer",
+      "kind": "virtual",
+      "member": "getNameInParentToPropertySetMap",
+      "descriptor": "()Ljava/util/Map;"
+    },
+    "getProperty": {
+      "owner": "@class:propertySet",
+      "kind": "virtual",
+      "member": "getProperty",
+      "descriptor": "()Lkotlin/reflect/KProperty1;"
+    },
+    "getBackingField": {
+      "owner": "@class:propertySet",
+      "kind": "virtual",
+      "member": "getBackingField",
+      "descriptor": "()Ljava/lang/reflect/Field;"
+    },
+    "serializerCreateInstance": {
+      "owner": "@class:simpleSerializer",
+      "kind": "virtual",
+      "member": "createInstance",
+      "descriptor": "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)Ljava/lang/Object;"
+    },
+    "serializerSetupInstance": {
+      "owner": "@class:simpleSerializer",
+      "kind": "virtual",
+      "member": "setupInstance",
+      "descriptor": "(Lorg/jdom/Element;Ljava/lang/Object;Lcom/live2d/serialize/XmlReader;)V"
+    },
+    "onDeserialized": {
+      "owner": "@class:postProcess",
+      "kind": "virtual",
+      "member": "onDeserialized",
+      "descriptor": "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V"
+    },
+    "newEmptyCArrayList": {
+      "owner": "@class:cArrayList",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "()V"
+    },
+    "newSizedCArrayList": {
+      "owner": "@class:cArrayList",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(I)V"
+    },
+    "newUncheckedJdomFactory": {
+      "owner": "@class:jdomFactory",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "()V"
+    },
+    "jdomElement": {
+      "owner": "@class:jdomFactory",
+      "kind": "virtual",
+      "member": "element",
+      "descriptor": "(Ljava/lang/String;)Lorg/jdom/Element;"
+    },
+    "jdomAttribute": {
+      "owner": "@class:jdomFactory",
+      "kind": "virtual",
+      "member": "attribute",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;)Lorg/jdom/Attribute;"
+    },
+    "jdomText": {
+      "owner": "@class:jdomFactory",
+      "kind": "virtual",
+      "member": "text",
+      "descriptor": "(Ljava/lang/String;)Lorg/jdom/Text;"
+    },
+    "jdomCdata": {
+      "owner": "@class:jdomFactory",
+      "kind": "virtual",
+      "member": "cdata",
+      "descriptor": "(Ljava/lang/String;)Lorg/jdom/CDATA;"
+    },
+    "jdomPi": {
+      "owner": "@class:jdomFactory",
+      "kind": "virtual",
+      "member": "processingInstruction",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;)Lorg/jdom/ProcessingInstruction;"
+    },
+    "jdomAddContent": {
+      "owner": "@class:jdomFactory",
+      "kind": "virtual",
+      "member": "addContent",
+      "descriptor": "(Lorg/jdom/Parent;Lorg/jdom/Content;)V"
+    },
+    "jdomSetAttribute": {
+      "owner": "@class:jdomFactory",
+      "kind": "virtual",
+      "member": "setAttribute",
+      "descriptor": "(Lorg/jdom/Element;Lorg/jdom/Attribute;)V"
+    },
+    "function0Invoke": {
+      "owner": "@class:function0",
+      "kind": "virtual",
+      "member": "invoke",
+      "descriptor": "()Ljava/lang/Object;"
+    },
+    "kMutableGetSetter": {
+      "owner": "@class:kMutableProp1",
+      "kind": "virtual",
+      "member": "getSetter",
+      "descriptor": "()Lkotlin/reflect/KMutableProperty1$Setter;"
+    },
+    "kCallableCall": {
+      "owner": "@class:kCallable",
+      "kind": "virtual",
+      "member": "call",
+      "descriptor": "([Ljava/lang/Object;)Ljava/lang/Object;"
+    },
+    "kCallableSetAccessible": {
+      "owner": "@class:kCallablesJvm",
+      "kind": "staticCall",
+      "member": "setAccessible",
+      "descriptor": "(Lkotlin/reflect/KCallable;Z)V",
+      "optional": true
+    },
+    "guidSetUuid": {
+      "owner": "@class:guid",
+      "kind": "setter",
+      "member": "uuid",
+      "descriptor": "Ljava/util/UUID;",
+      "optional": true
+    },
+    "guidSetDebugString": {
+      "owner": "@class:guid",
+      "kind": "virtual",
+      "member": "setDebug_string",
+      "descriptor": "(Ljava/lang/String;)V",
+      "optional": true
+    },
+    "newFloatColor4": {
+      "owner": "@class:floatColor",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(FFFF)V",
+      "optional": true
+    },
+    "newAffine": {
+      "owner": "@class:affine",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "()V",
+      "optional": true
+    },
+    "newSize2": {
+      "owner": "@class:size",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(II)V",
+      "optional": true
+    },
+    "idInternalSetIdString": {
+      "owner": "@class:id",
+      "kind": "virtual",
+      "member": "internal_setIdString",
+      "descriptor": "(Ljava/lang/String;)V",
+      "optional": true
+    },
+    "idSetIdString": {
+      "owner": "@class:id",
+      "kind": "virtual",
+      "member": "setIdString",
+      "descriptor": "(Ljava/lang/String;)V",
+      "optional": true
+    }
+  }
+}

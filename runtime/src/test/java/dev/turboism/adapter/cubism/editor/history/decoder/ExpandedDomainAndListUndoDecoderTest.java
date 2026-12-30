@@ -321,7 +321,7 @@ class ExpandedDomainAndListUndoDecoderTest {
                 HistoryVocabulary.encodeValueToken(
                         "DOMAIN_BINDINGS", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "3")),
                 apbDetail.changes().get(0).after().orElseThrow());
-        assertTypedOp(apbDetail, CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertTypedOp(apbDetail, CubismOperation.UPDATE_ART_PATH_POINT_BINDINGS);
 
         // 13. ModelViewerSetting
         final ModelViewerSetting mvBefore = new ModelViewerSetting(List.of("t1"));

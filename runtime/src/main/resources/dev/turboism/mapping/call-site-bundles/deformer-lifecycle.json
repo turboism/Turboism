@@ -1,0 +1,95 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.warp",
+  "className": "GeneratedDeformerLifecycleCallSites",
+  "description": "Prebound verified call-site handle table for NativeDeformerLifecycleBridge deformer-lifecycle slice operations.",
+  "strictAccessors": true,
+  "entries": {
+    "autoCreateCreatorExecute": {
+      "alias": "cubism.deformer-lifecycle.auto-create.creator.execute",
+      "kind": "method",
+      "optional": true
+    },
+    "autoCreateCreatorInit": {
+      "alias": "cubism.deformer-lifecycle.auto-create.creator.init",
+      "kind": "constructor",
+      "optional": true
+    },
+    "autoCreateSlotClass": {
+      "alias": "cubism.deformer-lifecycle.auto-create.slot.class",
+      "kind": "class",
+      "optional": true
+    },
+    "autoCreateSlotValueOf": {
+      "alias": "cubism.deformer-lifecycle.auto-create.slot.value-of",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "modelHandlerClass": {
+      "alias": "cubism.deformer-lifecycle.model-handler.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelHandlerDeleteAndReflect": {
+      "alias": "cubism.deformer-lifecycle.model-handler.delete-and-reflect",
+      "kind": "method",
+      "optional": true
+    },
+    "paramUtilsAddRotationParamV50": {
+      "alias": "cubism.deformer-lifecycle.param-utils.add-rotation-param-v50",
+      "kind": "method",
+      "optional": true
+    },
+    "paramUtilsAddRotationParamV53": {
+      "alias": "cubism.deformer-lifecycle.param-utils.add-rotation-param-v53",
+      "kind": "method",
+      "optional": true
+    },
+    "paramUtilsInstance": {
+      "alias": "cubism.deformer-lifecycle.param-utils.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "smartExpandHelperExpand": {
+      "alias": "cubism.deformer-lifecycle.smart-expand.helper.expand",
+      "kind": "method",
+      "optional": true
+    },
+    "smartExpandHelperInstance": {
+      "alias": "cubism.deformer-lifecycle.smart-expand.helper.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "warpDeformerBezierControllerCache": {
+      "alias": "cubism.deformer-lifecycle.warp-deformer.bezier-controller-cache",
+      "kind": "method",
+      "optional": true
+    },
+    "warpDeformerCurrentKeyform": {
+      "alias": "cubism.deformer-lifecycle.warp-deformer.current-keyform",
+      "kind": "method",
+      "optional": true
+    },
+    "warpDeformerHandler": {
+      "alias": "cubism.deformer-lifecycle.warp-deformer.handler",
+      "kind": "method",
+      "optional": true
+    },
+    "warpDeformerHandlerCreateUndoKeyform": {
+      "alias": "cubism.deformer-lifecycle.warp-deformer-handler.create-undo-keyform",
+      "kind": "method",
+      "optional": true
+    },
+    "warpReshapeHelperInstance": {
+      "alias": "cubism.deformer-lifecycle.warp-reshape.helper.instance",
+      "kind": "staticField",
+      "optional": true
+    },
+    "warpReshapeHelperReshape": {
+      "alias": "cubism.deformer-lifecycle.warp-reshape.helper.reshape",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

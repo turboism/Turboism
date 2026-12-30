@@ -2,6 +2,7 @@ package dev.turboism.plugin.acp.ui;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.acp.ui.render.AcpFonts;
 import java.awt.Font;
 import java.util.List;
 import javax.swing.text.DefaultStyledDocument;
@@ -40,7 +41,7 @@ final class AcpMessageRendererTest {
         assertTrue(StyleConstants.isItalic(
                 document.getCharacterElement(text.indexOf("注意")).getAttributes()));
         assertEquals(
-                Font.MONOSPACED,
+                AcpFonts.codeFontFamily(),
                 StyleConstants.getFontFamily(
                         document.getCharacterElement(text.indexOf("model_id")).getAttributes()));
     }
@@ -51,12 +52,12 @@ final class AcpMessageRendererTest {
         final String text = document.getText(0, document.getLength());
         assertEquals("  if (a < b) {\n    **literal**;\n  }\n普通文本\n", text);
         assertEquals(
-                Font.MONOSPACED,
+                AcpFonts.codeFontFamily(),
                 StyleConstants.getFontFamily(document.getCharacterElement(0).getAttributes()));
         assertFalse(StyleConstants.isBold(
                 document.getCharacterElement(text.indexOf("literal")).getAttributes()));
         assertNotEquals(
-                Font.MONOSPACED,
+                AcpFonts.codeFontFamily(),
                 StyleConstants.getFontFamily(
                         document.getCharacterElement(text.indexOf("普通文本")).getAttributes()));
     }
@@ -68,7 +69,7 @@ final class AcpMessageRendererTest {
         assertEquals(
                 "  <img src=\"file:///private\">\n```\n**still code**\n", document.getText(0, document.getLength()));
         assertEquals(
-                Font.MONOSPACED,
+                AcpFonts.codeFontFamily(),
                 StyleConstants.getFontFamily(document.getCharacterElement(0).getAttributes()));
     }
 
@@ -92,7 +93,7 @@ final class AcpMessageRendererTest {
         assertTrue(StyleConstants.isBold(
                 streamed.getCharacterElement(text.indexOf("完成")).getAttributes()));
         assertEquals(
-                Font.MONOSPACED,
+                AcpFonts.codeFontFamily(),
                 StyleConstants.getFontFamily(
                         streamed.getCharacterElement(text.indexOf("int y")).getAttributes()));
         assertFalse(StyleConstants.isBold(
@@ -112,7 +113,7 @@ final class AcpMessageRendererTest {
         final DefaultStyledDocument rendered = render(source.toString());
         assertEquals(rendered.getText(0, rendered.getLength()), document.getText(0, document.getLength()));
         assertEquals(
-                Font.MONOSPACED,
+                AcpFonts.codeFontFamily(),
                 StyleConstants.getFontFamily(document.getCharacterElement(0).getAttributes()));
     }
 

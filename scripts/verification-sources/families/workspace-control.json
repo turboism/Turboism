@@ -13,5 +13,14 @@
   },
   "vocabulary": {
     "admissionEqualsUse": false
+  },
+  "manifest": {
+    "style": "arm",
+    "className": "WorkspaceControlVerificationManifest",
+    "recordSlug": "workspace-control",
+    "label": "workspace-control",
+    "javadoc": "Exact-version trust roots for Cubism workspace control.",
+    "withSlice": true,
+    "singleCapabilityConstant": "cubism.workspace.control"
   }
 }

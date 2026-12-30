@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.SimpleUndoWriterTargetResolver;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -27,9 +28,9 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             final int depth,
             final NativeHistoryDecoderRegistry registry) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final HistoryDecoderCallSites handles = context.handles();
-        final Object rawChildren = handles.groupEdits().invoke(entry);
-        final Object rawCount = handles.groupCount().invoke(entry);
+        final HistoryDecoderRuntime handles = context.handles();
+        final Object rawChildren = handles.group().groupEdits().invoke(entry);
+        final Object rawCount = handles.group().groupCount().invoke(entry);
         if (!(rawChildren instanceof List<?> nativeChildren) || !(rawCount instanceof Integer count)) {
             return NativeHistoryDecodeResult.failed("history.detail.group-shape-invalid");
         }
@@ -204,7 +205,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
      */
     private static void withholdEarlierWriters(
             final VerifiedMemberResolver resolver,
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object root,
             final List<?> nativeChildren,
             final int projectedCount,
@@ -267,7 +268,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
     /** Bounded, selector-only writer scan over one top-level group and its nested descendants. */
     private static final class WriterScan {
         private final VerifiedMemberResolver resolver;
-        private final HistoryDecoderCallSites handles;
+        private final HistoryDecoderRuntime handles;
         private final boolean propertyAuthorized;
         private final boolean simpleAuthorized;
         private final boolean listAuthorized;
@@ -290,7 +291,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
 
         private WriterScan(
                 final VerifiedMemberResolver resolver,
-                final HistoryDecoderCallSites handles,
+                final HistoryDecoderRuntime handles,
                 final boolean propertyAuthorized,
                 final boolean simpleAuthorized,
                 final boolean listAuthorized,
@@ -337,7 +338,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                     writerVisitOrdinals.put(entry, visitOrdinal);
                     final Object target;
                     try {
-                        target = handles.propertyObject().invoke(entry);
+                        target = handles.property().propertyObject().invoke(entry);
                     } catch (RuntimeException unavailable) {
                         complete = false;
                         return false;
@@ -365,7 +366,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                     writerVisitOrdinals.put(entry, visitOrdinal);
                     final Object target;
                     try {
-                        target = handles.simpleTarget().invoke(entry);
+                        target = handles.domain().simpleTarget().invoke(entry);
                     } catch (RuntimeException unavailable) {
                         complete = false;
                         return false;
@@ -373,9 +374,19 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                     if (target == null) {
                         complete = false;
                     } else {
-                        final Writer writer = new Writer(entry, target);
-                        writers.add(writer);
-                        lastWriters.put(target, entry);
+                        final SimpleUndoWriterTargetResolver.TargetResolution resolution =
+                                SimpleUndoWriterTargetResolver.resolveWriterTargets(
+                                        resolver,
+                                        NativeHistoryDecodeContext.writerTargetLookup(resolver, handles),
+                                        target);
+                        if (!resolution.resolved() || resolution.targets().isEmpty()) {
+                            complete = false;
+                            return false;
+                        }
+                        for (final Object resolvedTarget : resolution.targets()) {
+                            writers.add(new Writer(entry, resolvedTarget));
+                            lastWriters.put(resolvedTarget, entry);
+                        }
                     }
                     return false;
                 }
@@ -432,7 +443,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                     writerVisitOrdinals.put(entry, visitOrdinal);
                     final Object targetList;
                     try {
-                        targetList = handles.listTarget().invoke(entry);
+                        targetList = handles.core().listTarget().invoke(entry);
                     } catch (RuntimeException unavailable) {
                         complete = false;
                         return false;
@@ -514,8 +525,8 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             final Object rawChildren;
             final Object rawCount;
             try {
-                rawChildren = handles.groupEdits().invoke(entry);
-                rawCount = handles.groupCount().invoke(entry);
+                rawChildren = handles.group().groupEdits().invoke(entry);
+                rawCount = handles.group().groupCount().invoke(entry);
             } catch (RuntimeException unavailable) {
                 complete = false;
                 return false;
@@ -548,7 +559,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             writerVisitOrdinals.put(entry, visitOrdinal);
             final Object target;
             try {
-                target = handles.methodByAlias(targetAlias).invoke(entry);
+                target = handles.catalogMethod(targetAlias).invoke(entry);
             } catch (RuntimeException unavailable) {
                 complete = false;
                 return true;
@@ -622,9 +633,9 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static String childLabel(
-            final HistoryDecoderCallSites handles, final Object child, final NativeHistoryDecodeContext context) {
+            final HistoryDecoderRuntime handles, final Object child, final NativeHistoryDecodeContext context) {
         try {
-            final Object value = handles.entryPresentationName().invoke(child);
+            final Object value = handles.core().entryPresentationName().invoke(child);
             return value instanceof String text ? context.boundedLabel(text) : "History entry";
         } catch (RuntimeException failure) {
             return "History entry";

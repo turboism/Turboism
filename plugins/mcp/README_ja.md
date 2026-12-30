@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.48
+version: 0.68.49
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.48` |
+| バージョン | `0.68.49` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 241 ツール · 26 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 244 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -204,6 +204,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.history.undo` | 世代、リビジョン、および任意の項目 ID を使って安全に Undo します。 |
 | `turboism.history.redo` | 世代、リビジョン、および任意の項目 ID を使って安全に Redo します。 |
 | `turboism.transaction.execute` | 対象の読み取りと Undo 対応書き込みを 1 つのオーサリングトランザクションにまとめます。 |
+| `turboism.transaction.read_batch` | 最大 32 個の対象読み取り専用ツールを単一の UI スレッドスナップショットで原子的に実行し、後方 `$ref` 解決と一貫した状態検証を行います。 |
 | `turboism.draft.create` | モデルを変更せずに、現在のドキュメント/モデル/履歴リビジョンへ固定されたセッション所有のステージングドラフトを作成します。 |
 | `turboism.draft.stage` | 開いているドラフトに順序付きトランザクション適格ステップを検証・ステージし、単調増加する `draftSequence` を進めます。 |
 | `turboism.draft.preview` | ステージ済みドラフトの非破壊候補差分（パラメーター、モデルオブジェクト、スナップショット、対象サマリー）と鮮度状態を計算します。 |
@@ -297,6 +298,8 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.templates.apply` | 独立したネイティブ Undo グループで Cubism モデルテンプレートをアクティブ文書へ適用します（Cubism `5.1.00+`）。 |
 | `turboism.external_app.read` | Cubism `5.1.00+` 外部アプリケーション WebSocket サーバーの状態、アクティブセッション、認可済みクライアント情報（トークンはマスク済み）、またはトークン別認可状態を読み取ります。 |
 | `turboism.external_app.write` | Cubism `5.1.00+` 外部アプリケーション WebSocket サーバーの起動・停止・再起動およびクライアント認可エントリ（`set_auth`、`revoke_auth`、`save_auth`、`clear_old_auth`、`reset_auth`）を管理します。 |
+| `turboism.modeling.solo.read` | アクティブな Cubism モデリングビューのソロ状態、対象オブジェクト ID、マスク色、一時ロック概要、および Cubism `5.3.00+` 表示制御フラグ（`applyOpacity`、`applyColor`）を読み取ります。 |
+| `turboism.modeling.solo.write` | モデルファイルや Undo 履歴を変更せず、Swing EDT 上でアクティブな Cubism モデリングビューのソロ状態、対象オブジェクト ID、マスク色、および Cubism `5.3.00+` 表示制御フラグを更新します。 |
 | `turboism.plugins.list` | インストール済みプラグインの実行状態、アクティブ世代、`hotReloadSafe` フラグ、パス秘匿済み診断一覧を取得します。 |
 | `turboism.plugins.details` | 指定 `pluginId` の詳細メタデータ、権限、機能、依存関係、パス秘匿済み診断を取得します。 |
 | `turboism.plugins.dev_contract` | 機械可読なホストプラグイン開発契約（SDK/ホストバージョン、権限 ID、サービス型、ホットリロード前提条件）を返します。 |
@@ -387,7 +390,7 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.render.inspect` | 任意のバウンディングボックス、ピボット、ラベルを含むアクティブモデルの読み取り専用診断合成 PNG を描画します。 |
 | `turboism.render.compare` | 同一セッション内に保持された 2 つのキャプチャを正確な位置合わせ検証付きで比較し、RGB/アルファ/領域差分統計および任意の差分ハイライト PNG を返します。 |
 | `turboism.render.release_capture` | 現在の MCP セッションのキャプチャストアから、指定した 1 件・複数件またはすべての保持キャプチャを解放します。 |
-| `turboism.render.pick` | 選択や状態を変更せずに、明示的なキャンバス座標で表示中の ArtMesh とデフォーマをヒットテストします。 |
+| `turboism.render.pick` | 選択・パラメーター・Undo 履歴を変更せずに、明示的なキャンバス座標点または矩形領域（任意の分離ポーズパラメーター指定対応）で表示中の ArtMesh とデフォーマをヒットテストします。 |
 | `turboism.validation.check` | 事前スナップショットトークンなしで最大 64 個のアクティブモデルオブジェクトに対し、直接ワープ Jacobian 折り返し検査、ArtMesh トポロジー/重複検査、キーフォーム傾き連続性検査を実行します。 |
 | `turboism.validation.interval_scan` | パラメータ経路またはアニメーションタイムラインに沿って、中間ポーズの ArtMesh 反転・縮退・辺ストレッチおよび追跡頂点軌道偏差をラスタライズなしで適応二分スキャンする読み取り専用ツールです。 |
 | `turboism.validation.vts_audit` | `.vtube.json` を用いた決定論的 60Hz VTube Studio クローズドループ顔トラッキング監査（うなずき口漏れ、16 種極端ポーズでの片目白目漏れ、視線極性、高速瞬き・発話応答、ピッチ/眉ゲインの G-VTS1〜G-VTS5）を実行する読み取り専用ツールです。 |
@@ -533,6 +536,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | `turboism://environment/runtime-diagnostics` | 最近の、範囲が限定されサニタイズ済みの MCP ランタイム結果。 |
 | `turboism://host/editor-commands` | 現在利用できる対応 Editor コマンドと型付きリクエストスキーマ。 |
 | `turboism://external-app/status` | Cubism 5.1.00+ 外部アプリケーション WebSocket サーバーのライブ状態、アクティブセッション、認可済みクライアント概要（トークンはマスク済み）。 |
+| `turboism://active/modeling/solo` | アクティブな Cubism モデリングビューのソロ状態、対象オブジェクト ID、マスク色、一時ロック概要、および Cubism 5.3.00+ 表示制御フラグ。 |
 | `turboism://plugins/catalog` | インストール済みプラグインカタログのライブスナップショット（パス秘匿、`PluginLifecycleEvent` により自動通知）。 |
 | `turboism://plugins/dev-contract` | 機械可読なホストプラグイン開発契約（SDK/ホストバージョン、権限 ID、サービス型、ホットリロード前提条件）。 |
 | `turboism://guides/modeling-reference` | 同梱の Live2D Cubism リギング階層、命名規約、顔/頭/体ワークフロー、物理演算ルール、および MCP 実行ガイド（`text/markdown`）。 |
@@ -573,7 +577,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 241 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 244 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
@@ -658,6 +662,10 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.49
+
+- モデリングビューのソロモード操作ツール（`turboism.modeling.solo.read`、`turboism.modeling.solo.write`）と読み取り専用リソース `turboism://active/modeling/solo`（Cubism 5.3.00+ のソロ不透明度・カラー表示制御を含む）を追加しました。
 
 ### 0.68.48
 
