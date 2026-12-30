@@ -1,9 +1,13 @@
 package dev.turboism.adapter.cubism.service.clipmask;
 
+import dev.turboism.sdk.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.ArtMeshSnapshot;
 import dev.turboism.sdk.cubism.ClipMaskSnapshot;
+import dev.turboism.sdk.cubism.model.Alias;
+import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService;
 import dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService;
 import java.util.ArrayList;
@@ -14,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Runtime implementation of {@link CubismClipMaskService} over the verified
@@ -57,8 +62,8 @@ public final class CubismClipMaskServiceImpl implements CubismClipMaskService {
             final String guid = snapshot.targetMeshId();
             final String id = meshIndex.resolveId(guid);
             final String displayName = meshIndex.resolveDisplayName(guid);
-            final ClipMaskRecord record =
-                    new ClipMaskRecord(guid, id, displayName, snapshot.inverted(), snapshot.orderedMaskSourceIds());
+            final ClipMaskRecord record = new ClipMaskRecord(
+                    guid, id, displayName, snapshot.inverted(), snapshot.orderedMaskSourceIds(), snapshot.targetKind());
             byGuid.put(guid, new InternalClipMaskRecord(guid, record));
         }
         final List<ClipMaskRecord> records = new ArrayList<>(byGuid.size());
@@ -80,76 +85,185 @@ public final class CubismClipMaskServiceImpl implements CubismClipMaskService {
                         meshIndex.resolveId(maskGuid),
                         meshIndex.resolveDisplayName(maskGuid),
                         false,
-                        List.of()));
+                        List.of(),
+                        meshIndex.resolveTargetKind(maskGuid)));
             }
         }
         return records;
     }
 
     /**
-     * Best-effort display-name index, three levels: drawable (guid→name, guid→id) index from the
-     * active editor model first, then the mesh (id→name) join; each read fails closed to the
-     * next level, and a missing name falls back to the short GUID (first 8 characters).
+     * Best-effort display-name, ID, and target-kind index across drawables (ArtMesh), ArtPaths,
+     * Parts, Aliases, and the legacy mesh snapshot join; each branch fails closed independently so
+     * an unavailable surface (such as Aliases on Cubism 5.0–5.2) never blocks other targets.
      */
     private MeshIndex nameIndex() {
         final Map<String, String> namesByGuid = new LinkedHashMap<>();
         final Map<String, String> idsByGuid = new LinkedHashMap<>();
+        final Map<String, ClipMaskTargetKind> kindsByGuid = new LinkedHashMap<>();
         final Set<String> meshIds = new HashSet<>();
-        indexDrawables(namesByGuid, idsByGuid);
-        indexMeshes(namesByGuid, meshIds);
-        return new MeshIndex(namesByGuid, idsByGuid, meshIds);
+        final dev.turboism.sdk.cubism.model.CubismModel model = activeModelOrNull();
+        if (model != null) {
+            indexDrawables(model, namesByGuid, idsByGuid, kindsByGuid);
+            indexArtPaths(model, namesByGuid, idsByGuid, kindsByGuid);
+            indexParts(model, namesByGuid, idsByGuid, kindsByGuid);
+            indexAliases(model, namesByGuid, idsByGuid, kindsByGuid);
+        }
+        indexMeshes(namesByGuid, meshIds, kindsByGuid);
+        return new MeshIndex(namesByGuid, idsByGuid, kindsByGuid, meshIds);
     }
 
-    private void indexDrawables(final Map<String, String> namesByGuid, final Map<String, String> idsByGuid) {
+    private dev.turboism.sdk.cubism.model.CubismModel activeModelOrNull() {
         try {
-            final List<Drawable> drawables = modelAccess.active().drawables().all();
-            for (Drawable drawable : drawables) {
-                final String guid;
-                try {
-                    guid = drawable.guid();
-                } catch (RuntimeException unavailable) {
-                    continue; // per-drawable: guid unavailable -> skip this drawable
-                }
-                if (guid == null || guid.isBlank()) {
-                    continue;
-                }
-                String name;
-                try {
-                    name = drawable.name();
-                } catch (RuntimeException unavailable) {
-                    name = ""; // name unavailable -> do not block the mesh join fallback
-                }
-                if (!name.isBlank()) {
-                    namesByGuid.putIfAbsent(guid, name);
-                }
-                String id;
-                try {
-                    id = drawable.id() == null ? "" : drawable.id().value();
-                } catch (RuntimeException unavailable) {
-                    id = ""; // id unavailable -> do not block name collection
-                }
-                if (!id.isBlank()) {
-                    idsByGuid.putIfAbsent(guid, id);
-                }
-            }
+            return modelAccess.active();
         } catch (RuntimeException unavailable) {
-            // ponytail: drawables read unavailable -> mesh join fallback, matching legacy behavior
+            return null;
         }
     }
 
-    private void indexMeshes(final Map<String, String> namesByGuid, final Set<String> meshIds) {
+    private void indexDrawables(
+            final dev.turboism.sdk.cubism.model.CubismModel model,
+            final Map<String, String> namesByGuid,
+            final Map<String, String> idsByGuid,
+            final Map<String, ClipMaskTargetKind> kindsByGuid) {
+        try {
+            final List<Drawable> drawables = model.drawables().all();
+            for (Drawable drawable : drawables) {
+                indexEntry(
+                        drawable::guid,
+                        drawable::name,
+                        () -> drawable.id() == null ? "" : drawable.id().value(),
+                        ClipMaskTargetKind.ART_MESH,
+                        namesByGuid,
+                        idsByGuid,
+                        kindsByGuid);
+            }
+        } catch (RuntimeException unavailable) {
+            // drawables read unavailable -> continue with remaining target kinds and mesh join fallback
+        }
+    }
+
+    private void indexArtPaths(
+            final dev.turboism.sdk.cubism.model.CubismModel model,
+            final Map<String, String> namesByGuid,
+            final Map<String, String> idsByGuid,
+            final Map<String, ClipMaskTargetKind> kindsByGuid) {
+        try {
+            final List<ArtPath> artPaths = model.artPaths().all();
+            for (ArtPath artPath : artPaths) {
+                indexEntry(
+                        artPath::guid,
+                        artPath::name,
+                        () -> artPath.id() == null ? "" : artPath.id().value(),
+                        ClipMaskTargetKind.ART_PATH,
+                        namesByGuid,
+                        idsByGuid,
+                        kindsByGuid);
+            }
+        } catch (RuntimeException unavailable) {
+            // artPaths read unavailable -> continue with remaining target kinds
+        }
+    }
+
+    private void indexParts(
+            final dev.turboism.sdk.cubism.model.CubismModel model,
+            final Map<String, String> namesByGuid,
+            final Map<String, String> idsByGuid,
+            final Map<String, ClipMaskTargetKind> kindsByGuid) {
+        try {
+            final List<Part> parts = model.parts().all();
+            for (Part part : parts) {
+                indexEntry(
+                        part::guid,
+                        part::name,
+                        () -> part.id() == null ? "" : part.id().value(),
+                        ClipMaskTargetKind.PART,
+                        namesByGuid,
+                        idsByGuid,
+                        kindsByGuid);
+            }
+        } catch (RuntimeException unavailable) {
+            // parts read unavailable -> continue with remaining target kinds
+        }
+    }
+
+    private void indexAliases(
+            final dev.turboism.sdk.cubism.model.CubismModel model,
+            final Map<String, String> namesByGuid,
+            final Map<String, String> idsByGuid,
+            final Map<String, ClipMaskTargetKind> kindsByGuid) {
+        try {
+            final List<Alias> aliases = model.aliases().all();
+            for (Alias alias : aliases) {
+                indexEntry(
+                        alias::guid,
+                        alias::name,
+                        () -> alias.id() == null ? "" : alias.id().value(),
+                        ClipMaskTargetKind.ALIAS,
+                        namesByGuid,
+                        idsByGuid,
+                        kindsByGuid);
+            }
+        } catch (RuntimeException unavailable) {
+            // aliases read unavailable (e.g. Cubism 5.0-5.2) -> degrade safely
+        }
+    }
+
+    private static void indexEntry(
+            final Supplier<String> guidSupplier,
+            final Supplier<String> nameSupplier,
+            final Supplier<String> idSupplier,
+            final ClipMaskTargetKind targetKind,
+            final Map<String, String> namesByGuid,
+            final Map<String, String> idsByGuid,
+            final Map<String, ClipMaskTargetKind> kindsByGuid) {
+        final String guid;
+        try {
+            guid = guidSupplier.get();
+        } catch (RuntimeException unavailable) {
+            return;
+        }
+        if (guid == null || guid.isBlank()) {
+            return;
+        }
+        kindsByGuid.putIfAbsent(guid, targetKind);
+        String name;
+        try {
+            name = nameSupplier.get();
+        } catch (RuntimeException unavailable) {
+            name = "";
+        }
+        if (name != null && !name.isBlank()) {
+            namesByGuid.putIfAbsent(guid, name);
+        }
+        String id;
+        try {
+            id = idSupplier.get();
+        } catch (RuntimeException unavailable) {
+            id = "";
+        }
+        if (id != null && !id.isBlank()) {
+            idsByGuid.putIfAbsent(guid, id);
+        }
+    }
+
+    private void indexMeshes(
+            final Map<String, String> namesByGuid,
+            final Set<String> meshIds,
+            final Map<String, ClipMaskTargetKind> kindsByGuid) {
         try {
             final List<ArtMeshSnapshot> meshes = readService.meshes();
             if (meshes != null) {
                 for (ArtMeshSnapshot mesh : meshes) {
                     if (mesh != null && mesh.id() != null && !mesh.id().isBlank()) {
                         namesByGuid.putIfAbsent(mesh.id(), mesh.name() == null ? "" : mesh.name());
+                        kindsByGuid.putIfAbsent(mesh.id(), ClipMaskTargetKind.ART_MESH);
                         meshIds.add(mesh.id());
                     }
                 }
             }
         } catch (RuntimeException unavailable) {
-            // ponytail: mesh read unavailable -> short-GUID fallback, matching legacy behavior
+            // mesh read unavailable -> short-GUID fallback, matching legacy behavior
         }
     }
 
@@ -159,23 +273,28 @@ public final class CubismClipMaskServiceImpl implements CubismClipMaskService {
     private static final class MeshIndex {
         private final Map<String, String> namesByGuid;
         private final Map<String, String> idsByGuid;
+        private final Map<String, ClipMaskTargetKind> kindsByGuid;
         private final Set<String> meshIds;
 
         MeshIndex(
-                final Map<String, String> namesByGuid, final Map<String, String> idsByGuid, final Set<String> meshIds) {
+                final Map<String, String> namesByGuid,
+                final Map<String, String> idsByGuid,
+                final Map<String, ClipMaskTargetKind> kindsByGuid,
+                final Set<String> meshIds) {
             this.namesByGuid = namesByGuid;
             this.idsByGuid = idsByGuid;
+            this.kindsByGuid = kindsByGuid;
             this.meshIds = meshIds;
         }
 
         /**
-         * Real mesh id from the drawables index, then the legacy unit path (id==guid when the
+         * Real object id from the model index, then the legacy unit path (id==guid when the
          * guid is a joined mesh id), then empty.
          */
         String resolveId(final String guid) {
-            final String drawableId = idsByGuid.get(guid);
-            if (drawableId != null && !drawableId.isBlank()) {
-                return drawableId;
+            final String objectId = idsByGuid.get(guid);
+            if (objectId != null && !objectId.isBlank()) {
+                return objectId;
             }
             return meshIds.contains(guid) ? guid : "";
         }
@@ -186,6 +305,10 @@ public final class CubismClipMaskServiceImpl implements CubismClipMaskService {
                 return name;
             }
             return guid.length() <= 8 ? guid : guid.substring(0, 8);
+        }
+
+        ClipMaskTargetKind resolveTargetKind(final String guid) {
+            return kindsByGuid.getOrDefault(guid, ClipMaskTargetKind.ART_MESH);
         }
     }
 }
