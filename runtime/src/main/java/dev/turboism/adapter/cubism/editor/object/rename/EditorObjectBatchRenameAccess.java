@@ -20,7 +20,7 @@ import java.util.Objects;
  */
 public final class EditorObjectBatchRenameAccess implements AutoCloseable {
 
-    private static final String OPERATION_ID = "editor.object.hierarchy.edit";
+    private static final String OPERATION_ID = "cubism.hierarchy.write";
     private static final String SET_NAME_ACTION = "Set Name: ";
 
     private final VerifiedMemberResolver resolver;
