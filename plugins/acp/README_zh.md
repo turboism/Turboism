@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.37
+version: 0.68.38
 kind: feature
 status: preview
 delivery: store-candidate
@@ -21,7 +21,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.37` |
+| 版本 | `0.68.38` |
 | 插件 ID | `dev.turboism.plugin.acp` |
 | 分类 | `integration` |
 | 标签 | automation, acp, agent |
@@ -159,6 +159,12 @@ OpenCode 1.15.13 在模型接口返回鉴权错误时，可能只返回 `end_tur
 - **无法加载会话**：保存的持久会话可能已失效；插件会自动回退到新会话。
 
 ## 更新日志
+
+### 0.68.38
+
+- 从右键菜单或左滑操作删除会话前增加确认对话框，针对已置顶会话显示醒目警告并默认聚焦取消按钮。
+- 将会话导出为 Markdown 时，若目标文件已存在则弹出覆盖确认对话框。
+- 在侧边栏搜索空状态中新增 **清除搜索** 按钮，便于快速重置无匹配结果的搜索词。
 
 ### 0.68.37
 

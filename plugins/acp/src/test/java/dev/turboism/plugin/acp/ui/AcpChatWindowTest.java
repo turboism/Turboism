@@ -400,7 +400,7 @@ final class AcpChatWindowTest {
                     final java.util.concurrent.atomic.AtomicBoolean approveDelete =
                             new java.util.concurrent.atomic.AtomicBoolean(false);
                     final java.util.List<String> prompted = new java.util.ArrayList<>();
-                    window.setDeleteSessionConfirmerForTest(item -> {
+                    window.sessionPresenter.setDeleteSessionConfirmerForTest(item -> {
                         prompted.add(item.sessionId());
                         return approveDelete.get();
                     });

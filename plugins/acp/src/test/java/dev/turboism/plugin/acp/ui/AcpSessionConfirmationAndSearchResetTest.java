@@ -69,7 +69,7 @@ final class AcpSessionConfirmationAndSearchResetTest {
                 final AcpChatWindow.SessionItem normal =
                         new AcpChatWindow.SessionItem("s1", "Alpha Session", "now", "", "", false);
                 final AtomicInteger normalConfirmCount = new AtomicInteger();
-                final JDialog normalDialog = window.createDeleteSessionDialog(
+                final JDialog normalDialog = window.sessionPresenter.createDeleteSessionDialog(
                         window.agentFrameForTest(), normal, normalConfirmCount::incrementAndGet);
                 try {
                     assertEquals("turboism-acp.delete-session-dialog", normalDialog.getName());
@@ -104,7 +104,7 @@ final class AcpSessionConfirmationAndSearchResetTest {
                 final AcpChatWindow.SessionItem pinned =
                         new AcpChatWindow.SessionItem("s2", "Pinned Rig Debug", "now", "", "", true);
                 final AtomicInteger pinnedConfirmCount = new AtomicInteger();
-                final JDialog pinnedDialog = window.createDeleteSessionDialog(
+                final JDialog pinnedDialog = window.sessionPresenter.createDeleteSessionDialog(
                         window.agentFrameForTest(), pinned, pinnedConfirmCount::incrementAndGet);
                 try {
                     final JTextArea message = findNamed(
@@ -146,7 +146,7 @@ final class AcpSessionConfirmationAndSearchResetTest {
                     final List<AcpChatWindow.SessionItem> prompted = new ArrayList<>();
                     final AtomicBoolean approve = new AtomicBoolean(false);
                     window.bindSessionDeletion(deleted::add);
-                    window.setDeleteSessionConfirmerForTest(item -> {
+                    window.sessionPresenter.setDeleteSessionConfirmerForTest(item -> {
                         prompted.add(item);
                         return approve.get();
                     });
@@ -187,7 +187,7 @@ final class AcpSessionConfirmationAndSearchResetTest {
             final AcpChatWindow window = new AcpChatWindow(i18n, "codex", "", "");
             try {
                 final AtomicInteger confirmed = new AtomicInteger();
-                final JDialog dialog = window.createExportOverwriteDialog(
+                final JDialog dialog = window.sessionPresenter.createExportOverwriteDialog(
                         window.agentFrameForTest(), "session-notes.md", confirmed::incrementAndGet);
                 try {
                     assertEquals("turboism-acp.export-overwrite-dialog", dialog.getName());

@@ -954,18 +954,6 @@ public final class AcpChatWindow implements AcpChatController.View {
         return sessionPresenter.createRenameSessionDialog(owner, item, onConfirm);
     }
 
-    JDialog createDeleteSessionDialog(final Window owner, final SessionItem item, final Runnable onConfirm) {
-        return sessionPresenter.createDeleteSessionDialog(owner, item, onConfirm);
-    }
-
-    JDialog createExportOverwriteDialog(final Window owner, final String fileName, final Runnable onConfirm) {
-        return sessionPresenter.createExportOverwriteDialog(owner, fileName, onConfirm);
-    }
-
-    void setDeleteSessionConfirmerForTest(final java.util.function.Predicate<SessionItem> confirmer) {
-        sessionPresenter.setDeleteSessionConfirmerForTest(confirmer);
-    }
-
     static String sessionDateTime(final String timestamp, final ZoneId zone) {
         return AcpWindowThemeSupport.sessionDateTime(timestamp, zone);
     }
