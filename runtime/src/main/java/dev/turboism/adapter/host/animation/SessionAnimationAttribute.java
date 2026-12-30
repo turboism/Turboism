@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
 
 /**
@@ -92,6 +93,71 @@ public final class SessionAnimationAttribute
     @Override
     public void setEditable(final boolean editable) {
         lease.guardedVoid(() -> delegate.setEditable(editable));
+    }
+
+    @Override
+    public boolean freezeMode() {
+        return lease.guarded(delegate::freezeMode);
+    }
+
+    @Override
+    public void setFreezeMode(final boolean freezeMode) {
+        lease.guardedVoid(() -> delegate.setFreezeMode(freezeMode));
+    }
+
+    @Override
+    public boolean shyMode() {
+        return lease.guarded(delegate::shyMode);
+    }
+
+    @Override
+    public void setShyMode(final boolean shyMode) {
+        lease.guardedVoid(() -> delegate.setShyMode(shyMode));
+    }
+
+    @Override
+    public AdaptType adaptType() {
+        return lease.guarded(delegate::adaptType);
+    }
+
+    @Override
+    public void setAdaptType(final AdaptType adaptType) {
+        lease.guardedVoid(() -> delegate.setAdaptType(adaptType));
+    }
+
+    @Override
+    public boolean repeat() {
+        return lease.guarded(delegate::repeat);
+    }
+
+    @Override
+    public void setRepeat(final boolean repeat) {
+        lease.guardedVoid(() -> delegate.setRepeat(repeat));
+    }
+
+    @Override
+    public OptionalDouble repeatMin() {
+        return lease.guarded(delegate::repeatMin);
+    }
+
+    @Override
+    public OptionalDouble repeatMax() {
+        return lease.guarded(delegate::repeatMax);
+    }
+
+    @Override
+    public void setRepeatRange(final float min, final float max) {
+        lease.guardedVoid(() -> delegate.setRepeatRange(min, max));
+    }
+
+    @Override
+    public boolean readOnly() {
+        return lease.guarded(delegate::readOnly);
+    }
+
+    @Override
+    public void setReadOnly(final boolean readOnly) {
+        lease.guardedVoid(() -> delegate.setReadOnly(readOnly));
     }
 
     @Override
