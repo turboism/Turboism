@@ -91,7 +91,6 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
     public static final String STATS_PROPERTY = "turboism.clip-mask-dedupe.stats";
 
     private static final int MAX_HELD_LEASES = 128;
-    private static final int MAX_FRAME_RENDERERS = 4096;
     private static final int MAX_CACHED_SCALES = 16;
     private static final long DIGEST_LENGTH_MULTIPLIER = 31L;
     private static final Object[] EMPTY_MASKS = new Object[0];
@@ -101,13 +100,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
     private final ClassLoader loader;
 
     // Resolved host members
-    private final Class<?> clippingType;
-    private final MethodHandle getValidMasks;
-    private final MethodHandle isRemove;
     private final MethodHandle getInvert;
-    private final MethodHandle getEntity;
-    private final MethodHandle getComponents;
-    private final MethodHandle getComponentList;
     private final MethodHandle getCurMaterial;
     private final MethodHandle setTexture;
     private final MethodHandle setVector2;
@@ -126,10 +119,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
     // Per-frame and cross-frame caches (host rendering is single-threaded)
     final DigestTable currentFrameMasks = new DigestTable(64);
     final ArrayDeque<CachedMaskEntry> maskEntryPool = new ArrayDeque<>(16);
-    private final DualWeakIdentityMap<ResolvedClip> resolvedRenderers =
-            new DualWeakIdentityMap<>(ResolvedClip.class, 64, 8192, ResolvedClip::onEvict);
-    private final ArrayList<ResolvedClip> touchedClips = new ArrayList<>(64);
-    private final Set<Object> noClipThisFrame = Collections.newSetFromMap(new IdentityHashMap<>(64));
+    private final ClipMaskRendererResolver rendererResolver;
     private final Set<Object> heldLeases = Collections.newSetFromMap(new IdentityHashMap<>(64));
     private final ArrayList<Object> heldLeaseList = new ArrayList<>(16);
     private final long[] scaleKeys = new long[MAX_CACHED_SCALES];
@@ -138,11 +128,10 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
     private int nextScaleEvictIndex;
     private Object pendingRenderSystem;
     private Object pendingRenderer;
-    private ResolvedClip pendingResolved;
+    private ClipMaskRendererResolver.ResolvedClip pendingResolved;
     private long pendingFrameKey;
     private boolean pendingValid;
     private final ThreadLocal<int[]> renderDepth = ThreadLocal.withInitial(() -> new int[1]);
-    private long frameGeneration = 1L;
 
     // Metrics
     private final LongAdder frames = new LongAdder();
@@ -162,51 +151,6 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
     private final Runnable frameEnter = this::onFrameEnter;
     private final Runnable frameBoundary = this::onFrameBoundaryExit;
     private final Supplier<Map<String, Long>> statistics = this::snapshot;
-
-    /**
-     * One renderer's cross-frame structural clip state and reusable mask-snapshot buffer.
-     *
-     * <p>The {@code GClipping} component is held weakly so host reverse references cannot keep an
-     * {@code AGRenderer} alive. {@link #lastValidatedFrame} ensures {@code isRemove} is checked
-     * once per frame; {@link #masks} retains its allocated capacity across frames while its active
-     * slots are nulled at every frame boundary so no strong {@code GEntity} reference survives.</p>
-     */
-    private static final class ResolvedClip {
-        DualWeakIdentityMap.SecondaryRef clippingRef;
-        boolean remove;
-        long lastValidatedFrame;
-        boolean touchedThisFrame;
-        Object[] masks;
-        int maskCount;
-        long digest;
-
-        ResolvedClip(final boolean remove, final long frameGeneration) {
-            this.remove = remove;
-            this.lastValidatedFrame = frameGeneration;
-            this.masks = EMPTY_MASKS;
-            this.maskCount = 0;
-            this.digest = 0L;
-        }
-
-        Object clipping() {
-            final DualWeakIdentityMap.SecondaryRef ref = clippingRef;
-            return ref == null ? null : ref.get();
-        }
-
-        void onEvict() {
-            clearMasks();
-            clippingRef = null;
-        }
-
-        void clearMasks() {
-            if (maskCount > 0) {
-                Arrays.fill(masks, 0, maskCount, null);
-                maskCount = 0;
-            }
-            digest = 0L;
-            touchedThisFrame = false;
-        }
-    }
 
     static final class CachedMaskEntry {
         private Object renderSystem;
@@ -324,17 +268,18 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
 
         renderSystemLease = binder.field("renderSystemLease");
 
-        clippingType = binder.loadClass("clipping");
-        getValidMasks = binder.virtual(clippingType, "clippingValidMasks", objectUnary);
-        isRemove = binder.virtual(clippingType, "clippingIsRemove", booleanUnary);
+        final Class<?> clippingType = binder.loadClass("clipping");
+        final MethodHandle getValidMasks = binder.virtual(clippingType, "clippingValidMasks", objectUnary);
+        final MethodHandle isRemove = binder.virtual(clippingType, "clippingIsRemove", booleanUnary);
         getInvert = binder.virtual(clippingType, "clippingGetInvert", booleanUnary);
 
         final Class<?> rendererClass = binder.loadClass("renderer");
-        getEntity = binder.virtual(rendererClass, "rendererGetEntity", objectUnary);
+        final MethodHandle getEntity = binder.virtual(rendererClass, "rendererGetEntity", objectUnary);
         getCurMaterial = binder.virtual(rendererClass, "rendererGetCurMaterial", objectUnary);
 
         final Class<?> entityClass = binder.loadClass("entity");
         final MethodHandle boundComponents = binder.optionalVirtual(entityClass, "entityGetComponents", objectUnary);
+        final MethodHandle getComponents;
         final Class<?> componentsType;
         if (boundComponents != null) {
             getComponents = boundComponents;
@@ -344,7 +289,10 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             getComponents = HostHandles.virtual(componentsMethod, objectUnary);
             componentsType = componentsMethod.getReturnType();
         }
-        getComponentList = resolveComponentListHandle(binder, componentsType);
+        final MethodHandle getComponentList =
+                ClipMaskRendererResolver.resolveComponentListHandle(binder, componentsType);
+        rendererResolver = new ClipMaskRendererResolver(
+                clippingType, getValidMasks, isRemove, getEntity, getComponents, getComponentList);
 
         setTexture = binder.virtual(
                 "materialSetTexture", MethodType.methodType(void.class, Object.class, String.class, Object.class));
@@ -487,7 +435,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         clearPendingPass();
         maskEntryPool.clear();
         clearScaleCache();
-        resolvedRenderers.clear();
+        rendererResolver.clear();
         renderDepth.remove();
         if (current == this) current = null;
     }
@@ -506,7 +454,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         map.put("dedupeMisses", dedupeMisses.sum());
         map.put("distinctMaskSets", distinctMaskSets.sum());
         map.put("heldPeak", heldPeak.get());
-        map.put("cachedRenderers", (long) resolvedRenderers.size());
+        map.put("cachedRenderers", (long) rendererResolver.cachedRendererCount());
         map.put("failures", failures.sum());
         return Map.copyOf(map);
     }
@@ -520,7 +468,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         clearPendingPass();
         if (!active.get() || renderSystem == null || renderer == null) return false;
         try {
-            final ResolvedClip resolved = resolveRenderer(renderer);
+            final ClipMaskRendererResolver.ResolvedClip resolved = rendererResolver.resolve(renderer);
             if (resolved == null || resolved.maskCount == 0) return false;
             final Object clipping = resolved.clipping();
             if (clipping == null) return false;
@@ -535,21 +483,22 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
                     dedupeHits.increment();
                     return true;
                 }
-            } else {
+            }
+            final ClipMaskScissorBridge scissorBridge = scissor;
+            if (scissorBridge != null) {
+                scissorBridge.beganPass(renderSystem, renderer, resolved.masks, resolved.maskCount);
+            }
+            if (cached == null) {
                 pendingRenderSystem = renderSystem;
                 pendingRenderer = renderer;
                 pendingResolved = resolved;
                 pendingFrameKey = frameKey;
                 pendingValid = true;
             }
-            final ClipMaskScissorBridge scissorBridge = scissor;
-            if (scissorBridge != null) {
-                scissorBridge.beganPass(renderSystem, renderer, resolved.masks, resolved.maskCount);
-            }
             return false;
         } catch (Throwable failure) {
-            clearPendingPass();
             FatalErrors.rethrowIfFatal(failure);
+            clearPendingPass();
             reportFailure("onPassEntry", failure);
             return false;
         }
@@ -559,7 +508,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
     private void onPassExit(final Object renderSystem, final Object renderer) {
         final boolean matchedPending =
                 pendingValid && pendingRenderSystem == renderSystem && pendingRenderer == renderer;
-        final ResolvedClip pendingClip = matchedPending ? pendingResolved : null;
+        final ClipMaskRendererResolver.ResolvedClip pendingClip = matchedPending ? pendingResolved : null;
         final long pendingKey = matchedPending ? pendingFrameKey : 0L;
         clearPendingPass();
 
@@ -569,14 +518,14 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         try {
             final Object lease = renderSystemLease.get(renderSystem);
             if (lease == null) return;
-            final ResolvedClip resolved;
+            final ClipMaskRendererResolver.ResolvedClip resolved;
             final long frameKey;
             if (pendingClip != null) {
                 resolved = pendingClip;
                 if (resolved.maskCount == 0) return;
                 frameKey = pendingKey;
             } else {
-                resolved = resolveRenderer(renderer);
+                resolved = rendererResolver.resolve(renderer);
                 if (resolved == null || resolved.maskCount == 0) return;
                 frameKey = frameMaskKey(renderSystem, resolved.digest);
                 if (frameMask(frameKey, renderSystem, resolved.masks, resolved.maskCount) != null) return;
@@ -658,13 +607,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             heldLeaseList.clear();
             heldLeases.clear();
             currentFrameMasks.clearAndRecycle(maskEntryPool, MAX_HELD_LEASES);
-            for (int index = 0, count = touchedClips.size(); index < count; index++) {
-                touchedClips.get(index).clearMasks();
-            }
-            touchedClips.clear();
-            noClipThisFrame.clear();
-            resolvedRenderers.expungeAll();
-            frameGeneration++;
+            rendererResolver.onFrameBoundary();
             frames.increment();
             if (scissorBridge != null) scissorBridge.endedFrame();
         }
@@ -722,154 +665,6 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         return entry;
     }
 
-    /**
-     * Resolves the renderer's clipping component via the cross-frame weak cache and refreshes its
-     * mask digest.
-     *
-     * <p>Each cached entry validates {@code clippingRef.get() != null} and {@code !isRemove} once
-     * per frame generation; if the clipping was collected or marked removed, this falls back to
-     * {@link #findClipping(Object)} immediately to pick up a replaced component. Renderers without
-     * a clipping component are memoized only for the current frame so newly added clipping
-     * components take effect on the next frame. The mask list is re-read on every consult and
-     * compared against the reused snapshot array without iterators.</p>
-     */
-    private ResolvedClip resolveRenderer(final Object renderer) throws Throwable {
-        final long generation = frameGeneration;
-        ResolvedClip resolved = resolvedRenderers.get(renderer);
-        Object clipping;
-        if (resolved == null) {
-            if (noClipThisFrame.contains(renderer)) return null;
-            clipping = findClipping(renderer);
-            if (clipping == null) {
-                recordNoClip(renderer);
-                return null;
-            }
-            final boolean removed = (boolean) isRemove.invokeExact(clipping);
-            if (resolvedRenderers.size() >= MAX_FRAME_RENDERERS) {
-                resolvedRenderers.expungeAll();
-                if (resolvedRenderers.size() >= MAX_FRAME_RENDERERS) {
-                    resolvedRenderers.clear();
-                }
-            }
-            resolved = new ResolvedClip(removed, generation);
-            resolved.clippingRef = resolvedRenderers.put(renderer, clipping, resolved);
-            if (removed) return null;
-        } else if (resolved.lastValidatedFrame != generation) {
-            clipping = resolved.clipping();
-            if (clipping == null || (boolean) isRemove.invokeExact(clipping)) {
-                final Object freshClipping = findClipping(renderer);
-                if (freshClipping == null) {
-                    resolvedRenderers.remove(renderer);
-                    recordNoClip(renderer);
-                    return null;
-                }
-                final boolean freshRemoved =
-                        (freshClipping == clipping) || (boolean) isRemove.invokeExact(freshClipping);
-                updateResolvedClipping(renderer, resolved, freshClipping, freshRemoved, generation);
-                if (freshRemoved) {
-                    resolved.clearMasks();
-                    return null;
-                }
-                clipping = freshClipping;
-            } else {
-                resolved.remove = false;
-                resolved.lastValidatedFrame = generation;
-            }
-        } else {
-            if (resolved.remove) return null;
-            clipping = resolved.clipping();
-            if (clipping == null) {
-                final Object freshClipping = findClipping(renderer);
-                if (freshClipping == null) {
-                    resolvedRenderers.remove(renderer);
-                    recordNoClip(renderer);
-                    return null;
-                }
-                final boolean freshRemoved = (boolean) isRemove.invokeExact(freshClipping);
-                updateResolvedClipping(renderer, resolved, freshClipping, freshRemoved, generation);
-                if (freshRemoved) {
-                    resolved.clearMasks();
-                    return null;
-                }
-                clipping = freshClipping;
-            }
-        }
-
-        final Object masksValue = getValidMasks.invokeExact(clipping);
-        final List<?> masks = masksValue instanceof List<?> list ? list : List.of();
-        if (!masksMatch(masks, resolved.masks, resolved.maskCount)) {
-            snapshotMasks(masks, resolved);
-            if (resolved.maskCount > 0 && !resolved.touchedThisFrame) {
-                resolved.touchedThisFrame = true;
-                touchedClips.add(resolved);
-            }
-            resolved.digest = digestOf(masks);
-        }
-        return resolved;
-    }
-
-    private void updateResolvedClipping(
-            final Object renderer,
-            final ResolvedClip resolved,
-            final Object clipping,
-            final boolean remove,
-            final long generation) {
-        if (resolved.clipping() == clipping) {
-            resolved.remove = remove;
-            resolved.lastValidatedFrame = generation;
-            return;
-        }
-        DualWeakIdentityMap.SecondaryRef ref = resolvedRenderers.updateSecondary(renderer, resolved, clipping);
-        if (ref == null) {
-            ref = resolvedRenderers.put(renderer, clipping, resolved);
-        }
-        resolved.clippingRef = ref;
-        resolved.remove = remove;
-        resolved.lastValidatedFrame = generation;
-    }
-
-    private void recordNoClip(final Object renderer) {
-        if (noClipThisFrame.size() >= MAX_FRAME_RENDERERS) {
-            noClipThisFrame.clear();
-        }
-        noClipThisFrame.add(renderer);
-    }
-
-    private static MethodHandle resolveComponentListHandle(
-            final HostTableHandleBinder binder, final Class<?> componentsType) {
-        if (componentsType == null) {
-            return null;
-        }
-        try {
-            return binder.optionalVirtual(
-                    componentsType, "componentsGetList", MethodType.methodType(Object.class, Object.class));
-        } catch (ReflectiveOperationException ignored) {
-            // Test stubs may implement Iterable directly on the components container.
-            return null;
-        }
-    }
-
-    private Object findClipping(final Object renderer) throws Throwable {
-        final Object entity = getEntity.invokeExact(renderer);
-        if (entity == null) return null;
-        final Object components = getComponents.invokeExact(entity);
-        if (components == null) return null;
-        final Object container = getComponentList != null ? getComponentList.invokeExact(components) : components;
-        if (container instanceof List<?> list && container instanceof RandomAccess) {
-            for (int index = 0, size = list.size(); index < size; index++) {
-                final Object component = list.get(index);
-                if (clippingType.isInstance(component)) return component;
-            }
-            return null;
-        }
-        if (container instanceof Iterable<?> iterable) {
-            for (final Object component : iterable) {
-                if (clippingType.isInstance(component)) return component;
-            }
-        }
-        return null;
-    }
-
     private void applyMaterialSettings(final Object curMaterial, final Object clipping, final CachedMaskEntry cached)
             throws Throwable {
         setTexture.invokeExact(curMaterial, "_ClippingMaskTex", cached.renderTexture());
@@ -898,51 +693,6 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
 
     static long frameMaskKey(final Object renderSystem, final long digest) {
         return HashMix64.fnv1a(digest, System.identityHashCode(renderSystem) * HashMix64.SPLITMIX_GAMMA);
-    }
-
-    private static boolean masksMatch(final List<?> masks, final Object[] snapshot, final int count) {
-        if (masks.size() != count) return false;
-        if (masks instanceof RandomAccess) {
-            for (int index = 0; index < count; index++) {
-                final Object item = masks.get(index);
-                final Object cached = snapshot[index];
-                if (item != cached && !Objects.equals(item, cached)) return false;
-            }
-            return true;
-        }
-        int index = 0;
-        for (final Object item : masks) {
-            final Object cached = snapshot[index++];
-            if (item != cached && !Objects.equals(item, cached)) return false;
-        }
-        return true;
-    }
-
-    private static void snapshotMasks(final List<?> masks, final ResolvedClip resolved) {
-        final int count = masks.size();
-        if (count == 0) {
-            if (resolved.maskCount > 0) {
-                Arrays.fill(resolved.masks, 0, resolved.maskCount, null);
-                resolved.maskCount = 0;
-            }
-            return;
-        }
-        if (resolved.masks.length < count) {
-            resolved.masks = new Object[count];
-        } else if (resolved.maskCount > count) {
-            Arrays.fill(resolved.masks, count, resolved.maskCount, null);
-        }
-        if (masks instanceof RandomAccess) {
-            for (int index = 0; index < count; index++) {
-                resolved.masks[index] = masks.get(index);
-            }
-        } else {
-            int index = 0;
-            for (final Object item : masks) {
-                resolved.masks[index++] = item;
-            }
-        }
-        resolved.maskCount = count;
     }
 
     static long digestOf(final List<?> masks) {
