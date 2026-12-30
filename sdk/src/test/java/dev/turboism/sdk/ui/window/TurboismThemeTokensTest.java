@@ -129,6 +129,35 @@ class TurboismThemeTokensTest {
                 TurboismThemeTokens.blockquoteHex(UiHostColorMode.DARK));
     }
 
+    @Test
+    void blendsColorsAndResolvesUiManagerFallbacks() {
+        assertEquals(new Color(0, 0, 0), TurboismThemeTokens.blend(Color.BLACK, Color.WHITE, 1.0));
+        assertEquals(new Color(255, 255, 255), TurboismThemeTokens.blend(Color.BLACK, Color.WHITE, 0.0));
+        assertEquals(new Color(128, 128, 128), TurboismThemeTokens.blend(Color.BLACK, Color.WHITE, 0.5));
+        assertEquals(new Color(0, 0, 0), TurboismThemeTokens.blend(Color.BLACK, Color.WHITE, 2.0));
+        assertEquals(new Color(255, 255, 255), TurboismThemeTokens.blend(Color.BLACK, Color.WHITE, -1.0));
+        assertThrows(NullPointerException.class, () -> TurboismThemeTokens.blend(null, Color.WHITE, 0.5));
+        assertThrows(NullPointerException.class, () -> TurboismThemeTokens.blend(Color.BLACK, null, 0.5));
+
+        final String primaryKey = "TurboismThemeTokensTest.primary";
+        final String fallbackKey = "TurboismThemeTokensTest.fallback";
+        final Color defaultColor = new Color(0x112233);
+        final Color fallbackColor = new Color(0x445566);
+        final Color primaryColor = new Color(0x778899);
+        try {
+            UIManager.put(primaryKey, null);
+            UIManager.put(fallbackKey, null);
+            assertEquals(defaultColor, TurboismThemeTokens.resolveColor(primaryKey, fallbackKey, defaultColor));
+            UIManager.put(fallbackKey, fallbackColor);
+            assertEquals(fallbackColor, TurboismThemeTokens.resolveColor(primaryKey, fallbackKey, defaultColor));
+            UIManager.put(primaryKey, primaryColor);
+            assertEquals(primaryColor, TurboismThemeTokens.resolveColor(primaryKey, fallbackKey, defaultColor));
+        } finally {
+            UIManager.put(primaryKey, null);
+            UIManager.put(fallbackKey, null);
+        }
+    }
+
     private static void assertBannerPolarity(final TurboismThemeTokens.BannerColors banner, final boolean dark) {
         assertEquals(dark, TurboismThemeTokens.isDark(banner.background()));
         assertEquals(!dark, TurboismThemeTokens.isDark(banner.foreground()));

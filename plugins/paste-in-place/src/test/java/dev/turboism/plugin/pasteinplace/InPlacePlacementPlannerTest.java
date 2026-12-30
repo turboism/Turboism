@@ -5,6 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.pasteinplace.model.InPlacePlacementPlanner;
+import dev.turboism.plugin.pasteinplace.model.PaletteTree;
+import dev.turboism.plugin.pasteinplace.model.PlacementPlan;
+import dev.turboism.plugin.pasteinplace.model.TargetMatcher;
+import dev.turboism.plugin.pasteinplace.service.InPlacePasteService;
 import dev.turboism.sdk.cubism.edit.EditObjectKind;
 import dev.turboism.sdk.cubism.edit.EditObjectNode;
 import dev.turboism.sdk.cubism.id.ModelObjectId;

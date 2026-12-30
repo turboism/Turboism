@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.recent-project-board
-version: 0.68.16
+version: 0.68.17
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.16` |
+| 版本 | `0.68.17` |
 | 插件 ID | `dev.turboism.plugin.recent-project-board` |
 | 分类 | `workflow` |
 | 标签 | recent-files, preview, viewport, navigation |
@@ -121,6 +121,10 @@ interface: swing
 
 ## 更新日志
 
+
+### 0.68.17
+
+- 将插件内部重构为 `service/` 和 `ui/` 子包。
 ### 0.68.16
 
 - 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。

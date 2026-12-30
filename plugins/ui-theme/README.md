@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.uitheme
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Manages built-in and user theme packages and applies reviewed semantic appearanc
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.8` |
+| Version | `0.68.9` |
 | Plugin ID | `dev.turboism.plugin.uitheme` |
 | Category | `appearance` |
 | Tags | theme, colors, user-interface |
@@ -110,6 +110,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ## Changelog
 
+
+### 0.68.9
+
+- Migrate settings persistence to the shared `:plugins:shared:settings-binding` module.
 ### 0.68.8
 
 - Refresh the install-and-enable section so it states the current bundled and Plugin Market delivery.
