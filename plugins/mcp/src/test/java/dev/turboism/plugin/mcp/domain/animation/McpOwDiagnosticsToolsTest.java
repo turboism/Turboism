@@ -36,8 +36,11 @@ final class McpOwDiagnosticsToolsTest {
 
         final Map<?, ?> stats = call(catalog, Map.of("action", "read_statistics"));
         assertEquals(true, stats.get("ok"));
+        assertEquals("Parameters: 42", stats.get("statisticsText"));
         assertEquals(42, stats.get("parameterCount"));
+        assertEquals(2, stats.get("offscreenCount"));
         assertEquals(3, stats.get("maxOffscreenDepth"));
+        assertEquals(true, stats.get("offscreenDepthSupported"));
 
         final Map<?, ?> order = call(catalog, Map.of("action", "read_render_order"));
         assertEquals(true, order.get("ok"));
@@ -46,6 +49,34 @@ final class McpOwDiagnosticsToolsTest {
         assertEquals(2, entries.size());
         assertEquals("DRAWABLE", ((Map<?, ?>) entries.get(0)).get("type"));
         assertEquals("OFFSCREEN", ((Map<?, ?>) entries.get(1)).get("type"));
+    }
+
+    @Test
+    void reportsNativeStatisticsAndNullOffscreenDepthOnPre5300Releases() {
+        final OwDiagnosticsService pre5300 = new OwDiagnosticsService() {
+            @Override
+            public DiagnosticsCapabilities capabilities() {
+                return new DiagnosticsCapabilities(true, false, false, "Pre-5.3.00");
+            }
+
+            @Override
+            public ModelStatisticsSnapshot readStatistics() {
+                return new ModelStatisticsSnapshot("Native Legacy Stats", 1024, 1024, 10, 4, 32, 0, null, false);
+            }
+
+            @Override
+            public RenderOrderSnapshot readRenderOrder() {
+                return new RenderOrderSnapshot(false, List.of(), "Pre-5.3.00");
+            }
+        };
+        final McpToolCatalog catalog =
+                new McpOwDiagnosticsTools(facade(pre5300), new McpExecutionBridge(directScheduler())).tools();
+
+        final Map<?, ?> stats = call(catalog, Map.of("action", "read_statistics"));
+        assertEquals(true, stats.get("ok"));
+        assertEquals("Native Legacy Stats", stats.get("statisticsText"));
+        assertEquals(false, stats.get("offscreenDepthSupported"));
+        assertEquals(null, stats.get("maxOffscreenDepth"));
     }
 
     @Test
