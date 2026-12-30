@@ -7,7 +7,11 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.cubism.model.BlendShapeOperations.*;
 import java.util.*;
+import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 /** Blend-shape snapshot, grid, and geometry helpers for {@link NativeBlendShapeBridge}. */
 abstract class BlendShapeProjectionSupport extends BlendShapeHostSupport {
@@ -25,6 +29,9 @@ abstract class BlendShapeProjectionSupport extends BlendShapeHostSupport {
             Map<String, Object> nativeFormsByGuid,
             Object nativeFormList,
             Object nativeTargetSet) {}
+
+    record TargetKeyContext(
+            MetadataRead beforeRead, MetadataSnapshot before, String paramGuid, String targetGuid, float key) {}
 
     /** Per-call parameter lookup index; never retained across EDT writes. */
     final class ParameterIndex {
@@ -66,6 +73,147 @@ abstract class BlendShapeProjectionSupport extends BlendShapeHostSupport {
         }
     }
 
+    void dispatchForTargetKey(float key, Consumer<TargetKeyContext> action) {
+        dispatchForTargetKey(key, true, ctx -> {
+            action.accept(ctx);
+            return null;
+        });
+    }
+
+    <R> R dispatchForTargetKey(float key, boolean requireWriteAdmission, Function<TargetKeyContext, R> action) {
+        return EditorHostThread.dispatch(LABEL, () -> {
+            if (requireWriteAdmission) {
+                admitDomain();
+            } else {
+                current.run();
+                EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
+            }
+            validateNonDefaultKey(key);
+            MetadataRead beforeRead = readMetadataWithoutLimits();
+            MetadataSnapshot before = beforeRead.snapshot();
+            String paramGuid = parameterGuid();
+            KeyMeta selected = before.keys().stream()
+                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
+                    .findFirst()
+                    .orElseThrow(NoSuchElementException::new);
+            return action.apply(new TargetKeyContext(beforeRead, before, paramGuid, selected.formGuid(), key));
+        });
+    }
+
+    Object resolveTargetForm(TargetKeyContext ctx) {
+        Object targetForm = ctx.beforeRead().nativeFormsByGuid().get(ctx.targetGuid());
+        if (targetForm == null) throw new NoSuchElementException();
+        return targetForm;
+    }
+
+    Object currentEditBaseMap(TargetKeyContext ctx, Object targetSet) {
+        return call(
+                MORPH_TARGET_EDIT_BASE_MAP, nativeMorphTarget(targetSet, ctx.paramGuid(), ctx.targetGuid(), ctx.key()));
+    }
+
+    Map<ParameterId, Float> readEditBaseParametersOrEmpty(Object baseMap, ParameterIndex parameterIndex) {
+        return baseMap == null ? Map.of() : readEditBaseParameters(baseMap, parameterIndex);
+    }
+
+    void mutateEditBaseParameters(
+            float key,
+            boolean requireBaseMap,
+            BiFunction<Object, ParameterIndex, Consumer<Object>> prepareMutation,
+            BiPredicate<Object, ParameterIndex> appliedBaseMap) {
+        dispatchForTargetKey(key, ctx -> {
+            var parameterIndex = new ParameterIndex();
+            Object baseMap = currentEditBaseMap(ctx, ctx.beforeRead().nativeTargetSet());
+            if (baseMap == null) {
+                if (requireBaseMap) throw unavailable("Morph target editBaseParameterMap is unavailable");
+                return;
+            }
+            Consumer<Object> mutation = prepareMutation.apply(baseMap, parameterIndex);
+            if (mutation == null) return;
+            Map<ParameterId, Float> beforeMap = readEditBaseParameters(baseMap, parameterIndex);
+            write(
+                    ctx.beforeRead(),
+                    () -> {
+                        Object currentBaseMap = currentEditBaseMap(ctx, call(TARGET_SET, source));
+                        if (currentBaseMap == null) {
+                            if (requireBaseMap) throw unavailable("Morph target editBaseParameterMap is unavailable");
+                            return;
+                        }
+                        mutation.accept(currentBaseMap);
+                    },
+                    () -> appliedBaseMap.test(currentEditBaseMap(ctx, call(TARGET_SET, source)), parameterIndex)
+                            && hasExpectedStructure(ctx.before(), nativeForm(ctx.targetGuid()), ctx.targetGuid()),
+                    () -> editBaseMapsEqual(
+                                    readEditBaseParametersOrEmpty(
+                                            currentEditBaseMap(ctx, call(TARGET_SET, source)), parameterIndex),
+                                    beforeMap)
+                            && readMetadataWithoutLimits().snapshot().equals(ctx.before()));
+        });
+    }
+
+    <T> Map<String, T> readFormAttributeMap(String readAlias, Function<Object, T> extractor) {
+        return EditorHostThread.dispatch(LABEL, () -> {
+            current.run();
+            EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
+            if (readAlias == null) return Map.of();
+            var result = new LinkedHashMap<String, T>();
+            for (Object form : list(call(formsAlias(), source))) {
+                String guid = text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form)));
+                Object raw = call(readAlias, form);
+                T value = raw == null ? null : extractor.apply(raw);
+                if (value != null) result.put(guid, value);
+            }
+            return Collections.unmodifiableMap(result);
+        });
+    }
+
+    static Float finiteFloatOrNull(Object raw) {
+        return raw instanceof Number n && Float.isFinite(n.floatValue()) ? n.floatValue() : null;
+    }
+
+    void writeFloatFormPropertyWithRollback(float key, float desired, String readAlias, String writeAlias) {
+        writeFormPropertyWithRollback(
+                key,
+                desired,
+                form -> number(call(readAlias, form)),
+                null,
+                targetForm -> call(writeAlias, targetForm, desired),
+                (a, b) -> Float.compare(a, b) == 0,
+                (a, b) -> Math.abs(a - b) <= OPACITY_TOLERANCE);
+    }
+
+    <T> void writeFormPropertyWithRollback(
+            float key,
+            T desired,
+            Function<Object, T> reader,
+            String unavailableMessage,
+            Consumer<Object> writer,
+            BiPredicate<T, T> exactEquals,
+            BiPredicate<T, T> appliedMatches) {
+        dispatchForTargetKey(key, ctx -> {
+            Object targetForm = resolveTargetForm(ctx);
+            T currentValue = reader.apply(targetForm);
+            if (currentValue == null) {
+                throw unavailable(unavailableMessage != null ? unavailableMessage : "Form property is unavailable");
+            }
+            if (exactEquals.test(currentValue, desired)) return;
+            write(
+                    ctx.beforeRead(),
+                    () -> writer.accept(targetForm),
+                    () -> {
+                        T updated = reader.apply(targetForm);
+                        return updated != null
+                                && appliedMatches.test(updated, desired)
+                                && hasExpectedStructure(ctx.before(), targetForm, ctx.targetGuid());
+                    },
+                    () -> {
+                        T restored = reader.apply(nativeForm(ctx.targetGuid()));
+                        return restored != null
+                                && exactEquals.test(restored, currentValue)
+                                && readMetadataWithoutLimits().snapshot().equals(ctx.before());
+                    });
+        });
+    }
+
     public void writeEditBaseParameters(float key, Map<ParameterId, Float> baseParameters) {
         Objects.requireNonNull(baseParameters, "baseParameters");
         var desired = new LinkedHashMap<ParameterId, Float>(baseParameters.size());
@@ -77,177 +225,62 @@ abstract class BlendShapeProjectionSupport extends BlendShapeHostSupport {
             }
             desired.put(pid, val);
         }
-        EditorHostThread.dispatch(LABEL, () -> {
-            admitDomain();
-            validateNonDefaultKey(key);
-            var parameterIndex = new ParameterIndex();
-            MetadataRead beforeRead = readMetadataWithoutLimits();
-            MetadataSnapshot before = beforeRead.snapshot();
-            String paramGuid = parameterGuid();
-            KeyMeta selected = before.keys().stream()
-                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
-                    .findFirst()
-                    .orElseThrow(NoSuchElementException::new);
-            String targetGuid = selected.formGuid();
-            Object nativeTarget = nativeMorphTarget(beforeRead.nativeTargetSet(), paramGuid, targetGuid, key);
-            Object baseMap = call(MORPH_TARGET_EDIT_BASE_MAP, nativeTarget);
-            if (baseMap == null) {
-                throw unavailable("Morph target editBaseParameterMap is unavailable");
-            }
-            var nativeEntries = new ArrayList<Object>(desired.size());
-            for (Map.Entry<ParameterId, Float> entry : desired.entrySet()) {
-                Object paramSource = parameterIndex.source(entry.getKey());
-                float val = entry.getValue();
-                if (val < number(call(MINIMUM, paramSource)) || val > number(call(MAXIMUM, paramSource))) {
-                    throw invalid("Edit base parameter value " + val + " outside range for "
-                            + entry.getKey().value());
-                }
-                nativeEntries.add(createPair(baseMap, call(PARAMETER_GUID, paramSource), Float.valueOf(val)));
-            }
-            Map<ParameterId, Float> beforeMap = readEditBaseParameters(baseMap, parameterIndex);
-            if (editBaseMapsEqual(beforeMap, desired)) return null;
-            write(
-                    beforeRead,
-                    () -> {
-                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
-                        Object currentBaseMap = call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget);
-                        if (currentBaseMap == null) {
-                            throw unavailable("Morph target editBaseParameterMap is unavailable");
+        mutateEditBaseParameters(
+                key,
+                true,
+                (baseMap, parameterIndex) -> {
+                    var nativeEntries = new ArrayList<Object>(desired.size());
+                    for (Map.Entry<ParameterId, Float> entry : desired.entrySet()) {
+                        Object paramSource = parameterIndex.source(entry.getKey());
+                        float val = entry.getValue();
+                        if (val < number(call(MINIMUM, paramSource)) || val > number(call(MAXIMUM, paramSource))) {
+                            throw invalid("Edit base parameter value " + val + " outside range for "
+                                    + entry.getKey().value());
                         }
-                        if (nativeEntries.isEmpty()) {
-                            call(EDIT_BASE_MAP_CLEAR, currentBaseMap);
-                        } else {
-                            call(EDIT_BASE_MAP_SETUP_EXE, currentBaseMap, nativeEntries);
-                        }
-                    },
-                    () -> {
-                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
-                        Object currentBaseMap = call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget);
-                        Map<ParameterId, Float> actual = currentBaseMap == null
-                                ? Map.of()
-                                : readEditBaseParameters(currentBaseMap, parameterIndex);
-                        return editBaseMapsClose(actual, desired)
-                                && hasExpectedStructure(before, nativeForm(targetGuid), targetGuid);
-                    },
-                    () -> {
-                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
-                        Object currentBaseMap = call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget);
-                        Map<ParameterId, Float> restoredMap = currentBaseMap == null
-                                ? Map.of()
-                                : readEditBaseParameters(currentBaseMap, parameterIndex);
-                        return editBaseMapsEqual(restoredMap, beforeMap)
-                                && readMetadataWithoutLimits().snapshot().equals(before);
-                    });
-            return null;
-        });
+                        nativeEntries.add(createPair(baseMap, call(PARAMETER_GUID, paramSource), Float.valueOf(val)));
+                    }
+                    if (editBaseMapsEqual(readEditBaseParameters(baseMap, parameterIndex), desired)) return null;
+                    return currentBaseMap -> {
+                        if (nativeEntries.isEmpty()) call(EDIT_BASE_MAP_CLEAR, currentBaseMap);
+                        else call(EDIT_BASE_MAP_SETUP_EXE, currentBaseMap, nativeEntries);
+                    };
+                },
+                (currentBaseMap, parameterIndex) ->
+                        editBaseMapsClose(readEditBaseParametersOrEmpty(currentBaseMap, parameterIndex), desired));
     }
 
     public void clearEditBaseParameters(float key) {
-        EditorHostThread.dispatch(LABEL, () -> {
-            admitDomain();
-            validateNonDefaultKey(key);
-            var parameterIndex = new ParameterIndex();
-            MetadataRead beforeRead = readMetadataWithoutLimits();
-            MetadataSnapshot before = beforeRead.snapshot();
-            String paramGuid = parameterGuid();
-            KeyMeta selected = before.keys().stream()
-                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
-                    .findFirst()
-                    .orElseThrow(NoSuchElementException::new);
-            String targetGuid = selected.formGuid();
-            Object nativeTarget = nativeMorphTarget(beforeRead.nativeTargetSet(), paramGuid, targetGuid, key);
-            Object baseMap = call(MORPH_TARGET_EDIT_BASE_MAP, nativeTarget);
-            if (baseMap == null) return null;
-            Map<ParameterId, Float> beforeMap = readEditBaseParameters(baseMap, parameterIndex);
-            if (beforeMap.isEmpty()) return null;
-            write(
-                    beforeRead,
-                    () -> {
-                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
-                        Object currentBaseMap = call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget);
-                        if (currentBaseMap != null) {
-                            call(EDIT_BASE_MAP_CLEAR, currentBaseMap);
-                        }
-                    },
-                    () -> {
-                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
-                        Object currentBaseMap = call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget);
-                        Map<ParameterId, Float> actual = currentBaseMap == null
-                                ? Map.of()
-                                : readEditBaseParameters(currentBaseMap, parameterIndex);
-                        return actual.isEmpty() && hasExpectedStructure(before, nativeForm(targetGuid), targetGuid);
-                    },
-                    () -> {
-                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
-                        Object currentBaseMap = call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget);
-                        Map<ParameterId, Float> restoredMap = currentBaseMap == null
-                                ? Map.of()
-                                : readEditBaseParameters(currentBaseMap, parameterIndex);
-                        return editBaseMapsEqual(restoredMap, beforeMap)
-                                && readMetadataWithoutLimits().snapshot().equals(before);
-                    });
-            return null;
-        });
+        mutateEditBaseParameters(
+                key,
+                false,
+                (baseMap, parameterIndex) ->
+                        readEditBaseParameters(baseMap, parameterIndex).isEmpty()
+                                ? null
+                                : currentBaseMap -> call(EDIT_BASE_MAP_CLEAR, currentBaseMap),
+                (currentBaseMap, parameterIndex) -> readEditBaseParametersOrEmpty(currentBaseMap, parameterIndex)
+                        .isEmpty());
     }
 
     void writeColor(float key, Color color, String colorAlias) {
-        EditorHostThread.dispatch(LABEL, () -> {
-            admitDomain();
-            validateNonDefaultKey(key);
-            MetadataRead beforeRead = readMetadataWithoutLimits();
-            MetadataSnapshot before = beforeRead.snapshot();
-            String paramGuid = parameterGuid();
-            KeyMeta selected = before.keys().stream()
-                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
-                    .findFirst()
-                    .orElseThrow(NoSuchElementException::new);
-            String targetGuid = selected.formGuid();
-            Object targetForm = beforeRead.nativeFormsByGuid().get(targetGuid);
-            if (targetForm == null) throw new NoSuchElementException();
-            Object hostColor = call(colorAlias, targetForm);
-            if (hostColor == null) throw unavailable("Form color is unavailable");
-            Color currentColor = readColor(hostColor);
-            if (colorsEqual(currentColor, color)) return null;
-            write(
-                    beforeRead,
-                    () -> {
-                        Object targetColor = call(colorAlias, targetForm);
-                        if (targetColor == null) throw unavailable("Form color is unavailable");
-                        setHostColor(targetColor, color);
-                    },
-                    () -> {
-                        Object updatedColor = call(colorAlias, targetForm);
-                        return updatedColor != null
-                                && colorsClose(readColor(updatedColor), color)
-                                && hasExpectedStructure(before, targetForm, targetGuid);
-                    },
-                    () -> {
-                        Object restoredColor = call(colorAlias, nativeForm(targetGuid));
-                        return restoredColor != null
-                                && colorsEqual(readColor(restoredColor), currentColor)
-                                && readMetadataWithoutLimits().snapshot().equals(before);
-                    });
-            return null;
-        });
+        writeFormPropertyWithRollback(
+                key,
+                color,
+                form -> {
+                    Object hostColor = call(colorAlias, form);
+                    return hostColor == null ? null : readColor(hostColor);
+                },
+                "Form color is unavailable",
+                targetForm -> {
+                    Object targetColor = call(colorAlias, targetForm);
+                    if (targetColor == null) throw unavailable("Form color is unavailable");
+                    setHostColor(targetColor, color);
+                },
+                BlendShapeHostSupport::colorsEqual,
+                BlendShapeHostSupport::colorsClose);
     }
 
     Map<String, Color> readFormColors(String colorAlias) {
-        return EditorHostThread.dispatch(LABEL, () -> {
-            current.run();
-            EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
-            if (colorAlias == null) {
-                return Map.of();
-            }
-            var result = new LinkedHashMap<String, Color>();
-            for (Object form : list(call(formsAlias(), source))) {
-                String guid = text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form)));
-                Object raw = call(colorAlias, form);
-                if (raw != null) {
-                    result.put(guid, readColor(raw));
-                }
-            }
-            return Collections.unmodifiableMap(result);
-        });
+        return readFormAttributeMap(colorAlias, this::readColor);
     }
 
     public void setWeightLimits(List<WeightLimit> limits) {

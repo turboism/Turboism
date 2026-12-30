@@ -379,7 +379,7 @@
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1070,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1163,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1389,
-        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1397,
+        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1393,
         "cubism/customtree/CustomTreeAdapterCore.java": 1681,
         "cubism/edit/SessionPartObjectOps.java": 1322,
         "cubism/editor/bridge/NativeParameterControllerBridge.java": 1096,
@@ -387,7 +387,7 @@
         "cubism/editor/deformer/NativeSkinningBridge.java": 1151,
         "cubism/editor/history/EditorHistorySnapshotProvider.java": 1664,
         "cubism/editor/history/NativeEditIngressSession.java": 1028,
-        "cubism/editor/history/decoder/BasicDataUndoDecoder.java": 1425,
+        "cubism/editor/history/decoder/BasicDataUndoDecoder.java": 1424,
         "cubism/editor/history/decoder/HistoryDecoderCallSites.java": 1082,
         "cubism/editor/history/decoder/ListUndoDecoder.java": 1741,
         "cubism/editor/history/decoder/basicdata/BasicDataFieldCatalog.java": 1260,
@@ -395,7 +395,6 @@
         "cubism/editor/model/NativeModelTemplateResolver.java": 1099,
         "cubism/editor/object/EditorKeyformWriteSupport.java": 1171,
         "cubism/editor/object/EditorObjectHierarchyEditAccess.java": 1061,
-        "cubism/editor/object/EditorObjectHierarchyEditCallSites.java": 1025,
         "cubism/editor/object/EditorObjectInspectorAccess.java": 1193,
         "cubism/editor/object/EditorObjectPropertyWriteSupport.java": 1136,
         "cubism/editor/object/EditorObjectReadProjectionSupport.java": 1102,
@@ -407,19 +406,18 @@
         "cubism/editor/parameter/EditorParameterCallSites.java": 1196,
         "cubism/editor/parameter/EditorParameterInterpolationAccess.java": 1411,
         "cubism/editor/parameter/EditorParameterStructureAccess.java": 1291,
-        "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1105,
+        "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1092,
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1685,
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1176,
         "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1579,
         "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1112,
-        "cubism/editor/physics/NativePhysicsWindowController.java": 1144,
+        "cubism/editor/physics/NativePhysicsWindowController.java": 1138,
         "cubism/editor/texture/EditorTextureCallSites.java": 1210,
         "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1587,
         "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1018,
         "cubism/editor/timeline/EditorAnimationTimelineAccess.java": 1268,
         "cubism/editor/timeline/EditorTimelineAccessCore.java": 1086,
         "cubism/editor/timeline/NativeAnimationParameterBookmarkService.java": 1242,
-        "cubism/editor/timeline/ProjectedFormAnimation.java": 1091,
         "cubism/editor/timeline/ProjectedScene.java": 1110,
         "cubism/editor/timeline/TimelineAnimationCallSites.java": 1404,
         "cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java": 1103,
@@ -479,8 +477,8 @@
         "cubism/optimization/warpdeform/EditSubtreeCoordinator.java": 1388,
         "cubism/optimization/warpdeform/EditSubtreeFallbackHostOps.java": 1408,
         "cubism/optimization/warpdeform/EditSubtreeHandles.java": 1028,
-        "cubism/optimization/warpdeform/EditSubtreeMethodWeavers.java": 1243,
-        "cubism/optimization/warpdeform/WarpDeformEditTarget.java": 1113,
+        "cubism/optimization/warpdeform/EditSubtreeMethodWeavers.java": 1150,
+        "cubism/optimization/warpdeform/WarpDeformEditTarget.java": 1092,
         "cubism/optimization/warpdeform/WarpDeformMath.java": 1296,
         "cubism/optimization/warpgrid/WarpGridInterpolationBridge.java": 1205,
         "cubism/optimization/warpgrid/WarpGridInterpolationTransformer.java": 1390,
@@ -633,8 +631,8 @@
         "maxIncoming": 12
       },
       "dev.turboism.sdk.cubism.model": {
-        "maxOutgoing": 16,
-        "maxIncoming": 23
+        "maxOutgoing": 17,
+        "maxIncoming": 24
       },
       "dev.turboism.sdk.plugin": {
         "maxOutgoing": 51,
@@ -669,7 +667,7 @@
     ":plugins:mcp": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1497,
+        "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1495,
         "dev/turboism/plugin/mcp/domain/animation/McpAnimationProjection.java": 1097,
         "dev/turboism/plugin/mcp/domain/common/McpKeyformWritePlan.java": 1101,
         "dev/turboism/plugin/mcp/domain/common/McpTransactionDomain.java": 1077,
@@ -687,7 +685,7 @@
         "dev/turboism/plugin/mcp/geometry/McpHead3dProjector.java": 1013,
         "dev/turboism/plugin/mcp/geometry/McpMeshRasterizerInspectOverlay.java": 1019,
         "dev/turboism/plugin/mcp/geometry/McpPoseStageEvaluators.java": 1384,
-        "dev/turboism/plugin/mcp/geometry/McpSoftwareInterpolation.java": 1400,
+        "dev/turboism/plugin/mcp/geometry/McpSoftwareInterpolation.java": 1370,
         "dev/turboism/plugin/mcp/geometry/McpSoftwarePoseEvaluator.java": 1199,
         "dev/turboism/plugin/mcp/geometry/McpWeightOverlayRenderer.java": 1222
       }

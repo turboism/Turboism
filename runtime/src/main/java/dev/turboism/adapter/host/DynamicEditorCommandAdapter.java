@@ -86,6 +86,7 @@ final class DynamicEditorCommandAdapter
 
     @Override
     public synchronized boolean isVetoGuarded() {
-        return DeferredSemanticLifecycleScope.isVetoGuarded(current);
+        return DeferredSemanticLifecycleScope.isVetoGuarded(current)
+                || (clipboardEvents != null && current.isAvailable());
     }
 }
