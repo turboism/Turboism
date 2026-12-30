@@ -1317,6 +1317,215 @@ final class NativeAgentTransportTest {
         }
     }
 
+    @Test
+    void nativeProvidersMergeLocalCustomModels() throws Exception {
+        final Path claudeConfig = directory.resolve("claude-config");
+        Files.createDirectories(claudeConfig);
+        Files.writeString(
+                claudeConfig.resolve("settings.json"),
+                Json.stringify(Map.of(
+                        "model",
+                        "claude-settings-model",
+                        "env",
+                        Map.of("ANTHROPIC_DEFAULT_OPUS_MODEL", "claude-opus-custom"))));
+        try (Fixture fixture = new Fixture(
+                AgentProtocol.CLAUDE,
+                Map.of(
+                        "ANTHROPIC_MODEL", "claude-custom",
+                        "ANTHROPIC_DEFAULT_SONNET_MODEL", "claude-sonnet-custom",
+                        "CLAUDE_CONFIG_DIR", claudeConfig.toString()))) {
+            fixture.connect();
+            final AcpConfigOption model = fixture.session.option("model");
+            assertNotNull(model);
+            assertEquals("claude-custom", model.currentValue());
+            final List<String> values =
+                    model.choices().stream().map(AcpConfigOption.Choice::value).toList();
+            assertTrue(values.contains("claude-custom"));
+            assertTrue(values.contains("claude-sonnet-custom"));
+            assertTrue(values.contains("claude-opus-custom"));
+            assertTrue(values.contains("claude-settings-model"));
+        }
+
+        final Path codexConfig = directory.resolve("codex-config");
+        Files.createDirectories(codexConfig);
+        Files.writeString(codexConfig.resolve("config.toml"), """
+                model = "codex-custom"
+                model_provider = "third"
+                [model_providers.third]
+                name = "Third Party"
+                [profiles.fast]
+                model = "codex-profile-model"
+                model_provider = "third"
+                """);
+        try (Fixture fixture = new Fixture(AgentProtocol.CODEX, Map.of("CODEX_HOME", codexConfig.toString()))) {
+            fixture.connect();
+            final AcpConfigOption model = fixture.session.option("model");
+            assertNotNull(model);
+            assertTrue(model.choices().stream()
+                    .anyMatch(choice -> choice.value().equals("codex-custom")
+                            && choice.description().equals("Third Party/codex-custom")));
+            assertTrue(model.choices().stream()
+                    .anyMatch(choice -> choice.value().equals("codex-profile-model")
+                            && choice.description().equals("Third Party/codex-profile-model")));
+        }
+
+        final Path piConfig = directory.resolve("pi-config");
+        Files.createDirectories(piConfig);
+        Files.writeString(
+                piConfig.resolve("models.json"),
+                Json.stringify(Map.of(
+                        "providers",
+                        Map.of("local", Map.of("models", List.of(Map.of("id", "pi-custom", "name", "Pi Custom")))))));
+        try (Fixture fixture = new Fixture(AgentProtocol.PI, Map.of("PI_CODING_AGENT_DIR", piConfig.toString()))) {
+            fixture.connect();
+            final AcpConfigOption model = fixture.session.option("model");
+            assertNotNull(model);
+            assertTrue(model.choices().stream()
+                    .anyMatch(choice -> choice.value().equals("local/pi-custom")
+                            && choice.name().equals("Pi Custom")));
+        }
+    }
+
+    @Test
+    void claudeConfigureAcceptsCustomModelAndRollsBackOnRejection() throws Exception {
+        try (Fixture fixture = new Fixture(AgentProtocol.CLAUDE)) {
+            fixture.connect();
+            final String sessionId = fixture.session.sessionId();
+            final List<AcpConfigOption> updated = fixture.client
+                    .setConfigOption(sessionId, "model", "claude-custom")
+                    .result()
+                    .get(2, TimeUnit.SECONDS);
+            final AcpConfigOption model = updated.stream()
+                    .filter(option -> option.id().equals("model"))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals("claude-custom", model.currentValue());
+            assertTrue(
+                    model.choices().stream().anyMatch(choice -> choice.value().equals("claude-custom")));
+            final Map<String, Object> setModel = fixture.raw.modelRequests.poll(2, TimeUnit.SECONDS);
+            assertNotNull(setModel);
+            assertEquals("claude-custom", setModel.get("model"));
+
+            fixture.raw.rejectModelConfigure = true;
+            final var rejected = fixture.client
+                    .setConfigOption(sessionId, "model", "rejected-claude")
+                    .result();
+            assertThrows(ExecutionException.class, () -> rejected.get(2, TimeUnit.SECONDS));
+            assertNotNull(fixture.raw.modelRequests.poll(2, TimeUnit.SECONDS));
+            fixture.raw.rejectModelConfigure = false;
+            final var invalid = fixture.client
+                    .setConfigOption(sessionId, "model", "invalid model")
+                    .result();
+            assertThrows(ExecutionException.class, () -> invalid.get(2, TimeUnit.SECONDS));
+            assertNull(
+                    fixture.raw.modelRequests.poll(200, TimeUnit.MILLISECONDS),
+                    "Invalid custom IDs must fail before reaching the CLI");
+
+            final List<AcpConfigOption> restored = fixture.client
+                    .setConfigOption(sessionId, "model", "model-a")
+                    .result()
+                    .get(2, TimeUnit.SECONDS);
+            final AcpConfigOption restoredModel = restored.stream()
+                    .filter(option -> option.id().equals("model"))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals("model-a", restoredModel.currentValue());
+            assertTrue(restoredModel.choices().stream()
+                    .anyMatch(choice -> choice.value().equals("claude-custom")));
+            assertTrue(restoredModel.choices().stream()
+                    .noneMatch(choice -> choice.value().equals("rejected-claude")));
+        }
+    }
+
+    @Test
+    void piConfigureSplitsCustomProviderModelAndRollsBackOnRejection() throws Exception {
+        try (Fixture fixture = new Fixture(AgentProtocol.PI)) {
+            fixture.connect();
+            final String sessionId = fixture.session.sessionId();
+            final List<AcpConfigOption> updated = fixture.client
+                    .setConfigOption(sessionId, "model", "custom-provider/custom-model")
+                    .result()
+                    .get(2, TimeUnit.SECONDS);
+            final Map<String, Object> request = fixture.raw.modelRequests.poll(2, TimeUnit.SECONDS);
+            assertNotNull(request);
+            assertEquals("custom-provider", request.get("provider"));
+            assertEquals("custom-model", request.get("modelId"));
+            final AcpConfigOption model = updated.stream()
+                    .filter(option -> option.id().equals("model"))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals("custom-provider/custom-model", model.currentValue());
+            assertTrue(
+                    model.choices().stream().anyMatch(choice -> choice.value().equals("custom-provider/custom-model")));
+
+            fixture.raw.rejectModelConfigure = true;
+            final var rejected = fixture.client
+                    .setConfigOption(sessionId, "model", "other-provider/rejected")
+                    .result();
+            assertThrows(ExecutionException.class, () -> rejected.get(2, TimeUnit.SECONDS));
+            assertNotNull(fixture.raw.modelRequests.poll(2, TimeUnit.SECONDS));
+            fixture.raw.rejectModelConfigure = false;
+            final var missingSlash = fixture.client
+                    .setConfigOption(sessionId, "model", "no-slash-custom")
+                    .result();
+            assertThrows(ExecutionException.class, () -> missingSlash.get(2, TimeUnit.SECONDS));
+            assertNull(fixture.raw.modelRequests.poll(200, TimeUnit.MILLISECONDS));
+
+            final List<AcpConfigOption> restored = fixture.client
+                    .setConfigOption(sessionId, "model", "local/model-a")
+                    .result()
+                    .get(2, TimeUnit.SECONDS);
+            final AcpConfigOption restoredModel = restored.stream()
+                    .filter(option -> option.id().equals("model"))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals("local/model-a", restoredModel.currentValue());
+            assertTrue(restoredModel.choices().stream()
+                    .anyMatch(choice -> choice.value().equals("custom-provider/custom-model")));
+            assertTrue(restoredModel.choices().stream()
+                    .noneMatch(choice -> choice.value().equals("other-provider/rejected")));
+        }
+    }
+
+    @Test
+    void codexConfigureAcceptsCustomModelAndRollsBackWhenModelListFails() throws Exception {
+        try (Fixture fixture = new Fixture(AgentProtocol.CODEX)) {
+            fixture.connect();
+            final String sessionId = fixture.session.sessionId();
+            final List<AcpConfigOption> updated = fixture.client
+                    .setConfigOption(sessionId, "model", "third-party/custom-model")
+                    .result()
+                    .get(2, TimeUnit.SECONDS);
+            final AcpConfigOption model = updated.stream()
+                    .filter(option -> option.id().equals("model"))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals("third-party/custom-model", model.currentValue());
+            assertTrue(
+                    model.choices().stream().anyMatch(choice -> choice.value().equals("third-party/custom-model")));
+
+            fixture.raw.failCodexModelList = true;
+            final var rejected = fixture.client
+                    .setConfigOption(sessionId, "model", "rejected/model")
+                    .result();
+            assertThrows(ExecutionException.class, () -> rejected.get(2, TimeUnit.SECONDS));
+            fixture.raw.failCodexModelList = false;
+            final List<AcpConfigOption> restored = fixture.client
+                    .setConfigOption(sessionId, "model", "model-a")
+                    .result()
+                    .get(2, TimeUnit.SECONDS);
+            final AcpConfigOption restoredModel = restored.stream()
+                    .filter(option -> option.id().equals("model"))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals("model-a", restoredModel.currentValue());
+            assertTrue(restoredModel.choices().stream()
+                    .noneMatch(choice -> choice.value().equals("rejected/model")));
+            assertTrue(restoredModel.choices().stream()
+                    .anyMatch(choice -> choice.value().equals("third-party/custom-model")));
+        }
+    }
+
     private static McpHttpConnection mcpConnection() {
         return new McpHttpConnection(URI.create("http://127.0.0.1:43123/mcp"), "2025-11-25");
     }
@@ -1338,9 +1547,13 @@ final class NativeAgentTransportTest {
         AcpSession session;
 
         Fixture(AgentProtocol protocol) throws Exception {
+            this(protocol, Map.of());
+        }
+
+        Fixture(AgentProtocol protocol, Map<String, String> environment) throws Exception {
             raw = new FakeCli(protocol);
             var transport = new NativeAgentTransport(
-                    new AgentLaunchSpec(List.of("original"), directory, Map.of(), protocol), launch -> {
+                    new AgentLaunchSpec(List.of("original"), directory, environment, protocol), launch -> {
                         spec.set(launch);
                         return raw;
                     });
@@ -1406,6 +1619,7 @@ final class NativeAgentTransportTest {
         final BlockingQueue<Map<String, Object>> interruptRequests = new LinkedBlockingQueue<>();
         final BlockingQueue<Map<String, Object>> promptRequests = new LinkedBlockingQueue<>();
         final BlockingQueue<Map<String, Object>> cancelRequests = new LinkedBlockingQueue<>();
+        final BlockingQueue<Map<String, Object>> modelRequests = new LinkedBlockingQueue<>();
         volatile boolean deferNativeCancel;
         volatile boolean deferPiPrompt;
         volatile boolean deferCodexInterrupt;
@@ -1418,6 +1632,8 @@ final class NativeAgentTransportTest {
         volatile List<String> piThinkingLevels = List.of("off", "low", "medium", "high");
         volatile String piThinkingLevel = "medium";
         volatile boolean failPiThinkingLevelsRpc;
+        volatile boolean rejectModelConfigure;
+        volatile boolean failCodexModelList;
         volatile Map<String, Object> piModelMetadata = Map.of("provider", "local", "id", "model-a", "name", "Model A");
         volatile boolean alive = true;
 
@@ -1460,7 +1676,11 @@ final class NativeAgentTransportTest {
                         threadParams = object(request.get("params"));
                         result = Map.of("thread", Map.of("id", "thread-1", "turns", resumedTurns), "model", "model-a");
                     }
-                    case "model/list" ->
+                    case "model/list" -> {
+                        if (failCodexModelList) {
+                            emit(Map.of("id", id, "error", Map.of("code", -32000L, "message", "model list failed")));
+                            return;
+                        }
                         result = Map.of(
                                 "data",
                                 List.of(Map.of(
@@ -1472,6 +1692,7 @@ final class NativeAgentTransportTest {
                                         List.of(
                                                 Map.of("reasoningEffort", "high"),
                                                 Map.of("reasoningEffort", "persistent")))));
+                    }
                     case "turn/start" -> {
                         codexTurnId = "turn-" + ++codexTurnSequence;
                         turnStarts.add(request);
@@ -1490,10 +1711,28 @@ final class NativeAgentTransportTest {
                 emit(Map.of("id", id, "result", result));
             } else if (protocol == AgentProtocol.CLAUDE) {
                 if ("control_request".equals(request.get("type"))) {
-                    if ("interrupt".equals(object(request.get("request")).get("subtype"))) {
+                    final Map<String, Object> control = object(request.get("request"));
+                    final String subtype = text(control.get("subtype"));
+                    if ("interrupt".equals(subtype)) {
                         cancelRequests.add(request);
                         aborted.countDown();
                         if (deferNativeCancel) return;
+                    } else if ("set_model".equals(subtype)) {
+                        modelRequests.add(control);
+                        if (rejectModelConfigure) {
+                            emit(Map.of(
+                                    "type",
+                                    "control_response",
+                                    "response",
+                                    Map.of(
+                                            "subtype",
+                                            "error",
+                                            "request_id",
+                                            request.get("request_id"),
+                                            "error",
+                                            "model rejected")));
+                            return;
+                        }
                     }
                     emit(Map.of(
                             "type",
@@ -1536,6 +1775,23 @@ final class NativeAgentTransportTest {
                         data = Map.of("levels", piThinkingLevels);
                     }
                     case "set_thinking_level" -> piThinkingLevel = text(request.get("level"));
+                    case "set_model" -> {
+                        modelRequests.add(request);
+                        if (rejectModelConfigure) {
+                            emit(Map.of(
+                                    "id",
+                                    id,
+                                    "type",
+                                    "response",
+                                    "command",
+                                    type,
+                                    "success",
+                                    false,
+                                    "error",
+                                    "model rejected"));
+                            return;
+                        }
+                    }
                     case "get_commands" ->
                         data = Map.of(
                                 "commands", List.of(Map.of("name", "turboism-mcp-ready"), Map.of("name", "review")));

@@ -17,6 +17,7 @@ import java.util.function.Consumer;
 public final class McpConnectionRegistry implements AutoCloseable {
 
     private static final String INTERNAL_OWNER_ID = "turboism.runtime.mcp-connection-registry";
+    private static final String PLUGIN_LISTENER_OPERATION_ID = "mcp-connection.subscribe";
 
     private record ConnectionEvent(McpConnectionRegistry source, Optional<McpHttpConnection> snapshot)
             implements EventBus.TurboismEvent {}
@@ -84,7 +85,7 @@ public final class McpConnectionRegistry implements AutoCloseable {
             published = new Published(owner, connection, publicationGeneration);
             broker = eventBroker;
         }
-        broker.publishRuntimeSync(new ConnectionEvent(this, Optional.of(connection)));
+        broker.publishRuntime(new ConnectionEvent(this, Optional.of(connection)));
         return new Registration() {
             private boolean revoked;
 
@@ -102,7 +103,7 @@ public final class McpConnectionRegistry implements AutoCloseable {
                     }
                 }
                 if (revokeBroker != null) {
-                    revokeBroker.publishRuntimeSync(new ConnectionEvent(McpConnectionRegistry.this, Optional.empty()));
+                    revokeBroker.publishRuntime(new ConnectionEvent(McpConnectionRegistry.this, Optional.empty()));
                 }
             }
         };
@@ -145,6 +146,50 @@ public final class McpConnectionRegistry implements AutoCloseable {
         return () -> removeListener(id);
     }
 
+    /**
+     * Registers a plugin-owned listener directly on the attached {@link RuntimeEventBroker} under
+     * {@code owner}. The listener first receives the current snapshot (possibly empty) before this
+     * method returns, then every subsequent publish and revoke through {@code owner}'s broker
+     * mailbox. No strong reference to {@code listener} is retained in this registry, so closing
+     * either the returned {@link Registration} or the broker owner releases the subscription
+     * immediately.
+     *
+     * @param owner plugin event owner key
+     * @param listener the listener
+     * @return the subscription handle
+     */
+    public Registration subscribe(
+            final PluginEventOwnerKey owner, final Consumer<Optional<McpHttpConnection>> listener) {
+        final PluginEventOwnerKey ownerKey = Objects.requireNonNull(owner, "owner");
+        final Consumer<Optional<McpHttpConnection>> target = Objects.requireNonNull(listener, "listener");
+        final Registration registration;
+        final Optional<McpHttpConnection> initial;
+        synchronized (this) {
+            if (closed) {
+                registration = () -> {};
+                initial = Optional.empty();
+            } else {
+                // Plugin-owned subscriptions are held solely by the broker's subscription registry
+                // so closing either the returned Registration or the broker Owner releases all
+                // strong references to the plugin listener immediately.
+                registration = eventBroker.subscribeInternal(
+                        ownerKey, ConnectionEvent.class, EventPriority.NORMAL, PLUGIN_LISTENER_OPERATION_ID, event -> {
+                            if (event.source() == this) {
+                                target.accept(event.snapshot());
+                            }
+                        });
+                initial = published == null ? Optional.empty() : Optional.of(published.connection());
+            }
+        }
+        try {
+            target.accept(initial);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            // Keep the subscription: the initial replay failure must not hide future changes.
+        }
+        return registration;
+    }
+
     /** @return the current immutable connection snapshot */
     public synchronized Optional<McpHttpConnection> current() {
         return published == null ? Optional.empty() : Optional.of(published.connection());
@@ -170,7 +215,7 @@ public final class McpConnectionRegistry implements AutoCloseable {
         }
         try {
             if (shouldPublishEmpty) {
-                broker.publishRuntimeSync(new ConnectionEvent(this, Optional.empty()));
+                broker.publishRuntime(new ConnectionEvent(this, Optional.empty()));
             }
         } finally {
             for (Registration registration : toClose) {

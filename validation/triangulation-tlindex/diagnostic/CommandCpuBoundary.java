@@ -3,8 +3,13 @@ import java.util.function.LongSupplier;
 
 /** Diagnostic process-wide CPU counter; unavailable readings refuse measurement. */
 final class CommandCpuBoundary {
-    record Sample(long processCpuNanos, long readStartNanos, long readEndNanos,
-                  long readStartEpochMillis, long readEndEpochMillis) { }
+    record Sample(
+            long processCpuNanos,
+            long readStartNanos,
+            long readEndNanos,
+            long readStartEpochMillis,
+            long readEndEpochMillis) {}
+
     private final LongSupplier counter;
     private final LongSupplier nanos;
     private final LongSupplier epochMillis;
@@ -41,13 +46,16 @@ final class CommandCpuBoundary {
 
     static String header() {
         return "phase\toperation\tprocessCpuNanos\treadStartNanos\treadEndNanos"
-            + "\treadStartEpochMillis\treadEndEpochMillis\tosName\n";
+                + "\treadStartEpochMillis\treadEndEpochMillis\tosName\n";
     }
 
     static String row(String phase, int operation, Sample value) {
         return phase + "\t" + operation + "\t" + value.processCpuNanos() + "\t"
-            + value.readStartNanos() + "\t" + value.readEndNanos() + "\t"
-            + value.readStartEpochMillis() + "\t" + value.readEndEpochMillis() + "\t"
-            + System.getProperty("os.name", "UNKNOWN").replace('\t', '_').replace('\n', '_').replace('\r', '_') + "\n";
+                + value.readStartNanos() + "\t" + value.readEndNanos() + "\t"
+                + value.readStartEpochMillis() + "\t" + value.readEndEpochMillis() + "\t"
+                + System.getProperty("os.name", "UNKNOWN")
+                        .replace('\t', '_')
+                        .replace('\n', '_')
+                        .replace('\r', '_') + "\n";
     }
 }

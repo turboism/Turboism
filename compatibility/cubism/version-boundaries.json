@@ -3884,6 +3884,84 @@
       }
     },
     {
+      "id": "cubism.modeling-solo.display-controls",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "CEViewContext_ModelingView solo opacity/color display controls (getEnableApplyOpacityForSolo, setEnableApplyOpacityForSolo, getEnableApplyColorForSolo, setEnableApplyColorForSolo) were introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.modeling.ModelingSoloService#setApplyOpacity",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "CEViewContext_ModelingView.setEnableApplyOpacityForSolo(boolean) was introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.modeling.ModelingSoloService#setApplyColor",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "CEViewContext_ModelingView.setEnableApplyColorForSolo(boolean) was introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
       "id": "dev.turboism.sdk.cubism.deformbrush.DeformBrushShape",
       "absentOn": [
         "5.0.00",

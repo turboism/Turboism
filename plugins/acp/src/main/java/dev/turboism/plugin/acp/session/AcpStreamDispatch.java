@@ -8,6 +8,7 @@ import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpPlanTracker;
 import dev.turboism.plugin.acp.support.AcpQuestion;
+import dev.turboism.plugin.acp.support.AcpThoughtStreamSplitter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.List;
@@ -20,12 +21,31 @@ final class AcpStreamDispatch {
     private static final int MAX_PENDING_UI_UPDATES = 256;
 
     private final AcpChatController controller;
+    private final AcpThoughtStreamSplitter thoughtSplitter = new AcpThoughtStreamSplitter();
 
     AcpStreamDispatch(final AcpChatController controller) {
         this.controller = Objects.requireNonNull(controller, "controller");
     }
 
+    void agentText(final AcpClient source, final String sessionId, final String text) {
+        thoughtSplitter.accept(
+                text,
+                reply -> sourceEvent(source, sessionId, new AgentTextEvent(reply)),
+                thought -> sourceEvent(source, sessionId, new AgentThoughtEvent(thought)));
+    }
+
+    void flushThoughtSplitter(final AcpClient source, final String sessionId) {
+        thoughtSplitter.flush(
+                reply -> sourceEvent(source, sessionId, new AgentTextEvent(reply)),
+                thought -> sourceEvent(source, sessionId, new AgentThoughtEvent(thought)));
+    }
+
+    void resetThoughtSplitter() {
+        thoughtSplitter.reset();
+    }
+
     LoadTransaction beginLoadTransaction(final AcpClient source, final String sessionId) {
+        thoughtSplitter.reset();
         synchronized (controller.stateLock) {
             controller.loadTransaction =
                     new LoadTransaction(controller, source, sessionId, controller.generationCounter);
@@ -38,12 +58,14 @@ final class AcpStreamDispatch {
     boolean completeLoadTransaction(final LoadTransaction load, final AcpSession restored, final Runnable onComplete) {
         final List<ReplayEvent> replay;
         final AcpSession previous;
+        final AcpSession enriched;
         final long generation;
         synchronized (controller.stateLock) {
             if (!currentLoadTransactionLocked(load)) return false;
             controller.loadTransaction = null;
             previous = controller.session;
-            controller.session = restored;
+            enriched = restored.withConfigOptions(controller.enrichedConfigOptions(restored.configOptions()));
+            controller.session = enriched;
             controller.sessionGeneration = controller.generationCounter;
             generation = controller.generationCounter;
             controller.activeConfigUpdate = null;
@@ -78,7 +100,7 @@ final class AcpStreamDispatch {
                 },
                 false)) {
             synchronized (controller.stateLock) {
-                if (controller.session == restored) controller.session = previous;
+                if (controller.session == enriched) controller.session = previous;
             }
             return false;
         }
@@ -144,9 +166,9 @@ final class AcpStreamDispatch {
                     || controller.loadTransaction != null) {
                 return;
             }
-            controller.session = current.withConfigOptions(options);
+            controller.session = current.withConfigOptions(controller.enrichedConfigOptions(options));
         }
-        ui(() -> controller.view.showConfigOptions(options));
+        ui(() -> controller.view.showConfigOptions(controller.enrichedConfigOptions(options)));
     }
 
     void publishCommands(final AcpClient source, final String sessionId) {

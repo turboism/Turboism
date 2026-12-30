@@ -17,14 +17,18 @@ final class Digest {
 
     private Digest() {}
 
-    static String of(String domain, float[] positions, float[] uvs,
-                     int[] indices, Integer drawOrder) {
+    static String of(String domain, float[] positions, float[] uvs, int[] indices, Integer drawOrder) {
         byte[] label = domain.getBytes(StandardCharsets.UTF_8);
-        int n = 4 + label.length
-                + 4 + (positions == null ? 0 : positions.length * 4)
-                + 4 + (uvs == null ? 0 : uvs.length * 4)
-                + 4 + (indices == null ? 0 : indices.length * 4)
-                + 1 + (drawOrder == null ? 0 : 4);
+        int n = 4
+                + label.length
+                + 4
+                + (positions == null ? 0 : positions.length * 4)
+                + 4
+                + (uvs == null ? 0 : uvs.length * 4)
+                + 4
+                + (indices == null ? 0 : indices.length * 4)
+                + 1
+                + (drawOrder == null ? 0 : 4);
         ByteBuffer b = ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN);
         b.putInt(label.length).put(label);
         putFloats(b, positions);
@@ -35,8 +39,7 @@ final class Digest {
         b.put((byte) (drawOrder == null ? 0 : 1));
         if (drawOrder != null) b.putInt(drawOrder);
         try {
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(b.array()));
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b.array()));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

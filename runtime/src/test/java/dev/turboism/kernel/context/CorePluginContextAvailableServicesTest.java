@@ -7,7 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.RuntimeHostAdapters;
 import dev.turboism.adapter.cubism.HostSnapshotSource;
+import dev.turboism.adapter.cubism.archive.NativeDocumentArchiveBridge;
+import dev.turboism.adapter.cubism.archive.RuntimeDocumentArchiveService;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.sdk.config.PluginConfigRegistry;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveExtensionService;
+import dev.turboism.sdk.cubism.archive.DocumentArchiveSettings;
 import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
 import dev.turboism.sdk.cubism.mesh.MeshEditService;
@@ -52,7 +58,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -188,6 +197,40 @@ class CorePluginContextAvailableServicesTest {
 
         assertTrue(context.services().installed().contains(PluginService.SCRIPTS));
         assertTrue(context.services().installed().contains(PluginService.MCP_CONNECTIONS));
+    }
+
+    @Test
+    void mcpConnectionsServiceIsBoundaryWrappedAndUnavailableAfterScopeClose() throws Exception {
+        final CorePluginContext.Dependencies deps = dependencies(TEMP);
+        final CorePluginContext context =
+                new CorePluginContext(deps, PluginContextEnvironment.safeMode().build());
+        try {
+            context.installMcpConnectionService(new McpConnectionService() {
+                @Override
+                public Optional<McpHttpConnection> current() {
+                    return Optional.empty();
+                }
+
+                @Override
+                public Registration publish(final McpHttpConnection connection) {
+                    return () -> {};
+                }
+            });
+            assertTrue(context.services().installed().contains(PluginService.MCP_CONNECTIONS));
+            final McpConnectionService resolved =
+                    context.services().find(McpConnectionService.class).orElseThrow();
+            assertTrue(
+                    java.lang.reflect.Proxy.isProxyClass(resolved.getClass()),
+                    "MCP_CONNECTIONS must be wrapped behind SdkBoundaryProxy");
+
+            deps.disposableScope().close();
+
+            assertFalse(context.services().installed().contains(PluginService.MCP_CONNECTIONS));
+            assertTrue(context.services().find(McpConnectionService.class).isEmpty());
+        } finally {
+            deps.disposableScope().close();
+            deps.runtimeScheduler().shutdown();
+        }
     }
 
     @Test
@@ -516,6 +559,89 @@ class CorePluginContextAvailableServicesTest {
 
     private static HostSnapshotSource noopHostSnapshotSource() {
         return RuntimeTestKit.emptyHostSnapshotSource();
+    }
+
+    @Test
+    void documentArchiveSettingsSubscriptionBindsPluginOwnerAndCleansUpWithDisposableScope() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
+        final List<RuntimeEventBroker.SubscriberFailure> failures = new CopyOnWriteArrayList<>();
+        final CountDownLatch failureRecorded = new CountDownLatch(1);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(
+                scheduler,
+                64,
+                ignored -> {},
+                failure -> {
+                    failures.add(failure);
+                    failureRecorded.countDown();
+                },
+                Duration.ofSeconds(5));
+        final RuntimeDocumentArchiveService archiveService = NativeDocumentArchiveBridge.service();
+        final RuntimeEventBroker previousBroker = archiveService.attachedEventBroker();
+        final DocumentArchiveSettings previousSettings = archiveService.settings();
+        final DisposableScope scope = new DisposableScope();
+        try {
+            archiveService.attachEventBroker(broker);
+            final CorePluginContext.Dependencies deps = CorePluginContext.Dependencies.builder(
+                            descriptor(List.of()),
+                            logger(),
+                            paths(TEMP),
+                            uiScheduler(),
+                            scheduler,
+                            diagnostics(),
+                            scope)
+                    .eventBroker(broker)
+                    .hostSnapshotSource(noopHostSnapshotSource())
+                    .cubismAuditSink(ignored -> {})
+                    .clock(CLOCK)
+                    .build();
+            final CorePluginContext context = new CorePluginContext(
+                    deps, PluginContextEnvironment.safeMode().build());
+            final DocumentArchiveExtensionService service = context.services()
+                    .find(DocumentArchiveExtensionService.class)
+                    .orElseThrow();
+
+            final Thread callerThread = Thread.currentThread();
+            final AtomicReference<Thread> callbackThread = new AtomicReference<>();
+            final AtomicInteger healthyCalls = new AtomicInteger();
+            final CountDownLatch firstDelivery = new CountDownLatch(1);
+            service.onSettingsChanged(settings -> {
+                throw new IllegalStateException("plugin archive listener boom");
+            });
+            service.onSettingsChanged(settings -> {
+                callbackThread.set(Thread.currentThread());
+                healthyCalls.incrementAndGet();
+                firstDelivery.countDown();
+            });
+
+            final DocumentArchiveSettings toggled = new DocumentArchiveSettings(
+                    !previousSettings.writeConfigToProjectFile(), previousSettings.useStandaloneFormat());
+            archiveService.applySettings(toggled);
+
+            assertTrue(firstDelivery.await(3, TimeUnit.SECONDS), "plugin archive settings callback must be delivered");
+            assertTrue(failureRecorded.await(3, TimeUnit.SECONDS), "failing plugin callback must be recorded");
+            assertFalse(
+                    callerThread == callbackThread.get(),
+                    "plugin archive settings callback must run asynchronously off the caller thread");
+            assertEquals(1, healthyCalls.get());
+            assertTrue(
+                    failures.stream()
+                            .anyMatch(f -> "dev.turboism.test.AvailableServicesTest"
+                                            .equals(f.owner().pluginId())
+                                    && "cubism.archive.extension.settings.observe".equals(f.operationId())
+                                    && "java.lang.IllegalStateException".equals(f.exceptionType())),
+                    "failure must be attributed to plugin owner under cubism.archive.extension.settings.observe: "
+                            + failures);
+
+            scope.close();
+            archiveService.applySettings(previousSettings);
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+            assertEquals(1, healthyCalls.get(), "closing DisposableScope must unsubscribe plugin listener");
+        } finally {
+            scope.close();
+            archiveService.applySettings(previousSettings);
+            archiveService.attachEventBroker(previousBroker);
+            scheduler.shutdown();
+        }
     }
 
     @TempDir

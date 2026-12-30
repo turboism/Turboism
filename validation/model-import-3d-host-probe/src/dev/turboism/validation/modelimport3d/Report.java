@@ -24,37 +24,80 @@ import java.util.TreeMap;
  */
 final class Report {
 
-    enum Status { PASS, FAIL, BLOCKED, NOT_RUN }
-    enum Evidence { OFFLINE_FIXTURE, STATIC_CLASSFILE, EXACT_HOST }
-
-    /** Build/input fingerprint collected by the tool itself, never caller text. */
-    record BuildInfo(String head, String dirtyFingerprint, String javaVersion,
-                     List<String> argv, String classesSha256, String sourceSha256,
-                     int sourceFiles, String compilerVersion, String gitStatusSha256,
-                     String executionId) {
-        BuildInfo { argv = List.copyOf(argv); }
+    enum Status {
+        PASS,
+        FAIL,
+        BLOCKED,
+        NOT_RUN
     }
 
-    record Check(String id, String section, String expected, String actual,
-                 Status status, String evidenceKind,
-                 String requiredEvidenceKind, boolean evidenceProvided,
-                 String reason, String identitySource,
-                 String operationStatus) {}
+    enum Evidence {
+        OFFLINE_FIXTURE,
+        STATIC_CLASSFILE,
+        EXACT_HOST
+    }
+
+    /** Build/input fingerprint collected by the tool itself, never caller text. */
+    record BuildInfo(
+            String head,
+            String dirtyFingerprint,
+            String javaVersion,
+            List<String> argv,
+            String classesSha256,
+            String sourceSha256,
+            int sourceFiles,
+            String compilerVersion,
+            String gitStatusSha256,
+            String executionId) {
+        BuildInfo {
+            argv = List.copyOf(argv);
+        }
+    }
+
+    record Check(
+            String id,
+            String section,
+            String expected,
+            String actual,
+            Status status,
+            String evidenceKind,
+            String requiredEvidenceKind,
+            boolean evidenceProvided,
+            String reason,
+            String identitySource,
+            String operationStatus) {}
 
     /** Offline-evidence check (fixture or material; both OFFLINE_FIXTURE). */
-    static Check check(String id, String section, Object expected, Object actual,
-                       Status status, String reason) {
-        return new Check(id, section, String.valueOf(expected),
-                String.valueOf(actual), status, "OFFLINE_FIXTURE",
-                "OFFLINE_FIXTURE", status == Status.PASS || status == Status.FAIL,
-                reason, "synthetic-fixture", null);
+    static Check check(String id, String section, Object expected, Object actual, Status status, String reason) {
+        return new Check(
+                id,
+                section,
+                String.valueOf(expected),
+                String.valueOf(actual),
+                status,
+                "OFFLINE_FIXTURE",
+                "OFFLINE_FIXTURE",
+                status == Status.PASS || status == Status.FAIL,
+                reason,
+                "synthetic-fixture",
+                null);
     }
 
     /** Unobserved native/seam entry: NOT_RUN or BLOCKED, no evidence claimed. */
-    static Check unobserved(String id, String section, String expected,
-                            Status status, String requiredKind, String reason) {
-        return new Check(id, section, expected, status.name(), status, null,
-                requiredKind, false, reason, "synthetic-fixture", null);
+    static Check unobserved(
+            String id, String section, String expected, Status status, String requiredKind, String reason) {
+        return new Check(
+                id,
+                section,
+                expected,
+                status.name(),
+                status,
+                null,
+                requiredKind,
+                false,
+                reason,
+                "synthetic-fixture",
+                null);
     }
 
     /**
@@ -62,29 +105,45 @@ final class Report {
      * (operationStatus) from whether the reason matched (the PASS criterion).
      * A rejection with the wrong reason is NOT a pass.
      */
-    static Check rejection(String id, String expectedReason, String actualReason,
-                           boolean rejected, boolean reasonMatch) {
+    static Check rejection(
+            String id, String expectedReason, String actualReason, boolean rejected, boolean reasonMatch) {
         boolean ok = rejected && reasonMatch && expectedReason.equals(actualReason);
-        return new Check(id, "rejections",
+        return new Check(
+                id,
+                "rejections",
                 "operation rejected with reason=" + expectedReason,
-                rejected ? "rejected with reason=" + actualReason
-                        : "operation was not rejected",
-                ok ? Status.PASS : Status.FAIL, "OFFLINE_FIXTURE",
-                "OFFLINE_FIXTURE", true,
-                ok ? "expected rejection observed"
-                        : rejected ? "rejected but with wrong reason"
-                                : "rejection path missing",
+                rejected ? "rejected with reason=" + actualReason : "operation was not rejected",
+                ok ? Status.PASS : Status.FAIL,
+                "OFFLINE_FIXTURE",
+                "OFFLINE_FIXTURE",
+                true,
+                ok
+                        ? "expected rejection observed"
+                        : rejected ? "rejected but with wrong reason" : "rejection path missing",
                 "synthetic-fixture",
                 rejected ? "REJECTED" : "NOT_REJECTED");
     }
 
-    static String toJson(List<Check> offline, List<Check> rejectionChecks,
-                         List<Check> nativeChecks, List<Check> blockedChecks,
-                         Model.Scope scope, Map<String, String> domainDigests,
-                         List<String> materialSamples, String runFault,
-                         BuildInfo build, String materialSha256) {
-        String payload = payloadSha256(offline, rejectionChecks, nativeChecks,
-                blockedChecks, scope, domainDigests, materialSamples, materialSha256);
+    static String toJson(
+            List<Check> offline,
+            List<Check> rejectionChecks,
+            List<Check> nativeChecks,
+            List<Check> blockedChecks,
+            Model.Scope scope,
+            Map<String, String> domainDigests,
+            List<String> materialSamples,
+            String runFault,
+            BuildInfo build,
+            String materialSha256) {
+        String payload = payloadSha256(
+                offline,
+                rejectionChecks,
+                nativeChecks,
+                blockedChecks,
+                scope,
+                domainDigests,
+                materialSamples,
+                materialSha256);
         StringBuilder s = new StringBuilder();
         s.append("{\n");
         nl(s, "schemaVersion", "t006-offline-r3");
@@ -93,18 +152,24 @@ final class Report {
         nl(s, "hostExecuted", false);
         s.append("  \"hostIdentity\": {\"observed\": false, \"cubismVersion\": null, "
                 + "\"jarSha256\": null, \"reason\": \"offline entrypoint; host not executed\"},\n");
-        s.append("  \"build\": {\"head\": ").append(quote(build.head()))
+        s.append("  \"build\": {\"head\": ")
+                .append(quote(build.head()))
                 .append(", \"worktreeDirtyFingerprint\": ")
                 .append(quote(build.dirtyFingerprint()))
                 .append(", \"javaVersion\": ")
                 .append(quote(build.javaVersion()))
                 .append(", \"classesSha256\": ")
                 .append(quote(build.classesSha256()))
-                .append(", \"sourceSha256\": ").append(quote(build.sourceSha256()))
-                .append(", \"sourceFiles\": ").append(build.sourceFiles())
-                .append(", \"compilerVersion\": ").append(quote(build.compilerVersion()))
-                .append(", \"gitStatusSha256\": ").append(quote(build.gitStatusSha256()))
-                .append(", \"executionId\": ").append(quote(build.executionId()))
+                .append(", \"sourceSha256\": ")
+                .append(quote(build.sourceSha256()))
+                .append(", \"sourceFiles\": ")
+                .append(build.sourceFiles())
+                .append(", \"compilerVersion\": ")
+                .append(quote(build.compilerVersion()))
+                .append(", \"gitStatusSha256\": ")
+                .append(quote(build.gitStatusSha256()))
+                .append(", \"executionId\": ")
+                .append(quote(build.executionId()))
                 .append(", \"argv\": [");
         for (int i = 0; i < build.argv().size(); i++) {
             s.append(i == 0 ? "" : ", ").append(quote(build.argv().get(i)));
@@ -135,28 +200,30 @@ final class Report {
         s.append("  },\n");
         s.append("  \"domainDigests\": {");
         int i = 0;
-        for (Map.Entry<String, String> e
-                : new TreeMap<>(domainDigests).entrySet()) {
+        for (Map.Entry<String, String> e : new TreeMap<>(domainDigests).entrySet()) {
             s.append(i++ == 0 ? "" : ",").append('\n');
-            s.append("    ").append(quote(e.getKey())).append(": ")
-                    .append(quote(e.getValue()));
+            s.append("    ").append(quote(e.getKey())).append(": ").append(quote(e.getValue()));
         }
         s.append("\n  },\n");
         s.append("  \"materialSamples\": [\n");
         for (i = 0; i < materialSamples.size(); i++) {
-            s.append("    ").append(quote(materialSamples.get(i)))
+            s.append("    ")
+                    .append(quote(materialSamples.get(i)))
                     .append(i == materialSamples.size() - 1 ? "\n" : ",\n");
         }
         s.append("  ],\n");
-        s.append("  \"exitCodeRule\": \"0 = all offline checks as expected; 2 = at least one FAIL; 3 = usage/io error\"\n");
+        s.append(
+                "  \"exitCodeRule\": \"0 = all offline checks as expected; 2 = at least one FAIL; 3 = usage/io error\"\n");
         s.append("}\n");
         return s.toString();
     }
 
     static String runIdOf(BuildInfo build, String payload) {
-        return "t006-offline-" + sha256((build.executionId() + "\n" + payload
-                + "\n" + build.sourceSha256() + "\n" + build.classesSha256()
-                + "\n").getBytes(StandardCharsets.UTF_8));
+        return "t006-offline-"
+                + sha256((build.executionId() + "\n" + payload
+                                + "\n" + build.sourceSha256() + "\n" + build.classesSha256()
+                                + "\n")
+                        .getBytes(StandardCharsets.UTF_8));
     }
 
     /** UTF-8 fields with signed big-endian byte lengths; -1 means null. */
@@ -164,18 +231,22 @@ final class Report {
         for (String field : fields) {
             byte[] value = field == null ? null : field.getBytes(StandardCharsets.UTF_8);
             out.writeBytes(java.nio.ByteBuffer.allocate(4)
-                    .putInt(value == null ? -1 : value.length).array());
+                    .putInt(value == null ? -1 : value.length)
+                    .array());
             if (value != null) out.writeBytes(value);
         }
     }
 
     /** Deterministic content identity, separate from build/execution identity. */
-    static String payloadSha256(List<Check> offline, List<Check> rej,
-                                List<Check> natives, List<Check> blocked,
-                                Model.Scope scope,
-                                Map<String, String> domainDigests,
-                                List<String> materialSamples,
-                                String materialSha256) {
+    static String payloadSha256(
+            List<Check> offline,
+            List<Check> rej,
+            List<Check> natives,
+            List<Check> blocked,
+            Model.Scope scope,
+            Map<String, String> domainDigests,
+            List<String> materialSamples,
+            String materialSha256) {
         var p = new java.io.ByteArrayOutputStream();
         for (Check c : offline) payloadCheck(p, c);
         for (Check c : rej) payloadCheck(p, c);
@@ -185,23 +256,37 @@ final class Report {
             payloadFields(p, "DIGEST", e.getKey(), e.getValue());
         }
         for (String line : materialSamples) payloadFields(p, "SAMPLE", line);
-        payloadFields(p, "SCOPE", scope.sessionId(), scope.documentId(),
-                scope.modelId(), Long.toString(scope.generation()), scope.ownerId());
+        payloadFields(
+                p,
+                "SCOPE",
+                scope.sessionId(),
+                scope.documentId(),
+                scope.modelId(),
+                Long.toString(scope.generation()),
+                scope.ownerId());
         payloadFields(p, "MATERIAL", materialSha256);
         return sha256(p.toByteArray());
     }
 
     private static void payloadCheck(java.io.ByteArrayOutputStream p, Check c) {
-        payloadFields(p, "CHECK", c.id(), c.expected(), c.actual(), c.status().name(),
-                c.evidenceKind(), c.requiredEvidenceKind(),
-                Boolean.toString(c.evidenceProvided()), c.reason(),
-                c.identitySource(), c.operationStatus());
+        payloadFields(
+                p,
+                "CHECK",
+                c.id(),
+                c.expected(),
+                c.actual(),
+                c.status().name(),
+                c.evidenceKind(),
+                c.requiredEvidenceKind(),
+                Boolean.toString(c.evidenceProvided()),
+                c.reason(),
+                c.identitySource(),
+                c.operationStatus());
     }
 
     static String sha256(byte[] data) {
         try {
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(data));
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
@@ -239,8 +324,7 @@ final class Report {
                 + ", \"executed\": false, \"verdict\": \"NOT_EVALUATED\"}";
     }
 
-    private static void array(StringBuilder s, int ind, String name,
-                              List<Check> checks) {
+    private static void array(StringBuilder s, int ind, String name, List<Check> checks) {
         String pad = "  ".repeat(ind);
         s.append(pad).append('"').append(name).append("\": [\n");
         for (int i = 0; i < checks.size(); i++) {
@@ -268,7 +352,9 @@ final class Report {
         s.append(pad).append("],\n");
     }
 
-    private enum NullSentinel { V }
+    private enum NullSentinel {
+        V
+    }
 
     /** Top-level field: writes `  "k": v,\n` (always trailing comma+newline). */
     private static void nl(StringBuilder s, String k, Object v) {
@@ -279,8 +365,7 @@ final class Report {
     }
 
     /** Inline object field: `first` suppresses the leading separator. */
-    private static void field(StringBuilder s, int ind, String k, Object v,
-                              boolean first) {
+    private static void field(StringBuilder s, int ind, String k, Object v, boolean first) {
         if (!first) s.append(", ");
         if (ind > 0) s.append("  ".repeat(ind));
         s.append(quote(k)).append(": ");
@@ -316,8 +401,8 @@ final class Report {
      */
     static void write(Path out, String json) {
         try {
-            Files.writeString(out, json, StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+            Files.writeString(
+                    out, json, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

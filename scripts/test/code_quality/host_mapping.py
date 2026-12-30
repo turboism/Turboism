@@ -16,8 +16,11 @@ from turboism_dev.java_source import (
 from code_quality.common import (
     PLUGIN_ROOT,
     PRODUCTION_ROOTS,
+    VALIDATION_GUARDRAIL_ALLOWLIST_PATH,
+    VALIDATION_ROOT,
     QualityToolError,
     java_sources,
+    load_validation_guardrail_allowlist,
 )
 
 ADAPTER_CUBISM_ROOT = "runtime/src/main/java/dev/turboism/adapter/cubism"
@@ -26,7 +29,7 @@ ADAPTER_REFLECTION_GUARDRAIL_ALLOWLIST_PATH = (
     "scripts/test/adapter-reflection-guardrail-allowlist.json"
 )
 ADAPTER_DIRECT_REFLECTION_PATTERN = re.compile(
-    r"\.\s*(getDeclaredMethod|getDeclaredField|getMethod|getField|getDeclaredConstructor|getConstructor)\s*\("
+    r"\.\s*(getDeclaredMethod|getDeclaredField|getMethod|getField|getDeclaredConstructor|getConstructor|getMethods|getFields|getConstructors)\s*\("
 )
 ADAPTER_LEGACY_REFLECT_FACADE_PATTERN = re.compile(r"\b(?:ReflectAccess|ReflectHandles)\s*\.")
 ADAPTER_CLASS_FOR_NAME_PATTERN = re.compile(r"\bClass\.forName\s*\(")
@@ -674,6 +677,42 @@ def check_host_mapping_externalization(root: Path) -> list[str]:
             f"stale host-mapping-guardrail allowlist entry (remove from "
             f"{HOST_MAPPING_GUARDRAIL_ALLOWLIST_PATH}): {rel_path}"
         )
+
+    validation_allowlist = load_validation_guardrail_allowlist(root, "hostMapping")
+    matched_validation: set[str] = set()
+    for source in java_sources(root, VALIDATION_ROOT):
+        relative_path = source.relative_to(root).as_posix()
+        code = _strip_java_comments(source.read_text(encoding="utf-8"))
+        hits = _find_hardcoded_host_mappings(code)
+        if not hits:
+            continue
+        if relative_path in validation_allowlist:
+            matched_validation.add(relative_path)
+            max_occurrences = validation_allowlist[relative_path]["maxOccurrences"]
+            if isinstance(max_occurrences, int):
+                if len(hits) > max_occurrences:
+                    failures.append(
+                        f"validation hardcoded host mapping count ({len(hits)}) exceeds allowlisted "
+                        f"maxOccurrences ({max_occurrences}) in {relative_path}; externalize "
+                        "new mappings into validation/shared/probe-host-mappings.json"
+                    )
+                elif len(hits) < max_occurrences:
+                    failures.append(
+                        f"stale validation-guardrail allowlist maxOccurrences (hostMapping) in "
+                        f"{VALIDATION_GUARDRAIL_ALLOWLIST_PATH}: {relative_path} has "
+                        f"{len(hits)} occurrence(s), lower maxOccurrences from {max_occurrences}"
+                    )
+            continue
+        line, detail = hits[0]
+        failures.append(
+            f"hardcoded host/obfuscation mapping ({detail}) in validation probe "
+            f"(externalize into validation/shared/probe-host-mappings.json): {relative_path}:{line}"
+        )
+    for rel_path in sorted(set(validation_allowlist) - matched_validation):
+        failures.append(
+            f"stale validation-guardrail allowlist entry (hostMapping; remove from "
+            f"{VALIDATION_GUARDRAIL_ALLOWLIST_PATH}): {rel_path}"
+        )
     return sorted(failures)
 
 
@@ -820,5 +859,37 @@ def check_adapter_reflection_guardrail(root: Path) -> list[str]:
         failures.append(
             f"stale adapter-reflection-guardrail allowlist entry (remove from "
             f"{ADAPTER_REFLECTION_GUARDRAIL_ALLOWLIST_PATH}): {rel_path}"
+        )
+
+    validation_allowlist = load_validation_guardrail_allowlist(root, "reflection")
+    matched_validation: set[str] = set()
+    for source in java_sources(root, VALIDATION_ROOT):
+        relative_path = source.relative_to(root).as_posix()
+        code = _strip_java_comments_and_strings(source.read_text(encoding="utf-8"))
+        hits = _find_adapter_reflection_violations(code)
+        if not hits:
+            continue
+        if relative_path in validation_allowlist:
+            matched_validation.add(relative_path)
+            max_occurrences = validation_allowlist[relative_path]["maxOccurrences"]
+            if isinstance(max_occurrences, int):
+                if len(hits) > max_occurrences:
+                    failures.append(
+                        f"validation reflection violation count ({len(hits)}) exceeds "
+                        f"allowlisted maxOccurrences ({max_occurrences}) in {relative_path}"
+                    )
+                elif len(hits) < max_occurrences:
+                    failures.append(
+                        f"stale validation-guardrail allowlist maxOccurrences (reflection) in "
+                        f"{VALIDATION_GUARDRAIL_ALLOWLIST_PATH}: {relative_path} has "
+                        f"{len(hits)} occurrence(s), lower maxOccurrences from {max_occurrences}"
+                    )
+            continue
+        line, detail = hits[0]
+        failures.append(f"validation reflection guardrail: {detail}: {relative_path}:{line}")
+    for rel_path in sorted(set(validation_allowlist) - matched_validation):
+        failures.append(
+            f"stale validation-guardrail allowlist entry (reflection; remove from "
+            f"{VALIDATION_GUARDRAIL_ALLOWLIST_PATH}): {rel_path}"
         )
     return sorted(failures)

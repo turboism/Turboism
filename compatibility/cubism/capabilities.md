@@ -66,6 +66,7 @@ Legend: ✓ every capability in the group admitted · ◐ partially admitted · 
 - `cubism.editor-model.alias.write`: no verified record 5.0.00–5.2.03
 - `cubism.host-conflict-polygons.control`: no verified record 5.0.00–5.2.03
 - `cubism.host-conflict-polygons.read`: no verified record 5.0.00–5.2.03
+- `cubism.modeling-solo.display-controls`: no verified record 5.0.00–5.2.03
 - `cubism.editor-model.parameter-controller.group-blend` (Parameter controller group blend curve): no verified record 5.0.00–5.2.03
 - `cubism.editor-model.parameter-controller.read` (Parameter controller read): no verified record 5.0.00–5.1.03
 - `cubism.editor-model.parameter-controller.select-lock` (Parameter controller select lock): no verified record 5.0.00–5.2.03
@@ -244,6 +245,8 @@ Only surfaces whose `@CubismEditor` resolves to a strict subset of the reviewed 
 | `dev.turboism.sdk.cubism.model.WarpDeformer#smartExpand()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig.Spec` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.modeling.ModelingSoloService#setApplyColor()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.modeling.ModelingSoloService#setApplyOpacity()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.motionsync.MotionSyncService#owAnalyzedResult()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.motionsync.MotionSyncService.OwAnalyzedFrameSample` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.motionsync.MotionSyncService.OwAnalyzedResult` | type | 5.2.00–5.3.05 |
@@ -498,6 +501,9 @@ Proven host boundaries where Cubism Editor itself lacks the feature, verified ag
 | `command:TOOL_MODE_PARAM_CTRL_TARGET_EDIT` | 5.0.00–5.3.02 | [5.3.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_TOOL_MODE_PARAM_CTRL_TARGET_EDIT was introduced in Cubism Editor 5.3.03. |
 | `command:PALETTE_MOVE_HERE` | 5.0.00–5.3.03 | [5.3.04](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_PALETTE_MOVE_HERE was introduced in Cubism Editor 5.3.04. |
 | `command:PALETTE_SET_MOVE_TARGET` | 5.0.00–5.3.03 | [5.3.04](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_PALETTE_SET_MOVE_TARGET was introduced in Cubism Editor 5.3.04. |
+| `cubism.modeling-solo.display-controls` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | CEViewContext_ModelingView solo opacity/color display controls (getEnableApplyOpacityForSolo, setEnableApplyOpacityForSolo, getEnableApplyColorForSolo, setEnableApplyColorForSolo) were introduced in Cubism Editor 5.3.00. |
+| `dev.turboism.sdk.cubism.modeling.ModelingSoloService#setApplyOpacity` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | CEViewContext_ModelingView.setEnableApplyOpacityForSolo(boolean) was introduced in Cubism Editor 5.3.00. |
+| `dev.turboism.sdk.cubism.modeling.ModelingSoloService#setApplyColor` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | CEViewContext_ModelingView.setEnableApplyColorForSolo(boolean) was introduced in Cubism Editor 5.3.00. |
 | `dev.turboism.sdk.cubism.deformbrush.DeformBrushShape` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native deformation brush shape enum (com/live2d/cubism/view/palette/tool/toolMode/BrushShapeType) was introduced in Cubism Editor 5.3.00. |
 | `dev.turboism.sdk.cubism.deformbrush.DeformBrushService#setShape` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native deformation brush shape accessors (getBrushShapeType/setBrushShapeType) were introduced in Cubism Editor 5.3.00. |
 | `dev.turboism.sdk.cubism.deformbrush.DeformBrushService#setRotationDegrees` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native deformation brush rotation accessors (getBrushRotate/setBrushRotate) were introduced in Cubism Editor 5.3.00. |
@@ -547,6 +553,7 @@ Selector contracts and target-class tables that narrow verified capabilities to 
 | target-classes/`mirror-sync.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`model-update-skip.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`modeling-guide.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`modeling-solo.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`motionsync-native-engine.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`motionsync-presets-ow.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`object-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |

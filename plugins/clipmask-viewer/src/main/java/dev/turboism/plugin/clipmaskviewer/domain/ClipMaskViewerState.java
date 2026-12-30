@@ -1,5 +1,6 @@
 package dev.turboism.plugin.clipmaskviewer.domain;
 
+import dev.turboism.sdk.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService.ClipMaskRecord;
 import java.util.ArrayList;
@@ -7,6 +8,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Read-only data state of the viewer window. It collects the records from the SDK service and
@@ -139,6 +141,29 @@ public final class ClipMaskViewerState {
      */
     public List<ClipMaskRecord> filterRelated() {
         return relatedRecords;
+    }
+
+    /**
+     * Returns records whose {@link ClipMaskTargetKind} is contained in {@code allowedKinds}.
+     * When {@code allowedKinds} is {@code null}, all records are returned.
+     *
+     * @param allowedKinds the allowed target kinds, or {@code null} for all
+     * @return matching records in their original order
+     */
+    public List<ClipMaskRecord> filterByTargetKinds(final Set<ClipMaskTargetKind> allowedKinds) {
+        if (allowedKinds == null) {
+            return records;
+        }
+        if (allowedKinds.isEmpty()) {
+            return List.of();
+        }
+        final List<ClipMaskRecord> filtered = new ArrayList<>();
+        for (ClipMaskRecord record : records) {
+            if (record != null && allowedKinds.contains(record.targetKind())) {
+                filtered.add(record);
+            }
+        }
+        return List.copyOf(filtered);
     }
 
     /**

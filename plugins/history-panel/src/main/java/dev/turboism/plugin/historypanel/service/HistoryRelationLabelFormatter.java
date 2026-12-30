@@ -77,10 +77,13 @@ final class HistoryRelationLabelFormatter {
             return Optional.empty();
         }
 
-        final IconSpec childIcon = iconFor(child.type()).orElseThrow();
+        final Optional<IconSpec> childIcon = iconFor(child.type());
         final IconSpec parentIcon = iconFor(parent.type()).orElseThrow();
         final List<UiInlineLabel.Run> runs = new ArrayList<>();
-        runs.add(UiInlineLabel.iconRun(new UiIconRef(childIcon.icon()), localization.text(childIcon.fallbackKey())));
+        childIcon.ifPresent(spec -> {
+            runs.add(UiInlineLabel.iconRun(new UiIconRef(spec.icon()), localization.text(spec.fallbackKey())));
+            runs.add(UiInlineLabel.textRun(" "));
+        });
         final String childName = child.displayName().orElseThrow();
         final String pattern = localization.text(phrase(relationKind, changeKind));
         final int parentSlot = pattern.indexOf(PARENT_SLOT);
@@ -92,7 +95,6 @@ final class HistoryRelationLabelFormatter {
         // it into the text after the child and the text after the parent.
         final String infix = pattern.substring(0, parentSlot).replace(PARTICLE_SLOT, koreanObjectParticle(childName));
         final String suffix = pattern.substring(parentSlot + PARENT_SLOT.length());
-        runs.add(UiInlineLabel.textRun(" "));
         HistoryPanelService.appendObjectName(runs, childName);
         HistoryPanelService.appendBoundedTextRuns(runs, infix);
         runs.add(UiInlineLabel.iconRun(new UiIconRef(parentIcon.icon()), localization.text(parentIcon.fallbackKey())));
@@ -148,7 +150,7 @@ final class HistoryRelationLabelFormatter {
                 && target.id().filter(value -> !value.isBlank()).isPresent()
                 && target.displayName() != null
                 && target.displayName().filter(value -> !value.isBlank()).isPresent()
-                && iconFor(target.type()).isPresent();
+                && isSupportedTargetType(target.type());
     }
 
     private static boolean sameIdentity(final HistoryTarget left, final HistoryTarget right) {
@@ -172,8 +174,12 @@ final class HistoryRelationLabelFormatter {
         return type.equals("WARP_DEFORMER") || type.equals("ROTATION_DEFORMER");
     }
 
+    private static boolean isSupportedTargetType(final String type) {
+        return isPartChild(type);
+    }
+
     private static boolean isPartChild(final String type) {
-        return isDeformerChild(type) || type.equals("PART");
+        return isDeformerChild(type) || type.equals("PART") || type.equals("ART_PATH");
     }
 
     private static Optional<IconSpec> iconFor(final String type) {

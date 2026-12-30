@@ -4,11 +4,11 @@ import static dev.turboism.validation.externalpsd.PsdStructureInspection.sha256;
 
 import dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot;
 import dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot.PsdLayerSnapshot;
+import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.ModelImageRelation;
 import dev.turboism.sdk.cubism.model.RawLayerBinding;
 import dev.turboism.sdk.cubism.model.TextureRelationsSnapshot;
 import dev.turboism.sdk.cubism.psd.PsdFileOperationResult;
-import dev.turboism.sdk.cubism.id.RawImageId;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,8 +27,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * relation that changed.</p>
  */
 final class RawExportCoordination {
-    static void recordRelationProjection(final Properties result, final String prefix,
-        final TextureRelationsSnapshot relations) {
+    static void recordRelationProjection(
+            final Properties result, final String prefix, final TextureRelationsSnapshot relations) {
         final String normalizedPrefix = normalizePrefix(prefix);
         if (relations == null || !relations.isAvailable()) {
             recordUnavailableRelationProjection(result, normalizedPrefix);
@@ -41,8 +41,11 @@ final class RawExportCoordination {
     }
 
     /** Records a relation snapshot with the generation used to bind its raw-image set. */
-    static void recordRawImageRelationSnapshot(final Properties result, final String prefix,
-        final TextureRelationsSnapshot relations, final String diagnostic) {
+    static void recordRawImageRelationSnapshot(
+            final Properties result,
+            final String prefix,
+            final TextureRelationsSnapshot relations,
+            final String diagnostic) {
         Objects.requireNonNull(result, "result");
         final String normalizedPrefix = normalizePrefix(prefix);
         recordRelationProjection(result, normalizedPrefix, relations);
@@ -56,10 +59,8 @@ final class RawExportCoordination {
             return;
         }
         result.setProperty(normalizedPrefix + ".binding", relations.binding());
-        result.setProperty(normalizedPrefix + ".generation",
-            Long.toString(relations.generation()));
-        result.setProperty(normalizedPrefix + ".revision",
-            Long.toString(relations.revision()));
+        result.setProperty(normalizedPrefix + ".generation", Long.toString(relations.generation()));
+        result.setProperty(normalizedPrefix + ".revision", Long.toString(relations.revision()));
         if (diagnostic != null && !diagnostic.isBlank()) {
             result.setProperty(normalizedPrefix + ".diagnostic", diagnostic);
         }
@@ -67,16 +68,15 @@ final class RawExportCoordination {
 
     /** Computes a fail-closed raw-image set difference between two live relation snapshots. */
     static RawImageRelationDelta rawImageRelationDelta(
-        final TextureRelationsSnapshot before, final TextureRelationsSnapshot after) {
+            final TextureRelationsSnapshot before, final TextureRelationsSnapshot after) {
         if (before == null || after == null || !before.isAvailable() || !after.isAvailable()) {
-            return RawImageRelationDelta.unavailable(
-                "raw relation snapshot before or after import is unavailable");
+            return RawImageRelationDelta.unavailable("raw relation snapshot before or after import is unavailable");
         }
         final List<String> beforeIds = rawImageIdValues(before);
         final List<String> afterIds = rawImageIdValues(after);
         if (before.binding().isBlank() || after.binding().isBlank()) {
             return RawImageRelationDelta.unavailable(
-                beforeIds, afterIds, "raw relation snapshot binding is unavailable");
+                    beforeIds, afterIds, "raw relation snapshot binding is unavailable");
         }
         final Set<RawImageId> beforeSet = new LinkedHashSet<>();
         before.rawImages().forEach(raw -> beforeSet.add(raw.id()));
@@ -86,37 +86,47 @@ final class RawExportCoordination {
         for (final RawImageId raw : afterSet) {
             if (!beforeSet.contains(raw)) added.add(raw);
         }
-        if (!before.binding().equals(after.binding())
-            || before.generation() != after.generation()) {
-            return new RawImageRelationDelta(RawImageDeltaStatus.IDENTITY_CHANGED,
-                beforeIds, afterIds, added,
-                "raw relation binding or generation changed across import");
+        if (!before.binding().equals(after.binding()) || before.generation() != after.generation()) {
+            return new RawImageRelationDelta(
+                    RawImageDeltaStatus.IDENTITY_CHANGED,
+                    beforeIds,
+                    afterIds,
+                    added,
+                    "raw relation binding or generation changed across import");
         }
-        final RawImageDeltaStatus status = switch (added.size()) {
-            case 0 -> RawImageDeltaStatus.ZERO;
-            case 1 -> RawImageDeltaStatus.UNIQUE;
-            default -> RawImageDeltaStatus.MULTIPLE;
-        };
-        return new RawImageRelationDelta(status, beforeIds, afterIds, added,
-            "raw image set difference contains " + added.size() + " new candidate(s)");
+        final RawImageDeltaStatus status =
+                switch (added.size()) {
+                    case 0 -> RawImageDeltaStatus.ZERO;
+                    case 1 -> RawImageDeltaStatus.UNIQUE;
+                    default -> RawImageDeltaStatus.MULTIPLE;
+                };
+        return new RawImageRelationDelta(
+                status,
+                beforeIds,
+                afterIds,
+                added,
+                "raw image set difference contains " + added.size() + " new candidate(s)");
     }
 
-    static void recordRawImageRelationDelta(final Properties result, final String prefix,
-        final RawImageRelationDelta delta) {
+    static void recordRawImageRelationDelta(
+            final Properties result, final String prefix, final RawImageRelationDelta delta) {
         Objects.requireNonNull(result, "result");
         final RawImageRelationDelta value = Objects.requireNonNull(delta, "delta");
         final String normalizedPrefix = normalizePrefix(prefix);
         result.setProperty(normalizedPrefix + ".status", value.status().name());
-        result.setProperty(normalizedPrefix + ".candidateCount",
-            Integer.toString(value.candidateCount()));
-        result.setProperty(normalizedPrefix + ".beforeRawIds", value.beforeRawIds().toString());
-        result.setProperty(normalizedPrefix + ".afterRawIds", value.afterRawIds().toString());
-        result.setProperty(normalizedPrefix + ".addedRawIds",
-            value.addedRawImages().stream().map(RawImageId::value).toList().toString());
+        result.setProperty(normalizedPrefix + ".candidateCount", Integer.toString(value.candidateCount()));
+        result.setProperty(
+                normalizedPrefix + ".beforeRawIds", value.beforeRawIds().toString());
+        result.setProperty(
+                normalizedPrefix + ".afterRawIds", value.afterRawIds().toString());
+        result.setProperty(
+                normalizedPrefix + ".addedRawIds",
+                value.addedRawImages().stream().map(RawImageId::value).toList().toString());
         result.setProperty(normalizedPrefix + ".diagnostic", value.diagnostic());
         if (value.status() == RawImageDeltaStatus.UNIQUE && value.candidateCount() == 1) {
-            result.setProperty(normalizedPrefix + ".newRawId",
-                value.addedRawImages().get(0).value());
+            result.setProperty(
+                    normalizedPrefix + ".newRawId",
+                    value.addedRawImages().get(0).value());
         }
     }
 
@@ -128,10 +138,15 @@ final class RawExportCoordination {
      * be the expected current raw of the stable model-image relation in both observations; a
      * raw-set candidate alone cannot license an export.
      */
-    static RawImageExportHandle coordinateNewRawExport(final Properties result,
-        final String prefix, final TargetResolution.TargetIdentity expected, final RawImageId candidate,
-        final RawExportStarter starter, final RawExportObservationSupplier afterSupplier,
-        final RawExportStopper stopper) throws Exception {
+    static RawImageExportHandle coordinateNewRawExport(
+            final Properties result,
+            final String prefix,
+            final TargetResolution.TargetIdentity expected,
+            final RawImageId candidate,
+            final RawExportStarter starter,
+            final RawExportObservationSupplier afterSupplier,
+            final RawExportStopper stopper)
+            throws Exception {
         Objects.requireNonNull(result, "result");
         final String normalizedPrefix = normalizePrefix(prefix);
         Objects.requireNonNull(expected, "expected");
@@ -142,33 +157,28 @@ final class RawExportCoordination {
         result.setProperty(normalizedPrefix + ".candidateRawId", candidate.value());
         result.setProperty(normalizedPrefix + ".coordination.status", "STARTED");
         final AtomicBoolean preflightInvoked = new AtomicBoolean();
-        final AtomicReference<RawExportObservation> preflightObservation =
-            new AtomicReference<>();
+        final AtomicReference<RawExportObservation> preflightObservation = new AtomicReference<>();
         RawImageExportHandle handle = null;
         Throwable primary = null;
         try {
             final RawExportStarted started = starter.start(candidate, observation -> {
                 preflightInvoked.set(true);
                 preflightObservation.set(observation);
-                recordRawExportObservation(
-                    result, normalizedPrefix, "before", candidate, observation);
+                recordRawExportObservation(result, normalizedPrefix, "before", candidate, observation);
                 requireRawExportObservation(expected, candidate, observation, "before-export");
             });
             if (started != null) {
-                handle = Objects.requireNonNull(started.handle(),
-                    "raw export starter returned no handle");
+                handle = Objects.requireNonNull(started.handle(), "raw export starter returned no handle");
             }
             if (!preflightInvoked.get()) {
-                throw rawExportUnavailable(
-                    "raw export starter did not run the preflight before invoking export");
+                throw rawExportUnavailable("raw export starter did not run the preflight before invoking export");
             }
             if (started == null) {
                 throw rawExportUnavailable("raw export starter returned no completed export");
             }
-            if (started.before() == null
-                || !Objects.equals(preflightObservation.get(), started.before())) {
+            if (started.before() == null || !Objects.equals(preflightObservation.get(), started.before())) {
                 throw rawExportUnavailable(
-                    "raw export starter returned a before observation different from its preflight");
+                        "raw export starter returned a before observation different from its preflight");
             }
             final RawExportObservation after = afterSupplier.observe(candidate);
             if (after == null) {
@@ -177,13 +187,13 @@ final class RawExportCoordination {
             recordRawExportObservation(result, normalizedPrefix, "after", candidate, after);
             requireRawExportObservation(expected, candidate, after, "after-export");
             if (!sameRawExportSession(started.before(), after)) {
-                throw rawExportUnavailable(
-                    "document/model/binding/model-image/generation changed during raw export"
+                throw rawExportUnavailable("document/model/binding/model-image/generation changed during raw export"
                         + ": before=" + started.before() + " after=" + after);
             }
             result.setProperty(normalizedPrefix + ".coordination.status", "AVAILABLE");
-            result.setProperty(normalizedPrefix + ".coordination.diagnostic",
-                "same target and one candidate observed before and after completed export");
+            result.setProperty(
+                    normalizedPrefix + ".coordination.diagnostic",
+                    "same target and one candidate observed before and after completed export");
             return handle;
         } catch (Exception failure) {
             primary = failure;
@@ -200,24 +210,25 @@ final class RawExportCoordination {
         }
     }
 
-    static void requireRawExportObservation(final TargetResolution.TargetIdentity expected,
-        final RawImageId candidate, final RawExportObservation observation, final String phase) {
+    static void requireRawExportObservation(
+            final TargetResolution.TargetIdentity expected,
+            final RawImageId candidate,
+            final RawExportObservation observation,
+            final String phase) {
         if (observation == null) {
             throw rawExportUnavailable(phase + " observation is unavailable");
         }
         final List<String> reasons = new ArrayList<>();
         if (!observation.relationsAvailable()) reasons.add("relations unavailable");
-        if (observation.candidateRawId() == null
-            || !candidate.value().equals(observation.candidateRawId())) {
+        if (observation.candidateRawId() == null || !candidate.value().equals(observation.candidateRawId())) {
             reasons.add("observed candidate raw identity does not match requested candidate");
         }
         if (observation.candidateCount() != 1) {
-            reasons.add("candidate raw occurrence count=" + observation.candidateCount()
-                + " (expected exactly one)");
+            reasons.add("candidate raw occurrence count=" + observation.candidateCount() + " (expected exactly one)");
         }
         if (observation.modelImageCount() != 1) {
-            reasons.add("target model-image occurrence count=" + observation.modelImageCount()
-                + " (expected exactly one)");
+            reasons.add(
+                    "target model-image occurrence count=" + observation.modelImageCount() + " (expected exactly one)");
         }
         if (observation.generation() < 0L) reasons.add("relation generation unavailable");
         if (expected.generation() < 0L || expected.generation() != observation.generation()) {
@@ -229,17 +240,16 @@ final class RawExportCoordination {
         requireIdentityField(expected.documentId(), observation.documentId(), "document", reasons);
         requireIdentityField(expected.modelId(), observation.modelId(), "model", reasons);
         requireIdentityField(expected.binding(), observation.binding(), "binding", reasons);
-        requireIdentityField(expected.modelImageId(), observation.modelImageId(),
-            "model-image", reasons);
+        requireIdentityField(expected.modelImageId(), observation.modelImageId(), "model-image", reasons);
         requireIdentityField(expected.artMeshId(), observation.artMeshId(), "ArtMesh", reasons);
         if (!reasons.isEmpty()) {
-            throw rawExportUnavailable(phase + " raw export target is unavailable: "
-                + String.join("; ", reasons) + "; observed=" + observation);
+            throw rawExportUnavailable(phase + " raw export target is unavailable: " + String.join("; ", reasons)
+                    + "; observed=" + observation);
         }
     }
 
-    static void requireIdentityField(final String expected, final String actual,
-        final String label, final List<String> reasons) {
+    static void requireIdentityField(
+            final String expected, final String actual, final String label, final List<String> reasons) {
         if (expected == null || expected.isBlank() || UNAVAILABLE_VALUE.equals(expected)) {
             reasons.add("expected " + label + " identity unavailable");
         } else if (actual == null || !expected.equals(actual)) {
@@ -247,35 +257,37 @@ final class RawExportCoordination {
         }
     }
 
-    static boolean sameRawExportSession(final RawExportObservation before,
-        final RawExportObservation after) {
+    static boolean sameRawExportSession(final RawExportObservation before, final RawExportObservation after) {
         return before.documentId().equals(after.documentId())
-            && before.modelId().equals(after.modelId())
-            && before.binding().equals(after.binding())
-            && before.modelImageId().equals(after.modelImageId())
-            && before.artMeshId().equals(after.artMeshId())
-            && before.candidateRawId().equals(after.candidateRawId())
-            && before.currentRawId().equals(after.currentRawId())
-            && before.generation() == after.generation()
-            && before.candidateCount() == after.candidateCount()
-            && before.modelImageCount() == after.modelImageCount();
+                && before.modelId().equals(after.modelId())
+                && before.binding().equals(after.binding())
+                && before.modelImageId().equals(after.modelImageId())
+                && before.artMeshId().equals(after.artMeshId())
+                && before.candidateRawId().equals(after.candidateRawId())
+                && before.currentRawId().equals(after.currentRawId())
+                && before.generation() == after.generation()
+                && before.candidateCount() == after.candidateCount()
+                && before.modelImageCount() == after.modelImageCount();
     }
 
-    static RawExportTargetUnavailableException rawExportUnavailable(
-        final String diagnostic) {
+    static RawExportTargetUnavailableException rawExportUnavailable(final String diagnostic) {
         return new RawExportTargetUnavailableException(diagnostic);
     }
 
-    static void recordRawExportObservation(final Properties result, final String prefix,
-        final String phase, final RawImageId candidate, final RawExportObservation observation) {
+    static void recordRawExportObservation(
+            final Properties result,
+            final String prefix,
+            final String phase,
+            final RawImageId candidate,
+            final RawExportObservation observation) {
         final String observationPrefix = normalizePrefix(prefix) + ".coordination." + phase;
         if (observation == null) {
             result.setProperty(observationPrefix + ".status", "UNAVAILABLE");
             result.setProperty(observationPrefix + ".diagnostic", "null observation");
             return;
         }
-        result.setProperty(observationPrefix + ".status",
-            observation.relationsAvailable() ? "OBSERVED" : "UNAVAILABLE");
+        result.setProperty(
+                observationPrefix + ".status", observation.relationsAvailable() ? "OBSERVED" : "UNAVAILABLE");
         result.setProperty(observationPrefix + ".documentId", observation.documentId());
         result.setProperty(observationPrefix + ".modelId", observation.modelId());
         result.setProperty(observationPrefix + ".binding", observation.binding());
@@ -283,27 +295,22 @@ final class RawExportCoordination {
         result.setProperty(observationPrefix + ".artMeshId", observation.artMeshId());
         result.setProperty(observationPrefix + ".candidateRawId", observation.candidateRawId());
         result.setProperty(observationPrefix + ".currentRawId", observation.currentRawId());
-        result.setProperty(observationPrefix + ".generation",
-            Long.toString(observation.generation()));
-        result.setProperty(observationPrefix + ".modelImageCount",
-            Integer.toString(observation.modelImageCount()));
-        result.setProperty(observationPrefix + ".candidateCount",
-            Integer.toString(observation.candidateCount()));
+        result.setProperty(observationPrefix + ".generation", Long.toString(observation.generation()));
+        result.setProperty(observationPrefix + ".modelImageCount", Integer.toString(observation.modelImageCount()));
+        result.setProperty(observationPrefix + ".candidateCount", Integer.toString(observation.candidateCount()));
         result.setProperty(observationPrefix + ".requestedCandidateRawId", candidate.value());
         result.setProperty(observationPrefix + ".diagnostic", observation.diagnostic());
     }
 
-    static void recordRawExportCoordinationFailure(final Properties result,
-        final String prefix, final Throwable failure) {
+    static void recordRawExportCoordinationFailure(
+            final Properties result, final String prefix, final Throwable failure) {
         final boolean unavailable = hasCause(failure, RawExportTargetUnavailableException.class);
-        result.setProperty(prefix + ".coordination.status",
-            unavailable ? "UNAVAILABLE" : "FAILED");
+        result.setProperty(prefix + ".coordination.status", unavailable ? "UNAVAILABLE" : "FAILED");
         result.setProperty(prefix + ".coordination.diagnostic", throwableSummary(failure));
         result.setProperty(prefix + ".rgb.status", "UNAVAILABLE");
     }
 
-    static boolean hasCause(final Throwable failure,
-        final Class<? extends Throwable> type) {
+    static boolean hasCause(final Throwable failure, final Class<? extends Throwable> type) {
         Throwable current = failure;
         while (current != null) {
             if (type.isInstance(current)) return true;
@@ -325,9 +332,12 @@ final class RawExportCoordination {
         return summary.toString();
     }
 
-    static void stopFailedRawExport(final Properties result, final String prefix,
-        final RawImageExportHandle handle, final RawExportStopper stopper,
-        final Throwable primary) {
+    static void stopFailedRawExport(
+            final Properties result,
+            final String prefix,
+            final RawImageExportHandle handle,
+            final RawExportStopper stopper,
+            final Throwable primary) {
         try {
             final PsdFileOperationResult stopped = stopper.stop(handle);
             if (stopped == null) {
@@ -336,8 +346,7 @@ final class RawExportCoordination {
             result.setProperty(prefix + ".stopStatus", stopped.status().name());
             result.setProperty(prefix + ".stopDiagnostic", stopped.diagnostic());
             if (stopped.status() != PsdFileOperationResult.Status.STOPPED) {
-                throw new IllegalStateException("raw export coordination handle did not stop: "
-                    + stopped.status());
+                throw new IllegalStateException("raw export coordination handle did not stop: " + stopped.status());
             }
         } catch (Throwable cleanup) {
             result.setProperty(prefix + ".stopStatus", "FAILED");
@@ -350,17 +359,25 @@ final class RawExportCoordination {
      * Decodes exactly one newly-added raw image and always stops the supplied export handle before
      * returning. This is validation-only; the caller supplies the existing public export path.
      */
-    static PsdValidationContent.Fingerprint inspectUniqueNewRaw(final Properties result,
-        final String prefix, final RawImageId oldRaw, final RawImageRelationDelta delta,
-        final RawImageExportSupplier exporter) throws Exception {
-        return inspectUniqueNewRaw(result, prefix, oldRaw, delta,
-            PsdValidationContent.Profile.SEVEN_LAYER_CONTROL, exporter);
+    static PsdValidationContent.Fingerprint inspectUniqueNewRaw(
+            final Properties result,
+            final String prefix,
+            final RawImageId oldRaw,
+            final RawImageRelationDelta delta,
+            final RawImageExportSupplier exporter)
+            throws Exception {
+        return inspectUniqueNewRaw(
+                result, prefix, oldRaw, delta, PsdValidationContent.Profile.SEVEN_LAYER_CONTROL, exporter);
     }
 
-    static PsdValidationContent.Fingerprint inspectUniqueNewRaw(final Properties result,
-        final String prefix, final RawImageId oldRaw, final RawImageRelationDelta delta,
-        final PsdValidationContent.Profile profile, final RawImageExportSupplier exporter)
-        throws Exception {
+    static PsdValidationContent.Fingerprint inspectUniqueNewRaw(
+            final Properties result,
+            final String prefix,
+            final RawImageId oldRaw,
+            final RawImageRelationDelta delta,
+            final PsdValidationContent.Profile profile,
+            final RawImageExportSupplier exporter)
+            throws Exception {
         Objects.requireNonNull(result, "result");
         Objects.requireNonNull(oldRaw, "oldRaw");
         Objects.requireNonNull(delta, "delta");
@@ -368,18 +385,18 @@ final class RawExportCoordination {
         Objects.requireNonNull(exporter, "exporter");
         final String normalizedPrefix = normalizePrefix(prefix);
         if (delta.status() != RawImageDeltaStatus.UNIQUE
-            || delta.addedRawImages().size() != 1) {
+                || delta.addedRawImages().size() != 1) {
             result.setProperty(normalizedPrefix + ".status", "NOT_ATTEMPTED");
-            result.setProperty(normalizedPrefix + ".diagnostic",
-                "new raw export requires exactly one candidate: " + delta.status());
-            throw new IllegalStateException(
-                "new raw export requires exactly one candidate: " + delta.status());
+            result.setProperty(
+                    normalizedPrefix + ".diagnostic",
+                    "new raw export requires exactly one candidate: " + delta.status());
+            throw new IllegalStateException("new raw export requires exactly one candidate: " + delta.status());
         }
         final RawImageId newRaw = delta.addedRawImages().get(0);
         if (oldRaw.equals(newRaw)) {
             result.setProperty(normalizedPrefix + ".status", "FAILED");
-            result.setProperty(normalizedPrefix + ".diagnostic",
-                "new raw candidate equals the pre-import raw identity");
+            result.setProperty(
+                    normalizedPrefix + ".diagnostic", "new raw candidate equals the pre-import raw identity");
             throw new IllegalStateException("new raw candidate equals the old raw identity");
         }
         result.setProperty(normalizedPrefix + ".id", newRaw.value());
@@ -388,21 +405,18 @@ final class RawExportCoordination {
         RawImageExportHandle handle = null;
         Throwable primary = null;
         try {
-            handle = Objects.requireNonNull(exporter.export(newRaw),
-                "new raw exporter returned null handle");
+            handle = Objects.requireNonNull(exporter.export(newRaw), "new raw exporter returned null handle");
             if (!newRaw.equals(handle.rawId())) {
-                throw new IllegalStateException("new raw exporter returned unexpected raw identity: "
-                    + handle.rawId());
+                throw new IllegalStateException("new raw exporter returned unexpected raw identity: " + handle.rawId());
             }
-            final byte[] bytes = Objects.requireNonNull(handle.bytes(),
-                "new raw export returned null bytes");
+            final byte[] bytes = Objects.requireNonNull(handle.bytes(), "new raw export returned null bytes");
             result.setProperty(normalizedPrefix + ".bytes", Integer.toString(bytes.length));
             result.setProperty(normalizedPrefix + ".sha256", sha256(bytes));
-            final PsdValidationContent.Fingerprint fingerprint = DiagnosticObservationRecorder.targetFingerprint(
-                bytes, normalizedPrefix + " new raw", profile);
+            final PsdValidationContent.Fingerprint fingerprint =
+                    DiagnosticObservationRecorder.targetFingerprint(bytes, normalizedPrefix + " new raw", profile);
             result.setProperty(normalizedPrefix + ".rgb.status", "AVAILABLE");
-            result.setProperty(normalizedPrefix + ".rgb.source",
-                "fresh public export of the unique newly-added raw image");
+            result.setProperty(
+                    normalizedPrefix + ".rgb.source", "fresh public export of the unique newly-added raw image");
             DiagnosticObservationRecorder.recordTargetFingerprint(result, normalizedPrefix + ".rgb", fingerprint);
             result.setProperty(normalizedPrefix + ".status", "AVAILABLE");
             return fingerprint;
@@ -421,24 +435,20 @@ final class RawExportCoordination {
                     if (stopped == null) {
                         throw new IllegalStateException("new raw export stop returned null");
                     }
-                    result.setProperty(normalizedPrefix + ".stopStatus",
-                        stopped.status().name());
-                    result.setProperty(normalizedPrefix + ".stopDiagnostic",
-                        stopped.diagnostic());
+                    result.setProperty(
+                            normalizedPrefix + ".stopStatus", stopped.status().name());
+                    result.setProperty(normalizedPrefix + ".stopDiagnostic", stopped.diagnostic());
                     if (stopped.status() != PsdFileOperationResult.Status.STOPPED) {
-                        throw new IllegalStateException("new raw export handle did not stop: "
-                            + stopped.status());
+                        throw new IllegalStateException("new raw export handle did not stop: " + stopped.status());
                     }
                 } catch (Throwable cleanup) {
                     result.setProperty(normalizedPrefix + ".stopStatus", "FAILED");
-                    result.setProperty(normalizedPrefix + ".stopDiagnostic",
-                        cleanup.toString());
+                    result.setProperty(normalizedPrefix + ".stopDiagnostic", cleanup.toString());
                     if (primary != null) {
                         TempExportTracker.addSuppressed(primary, cleanup);
                     } else {
                         result.setProperty(normalizedPrefix + ".status", "FAILED");
-                        result.setProperty(normalizedPrefix + ".diagnostic",
-                            cleanup.toString());
+                        result.setProperty(normalizedPrefix + ".diagnostic", cleanup.toString());
                         TempExportTracker.rethrowCleanup(cleanup);
                     }
                 }
@@ -448,22 +458,23 @@ final class RawExportCoordination {
         }
     }
 
-    static void recordRawImageExportFailure(final Properties result,
-        final String prefix, final Throwable failure) {
-        result.setProperty(prefix + ".status",
-            hasCause(failure, RawExportTargetUnavailableException.class)
-                ? "UNAVAILABLE" : "FAILED");
+    static void recordRawImageExportFailure(final Properties result, final String prefix, final Throwable failure) {
+        result.setProperty(
+                prefix + ".status",
+                hasCause(failure, RawExportTargetUnavailableException.class) ? "UNAVAILABLE" : "FAILED");
         result.setProperty(prefix + ".diagnostic", throwableSummary(failure));
         result.setProperty(prefix + ".failure", throwableSummary(failure));
         result.setProperty(prefix + ".rgb.status", "UNAVAILABLE");
     }
 
     static List<String> rawImageIdValues(final TextureRelationsSnapshot relations) {
-        return relations.rawImages().stream().map(raw -> raw.id().value()).distinct().toList();
+        return relations.rawImages().stream()
+                .map(raw -> raw.id().value())
+                .distinct()
+                .toList();
     }
 
-    static void recordUnavailableRelationProjection(final Properties result,
-        final String prefix) {
+    static void recordUnavailableRelationProjection(final Properties result, final String prefix) {
         final String normalizedPrefix = normalizePrefix(prefix);
         result.setProperty(normalizedPrefix + ".status", "UNAVAILABLE");
         result.setProperty(normalizedPrefix + ".rawIds", UNAVAILABLE_VALUE);
@@ -473,15 +484,17 @@ final class RawExportCoordination {
 
     static String rawImageIds(final TextureRelationsSnapshot relations) {
         return relations.rawImages().stream()
-            .map(raw -> raw.id().value())
-            .toList().toString();
+                .map(raw -> raw.id().value())
+                .toList()
+                .toString();
     }
 
     static String modelImageIds(final TextureRelationsSnapshot relations) {
         return relations.modelImages().stream()
-            .map(ModelImageRelation::id)
-            .map(id -> id.value())
-            .toList().toString();
+                .map(ModelImageRelation::id)
+                .map(id -> id.value())
+                .toList()
+                .toString();
     }
 
     /** Explicitly labels layerInputsByRawImage as a selector projection, not live PSD evidence. */
@@ -489,23 +502,25 @@ final class RawExportCoordination {
         final List<String> projections = new ArrayList<>();
         for (final ModelImageRelation relation : relations.modelImages()) {
             final List<String> byRaw = new ArrayList<>();
-            for (final Map.Entry<RawImageId, List<RawLayerBinding>> entry
-                : relation.layerInputsByRawImage().entrySet()) {
+            for (final Map.Entry<RawImageId, List<RawLayerBinding>> entry :
+                    relation.layerInputsByRawImage().entrySet()) {
                 final List<String> bindings = entry.getValue().stream()
-                    .map(binding -> binding.rawLayerId().value() + "@" + binding.inputOrder()
-                        + ":transform=" + binding.transformAvailability()
-                        + ":clipping=" + binding.clippingAvailability())
-                    .toList();
+                        .map(binding -> binding.rawLayerId().value() + "@" + binding.inputOrder()
+                                + ":transform=" + binding.transformAvailability()
+                                + ":clipping=" + binding.clippingAvailability())
+                        .toList();
                 byRaw.add(entry.getKey().value() + "=" + bindings);
             }
             projections.add("modelImage=" + relation.id().value()
-                + "/currentRaw=" + relation.currentRawImageId().map(RawImageId::value)
-                    .orElse(UNAVAILABLE_VALUE)
-                + "/linkedRaw=" + relation.linkedRawImageIds().stream()
-                    .map(RawImageId::value).toList()
-                + "/rawLayerBindings=" + byRaw
-                + "/artMeshIds=" + relation.usingArtMeshIds().stream()
-                    .map(id -> id.value()).toList());
+                    + "/currentRaw="
+                    + relation.currentRawImageId().map(RawImageId::value).orElse(UNAVAILABLE_VALUE)
+                    + "/linkedRaw="
+                    + relation.linkedRawImageIds().stream()
+                            .map(RawImageId::value)
+                            .toList()
+                    + "/rawLayerBindings=" + byRaw
+                    + "/artMeshIds="
+                    + relation.usingArtMeshIds().stream().map(id -> id.value()).toList());
         }
         return projections.toString();
     }
@@ -520,15 +535,18 @@ final class RawExportCoordination {
         return layers.toString();
     }
 
-    static void appendLiveLayer(final List<String> layers,
-        final PsdClipMaskDocumentSnapshot document, final PsdLayerSnapshot layer,
-        final String path) {
+    static void appendLiveLayer(
+            final List<String> layers,
+            final PsdClipMaskDocumentSnapshot document,
+            final PsdLayerSnapshot layer,
+            final String path) {
         layers.add("documentId=" + diagnosticToken(document.documentId())
-            + "/relativePath=" + diagnosticToken(document.relativePath())
-            + "/layerPath=" + path
-            + "/layerId=" + diagnosticToken(layer.layerId())
-            + "/name=" + diagnosticToken(layer.name())
-            + "/artMeshIds=" + layer.artMeshIds().stream().map(id -> id.value()).toList());
+                + "/relativePath=" + diagnosticToken(document.relativePath())
+                + "/layerPath=" + path
+                + "/layerId=" + diagnosticToken(layer.layerId())
+                + "/name=" + diagnosticToken(layer.name())
+                + "/artMeshIds="
+                + layer.artMeshIds().stream().map(id -> id.value()).toList());
         for (int index = 0; index < layer.children().size(); index++) {
             appendLiveLayer(layers, document, layer.children().get(index), path + "." + index);
         }
@@ -536,9 +554,9 @@ final class RawExportCoordination {
 
     static String diagnosticToken(final String value) {
         return value.replace("\\", "\\\\")
-            .replace("\n", "\\n")
-            .replace("\r", "\\r")
-            .replace("|", "\\|");
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("|", "\\|");
     }
 
     static String joinPrefix(final String prefix, final String suffix) {
@@ -575,35 +593,41 @@ final class RawExportCoordination {
         IDENTITY_CHANGED
     }
 
-    record RawImageRelationDelta(RawImageDeltaStatus status,
-        List<String> beforeRawIds, List<String> afterRawIds,
-        List<RawImageId> addedRawImages, String diagnostic) {
+    record RawImageRelationDelta(
+            RawImageDeltaStatus status,
+            List<String> beforeRawIds,
+            List<String> afterRawIds,
+            List<RawImageId> addedRawImages,
+            String diagnostic) {
         RawImageRelationDelta {
             status = Objects.requireNonNull(status, "status");
             beforeRawIds = List.copyOf(Objects.requireNonNull(beforeRawIds, "beforeRawIds"));
             afterRawIds = List.copyOf(Objects.requireNonNull(afterRawIds, "afterRawIds"));
-            addedRawImages = List.copyOf(
-                Objects.requireNonNull(addedRawImages, "addedRawImages"));
+            addedRawImages = List.copyOf(Objects.requireNonNull(addedRawImages, "addedRawImages"));
             diagnostic = diagnostic == null ? "" : diagnostic;
         }
 
         static RawImageRelationDelta unavailable(final String diagnostic) {
             return new RawImageRelationDelta(
-                RawImageDeltaStatus.UNAVAILABLE, List.of(), List.of(), List.of(), diagnostic);
+                    RawImageDeltaStatus.UNAVAILABLE, List.of(), List.of(), List.of(), diagnostic);
         }
 
-        static RawImageRelationDelta unavailable(final List<String> beforeRawIds,
-            final List<String> afterRawIds, final String diagnostic) {
+        static RawImageRelationDelta unavailable(
+                final List<String> beforeRawIds, final List<String> afterRawIds, final String diagnostic) {
             return new RawImageRelationDelta(
-                RawImageDeltaStatus.UNAVAILABLE, beforeRawIds, afterRawIds, List.of(), diagnostic);
+                    RawImageDeltaStatus.UNAVAILABLE, beforeRawIds, afterRawIds, List.of(), diagnostic);
         }
 
-        int candidateCount() { return addedRawImages.size(); }
+        int candidateCount() {
+            return addedRawImages.size();
+        }
     }
 
     interface RawImageExportHandle {
         RawImageId rawId();
+
         byte[] bytes() throws Exception;
+
         PsdFileOperationResult stop() throws Exception;
     }
 
@@ -634,10 +658,19 @@ final class RawExportCoordination {
     }
 
     /** Public-relation identity captured before or after one completed raw export. */
-    record RawExportObservation(String documentId, String modelId, String binding,
-        String modelImageId, String artMeshId, String candidateRawId, String currentRawId,
-        long generation, int modelImageCount, int candidateCount, boolean relationsAvailable,
-        String diagnostic) {
+    record RawExportObservation(
+            String documentId,
+            String modelId,
+            String binding,
+            String modelImageId,
+            String artMeshId,
+            String candidateRawId,
+            String currentRawId,
+            long generation,
+            int modelImageCount,
+            int candidateCount,
+            boolean relationsAvailable,
+            String diagnostic) {
         RawExportObservation {
             documentId = valueOrUnavailable(documentId);
             modelId = valueOrUnavailable(modelId);
@@ -647,40 +680,55 @@ final class RawExportCoordination {
             candidateRawId = valueOrUnavailable(candidateRawId);
             currentRawId = valueOrUnavailable(currentRawId);
             diagnostic = diagnostic == null ? "" : diagnostic;
-            if (generation < -1L) throw new IllegalArgumentException(
-                "raw export observation generation must be -1 or greater");
+            if (generation < -1L)
+                throw new IllegalArgumentException("raw export observation generation must be -1 or greater");
             if (modelImageCount < -1 || candidateCount < -1) {
-                throw new IllegalArgumentException(
-                    "raw export observation counts must be -1 or greater");
+                throw new IllegalArgumentException("raw export observation counts must be -1 or greater");
             }
         }
 
         /** Source-compatible constructor for legacy unavailable-only offline fixtures. */
-        RawExportObservation(final String documentId, final String modelId, final String binding,
-            final String modelImageId, final String candidateRawId, final String currentRawId,
-            final long generation, final int modelImageCount, final int candidateCount,
-            final boolean relationsAvailable, final String diagnostic) {
-            this(documentId, modelId, binding, modelImageId, UNAVAILABLE_VALUE,
-                candidateRawId, currentRawId, generation, modelImageCount, candidateCount,
-                relationsAvailable, diagnostic);
+        RawExportObservation(
+                final String documentId,
+                final String modelId,
+                final String binding,
+                final String modelImageId,
+                final String candidateRawId,
+                final String currentRawId,
+                final long generation,
+                final int modelImageCount,
+                final int candidateCount,
+                final boolean relationsAvailable,
+                final String diagnostic) {
+            this(
+                    documentId,
+                    modelId,
+                    binding,
+                    modelImageId,
+                    UNAVAILABLE_VALUE,
+                    candidateRawId,
+                    currentRawId,
+                    generation,
+                    modelImageCount,
+                    candidateCount,
+                    relationsAvailable,
+                    diagnostic);
         }
 
-        static RawExportObservation unavailable(final RawImageId candidate,
-            final String diagnostic) {
+        static RawExportObservation unavailable(final RawImageId candidate, final String diagnostic) {
             return new RawExportObservation(
-                UNAVAILABLE_VALUE,
-                UNAVAILABLE_VALUE,
-                UNAVAILABLE_VALUE,
-                UNAVAILABLE_VALUE,
-                UNAVAILABLE_VALUE,
-                candidate == null ? UNAVAILABLE_VALUE : candidate.value(),
-                UNAVAILABLE_VALUE,
-                -1L,
-                -1,
-                -1,
-                false,
-                diagnostic
-            );
+                    UNAVAILABLE_VALUE,
+                    UNAVAILABLE_VALUE,
+                    UNAVAILABLE_VALUE,
+                    UNAVAILABLE_VALUE,
+                    UNAVAILABLE_VALUE,
+                    candidate == null ? UNAVAILABLE_VALUE : candidate.value(),
+                    UNAVAILABLE_VALUE,
+                    -1L,
+                    -1,
+                    -1,
+                    false,
+                    diagnostic);
         }
     }
 
@@ -691,8 +739,7 @@ final class RawExportCoordination {
         }
     }
 
-    static final class RawExportTargetUnavailableException
-        extends IllegalStateException {
+    static final class RawExportTargetUnavailableException extends IllegalStateException {
         static final long serialVersionUID = 1L;
 
         RawExportTargetUnavailableException(final String message) {

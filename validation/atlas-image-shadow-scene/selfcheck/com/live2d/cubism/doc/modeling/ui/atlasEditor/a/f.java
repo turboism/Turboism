@@ -20,6 +20,7 @@ public final class f extends JDialog {
     public static final AtomicInteger CANCEL_CLICKS = new AtomicInteger();
     /** Percentage the stand-in OK handler read from the scale control, or NONE before any OK. */
     public static volatile String APPLIED_PERCENT = "NONE";
+
     public static volatile boolean FIXED_SCALE_SELECTED;
 
     public f(final Window owner) {

@@ -3008,6 +3008,30 @@
         "template": 1
       }
     ],
+    "cubism.editor-swing-history.summary.layer-ref.editable": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.layer-ref.opacity": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.layer-ref.transform": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.layer-ref.visible": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-swing-history.summary.ld-color.alpha": [
       {
         "versions": "5.0.00-5.3.05",

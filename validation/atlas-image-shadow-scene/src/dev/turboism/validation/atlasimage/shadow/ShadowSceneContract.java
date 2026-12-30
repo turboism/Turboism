@@ -15,6 +15,7 @@ final class ShadowSceneContract {
      * no {@code freeze.*} keys.
      */
     static final String SCENE_5303 = "atlas-image-shadow:5303";
+
     static final String SCENE_5302 = "atlas-image-shadow:5302";
     static final String SCENE_5203 = "atlas-image-shadow:5203";
     /**
@@ -23,27 +24,23 @@ final class ShadowSceneContract {
      * measured as if it had been reviewed.
      */
     static final String FIXTURE_CIRCLE100_NAME = "atlas_mapping_100.cmo3";
-    static final String FIXTURE_CIRCLE100_SHA256 =
-        "2866a509322496680500090cb26432b1b59fe30404e1f5e2163536c01a8dce4e";
+
+    static final String FIXTURE_CIRCLE100_SHA256 = "2866a509322496680500090cb26432b1b59fe30404e1f5e2163536c01a8dce4e";
     /** The production-scale model already used by the earlier standalone performance probes. */
     static final String FIXTURE_HEAVY_NAME = "heavy.cmo3";
-    static final String FIXTURE_HEAVY_SHA256 =
-        "029e9a4ea13f03afdf956b63f6ee1dfd663bd9046c602b786d359bd1d0c7f80c";
+
+    static final String FIXTURE_HEAVY_SHA256 = "029e9a4ea13f03afdf956b63f6ee1dfd663bd9046c602b786d359bd1d0c7f80c";
     /**
      * The reviewed 5.2.03 host fixture (the same bytes the mcp 5203 wrapper already pins);
      * admitted only under the 5203 profile so a 5.3 run can never measure it.
      */
     static final String FIXTURE_OPACITY52_NAME = "part-opacity-fixture-52-final.cmo3";
-    static final String FIXTURE_OPACITY52_SHA256 =
-        "331bbb4cbdb1287f5bd063a0661d94c2860534baa7d0f76bb055ed070a21b028";
-    static final String OFFICIAL_JAR_SHA256 =
-        "bd0a23b9f21a56271d31e6f7f5aed0202661c4fe12444469d093bcdeb4cbf166";
-    static final String OFFICIAL_JAR_SHA256_5302 =
-        "988ef6a8b5fede84bd43c6dc3a9a045d9a6a974986c3f49fb6f567ccf8c84f21";
-    static final String OFFICIAL_JAR_SHA256_5203 =
-        "bcc6e34f448be33d8964f2e17f4eb7fd3780e4a9b7f60525da377c9f35d2b3dd";
-    static final String T039_CLASS =
-        "dev.turboism.validation.atlasimage.t039.T039ShadowAgent";
+
+    static final String FIXTURE_OPACITY52_SHA256 = "331bbb4cbdb1287f5bd063a0661d94c2860534baa7d0f76bb055ed070a21b028";
+    static final String OFFICIAL_JAR_SHA256 = "bd0a23b9f21a56271d31e6f7f5aed0202661c4fe12444469d093bcdeb4cbf166";
+    static final String OFFICIAL_JAR_SHA256_5302 = "988ef6a8b5fede84bd43c6dc3a9a045d9a6a974986c3f49fb6f567ccf8c84f21";
+    static final String OFFICIAL_JAR_SHA256_5203 = "bcc6e34f448be33d8964f2e17f4eb7fd3780e4a9b7f60525da377c9f35d2b3dd";
+    static final String T039_CLASS = "dev.turboism.validation.atlasimage.t039.T039ShadowAgent";
     static final String T039_SHADOW_MODE = "shadow-ready";
     static final String T039_SHADOW_OPT_IN = "T039_SHADOW_EXPLICIT_OPT_IN";
     static final String T039_SOURCE_BINDING = "target-pd";
@@ -74,14 +71,15 @@ final class ShadowSceneContract {
      * field, and every label is matched exactly like the existing fixed menu contract.
      */
     static final String LAYOUT_BUTTON = "自动排版...";
+
     static final String LAYOUT_FIXED_SCALE = "用户指定";
     static final String LAYOUT_SCALE_CONTROL_CLASS = "com.live2d.ui.control.a.a.j";
     /** 40% is below the host's 0.45 kernel threshold, so the real OK rebuild reaches the kernel. */
     static final String LAYOUT_SCALE_KERNEL_PERCENT = "40";
     /** 60% is above that threshold, so a control run must take the Graphics2D fast path. */
     static final String LAYOUT_SCALE_FAST_PATH_PERCENT = "60";
-    static final String LAYOUT_DIALOG_CLASS =
-        "com.live2d.cubism.doc.modeling.ui.atlasEditor.a.f";
+
+    static final String LAYOUT_DIALOG_CLASS = "com.live2d.cubism.doc.modeling.ui.atlasEditor.a.f";
     /** Budget for the modal layout dialog to appear, apply and close; not a performance threshold. */
     static final long LAYOUT_DIALOG_TIMEOUT_SECONDS = 60L;
     /**
@@ -110,6 +108,7 @@ final class ShadowSceneContract {
      * loading or keeping an existing texture set.
      */
     static final String LAYOUT_MODE_PROPERTY = NAMED_PREFIX + "layoutMode";
+
     static final String LAYOUT_MODE_AUTO_SCALE = "auto-scale";
     static final String LAYOUT_MODE_PRESERVE = "preserve";
     static final String OUTPUT_RELATIVE = "state/atlas-image-shadow";
@@ -147,6 +146,7 @@ final class ShadowSceneContract {
      * has always used, so an unset property cannot silently relax a budget.
      */
     static final long MAX_BUDGET_SECONDS = 3600L;
+
     static final String STARTUP_SECONDS_PROPERTY = NAMED_PREFIX + "startupSeconds";
     static final String CLOSE_POLL_SECONDS_PROPERTY = NAMED_PREFIX + "closePollSeconds";
     static final String LAYOUT_DIALOG_SECONDS_PROPERTY = NAMED_PREFIX + "layoutDialogSeconds";
@@ -160,6 +160,7 @@ final class ShadowSceneContract {
      * (e.g. the export path) requires one instrumented run. Off by default.
      */
     static final String MENU_DUMP_PROPERTY = NAMED_PREFIX + "menuDump";
+
     static final int MENU_DUMP_MAX_DEPTH = 8;
     static final int MENU_DUMP_MAX_LINES = 4096;
     static final String MENU_DUMP_FILE = "menu-tree.txt";
@@ -183,6 +184,7 @@ final class ShadowSceneContract {
      * atlas instances. Off by default.
      */
     static final String EDITOR_REOPEN_PROPERTY = NAMED_PREFIX + "editorReopen";
+
     static final String FILE_MENU = "文件";
     static final String RUNTIME_EXPORT_MENU = "导出运行时文件";
     static final String EXPORT_MOC3_ITEM = "导出为moc3文件...";
@@ -193,6 +195,7 @@ final class ShadowSceneContract {
      * tolerates EDT timeouts while observing and only bounds total observe time.
      */
     static final long EXPORT_OBSERVE_TIMEOUT_SECONDS = 1800L;
+
     static final int EXPORT_DUMP_MAX_DEPTH = 24;
     static final int EXPORT_DUMP_MAX_LINES = 4096;
     static final String EXPORT_DUMP_FILE = "export-dialog.txt";
@@ -230,8 +233,7 @@ final class ShadowSceneContract {
      * must fail closed instead of driving an unreviewed host.
      */
     static String requireVersion(final String value) {
-        if (!VERSION_5303.equals(value) && !VERSION_5302.equals(value)
-                && !VERSION_5203.equals(value)) {
+        if (!VERSION_5303.equals(value) && !VERSION_5302.equals(value) && !VERSION_5203.equals(value)) {
             throw new IllegalArgumentException("scene version must be 5203, 5302, or 5303");
         }
         return value;
@@ -263,8 +265,7 @@ final class ShadowSceneContract {
     static void requireT039Absent() {
         for (final String key : System.getProperties().stringPropertyNames()) {
             if (key.startsWith(T039_PREFIX)) {
-                throw new IllegalArgumentException(
-                    "T039 property " + key + " must be absent on this host profile");
+                throw new IllegalArgumentException("T039 property " + key + " must be absent on this host profile");
             }
         }
     }
@@ -303,10 +304,8 @@ final class ShadowSceneContract {
      * so anything else must fail closed instead of silently collecting the wrong kind of evidence.
      */
     static String requireLayoutScalePercent(final String value) {
-        if (!LAYOUT_SCALE_KERNEL_PERCENT.equals(value)
-                && !LAYOUT_SCALE_FAST_PATH_PERCENT.equals(value)) {
-            throw new IllegalArgumentException(
-                "layoutScalePercent must be 40 (kernel path) or 60 (fast-path control)");
+        if (!LAYOUT_SCALE_KERNEL_PERCENT.equals(value) && !LAYOUT_SCALE_FAST_PATH_PERCENT.equals(value)) {
+            throw new IllegalArgumentException("layoutScalePercent must be 40 (kernel path) or 60 (fast-path control)");
         }
         return value;
     }
@@ -315,28 +314,25 @@ final class ShadowSceneContract {
     static String requireLayoutMode(final String value) {
         if (!LAYOUT_MODE_AUTO_SCALE.equals(value) && !LAYOUT_MODE_PRESERVE.equals(value)) {
             throw new IllegalArgumentException(
-                "layoutMode must be auto-scale (host auto-layout) or preserve (no layout change)");
+                    "layoutMode must be auto-scale (host auto-layout) or preserve (no layout change)");
         }
         return value;
     }
 
     static String layoutMode() {
-        return requireLayoutMode(System.getProperty(
-            LAYOUT_MODE_PROPERTY, LAYOUT_MODE_AUTO_SCALE));
+        return requireLayoutMode(System.getProperty(LAYOUT_MODE_PROPERTY, LAYOUT_MODE_AUTO_SCALE));
     }
 
     /** Reads the wrapper-selected layout scale; the fixed default is the kernel path. */
     static String layoutScalePercent() {
-        return requireLayoutScalePercent(System.getProperty(
-            LAYOUT_SCALE_PROPERTY, LAYOUT_SCALE_KERNEL_PERCENT));
+        return requireLayoutScalePercent(System.getProperty(LAYOUT_SCALE_PROPERTY, LAYOUT_SCALE_KERNEL_PERCENT));
     }
 
-    static void requireNamedFixture(final String fixture, final String fixtureName,
-                                    final String taskId, final String allowedName) {
+    static void requireNamedFixture(
+            final String fixture, final String fixtureName, final String taskId, final String allowedName) {
         final String expectedName = taskId + "-" + allowedName;
         if (!expectedName.equals(fixtureName)) {
-            throw new IllegalArgumentException(
-                "fixtureName is not the Runner-expanded allowlisted basename");
+            throw new IllegalArgumentException("fixtureName is not the Runner-expanded allowlisted basename");
         }
         final Path path = Path.of(fixture).toAbsolutePath().normalize();
         final Path fileName = path.getFileName();
@@ -352,9 +348,8 @@ final class ShadowSceneContract {
      * stays 5203-only; heavy is additionally admitted on 5203 only with the explicit production
      * token. This never widens the ordinary 5203 scene's fixture set.
      */
-    static String requireAllowlistedFixture(final String version, final String taskId,
-                                            final String fixtureName,
-                                            final String fixtureSha256) {
+    static String requireAllowlistedFixture(
+            final String version, final String taskId, final String fixtureName, final String fixtureSha256) {
         requireVersion(version);
         requireTaskId(taskId, "taskId");
         requireHash(fixtureSha256, "fixtureSha256");
@@ -373,18 +368,16 @@ final class ShadowSceneContract {
                 return FIXTURE_OPACITY52_NAME;
             }
             throw new IllegalArgumentException(
-                "fixtureName/fixtureSha256 is not an allowlisted 5203 measurement fixture pair");
+                    "fixtureName/fixtureSha256 is not an allowlisted 5203 measurement fixture pair");
         }
         if ((taskId + "-" + FIXTURE_CIRCLE100_NAME).equals(fixtureName)
                 && FIXTURE_CIRCLE100_SHA256.equals(fixtureSha256)) {
             return FIXTURE_CIRCLE100_NAME;
         }
-        if ((taskId + "-" + FIXTURE_HEAVY_NAME).equals(fixtureName)
-                && FIXTURE_HEAVY_SHA256.equals(fixtureSha256)) {
+        if ((taskId + "-" + FIXTURE_HEAVY_NAME).equals(fixtureName) && FIXTURE_HEAVY_SHA256.equals(fixtureSha256)) {
             return FIXTURE_HEAVY_NAME;
         }
-        throw new IllegalArgumentException(
-            "fixtureName/fixtureSha256 is not an allowlisted measurement fixture pair");
+        throw new IllegalArgumentException("fixtureName/fixtureSha256 is not an allowlisted measurement fixture pair");
     }
 
     /** Strict boolean flag; anything but true/false fails closed. */
@@ -408,8 +401,7 @@ final class ShadowSceneContract {
             throw new IllegalArgumentException(key + " must be an integer number of seconds");
         }
         if (seconds < 0L || seconds > MAX_BUDGET_SECONDS) {
-            throw new IllegalArgumentException(
-                key + " must be between 0 and " + MAX_BUDGET_SECONDS + " seconds");
+            throw new IllegalArgumentException(key + " must be between 0 and " + MAX_BUDGET_SECONDS + " seconds");
         }
         return seconds;
     }
@@ -425,19 +417,25 @@ final class ShadowSceneContract {
             throw new IllegalArgumentException(key + " must be an integer number of seconds");
         }
         if (seconds < 1L || seconds > MAX_BUDGET_SECONDS) {
-            throw new IllegalArgumentException(
-                key + " must be between 1 and " + MAX_BUDGET_SECONDS + " seconds");
+            throw new IllegalArgumentException(key + " must be between 1 and " + MAX_BUDGET_SECONDS + " seconds");
         }
         return seconds;
     }
 
-    static void requireT039FixedValues(final String profile, final String runId,
-                                       final String expectedRunId, final String sourceBinding,
-                                       final String trustedSourcePaths,
-                                       final String jarSha256, final String classSha256,
-                                       final String shapeSha256, final String loaderClass,
-                                       final String helperSha256, final String t038HelperSha256,
-                                       final String shadowMode, final String shadowOptIn) {
+    static void requireT039FixedValues(
+            final String profile,
+            final String runId,
+            final String expectedRunId,
+            final String sourceBinding,
+            final String trustedSourcePaths,
+            final String jarSha256,
+            final String classSha256,
+            final String shapeSha256,
+            final String loaderClass,
+            final String helperSha256,
+            final String t038HelperSha256,
+            final String shadowMode,
+            final String shadowOptIn) {
         if (!"5303".equals(profile)) throw new IllegalArgumentException("T039 profile must be 5303");
         if (!expectedRunId.equals(runId)) throw new IllegalArgumentException("T039 runId differs from taskId");
         requireT039SourceBinding(sourceBinding, trustedSourcePaths);
@@ -469,12 +467,12 @@ final class ShadowSceneContract {
      * candidate list both sides agree on, and stays a pure string check so the
      * offline build exercises exactly the launch-time contract.</p>
      */
-    static void requireT039SourceBinding(final String sourceBinding,
-                                         final String trustedSourcePaths) {
+    static void requireT039SourceBinding(final String sourceBinding, final String trustedSourcePaths) {
         if (!T039_SOURCE_BINDING.equals(sourceBinding)) {
             throw new IllegalArgumentException("T039 source binding must be target-pd");
         }
-        if (trustedSourcePaths == null || trustedSourcePaths.isBlank()
+        if (trustedSourcePaths == null
+                || trustedSourcePaths.isBlank()
                 || trustedSourcePaths.length() > T039_TRUSTED_PATHS_MAX
                 || trustedSourcePaths.indexOf('\n') >= 0
                 || trustedSourcePaths.indexOf('\r') >= 0) {
@@ -488,13 +486,14 @@ final class ShadowSceneContract {
             throw new IllegalArgumentException("T039 trusted source candidate must be absolute");
         }
         if (!candidate.endsWith(T039_JAR_BASENAME)) {
-            throw new IllegalArgumentException(
-                "T039 trusted source candidate must name Live2D_Cubism.jar");
+            throw new IllegalArgumentException("T039 trusted source candidate must name Live2D_Cubism.jar");
         }
     }
 
     private static String withoutDrivePrefix(final String value) {
-        if (value.length() > 2 && Character.isLetter(value.charAt(0)) && value.charAt(1) == ':'
+        if (value.length() > 2
+                && Character.isLetter(value.charAt(0))
+                && value.charAt(1) == ':'
                 && (value.charAt(2) == '\\' || value.charAt(2) == '/')) {
             return value.substring(2);
         }

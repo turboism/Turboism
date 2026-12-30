@@ -15,10 +15,16 @@ import jdk.jfr.consumer.RecordingFile;
 /** Post-window JFR allocation attribution. Sample weights are NOT exact allocation counts or bytes. */
 final class AllocationProfile {
     private static final int MAX_KEYS = 4096;
+
     private static final class Count {
         long samples, weight;
-        void add(long value) { samples++; weight = Math.addExact(weight, value); }
+
+        void add(long value) {
+            samples++;
+            weight = Math.addExact(weight, value);
+        }
     }
+
     private final Map<String, Count> categories = new LinkedHashMap<>();
     private final Map<String, Count> sites = new LinkedHashMap<>();
     private long samples, weight, firstWeight, missingStacks, overflowSites;
@@ -61,12 +67,16 @@ final class AllocationProfile {
         if (value < 0) throw new IllegalArgumentException("negative allocation sample weight");
         if (thread == null || !thread.startsWith("AWT-EventQueue")) return;
         if (samples == 0) firstWeight = value;
-        samples++; weight = Math.addExact(weight, value);
+        samples++;
+        weight = Math.addExact(weight, value);
         if (stack.isEmpty()) missingStacks++;
         String category = category(stack);
         categories.computeIfAbsent(category, ignored -> new Count()).add(value);
         String key = type + " | " + String.join(" <- ", stack);
-        if (!sites.containsKey(key) && sites.size() >= MAX_KEYS) { overflowSites++; key = "other-sites-over-bound"; }
+        if (!sites.containsKey(key) && sites.size() >= MAX_KEYS) {
+            overflowSites++;
+            key = "other-sites-over-bound";
+        }
         sites.computeIfAbsent(key, ignored -> new Count()).add(value);
     }
 
@@ -87,22 +97,49 @@ final class AllocationProfile {
 
     String report() {
         StringBuilder out = new StringBuilder("allocation.source=jdk.ObjectAllocationSample\n")
-            .append("allocation.exactBytes=false\nallocation.performanceAccepted=false\n")
-            .append("allocation.edtSamples=").append(samples).append('\n')
-            .append("allocation.edtSampleWeight=").append(weight).append('\n')
-            .append("allocation.firstEdtSampleWeight=").append(firstWeight).append('\n')
-            .append("allocation.missingStacks=").append(missingStacks).append('\n')
-            .append("allocation.overflowSites=").append(overflowSites).append('\n');
-        categories.forEach((name, count) -> out.append("allocation.category.").append(name)
-            .append(".weight=").append(count.weight).append('\n'));
+                .append("allocation.exactBytes=false\nallocation.performanceAccepted=false\n")
+                .append("allocation.edtSamples=")
+                .append(samples)
+                .append('\n')
+                .append("allocation.edtSampleWeight=")
+                .append(weight)
+                .append('\n')
+                .append("allocation.firstEdtSampleWeight=")
+                .append(firstWeight)
+                .append('\n')
+                .append("allocation.missingStacks=")
+                .append(missingStacks)
+                .append('\n')
+                .append("allocation.overflowSites=")
+                .append(overflowSites)
+                .append('\n');
+        categories.forEach((name, count) -> out.append("allocation.category.")
+                .append(name)
+                .append(".weight=")
+                .append(count.weight)
+                .append('\n'));
         var sorted = sites.entrySet().stream()
-            .sorted(Comparator.<Map.Entry<String, Count>>comparingLong(entry -> entry.getValue().weight).reversed())
-            .limit(30).toList();
+                .sorted(Comparator.<Map.Entry<String, Count>>comparingLong(entry -> entry.getValue().weight)
+                        .reversed())
+                .limit(30)
+                .toList();
         for (int index = 0; index < sorted.size(); index++) {
             var entry = sorted.get(index);
-            out.append("allocation.site.").append(index).append(".samples=").append(entry.getValue().samples).append('\n')
-                .append("allocation.site.").append(index).append(".weight=").append(entry.getValue().weight).append('\n')
-                .append("allocation.site.").append(index).append(".stack=").append(entry.getKey()).append('\n');
+            out.append("allocation.site.")
+                    .append(index)
+                    .append(".samples=")
+                    .append(entry.getValue().samples)
+                    .append('\n')
+                    .append("allocation.site.")
+                    .append(index)
+                    .append(".weight=")
+                    .append(entry.getValue().weight)
+                    .append('\n')
+                    .append("allocation.site.")
+                    .append(index)
+                    .append(".stack=")
+                    .append(entry.getKey())
+                    .append('\n');
         }
         return out.toString();
     }
