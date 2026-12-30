@@ -5362,6 +5362,16 @@
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Reads Alias#getParameterBindings on Cubism 5.3+ through MCP parameter and keyform read tools."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#guid()Ljava/lang/String;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Direct Java SDK Cubism 5.3+ GUID getter used internally for clip-mask target indexing; MCP source-properties read schema does not yet project Alias#guid directly."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#id()Ldev/turboism/sdk/cubism/model/AliasId;",
     "classification": "MCP_READ",
     "endpoint": "turboism.authoring.properties.read",
@@ -8631,6 +8641,16 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "ArtPath parameter bindings are projected on parameter binding read endpoints."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#guid()Ljava/lang/String;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Direct Java SDK GUID getter used internally for clip-mask target indexing; MCP ArtPath read schema does not yet project ArtPath#guid directly."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#id()Ldev/turboism/sdk/cubism/id/ArtPathId;",
     "classification": "MCP_READ",
@@ -14391,6 +14411,16 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Reads Part#getParameterBindings on Cubism 5.3+ through MCP parameter and keyform read tools."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Part#guid()Ljava/lang/String;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Direct Java SDK GUID getter used internally for clip-mask target indexing; MCP source-properties read schema does not yet project Part#guid directly."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#id()Ldev/turboism/sdk/cubism/model/PartId;",
     "classification": "MCP_READ",

@@ -132,7 +132,7 @@ class BrushAndExtensionUndoDecoderTest {
                         CubismOperation.SET_PARAMETER_INTERPOLATION, Optional.of("Deformer1")),
                 NativeHistoryOperations.resolve(removeExtendedInterp));
 
-        // 2. ART_PATH_BINDING ADD / REMOVE -> UPDATE_DRAWABLE_PROPERTIES
+        // 2. ART_PATH_BINDING ADD / REMOVE -> UPDATE_ART_PATH_POINT_BINDINGS
         final HistoryEntryDetail addArtPathBinding = decode(
                 registry, resolver, new EditorExtensionAddRemoveDouble(true, new ArtPathBindingExtensionDouble(owner)));
         assertEquals(HistoryAction.DetailLevel.FULL, addArtPathBinding.detailLevel());
@@ -143,7 +143,7 @@ class BrushAndExtensionUndoDecoderTest {
                 Optional.of("Deformer1"), addArtPathBinding.targets().get(0).id());
         assertEquals(
                 new NativeHistoryOperations.Resolution(
-                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("Deformer1")),
+                        CubismOperation.UPDATE_ART_PATH_POINT_BINDINGS, Optional.of("Deformer1")),
                 NativeHistoryOperations.resolve(addArtPathBinding));
 
         final HistoryEntryDetail removeArtPathBinding = decode(
@@ -157,7 +157,7 @@ class BrushAndExtensionUndoDecoderTest {
         assertEquals("ART_PATH_BINDING", removeArtPathBinding.targets().get(0).type());
         assertEquals(
                 new NativeHistoryOperations.Resolution(
-                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("Deformer1")),
+                        CubismOperation.UPDATE_ART_PATH_POINT_BINDINGS, Optional.of("Deformer1")),
                 NativeHistoryOperations.resolve(removeArtPathBinding));
 
         // 3. WARP_BEZIER_EXTENSION ADD / REMOVE -> UPDATE_DEFORMER_PROPERTIES

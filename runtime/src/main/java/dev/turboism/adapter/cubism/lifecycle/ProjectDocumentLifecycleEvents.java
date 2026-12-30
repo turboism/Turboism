@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.DocumentKind;
@@ -204,17 +205,21 @@ public final class ProjectDocumentLifecycleEvents {
     private static Optional<CubismOperation> semanticOperationOf(final ProjectFileOperation operation) {
         return switch (operation.operation()) {
             case CREATE, OPEN ->
-                SemanticOperationLifecycleCoordinator.isActiveOnCurrentThread(CubismOperation.OPEN_DOCUMENT)
+                isSemanticOperationActive(CubismOperation.OPEN_DOCUMENT)
                         ? Optional.empty()
                         : Optional.of(CubismOperation.OPEN_DOCUMENT);
             case SAVE ->
-                SemanticOperationLifecycleCoordinator.isActiveOnCurrentThread(CubismOperation.SAVE_DOCUMENT_AS)
-                                || SemanticOperationLifecycleCoordinator.isActiveOnCurrentThread(
-                                        CubismOperation.SAVE_DOCUMENT)
+                isSemanticOperationActive(CubismOperation.SAVE_DOCUMENT_AS)
+                                || isSemanticOperationActive(CubismOperation.SAVE_DOCUMENT)
                         ? Optional.empty()
                         : Optional.of(CubismOperation.SAVE_DOCUMENT);
             case CLOSE -> Optional.of(CubismOperation.CLOSE_DOCUMENT);
         };
+    }
+
+    private static boolean isSemanticOperationActive(final CubismOperation operation) {
+        return SemanticOperationLifecycleCoordinator.isActiveOnCurrentThread(operation)
+                || DeferredSemanticLifecycleScope.isActivatedOperation(operation);
     }
 
     private static ProjectDocumentLifecycleEvent.Operation operationOf(final ProjectFileOperation operation) {

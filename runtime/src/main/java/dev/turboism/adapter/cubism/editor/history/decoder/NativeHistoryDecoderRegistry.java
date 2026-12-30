@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.SimpleUndoWriterTargetResolver;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
@@ -233,7 +234,18 @@ public final class NativeHistoryDecoderRegistry implements AutoCloseable {
                         collector.abortScan();
                         return;
                     }
-                    collector.recordTarget(target, WriterFootprint.TargetScope.DEFAULT);
+                    final SimpleUndoWriterTargetResolver.TargetResolution resolution =
+                            SimpleUndoWriterTargetResolver.resolveWriterTargets(
+                                    resolver,
+                                    NativeHistoryDecodeContext.writerTargetLookup(resolver, handles),
+                                    target);
+                    if (!resolution.resolved() || resolution.targets().isEmpty()) {
+                        collector.abortScan();
+                        return;
+                    }
+                    for (final Object resolvedTarget : resolution.targets()) {
+                        collector.recordTarget(resolvedTarget, WriterFootprint.TargetScope.DEFAULT);
+                    }
                 }));
         registrar.register(
                 "cubism.editor-history.semantic.list.class",

@@ -1,5 +1,6 @@
 package dev.turboism.sdk.cubism.service.clipmask;
 
+import dev.turboism.sdk.ClipMaskTargetKind;
 import dev.turboism.sdk.CubismEditor;
 import java.util.List;
 import java.util.Objects;
@@ -59,17 +60,25 @@ public interface CubismClipMaskService {
     }
 
     /**
-     * Read-only ArtMesh clip-mask snapshot exposed to plugins.
+     * Read-only clip-mask snapshot exposed to plugins for an ArtMesh, ArtPath, offscreen Part, or
+     * offscreen Alias target.
      *
-     * @param guid stable ArtMesh GUID (the clip-mask target mesh id)
-     * @param id user-visible ArtMesh ID string, or an empty string
-     * @param displayName short display name: the mesh name when known, otherwise the
+     * @param guid stable target object GUID
+     * @param id user-visible target object ID string, or an empty string
+     * @param displayName short display name: the object name when known, otherwise the
      *        first 8 characters of the GUID
-     * @param inverted whether this ArtMesh uses inverted clipping masks
-     * @param orderedMaskGuids ordered GUID list of ArtMeshes used as this ArtMesh's
+     * @param inverted whether this target uses inverted clipping masks
+     * @param orderedMaskGuids ordered GUID list of ArtMeshes used as this target's
      *        clip masks; immutable, elements non-blank
+     * @param targetKind the kind of clip-mask target object
      */
-    record ClipMaskRecord(String guid, String id, String displayName, boolean inverted, List<String> orderedMaskGuids) {
+    record ClipMaskRecord(
+            String guid,
+            String id,
+            String displayName,
+            boolean inverted,
+            List<String> orderedMaskGuids,
+            ClipMaskTargetKind targetKind) {
         /**
          * Creates a new {@code ClipMaskRecord} instance.
          *
@@ -78,6 +87,7 @@ public interface CubismClipMaskService {
          * @param displayName the display name
          * @param inverted the inverted
          * @param orderedMaskGuids the ordered mask guids
+         * @param targetKind the target object kind
          */
         public ClipMaskRecord {
             Objects.requireNonNull(guid, "guid");
@@ -93,10 +103,29 @@ public interface CubismClipMaskService {
                     throw new IllegalArgumentException("orderedMaskGuids must not contain blank values");
                 }
             }
+            Objects.requireNonNull(targetKind, "targetKind");
         }
 
         /**
-         * Returns whether this ArtMesh has any clip-mask references.
+         * Creates a new {@code ClipMaskRecord} instance targeting an {@link ClipMaskTargetKind#ART_MESH}.
+         *
+         * @param guid the guid
+         * @param id the ID
+         * @param displayName the display name
+         * @param inverted the inverted
+         * @param orderedMaskGuids the ordered mask guids
+         */
+        public ClipMaskRecord(
+                final String guid,
+                final String id,
+                final String displayName,
+                final boolean inverted,
+                final List<String> orderedMaskGuids) {
+            this(guid, id, displayName, inverted, orderedMaskGuids, ClipMaskTargetKind.ART_MESH);
+        }
+
+        /**
+         * Returns whether this target has any clip-mask references.
          *
          * @return {@code true} if has masks, otherwise {@code false}
          */

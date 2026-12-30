@@ -1,8 +1,10 @@
 package dev.turboism.plugin.acp;
 
 import dev.turboism.plugin.acp.session.AcpChatController;
+import dev.turboism.plugin.acp.support.AcpModelEntityIndex;
 import dev.turboism.plugin.acp.support.AcpPluginSettings;
 import dev.turboism.plugin.acp.support.AcpProjectAccess;
+import dev.turboism.plugin.acp.support.AcpSelectionContext;
 import dev.turboism.plugin.acp.ui.AcpChatWindow;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
@@ -11,7 +13,10 @@ import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
+import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.AbstractTurboismPlugin;
@@ -46,6 +51,8 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
     private static final String EMPTY_PROJECT = "";
     private volatile String activeProjectName = EMPTY_PROJECT;
     private volatile String activeModelName = EMPTY_PROJECT;
+    private volatile AcpSelectionContext currentSelection = AcpSelectionContext.EMPTY;
+    private final AcpModelEntityIndex entityIndex = new AcpModelEntityIndex();
 
     private final Runnable beforeWindowConstruction;
     private PluginLocalization localization;
@@ -139,7 +146,9 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
             currentSettings = settings;
             settings = null;
             controller = null;
+            currentSelection = AcpSelectionContext.EMPTY;
         }
+        entityIndex.clear();
         // Reuse the SDK's reverse-order cleanup and fatal-error priority rules.
         try (DisposableScope cleanup = new DisposableScope()) {
             if (currentSettings != null) cleanup.register(currentSettings);
@@ -226,8 +235,15 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                         currentSettings.proxyAddress());
                 created.setQuickCommandSettings(currentSettings);
                 created.setAttachmentBaseDirectory(context().paths().stateDir());
-                final AcpChatController next =
-                        new AcpChatController(context(), currentSettings, created, () -> activeModelName);
+                created.modelContext().bindModelEntityRefresh(this::requestEntityIndexRefresh);
+                final AcpChatController next = new AcpChatController(
+                        context(),
+                        currentSettings,
+                        created,
+                        () -> activeModelName,
+                        entityIndex,
+                        () -> currentSelection,
+                        () -> created.modelContext().isSelectionContextIncluded());
                 created.bind(
                         () -> next.connect(
                                 created.agentId(),
@@ -278,6 +294,10 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
             if (toShow != null) {
                 refreshActiveContext();
                 toShow.showActiveProject(activeProjectName);
+                toShow.modelContext().showModelEntities(entityIndex.cachedSnapshot());
+                currentSelection = AcpSelectionContext.readSafely(context());
+                toShow.modelContext().showSelectionContext(currentSelection);
+                requestEntityIndexRefresh();
             }
             if (toShow != null && controller != null && target == WindowTarget.AGENT && toShow.claimAutoConnect()) {
                 autoConnect = controller;
@@ -305,7 +325,21 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
     @SubscribeEvent
     public void onCubismActivityChanged(final CubismActivityChangedEvent event) {
         if (event == null) return;
+        entityIndex.invalidate();
         scheduleActiveProjectRefresh();
+        scheduleSelectionRefresh(null);
+        requestEntityIndexRefresh();
+    }
+
+    /**
+     * Refreshes the composer selection context chip when the Editor selection changes.
+     *
+     * @param event selection changed event
+     */
+    @SubscribeEvent
+    public void onSelectionChanged(final SelectionChangedEvent event) {
+        if (event == null) return;
+        scheduleSelectionRefresh(AcpSelectionContext.fromSelectionSummary(event.currentSelection()));
     }
 
     /**
@@ -317,17 +351,63 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
     public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent event) {
         // Subscribe to the sealed parent so SelectionObservationPublisher detects demand for SWITCH_ACTIVE.
         if (!(event instanceof ProjectDocumentLifecycleEvent.After after) || !after.succeeded()) return;
+        if (after.operation() == ProjectDocumentLifecycleEvent.Operation.CLOSE) {
+            entityIndex.clear();
+            currentSelection = AcpSelectionContext.EMPTY;
+            scheduleEntitySnapshotPublish();
+            scheduleSelectionPublish(AcpSelectionContext.EMPTY);
+        } else if (after.operation() != ProjectDocumentLifecycleEvent.Operation.SAVE) {
+            entityIndex.invalidate();
+            scheduleSelectionRefresh(null);
+            requestEntityIndexRefresh();
+        }
         scheduleActiveProjectRefresh();
     }
 
     /**
-     * Refreshes active turn checkpoints after a native Cubism Undo history change settles.
+     * Invalidates the cached model entity index after structural model-object changes settle.
+     *
+     * @param event post-operation model object lifecycle event
+     */
+    @SubscribeEvent
+    public void onModelObjectLifecycle(final ModelObjectLifecycleEvent.After event) {
+        if (event == null || !event.succeeded()) return;
+        entityIndex.invalidate();
+        scheduleSelectionRefresh(null);
+        requestEntityIndexRefresh();
+    }
+
+    /**
+     * Invalidates the cached model entity index after parameter structure changes settle.
+     *
+     * @param event post-operation parameter structure lifecycle event
+     */
+    @SubscribeEvent
+    public void onParameterStructureLifecycle(final ParameterStructureLifecycleEvent.After event) {
+        if (event == null || !event.succeeded()) return;
+        entityIndex.invalidate();
+        scheduleSelectionRefresh(null);
+        requestEntityIndexRefresh();
+    }
+
+    /**
+     * Refreshes active turn checkpoints and model entity index after a native Cubism Undo history change settles.
      *
      * @param event post-operation history lifecycle event
      */
     @SubscribeEvent
     public void onHistoryLifecycle(final HistoryLifecycleEvent.After event) {
         if (event == null) return;
+        if (event.succeeded()) {
+            final HistoryLifecycleEvent.Kind kind = event.kind();
+            if (kind == HistoryLifecycleEvent.Kind.UNDO
+                    || kind == HistoryLifecycleEvent.Kind.REDO
+                    || kind == HistoryLifecycleEvent.Kind.MOVE_TO) {
+                entityIndex.invalidate();
+                scheduleSelectionRefresh(null);
+                requestEntityIndexRefresh();
+            }
+        }
         scheduleCheckpointRefresh();
     }
 
@@ -344,6 +424,78 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
             return;
         }
         scheduleTargetSdkRefresh();
+    }
+
+    private void requestEntityIndexRefresh() {
+        final PluginContext currentContext;
+        synchronized (this) {
+            if (!enabled || window == null) return;
+            currentContext = context();
+        }
+        if (!entityIndex.refreshAsync(currentContext, this::scheduleEntitySnapshotPublish)) {
+            if (!entityIndex.isDirty()) {
+                scheduleEntitySnapshotPublish();
+            }
+        }
+    }
+
+    private void scheduleEntitySnapshotPublish() {
+        final long activeGeneration;
+        final UiScheduler scheduler;
+        synchronized (this) {
+            if (!enabled || window == null || uiScheduler == null) return;
+            activeGeneration = generation;
+            scheduler = uiScheduler;
+        }
+        final AcpModelEntityIndex.ModelEntitySnapshot snapshot = entityIndex.cachedSnapshot();
+        scheduler.runOnUiThread(() -> {
+            final AcpChatWindow currentWindow;
+            synchronized (this) {
+                if (!enabled || generation != activeGeneration || window == null) return;
+                currentWindow = window;
+            }
+            currentWindow.modelContext().showModelEntities(snapshot);
+        });
+    }
+
+    private void scheduleSelectionRefresh(final AcpSelectionContext eventFallback) {
+        final PluginContext currentContext;
+        synchronized (this) {
+            if (!enabled) return;
+            currentContext = context();
+        }
+        final AcpSelectionContext fromRead = AcpSelectionContext.readSafely(currentContext);
+        final AcpSelectionContext resolved = fromRead.hasSelection()
+                ? fromRead
+                : (eventFallback != null && eventFallback.hasSelection() ? eventFallback : AcpSelectionContext.EMPTY);
+        currentSelection = resolved;
+        scheduleSelectionPublish(resolved);
+    }
+
+    private void scheduleSelectionPublish(final AcpSelectionContext selection) {
+        final long activeGeneration;
+        final UiScheduler scheduler;
+        synchronized (this) {
+            if (!enabled || window == null || uiScheduler == null) return;
+            activeGeneration = generation;
+            scheduler = uiScheduler;
+        }
+        scheduler.runOnUiThread(() -> {
+            final AcpChatWindow currentWindow;
+            synchronized (this) {
+                if (!enabled || generation != activeGeneration || window == null) return;
+                currentWindow = window;
+            }
+            currentWindow.modelContext().showSelectionContext(selection);
+        });
+    }
+
+    AcpModelEntityIndex entityIndexForTest() {
+        return entityIndex;
+    }
+
+    AcpSelectionContext currentSelectionForTest() {
+        return currentSelection;
     }
 
     private void scheduleActiveProjectRefresh() {

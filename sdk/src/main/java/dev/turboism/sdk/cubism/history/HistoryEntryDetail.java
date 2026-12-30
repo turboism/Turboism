@@ -257,7 +257,7 @@ public record HistoryEntryDetail(
                 switch (relation.kind()) {
                     case PART_MEMBERSHIP ->
                         switch (child.type()) {
-                            case "ART_MESH", "WARP_DEFORMER", "ROTATION_DEFORMER", "PART" -> true;
+                            case "ART_MESH", "ART_PATH", "WARP_DEFORMER", "ROTATION_DEFORMER", "PART" -> true;
                             default -> false;
                         };
                     case DEFORMER_PARENT ->

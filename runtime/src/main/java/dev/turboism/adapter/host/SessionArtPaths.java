@@ -142,6 +142,11 @@ final class SessionArtPath
     }
 
     @Override
+    public String guid() {
+        return host.guarded(generation, delegate::guid);
+    }
+
+    @Override
     public String name() {
         return host.guarded(generation, delegate::name);
     }
