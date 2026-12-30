@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.turbo-mesh
-version: 0.1.6
+version: 0.1.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Custom ArtMesh point placement: curvature-aware boundary resampling, autonomous 
 
 | Detail | Value |
 |---|---|
-| Version | `0.1.6` |
+| Version | `0.1.7` |
 | Plugin ID | `dev.turboism.plugin.turbo-mesh` |
 | Category | `modeling` |
 | Tags | mesh, artmesh, editing |
@@ -151,7 +151,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ## Changelog
 
-### 0.1.6
+### 0.1.7
 
 - Refresh the install-and-enable section so it states the bundled and Plugin Market delivery.
 

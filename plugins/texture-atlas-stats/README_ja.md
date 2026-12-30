@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-stats
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism のネイティブテクスチャアトラスエディターで、モデ�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.10` |
+| バージョン | `0.68.11` |
 | プラグイン ID | `dev.turboism.plugin.texture-atlas-stats` |
 | カテゴリー | `analysis` |
 | タグ | texture-atlas, metrics, inspection |
@@ -106,7 +106,7 @@ Cubism のネイティブテクスチャアトラスエディターで、モデ�
 
 ## 変更履歴
 
-### 0.68.10
+### 0.68.11
 
 - 「インストールと有効化」を、現在の同梱およびプラグインマーケット配信に合わせて更新しました。
 

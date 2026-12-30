@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.model-import-3d
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.11` |
+| 버전 | `0.68.12` |
 | 플러그인 ID | `dev.turboism.plugin.model-import-3d` |
 | 카테고리 | `workflow` |
 | 태그 | 3d, glb, gltf, obj, import |
@@ -126,7 +126,7 @@ Warp 경로는 고밀도 파라미터 샘플링을 사용합니다. 직접 원�
 
 ## 변경 이력
 
-### 0.68.11
+### 0.68.12
 
 - 설치 및 활성화 절에 번들 설치 프로그램과 함께 플러그인 마켓 배포를 명시했습니다.
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.17
+version: 0.68.18
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.17` |
+| バージョン | `0.68.18` |
 | プラグイン ID | `dev.turboism.plugin.historypanel` |
 | カテゴリ | `workflow` |
 | タグ | history, navigation, floating-window |
@@ -118,7 +118,7 @@ interface: embedded
 
 ## 変更履歴
 
-### 0.68.17
+### 0.68.18
 
 - 「インストールと有効化」に、同梱インストーラーと並べてプラグインマーケット配信を明記しました。
 

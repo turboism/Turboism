@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-lock
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Protects Cubism parameter values from accidental editing, with cross-session per
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.8` |
+| Version | `0.68.9` |
 | Plugin ID | `dev.turboism.plugin.parameter-lock` |
 | Category | `workflow` |
 | Tags | parameter, lock, palette, safety |
@@ -134,7 +134,7 @@ No telemetry is sent by this plugin.
 
 ## Changelog
 
-### 0.68.8
+### 0.68.9
 
 - Ship the plugin in the standard installer archive alongside Plugin Market publication.
 

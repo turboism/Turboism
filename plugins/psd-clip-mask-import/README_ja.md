@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.psd-clip-mask-import
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.9` |
+| バージョン | `0.68.10` |
 | プラグイン ID | `dev.turboism.plugin.psd-clip-mask-import` |
 | カテゴリ | `workflow` |
 | タグ | psd, import, clip-mask |
@@ -121,7 +121,7 @@ interface: embedded
 
 ## 変更履歴
 
-### 0.68.9
+### 0.68.10
 
 - 「インストールと有効化」に、同梱インストーラーと並べてプラグインマーケット配信を明記しました。
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.recent-preview
-version: 0.68.14
+version: 0.68.15
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Captures bounded thumbnails and shows them in Cubism's Recent Files hover popup.
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.14` |
+| Version | `0.68.15` |
 | Plugin ID | `dev.turboism.plugin.recent-preview` |
 | Category | `workflow` |
 | Tags | recent-files, preview, navigation |
@@ -140,7 +140,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ## Changelog
 
-### 0.68.14
+### 0.68.15
 
 - Refresh the install-and-enable section so it states the current bundled and Plugin Market delivery.
 

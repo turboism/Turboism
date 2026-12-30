@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.recent-preview
-version: 0.68.14
+version: 0.68.15
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.14` |
+| 版本 | `0.68.15` |
 | 插件 ID | `dev.turboism.plugin.recent-preview` |
 | 类别 | `workflow` |
 | 标签 | recent-files, preview, navigation |
@@ -140,7 +140,7 @@ interface: swing
 
 ## 更新日志
 
-### 0.68.14
+### 0.68.15
 
 - 更新“安装与启用”一节，改为描述当前的随包发布与插件市场获取方式。
 

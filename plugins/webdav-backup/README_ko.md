@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.12
+version: 0.68.13
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.12` |
+| 버전 | `0.68.13` |
 | 플러그인 ID | `dev.turboism.plugin.webdav` |
 | 카테고리 | `workflow` |
 | 태그 | backup, webdav, automation |
@@ -112,7 +112,7 @@ interface: swing
 
 ## 변경 이력
 
-### 0.68.12
+### 0.68.13
 
 - 현지화된 README를 수정하고 Cubism 호환성 문서를 자동 생성 호환성 매트릭스와 일치시켰습니다.
 

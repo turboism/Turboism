@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.model-import-3d
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.11` |
+| バージョン | `0.68.12` |
 | プラグイン ID | `dev.turboism.plugin.model-import-3d` |
 | カテゴリ | `workflow` |
 | タグ | 3d, glb, gltf, obj, import |
@@ -126,7 +126,7 @@ Warp パスは高密度パラメータサンプリングを使用します。直
 
 ## 変更履歴
 
-### 0.68.11
+### 0.68.12
 
 - 「インストールと有効化」に、同梱インストーラーと並べてプラグインマーケット配信を明記しました。
 
