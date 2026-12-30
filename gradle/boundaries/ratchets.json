@@ -435,7 +435,7 @@
         "cubism/optimization/RuntimeExportScope.java": 1041,
         "cubism/optimization/animation/AnimationAccelerationTransformer.java": 1230,
         "cubism/optimization/animation/AnimationMethodEmitters.java": 1146,
-        "cubism/optimization/atlas/AtlasTilePageCompositor.java": 1383,
+        "cubism/optimization/atlas/AtlasTilePageCompositor.java": 1227,
         "cubism/optimization/atlas/cache/AtlasCacheReuseDelegate.java": 1446,
         "cubism/optimization/atlas/interactive/AtlasInteractiveRenderSpriteCache.java": 1836,
         "cubism/optimization/atlas/interactive/AtlasInteractiveRenderTransformer.java": 1228,
