@@ -9,36 +9,38 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Pure US-ASCII {@code java.base}-only JSON codec and weighted search scorer for {@link McpBridgeHelp}.
+ * Pure US-ASCII {@code java.base}-only JSON codec and weighted search scorer shared by
+ * {@link McpBridgeHelp} and {@link McpHelpSearchEngine}.
  *
- * <p>Scoring weights and tie-breaking mirror {@code McpHelpSearchEngine} so standalone
- * {@code java TurboismMcpBridge.java help search ...} returns identical ranking to online MCP.</p>
+ * <p>Keeping a single implementation of the scoring weights, tokenization, snippet extraction, and
+ * tie-breaking here ensures standalone {@code java TurboismMcpBridge.java help search ...} and
+ * online MCP search always return identical scores and rankings.</p>
  */
 final class McpBridgeHelpCodec {
 
-    private static final int WEIGHT_OP_EXACT_NAME = 120;
-    private static final int WEIGHT_OP_NAME_SEGMENT = 40;
-    private static final int WEIGHT_OP_NAME_SUBSTRING = 28;
-    private static final int WEIGHT_OP_DOMAIN_EXACT = 30;
-    private static final int WEIGHT_OP_DOMAIN_SUBSTRING = 18;
-    private static final int WEIGHT_OP_TITLE = 24;
-    private static final int WEIGHT_OP_DESCRIPTION = 14;
-    private static final int WEIGHT_OP_FIELD_NAME = 18;
-    private static final int WEIGHT_OP_FIELD_DESCRIPTION = 8;
-    private static final int WEIGHT_OP_RELATED_GUIDE = 6;
-    private static final int WEIGHT_OP_ALL_TOKENS_BONUS = 30;
+    static final int WEIGHT_OP_EXACT_NAME = 120;
+    static final int WEIGHT_OP_NAME_SEGMENT = 40;
+    static final int WEIGHT_OP_NAME_SUBSTRING = 28;
+    static final int WEIGHT_OP_DOMAIN_EXACT = 30;
+    static final int WEIGHT_OP_DOMAIN_SUBSTRING = 18;
+    static final int WEIGHT_OP_TITLE = 24;
+    static final int WEIGHT_OP_DESCRIPTION = 14;
+    static final int WEIGHT_OP_FIELD_NAME = 18;
+    static final int WEIGHT_OP_FIELD_DESCRIPTION = 8;
+    static final int WEIGHT_OP_RELATED_GUIDE = 6;
+    static final int WEIGHT_OP_ALL_TOKENS_BONUS = 30;
 
-    private static final int WEIGHT_GUIDE_EXACT = 100;
-    private static final int WEIGHT_GUIDE_SECTION_HEADING = 32;
-    private static final int WEIGHT_GUIDE_TITLE_OR_ID = 24;
-    private static final int WEIGHT_GUIDE_RELATED_OP = 20;
-    private static final int WEIGHT_GUIDE_BODY_BASE = 10;
-    private static final int WEIGHT_GUIDE_BODY_EXTRA_STEP = 2;
-    private static final int WEIGHT_GUIDE_BODY_EXTRA_CAP = 8;
-    private static final int WEIGHT_GUIDE_ALL_TOKENS_BONUS = 25;
+    static final int WEIGHT_GUIDE_EXACT = 100;
+    static final int WEIGHT_GUIDE_SECTION_HEADING = 32;
+    static final int WEIGHT_GUIDE_TITLE_OR_ID = 24;
+    static final int WEIGHT_GUIDE_RELATED_OP = 20;
+    static final int WEIGHT_GUIDE_BODY_BASE = 10;
+    static final int WEIGHT_GUIDE_BODY_EXTRA_STEP = 2;
+    static final int WEIGHT_GUIDE_BODY_EXTRA_CAP = 8;
+    static final int WEIGHT_GUIDE_ALL_TOKENS_BONUS = 25;
 
-    private static final int SNIPPET_RADIUS = 80;
-    private static final int SNIPPET_MAX_LENGTH = 180;
+    static final int SNIPPET_RADIUS = 80;
+    static final int SNIPPET_MAX_LENGTH = 180;
 
     private McpBridgeHelpCodec() {}
 
@@ -46,22 +48,36 @@ final class McpBridgeHelpCodec {
         return new JsonParser(input).parseRoot();
     }
 
-    static ScoredHit scoreOperation(
-            final Map<String, Object> op, final String normalizedQuery, final List<String> tokens) {
-        final String name = str(op.get("name"));
-        final String portable = str(op.get("portableName"));
-        final String domain = str(op.get("domain"));
-        final String title = str(op.get("title"));
-        final String desc = str(op.get("description"));
-        final String lowerName = name.toLowerCase(Locale.ROOT);
-        final String lowerPortable = portable.toLowerCase(Locale.ROOT);
-        final String lowerDomain = domain.toLowerCase(Locale.ROOT);
-        final String lowerTitle = title.toLowerCase(Locale.ROOT);
-        final String lowerDesc = desc.toLowerCase(Locale.ROOT);
+    static int compareHitOrder(
+            final int leftScore,
+            final String leftType,
+            final String leftSortKey,
+            final int rightScore,
+            final String rightType,
+            final String rightSortKey) {
+        final int byScore = Integer.compare(rightScore, leftScore);
+        if (byScore != 0) {
+            return byScore;
+        }
+        final int byType = Integer.compare(typeRank(leftType), typeRank(rightType));
+        if (byType != 0) {
+            return byType;
+        }
+        return leftSortKey.compareTo(rightSortKey);
+    }
+
+    private static int typeRank(final String type) {
+        return "operation".equals(type) ? 0 : 1;
+    }
+
+    static ScoreOutcome scoreOperation(
+            final OperationScoringInput input, final String normalizedQuery, final List<String> tokens) {
+        final String lowerName = input.name().toLowerCase(Locale.ROOT);
+        final String lowerPortable = input.portableName().toLowerCase(Locale.ROOT);
+        final String lowerDomain = input.domain().toLowerCase(Locale.ROOT);
+        final String lowerTitle = input.title().toLowerCase(Locale.ROOT);
+        final String lowerDesc = input.description().toLowerCase(Locale.ROOT);
         final Set<String> nameSegments = splitIdentifierSegments(lowerName);
-        final List<Map<String, Object>> inputFields = listOfMaps(op.get("inputFields"));
-        final List<Map<String, Object>> outputFields = listOfMaps(op.get("outputFields"));
-        final List<Map<String, Object>> relatedGuides = listOfMaps(op.get("relatedGuides"));
 
         int score = 0;
         final LinkedHashSet<String> matchedFields = new LinkedHashSet<>();
@@ -98,7 +114,7 @@ final class McpBridgeHelpCodec {
                 matchedFields.add("title");
                 tokenMatched = true;
                 if (snippetSource == null) {
-                    snippetSource = title;
+                    snippetSource = input.title();
                     firstMatchedToken = token;
                 }
             }
@@ -107,36 +123,35 @@ final class McpBridgeHelpCodec {
                 matchedFields.add("description");
                 tokenMatched = true;
                 if (snippetSource == null) {
-                    snippetSource = desc;
+                    snippetSource = input.description();
                     firstMatchedToken = token;
                 }
             }
             boolean fieldNameHit = false;
             boolean fieldDescHit = false;
-            for (final Map<String, Object> f : inputFields) {
-                final String fn = str(f.get("name"));
-                final String fd = str(f.get("description"));
-                if (!fieldNameHit && fn.toLowerCase(Locale.ROOT).contains(token)) {
+            for (final FieldText field : input.inputFields()) {
+                if (!fieldNameHit && field.name().toLowerCase(Locale.ROOT).contains(token)) {
                     fieldNameHit = true;
                     if (snippetSource == null) {
-                        snippetSource = fn + ": " + fd;
+                        snippetSource = field.name() + ": " + field.description();
                         firstMatchedToken = token;
                     }
                 }
-                if (!fieldDescHit && fd.toLowerCase(Locale.ROOT).contains(token)) {
+                if (!fieldDescHit
+                        && field.description().toLowerCase(Locale.ROOT).contains(token)) {
                     fieldDescHit = true;
                     if (snippetSource == null) {
-                        snippetSource = fn + ": " + fd;
+                        snippetSource = field.name() + ": " + field.description();
                         firstMatchedToken = token;
                     }
                 }
             }
-            for (final Map<String, Object> f : outputFields) {
-                if (!fieldNameHit && str(f.get("name")).toLowerCase(Locale.ROOT).contains(token)) {
+            for (final FieldText field : input.outputFields()) {
+                if (!fieldNameHit && field.name().toLowerCase(Locale.ROOT).contains(token)) {
                     fieldNameHit = true;
                 }
                 if (!fieldDescHit
-                        && str(f.get("description")).toLowerCase(Locale.ROOT).contains(token)) {
+                        && field.description().toLowerCase(Locale.ROOT).contains(token)) {
                     fieldDescHit = true;
                 }
             }
@@ -150,9 +165,9 @@ final class McpBridgeHelpCodec {
                 matchedFields.add("schemaDescriptions");
                 tokenMatched = true;
             }
-            for (final Map<String, Object> ref : relatedGuides) {
-                if (str(ref.get("sectionHeading")).toLowerCase(Locale.ROOT).contains(token)
-                        || str(ref.get("guideTitle")).toLowerCase(Locale.ROOT).contains(token)) {
+            for (final RelatedGuideText ref : input.relatedGuides()) {
+                if (ref.sectionHeading().toLowerCase(Locale.ROOT).contains(token)
+                        || ref.guideTitle().toLowerCase(Locale.ROOT).contains(token)) {
                     score += WEIGHT_OP_RELATED_GUIDE;
                     matchedFields.add("relatedGuides");
                     tokenMatched = true;
@@ -172,13 +187,40 @@ final class McpBridgeHelpCodec {
         if (tokens.size() > 1 && matchedTokens == tokens.size()) {
             score += WEIGHT_OP_ALL_TOKENS_BONUS;
         }
-        final String snippet = extractSnippet(
-                snippetSource != null ? snippetSource : (desc.isEmpty() ? title : desc), firstMatchedToken);
+        final String fallbackText = input.description().isEmpty() ? input.title() : input.description();
+        final String snippet = extractSnippet(snippetSource != null ? snippetSource : fallbackText, firstMatchedToken);
+        return new ScoreOutcome(score, List.copyOf(matchedFields), snippet);
+    }
+
+    static ScoredHit scoreOperation(
+            final Map<String, Object> op, final String normalizedQuery, final List<String> tokens) {
+        final String name = str(op.get("name"));
+        final String portable = str(op.get("portableName"));
+        final String domain = str(op.get("domain"));
+        final String title = str(op.get("title"));
+        final String desc = str(op.get("description"));
+        final List<Map<String, Object>> inputFieldMaps = listOfMaps(op.get("inputFields"));
+        final List<Map<String, Object>> outputFieldMaps = listOfMaps(op.get("outputFields"));
+        final List<Map<String, Object>> relatedGuides = listOfMaps(op.get("relatedGuides"));
+
+        final OperationScoringInput input = new OperationScoringInput(
+                name,
+                portable,
+                domain,
+                title,
+                desc,
+                toFieldTexts(inputFieldMaps),
+                toFieldTexts(outputFieldMaps),
+                toRelatedGuideTexts(relatedGuides));
+        final ScoreOutcome outcome = scoreOperation(input, normalizedQuery, tokens);
+        if (outcome == null) {
+            return null;
+        }
         final LinkedHashMap<String, Object> payload = new LinkedHashMap<>();
         payload.put("type", "operation");
-        payload.put("score", score);
-        payload.put("matchedFields", List.copyOf(matchedFields));
-        payload.put("snippet", snippet);
+        payload.put("score", outcome.score());
+        payload.put("matchedFields", outcome.matchedFields());
+        payload.put("snippet", outcome.snippet());
         payload.put("name", name);
         payload.put("portableName", portable);
         payload.put("domain", domain);
@@ -191,31 +233,21 @@ final class McpBridgeHelpCodec {
         payload.put("inScope", true);
         payload.put("scopes", listOfStrings(op.get("scopes")));
         payload.put("relatedGuides", relatedGuides);
-        return new ScoredHit("operation", score, name, payload);
+        return new ScoredHit("operation", outcome.score(), name, payload);
     }
 
-    static ScoredHit scoreGuideSection(
-            final Map<String, Object> guide,
-            final Map<String, Object> section,
-            final String normalizedQuery,
-            final List<String> tokens) {
-        final String guideId = str(guide.get("id"));
-        final String guideTitle = str(guide.get("title"));
-        final String secId = str(section.get("id"));
-        final String heading = str(section.get("heading"));
-        final String content = str(section.get("content"));
-        final List<String> relOps = listOfStrings(section.get("relatedOperations"));
-
-        final String lowerGuideId = guideId.toLowerCase(Locale.ROOT);
-        final String lowerGuideTitle = guideTitle.toLowerCase(Locale.ROOT);
-        final String lowerHeading = heading.toLowerCase(Locale.ROOT);
-        final String lowerContent = content.toLowerCase(Locale.ROOT);
+    static ScoreOutcome scoreGuideSection(
+            final GuideSectionScoringInput input, final String normalizedQuery, final List<String> tokens) {
+        final String lowerGuideId = input.guideId().toLowerCase(Locale.ROOT);
+        final String lowerGuideTitle = input.guideTitle().toLowerCase(Locale.ROOT);
+        final String lowerHeading = input.heading().toLowerCase(Locale.ROOT);
+        final String lowerContent = input.content().toLowerCase(Locale.ROOT);
 
         int score = 0;
         final LinkedHashSet<String> matchedFields = new LinkedHashSet<>();
         if (lowerGuideId.equals(normalizedQuery)
                 || lowerHeading.equals(normalizedQuery)
-                || secId.equals(normalizedQuery)) {
+                || input.sectionId().equals(normalizedQuery)) {
             score += WEIGHT_GUIDE_EXACT;
             matchedFields.add("heading");
         }
@@ -233,7 +265,7 @@ final class McpBridgeHelpCodec {
                 matchedFields.add("guide");
                 tokenMatched = true;
             }
-            for (final String relOp : relOps) {
+            for (final String relOp : input.relatedOperations()) {
                 if (relOp.toLowerCase(Locale.ROOT).contains(token)) {
                     score += WEIGHT_GUIDE_RELATED_OP;
                     matchedFields.add("relatedOperations");
@@ -262,12 +294,34 @@ final class McpBridgeHelpCodec {
         if (tokens.size() > 1 && matchedTokens == tokens.size()) {
             score += WEIGHT_GUIDE_ALL_TOKENS_BONUS;
         }
-        final String snippet = extractSnippet(content, firstBodyToken != null ? firstBodyToken : tokens.get(0));
+        final String snippetToken = firstBodyToken != null ? firstBodyToken : (tokens.isEmpty() ? null : tokens.get(0));
+        final String snippet = extractSnippet(input.content(), snippetToken);
+        return new ScoreOutcome(score, List.copyOf(matchedFields), snippet);
+    }
+
+    static ScoredHit scoreGuideSection(
+            final Map<String, Object> guide,
+            final Map<String, Object> section,
+            final String normalizedQuery,
+            final List<String> tokens) {
+        final String guideId = str(guide.get("id"));
+        final String guideTitle = str(guide.get("title"));
+        final String secId = str(section.get("id"));
+        final String heading = str(section.get("heading"));
+        final String content = str(section.get("content"));
+        final List<String> relOps = listOfStrings(section.get("relatedOperations"));
+
+        final GuideSectionScoringInput input =
+                new GuideSectionScoringInput(guideId, guideTitle, secId, heading, content, relOps);
+        final ScoreOutcome outcome = scoreGuideSection(input, normalizedQuery, tokens);
+        if (outcome == null) {
+            return null;
+        }
         final LinkedHashMap<String, Object> payload = new LinkedHashMap<>();
         payload.put("type", "guide_section");
-        payload.put("score", score);
-        payload.put("matchedFields", List.copyOf(matchedFields));
-        payload.put("snippet", snippet);
+        payload.put("score", outcome.score());
+        payload.put("matchedFields", outcome.matchedFields());
+        payload.put("snippet", outcome.snippet());
         payload.put("guideId", guideId);
         payload.put("guideUri", str(guide.get("uri")));
         payload.put("guideTitle", guideTitle);
@@ -277,10 +331,35 @@ final class McpBridgeHelpCodec {
         payload.put("startLine", intVal(section.get("startLine"), 1));
         payload.put("endLine", intVal(section.get("endLine"), 1));
         payload.put("relatedOperations", relOps);
-        return new ScoredHit("guide_section", score, guideId + "#" + secId, payload);
+        return new ScoredHit("guide_section", outcome.score(), guideId + "#" + secId, payload);
+    }
+
+    private static List<FieldText> toFieldTexts(final List<Map<String, Object>> fields) {
+        if (fields.isEmpty()) {
+            return List.of();
+        }
+        final ArrayList<FieldText> out = new ArrayList<>(fields.size());
+        for (final Map<String, Object> field : fields) {
+            out.add(new FieldText(str(field.get("name")), str(field.get("description"))));
+        }
+        return out;
+    }
+
+    private static List<RelatedGuideText> toRelatedGuideTexts(final List<Map<String, Object>> refs) {
+        if (refs.isEmpty()) {
+            return List.of();
+        }
+        final ArrayList<RelatedGuideText> out = new ArrayList<>(refs.size());
+        for (final Map<String, Object> ref : refs) {
+            out.add(new RelatedGuideText(str(ref.get("sectionHeading")), str(ref.get("guideTitle"))));
+        }
+        return out;
     }
 
     static List<String> tokenize(final String lowerQuery) {
+        if (lowerQuery == null || lowerQuery.isBlank()) {
+            return List.of();
+        }
         final LinkedHashSet<String> tokens = new LinkedHashSet<>();
         for (final String part : lowerQuery.split("\\s+")) {
             final String clean = part.strip();
@@ -361,7 +440,7 @@ final class McpBridgeHelpCodec {
         return sb.toString();
     }
 
-    private static Set<String> splitIdentifierSegments(final String identifier) {
+    static Set<String> splitIdentifierSegments(final String identifier) {
         final LinkedHashSet<String> segments = new LinkedHashSet<>();
         int start = 0;
         for (int i = 0; i <= identifier.length(); i++) {
@@ -379,7 +458,7 @@ final class McpBridgeHelpCodec {
         return segments;
     }
 
-    private static int countOccurrences(final String haystack, final String needle, final int maxCount) {
+    static int countOccurrences(final String haystack, final String needle, final int maxCount) {
         if (needle.isEmpty() || haystack.isEmpty()) {
             return 0;
         }
@@ -396,7 +475,7 @@ final class McpBridgeHelpCodec {
         return count;
     }
 
-    private static String extractSnippet(final String rawText, final String token) {
+    static String extractSnippet(final String rawText, final String token) {
         if (rawText == null || rawText.isBlank()) {
             return "";
         }
@@ -461,6 +540,30 @@ final class McpBridgeHelpCodec {
             sb.append('"');
         }
     }
+
+    record FieldText(String name, String description) {}
+
+    record RelatedGuideText(String sectionHeading, String guideTitle) {}
+
+    record OperationScoringInput(
+            String name,
+            String portableName,
+            String domain,
+            String title,
+            String description,
+            List<FieldText> inputFields,
+            List<FieldText> outputFields,
+            List<RelatedGuideText> relatedGuides) {}
+
+    record GuideSectionScoringInput(
+            String guideId,
+            String guideTitle,
+            String sectionId,
+            String heading,
+            String content,
+            List<String> relatedOperations) {}
+
+    record ScoreOutcome(int score, List<String> matchedFields, String snippet) {}
 
     static final class ScoredHit {
         final String type;

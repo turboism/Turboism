@@ -1,39 +1,6 @@
 {
-  "description": "Fail-closed per-file mypy 2.4.1 ratchet baseline for legacy scripts under scripts/dev/ and scripts/preview/. All other scripts/ directories (python_sdk_gen, python_sdk_template, turboism_dev, sdk-api, reviewed_releases, compat_matrix, release, artwork, monitor, and scripts/<root>) are strictly held at zero errors and forbidden from appearing in this baseline. Any new error, exceeded ceiling, or stale/underutilized ceiling fails closed in checkPythonTypecheck.",
+  "description": "Fail-closed per-file mypy 2.4.1 ratchet baseline for legacy scripts under scripts/preview/. All other active Python directories (scripts/dev, python_sdk_gen, python_sdk_template, turboism_dev, sdk-api, reviewed_releases, compat_matrix, release, artwork, monitor, scripts/<root>, packaging/, plugins/, and testing/) are strictly held at zero errors and forbidden from appearing in this baseline. Any new error, exceeded ceiling, or stale/underutilized ceiling fails closed in checkPythonTypecheck.",
   "entries": {
-    "scripts/dev/axiomatic_design_matrix.py": {
-      "maxErrors": 1
-    },
-    "scripts/dev/cleanup_host_artifacts.py": {
-      "maxErrors": 1
-    },
-    "scripts/dev/cubism_matrix/artifacts.py": {
-      "maxErrors": 2
-    },
-    "scripts/dev/cubism_matrix/bytecode.py": {
-      "maxErrors": 2
-    },
-    "scripts/dev/cubism_matrix/contracts.py": {
-      "maxErrors": 1
-    },
-    "scripts/dev/cubism_matrix/derive.py": {
-      "maxErrors": 6
-    },
-    "scripts/dev/cubism_matrix/propagate.py": {
-      "maxErrors": 20
-    },
-    "scripts/dev/cubism_matrix/wire.py": {
-      "maxErrors": 6
-    },
-    "scripts/dev/cubism_reachability_clusters.py": {
-      "maxErrors": 7
-    },
-    "scripts/dev/cubism_symbol_map.py": {
-      "maxErrors": 11
-    },
-    "scripts/dev/dependency_inventory.py": {
-      "maxErrors": 3
-    },
     "scripts/preview/analyze-cubism-jfr.py": {
       "maxErrors": 3
     },
