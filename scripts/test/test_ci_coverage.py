@@ -841,6 +841,9 @@ def check_plugin_version_bump_workflow(root: Path) -> None:
     assert '"gradle/gates.txt"' in scope_run and "non_plugin_gradle_exact" in scope_run, (
         "check-plugin-version-bumps.yml scope step must exclude verification-only gradle/gates.txt from mode=all"
     )
+    assert '"gradle/boundaries/"' in scope_run and "non_plugin_shared_prefixes" in scope_run, (
+        "check-plugin-version-bumps.yml scope step must exclude verification-only gradle/boundaries/ from mode=all"
+    )
 
     shared_exact, shared_prefixes = _extract_scope_shared_inputs(scope_run)
     _check_shared_inputs_covered(

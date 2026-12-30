@@ -22,7 +22,7 @@ final class AcpSessionUpdateDispatcher {
 
     private final AcpClient client;
     private final AcpListener listener;
-    private final Map<String, List<String>> commandCatalogs = new LinkedHashMap<>();
+    private final Map<String, List<AcpSlashCommandSupport.CommandDescriptor>> commandCatalogs = new LinkedHashMap<>();
 
     AcpSessionUpdateDispatcher(final AcpClient client, final AcpListener listener) {
         this.client = Objects.requireNonNull(client, "client");
@@ -30,6 +30,10 @@ final class AcpSessionUpdateDispatcher {
     }
 
     List<String> commands(final String sessionId) {
+        return AcpSlashCommandSupport.names(commandDescriptors(sessionId));
+    }
+
+    List<AcpSlashCommandSupport.CommandDescriptor> commandDescriptors(final String sessionId) {
         synchronized (commandCatalogs) {
             return commandCatalogs.getOrDefault(sessionId, List.of());
         }
@@ -94,15 +98,15 @@ final class AcpSessionUpdateDispatcher {
         } else if ("config_option_update".equals(kind)) {
             listener.configOptions(client, sessionId, configOptions(update.get("configOptions")));
         } else if ("available_commands_update".equals(kind)) {
-            final List<String> commands =
-                    AcpSlashCommandSupport.normalize(commandNames(update.get("availableCommands")));
+            final var commands = AcpSlashCommandSupport.parseRawDescriptors(
+                    update.get("availableCommands"), text -> redactedUi(text, MAX_UI_METADATA_CHARS));
             synchronized (commandCatalogs) {
                 commandCatalogs.put(sessionId, commands);
                 if (commandCatalogs.size() > COMMAND_SESSION_LIMIT) {
                     commandCatalogs.remove(commandCatalogs.keySet().iterator().next());
                 }
             }
-            listener.availableCommands(client, sessionId, commands);
+            listener.availableCommandDescriptors(client, sessionId, commands);
         } else if ("plan".equals(kind)) {
             listener.plan(client, sessionId, AcpPlanTracker.parseRawEntries(update.get("entries")));
         } else if ("usage_update".equals(kind)) {

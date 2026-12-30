@@ -7,6 +7,7 @@ import dev.turboism.plugin.acp.support.AcpAuthMethod;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpProjectAccess;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
+import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
 import dev.turboism.plugin.acp.support.AgentLaunchSpec;
 import dev.turboism.plugin.acp.support.AgentProtocol;
 import dev.turboism.sdk.io.BoundedLineReader;
@@ -698,6 +699,16 @@ public final class AcpClient implements AutoCloseable {
      */
     public List<String> commands(final String sessionId) {
         return updateDispatcher.commands(sessionId);
+    }
+
+    /**
+     * Returns the structured slash command descriptors advertised for a session.
+     *
+     * @param sessionId the session id
+     * @return normalized command descriptors
+     */
+    public List<AcpSlashCommandSupport.CommandDescriptor> commandDescriptors(final String sessionId) {
+        return updateDispatcher.commandDescriptors(sessionId);
     }
 
     /**

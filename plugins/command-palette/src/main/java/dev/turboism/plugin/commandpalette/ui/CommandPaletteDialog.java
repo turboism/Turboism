@@ -13,7 +13,6 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Dimension;
 import java.awt.Toolkit;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
@@ -74,7 +73,6 @@ public final class CommandPaletteDialog {
     private static final int DIALOG_WIDTH = 580;
     private static final int EMPTY_STATE_HEIGHT = 128;
     private static final int FIELD_FONT_INCREMENT = 1;
-    private static final int LAYOUT_DEBOUNCE_MS = 80;
     private static final String CARD_LIST = "list";
     private static final String CARD_EMPTY = "empty";
 
@@ -82,6 +80,7 @@ public final class CommandPaletteDialog {
     private final RecentCommandStore recentStore;
     private final PinnedCommandStore pinnedStore;
     private final ModelEntityIndex entityIndex;
+    private final PaletteCatalogLoader catalogLoader;
     private final PaletteEntryExecutor executor;
     private final java.util.function.Supplier<String> hintText;
     private final JDialog dialog;
@@ -103,7 +102,7 @@ public final class CommandPaletteDialog {
     private final JLabel footerHintsLabel;
     private final JPopupMenu rowContextMenu;
     private final JMenuItem configureShortcutMenuItem;
-    private final javax.swing.Timer layoutTimer;
+    private final PaletteRelayoutController relayoutController;
     private List<CommandMatcher.Entry> entries = List.of();
     private List<CommandMatcher.Entry> workspaceEntries = List.of();
     private long workspaceRefreshGeneration;
@@ -176,6 +175,7 @@ public final class CommandPaletteDialog {
         this.recentStore = Objects.requireNonNull(recentStore, "recentStore");
         this.pinnedStore = Objects.requireNonNull(pinnedStore, "pinnedStore");
         this.entityIndex = Objects.requireNonNull(entityIndex, "entityIndex");
+        this.catalogLoader = new PaletteCatalogLoader(this.context, this.entityIndex);
         this.executor = new PaletteEntryExecutor(this.context, this.entityIndex);
         this.hintText = Objects.requireNonNull(hintText, "hintText");
         dialog = TurboismWindowFactory.dialog(null, "", false);
@@ -198,7 +198,7 @@ public final class CommandPaletteDialog {
             footerHintsLabel = null;
             rowContextMenu = null;
             configureShortcutMenuItem = null;
-            layoutTimer = null;
+            relayoutController = null;
             return;
         }
         dialog.setUndecorated(true);
@@ -295,8 +295,20 @@ public final class CommandPaletteDialog {
         dialog.setLocationRelativeTo(null);
         dialog.setAutoRequestFocus(true);
 
-        layoutTimer = new javax.swing.Timer(LAYOUT_DEBOUNCE_MS, event -> relayout());
-        layoutTimer.setRepeats(false);
+        relayoutController = new PaletteRelayoutController(
+                dialog,
+                errorBanner,
+                centerLayout,
+                centerPanel,
+                model,
+                list,
+                listScroll,
+                CARD_LIST,
+                CARD_EMPTY,
+                DIALOG_WIDTH,
+                EMPTY_STATE_HEIGHT,
+                MAX_VISIBLE_ROWS,
+                ROW_HEIGHT);
 
         rowContextMenu = new JPopupMenu();
         configureShortcutMenuItem = new JMenuItem(text("palette.context.configure-shortcut", "Configure Shortcut..."));
@@ -364,7 +376,7 @@ public final class CommandPaletteDialog {
         if (dialog == null || disposed) {
             return;
         }
-        entries = CommandCatalog.entries(context, entityIndex, workspaceEntries);
+        loadInitialEntries();
         refreshLocalizedChrome();
         if (!showing) {
             hideErrorBanner();
@@ -382,6 +394,7 @@ public final class CommandPaletteDialog {
         refreshWorkspacesAsync();
         input.requestFocusInWindow();
         updateGhost();
+        scheduleEntityRefreshIfDirty();
     }
 
     /** Refreshes the categorized list when asynchronous history finishes loading while open. */
@@ -401,11 +414,12 @@ public final class CommandPaletteDialog {
         if (!showing || dialog == null || disposed) {
             return;
         }
-        entries = CommandCatalog.entries(context, entityIndex, workspaceEntries);
+        loadInitialEntries();
         final CommandMatcher.Entry current = selectedEntry();
         populateRows(current != null ? current.id() : null);
         updateGhost();
         list.repaint();
+        scheduleEntityRefreshIfDirty();
     }
 
     private void refreshWorkspacesAsync() {
@@ -425,13 +439,14 @@ public final class CommandPaletteDialog {
             return;
         }
         workspaceEntries = loaded;
-        entries = CommandCatalog.entries(context, entityIndex, workspaceEntries);
+        loadInitialEntries();
         if (showing) {
             final CommandMatcher.Entry current = selectedEntry();
             populateRows(current != null ? current.id() : null);
             updateGhost();
             relayout();
             list.repaint();
+            scheduleEntityRefreshIfDirty();
         }
     }
 
@@ -457,8 +472,8 @@ public final class CommandPaletteDialog {
     public void close() {
         showing = false;
         closeOnFocusLossArmed = false;
-        if (layoutTimer != null) {
-            layoutTimer.stop();
+        if (relayoutController != null) {
+            relayoutController.reset();
         }
         if (dialog != null) {
             dialog.setVisible(false);
@@ -470,8 +485,8 @@ public final class CommandPaletteDialog {
         disposed = true;
         showing = false;
         closeOnFocusLossArmed = false;
-        if (layoutTimer != null) {
-            layoutTimer.stop();
+        if (relayoutController != null) {
+            relayoutController.reset();
         }
         if (dialog != null) {
             dialog.dispose();
@@ -486,9 +501,8 @@ public final class CommandPaletteDialog {
         }
         input.setText("");
         input.requestFocusInWindow();
-        // Relayout immediately on explicit clear so there is no debounce lag.
-        if (layoutTimer != null) {
-            layoutTimer.stop();
+        if (relayoutController != null) {
+            relayoutController.cancelPending();
         }
         relayout();
     }
@@ -554,14 +568,27 @@ public final class CommandPaletteDialog {
                 this::configureShortcutSelection);
     }
 
+    private void loadInitialEntries() {
+        entries = catalogLoader.loadInitialEntries(workspaceEntries);
+    }
+
+    private void scheduleEntityRefreshIfDirty() {
+        catalogLoader.scheduleRefreshIfDirty(() -> showing && dialog != null && !disposed, merged -> {
+            entries = merged;
+            final CommandMatcher.Entry current = selectedEntry();
+            populateRows(current != null ? current.id() : null);
+            updateGhost();
+            relayout();
+            list.repaint();
+        });
+    }
+
     private void onQueryChanged() {
         clearInputButton.setVisible(!input.getText().isEmpty());
         populateRows(null);
         updateGhost();
-        // pack() resizes the native window, which under Wine/Proton costs a
-        // synchronous X11 round trip; debounce so typing never pays it per key.
-        if (layoutTimer != null) {
-            layoutTimer.restart();
+        if (relayoutController != null) {
+            relayoutController.requestRelayout(() -> showing && dialog != null && !disposed);
         }
     }
 
@@ -607,24 +634,13 @@ public final class CommandPaletteDialog {
     }
 
     private void relayout() {
-        if (!showing || dialog == null || disposed) {
-            return;
+        if (relayoutController != null) {
+            relayoutController.relayout(showing && dialog != null && !disposed);
         }
-        final int centerHeight;
-        if (model.isEmpty()) {
-            centerLayout.show(centerPanel, CARD_EMPTY);
-            centerHeight = EMPTY_STATE_HEIGHT;
-            centerPanel.setPreferredSize(new Dimension(DIALOG_WIDTH - 2, centerHeight));
-        } else {
-            centerLayout.show(centerPanel, CARD_LIST);
-            final int visibleRows = Math.min(model.getSize(), MAX_VISIBLE_ROWS);
-            list.setVisibleRowCount(visibleRows);
-            centerHeight = visibleRows * ROW_HEIGHT + listScroll.getInsets().top + listScroll.getInsets().bottom;
-            listScroll.setPreferredSize(new Dimension(DIALOG_WIDTH - 2, centerHeight));
-            centerPanel.setPreferredSize(new Dimension(DIALOG_WIDTH - 2, centerHeight));
-        }
-        dialog.pack();
-        dialog.setSize(Math.max(dialog.getWidth(), DIALOG_WIDTH), dialog.getHeight());
+    }
+
+    int packCountForTest() {
+        return relayoutController != null ? relayoutController.packCountForTest() : 0;
     }
 
     /**
@@ -820,7 +836,7 @@ public final class CommandPaletteDialog {
         if (dialog == null || disposed) {
             return;
         }
-        entries = CommandCatalog.entries(context, entityIndex, workspaceEntries);
+        loadInitialEntries();
         refreshLocalizedChrome();
         input.setText(savedQuery != null ? savedQuery : "");
         clearInputButton.setVisible(!input.getText().isEmpty());
@@ -835,6 +851,7 @@ public final class CommandPaletteDialog {
         refreshWorkspacesAsync();
         input.requestFocusInWindow();
         updateGhost();
+        scheduleEntityRefreshIfDirty();
     }
 
     /**

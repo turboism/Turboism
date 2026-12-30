@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.14
+version: 0.68.15
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.14` |
+| バージョン | `0.68.15` |
 | プラグイン ID | `dev.turboism.plugin.command-palette` |
 | カテゴリ | `workflow` |
 | タグ | launcher, commands, shortcut |
@@ -120,6 +120,10 @@ interface: swing
 | Enter を押しても実行されない | ホストログを確認してください。拒否または失敗時には結果ステータスが記録されます。 |
 
 ## 変更履歴
+
+### 0.68.15
+
+- ダーティなモデルエンティティの索引再構築を `PluginTaskScheduler` による非同期シングル・フライト処理（世代ガード付き）へ移行し、カタログ全体の再ソートを線形マージに置き換え、80ms の再レイアウト用タイマーを `SwingUtilities.invokeLater` によるイベント駆動の集約処理へ置き換えました。
 
 ### 0.68.14
 

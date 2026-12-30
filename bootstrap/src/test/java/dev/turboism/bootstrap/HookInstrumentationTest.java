@@ -8,8 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.management.ManagementFactory;
@@ -723,6 +725,143 @@ class HookInstrumentationTest {
                     0L,
                     minAllocated,
                     "Routing non-matching com/ classes through the compressed prefix trie must allocate 0 bytes");
+        }
+    }
+
+    @Test
+    void chainedTransformersPreserveMethodShapeAccuracyAcrossSequentialRewrites() throws Exception {
+        final List<ClassFileTransformer> lanes = new ArrayList<>();
+        final Instrumentation raw = (Instrumentation) Proxy.newProxyInstance(
+                Instrumentation.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "addTransformer" -> {
+                        lanes.add((ClassFileTransformer) args[0]);
+                        yield null;
+                    }
+                    case "removeTransformer" -> lanes.remove(args[0]);
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+
+        final String owner = ChainedShapeTarget.class.getName().replace('.', '/');
+        final byte[] original = loadClassBytes(ChainedShapeTarget.class);
+        final List<String> originalM0 = ReviewedMethodShape.read(original, owner, "m0", "(I)I");
+        final List<String> originalM1 = ReviewedMethodShape.read(original, owner, "m1", "(I)I");
+        final List<String> originalM2 = ReviewedMethodShape.read(original, owner, "m2", "(I)I");
+
+        final AtomicReference<List<String>> t2ObservedM0 = new AtomicReference<>();
+        final AtomicReference<List<String>> t2ObservedM1 = new AtomicReference<>();
+        final AtomicReference<List<String>> t3ObservedM1 = new AtomicReference<>();
+        final AtomicReference<List<String>> t3ObservedM2 = new AtomicReference<>();
+
+        final ClassFileTransformer t1 = TargetedClassFileTransformer.of(
+                new ClassFileTransformer() {
+                    @Override
+                    public byte[] transform(
+                            final ClassLoader loader,
+                            final String className,
+                            final Class<?> redefining,
+                            final ProtectionDomain domain,
+                            final byte[] bytes) {
+                        final ReviewedMethodShape.ClassShapes shapes = ReviewedMethodShape.inspectClass(bytes, owner);
+                        assertEquals(originalM0, shapes.read("m0", "(I)I"));
+                        return replaceUniqueBipush(bytes, (byte) 11, (byte) 50);
+                    }
+                },
+                Set.of(owner));
+
+        final ClassFileTransformer t2 = TargetedClassFileTransformer.of(
+                new ClassFileTransformer() {
+                    @Override
+                    public byte[] transform(
+                            final ClassLoader loader,
+                            final String className,
+                            final Class<?> redefining,
+                            final ProtectionDomain domain,
+                            final byte[] bytes) {
+                        final ReviewedMethodShape.ClassShapes shapes = ReviewedMethodShape.inspectClass(bytes, owner);
+                        t2ObservedM0.set(shapes.read("m0", "(I)I"));
+                        t2ObservedM1.set(shapes.read("m1", "(I)I"));
+                        return replaceUniqueBipush(bytes, (byte) 22, (byte) 60);
+                    }
+                },
+                Set.of(owner));
+
+        final ClassFileTransformer t3 = TargetedClassFileTransformer.of(
+                new ClassFileTransformer() {
+                    @Override
+                    public byte[] transform(
+                            final ClassLoader loader,
+                            final String className,
+                            final Class<?> redefining,
+                            final ProtectionDomain domain,
+                            final byte[] bytes) {
+                        final ReviewedMethodShape.ClassShapes shapes = ReviewedMethodShape.inspectClass(bytes, owner);
+                        t3ObservedM1.set(shapes.read("m1", "(I)I"));
+                        t3ObservedM2.set(shapes.read("m2", "(I)I"));
+                        return null;
+                    }
+                },
+                Set.of(owner));
+
+        final Instrumentation wrapped = HookInstrumentation.wrap(raw, "chained-shape-test");
+        wrapped.addTransformer(t1, true);
+        wrapped.addTransformer(t2, true);
+        wrapped.addTransformer(t3, true);
+
+        final byte[] result = lanes.get(0).transform(null, owner, null, null, original);
+        assertTrue(result != null && result.length > 0);
+
+        // Unmodified methods match original shapes; modified methods reflect the updated bytecode (fail-closed).
+        assertFalse(originalM0.equals(t2ObservedM0.get()), "T2 must observe T1's rewrite of m0");
+        assertEquals(originalM1, t2ObservedM1.get(), "T2 must observe unmodified m1 shape");
+        assertFalse(originalM1.equals(t3ObservedM1.get()), "T3 must observe T2's rewrite of m1");
+        assertEquals(originalM2, t3ObservedM2.get(), "T3 must observe unmodified m2 shape");
+
+        // Final output matches standalone inspection after the dispatch chain closes.
+        assertEquals(t2ObservedM0.get(), ReviewedMethodShape.read(result, owner, "m0", "(I)I"));
+        assertEquals(t3ObservedM1.get(), ReviewedMethodShape.read(result, owner, "m1", "(I)I"));
+        assertEquals(originalM2, ReviewedMethodShape.read(result, owner, "m2", "(I)I"));
+
+        assertTrue(wrapped.removeTransformer(t1));
+        assertTrue(wrapped.removeTransformer(t2));
+        assertTrue(wrapped.removeTransformer(t3));
+    }
+
+    private static byte[] loadClassBytes(final Class<?> type) throws Exception {
+        final String resource = "/" + type.getName().replace('.', '/') + ".class";
+        try (InputStream in = type.getResourceAsStream(resource)) {
+            assertTrue(in != null, "missing classfile resource " + resource);
+            return in.readAllBytes();
+        }
+    }
+
+    private static byte[] replaceUniqueBipush(final byte[] bytes, final byte fromValue, final byte toValue) {
+        final byte[] copy = bytes.clone();
+        int matches = 0;
+        for (int i = 0; i + 2 < copy.length; i++) {
+            // ILOAD_1 (0x1b), BIPUSH (0x10), <fromValue>, IADD (0x60)
+            if (copy[i] == 0x1b && copy[i + 1] == 0x10 && copy[i + 2] == fromValue) {
+                copy[i + 2] = toValue;
+                matches++;
+            }
+        }
+        assertEquals(1, matches, "expected unique ILOAD_1 + BIPUSH " + fromValue + " sequence");
+        return copy;
+    }
+
+    @SuppressWarnings("unused")
+    private static final class ChainedShapeTarget {
+        int m0(final int x) {
+            return x + 11;
+        }
+
+        int m1(final int x) {
+            return x + 22;
+        }
+
+        int m2(final int x) {
+            return x + 33;
         }
     }
 }

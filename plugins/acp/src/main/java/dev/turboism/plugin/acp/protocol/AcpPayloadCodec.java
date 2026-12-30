@@ -119,16 +119,6 @@ final class AcpPayloadCodec {
         return List.copyOf(methods);
     }
 
-    static List<String> commandNames(final Object value) {
-        final ArrayList<String> names = new ArrayList<>();
-        for (Object entry : list(value)) {
-            final Map<String, Object> command = object(entry);
-            final String name = string(command.get("name"));
-            if (name != null) names.add(name);
-        }
-        return List.copyOf(names);
-    }
-
     /**
      * Maps the agent's advertised permission option ids to the client's fixed decisions.
      *
