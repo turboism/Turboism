@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.13
+version: 0.68.14
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.13` |
+| バージョン | `0.68.14` |
 | プラグイン ID | `dev.turboism.plugin.command-palette` |
 | カテゴリ | `workflow` |
 | タグ | launcher, commands, shortcut |
@@ -120,6 +120,10 @@ interface: swing
 | Enter を押しても実行されない | ホストログを確認してください。拒否または失敗時には結果ステータスが記録されます。 |
 
 ## 変更履歴
+
+### 0.68.14
+
+- Cubism 5.0+ のワークスペース管理（アクティブバッジ付きワークスペース切り替え、既定レイアウトの保存、既定レイアウトのリセット）をコマンドパレットに統合し、細粒度のワークスペース変更権限に対応しました。
 
 ### 0.68.13
 
