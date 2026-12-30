@@ -36,7 +36,8 @@ class SessionBoundDrawableTest {
                 .filter(m -> !Modifier.isStatic(m.getModifiers()) && Modifier.isPublic(m.getModifiers()))
                 .map(SessionBoundDrawableTest::methodKey)
                 .collect(Collectors.toSet());
-        final Set<String> delegateMethods = Arrays.stream(SessionBoundDrawable.class.getDeclaredMethods())
+        final Set<String> delegateMethods = Arrays.stream(
+                        SessionBoundMeshEditor.SessionBoundDrawable.class.getDeclaredMethods())
                 .filter(m -> !Modifier.isStatic(m.getModifiers()) && Modifier.isPublic(m.getModifiers()))
                 .map(SessionBoundDrawableTest::methodKey)
                 .collect(Collectors.toSet());

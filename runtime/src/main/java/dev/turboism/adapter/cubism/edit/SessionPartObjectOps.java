@@ -999,7 +999,7 @@ final class SessionPartObjectOps implements PartObjectOps {
         final Object[] values = enumValues(access, "cubism.editor-model.color-composition.values", "color blend");
         if (composition instanceof Enum<?> constant) {
             final boolean hasModern53 = hasEnumConstant(values, "ADD_R2_TSL") || hasEnumConstant(values, "MULTIPLY_R2");
-            final EditColorBlend mapped = mapHostColorCompositionName(constant.name(), hasModern53);
+            final EditColorBlend mapped = EditSessionOps.mapHostColorCompositionName(constant.name(), hasModern53);
             if (mapped != null) {
                 return mapped;
             }
@@ -1193,7 +1193,7 @@ final class SessionPartObjectOps implements PartObjectOps {
         final Object[] values = enumValues(access, "cubism.editor-model.color-composition.values", "color blend");
         if (values.length > 0 && values[0] instanceof Enum<?>) {
             final boolean hasModern53 = hasEnumConstant(values, "ADD_R2_TSL") || hasEnumConstant(values, "MULTIPLY_R2");
-            final String targetName = hostColorCompositionName(blend, hasModern53);
+            final String targetName = EditSessionOps.hostColorCompositionName(blend, hasModern53);
             for (final Object candidate : values) {
                 if (candidate instanceof Enum<?> constant && constant.name().equals(targetName)) {
                     return candidate;
@@ -1217,53 +1217,6 @@ final class SessionPartObjectOps implements PartObjectOps {
             }
         }
         return false;
-    }
-
-    private static String hostColorCompositionName(final EditColorBlend blend, final boolean hasModern53) {
-        return switch (blend) {
-            case NORMAL -> "NORMAL";
-            case ADD -> hasModern53 ? "ADD_R2_TSL" : "ADD";
-            case ADD_GLOW -> "ADD_R2";
-            case DARKEN -> "DARKEN";
-            case MULTIPLY -> hasModern53 ? "MULTIPLY_R2" : "MULTIPLY";
-            case COLOR_BURN -> "COLORBURN_TSL";
-            case LINEAR_BURN -> "LINEARBURN_TSL";
-            case LIGHTEN -> "LIGHTEN";
-            case SCREEN -> "SCREEN";
-            case COLOR_DODGE -> "COLORDODGE_TSL";
-            case OVERLAY -> "OVERLAY";
-            case SOFT_LIGHT -> "SOFTLIGHT";
-            case HARD_LIGHT -> "HARDLIGHT";
-            case LINEAR_LIGHT -> "LINEARLIGHT_TSL";
-            case HUE -> "HSL_HUE";
-            case COLOR -> "HSL_COLOR";
-            case ADD_5_2 -> "ADD";
-            case MULTIPLY_5_2 -> "MULTIPLY";
-        };
-    }
-
-    private static EditColorBlend mapHostColorCompositionName(final String name, final boolean hasModern53) {
-        return switch (name) {
-            case "NORMAL" -> EditColorBlend.NORMAL;
-            case "ADD_R2_TSL" -> EditColorBlend.ADD;
-            case "ADD_R2" -> EditColorBlend.ADD_GLOW;
-            case "DARKEN" -> EditColorBlend.DARKEN;
-            case "MULTIPLY_R2" -> EditColorBlend.MULTIPLY;
-            case "COLORBURN_TSL" -> EditColorBlend.COLOR_BURN;
-            case "LINEARBURN_TSL" -> EditColorBlend.LINEAR_BURN;
-            case "LIGHTEN" -> EditColorBlend.LIGHTEN;
-            case "SCREEN" -> EditColorBlend.SCREEN;
-            case "COLORDODGE_TSL" -> EditColorBlend.COLOR_DODGE;
-            case "OVERLAY" -> EditColorBlend.OVERLAY;
-            case "SOFTLIGHT" -> EditColorBlend.SOFT_LIGHT;
-            case "HARDLIGHT" -> EditColorBlend.HARD_LIGHT;
-            case "LINEARLIGHT_TSL" -> EditColorBlend.LINEAR_LIGHT;
-            case "HSL_HUE" -> EditColorBlend.HUE;
-            case "HSL_COLOR" -> EditColorBlend.COLOR;
-            case "ADD" -> hasModern53 ? EditColorBlend.ADD_5_2 : EditColorBlend.ADD;
-            case "MULTIPLY" -> hasModern53 ? EditColorBlend.MULTIPLY_5_2 : EditColorBlend.MULTIPLY;
-            default -> null;
-        };
     }
 
     private Object alphaComposition(final EditSessionOpsAccess access, final EditAlphaBlend blend) {
