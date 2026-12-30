@@ -302,28 +302,32 @@ final class PaletteFlyoutSettings {
                 lastLocalization.text(KEY_SETTINGS_SYNC_SCROLL),
                 SettingsBinding.of(
                         this::isScrollSyncEnabled,
-                        value -> saveBooleanPreference(SYNC_SCROLL_KEY, DEFAULT_SYNC_SCROLL, value)))));
+                        value -> saveBooleanPreference(SYNC_SCROLL_KEY, DEFAULT_SYNC_SCROLL, value),
+                        DEFAULT_SYNC_SCROLL))));
         registerControl(lastUiHost.contributeSettings(support.toggle(
                 SYNC_SELECTION_INDEX,
                 SYNC_SELECTION_CONTROL_ID,
                 lastLocalization.text(KEY_SETTINGS_SYNC_SELECTION),
                 SettingsBinding.of(
                         this::isSelectionSyncEnabled,
-                        value -> saveBooleanPreference(SYNC_SELECTION_KEY, DEFAULT_SYNC_SELECTION, value)))));
+                        value -> saveBooleanPreference(SYNC_SELECTION_KEY, DEFAULT_SYNC_SELECTION, value),
+                        DEFAULT_SYNC_SELECTION))));
         registerControl(lastUiHost.contributeSettings(support.toggle(
                 SYNC_FILTER_INDEX,
                 SYNC_FILTER_CONTROL_ID,
                 lastLocalization.text(KEY_SETTINGS_SYNC_FILTER),
                 SettingsBinding.of(
                         this::isFilterSyncEnabled,
-                        value -> saveBooleanPreference(SYNC_FILTER_KEY, DEFAULT_SYNC_FILTER, value)))));
+                        value -> saveBooleanPreference(SYNC_FILTER_KEY, DEFAULT_SYNC_FILTER, value),
+                        DEFAULT_SYNC_FILTER))));
         registerControl(lastUiHost.contributeSettings(support.toggle(
                 SYNC_EXPAND_INDEX,
                 SYNC_EXPAND_CONTROL_ID,
                 lastLocalization.text(KEY_SETTINGS_SYNC_EXPAND),
                 SettingsBinding.of(
                         this::isExpandSyncEnabled,
-                        value -> saveBooleanPreference(SYNC_EXPAND_KEY, DEFAULT_SYNC_EXPAND, value)))));
+                        value -> saveBooleanPreference(SYNC_EXPAND_KEY, DEFAULT_SYNC_EXPAND, value),
+                        DEFAULT_SYNC_EXPAND))));
 
         registerControl(lastUiHost.contributeSettings(support.section(
                 SECTION_GROUPS_INDEX, SECTION_GROUPS_CONTROL_ID, lastLocalization.text(KEY_SETTINGS_SECTION_GROUPS))));
@@ -331,6 +335,7 @@ final class PaletteFlyoutSettings {
                 support.note(NOTE_INDEX, NOTE_CONTROL_ID, lastLocalization.text(KEY_SETTINGS_NOTE))));
 
         if (activeGroups.size() >= 2) {
+            // One-shot action control: intentionally omits a persistent default so page reset never triggers deletion.
             registerControl(lastUiHost.contributeSettings(support.choice(
                     DELETE_GROUP_INDEX,
                     DELETE_GROUP_CONTROL_ID,
@@ -340,6 +345,7 @@ final class PaletteFlyoutSettings {
         }
 
         final List<SettingsControl.Option> options = groupOptions(activeGroups, lastLocalization);
+        final String defaultGroupChoice = Integer.toString(DEFAULT_GROUP);
         int panelIndex = PANEL_CHOICE_START_INDEX;
         for (final PaletteTabInfo info : trackedTabs) {
             final String controlId = controlIdFor(info.paletteId());
@@ -350,7 +356,8 @@ final class PaletteFlyoutSettings {
                     options,
                     SettingsBinding.of(
                             () -> choiceValueFor(info.paletteId()),
-                            value -> saveAssignment(info.paletteId(), value)))));
+                            value -> saveAssignment(info.paletteId(), value),
+                            defaultGroupChoice))));
         }
     }
 

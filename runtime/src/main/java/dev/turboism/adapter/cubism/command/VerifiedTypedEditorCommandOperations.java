@@ -106,6 +106,7 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
 
         static final String CANVAS_CURRENT_VIEW_CONTEXT = "cubism.editor-command.canvas.current-view-context";
         static final String CANVAS_MODELING_VIEW = "cubism.editor-command.canvas.modeling-view";
+        static final String CANVAS_FORM_ANIMATION_VIEW = "cubism.editor-command.canvas.form-animation-view";
         static final String CANVAS_MODELING_DOC = "cubism.editor-command.canvas.modeling-doc";
         static final String CANVAS_SCENE_VIEW = "cubism.editor-command.canvas.scene-view";
         static final String CANVAS_SCENE_DOC = "cubism.editor-command.canvas.scene-doc";
@@ -659,8 +660,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         static final String EXTENDED_UPDATE_MANAGER_UPDATE_PARAMETER =
                 "cubism.editor-command.extended.update-manager.update-parameter";
         static final String EXTENDED_APP_CTRL_SHOW_VIEWER = "cubism.editor-command.extended.app-ctrl.show-viewer";
-        static final String EXTENDED_VIEW_CONTEXT_FORM_ANIMATION_VIEW =
-                "cubism.editor-command.extended.view-context.form-animation-view";
         static final String EXTENDED_CONTROLLABLE_GET_GUID = "cubism.editor-command.extended.controllable.get-guid";
         static final String EXTENDED_MODEL_GET_OBJECT = "cubism.editor-command.extended.model.get-object";
         static final String EXTENDED_CONTROLLABLE_INSTANCE_GET_CURRENT_KEYFORM =

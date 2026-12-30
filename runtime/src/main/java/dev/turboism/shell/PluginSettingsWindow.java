@@ -5,6 +5,7 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.settings.SettingsSnapshot;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
+import dev.turboism.shell.SettingsFooterPanel.ResetPageState;
 import dev.turboism.shell.settings.SettingsSearchSupport;
 import dev.turboism.ui.panel.CollapsibleSection;
 import dev.turboism.ui.settings.SettingsContributionStore;
@@ -272,7 +273,7 @@ final class PluginSettingsWindow {
         final Runnable dismiss = modal::dispose;
         final SettingsFooterPanel.ResetPageConfig resetPage = new SettingsFooterPanel.ResetPageConfig(
                 () -> activeModalScopeName(fallbackName, tabbedPanes.get(pluginId)),
-                () -> canResetScope(allSaves, pluginId, activeTabIndex(tabbedPanes.get(pluginId))),
+                () -> resetStateForScope(allSaves, pluginId, activeTabIndex(tabbedPanes.get(pluginId))),
                 () -> {
                     resetScope(allSaves, pluginId, activeTabIndex(tabbedPanes.get(pluginId)));
                     refreshDirty[0].run();
@@ -414,18 +415,23 @@ final class PluginSettingsWindow {
         return pluginName;
     }
 
-    private static boolean canResetScope(final List<SaveBinding> saves, final String pluginId, final int tabIndex) {
+    private static ResetPageState resetStateForScope(
+            final List<SaveBinding> saves, final String pluginId, final int tabIndex) {
         if (pluginId == null || pluginId.isBlank()) {
-            return false;
+            return ResetPageState.NO_DEFAULTS;
         }
+        boolean hasDefault = false;
         for (SaveBinding binding : saves) {
-            if (matchesResetScope(binding, pluginId, tabIndex)
-                    && binding.saver().hasDefault()
-                    && !binding.saver().isDefault()) {
-                return true;
+            if (!matchesResetScope(binding, pluginId, tabIndex)
+                    || !binding.saver().hasDefault()) {
+                continue;
+            }
+            hasDefault = true;
+            if (!binding.saver().isDefault()) {
+                return ResetPageState.RESETTABLE;
             }
         }
-        return false;
+        return hasDefault ? ResetPageState.ALREADY_DEFAULT : ResetPageState.NO_DEFAULTS;
     }
 
     private static void resetScope(final List<SaveBinding> saves, final String pluginId, final int tabIndex) {
@@ -445,12 +451,7 @@ final class PluginSettingsWindow {
     }
 
     private static boolean anyDirty(final List<SaveBinding> saves) {
-        for (SaveBinding binding : saves) {
-            if (binding.saver().isDirty()) {
-                return true;
-            }
-        }
-        return false;
+        return saves.stream().anyMatch(binding -> binding.saver().isDirty());
     }
 
     void close() {
@@ -685,25 +686,23 @@ final class PluginSettingsWindow {
         final SettingsFooterPanel.ResetPageConfig resetPage = new SettingsFooterPanel.ResetPageConfig(
                 () -> {
                     final PluginEntry selected = pluginList.getSelectedValue();
-                    if (selected == null) {
-                        return "";
-                    }
-                    return activeModalScopeName(selected.name(), pluginTabbedPanes.get(selected.id()));
+                    return selected == null
+                            ? ""
+                            : activeModalScopeName(selected.name(), pluginTabbedPanes.get(selected.id()));
                 },
                 () -> {
                     final PluginEntry selected = pluginList.getSelectedValue();
-                    if (selected == null) {
-                        return false;
-                    }
-                    return canResetScope(allSaves, selected.id(), activeTabIndex(pluginTabbedPanes.get(selected.id())));
+                    return selected == null
+                            ? ResetPageState.NO_DEFAULTS
+                            : resetStateForScope(
+                                    allSaves, selected.id(), activeTabIndex(pluginTabbedPanes.get(selected.id())));
                 },
                 () -> {
                     final PluginEntry selected = pluginList.getSelectedValue();
-                    if (selected == null) {
-                        return;
+                    if (selected != null) {
+                        resetScope(allSaves, selected.id(), activeTabIndex(pluginTabbedPanes.get(selected.id())));
+                        refreshDirty[0].run();
                     }
-                    resetScope(allSaves, selected.id(), activeTabIndex(pluginTabbedPanes.get(selected.id())));
-                    refreshDirty[0].run();
                 });
         final SettingsFooterPanel footer =
                 createFooterPanel(win, allSaves, feedback, focusFailure, isDirty, dismiss, refreshDirty, resetPage);

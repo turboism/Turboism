@@ -877,11 +877,6 @@
       "kind": "method",
       "optional": true
     },
-    "extendedViewContextFormAnimationView": {
-      "alias": "cubism.editor-command.extended.view-context.form-animation-view",
-      "kind": "class",
-      "optional": true
-    },
     "extendedViewContextGetCompletePack": {
       "alias": "cubism.editor-command.extended.view-context.get-complete-pack",
       "kind": "method",

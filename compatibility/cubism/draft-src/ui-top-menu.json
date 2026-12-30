@@ -104,6 +104,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.canvas.form-animation-view": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.canvas.group-add": [
       {
         "versions": "5.0.00-5.3.05",

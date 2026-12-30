@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.46
+version: 0.68.47
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.46` |
+| 版本 | `0.68.47` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 236 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 238 个工具 · 26 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -350,6 +350,8 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.authoring.blend_shapes.read` | 从创作快照读取融合变形参数定义、权重与存储形状。 |
 | `turboism.authoring.blend_shapes.apply` | 带原生 Undo 应用类型化融合变形参数权重与形状更新。 |
 | `turboism.authoring.head3d.load` | 通过一次性 READ 授权将用户批准的 `.glb` 或 `.obj` 3D 头部参考网格加载到当前 MCP 会话。 |
+| `turboism.authoring.intent.compile` | 将声明式 `axis` 或 `physics` 创作意图只读编译为经 Schema 校验的标准事务 `steps`，支持可选 `expectedState` 校验且不修改模型或 Undo 历史。 |
+| `turboism.authoring.intent.apply` | 在单个命名 Undo 事务内编译并原子应用声明式 `axis` 或 `physics` 创作意图，支持 `expectedState` CAS 校验与 `geometrySafety`（`enforce` 或 `warn_only`）几何安全门禁。 |
 | `turboism.authoring.keyforms.manage` | 带原生 Undo 在 ArtMesh、曲面变形器和旋转变形器上添加、移除、复制、反转或规范化普通关键形条目。 |
 | `turboism.authoring.masks.import_psd` | 预览（`dryRun: true`）或带原生 Undo 从授权 PSD 将剪贴蒙版关系导入活动模型。 |
 | `turboism.authoring.meshes.inspect_texture` | 返回 ArtMesh 的裁剪 PNG 纹理（可选线框叠加）、坐标仿射矩阵与 Alpha 轮廓。 |
@@ -568,7 +570,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 236 个类型化工具工作流。 |
+| `mcp.tools` | 发布 238 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |
@@ -653,6 +655,10 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.47
+
+- 新增声明式创作意图只读编译工具（`turboism.authoring.intent.compile`）与单事务原子执行工具（`turboism.authoring.intent.apply`），支持 `axis` 与 `physics` 意图、`expectedState` CAS 校验与 `geometrySafety` 几何安全门禁。
 
 ### 0.68.46
 
