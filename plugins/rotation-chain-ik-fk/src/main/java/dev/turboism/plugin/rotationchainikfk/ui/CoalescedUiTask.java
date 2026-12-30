@@ -23,11 +23,11 @@ public final class CoalescedUiTask {
     }
 
     /**
-     * Schedules {@code task} if no execution is currently pending.
+     * Queues {@code task} on the UI dispatcher if no execution is currently pending.
      *
      * @param task runnable to execute once on the dispatcher
      */
-    public void schedule(final Runnable task) {
+    public void enqueue(final Runnable task) {
         Objects.requireNonNull(task, "task");
         if (!pending.compareAndSet(false, true)) {
             return;

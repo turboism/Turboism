@@ -239,7 +239,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
                 || chainState.mode() != DiscoveredChainState.Mode.ACTIVE_CHAIN) {
             return;
         }
-        parameterRefreshTask.schedule(this::runCoalescedParameterRefresh);
+        parameterRefreshTask.enqueue(this::runCoalescedParameterRefresh);
     }
 
     private void runCoalescedParameterRefresh() {
@@ -312,7 +312,7 @@ public final class RotationChainIkFkPlugin implements CubismPlugin {
         publishOverlayScene(outcome.scene());
         if (outcome.solveResult().isPresent()) {
             this.lastSolveResult = outcome.solveResult().get();
-            dragPanelRebuildTask.schedule(() -> {
+            dragPanelRebuildTask.enqueue(() -> {
                 if (!disabled.get()) {
                     rebuildPanel();
                 }
