@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.model-import-3d
-version: 0.68.12
+version: 0.68.13
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Imports supported GLB, glTF, OBJ and model ZIP packages as native Cubism meshes 
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.12` |
+| Version | `0.68.13` |
 | Plugin ID | `dev.turboism.plugin.model-import-3d` |
 | Category | `workflow` |
 | Tags | 3d, glb, gltf, obj, import |
@@ -138,9 +138,13 @@ If the menu is missing, confirm that this development JAR is installed and enabl
 
 ## Changelog
 
-### 0.68.12
+### 0.68.13
 
 - Optimize 3D texture processing with primitive `int[]` pixel storage, cached texture hashing, 256-entry sRGB LUTs, and bulk `getRGB` normalization.
+
+### 0.68.12
+
+- Optimize the 3D preview software renderer pipeline (inverse depth buffer, pre-resolved materials/textures, specialized rasterization loops, and primitive transparent triangle buffers) and reuse preview frame buffers.
 
 ### 0.68.11
 

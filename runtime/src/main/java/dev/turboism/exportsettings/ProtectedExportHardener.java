@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.io.Sha256;
+import dev.turboism.exportsettings.orchestration.ProtectedExportSidecarJson;
+import dev.turboism.exportsettings.watermark.ProtectedExportWatermarkReceipts;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -104,7 +106,15 @@ final class ProtectedExportHardener {
             String expectedWatermarkTagHex,
             int expectedWatermarkFlags,
             ProtectedExportWatermarkLedger.Entry watermarkLedgerEntry,
-            Summary summary) {}
+            ProtectedExportWatermarkReceipts.ReceiptSet preVerifiedWatermarks,
+            Summary summary) {
+
+        HardenedOutcome {
+            preVerifiedWatermarks = preVerifiedWatermarks == null
+                    ? ProtectedExportWatermarkReceipts.ReceiptSet.EMPTY
+                    : preVerifiedWatermarks;
+        }
+    }
 
     /** Compact counters recorded in diagnostics logs after hardening completes. */
     record Summary(
@@ -302,6 +312,7 @@ final class ProtectedExportHardener {
                     "",
                     0,
                     null,
+                    ProtectedExportWatermarkReceipts.ReceiptSet.EMPTY,
                     new Summary(
                             0,
                             0,
@@ -413,7 +424,7 @@ final class ProtectedExportHardener {
             collectExpressionParamIds(expPath, expOrMotionParams);
         }
         for (Path motionPath : motionJsonPaths) {
-            collectMotionReferences(motionPath, expOrMotionParams, poseOrMotionParts);
+            ProtectedExportSidecarJson.collectMotionReferences(JSON, motionPath, expOrMotionParams, poseOrMotionParts);
         }
 
         // Step 1: Obfuscate internal physics-output-only Parameter IDs synchronously across .moc3 and .physics3.json.
@@ -449,7 +460,7 @@ final class ProtectedExportHardener {
                         rewritePosePartIds(posePath, partRemap);
                     }
                     for (Path motionPath : motionJsonPaths) {
-                        rewriteMotionPartIds(motionPath, partRemap);
+                        ProtectedExportSidecarJson.rewriteMotionPartIds(JSON, motionPath, partRemap);
                     }
                 }
             }
@@ -560,11 +571,13 @@ final class ProtectedExportHardener {
         // Step 7: Embed dual-channel invisible forensic watermark (.moc3 spatial-cell QIM + texture PNG tiled LSB).
         boolean verifyGeoWatermark = false;
         boolean verifyTexWatermark = false;
+        boolean geoPreVerifiedInMemory = false;
         String expectedWatermarkTagHex = "";
         int expectedWatermarkFlags = 0;
         int geoCoveredBits = 0;
         int texWatermarkedPages = 0;
         ProtectedExportWatermarkLedger.Entry watermarkLedgerEntry = null;
+        final List<Path> preVerifiedTextureCandidates = new ArrayList<>();
         if (policy.watermarkEnabled()) {
             final ProtectedExportWatermarkTemplate.ResolvedPayload resolvedPayload =
                     ProtectedExportWatermarkTemplate.resolve(policy.watermarkPayload(), templateContext);
@@ -579,6 +592,10 @@ final class ProtectedExportHardener {
                     ProtectedExportWatermark.embedInMoc3(moc, frame);
             geoCoveredBits = geoStats.coveredBits();
             verifyGeoWatermark = geoCoveredBits == ProtectedExportWatermark.FRAME_BITS;
+            if (verifyGeoWatermark) {
+                geoPreVerifiedInMemory = ProtectedExportWatermark.extractFromMoc3(moc)
+                        .matchesTag(expectedWatermarkFlags, expectedWatermarkTagHex);
+            }
 
             final List<ProtectedExportWatermark.TextureEmbedStats> texStatsPerPage =
                     ProtectedExportPageExecutor.executePages(
@@ -596,17 +613,27 @@ final class ProtectedExportHardener {
                                 return ProtectedExportWatermark.embedInPixels(
                                         texPage.argb(), texPage.width(), texPage.height(), frame);
                             });
+            final boolean canPreVerifyTextures = ProtectedExportTextureEncoder.isBuiltInLosslessWriter(pngWriter);
             for (int page = 0; page < texStatsPerPage.size(); page++) {
                 final ProtectedExportWatermark.TextureEmbedStats texStats = texStatsPerPage.get(page);
                 if (texStats == null) {
                     continue;
                 }
+                final ProtectedExportTexturePage texPage = texturePages.get(page);
                 if (texStats.modifiedPixels() > 0) {
-                    texturePages.get(page).markDirty();
+                    texPage.markDirty();
                 }
                 if (texStats.coveredBits() == ProtectedExportWatermark.FRAME_BITS) {
                     texWatermarkedPages++;
                     verifyTexWatermark = true;
+                    if (canPreVerifyTextures
+                            && preVerifiedTextureCandidates.isEmpty()
+                            && ProtectedExportWatermark.extractFromPixels(
+                                            texPage.argb(), texPage.width(), texPage.height())
+                                    .matchesTag(expectedWatermarkFlags, expectedWatermarkTagHex)) {
+                        preVerifiedTextureCandidates.add(
+                                texPage.path().toAbsolutePath().normalize());
+                    }
                 }
             }
             if (verifyGeoWatermark || verifyTexWatermark) {
@@ -650,6 +677,13 @@ final class ProtectedExportHardener {
         }
 
         moc.writeTo(mocPath);
+        final ProtectedExportWatermarkReceipts.ReceiptSet preVerifiedWatermarks =
+                ProtectedExportWatermarkReceipts.recordWrittenReceipts(
+                        mocPath,
+                        moc.byteLength(),
+                        geoPreVerifiedInMemory ? moc.sha256Hex() : null,
+                        geoPreVerifiedInMemory,
+                        preVerifiedTextureCandidates);
 
         // Assemble updated validation contracts reflecting every authorized rewrite.
         final Map<String, ProtectedExportStaging.ParameterExpectation> updatedParameters = new LinkedHashMap<>();
@@ -690,6 +724,7 @@ final class ProtectedExportHardener {
                 expectedWatermarkTagHex,
                 expectedWatermarkFlags,
                 watermarkLedgerEntry,
+                preVerifiedWatermarks,
                 new Summary(
                         partsFlattened,
                         partsObfuscated,
@@ -1114,54 +1149,6 @@ final class ProtectedExportHardener {
             if (id != null && !id.isBlank()) {
                 outParamIds.add(id);
             }
-        }
-    }
-
-    private static void collectMotionReferences(
-            final Path motionPath, final Set<String> outParamIds, final Set<String> outPartIds) throws IOException {
-        final JsonNode root = JSON.readTree(Files.readAllBytes(motionPath));
-        final JsonNode curves = root.get(FIELD_CURVES);
-        if (curves == null || !curves.isArray()) {
-            return;
-        }
-        for (JsonNode curve : curves) {
-            final String target = textOrNull(curve.get(FIELD_TARGET));
-            final String id = textOrNull(curve.get(FIELD_ID));
-            if (id == null || id.isBlank()) {
-                continue;
-            }
-            if (TARGET_PARAMETER.equals(target)) {
-                outParamIds.add(id);
-            } else if (TARGET_PART_OPACITY.equals(target)) {
-                outPartIds.add(id);
-            }
-        }
-    }
-
-    private static void rewriteMotionPartIds(final Path motionPath, final Map<String, String> remap)
-            throws IOException {
-        final JsonNode parsed = JSON.readTree(Files.readAllBytes(motionPath));
-        if (!(parsed instanceof ObjectNode root)) {
-            return;
-        }
-        final JsonNode curves = root.get(FIELD_CURVES);
-        if (curves == null || !curves.isArray()) {
-            return;
-        }
-        boolean modified = false;
-        for (JsonNode curve : curves) {
-            if (curve instanceof ObjectNode curveObj
-                    && TARGET_PART_OPACITY.equals(textOrNull(curveObj.get(FIELD_TARGET)))) {
-                final String current = textOrNull(curveObj.get(FIELD_ID));
-                final String replacement = current == null ? null : remap.get(current);
-                if (replacement != null) {
-                    curveObj.put(FIELD_ID, replacement);
-                    modified = true;
-                }
-            }
-        }
-        if (modified) {
-            JSON.writerWithDefaultPrettyPrinter().writeValue(motionPath.toFile(), root);
         }
     }
 

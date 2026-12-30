@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.model-import-3d
-version: 0.68.12
+version: 0.68.13
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.12` |
+| 버전 | `0.68.13` |
 | 플러그인 ID | `dev.turboism.plugin.model-import-3d` |
 | 카테고리 | `workflow` |
 | 태그 | 3d, glb, gltf, obj, import |
@@ -126,9 +126,13 @@ Warp 경로는 고밀도 파라미터 샘플링을 사용합니다. 직접 원�
 
 ## 변경 이력
 
-### 0.68.12
+### 0.68.13
 
 - 원시 `int[]` 픽셀 저장소, 캐시된 텍스처 해시, 256-엔트리 sRGB LUT, 일괄 `getRGB` 정규화로 3D 텍스처 처리를 최적화했습니다.
+
+### 0.68.12
+
+- 3D 미리보기 소프트웨어 렌더러 파이프라인(역깊이 버퍼, 머티리얼/텍스처 사전 해석, 특화 래스터화 루프, 기본 배열 기반 투명 삼각형 버퍼)을 최적화하고 미리보기 프레임 버퍼를 재사용하도록 개선했습니다.
 
 ### 0.68.11
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.model-import-3d
-version: 0.68.12
+version: 0.68.13
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.12` |
+| 版本 | `0.68.13` |
 | 插件 ID | `dev.turboism.plugin.model-import-3d` |
 | 分类 | `workflow` |
 | 标签 | 3d, glb, gltf, obj, import |
@@ -126,9 +126,13 @@ Warp 路径采用密集参数采样；直接源顶点回退路径采用椭圆插
 
 ## 更新日志
 
-### 0.68.12
+### 0.68.13
 
 - 使用原始 `int[]` 像素存储、缓存纹理哈希、256 项 sRGB 查找表与批量 `getRGB` 归一化优化 3D 纹理处理性能。
+
+### 0.68.12
+
+- 优化 3D 预览软件渲染管线（倒数深度缓冲、预解析材质与纹理、特化光栅化内循环及原始数组透明三角形缓冲）并复用预览帧缓冲区。
 
 ### 0.68.11
 

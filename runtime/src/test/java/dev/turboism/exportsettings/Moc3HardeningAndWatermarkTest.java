@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.exportsettings.watermark.ProtectedExportWatermarkReceipts;
 import dev.turboism.persistence.config.StoredDocument;
 import dev.turboism.persistence.config.TypedConfigDocumentCodec;
 import dev.turboism.runtime.json.RuntimeJson;
@@ -1500,5 +1501,147 @@ final class Moc3HardeningAndWatermarkTest {
             out[i] = list.get(i);
         }
         return out;
+    }
+
+    @Test
+    void extractFromPixelsAndExtractFromMoc3MatchDiskAndByteArrayPaths() throws Exception {
+        final String payload = "receipt-consistency-payload";
+        final String secret = "receipt-consistency-secret";
+        final int flags = ProtectedExportWatermark.FLAG_RECIPIENT;
+        final byte[] frame = ProtectedExportWatermark.buildFrame(payload, secret, flags);
+
+        // 1. Texture channel: extractFromPixels matches extractFromPng identically.
+        final int dim = 64;
+        final int[] pixels = new int[dim * dim];
+        for (int y = 0; y < dim; y++) {
+            for (int x = 0; x < dim; x++) {
+                pixels[y * dim + x] = 0xFF000000 | ((x * 3) << 16) | ((y * 3) << 8) | ((x + y) & 0xFF);
+            }
+        }
+        final ProtectedExportWatermark.TextureEmbedStats texStats =
+                ProtectedExportWatermark.embedInPixels(pixels, dim, dim, frame);
+        assertEquals(ProtectedExportWatermark.FRAME_BITS, texStats.coveredBits());
+
+        final Path pngPath = tempDir.resolve("consistency.png");
+        ProtectedExportTextureEncoder.FAST_PNG_WRITER.write(pngPath, dim, dim, pixels);
+
+        final ProtectedExportWatermark.ExtractionResult fromPixels =
+                ProtectedExportWatermark.extractFromPixels(pixels, dim, dim);
+        final ProtectedExportWatermark.ExtractionResult fromPng = ProtectedExportWatermark.extractFromPng(pngPath);
+        assertTrue(fromPixels.matches(payload, secret, flags));
+        assertEquals(fromPng, fromPixels);
+
+        // 2. Geometric channel: extractFromMoc3(Moc3Binary) matches extractFromMoc3(byte[]) and parseReadOnly
+        // does not mutate the caller byte array.
+        final byte[] rawMoc = buildDenseGeometryMoc3(6, 120);
+        final Moc3Binary moc = Moc3Binary.parse(rawMoc);
+        final ProtectedExportWatermark.GeometricEmbedStats geoStats = ProtectedExportWatermark.embedInMoc3(moc, frame);
+        assertEquals(ProtectedExportWatermark.FRAME_BITS, geoStats.coveredBits());
+
+        final byte[] embeddedBytes = moc.toBytes();
+        final byte[] snapshot = embeddedBytes.clone();
+        final ProtectedExportWatermark.ExtractionResult fromBinary = ProtectedExportWatermark.extractFromMoc3(moc);
+        final ProtectedExportWatermark.ExtractionResult fromBytes =
+                ProtectedExportWatermark.extractFromMoc3(embeddedBytes);
+        assertTrue(fromBinary.matches(payload, secret, flags));
+        assertEquals(fromBytes, fromBinary);
+        assertTrue(Arrays.equals(snapshot, embeddedBytes), "parseReadOnly must not mutate caller bytes");
+    }
+
+    @Test
+    void hardenerIssuesReceiptsOnlyForBuiltInLosslessPngWriters() throws Exception {
+        final byte[] mocBytes = buildDenseGeometryMoc3(6, 120);
+        final Moc3Binary parsed = Moc3Binary.parse(mocBytes);
+        final ProtectedExportHardeningPolicy wmPolicy = new ProtectedExportHardeningPolicy(
+                false,
+                false,
+                ProtectedExportHardeningPolicy.CdiMode.KEEP,
+                false,
+                false,
+                false,
+                false,
+                ProtectedExportHardeningPolicy.DeformerMode.STRICT_FLATTEN,
+                128,
+                true,
+                "order:receipt-check",
+                "receipt-secret",
+                Set.of(),
+                Set.of());
+
+        final int dim = 64;
+        final int[] pixels = new int[dim * dim];
+        for (int y = 0; y < dim; y++) {
+            for (int x = 0; x < dim; x++) {
+                pixels[y * dim + x] = 0xFF204060 | ((x + y) & 0xFF);
+            }
+        }
+
+        // Case 1: Built-in FAST_PNG_WRITER issues both texture and moc3 receipts.
+        final Path fastStage = Files.createDirectories(tempDir.resolve("stage-fast"));
+        final Path fastMoc = fastStage.resolve("model.moc3");
+        final Path fastPng = fastStage.resolve("texture_00.png");
+        Files.write(fastMoc, mocBytes);
+        ProtectedExportTextureEncoder.FAST_PNG_WRITER.write(fastPng, dim, dim, pixels);
+        final ProtectedExportHardener.HardenedOutcome fastOutcome = ProtectedExportHardener.harden(
+                wmPolicy,
+                fastStage,
+                List.of(fastMoc.toString(), fastPng.toString()),
+                "seed-fast",
+                Set.copyOf(parsed.artMeshIds()),
+                buildParamExpectations(parsed.parameterIds()),
+                Set.copyOf(parsed.partIds()),
+                Set.copyOf(parsed.glueIds()),
+                false,
+                Instant.now(),
+                "model",
+                new ArrayList<>(),
+                true,
+                ProtectedExportTextureEncoder.FAST_PNG_WRITER);
+        assertTrue(fastOutcome.verifyTextureWatermark());
+        assertTrue(fastOutcome.verifyGeometricWatermark());
+        assertEquals(
+                Files.size(fastPng),
+                fastOutcome
+                        .preVerifiedWatermarks()
+                        .textureSizes()
+                        .get(fastPng.toAbsolutePath().normalize()));
+        final ProtectedExportWatermarkReceipts.MocReceipt mocReceipt = fastOutcome
+                .preVerifiedWatermarks()
+                .mocReceipts()
+                .get(fastMoc.toAbsolutePath().normalize());
+        assertTrue(mocReceipt != null);
+        assertEquals(Files.size(fastMoc), mocReceipt.fileSizeBytes());
+        assertEquals(dev.turboism.core.io.Sha256.hex(Files.readAllBytes(fastMoc)), mocReceipt.sha256Hex());
+
+        // Case 2: Custom PngWriter must NOT issue a texture pre-verification receipt (forces staging disk decode).
+        final Path customStage = Files.createDirectories(tempDir.resolve("stage-custom"));
+        final Path customMoc = customStage.resolve("model.moc3");
+        final Path customPng = customStage.resolve("texture_00.png");
+        Files.write(customMoc, mocBytes);
+        ProtectedExportTextureEncoder.FAST_PNG_WRITER.write(customPng, dim, dim, pixels);
+        final ProtectedExportTextureEncoder.PngWriter customWriter =
+                (path, w, h, argb) -> ProtectedExportTextureEncoder.IMAGE_IO_WRITER.write(path, w, h, argb);
+        final ProtectedExportHardener.HardenedOutcome customOutcome = ProtectedExportHardener.harden(
+                wmPolicy,
+                customStage,
+                List.of(customMoc.toString(), customPng.toString()),
+                "seed-custom",
+                Set.copyOf(parsed.artMeshIds()),
+                buildParamExpectations(parsed.parameterIds()),
+                Set.copyOf(parsed.partIds()),
+                Set.copyOf(parsed.glueIds()),
+                false,
+                Instant.now(),
+                "model",
+                new ArrayList<>(),
+                true,
+                customWriter);
+        assertTrue(customOutcome.verifyTextureWatermark());
+        assertTrue(
+                customOutcome.preVerifiedWatermarks().textureSizes().isEmpty(),
+                "custom PngWriter must not receive a texture pre-verification receipt");
+        assertFalse(
+                customOutcome.preVerifiedWatermarks().mocReceipts().isEmpty(),
+                "moc3 receipt is independent of the injected PngWriter");
     }
 }

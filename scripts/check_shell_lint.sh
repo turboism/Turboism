@@ -162,12 +162,14 @@ if ! "$SHFMT_BIN" "${SHFMT_FLAGS[@]}" -d -- "${format_files[@]}"; then
 fi
 
 warning_json="$(mktemp "${TMPDIR:-/tmp}/turboism-shellcheck-warnings.XXXXXX")"
-trap 'rm -f "$warning_json"' EXIT
+scanned_list="$(mktemp "${TMPDIR:-/tmp}/turboism-shellcheck-files.XXXXXX")"
+trap 'rm -f "$warning_json" "$scanned_list"' EXIT
+printf '%s\0' "${files[@]}" >"$scanned_list"
 
 warning_rc=0
 "$SHELLCHECK_BIN" -S warning -f json1 -- "${files[@]}" >"$warning_json" || warning_rc=$?
 
-"$PYTHON_BIN" - "$WARNING_BASELINE" "$warning_json" "$warning_rc" "${#files[@]}" "${#format_files[@]}" <<'PY'
+"$PYTHON_BIN" - "$WARNING_BASELINE" "$warning_json" "$warning_rc" "${#files[@]}" "${#format_files[@]}" "$scanned_list" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -177,9 +179,43 @@ report_path = Path(sys.argv[2])
 warning_rc = int(sys.argv[3])
 script_count = int(sys.argv[4])
 formatted_count = int(sys.argv[5])
+scanned_list_path = Path(sys.argv[6])
 
-baseline_data = json.loads(baseline_path.read_text(encoding="utf-8"))
-ceilings: dict[str, int] = baseline_data.get("maxWarningsByFile", {})
+scanned_files = {
+    rel for rel in scanned_list_path.read_text(encoding="utf-8").split("\0") if rel
+}
+
+try:
+    baseline_data = json.loads(baseline_path.read_text(encoding="utf-8"))
+except (OSError, json.JSONDecodeError) as exc:
+    print(f"error: failed to read shellcheck warning baseline {baseline_path}: {exc}", file=sys.stderr)
+    sys.exit(1)
+
+if not isinstance(baseline_data, dict) or not isinstance(
+    baseline_data.get("maxWarningsByFile"), dict
+):
+    print(
+        f"error: shellcheck warning baseline {baseline_path} must be a JSON object with a 'maxWarningsByFile' object.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+raw_ceilings = baseline_data["maxWarningsByFile"]
+ceilings: dict[str, int] = {}
+for rel, ceiling in raw_ceilings.items():
+    if not isinstance(rel, str) or not rel:
+        print(
+            f"error: invalid baseline file key in {baseline_path}: {rel!r}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if not isinstance(ceiling, int) or isinstance(ceiling, bool) or ceiling <= 0:
+        print(
+            f"error: baseline entry {rel} in {baseline_path} must have a positive integer ceiling, got {ceiling!r}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    ceilings[rel] = ceiling
 
 raw_report = report_path.read_text(encoding="utf-8").strip()
 if not raw_report:
@@ -213,10 +249,29 @@ for item in comments:
     )
 
 violations = []
-for rel, count in sorted(counts.items()):
+stale_entries = []
+for rel in sorted(set(counts) | set(ceilings)):
+    count = counts.get(rel, 0)
+    in_baseline = rel in ceilings
     ceiling = ceilings.get(rel, 0)
+    if in_baseline and (rel not in scanned_files or not Path(rel).is_file()):
+        stale_entries.append(
+            f"  {rel}: baseline entry does not exist on disk or is not in the scanned shell script list "
+            f"(recorded ceiling {ceiling}); remove stale entry from {baseline_path}"
+        )
+        continue
     if count > ceiling:
         violations.append((rel, count, ceiling))
+    elif in_baseline and count == 0:
+        stale_entries.append(
+            f"  {rel}: 0 warning(s) observed (recorded ceiling {ceiling}); "
+            f"remove zeroed entry from {baseline_path}"
+        )
+    elif in_baseline and count < ceiling:
+        stale_entries.append(
+            f"  {rel}: {count} warning(s) observed < baseline ceiling {ceiling}; "
+            f"lower ceiling to {count} in {baseline_path}"
+        )
 
 if violations:
     print(
@@ -230,6 +285,19 @@ if violations:
     print(
         "Fix the new shellcheck warnings (or if burning down existing warnings, update "
         f"{baseline_path} downward only).",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+if stale_entries:
+    print(
+        f"error: shellcheck -S warning ratchet baseline is stale for {len(stale_entries)} entry/entries:",
+        file=sys.stderr,
+    )
+    for line in stale_entries:
+        print(line, file=sys.stderr)
+    print(
+        f"Tighten {baseline_path} by lowering underutilized ceilings and removing zeroed or deleted entries.",
         file=sys.stderr,
     )
     sys.exit(1)

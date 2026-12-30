@@ -25,16 +25,9 @@ import java.util.Objects;
  */
 final class EditorRenderPixelsAccess implements AutoCloseable {
 
-    private static final String INSTANCES_ALIAS = "cubism.editor-model.model-source.model-instances";
-    private static final String CURRENT_INSTANCE_ALIAS = "cubism.editor-model.model-source.current-instance";
-    private static final String PARAMETER_SET_ALIAS = "cubism.editor-model.model.parameter-set";
     private static final String PARAMETER_SET_CLASS_ALIAS = "cubism.editor-model.parameter-set.class";
-    private static final String COLOR_CREATE_ALIAS = "cubism.editor-model.color.create";
     private static final String COLOR_CLASS_ALIAS = "cubism.editor-model.color.class";
-    private static final String RENDER_ALIAS = "cubism.editor-model.model-source.get-rendered-image";
     private static final String IMAGE_CLASS_ALIAS = "cubism.editor-model.writable-image.class";
-    private static final String IMAGE_RASTER_ALIAS = "cubism.editor-model.writable-image.j-buffered-image";
-    private static final String IMAGE_FLUSH_ALIAS = "cubism.editor-model.writable-image.flush";
 
     private final VerifiedMemberResolver resolver;
     private final EditorCoreCallSites callSites;
