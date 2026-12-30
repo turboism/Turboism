@@ -401,7 +401,7 @@
         "cubism/editor/object/EditorObjectReadProjectionSupport.java": 1102,
         "cubism/editor/object/callsites/EditorObjectBaseCallSites.java": 1560,
         "cubism/editor/ow/NativeExpressionPoseBridge.java": 1412,
-        "cubism/editor/ow/NativeMotionSyncBridge.java": 1365,
+        "cubism/editor/ow/NativeMotionSyncBridge.java": 1342,
         "cubism/editor/ow/NativeMotionSyncServiceBridge.java": 1145,
         "cubism/editor/parameter/EditorParameterBindingBatchAccess.java": 1116,
         "cubism/editor/parameter/EditorParameterCallSites.java": 1196,
