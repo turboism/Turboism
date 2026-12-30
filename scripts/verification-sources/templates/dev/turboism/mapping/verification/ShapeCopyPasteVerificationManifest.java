@@ -271,6 +271,7 @@ public final class ShapeCopyPasteVerificationManifest {
             "shape.copypaste.v53.constraint-paste-dialog.class",
             "shape.copypaste.v53.constraint-set.get-constraints",
             "shape.copypaste.v53.constraint-set.clear",
+            "shape.copypaste.v53.constraint-set.remove-all",
             "shape.copypaste.v53.constraint-set.try-add",
             "shape.copypaste.v53.constraint-set.create-undo",
             "shape.copypaste.v53.constraint.get-morph-param",

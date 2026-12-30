@@ -33,9 +33,10 @@ import java.util.concurrent.atomic.AtomicReference;
  * the binding's staleness; a stale binding forces a host-side cancellation so a document switch
  * or close can never leave edits dangling.</p>
  *
- * <p>The five operation families are routed through {@link SessionOpsGate}: the delegates are
- * the routed implementations, so an open session dispatches verified
- * member calls to the host UI thread while a cancelled one always reports cancellation.</p>
+ * <p>The five operation families are exposed as static delegates backed by {@link EditSessionOps}:
+ * every operation entry point runs {@link #requireAdmitting()} before touching parameters or
+ * dispatching to the host UI thread, so a cancelled or closed session always fails closed without
+ * dynamic proxy overhead.</p>
  */
 final class RuntimeEditSession implements EditSession {
 
@@ -76,12 +77,11 @@ final class RuntimeEditSession implements EditSession {
         this.historyBefore = Objects.requireNonNull(historyBefore, "historyBefore");
         this.openResult = new EditSessionOpenResult(document, options);
         final EditSessionOps ops = new EditSessionOps(this);
-        this.parameterKeys = SessionOpsGate.bind(ParameterKeyOps.class, new SessionParameterKeyOps(ops), this);
-        this.parameterStructure =
-                SessionOpsGate.bind(ParameterStructureOps.class, new SessionParameterStructureOps(ops), this);
-        this.selection = SessionOpsGate.bind(SelectionOps.class, new SessionSelectionOps(ops), this);
-        this.partObjects = SessionOpsGate.bind(PartObjectOps.class, new SessionPartObjectOps(ops), this);
-        this.deformers = SessionOpsGate.bind(DeformerOps.class, new SessionDeformerOps(ops), this);
+        this.parameterKeys = new SessionParameterKeyOps(ops);
+        this.parameterStructure = new SessionParameterStructureOps(ops);
+        this.selection = new SessionSelectionOps(ops);
+        this.partObjects = new SessionPartObjectOps(ops);
+        this.deformers = new SessionDeformerOps(ops);
     }
 
     @Override
