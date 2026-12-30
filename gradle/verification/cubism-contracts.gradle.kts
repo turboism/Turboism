@@ -274,6 +274,12 @@ val checkCubismVersionCoverage by
             "scripts/dev/cubism_matrix/bytecode.py",
             "compatibility/cubism/reviewed-releases.json",
             "compatibility/cubism/version-boundaries.json",
+            "compatibility/cubism/official-feature-timeline.json",
+            "scripts/verification-sources/cubism-command-constants.json",
+            "runtime/src/main/resources/dev/turboism/adapter/cubism/command/native-editor-command-ids.json",
+            "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java",
+            "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorParameterizedCommand.java",
+            "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java",
             fileTree("compatibility/cubism/verification-src") { include("*.json") },
             fileTree("scripts/verification-sources/families") { include("*.json") },
         )

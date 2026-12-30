@@ -268,6 +268,28 @@
 | `CHANGE_VISIBLE_GUIDE_IMAGE` | EditorCommand | 5.2.00–5.3.05 | 実境界 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
 | `HIDE_PALETTE` | EditorCommand | 5.0.00–5.0.02 | 実境界 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
 | `TOOL_MODE_MESH_EDIT_DEFORM_BRUSH` | EditorCommand | 5.3.04–5.3.05 | 実境界 | [5.3.04](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `DEFORMER_PALETTE_RESTRICT_DRAG_AND_DROP` | EditorCommand | 5.2.03–5.3.05 | 実境界 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `DRAW_ORDER_RULER_EDITABLE` | EditorCommand | 5.2.03–5.3.05 | 実境界 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `PARAMETER_PALETTE_RESTRICT_DRAG_AND_DROP` | EditorCommand | 5.2.03–5.3.05 | 実境界 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `PART_PALETTE_RESTRICT_DRAG_AND_DROP` | EditorCommand | 5.2.03–5.3.05 | 実境界 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `REVERSE_TIMELINE_DISPLAY_FRAMESTEP` | EditorCommand | 5.2.03–5.3.05 | 実境界 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `REVERSE_TIMELINE_FOCUS_ROW_ON_CLICK` | EditorCommand | 5.2.03–5.3.05 | 実境界 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `REVERSE_TIMELINE_FRAMESTEP_IGNORE_ADDORREMOVE` | EditorCommand | 5.2.03–5.3.05 | 実境界 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `REVERSE_TIMELINE_OPERATION_OUTSIDE_DURATION` | EditorCommand | 5.2.03–5.3.05 | 実境界 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `BRUSH_COMMON_SHAPE_NEXT` | EditorCommand | 5.3.00–5.3.05 | 実境界 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `BRUSH_COMMON_SHAPE_PREV` | EditorCommand | 5.3.00–5.3.05 | 実境界 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `CREATE_ALIAS` | EditorCommand | 5.3.00–5.3.05 | 実境界 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `REVERSE_ENABLE_DRAW_INDICATOR_FRAME_RANGE` | EditorCommand | 5.3.00–5.3.05 | 実境界 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `SOLO_ENABLE_APPLY_COLOR` | EditorCommand | 5.3.00–5.3.05 | 実境界 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `SOLO_ENABLE_APPLY_OPACITY` | EditorCommand | 5.3.00–5.3.05 | 実境界 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `TOOL_MODE_DEFORM_BRUSH_EXPANSION_BRUSH` | EditorCommand | 5.3.00–5.3.05 | 実境界 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `PASTE_AS_COPIED_SHAPE` | EditorCommand | 5.3.03–5.3.05 | 実境界 | [5.3.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `PLAY_OR_STOP_RANDOM_POSE` | EditorCommand | 5.3.03–5.3.05 | 実境界 | [5.3.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `REVERSE_TIMELINE_ENABLE_SCROLL_TO_PARAM_CTRL` | EditorCommand | 5.3.03–5.3.05 | 実境界 | [5.3.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `SET_CURRENT_PARAMETER_AS_DEFAULT` | EditorCommand | 5.3.03–5.3.05 | 実境界 | [5.3.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `TOOL_MODE_PARAM_CTRL_TARGET_EDIT` | EditorCommand | 5.3.03–5.3.05 | 実境界 | [5.3.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `PALETTE_MOVE_HERE` | EditorCommand | 5.3.04–5.3.05 | 実境界 | [5.3.04](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `PALETTE_SET_MOVE_TARGET` | EditorCommand | 5.3.04–5.3.05 | 実境界 | [5.3.04](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `AUTO_CREATE_DEFORMERS` | EditorParameterizedCommand | 5.1.00–5.3.05 | 実境界 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
 | `CHANGE_ALL_MESH_DRAW_ORDER` | EditorParameterizedCommand | 5.2.03–5.3.05 | 実境界 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
 | `CHANGE_MESH_DRAW_ORDER` | EditorParameterizedCommand | 5.2.03–5.3.05 | 実境界 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
@@ -280,6 +302,7 @@
 | `SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.3.00–5.3.05 | 実境界 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `SHOW_ROTATE3D_SETTING_DIALOG` | EditorParameterizedCommand | 5.1.00–5.3.05 | 実境界 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
 | `SHOW_SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.0.00–5.2.03 | 実境界 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
+| `OPEN_RANDOM_POSE_SETTING` | EditorParameterizedCommand | 5.3.03–5.3.05 | 実境界 | [5.3.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | 5.0.03–5.3.05 | 実境界 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
 | `EXPORT_AS_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | 実境界 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
 | `MODELING_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | 未確認 | — |
@@ -418,6 +441,29 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService#mappedPaste` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Multi-object mapped shape paste (MultiPasteDialog and ModelingUtil_CopyAndPaste Map-based blend paste) was introduced in Cubism Editor 5.2.00. |
 | `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService#constraintPaste` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Morph-target blend-weight constraint paste (ConstraintPasteDialog and MorphTargetBlendWeightConstraintSet) was introduced in Cubism Editor 5.3.00. |
 | `dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group#blendAttribute` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | CMvEffect_ParamCtrlGroups.findParamCtrlGroupBlendAttr(ParamCtrlGroup) was introduced in Cubism Editor 5.3.00; 5.0.x-5.2.x jars do not expose per-group blend-weight curves. |
+| `command:DEFORMER_PALETTE_RESTRICT_DRAG_AND_DROP` | 5.0.00–5.2.02 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Native command constant CMD_DEFORMER_PALETTE_RESTRICT_DRAG_AND_DROP was introduced in Cubism Editor 5.2.03. |
+| `command:DRAW_ORDER_RULER_EDITABLE` | 5.0.00–5.2.02 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Native command constant CMD_DRAW_ORDER_RULER_EDITABLE was introduced in Cubism Editor 5.2.03. |
+| `command:PARAMETER_PALETTE_RESTRICT_DRAG_AND_DROP` | 5.0.00–5.2.02 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Native command constant CMD_PARAMETER_PALETTE_RESTRICT_DRAG_AND_DROP was introduced in Cubism Editor 5.2.03. |
+| `command:PART_PALETTE_RESTRICT_DRAG_AND_DROP` | 5.0.00–5.2.02 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Native command constant CMD_PART_PALETTE_RESTRICT_DRAG_AND_DROP was introduced in Cubism Editor 5.2.03. |
+| `command:REVERSE_TIMELINE_DISPLAY_FRAMESTEP` | 5.0.00–5.2.02 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Native command constant CMD_REVERSE_TIMELINE_DISPLAY_FRAMESTEP was introduced in Cubism Editor 5.2.03. |
+| `command:REVERSE_TIMELINE_FOCUS_ROW_ON_CLICK` | 5.0.00–5.2.02 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Native command constant CMD_REVERSE_TIMELINE_FOCUS_ROW_ON_CLICK was introduced in Cubism Editor 5.2.03. |
+| `command:REVERSE_TIMELINE_FRAMESTEP_IGNORE_ADDORREMOVE` | 5.0.00–5.2.02 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Native command constant CMD_REVERSE_TIMELINE_FRAMESTEP_IGNORE_ADDORREMOVE was introduced in Cubism Editor 5.2.03. |
+| `command:REVERSE_TIMELINE_OPERATION_OUTSIDE_DURATION` | 5.0.00–5.2.02 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Native command constant CMD_REVERSE_TIMELINE_OPERATION_OUTSIDE_DURATION was introduced in Cubism Editor 5.2.03. |
+| `command:BRUSH_COMMON_SHAPE_NEXT` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_BRUSH_COMMON_SHAPE_NEXT was introduced in Cubism Editor 5.3.00. |
+| `command:BRUSH_COMMON_SHAPE_PREV` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_BRUSH_COMMON_SHAPE_PREV was introduced in Cubism Editor 5.3.00. |
+| `command:CREATE_ALIAS` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_CREATE_ALIAS was introduced in Cubism Editor 5.3.00. |
+| `command:REVERSE_ENABLE_DRAW_INDICATOR_FRAME_RANGE` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_REVERSE_ENABLE_DRAW_INDICATOR_FRAME_RANGE was introduced in Cubism Editor 5.3.00. |
+| `command:SOLO_ENABLE_APPLY_COLOR` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_SOLO_ENABLE_APPLY_COLOR was introduced in Cubism Editor 5.3.00. |
+| `command:SOLO_ENABLE_APPLY_OPACITY` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_SOLO_ENABLE_APPLY_OPACITY was introduced in Cubism Editor 5.3.00. |
+| `command:TOOL_MODE_DEFORM_BRUSH_EXPANSION_BRUSH` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_TOOL_MODE_DEFORM_BRUSH_EXPANSION_BRUSH was introduced in Cubism Editor 5.3.00. |
+| `command:OPEN_RANDOM_POSE_SETTING` | 5.0.00–5.3.02 | [5.3.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_OPEN_RANDOM_POSE_SETTING was introduced in Cubism Editor 5.3.03. |
+| `command:PASTE_AS_COPIED_SHAPE` | 5.0.00–5.3.02 | [5.3.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_PASTE_AS_COPIED_SHAPE was introduced in Cubism Editor 5.3.03. |
+| `command:PLAY_OR_STOP_RANDOM_POSE` | 5.0.00–5.3.02 | [5.3.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_PLAY_OR_STOP_RANDOM_POSE was introduced in Cubism Editor 5.3.03. |
+| `command:REVERSE_TIMELINE_ENABLE_SCROLL_TO_PARAM_CTRL` | 5.0.00–5.3.02 | [5.3.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_REVERSE_TIMELINE_ENABLE_SCROLL_TO_PARAM_CTRL was introduced in Cubism Editor 5.3.03. |
+| `command:SET_CURRENT_PARAMETER_AS_DEFAULT` | 5.0.00–5.3.02 | [5.3.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_SET_CURRENT_PARAMETER_AS_DEFAULT was introduced in Cubism Editor 5.3.03. |
+| `command:TOOL_MODE_PARAM_CTRL_TARGET_EDIT` | 5.0.00–5.3.02 | [5.3.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_TOOL_MODE_PARAM_CTRL_TARGET_EDIT was introduced in Cubism Editor 5.3.03. |
+| `command:PALETTE_MOVE_HERE` | 5.0.00–5.3.03 | [5.3.04](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_PALETTE_MOVE_HERE was introduced in Cubism Editor 5.3.04. |
+| `command:PALETTE_SET_MOVE_TARGET` | 5.0.00–5.3.03 | [5.3.04](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native command constant CMD_PALETTE_SET_MOVE_TARGET was introduced in Cubism Editor 5.3.04. |
 
 ## ランタイム許可ピン
 
