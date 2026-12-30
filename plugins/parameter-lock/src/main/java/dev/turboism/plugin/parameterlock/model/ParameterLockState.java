@@ -21,14 +21,30 @@ public final class ParameterLockState {
     private final AtomicInteger totalLockCount = new AtomicInteger(0);
     private volatile String activeModelGuid;
 
+    /**
+     * Sets the active model GUID.
+     *
+     * @param modelGuid active model GUID, or {@code null}
+     */
     public void setActiveModel(final String modelGuid) {
         this.activeModelGuid = modelGuid == null ? null : modelGuid.strip();
     }
 
+    /**
+     * Returns the currently active model GUID.
+     *
+     * @return active model GUID, or {@code null}
+     */
     public String activeModel() {
         return activeModelGuid;
     }
 
+    /**
+     * Returns whether persisted lock state has finished loading for the model.
+     *
+     * @param modelGuid model GUID
+     * @return {@code true} if lock state has been loaded
+     */
     public boolean hasLoaded(final String modelGuid) {
         if (modelGuid == null) {
             return false;
@@ -37,10 +53,21 @@ public final class ParameterLockState {
         return entry != null && entry.isLoaded();
     }
 
+    /**
+     * Returns whether any model currently has at least one locked parameter.
+     *
+     * @return {@code true} when at least one lock exists
+     */
     public boolean hasAnyLocks() {
         return totalLockCount.get() > 0;
     }
 
+    /**
+     * Returns whether the given scope has at least one locked parameter.
+     *
+     * @param scopeKey model storage scope key
+     * @return {@code true} when the scope has locks
+     */
     public boolean hasLocks(final String scopeKey) {
         if (scopeKey == null) {
             return false;
@@ -49,6 +76,13 @@ public final class ParameterLockState {
         return entry != null && entry.hasLocks();
     }
 
+    /**
+     * Returns whether the specified parameter is locked in the given model.
+     *
+     * @param modelGuid model GUID
+     * @param parameterId parameter ID
+     * @return {@code true} if locked
+     */
     public boolean isLocked(final String modelGuid, final String parameterId) {
         if (modelGuid == null || parameterId == null) {
             return false;
@@ -57,6 +91,12 @@ public final class ParameterLockState {
         return entry != null && entry.isLocked(parameterId.strip());
     }
 
+    /**
+     * Returns a snapshot of locked parameter IDs for the given model.
+     *
+     * @param modelGuid model GUID
+     * @return immutable set of locked parameter IDs
+     */
     public Set<String> getLockedParameters(final String modelGuid) {
         if (modelGuid == null) {
             return Set.of();
@@ -68,6 +108,9 @@ public final class ParameterLockState {
     /**
      * Merges loaded lock IDs from disk into the model state, preserving any user modifications
      * that occurred while the asynchronous read was in flight.
+     *
+     * @param modelGuid model GUID
+     * @param loadedIds parameter IDs loaded from disk
      */
     public void mergeLoadedLocks(final String modelGuid, final Collection<String> loadedIds) {
         Objects.requireNonNull(modelGuid, "modelGuid");
@@ -76,6 +119,13 @@ public final class ParameterLockState {
         entry.mergeLoaded(loadedIds);
     }
 
+    /**
+     * Sets the lock state of a single parameter.
+     *
+     * @param modelGuid model GUID
+     * @param parameterId parameter ID
+     * @param locked {@code true} to lock, {@code false} to unlock
+     */
     public void setLocked(final String modelGuid, final String parameterId, final boolean locked) {
         Objects.requireNonNull(modelGuid, "modelGuid");
         Objects.requireNonNull(parameterId, "parameterId");
@@ -84,6 +134,13 @@ public final class ParameterLockState {
         entry.setLocked(parameterId.strip(), locked);
     }
 
+    /**
+     * Toggles the lock state of a single parameter.
+     *
+     * @param modelGuid model GUID
+     * @param parameterId parameter ID
+     * @return new lock state ({@code true} if now locked)
+     */
     public boolean toggleLock(final String modelGuid, final String parameterId) {
         Objects.requireNonNull(modelGuid, "modelGuid");
         Objects.requireNonNull(parameterId, "parameterId");
@@ -92,6 +149,12 @@ public final class ParameterLockState {
         return entry.toggle(parameterId.strip());
     }
 
+    /**
+     * Locks all supplied parameter IDs in the given model.
+     *
+     * @param modelGuid model GUID
+     * @param parameterIds parameter IDs to lock
+     */
     public void lockAll(final String modelGuid, final Collection<String> parameterIds) {
         Objects.requireNonNull(modelGuid, "modelGuid");
         if (parameterIds == null || parameterIds.isEmpty()) {
@@ -102,6 +165,12 @@ public final class ParameterLockState {
         entry.lockAll(parameterIds);
     }
 
+    /**
+     * Unlocks all supplied parameter IDs in the given model.
+     *
+     * @param modelGuid model GUID
+     * @param parameterIds parameter IDs to unlock
+     */
     public void unlockAll(final String modelGuid, final Collection<String> parameterIds) {
         Objects.requireNonNull(modelGuid, "modelGuid");
         if (parameterIds == null || parameterIds.isEmpty()) {
@@ -112,6 +181,7 @@ public final class ParameterLockState {
         entry.unlockAll(parameterIds);
     }
 
+    /** Clears all tracked models and resets the active model GUID. */
     public void clearAll() {
         models.clear();
         totalLockCount.set(0);

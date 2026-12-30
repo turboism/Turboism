@@ -91,7 +91,13 @@ public final class McpAnimationFrameEvaluator {
             return !onlyTrackGuids.isEmpty();
         }
 
-        /** Returns whether this track directly matches the allow-list. */
+        /**
+         * Returns whether this track directly matches the allow-list.
+         *
+         * @param trackGuid track GUID
+         * @param trackPath slash-delimited track path
+         * @return {@code true} if directly allow-listed
+         */
         public boolean matchesOnlyDirect(final String trackGuid, final String trackPath) {
             return onlyTrackGuids.contains(trackGuid) || onlyTrackGuids.contains(trackPath);
         }
@@ -231,7 +237,7 @@ public final class McpAnimationFrameEvaluator {
 
     /**
      * Evaluates one scalar attribute curve at {@code frame} using
-     * {@link AnimationCurveTools#evaluateScalarSegment}.
+     * {@link dev.turboism.sdk.cubism.model.AnimationCurveTools#evaluateScalarSegment}.
      *
      * @param attribute immutable attribute snapshot with frame-sorted keyframes
      * @param frame target frame position

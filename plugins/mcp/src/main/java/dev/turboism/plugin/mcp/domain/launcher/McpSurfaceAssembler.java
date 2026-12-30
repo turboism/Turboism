@@ -145,60 +145,61 @@ public final class McpSurfaceAssembler {
 
     /** Read-only view of server dependencies required to assemble the MCP surface. */
     public interface ServerDependencies {
+        /** @return plugin logger */
         PluginLogger logger();
-
+        /** @return model object service */
         ModelObjectService modelObjects();
-
+        /** @return model hierarchy query service */
         ModelHierarchyQueryService hierarchyQuery();
-
+        /** @return selection query service */
         SelectionQueryService selectionQuery();
-
+        /** @return read capability service */
         CubismReadCapabilityService read();
-
+        /** @return clip mask service */
         CubismClipMaskService clipMasks();
-
+        /** @return Cubism facade */
         CubismFacade cubism();
-
+        /** @return Cubism history service */
         CubismHistory history();
-
+        /** @return workspace service */
         WorkspaceService workspace();
-
+        /** @return workspace layout service */
         WorkspaceLayoutService workspaceLayout();
-
+        /** @return diagnostic report service */
         DiagnosticReport diagnostics();
-
+        /** @return editor command service */
         EditorCommandService editorCommands();
-
+        /** @return UI scheduler */
         UiScheduler uiScheduler();
-
+        /** @return plugin state directory */
         Path stateDir();
-
+        /** @return configured HTTP port */
         int port();
-
+        /** @return maximum requests per minute */
         int requestsPerMinute();
-
+        /** @return whether read requests require authentication */
         boolean requireAuthForRead();
-
+        /** @return user file access service */
         UserFileAccessService userFiles();
-
+        /** @return session idle timeout in minutes */
         int sessionIdleTimeoutMinutes();
-
+        /** @return object mirror relation service */
         ObjectMirrorRelationService objectMirror();
-
+        /** @return ArtMesh mirror service */
         ArtMeshMirrorService artMeshMirror();
-
+        /** @return auto-mesh algorithm registry */
         AutoMeshAlgorithmRegistry autoMeshAlgorithms();
-
+        /** @return mesh edit service */
         MeshEditService meshEdit();
-
+        /** @return host event bus */
         EventBus eventBus();
-
+        /** @return plugin catalog service */
         PluginCatalogService pluginCatalog();
-
+        /** @return plugin dev-reload service */
         PluginDevReloadService pluginDevReload();
-
+        /** @return whether automatic port fallback is enabled */
         boolean autoPortFallback();
-
+        /** @return maximum number of fallback ports to probe */
         int maxPortProbeCount();
     }
 
@@ -783,7 +784,12 @@ public final class McpSurfaceAssembler {
         }
     }
 
-    /** Builds the HTTP transport config from validated server dependencies. */
+    /**
+     * Builds the HTTP transport config from validated server dependencies.
+     *
+     * @param checked validated server dependencies
+     * @return HTTP transport configuration
+     */
     public static McpHttpServer.TransportConfig toTransportConfig(final ServerDependencies checked) {
         return new McpHttpServer.TransportConfig(
                 checked.logger(),
@@ -796,7 +802,12 @@ public final class McpSurfaceAssembler {
                 checked.maxPortProbeCount());
     }
 
-    /** Reads the currently active document summary, or {@code null} when unavailable. */
+    /**
+     * Reads the currently active document summary, or {@code null} when unavailable.
+     *
+     * @param cubism Cubism facade
+     * @return active document summary, or {@code null}
+     */
     public static McpInstanceRegistry.ActiveDocument readActiveDocument(final CubismFacade cubism) {
         try {
             final DocumentSnapshot snapshot = cubism.activeDocument().orElse(null);

@@ -33,12 +33,25 @@ public final class ParameterLockStorage {
     private final Executor executor;
     private final Map<String, CompletableFuture<Void>> saveChains = new ConcurrentHashMap<>();
 
+    /**
+     * Creates a storage helper backed by the plugin storage API.
+     *
+     * @param storage plugin storage handle
+     * @param logger plugin logger
+     * @param executor executor for async storage operations
+     */
     public ParameterLockStorage(final PluginStorage storage, final PluginLogger logger, final Executor executor) {
         this.storage = Objects.requireNonNull(storage, "storage");
         this.logger = Objects.requireNonNull(logger, "logger");
         this.executor = Objects.requireNonNull(executor, "executor");
     }
 
+    /**
+     * Loads lock data for {@code scopeKey} without legacy fallback.
+     *
+     * @param scopeKey storage scope key
+     * @return stage resolving to the loaded lock data
+     */
     public CompletionStage<ParameterLockData> load(final String scopeKey) {
         return load(scopeKey, null);
     }
@@ -46,6 +59,10 @@ public final class ParameterLockStorage {
     /**
      * Loads lock data for {@code scopeKey}, falling back to legacy {@code legacyModelGuid} storage
      * when no file-scoped snapshot exists yet.
+     *
+     * @param scopeKey storage scope key
+     * @param legacyModelGuid optional legacy model GUID for fallback reads
+     * @return stage resolving to the loaded lock data
      */
     public CompletionStage<ParameterLockData> load(final String scopeKey, final String legacyModelGuid) {
         if (scopeKey == null || scopeKey.isBlank()) {
@@ -139,6 +156,9 @@ public final class ParameterLockStorage {
     /**
      * Serializes save requests per model GUID so that later updates never get overwritten
      * by earlier in-flight writes.
+     *
+     * @param data lock snapshot to persist
+     * @return stage resolving to {@code true} when written successfully
      */
     public CompletionStage<Boolean> save(final ParameterLockData data) {
         if (data == null) {
@@ -203,6 +223,10 @@ public final class ParameterLockStorage {
      * <p>When the document has a backing file path on disk, locks are scoped to the normalized
      * absolute file path so "Save As" copies do not silently overwrite each other's lock sets.
      * Unsaved documents without a file path fall back to the native model GUID.</p>
+     *
+     * @param document active document snapshot, or {@code null}
+     * @param modelGuid fallback native model GUID
+     * @return resolved storage scope key, or {@code null} when unavailable
      */
     public static String scopeKeyFor(final DocumentSnapshot document, final String modelGuid) {
         if (document != null && document.filePath().isPresent()) {
@@ -218,11 +242,23 @@ public final class ParameterLockStorage {
         return modelGuid.strip();
     }
 
+    /**
+     * Computes the plugin storage path for the given scope key.
+     *
+     * @param scopeKey storage scope key
+     * @return storage path under {@link StorageRoot#STATE}
+     */
     public static StoragePath storagePathFor(final String scopeKey) {
         final String sha256 = sha256Hex(scopeKey);
         return new StoragePath(StorageRoot.STATE, LOCKS_DIR_PREFIX + sha256 + LOCKS_FILE_SUFFIX);
     }
 
+    /**
+     * Computes the SHA-256 hex digest of the trimmed text.
+     *
+     * @param text input text
+     * @return lowercase hex digest
+     */
     public static String sha256Hex(final String text) {
         return dev.turboism.plugin.ioutils.PluginSha256.hex(text.strip());
     }

@@ -67,7 +67,13 @@ public final class RegionSmoothingSupport {
         return planes;
     }
 
-    /** Half-sample symmetric index mirroring, which keeps the silhouette edge unbiased. */
+    /**
+     * Half-sample symmetric index mirroring, which keeps the silhouette edge unbiased.
+     *
+     * @param index raw sample index
+     * @param size dimension length
+     * @return mirrored index within {@code [0, size - 1]}
+     */
     public static int mirror(final int index, final int size) {
         if (index < 0) {
             return -index - 1;
@@ -78,7 +84,15 @@ public final class RegionSmoothingSupport {
         return index;
     }
 
-    /** Counting-sort edge indices by precomputed bucket index. */
+    /**
+     * Counting-sort edge indices by precomputed bucket index.
+     *
+     * @param edgeBucket bucket index per edge
+     * @param bucketCounts number of edges in each bucket
+     * @param edgeCount total number of edges
+     * @param costBuckets total number of cost buckets
+     * @return edge indices ordered by bucket
+     */
     public static int[] orderByBucket(
             final char[] edgeBucket, final int[] bucketCounts, final int edgeCount, final int costBuckets) {
         final int[] offsets = new int[costBuckets];
@@ -94,7 +108,14 @@ public final class RegionSmoothingSupport {
         return order;
     }
 
-    /** Maps a non-negative edge cost into a bounded bucket index. */
+    /**
+     * Maps a non-negative edge cost into a bounded bucket index.
+     *
+     * @param cost non-negative edge cost
+     * @param costSpan total cost range
+     * @param costBuckets number of buckets
+     * @return bucket index within {@code [0, costBuckets - 1]}
+     */
     public static int bucket(final double cost, final double costSpan, final int costBuckets) {
         final int index = (int) (cost / costSpan * costBuckets);
         return Math.max(0, Math.min(costBuckets - 1, index));
@@ -103,21 +124,53 @@ public final class RegionSmoothingSupport {
     /** Precomputed integer displacement and 4-tap bilinear weights for one diagonal ridge tap pair. */
     public static final class DiagonalTap {
 
+        /** X component of the tap direction step. */
         public final double stepX;
+        /** Y component of the tap direction step. */
         public final double stepY;
+        /** Forward tap integer X offset. */
         public final int fwdDx;
+        /** Forward tap integer Y offset. */
         public final int fwdDy;
+        /** Forward tap bilinear weight for (0, 0). */
         public final double fwdW00;
+        /** Forward tap bilinear weight for (1, 0). */
         public final double fwdW10;
+        /** Forward tap bilinear weight for (0, 1). */
         public final double fwdW01;
+        /** Forward tap bilinear weight for (1, 1). */
         public final double fwdW11;
+        /** Backward tap integer X offset. */
         public final int bwdDx;
+        /** Backward tap integer Y offset. */
         public final int bwdDy;
+        /** Backward tap bilinear weight for (0, 0). */
         public final double bwdW00;
+        /** Backward tap bilinear weight for (1, 0). */
         public final double bwdW10;
+        /** Backward tap bilinear weight for (0, 1). */
         public final double bwdW01;
+        /** Backward tap bilinear weight for (1, 1). */
         public final double bwdW11;
 
+        /**
+         * Creates a precomputed diagonal tap pair.
+         *
+         * @param stepX X component of the tap direction step
+         * @param stepY Y component of the tap direction step
+         * @param fwdDx forward tap integer X offset
+         * @param fwdDy forward tap integer Y offset
+         * @param fwdW00 forward tap bilinear weight for (0, 0)
+         * @param fwdW10 forward tap bilinear weight for (1, 0)
+         * @param fwdW01 forward tap bilinear weight for (0, 1)
+         * @param fwdW11 forward tap bilinear weight for (1, 1)
+         * @param bwdDx backward tap integer X offset
+         * @param bwdDy backward tap integer Y offset
+         * @param bwdW00 backward tap bilinear weight for (0, 0)
+         * @param bwdW10 backward tap bilinear weight for (1, 0)
+         * @param bwdW01 backward tap bilinear weight for (0, 1)
+         * @param bwdW11 backward tap bilinear weight for (1, 1)
+         */
         public DiagonalTap(
                 final double stepX,
                 final double stepY,

@@ -27,6 +27,12 @@ public final class ParameterGroupHierarchyIndex {
         this.nodesById = nodesById;
     }
 
+    /**
+     * Builds a hierarchy index from the provided parameter groups.
+     *
+     * @param groups parameter groups to index
+     * @return immutable hierarchy index
+     */
     public static ParameterGroupHierarchyIndex from(final List<ParameterGroup> groups) {
         if (groups == null || groups.isEmpty()) {
             return EMPTY;
@@ -68,6 +74,12 @@ public final class ParameterGroupHierarchyIndex {
         return new ParameterGroupHierarchyIndex(nodes);
     }
 
+    /**
+     * Returns all direct and transitive parameter IDs under the given group.
+     *
+     * @param groupId root parameter group ID
+     * @return unmodifiable set of descendant parameter IDs
+     */
     public Set<String> descendantsOf(final ParameterGroupId groupId) {
         if (groupId == null || !nodesById.containsKey(groupId)) {
             return Set.of();

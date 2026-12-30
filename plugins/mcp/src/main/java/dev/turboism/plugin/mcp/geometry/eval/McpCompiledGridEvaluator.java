@@ -27,26 +27,54 @@ public final class McpCompiledGridEvaluator {
 
     private McpCompiledGridEvaluator() {}
 
-    /** Read-only view of a weighted form entry. */
+    /**
+     * Read-only view of a weighted form entry.
+     *
+     * @param <F> keyform type
+     */
     public interface WeightedEntry<F> {
+        /** @return keyform instance */
         F form();
 
+        /** @return normalized blend weight */
         double weight();
     }
 
-    /** Read-only view of an additive BlendShape morph contribution. */
+    /**
+     * Read-only view of an additive BlendShape morph contribution.
+     *
+     * @param <F> keyform type
+     */
     public interface MorphDelta<F> {
+        /** @return target morph keyform */
         F form();
 
+        /** @return base reference keyform, or {@code null} if zero-based */
         F baseForm();
 
+        /** @return additive morph weight */
         double weight();
     }
 
-    /** Single key sample and its weight along one 1D axis. */
+    /**
+     * Single key sample and its weight along one 1D axis.
+     *
+     * @param key axis key value
+     * @param weight sample weight
+     */
     public record AxisWeight(float key, double weight) {}
 
-    /** Evaluated 1D axis sampling result (either weighted linear/SNS samples or an elliptical pair). */
+    /**
+     * Evaluated 1D axis sampling result (either weighted linear/SNS samples or an elliptical pair).
+     *
+     * @param weights weighted axis key samples
+     * @param ellipseActive {@code true} if elliptical arc interpolation is active
+     * @param lowKey lower bracket key value
+     * @param highKey upper bracket key value
+     * @param t normalized interpolation factor in {@code [0, 1]}
+     * @param deltaThetaRad elliptical sweep angle in radians
+     * @param insertPointCount number of intermediate chord quantization points
+     */
     public record AxisSample(
             List<AxisWeight> weights,
             boolean ellipseActive,
@@ -56,12 +84,26 @@ public final class McpCompiledGridEvaluator {
             double deltaThetaRad,
             int insertPointCount) {
 
-        /** Creates a weighted axis sample. */
+        /**
+         * Creates a weighted axis sample.
+         *
+         * @param weights axis key weights
+         * @return weighted axis sample
+         */
         public static AxisSample weighted(final List<AxisWeight> weights) {
             return new AxisSample(weights, false, 0.0F, 0.0F, 0.0, 0.0, 0);
         }
 
-        /** Creates an elliptical axis sample. */
+        /**
+         * Creates an elliptical axis sample.
+         *
+         * @param lowKey lower bracket key value
+         * @param highKey upper bracket key value
+         * @param t normalized interpolation factor in {@code [0, 1]}
+         * @param deltaThetaRad elliptical sweep angle in radians
+         * @param insertPointCount number of intermediate chord quantization points
+         * @return elliptical axis sample
+         */
         public static AxisSample ellipse(
                 final float lowKey,
                 final float highKey,
@@ -99,31 +141,47 @@ public final class McpCompiledGridEvaluator {
 
     /** Read-only view of a precompiled grid axis. */
     public interface GridAxisView {
+        /** @return resolved parameter ID */
         String resolvedParameterId();
 
+        /** @return parameter minimum value */
         float minimum();
 
+        /** @return parameter default value */
         float defaultValue();
 
+        /** @return parameter maximum value */
         float maximum();
 
+        /** @return {@code true} if the parameter wraps cyclically */
         boolean repeat();
 
+        /** @return sorted key values along this axis */
         float[] sortedKeys();
 
+        /** @return parameter interpolation configuration, or {@code null} for linear */
         ParameterInterpolation interpolation();
     }
 
-    /** Read-only view of a precompiled N-D keyform grid. */
+    /**
+     * Read-only view of a precompiled N-D keyform grid.
+     *
+     * @param <F> keyform type
+     */
     public interface GridView<F> {
+        /** @return ordered grid axes */
         GridAxisView[] axes();
 
+        /** @return row-major strides for dense cell indexing */
         int[] strides();
 
+        /** @return flat dense cell array, or {@code null} when sparse */
         Object[] denseCells();
 
+        /** @return sparse cell lookup map, or {@code null} when dense */
         Map<FloatTupleKey, F> sparseCells();
 
+        /** @return {@code true} if any axis uses {@code SNS_CURVE} interpolation */
         boolean hasSnsCurve();
     }
 
@@ -131,6 +189,12 @@ public final class McpCompiledGridEvaluator {
      * Evaluates Cubism {@code SNS_CURVE} cubic Hermite / Catmull-Rom weights for segment
      * {@code [seg, seg + 1]} at normalized parameter {@code t in [0, 1]}, optionally quantized
      * across {@code insertPointCount + 1} uniform linear sub-segments.
+     *
+     * @param orderedKeys sorted axis key values
+     * @param seg segment index
+     * @param t normalized parameter in {@code [0, 1]}
+     * @param insertPointCount number of intermediate quantization points
+     * @return non-zero axis weights
      */
     public static List<AxisWeight> snsCurveWeights(
             final List<Float> orderedKeys, final int seg, final double t, final int insertPointCount) {
@@ -218,6 +282,15 @@ public final class McpCompiledGridEvaluator {
      * Interpolates a 2D point pair along a circular/elliptical arc subtending {@code deltaThetaRad}
      * at normalized {@code t in [0, 1]}, optionally quantized across {@code insertPointCount + 1}
      * uniform chord sub-segments.
+     *
+     * @param x0 start point X coordinate
+     * @param y0 start point Y coordinate
+     * @param x1 end point X coordinate
+     * @param y1 end point Y coordinate
+     * @param deltaThetaRad arc sweep angle in radians
+     * @param t normalized parameter in {@code [0, 1]}
+     * @param insertPointCount number of intermediate chord quantization points
+     * @param outXY 2-element output array receiving {@code [x, y]}
      */
     public static void interpolateEllipsePoint(
             final double x0,

@@ -104,11 +104,26 @@ public final class GifRecordingController implements AutoCloseable {
     private Thread worker;
     private GifExportSettingsDialog exportDialog;
 
+    /**
+     * Creates a recording controller with a no-op outcome sink.
+     *
+     * @param i18n localization bundle
+     * @param logger plugin logger
+     * @param uiScheduler UI thread scheduler
+     */
     public GifRecordingController(
             final PluginLocalization i18n, final PluginLogger logger, final UiScheduler uiScheduler) {
         this(i18n, logger, uiScheduler, (severity, message) -> {});
     }
 
+    /**
+     * Creates a recording controller publishing export outcomes to the given sink.
+     *
+     * @param i18n localization bundle
+     * @param logger plugin logger
+     * @param uiScheduler UI thread scheduler
+     * @param outcomes terminal export outcome sink
+     */
     public GifRecordingController(
             final PluginLocalization i18n,
             final PluginLogger logger,
@@ -122,11 +137,17 @@ public final class GifRecordingController implements AutoCloseable {
 
     /** The recording states the strip and the commands drive. */
     public enum State {
+        /** Ready and not recording. */
         IDLE,
+        /** Actively capturing frames. */
         RECORDING,
+        /** Capture paused with recorded frames retained. */
         PAUSED,
+        /** Finalizing frame capture before export. */
         STOPPING,
+        /** Encoding and saving the recorded frames. */
         EXPORTING,
+        /** Discarding the active recording or export. */
         CANCELLING
     }
 
@@ -225,9 +246,13 @@ public final class GifRecordingController implements AutoCloseable {
 
     /** The commands a shortcut or a strip control dispatches. */
     public enum Command {
+        /** Starts recording when idle, or toggles between recording and paused. */
         RECORD_PAUSE,
+        /** Pauses an active recording. */
         PAUSE,
+        /** Stops recording and starts export. */
         STOP,
+        /** Cancels and discards the active recording or export. */
         DISCARD
     }
 
@@ -655,6 +680,12 @@ public final class GifRecordingController implements AutoCloseable {
      */
     @FunctionalInterface
     public interface OutcomeSink {
+        /**
+         * Publishes an export status notice.
+         *
+         * @param severity status severity level
+         * @param message localized status message
+         */
         void publish(String severity, String message);
     }
 

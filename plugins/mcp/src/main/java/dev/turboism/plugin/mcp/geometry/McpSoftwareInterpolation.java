@@ -187,6 +187,12 @@ public final class McpSoftwareInterpolation {
      * Evaluates Cubism {@code SNS_CURVE} cubic Hermite / Catmull-Rom weights for segment
      * {@code [seg, seg + 1]} at normalized parameter {@code t in [0, 1]}, optionally quantized
      * across {@code insertPointCount + 1} uniform linear sub-segments.
+     *
+     * @param orderedKeys sorted axis key values
+     * @param seg lower segment index
+     * @param t normalized segment parameter in {@code [0, 1]}
+     * @param insertPointCount number of linear quantization insert points
+     * @return axis key weights
      */
     public static List<AxisWeight> snsCurveWeights(
             final List<Float> orderedKeys, final int seg, final double t, final int insertPointCount) {
@@ -197,6 +203,15 @@ public final class McpSoftwareInterpolation {
      * Interpolates a 2D point pair along a circular/elliptical arc subtending {@code deltaThetaRad}
      * at normalized {@code t in [0, 1]}, optionally quantized across {@code insertPointCount + 1}
      * uniform chord sub-segments.
+     *
+     * @param x0 start point X coordinate
+     * @param y0 start point Y coordinate
+     * @param x1 end point X coordinate
+     * @param y1 end point Y coordinate
+     * @param deltaThetaRad subtended arc angle in radians
+     * @param t normalized arc parameter in {@code [0, 1]}
+     * @param insertPointCount number of chord quantization insert points
+     * @param outXY 2-element output array receiving {@code [x, y]}
      */
     public static void interpolateEllipsePoint(
             final double x0,
@@ -617,7 +632,11 @@ public final class McpSoftwareInterpolation {
             return hasSnsCurve;
         }
 
-        /** Returns whether any axis uses elliptical interpolation. */
+        /**
+         * Returns whether any axis uses elliptical interpolation.
+         *
+         * @return {@code true} if at least one axis uses elliptical interpolation
+         */
         public boolean hasEllipse() {
             return hasEllipse;
         }

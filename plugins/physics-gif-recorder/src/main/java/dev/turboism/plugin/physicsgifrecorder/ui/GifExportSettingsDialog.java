@@ -28,7 +28,7 @@ import javax.swing.filechooser.FileNameExtensionFilter;
  * <p>Feature-owned policy: the scale/pixel/lock model, the target-size limit, the remembered
  * directory and the Gifsicle path live here because they describe this plugin's export, not a
  * framework capability. Every member that touches Swing is called on the event dispatch thread by
- * {@link GifRecordingController}.</p>
+ * {@code GifRecordingController}.</p>
  */
 public final class GifExportSettingsDialog {
 
@@ -57,6 +57,14 @@ public final class GifExportSettingsDialog {
 
     private volatile boolean closed;
 
+    /**
+     * Creates an export settings dialog seeded with the recorded frame dimensions.
+     *
+     * @param i18n localization bundle
+     * @param logger plugin logger
+     * @param originalWidth captured frame width in pixels
+     * @param originalHeight captured frame height in pixels
+     */
     public GifExportSettingsDialog(
             final PluginLocalization i18n,
             final PluginLogger logger,
@@ -90,6 +98,11 @@ public final class GifExportSettingsDialog {
         limit.setEnabled(gif && optimize.isSelected());
     }
 
+    /**
+     * Returns the currently selected export format.
+     *
+     * @return selected export format
+     */
     public Format selectedFormat() {
         return format.getSelectedItem() instanceof Format chosen ? chosen : Format.GIF;
     }
@@ -132,6 +145,12 @@ public final class GifExportSettingsDialog {
         return (int) Math.max(1, Math.min(32768, Math.round(pixels)));
     }
 
+    /**
+     * Displays the export settings dialog and save chooser, returning the chosen settings.
+     *
+     * @param previousFailure optional error message from a prior export attempt
+     * @return chosen export settings, or {@code null} when cancelled
+     */
     public Settings show(final String previousFailure) {
         final Component parent = owner();
         final JPanel settings = createSettingsPanel();
@@ -245,6 +264,10 @@ public final class GifExportSettingsDialog {
      * plugin shutdown during such a prompt left a modal window over the Editor. A tracked prompt
      * lets {@link #close()} dispose it and release the event thread.</p>
      *
+     * @param parent parent component for dialog positioning
+     * @param message prompt message object
+     * @param messageType {@link JOptionPane} message type
+     * @param optionType {@link JOptionPane} option type
      * @return the chosen option, or {@link JOptionPane#CLOSED_OPTION} when no prompt ran
      */
     public int showPrompt(final Component parent, final Object message, final int messageType, final int optionType) {
@@ -303,6 +326,11 @@ public final class GifExportSettingsDialog {
                 chosen);
     }
 
+    /**
+     * Commits pending spinner text edits to their underlying models.
+     *
+     * @throws java.text.ParseException when a spinner contains an unparseable value
+     */
     public void commitSettingsEdits() throws java.text.ParseException {
         // An inactive percentage must never reapply proportional scaling to custom dimensions.
         if (lock.isSelected()) percent.commitEdit();
@@ -311,6 +339,11 @@ public final class GifExportSettingsDialog {
         limit.commitEdit();
     }
 
+    /**
+     * Builds the Swing panel containing the export configuration controls.
+     *
+     * @return configured settings panel
+     */
     public JPanel createSettingsPanel() {
         final JPanel settings = new JPanel(new GridLayout(0, 2, 8, 8));
         addSetting(settings, "gif.format", format);
@@ -359,6 +392,11 @@ public final class GifExportSettingsDialog {
         javax.swing.SwingUtilities.invokeLater(shell::dispose);
     }
 
+    /**
+     * Returns the last directory used for saving an export, if remembered.
+     *
+     * @return remembered directory path, or {@code null}
+     */
     public Path lastDirectory() {
         try {
             final String value = preferences().get(DIRECTORY_KEY, "");
@@ -369,6 +407,11 @@ public final class GifExportSettingsDialog {
         }
     }
 
+    /**
+     * Persists the parent directory of {@code destination} for subsequent exports.
+     *
+     * @param destination saved output file path
+     */
     public void rememberDirectory(final Path destination) {
         try {
             preferences()
@@ -389,6 +432,8 @@ public final class GifExportSettingsDialog {
      * <p>A modal dialog needs the Editor as its owner, so it blocks the Editor rather than floating
      * beside it. This is the same two-step lookup the SDK progress window uses: the visible Editor
      * frame, then the active window's root owner.</p>
+     *
+     * @return owning editor window, or {@code null} if none is showing
      */
     public static Window owner() {
         for (Frame frame : Frame.getFrames()) {
@@ -400,22 +445,15 @@ public final class GifExportSettingsDialog {
     }
 
     /**
-     * The chosen export policy.
-     *
-     * @param destination where the finalized GIF is written
-     * @param width the requested pixel width
-     * @param height the requested pixel height
-     * @param maxBytes the size ceiling, or {@link Long#MAX_VALUE} when optimization is off
-     * @param executable the Gifsicle executable to run
-     */
-    /**
      * Export formats offered by this dialog; both run in process except GIF optimization.
      *
      * <p>The format name is a file-format acronym, identical in every locale, so the selector shows
      * it verbatim: a localized key here leaked the raw resource name into the dropdown.</p>
      */
     public enum Format {
+        /** Animated GIF format. */
         GIF("gif"),
+        /** Animated PNG format. */
         APNG("png");
 
         private final String extension;
@@ -434,5 +472,15 @@ public final class GifExportSettingsDialog {
         }
     }
 
+    /**
+     * The chosen export policy.
+     *
+     * @param destination where the finalized animation is written
+     * @param width the requested pixel width
+     * @param height the requested pixel height
+     * @param maxBytes the size ceiling, or {@link Long#MAX_VALUE} when optimization is off
+     * @param executable the Gifsicle executable to run
+     * @param format chosen output format
+     */
     public record Settings(Path destination, int width, int height, long maxBytes, String executable, Format format) {}
 }

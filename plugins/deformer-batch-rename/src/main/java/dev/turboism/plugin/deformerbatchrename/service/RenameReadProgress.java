@@ -17,6 +17,11 @@ public final class RenameReadProgress {
     private final String readingText;
     private final String preparingText;
 
+    /**
+     * Creates a progress window bound to the given localization bundle.
+     *
+     * @param localization plugin localization provider
+     */
     public RenameReadProgress(final PluginLocalization localization) {
         final PluginLocalization i18n = Objects.requireNonNull(localization, "localization");
         readingText = i18n.text("progress.reading");

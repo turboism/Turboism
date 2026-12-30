@@ -38,10 +38,26 @@ public final class SiteMergerSupport {
         private int count;
         private final IntList[] watchers;
 
+        /**
+         * Creates a watcher store sized for {@code siteCount} sites.
+         *
+         * @param siteCount total number of sites
+         */
         public RejectedStore(final int siteCount) {
             this.watchers = new IntList[siteCount];
         }
 
+        /**
+         * Registers a rejected merge candidate to be woken when any involved vertex changes.
+         *
+         * @param a first site index
+         * @param b second site index
+         * @param verA version of site {@code a}
+         * @param verB version of site {@code b}
+         * @param adj adjacency lists per site
+         * @param blockerU optional first blocking vertex index, or negative if none
+         * @param blockerV optional second blocking vertex index, or negative if none
+         */
         public void register(
                 final int a,
                 final int b,
@@ -92,6 +108,17 @@ public final class SiteMergerSupport {
             list.add(id);
         }
 
+        /**
+         * Re-enqueues rejected pairs watching {@code vertex} if they remain valid and within range.
+         *
+         * @param vertex modified vertex index
+         * @param xs site X coordinates
+         * @param ys site Y coordinates
+         * @param active site active flags
+         * @param version site version counters
+         * @param radiusSq squared merge radius threshold
+         * @param queue candidate priority queue
+         */
         public void wake(
                 final int vertex,
                 final double[] xs,
@@ -131,18 +158,39 @@ public final class SiteMergerSupport {
         private int[] data;
         private int size;
 
+        /**
+         * Creates a primitive int list with the given initial capacity.
+         *
+         * @param initialCapacity initial backing array length
+         */
         public IntList(final int initialCapacity) {
             this.data = new int[initialCapacity];
         }
 
+        /**
+         * Returns the number of elements in this list.
+         *
+         * @return current element count
+         */
         public int size() {
             return size;
         }
 
+        /**
+         * Returns the element at {@code index}.
+         *
+         * @param index 0-based element index
+         * @return stored integer value
+         */
         public int get(final int index) {
             return data[index];
         }
 
+        /**
+         * Appends {@code value} to the end of this list.
+         *
+         * @param value integer to append
+         */
         public void add(final int value) {
             if (size == data.length) {
                 data = Arrays.copyOf(data, Math.max(4, data.length * 2));
@@ -150,10 +198,17 @@ public final class SiteMergerSupport {
             data[size++] = value;
         }
 
+        /** Removes all elements from this list. */
         public void clear() {
             size = 0;
         }
 
+        /**
+         * Returns whether this list contains {@code value}.
+         *
+         * @param value integer to search for
+         * @return {@code true} if present
+         */
         public boolean contains(final int value) {
             for (int i = 0; i < size; i++) {
                 if (data[i] == value) {
@@ -163,6 +218,11 @@ public final class SiteMergerSupport {
             return false;
         }
 
+        /**
+         * Removes the first occurrence of {@code value} in O(1) by swapping with the tail element.
+         *
+         * @param value integer to remove
+         */
         public void removeSwap(final int value) {
             for (int i = 0; i < size; i++) {
                 if (data[i] == value) {
@@ -172,6 +232,12 @@ public final class SiteMergerSupport {
             }
         }
 
+        /**
+         * Replaces the first occurrence of {@code oldValue} with {@code newValue}.
+         *
+         * @param oldValue value to find
+         * @param newValue replacement value
+         */
         public void replaceFirst(final int oldValue, final int newValue) {
             for (int i = 0; i < size; i++) {
                 if (data[i] == oldValue) {

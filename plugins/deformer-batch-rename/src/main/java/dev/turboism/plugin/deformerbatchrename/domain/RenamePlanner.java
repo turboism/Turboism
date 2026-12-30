@@ -37,9 +37,13 @@ public final class RenamePlanner {
 
     /** Target object families supported by the unified batch rename workbench. */
     public enum TargetKind {
+        /** Model part. */
         PART,
+        /** Warp or rotation deformer. */
         DEFORMER,
+        /** ArtMesh object. */
         ART_MESH,
+        /** Model parameter. */
         PARAMETER
     }
 
@@ -53,28 +57,52 @@ public final class RenamePlanner {
 
     /** Candidate scope filter. */
     public enum Scope {
+        /** Include all objects in the model. */
         ALL,
+        /** Include only currently selected objects. */
         SELECTED
     }
 
     /** Case conversion mode for rule-based renaming. */
     public enum CaseMode {
+        /** Leave letter casing unchanged. */
         NONE,
+        /** Convert to uppercase. */
         UPPER,
+        /** Convert to lowercase. */
         LOWER,
+        /** Convert to title case. */
         TITLE
     }
 
     /** Per-row validation state. */
     public enum ValidationError {
+        /** Target name is valid. */
         NONE,
+        /** Target name is empty or blank. */
         EMPTY_NAME,
+        /** Target name exceeds maximum length. */
         TOO_LONG
     }
 
-    /** Snapshot of selected object IDs grouped by target kind. */
+    /**
+     * Snapshot of selected object IDs grouped by target kind.
+     *
+     * @param partIds selected part IDs
+     * @param deformerIds selected deformer IDs
+     * @param artMeshIds selected ArtMesh IDs
+     * @param parameterIds selected parameter IDs
+     */
     public record SelectionFilter(
             Set<String> partIds, Set<String> deformerIds, Set<String> artMeshIds, Set<String> parameterIds) {
+        /**
+         * Defensively copies all selected ID sets.
+         *
+         * @param partIds selected part IDs
+         * @param deformerIds selected deformer IDs
+         * @param artMeshIds selected ArtMesh IDs
+         * @param parameterIds selected parameter IDs
+         */
         public SelectionFilter {
             partIds = Set.copyOf(Objects.requireNonNull(partIds, "partIds"));
             deformerIds = Set.copyOf(Objects.requireNonNull(deformerIds, "deformerIds"));
@@ -82,10 +110,22 @@ public final class RenamePlanner {
             parameterIds = Set.copyOf(Objects.requireNonNull(parameterIds, "parameterIds"));
         }
 
+        /**
+         * Returns an empty selection filter.
+         *
+         * @return empty filter
+         */
         public static SelectionFilter empty() {
             return new SelectionFilter(Set.of(), Set.of(), Set.of(), Set.of());
         }
 
+        /**
+         * Builds a selection filter from a host selection summary and naming index.
+         *
+         * @param summary host selection summary
+         * @param index model naming index
+         * @return resolved selection filter
+         */
         public static SelectionFilter fromSummary(final SelectionSummary summary, final ModelNamingIndex index) {
             if (summary == null || index == null) return empty();
             final Set<String> allPartIds = new HashSet<>();
@@ -112,10 +152,22 @@ public final class RenamePlanner {
             return new SelectionFilter(parts, deformers, artMeshes, parameters);
         }
 
+        /**
+         * Returns whether no objects are selected.
+         *
+         * @return {@code true} when all sets are empty
+         */
         public boolean isEmpty() {
             return partIds.isEmpty() && deformerIds.isEmpty() && artMeshIds.isEmpty() && parameterIds.isEmpty();
         }
 
+        /**
+         * Returns whether the given object is selected.
+         *
+         * @param kind object family
+         * @param id object identifier
+         * @return {@code true} if selected
+         */
         public boolean contains(final TargetKind kind, final String id) {
             return switch (kind) {
                 case PART -> partIds.contains(id);
@@ -126,7 +178,21 @@ public final class RenamePlanner {
         }
     }
 
-    /** Composable rule-based rename configuration. */
+    /**
+     * Composable rule-based rename configuration.
+     *
+     * @param find search text or regex
+     * @param replace replacement text
+     * @param regex whether {@code find} is a regular expression
+     * @param caseSensitive whether matching is case-sensitive
+     * @param addPrefix prefix to prepend
+     * @param addSuffix suffix to append
+     * @param removePrefix prefix to strip if present
+     * @param removeSuffix suffix to strip if present
+     * @param trimStart code points to trim from the start
+     * @param trimEnd code points to trim from the end
+     * @param caseMode case conversion mode
+     */
     public record RuleConfig(
             String find,
             String replace,
@@ -139,6 +205,21 @@ public final class RenamePlanner {
             int trimStart,
             int trimEnd,
             CaseMode caseMode) {
+        /**
+         * Normalizes null fields and negative trim counts.
+         *
+         * @param find search text or regex
+         * @param replace replacement text
+         * @param regex whether {@code find} is a regular expression
+         * @param caseSensitive whether matching is case-sensitive
+         * @param addPrefix prefix to prepend
+         * @param addSuffix suffix to append
+         * @param removePrefix prefix to strip if present
+         * @param removeSuffix suffix to strip if present
+         * @param trimStart code points to trim from the start
+         * @param trimEnd code points to trim from the end
+         * @param caseMode case conversion mode
+         */
         public RuleConfig {
             find = find == null ? "" : find;
             replace = replace == null ? "" : replace;
@@ -151,12 +232,26 @@ public final class RenamePlanner {
             caseMode = caseMode == null ? CaseMode.NONE : caseMode;
         }
 
+        /**
+         * Returns a default no-op rule configuration.
+         *
+         * @return default rule configuration
+         */
         public static RuleConfig defaults() {
             return new RuleConfig("", "", false, true, "", "", "", "", 0, 0, CaseMode.NONE);
         }
     }
 
-    /** One unified preview row across any supported object kind. */
+    /**
+     * One unified preview row across any supported object kind.
+     *
+     * @param kind object family
+     * @param id object identifier
+     * @param rotationDeformer whether a deformer is a rotation deformer
+     * @param original current object name
+     * @param target proposed object name
+     * @param error validation error state
+     */
     public record UnifiedRow(
             TargetKind kind,
             String id,
@@ -164,6 +259,16 @@ public final class RenamePlanner {
             String original,
             String target,
             ValidationError error) {
+        /**
+         * Validates required fields and defaults null validation errors.
+         *
+         * @param kind object family
+         * @param id object identifier
+         * @param rotationDeformer whether a deformer is a rotation deformer
+         * @param original current object name
+         * @param target proposed object name
+         * @param error validation error state
+         */
         public UnifiedRow {
             kind = Objects.requireNonNull(kind, "kind");
             id = Objects.requireNonNull(id, "id");
@@ -172,18 +277,22 @@ public final class RenamePlanner {
             error = error == null ? ValidationError.NONE : error;
         }
 
+        /** @return {@code true} when target differs from original */
         public boolean changed() {
             return !original.equals(target);
         }
 
+        /** @return {@code true} when the proposed name has no validation error */
         public boolean valid() {
             return error == ValidationError.NONE;
         }
 
+        /** @return composite key uniquely identifying this row */
         public String uniqueKey() {
             return kind.name() + ":" + id;
         }
 
+        /** @return Cubism icon representing this row's object kind */
         public CubismIcon icon() {
             return switch (kind) {
                 case PART -> CubismIcon.PART;
@@ -193,6 +302,7 @@ public final class RenamePlanner {
             };
         }
 
+        /** @return localization key for this row's object type label */
         public String typeKey() {
             return switch (kind) {
                 case PART -> "type.part";
@@ -202,6 +312,7 @@ public final class RenamePlanner {
             };
         }
 
+        /** @return SDK {@link ObjectRename} descriptor for this row */
         public ObjectRename toObjectRename() {
             return switch (kind) {
                 case PART -> ObjectRename.part(id, original, target);
@@ -212,7 +323,16 @@ public final class RenamePlanner {
         }
     }
 
-    /** Complete planner input for one preview computation. */
+    /**
+     * Complete planner input for one preview computation.
+     *
+     * @param mode workbench operating mode
+     * @param baseNameMode auto-derive base-name mode
+     * @param kinds target object kinds
+     * @param scope candidate scope filter
+     * @param rule rule pipeline configuration
+     * @param onlyChanged whether to show only changed or invalid rows
+     */
     public record PlanRequest(
             Mode mode,
             BaseNameMode baseNameMode,
@@ -220,6 +340,16 @@ public final class RenamePlanner {
             Scope scope,
             RuleConfig rule,
             boolean onlyChanged) {
+        /**
+         * Normalizes null fields to their defaults.
+         *
+         * @param mode workbench operating mode
+         * @param baseNameMode auto-derive base-name mode
+         * @param kinds target object kinds
+         * @param scope candidate scope filter
+         * @param rule rule pipeline configuration
+         * @param onlyChanged whether to show only changed or invalid rows
+         */
         public PlanRequest {
             mode = mode == null ? Mode.AUTO_DERIVE : mode;
             baseNameMode = baseNameMode == null ? BaseNameMode.MINIMAL_COMMON : baseNameMode;
@@ -228,6 +358,7 @@ public final class RenamePlanner {
             rule = rule == null ? RuleConfig.defaults() : rule;
         }
 
+        /** @return default plan request */
         public static PlanRequest defaultRequest() {
             return new PlanRequest(
                     Mode.AUTO_DERIVE,
@@ -239,33 +370,75 @@ public final class RenamePlanner {
         }
     }
 
-    /** Output of one unified preview computation. */
+    /**
+     * Output of one unified preview computation.
+     *
+     * @param rows visible preview rows
+     * @param matchedCount total matched objects
+     * @param changedCount total objects with changed names
+     * @param invalidCount total objects with invalid target names
+     * @param regexError regex syntax or replacement error, if any
+     */
     public record PlanResult(
             List<UnifiedRow> rows, int matchedCount, int changedCount, int invalidCount, Optional<String> regexError) {
+        /**
+         * Defensively copies rows and normalizes null regex errors.
+         *
+         * @param rows visible preview rows
+         * @param matchedCount total matched objects
+         * @param changedCount total objects with changed names
+         * @param invalidCount total objects with invalid target names
+         * @param regexError regex syntax or replacement error, if any
+         */
         public PlanResult {
             rows = List.copyOf(Objects.requireNonNull(rows, "rows"));
             regexError = regexError == null ? Optional.empty() : regexError;
         }
 
+        /** @return {@code true} if a regex error or invalid target name exists */
         public boolean hasError() {
             return regexError.isPresent() || invalidCount > 0;
         }
     }
 
-    /** One preview row: the deformer, its kind, its current name and the proposed name. */
+    /**
+     * One preview row: the deformer, its kind, its current name and the proposed name.
+     *
+     * @param id deformer identifier
+     * @param rotation whether this is a rotation deformer
+     * @param original current deformer name
+     * @param target proposed deformer name
+     */
     public record Row(DeformerId id, boolean rotation, String original, String target) {
+        /** @return {@code true} when target differs from original */
         public boolean changed() {
             return !original.equals(target);
         }
     }
 
-    /** Both previews a dialog can show, derived from the same index. */
+    /**
+     * Both previews a dialog can show, derived from the same index.
+     *
+     * @param index source naming index
+     * @param rowsByMode precomputed rows keyed by base-name mode
+     */
     public record Preview(ModelNamingIndex index, Map<BaseNameMode, List<Row>> rowsByMode) {
+        /**
+         * Defensively copies the rows-by-mode map.
+         *
+         * @param index source naming index
+         * @param rowsByMode precomputed rows keyed by base-name mode
+         */
         public Preview {
             rowsByMode = Map.copyOf(rowsByMode);
         }
 
-        /** @return the rows for {@code mode}; never null */
+        /**
+         * Returns the precomputed rows for the given base-name mode.
+         *
+         * @param mode base-name derivation mode
+         * @return the rows for {@code mode}; never null
+         */
         public List<Row> rows(final BaseNameMode mode) {
             return rowsByMode.getOrDefault(mode, List.of());
         }
@@ -417,6 +590,12 @@ public final class RenamePlanner {
         }
     }
 
+    /**
+     * Derives the minimal common prefix across non-blank names, falling back to the shortest name.
+     *
+     * @param names candidate names
+     * @return derived base name
+     */
     public static String baseName(final List<String> names) {
         final List<String> clean = names.stream()
                 .map(String::strip)
@@ -435,6 +614,12 @@ public final class RenamePlanner {
         return prefix.isBlank() ? shortest : prefix.strip();
     }
 
+    /**
+     * Compacts axis-suffixed parameter names into a combined suffix string.
+     *
+     * @param names parameter display names
+     * @return compacted suffix string
+     */
     public static String parameterSuffix(final List<String> names) {
         // Only names ending in a single axis are compacted; unrelated names remain intact.
         final Map<String, LinkedHashSet<String>> axes = new LinkedHashMap<>();
@@ -464,7 +649,12 @@ public final class RenamePlanner {
                         .toList());
     }
 
-    /** @return {@code true} when the model naming index contains zero renameable objects */
+    /**
+     * Checks whether the model naming index contains zero renameable objects.
+     *
+     * @param index model naming index
+     * @return {@code true} when the model naming index contains zero renameable objects
+     */
     public static boolean isEmptyIndex(final ModelNamingIndex index) {
         return index.parts().isEmpty()
                 && index.deformers().isEmpty()
@@ -626,6 +816,14 @@ public final class RenamePlanner {
         return new PlanResult(visible, matched, changed, invalid, Optional.empty());
     }
 
+    /**
+     * Applies the configured rename rule pipeline to {@code original}.
+     *
+     * @param original original object name
+     * @param compiledFind compiled find pattern, or {@code null}
+     * @param rule rule pipeline configuration
+     * @return transformed name
+     */
     public static String applyRule(final String original, final Pattern compiledFind, final RuleConfig rule) {
         String current = original;
         // 1. Find & replace
@@ -658,6 +856,14 @@ public final class RenamePlanner {
         return current;
     }
 
+    /**
+     * Trims the specified number of Unicode code points from the start and end of {@code value}.
+     *
+     * @param value input string
+     * @param trimStart code points to remove from the start
+     * @param trimEnd code points to remove from the end
+     * @return trimmed string
+     */
     public static String trimCodePoints(final String value, final int trimStart, final int trimEnd) {
         final int total = value.codePointCount(0, value.length());
         final int startCp = Math.min(Math.max(0, trimStart), total);
@@ -669,6 +875,13 @@ public final class RenamePlanner {
         return value.substring(startIdx, endIdx);
     }
 
+    /**
+     * Applies the requested case conversion to {@code value}.
+     *
+     * @param value input string
+     * @param mode case conversion mode
+     * @return converted string
+     */
     public static String applyCase(final String value, final CaseMode mode) {
         return switch (mode) {
             case NONE -> value;

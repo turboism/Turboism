@@ -19,8 +19,19 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class RenameReadRunner implements AutoCloseable {
 
-    /** Detached snapshot captured off the UI thread. */
+    /**
+     * Detached snapshot captured off the UI thread.
+     *
+     * @param index naming index snapshot
+     * @param selection selection filter captured with the index
+     */
     public record Snapshot(ModelNamingIndex index, RenamePlanner.SelectionFilter selection) {
+        /**
+         * Validates the snapshot fields and normalizes null selection filters.
+         *
+         * @param index naming index snapshot
+         * @param selection selection filter captured with the index
+         */
         public Snapshot {
             Objects.requireNonNull(index, "index");
             selection = selection == null ? RenamePlanner.SelectionFilter.empty() : selection;
@@ -30,13 +41,28 @@ public final class RenameReadRunner implements AutoCloseable {
     /** Reads the active model's naming index and current selection. */
     @FunctionalInterface
     public interface ReadOperation {
+        /**
+         * Reads the naming snapshot from the active model.
+         *
+         * @return captured naming snapshot
+         */
         Snapshot read();
     }
 
     /** Receives one read result, or the failure that ended the read. */
     public interface ResultSink {
+        /**
+         * Delivers a completed snapshot.
+         *
+         * @param snapshot captured naming snapshot
+         */
         void ready(Snapshot snapshot);
 
+        /**
+         * Delivers a failure raised while reading the model.
+         *
+         * @param failure exception thrown during the read
+         */
         void failed(Throwable failure);
     }
 
@@ -46,10 +72,21 @@ public final class RenameReadRunner implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicReference<RenameReadProgress> activeProgress = new AtomicReference<>();
 
+    /**
+     * Creates a runner backed by a dedicated single-thread daemon executor.
+     *
+     * @param operation model read operation
+     */
     public RenameReadRunner(final ReadOperation operation) {
         this(defaultExecutor(), operation);
     }
 
+    /**
+     * Creates a runner using the supplied executor.
+     *
+     * @param executor executor used to run reads
+     * @param operation model read operation
+     */
     public RenameReadRunner(final ExecutorService executor, final ReadOperation operation) {
         this.executor = Objects.requireNonNull(executor, "executor");
         this.operation = Objects.requireNonNull(operation, "operation");

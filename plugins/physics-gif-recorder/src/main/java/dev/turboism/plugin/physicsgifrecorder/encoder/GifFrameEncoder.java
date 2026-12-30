@@ -33,6 +33,13 @@ public final class GifFrameEncoder implements AutoCloseable {
     private final int fps;
     private int frames;
 
+    /**
+     * Opens a new GIF sequence encoder writing to {@code destination}.
+     *
+     * @param destination output GIF file path
+     * @param fps target frames per second
+     * @throws IOException when the output stream cannot be initialized
+     */
     public GifFrameEncoder(final Path destination, final int fps) throws IOException {
         this.fps = fps;
         stream = ImageIO.createImageOutputStream(destination.toFile());
@@ -40,6 +47,12 @@ public final class GifFrameEncoder implements AutoCloseable {
         writer.prepareWriteSequence(null);
     }
 
+    /**
+     * Appends one rendered frame to the GIF sequence.
+     *
+     * @param image frame image to write
+     * @throws IOException when writing the frame fails
+     */
     public void append(final BufferedImage image) throws IOException {
         final var metadata = writer.getDefaultImageMetadata(
                 javax.imageio.ImageTypeSpecifier.createFromRenderedImage(image), writer.getDefaultWriteParam());
@@ -75,6 +88,19 @@ public final class GifFrameEncoder implements AutoCloseable {
         }
     }
 
+    /**
+     * Optimizes or rescales a recorded GIF to fit within the requested size ceiling.
+     *
+     * @param executable Gifsicle executable path
+     * @param source recorded source GIF path
+     * @param output destination GIF path
+     * @param maxBytes maximum output size in bytes, or {@link Long#MAX_VALUE} to skip optimization
+     * @param width target width in pixels
+     * @param height target height in pixels
+     * @param frameCount expected frame count
+     * @throws IOException when optimization or verification fails
+     * @throws InterruptedException when the worker thread is interrupted
+     */
     public static void optimize(
             final String executable,
             final Path source,
@@ -140,6 +166,11 @@ public final class GifFrameEncoder implements AutoCloseable {
             this.executable = executable;
         }
 
+        /**
+         * Returns the executable path that could not be started.
+         *
+         * @return configured optimizer executable
+         */
         public String executable() {
             return executable;
         }
@@ -213,6 +244,13 @@ public final class GifFrameEncoder implements AutoCloseable {
         }
     }
 
+    /**
+     * Verifies that the configured optimizer executable can be invoked.
+     *
+     * @param executable Gifsicle executable path
+     * @throws IOException when the executable cannot be started or exits non-zero
+     * @throws InterruptedException when interrupted while waiting
+     */
     public static void verifyExecutable(final String executable) throws IOException, InterruptedException {
         run(List.of(executable, "--version"));
     }

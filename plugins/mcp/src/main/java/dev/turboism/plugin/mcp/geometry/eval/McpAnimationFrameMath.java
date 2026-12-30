@@ -47,50 +47,74 @@ public final class McpAnimationFrameMath {
 
     /** Read-only view of an animation track used for frame mapping and hierarchy traversal. */
     public interface TrackView {
+        /** @return unique track GUID */
         String guid();
 
+        /** @return animation track kind */
         AnimationTrackKind kind();
 
+        /** @return track start frame in the parent timeline */
         int startFrame();
 
+        /** @return track duration in frames */
         int durationFrames();
 
+        /** @return internal frame offset applied to track evaluation */
         int internalOffset();
 
+        /** @return {@code true} if the track loops past its duration */
         boolean repeat();
 
+        /** @return {@code true} if the track's solo switch is enabled */
         boolean soloSwitch();
 
+        /** @return linked nested scene GUID if this is a scene track */
         Optional<String> linkedSceneGuid();
 
+        /** @return nested scene track settings if present */
         Optional<AnimationSceneTrackSettings> sceneTrackSettings();
 
+        /** @return child tracks nested under this track */
         List<? extends TrackView> children();
     }
 
     /** Read-only view of a Form Animation keyframe. */
     public interface FormKeyframeView {
+        /** @return keyframe frame index */
         int frame();
 
+        /** @return form control points at this keyframe */
         List<AnimationFormPoint> points();
 
+        /** @return optional target visual state at this keyframe */
         Optional<AnimationFormState> targetState();
     }
 
     /** Read-only view of a scalar curve keyframe. */
     public interface ScalarKeyframeView {
+        /** @return keyframe frame index */
         int frame();
 
+        /** @return scalar value at this keyframe if present */
         OptionalDouble value();
 
+        /** @return curve interpolation type leaving this keyframe */
         Optional<AnimationCurveType> curveType();
 
+        /** @return incoming Bezier handle if present */
         Optional<AnimationBezierHandle> inHandle();
 
+        /** @return outgoing Bezier handle if present */
         Optional<AnimationBezierHandle> outHandle();
     }
 
-    /** Evaluates a list of scalar keyframes at the given finite frame. */
+    /**
+     * Evaluates a list of scalar keyframes at the given finite frame.
+     *
+     * @param keyframes ordered scalar keyframes
+     * @param frame finite evaluation frame
+     * @return evaluated scalar value, or empty if no finite keyframes exist
+     */
     public static OptionalDouble evaluateScalarKeyframes(
             final List<? extends ScalarKeyframeView> keyframes, final double frame) {
         if (!Double.isFinite(frame)) {
@@ -143,13 +167,33 @@ public final class McpAnimationFrameMath {
         return OptionalDouble.of(evaluated);
     }
 
-    /** Mapped local track frame and whether it falls inside the track's active range. */
+    /**
+     * Mapped local track frame and whether it falls inside the track's active range.
+     *
+     * @param localFrame mapped local frame coordinate
+     * @param inRange {@code true} if within the track's active range
+     */
     public record TrackFrameMapping(double localFrame, boolean inRange) {}
 
-    /** Mapped nested-scene frame and whether it falls inside the nested scene's active window. */
+    /**
+     * Mapped nested-scene frame and whether it falls inside the nested scene's active window.
+     *
+     * @param nestedFrame mapped frame in the nested scene
+     * @param inRange {@code true} if within the nested scene's active window
+     */
     public record NestedFrameMapping(double nestedFrame, boolean inRange) {}
 
-    /** Interpolated form override payload and whether linear fallback interpolation was used. */
+    /**
+     * Interpolated form override payload and whether linear fallback interpolation was used.
+     *
+     * @param scope form animation scope
+     * @param points interleaved {@code [x0, y0, ...]} points, or {@code null} if absent
+     * @param drawOrder interpolated draw order if present
+     * @param opacity interpolated opacity if present
+     * @param multiplyColor interpolated multiply tint if present
+     * @param screenColor interpolated screen tint if present
+     * @param linearlyInterpolated {@code true} if linear interpolation between keyframes was used
+     */
     public record InterpolatedFormResult(
             AnimationFormScope scope,
             float[] points,
@@ -159,7 +203,13 @@ public final class McpAnimationFrameMath {
             Optional<Color> screenColor,
             boolean linearlyInterpolated) {}
 
-    /** Maps a scene frame into a track's local frame coordinates. */
+    /**
+     * Maps a scene frame into a track's local frame coordinates.
+     *
+     * @param track track metadata view
+     * @param sceneFrame evaluation frame in the parent scene
+     * @return local frame mapping and active-range status
+     */
     public static TrackFrameMapping mapTrackFrame(final TrackView track, final double sceneFrame) {
         if (track.kind() == AnimationTrackKind.GROUP || track.kind() == AnimationTrackKind.SCENE) {
             return new TrackFrameMapping(sceneFrame, true);
@@ -184,7 +234,18 @@ public final class McpAnimationFrameMath {
         return new TrackFrameMapping(sceneFrame + offset, true);
     }
 
-    /** Maps a parent scene frame into a nested scene's frame coordinates. */
+    /**
+     * Maps a parent scene frame into a nested scene's frame coordinates.
+     *
+     * @param track scene track metadata view
+     * @param nestedStartFrame nested scene start frame
+     * @param nestedDurationFrames nested scene duration in frames
+     * @param nestedWorkspaceStartFrame nested workspace start frame
+     * @param nestedWorkspaceEndFrame nested workspace end frame
+     * @param parentFrame evaluation frame in the parent scene
+     * @param timeRemapEvaluator evaluator for time-remap attribute curves
+     * @return nested frame mapping and active-window status
+     */
     public static NestedFrameMapping mapNestedSceneFrame(
             final TrackView track,
             final int nestedStartFrame,
@@ -252,7 +313,17 @@ public final class McpAnimationFrameMath {
         return new NestedFrameMapping(windowStart + elapsed, true);
     }
 
-    /** Computes fade-in and fade-out weight in {@code [0, 1]} for an attribute at {@code localFrame}. */
+    /**
+     * Computes fade-in and fade-out weight in {@code [0, 1]} for an attribute at {@code localFrame}.
+     *
+     * @param fps timeline frames per second
+     * @param trackStartFrame track start frame
+     * @param trackDurationFrames track duration in frames
+     * @param fadeInMillis optional fade-in duration in milliseconds
+     * @param fadeOutMillis optional fade-out duration in milliseconds
+     * @param localFrame local evaluation frame
+     * @return clamped fade weight in {@code [0, 1]}
+     */
     public static double computeFadeWeight(
             final double fps,
             final int trackStartFrame,
@@ -286,7 +357,14 @@ public final class McpAnimationFrameMath {
         return Math.max(0.0, Math.min(1.0, weight));
     }
 
-    /** Interpolates a form animation object track at the given frame. */
+    /**
+     * Interpolates a form animation object track at the given frame.
+     *
+     * @param scope form animation scope
+     * @param keys ordered form keyframes
+     * @param frame evaluation frame
+     * @return interpolated form result, or {@code null} if {@code keys} is empty
+     */
     public static InterpolatedFormResult interpolateFormTrack(
             final AnimationFormScope scope, final List<? extends FormKeyframeView> keys, final double frame) {
         if (keys.isEmpty()) {
@@ -348,7 +426,16 @@ public final class McpAnimationFrameMath {
         return new InterpolatedFormResult(scope, blendedPoints, drawOrder, opacity, multiply, screen, true);
     }
 
-    /** Marks earlier applied/approximated writes on the same channel as overridden. */
+    /**
+     * Marks earlier applied/approximated writes on the same channel as overridden.
+     *
+     * @param raw ordered channel contribution entries
+     * @param reasonExtractor extracts the contribution reason string
+     * @param channelKeyExtractor extracts the channel identity key
+     * @param withReason produces a copy of an entry with an updated reason
+     * @param <C> contribution entry type
+     * @return updated list with superseded writes marked as overridden
+     */
     public static <C> List<C> finalizeOverrideReasons(
             final List<C> raw,
             final Function<C, String> reasonExtractor,
@@ -378,7 +465,15 @@ public final class McpAnimationFrameMath {
         return result;
     }
 
-    /** Determines the highest-priority skip reason for a track, or {@code null} if active. */
+    /**
+     * Determines the highest-priority skip reason for a track, or {@code null} if active.
+     *
+     * @param filteredOut {@code true} if excluded by selection filter
+     * @param muted {@code true} if muted directly or via an ancestor
+     * @param hidden {@code true} if hidden directly or via an ancestor
+     * @param inRange {@code true} if the evaluation frame is within the track's active range
+     * @return skip reason constant, or {@code null} if the track is active
+     */
     public static String determineSkipReason(
             final boolean filteredOut, final boolean muted, final boolean hidden, final boolean inRange) {
         if (filteredOut) {
@@ -396,7 +491,12 @@ public final class McpAnimationFrameMath {
         return null;
     }
 
-    /** Returns whether any track in the hierarchy has {@code soloSwitch} enabled. */
+    /**
+     * Returns whether any track in the hierarchy has {@code soloSwitch} enabled.
+     *
+     * @param tracks root tracks to inspect
+     * @return {@code true} if any track or descendant has solo enabled
+     */
     public static boolean hasAnySoloTrack(final List<? extends TrackView> tracks) {
         for (TrackView track : tracks) {
             if (track.soloSwitch() || hasAnySoloTrack(track.children())) {
@@ -406,7 +506,12 @@ public final class McpAnimationFrameMath {
         return false;
     }
 
-    /** Returns whether any descendant of {@code track} has {@code soloSwitch} enabled. */
+    /**
+     * Returns whether any descendant of {@code track} has {@code soloSwitch} enabled.
+     *
+     * @param track parent track whose descendants are inspected
+     * @return {@code true} if any descendant has solo enabled
+     */
     public static boolean subtreeHasSolo(final TrackView track) {
         for (TrackView child : track.children()) {
             if (child.soloSwitch() || subtreeHasSolo(child)) {
@@ -416,7 +521,16 @@ public final class McpAnimationFrameMath {
         return false;
     }
 
-    /** Returns whether any descendant or nested scene track matches the filter's allow-list. */
+    /**
+     * Returns whether any descendant or nested scene track matches the filter's allow-list.
+     *
+     * @param nestedSceneTracksByGuid resolves tracks for a linked nested scene GUID
+     * @param matchesOnlyDirect predicate testing a track GUID and path against the allow-list
+     * @param track current track being searched
+     * @param trackPath hierarchical path to {@code track}
+     * @param visitedScenes scene GUIDs already visited to prevent cycles
+     * @return {@code true} if any descendant or nested scene track matches
+     */
     public static boolean subtreeMatchesOnly(
             final Function<String, List<? extends TrackView>> nestedSceneTracksByGuid,
             final BiPredicate<String, String> matchesOnlyDirect,
@@ -456,7 +570,12 @@ public final class McpAnimationFrameMath {
         return false;
     }
 
-    /** Clamps a float into {@code [0, 1]}, mapping non-finite values to {@code 1.0F}. */
+    /**
+     * Clamps a float into {@code [0, 1]}, mapping non-finite values to {@code 1.0F}.
+     *
+     * @param value input float value
+     * @return clamped value in {@code [0, 1]}
+     */
     public static float clamp01(final float value) {
         if (!Float.isFinite(value)) {
             return 1.0F;

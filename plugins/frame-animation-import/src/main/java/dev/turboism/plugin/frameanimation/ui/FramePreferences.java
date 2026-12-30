@@ -61,7 +61,9 @@ public final class FramePreferences {
                 bridge.readOptional(key.name()).ifPresent(value -> cache.put(key, value));
             }
         } catch (RuntimeException | Error failure) {
+            // @containment-exempt: ScopedPropertiesBridge closes write and read before rethrow with fatal prioritized
             bridge.closeAndRethrow(failure);
+            throw failure;
         }
     }
 

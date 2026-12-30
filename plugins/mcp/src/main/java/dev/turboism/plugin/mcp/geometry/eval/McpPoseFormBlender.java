@@ -23,10 +23,23 @@ public final class McpPoseFormBlender {
 
     private McpPoseFormBlender() {}
 
-    /** Blended Part visual attributes prior to hierarchy propagation. */
+    /**
+     * Blended Part visual attributes prior to hierarchy propagation.
+     *
+     * @param opacity blended opacity
+     * @param multiplyColor blended multiply color
+     * @param screenColor blended screen color
+     */
     public record BlendedPart(double opacity, Color multiplyColor, Color screenColor) {}
 
-    /** Blends weighted Part forms into opacity and tint colors. */
+    /**
+     * Blends weighted Part forms into opacity and tint colors.
+     *
+     * @param weighted weighted Part forms
+     * @param fallbackMultiply fallback multiply color when no form specifies one
+     * @param fallbackScreen fallback screen color when no form specifies one
+     * @return blended Part attributes
+     */
     public static BlendedPart blendPartForms(
             final List<? extends WeightedEntry<PartAuthoringSnapshot.Form>> weighted,
             final Color fallbackMultiply,
@@ -70,7 +83,15 @@ public final class McpPoseFormBlender {
         return new BlendedPart(accOp, multiply, screen);
     }
 
-    /** Applies Part BlendShape morph contributions additively. */
+    /**
+     * Applies Part BlendShape morph contributions additively.
+     *
+     * @param initialOpacity starting opacity
+     * @param initialMultiply starting multiply color
+     * @param initialScreen starting screen color
+     * @param contribs additive morph contributions
+     * @return morphed Part attributes
+     */
     public static BlendedPart applyPartMorphs(
             final double initialOpacity,
             final Color initialMultiply,
@@ -99,18 +120,50 @@ public final class McpPoseFormBlender {
                 applyColorDelta(initialScreen, scrDelta, 0.0F));
     }
 
-    /** Blended ArtMesh drawable form attributes prior to hierarchy propagation. */
+    /**
+     * Blended ArtMesh drawable form attributes prior to hierarchy propagation.
+     *
+     * @param positions interleaved {@code [x0, y0, ...]} vertex positions
+     * @param drawOrder blended draw order
+     * @param opacity blended opacity
+     * @param multiplyColor blended multiply color
+     * @param screenColor blended screen color
+     */
     public record BlendedDrawable(
             float[] positions, int drawOrder, double opacity, Color multiplyColor, Color screenColor) {}
 
-    /** Blended ArtPath form attributes prior to deformer transformation. */
+    /**
+     * Blended ArtPath form attributes prior to deformer transformation.
+     *
+     * @param points blended control points
+     * @param drawOrder blended draw order
+     * @param opacity blended opacity
+     * @param multiplyColor blended multiply color
+     * @param screenColor blended screen color
+     */
     public record BlendedArtPath(
             List<ArtPathPoint> points, int drawOrder, double opacity, Color multiplyColor, Color screenColor) {}
 
-    /** Blended Alias visual attributes prior to hierarchy propagation. */
+    /**
+     * Blended Alias visual attributes prior to hierarchy propagation.
+     *
+     * @param drawOrder blended draw order
+     * @param opacity blended opacity
+     * @param multiplyColor blended multiply color
+     * @param screenColor blended screen color
+     */
     public record BlendedAlias(int drawOrder, double opacity, Color multiplyColor, Color screenColor) {}
 
-    /** Blends weighted ArtMesh forms into positions, draw order, opacity, and tint colors. */
+    /**
+     * Blends weighted ArtMesh forms into positions, draw order, opacity, and tint colors.
+     *
+     * @param weighted weighted ArtMesh forms
+     * @param ellipsePts precomputed elliptical vertex positions, or {@code null} to blend linearly
+     * @param fallbackOpacity fallback opacity when no form specifies one
+     * @param fallbackMultiply fallback multiply color when no form specifies one
+     * @param fallbackScreen fallback screen color when no form specifies one
+     * @return blended ArtMesh drawable attributes
+     */
     public static BlendedDrawable blendDrawableForms(
             final List<? extends WeightedEntry<ArtMeshAuthoringSnapshot.Form>> weighted,
             final float[] ellipsePts,
@@ -183,7 +236,12 @@ public final class McpPoseFormBlender {
         return new BlendedDrawable(positions, drawOrder, opacity, multiply, screen);
     }
 
-    /** Blends only vertex positions from weighted ArtMesh forms. */
+    /**
+     * Blends only vertex positions from weighted ArtMesh forms.
+     *
+     * @param weighted weighted ArtMesh forms
+     * @return interleaved {@code [x0, y0, ...]} blended vertex positions
+     */
     public static float[] blendDrawablePositions(
             final List<? extends WeightedEntry<ArtMeshAuthoringSnapshot.Form>> weighted) {
         final int vertCount = weighted.get(0).form().positions().size();
@@ -204,7 +262,17 @@ public final class McpPoseFormBlender {
         return positions;
     }
 
-    /** Applies ArtMesh BlendShape morph contributions additively to positions, opacity, and tint colors. */
+    /**
+     * Applies ArtMesh BlendShape morph contributions additively to positions, opacity, and tint colors.
+     *
+     * @param positions interleaved vertex positions mutated in place
+     * @param drawOrder drawable draw order
+     * @param initialOpacity starting opacity
+     * @param initialMultiply starting multiply color
+     * @param initialScreen starting screen color
+     * @param contribs additive morph contributions
+     * @return morphed ArtMesh drawable attributes
+     */
     public static BlendedDrawable applyDrawableMorphs(
             final float[] positions,
             final int drawOrder,
@@ -243,7 +311,12 @@ public final class McpPoseFormBlender {
                 applyColorDelta(initialScreen, scrDelta, 0.0F));
     }
 
-    /** Applies ArtMesh BlendShape morph contributions to vertex positions only. */
+    /**
+     * Applies ArtMesh BlendShape morph contributions to vertex positions only.
+     *
+     * @param positions interleaved vertex positions mutated in place
+     * @param contribs additive morph contributions
+     */
     public static void applyDrawablePositionMorphs(
             final float[] positions, final List<? extends MorphDelta<ArtMeshAuthoringSnapshot.Form>> contribs) {
         for (var c : contribs) {
@@ -268,7 +341,16 @@ public final class McpPoseFormBlender {
         }
     }
 
-    /** Blends weighted ArtPath forms into control points, draw order, opacity, and tint colors. */
+    /**
+     * Blends weighted ArtPath forms into control points, draw order, opacity, and tint colors.
+     *
+     * @param weighted weighted ArtPath forms
+     * @param ellipseCoords precomputed elliptical control point coordinates, or {@code null} to blend linearly
+     * @param fallbackOpacity fallback opacity when no form specifies one
+     * @param fallbackMultiply fallback multiply color when no form specifies one
+     * @param fallbackScreen fallback screen color when no form specifies one
+     * @return blended ArtPath attributes
+     */
     public static BlendedArtPath blendArtPathForms(
             final List<? extends WeightedEntry<ArtPathAuthoringSnapshot.Form>> weighted,
             final float[] ellipseCoords,
@@ -360,7 +442,17 @@ public final class McpPoseFormBlender {
         return new BlendedArtPath(pts, drawOrder, opacity, multiply, screen);
     }
 
-    /** Applies ArtPath BlendShape morph contributions additively. */
+    /**
+     * Applies ArtPath BlendShape morph contributions additively.
+     *
+     * @param basePoints starting ArtPath control points
+     * @param drawOrder ArtPath draw order
+     * @param initialOpacity starting opacity
+     * @param initialMultiply starting multiply color
+     * @param initialScreen starting screen color
+     * @param contribs additive morph contributions
+     * @return morphed ArtPath attributes
+     */
     public static BlendedArtPath applyArtPathMorphs(
             final List<ArtPathPoint> basePoints,
             final int drawOrder,
@@ -435,7 +527,15 @@ public final class McpPoseFormBlender {
                 applyColorDelta(initialScreen, scrDelta, 0.0F));
     }
 
-    /** Blends weighted Alias forms into draw order, opacity, and tint colors. */
+    /**
+     * Blends weighted Alias forms into draw order, opacity, and tint colors.
+     *
+     * @param weighted weighted Alias forms
+     * @param fallbackDrawOrder fallback draw order when no form specifies one
+     * @param fallbackMultiply fallback multiply color when no form specifies one
+     * @param fallbackScreen fallback screen color when no form specifies one
+     * @return blended Alias attributes
+     */
     public static BlendedAlias blendAliasForms(
             final List<? extends WeightedEntry<AliasAuthoringSnapshot.Form>> weighted,
             final int fallbackDrawOrder,
@@ -486,7 +586,16 @@ public final class McpPoseFormBlender {
         return new BlendedAlias(drawOrder, accOp, multiply, screen);
     }
 
-    /** Applies Alias BlendShape morph contributions additively. */
+    /**
+     * Applies Alias BlendShape morph contributions additively.
+     *
+     * @param drawOrder Alias draw order
+     * @param initialOpacity starting opacity
+     * @param initialMultiply starting multiply color
+     * @param initialScreen starting screen color
+     * @param contribs additive morph contributions
+     * @return morphed Alias attributes
+     */
     public static BlendedAlias applyAliasMorphs(
             final int drawOrder,
             final double initialOpacity,
@@ -517,11 +626,26 @@ public final class McpPoseFormBlender {
                 applyColorDelta(initialScreen, scrDelta, 0.0F));
     }
 
-    /** Blended RotationDeformer form and visual attributes. */
+    /**
+     * Blended RotationDeformer form and visual attributes.
+     *
+     * @param form blended rotation deformer form
+     * @param opacity blended opacity
+     * @param multiplyColor blended multiply color
+     * @param screenColor blended screen color
+     */
     public record BlendedRotationDeformer(
             RotationDeformerForm form, double opacity, Color multiplyColor, Color screenColor) {}
 
-    /** Blends weighted RotationDeformer forms into a single form, opacity, and tint colors. */
+    /**
+     * Blends weighted RotationDeformer forms into a single form, opacity, and tint colors.
+     *
+     * @param weighted weighted RotationDeformer forms
+     * @param fallbackOpacity fallback opacity when no form specifies one
+     * @param fallbackMultiply fallback multiply color when no form specifies one
+     * @param fallbackScreen fallback screen color when no form specifies one
+     * @return blended RotationDeformer form and visual attributes
+     */
     public static BlendedRotationDeformer blendRotationDeformerForms(
             final List<? extends WeightedEntry<RotationAuthoringSnapshot.Form>> weighted,
             final double fallbackOpacity,

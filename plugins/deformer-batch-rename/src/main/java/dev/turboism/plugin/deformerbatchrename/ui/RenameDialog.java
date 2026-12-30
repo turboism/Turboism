@@ -76,6 +76,13 @@ public final class RenameDialog {
     /** Receives the outcome when the workbench closes via Confirm or Cancel. */
     @FunctionalInterface
     public interface Callback {
+        /**
+         * Called when the workbench closes.
+         *
+         * @param accepted whether the user confirmed the rename
+         * @param finalRequest final rename request configuration
+         * @param selectedRows rows selected to be applied
+         */
         void onClose(
                 boolean accepted, RenamePlanner.PlanRequest finalRequest, List<RenamePlanner.UnifiedRow> selectedRows);
     }
@@ -139,6 +146,16 @@ public final class RenameDialog {
         private RenamePlanner.PlanResult currentResult =
                 new RenamePlanner.PlanResult(List.of(), 0, 0, 0, Optional.empty());
 
+        /**
+         * Creates a new batch-rename workbench dialog.
+         *
+         * @param i18n localization bundle
+         * @param uiResources UI icon resource service
+         * @param index naming index snapshot
+         * @param selection active selection filter
+         * @param initialRequest initial request configuration
+         * @param callback completion callback invoked on close
+         */
         public WorkbenchDialog(
                 final PluginLocalization i18n,
                 final UiResourceService uiResources,
@@ -768,6 +785,11 @@ public final class RenameDialog {
             confirmButton.setEnabled(!currentResult.hasError() && selectedCount > 0);
         }
 
+        /**
+         * Returns the currently selected valid rename rows.
+         *
+         * @return immutable list of selected rows
+         */
         public List<RenamePlanner.UnifiedRow> selectedRows() {
             final List<RenamePlanner.UnifiedRow> out = new ArrayList<>();
             for (RenamePlanner.UnifiedRow row : currentResult.rows()) {
@@ -798,6 +820,11 @@ public final class RenameDialog {
             return modeAutoButton;
         }
 
+        /**
+         * Returns the rule-mode radio button.
+         *
+         * @return rule-mode radio button
+         */
         public JRadioButton modeRuleButton() {
             return modeRuleButton;
         }
@@ -830,14 +857,29 @@ public final class RenameDialog {
             return onlyChangedBox;
         }
 
+        /**
+         * Returns the find pattern field.
+         *
+         * @return find text field
+         */
         public JTextField findField() {
             return findField;
         }
 
+        /**
+         * Returns the replacement text field.
+         *
+         * @return replace text field
+         */
         public JTextField replaceField() {
             return replaceField;
         }
 
+        /**
+         * Returns the regular-expression toggle checkbox.
+         *
+         * @return regex checkbox
+         */
         public JCheckBox regexBox() {
             return regexBox;
         }
@@ -850,6 +892,11 @@ public final class RenameDialog {
             return addSuffixField;
         }
 
+        /**
+         * Returns the confirm action button.
+         *
+         * @return confirm button
+         */
         public JButton confirmButton() {
             return confirmButton;
         }
@@ -862,6 +909,11 @@ public final class RenameDialog {
             return summaryLabel;
         }
 
+        /**
+         * Returns the validation error label.
+         *
+         * @return error label
+         */
         public JLabel errorLabel() {
             return errorLabel;
         }

@@ -230,7 +230,12 @@ public final class RecentProjectCardViewFactory {
                 .orElse(false);
     }
 
-    /** Builds the type-filter dropdown options. */
+    /**
+     * Builds the type-filter dropdown options.
+     *
+     * @param localization localization bundle
+     * @return immutable list of dropdown options
+     */
     public static List<PanelView.Option> typeFilterOptions(final PluginLocalization localization) {
         return List.of(
                 PanelView.option("all", localization.text("board.filter.type.all", "All Projects")),
@@ -238,7 +243,17 @@ public final class RecentProjectCardViewFactory {
                 PanelView.option("animation", localization.text("board.filter.type.animation", "Animations (.can3)")));
     }
 
-    /** Builds an icon-only button or text fallback when the bundled icon mask is missing. */
+    /**
+     * Builds an icon-only button or text fallback when the bundled icon mask is missing.
+     *
+     * @param sourceId control source identifier
+     * @param iconName bundled icon resource name
+     * @param actionId action identifier dispatched on click
+     * @param tooltip localized button tooltip and fallback label
+     * @param icons icon cache keyed by icon name
+     * @param logger plugin logger
+     * @return icon button or fallback text button view
+     */
     public static PanelView iconControl(
             final String sourceId,
             final String iconName,
@@ -252,7 +267,13 @@ public final class RecentProjectCardViewFactory {
                 : PanelView.iconButton(sourceId, icon, tooltip, actionId);
     }
 
-    /** Loads a bundled Lucide icon PNG mask from plugin resources. */
+    /**
+     * Loads a bundled Lucide icon PNG mask from plugin resources.
+     *
+     * @param name icon resource base name
+     * @param logger plugin logger
+     * @return raw PNG bytes, or an empty array when unavailable
+     */
     public static byte[] loadIcon(final String name, final PluginLogger logger) {
         final String path = "/icons/lucide/" + name + ".png";
         try (InputStream stream = RecentProjectCardViewFactory.class.getResourceAsStream(path)) {
@@ -267,7 +288,28 @@ public final class RecentProjectCardViewFactory {
         }
     }
 
-    /** Builds the board header controls row. */
+    /**
+     * Builds the board header controls row.
+     *
+     * @param localization localization bundle
+     * @param searchActionId action ID for search input updates
+     * @param searchQuery current search query text
+     * @param filterSearchWidth preferred width of the search field
+     * @param typeFilterActionId action ID for type-filter selection changes
+     * @param typeFilterValue currently selected type-filter value
+     * @param filterTypeWidth preferred width of the type-filter dropdown
+     * @param headerControlHeight preferred height of header controls
+     * @param canCreateNewProject whether creating a new model project is enabled
+     * @param createIconName icon name for the create-model button
+     * @param createActionId action ID for creating a new model project
+     * @param canCreateAnimationProject whether creating a new animation project is enabled
+     * @param createAnimationIconName icon name for the create-animation button
+     * @param createAnimationActionId action ID for creating a new animation project
+     * @param layoutControl layout-toggle control view
+     * @param icons icon cache keyed by icon name
+     * @param logger plugin logger
+     * @return header controls row view
+     */
     public static PanelView headerControls(
             final PluginLocalization localization,
             final String searchActionId,
