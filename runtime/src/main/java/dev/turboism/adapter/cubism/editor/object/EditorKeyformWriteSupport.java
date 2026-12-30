@@ -33,8 +33,6 @@ public final class EditorKeyformWriteSupport {
     /** Internal adapter constant for screen color alias. */
     public static final String SCREEN_COLOR_ALIAS = "cubism.editor-model.drawable-form.screen-color";
 
-    private static final String DRAW_ORDER_SET_ALIAS = "cubism.editor-model.drawable-form.set-draw-order";
-    private static final String OPACITY_SET_ALIAS = "cubism.editor-model.drawable-form.set-opacity";
     private static final String NULL_COLOR_MESSAGE = "stored drawable color is null";
 
     /**

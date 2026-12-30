@@ -1,0 +1,90 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.timeline.attribute",
+  "className": "GeneratedTimelineAttributePropertiesCallSites",
+  "description": "Prebound host call sites, field handles, and class checks for animation attribute property reads and writes.",
+  "strictAccessors": true,
+  "entries": {
+    "attrFreezeMode": {
+      "alias": "cubism.editor-model.attr.freeze-mode",
+      "kind": "method",
+      "optional": true
+    },
+    "attrShyMode": {
+      "alias": "cubism.editor-model.attr.shy-mode",
+      "kind": "method",
+      "optional": true
+    },
+    "attrSetShyMode": {
+      "alias": "cubism.editor-model.attr.set-shy-mode",
+      "kind": "method",
+      "optional": true
+    },
+    "attrAdaptType": {
+      "alias": "cubism.editor-model.attr.adapt-type",
+      "kind": "method",
+      "optional": true
+    },
+    "attrSetAdaptType": {
+      "alias": "cubism.editor-model.attr.set-adapt-type",
+      "kind": "method",
+      "optional": true
+    },
+    "attrAdaptTypeClass": {
+      "alias": "cubism.editor-model.attr-adapt-type.class",
+      "kind": "class",
+      "optional": true
+    },
+    "attrAdaptTypeUndefined": {
+      "alias": "cubism.editor-model.attr-adapt-type.undefined",
+      "kind": "staticField",
+      "optional": true
+    },
+    "attrAdaptTypeAbsolute": {
+      "alias": "cubism.editor-model.attr-adapt-type.absolute",
+      "kind": "staticField",
+      "optional": true
+    },
+    "attrAdaptTypeRelative": {
+      "alias": "cubism.editor-model.attr-adapt-type.relative",
+      "kind": "staticField",
+      "optional": true
+    },
+    "attrFSetReadOnly": {
+      "alias": "cubism.editor-model.attr-f.set-read-only",
+      "kind": "method",
+      "optional": true
+    },
+    "attrFRepeat": {
+      "alias": "cubism.editor-model.attr-f.repeat",
+      "kind": "method",
+      "optional": true
+    },
+    "attrFSetRepeat": {
+      "alias": "cubism.editor-model.attr-f.set-repeat",
+      "kind": "method",
+      "optional": true
+    },
+    "attrFRepeatMin": {
+      "alias": "cubism.editor-model.attr-f.repeat-min",
+      "kind": "method",
+      "optional": true
+    },
+    "attrFSetRepeatMin": {
+      "alias": "cubism.editor-model.attr-f.set-repeat-min",
+      "kind": "method",
+      "optional": true
+    },
+    "attrFRepeatMax": {
+      "alias": "cubism.editor-model.attr-f.repeat-max",
+      "kind": "method",
+      "optional": true
+    },
+    "attrFSetRepeatMax": {
+      "alias": "cubism.editor-model.attr-f.set-repeat-max",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

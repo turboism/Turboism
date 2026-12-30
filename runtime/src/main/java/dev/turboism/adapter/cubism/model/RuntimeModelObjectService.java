@@ -25,6 +25,12 @@ import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
+import dev.turboism.sdk.cubism.service.query.ModelObjectDeletePreview;
+import dev.turboism.sdk.cubism.service.query.ModelObjectDeletePreviewRequest;
+import dev.turboism.sdk.cubism.service.query.ModelObjectReferenceGraph;
+import dev.turboism.sdk.cubism.service.query.ModelObjectStateToken;
+import dev.turboism.sdk.cubism.service.query.ModelReferencePage;
+import dev.turboism.sdk.cubism.service.query.ModelReferenceQuery;
 import dev.turboism.sdk.permission.PermissionIds;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -46,6 +52,7 @@ public final class RuntimeModelObjectService implements ModelObjectService {
     private final BooleanSupplier activeScope;
     private final RuntimeModelObjectCreateProvider createProvider;
     private final ModelObjectLifecycleEvents lifecycleEvents;
+    private final Supplier<Optional<ModelObjectStateToken>> stateTokenSupplier;
 
     /**
      * Creates a new {@code RuntimeModelObjectService} instance.
@@ -58,7 +65,7 @@ public final class RuntimeModelObjectService implements ModelObjectService {
             final CubismModelAccess modelAccess,
             final PermissionChecker permissions,
             final BooleanSupplier activeScope) {
-        this(modelAccess, permissions, activeScope, new ModelObjectLifecycleEvents());
+        this(modelAccess, permissions, activeScope, new ModelObjectLifecycleEvents(), Optional::empty);
     }
 
     /**
@@ -74,11 +81,31 @@ public final class RuntimeModelObjectService implements ModelObjectService {
             final PermissionChecker permissions,
             final BooleanSupplier activeScope,
             final ModelObjectLifecycleEvents lifecycleEvents) {
+        this(modelAccess, permissions, activeScope, lifecycleEvents, Optional::empty);
+    }
+
+    /**
+     * Creates a model-object service with explicit lifecycle event publishing and compare-and-swap
+     * state token capture for read-only previews.
+     *
+     * @param modelAccess backing Cubism model access
+     * @param permissions permission checker for model-object operations
+     * @param activeScope supplier indicating whether the plugin scope is active
+     * @param lifecycleEvents lifecycle event publisher for model-object mutations
+     * @param stateTokenSupplier supplier of the active document/model/history state token
+     */
+    public RuntimeModelObjectService(
+            final CubismModelAccess modelAccess,
+            final PermissionChecker permissions,
+            final BooleanSupplier activeScope,
+            final ModelObjectLifecycleEvents lifecycleEvents,
+            final Supplier<Optional<ModelObjectStateToken>> stateTokenSupplier) {
         this.modelAccess = Objects.requireNonNull(modelAccess, "modelAccess");
         this.permissions = Objects.requireNonNull(permissions, "permissions");
         this.activeScope = Objects.requireNonNull(activeScope, "activeScope");
         this.createProvider = modelAccess instanceof RuntimeModelObjectCreateProvider provider ? provider : null;
         this.lifecycleEvents = Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
+        this.stateTokenSupplier = Objects.requireNonNull(stateTokenSupplier, "stateTokenSupplier");
     }
 
     @Override
@@ -90,6 +117,25 @@ public final class RuntimeModelObjectService implements ModelObjectService {
     public List<ModelObjectDescriptor> list() {
         requireRead("modelObjects.list");
         return translate("List model objects", () -> list(activeModel()));
+    }
+
+    @Override
+    public ModelObjectDeletePreview previewDelete(final ModelObjectDeletePreviewRequest request) {
+        requireRead("modelObjects.previewDelete");
+        final ModelObjectDeletePreviewRequest checked = Objects.requireNonNull(request, "request");
+        return translate("Preview delete model object", () -> {
+            final Optional<ModelObjectStateToken> token = captureStateToken();
+            return ModelObjectReferenceGraph.fromModel(activeModel()).previewDelete(checked, token);
+        });
+    }
+
+    @Override
+    public ModelReferencePage queryRelations(final ModelReferenceQuery query) {
+        requireRead("modelObjects.queryRelations");
+        final ModelReferenceQuery checked = Objects.requireNonNull(query, "query");
+        return translate(
+                "Query model object relations",
+                () -> ModelObjectReferenceGraph.fromModel(activeModel()).queryRelations(checked));
     }
 
     @Override
@@ -726,6 +772,11 @@ public final class RuntimeModelObjectService implements ModelObjectService {
 
     private CubismModel activeModel() {
         return Objects.requireNonNull(modelAccess.active(), "active model");
+    }
+
+    private Optional<ModelObjectStateToken> captureStateToken() {
+        final Optional<ModelObjectStateToken> supplied = stateTokenSupplier.get();
+        return supplied == null ? Optional.empty() : supplied;
     }
 
     private void requireRead(final String operation) {

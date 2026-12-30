@@ -20,17 +20,7 @@ import java.util.Set;
 /** Reads the stored selection copies instead of consulting the editor's current selection. */
 final class NativeSelectionProjection {
 
-    private static final String PRE_SELECTION = "cubism.editor-history.semantic.entry.pre-selection";
-    private static final String POST_SELECTION = "cubism.editor-history.semantic.entry.post-selection";
     private static final String SNAPSHOT_CLASS = "cubism.editor-history.semantic.selection-snapshot.class";
-    private static final String SNAPSHOT_COPY = "cubism.editor-history.semantic.selection-snapshot.copy";
-    private static final String MESH_SELECTION_CLASS = "cubism.editor-history.semantic.art-mesh-selection.class";
-    private static final String MESH_SELECTION_SOURCE = "cubism.editor-history.semantic.art-mesh-selection.source";
-    private static final String MESH_SELECTION_POINT_SELECTOR =
-            "cubism.editor-history.semantic.art-mesh-selection.point-selector";
-    private static final String SELECTED_POINTS = "cubism.editor-model.point-selector.selected-points";
-    private static final String MESH_POINT_CLASS = "cubism.editor-model.modeling-mesh-point.class";
-    private static final String MESH_POINT_INDEX = "cubism.editor-model.modeling-mesh-point.index";
 
     private static final String OBJECT_SELECTION = "selection";
     private static final String VERTEX_SELECTION = "vertexSelection";

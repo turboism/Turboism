@@ -22,12 +22,6 @@ import java.util.Set;
  */
 final class EditorModelInstanceAccess implements AutoCloseable {
 
-    private static final String INSTANCE_CLASS_ALIAS = "cubism.editor-model.model-instance.class";
-    private static final String RENDER_TYPE_ALIAS = "cubism.editor-model.model-instance.render-type";
-    private static final String INSTANCES_ALIAS = "cubism.editor-model.model-source.model-instances";
-    private static final String CURRENT_INSTANCE_ALIAS = "cubism.editor-model.model-source.current-instance";
-    private static final String MODEL_EDITING_ALIAS = "cubism.editor-model.model-source.model-editing";
-
     private final VerifiedMemberResolver resolver;
     private final EditorCoreCallSites callSites;
     private final boolean ownsCallSites;
