@@ -5,6 +5,7 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.basicdata.Basic
 
 import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataFieldCatalog;
 import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataFieldSpec;
+import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataPostState;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
@@ -153,7 +154,7 @@ final class BasicDataUndoDecoder {
             final List<BasicDataFieldSpec> descriptors,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = readMember(resolver, context.handles(), BASIC_ORIGINAL, target);
+        final Object source = context.unwrapWrapperPrimary(classAlias, target);
         if (source == null) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
         }
@@ -175,7 +176,7 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = readMember(resolver, context.handles(), BRUSH_UNDO_ORIGINAL, target);
+        final Object source = context.unwrapWrapperPrimary(BRUSH_UNDO_CLASS, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveArtPathBrush(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
@@ -200,7 +201,7 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = readMember(resolver, context.handles(), SCENE_BASIC_ORIGINAL, target);
+        final Object source = context.unwrapWrapperPrimary(SCENE_BASIC_CLASS, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveScene(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
@@ -226,22 +227,23 @@ final class BasicDataUndoDecoder {
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
         final HistoryDecoderRuntime handles = context.handles();
-        final Object source = readMember(resolver, handles, SCENE_SEL_ORIGINAL, target);
+        final Object source = context.unwrapWrapperPrimary(SCENE_SEL_CLASS, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveScene(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
         }
         final HistoryTarget historyTarget = resolvedTarget.orElseThrow();
-        final PostState postState = resolvePostState(handles, entry, SCENE_SEL_CLASS, redo, source, context);
-        if (postState.kind() == PostStateKind.UNSUPPORTED_VALUE) {
+        final BasicDataPostState postState = resolvePostState(handles, entry, SCENE_SEL_CLASS, redo, source, context);
+        if (postState.kind() == BasicDataPostState.Kind.UNSUPPORTED_VALUE) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_VALUE_UNSUPPORTED);
         }
-        if (postState.kind() == PostStateKind.UNAVAILABLE) {
+        if (postState.kind() == BasicDataPostState.Kind.UNAVAILABLE) {
             return targetOnlyResult(historyTarget, label, context);
         }
         final boolean useLivePost = postState.useLivePost();
-        final Object postHolder =
-                useLivePost ? handles.basicData().sceneSourceTimelineInfo().invoke(source) : postState.holder();
+        final Object postHolder = useLivePost
+                ? context.resolveWrapperSecondaryLiveHost(SCENE_SEL_CLASS, LIVE_SCENE_TIMELINE_INFO, source)
+                : postState.holder();
         if (postHolder == null) {
             return targetOnlyResult(historyTarget, label, context);
         }
@@ -258,7 +260,7 @@ final class BasicDataUndoDecoder {
             final Object redo,
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object source = readMember(resolver, context.handles(), TRACK_BASIC_ORIGINAL, target);
+        final Object source = context.unwrapWrapperPrimary(TRACK_BASIC_CLASS, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveTrack(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
@@ -287,11 +289,11 @@ final class BasicDataUndoDecoder {
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
         final HistoryDecoderRuntime handles = context.handles();
-        final PostState postState = resolvePostState(handles, entry, classAlias, redo, source, context);
-        if (postState.kind() == PostStateKind.UNSUPPORTED_VALUE) {
+        final BasicDataPostState postState = resolvePostState(handles, entry, classAlias, redo, source, context);
+        if (postState.kind() == BasicDataPostState.Kind.UNSUPPORTED_VALUE) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_VALUE_UNSUPPORTED);
         }
-        if (postState.kind() == PostStateKind.UNAVAILABLE) {
+        if (postState.kind() == BasicDataPostState.Kind.UNAVAILABLE) {
             return targetOnlyResult(historyTarget, label, context);
         }
         final List<HistoryChange> changes = new ArrayList<>();
@@ -356,25 +358,24 @@ final class BasicDataUndoDecoder {
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
         final HistoryDecoderRuntime handles = context.handles();
-        final Object source = readMember(resolver, handles, TRACK_FORM_ANIM_ORIGINAL, target);
+        final Object source = context.unwrapWrapperPrimary(TRACK_FORM_ANIM_CLASS, target);
         final Optional<HistoryTarget> resolvedTarget = ModelTargetProjection.resolveTrack(resolver, source);
         if (resolvedTarget.isEmpty()) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
         }
         final HistoryTarget historyTarget = resolvedTarget.orElseThrow();
-        final PostState postState = resolvePostState(handles, entry, TRACK_FORM_ANIM_CLASS, redo, source, context);
-        if (postState.kind() == PostStateKind.UNSUPPORTED_VALUE) {
+        final BasicDataPostState postState =
+                resolvePostState(handles, entry, TRACK_FORM_ANIM_CLASS, redo, source, context);
+        if (postState.kind() == BasicDataPostState.Kind.UNSUPPORTED_VALUE) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_VALUE_UNSUPPORTED);
         }
-        if (postState.kind() == PostStateKind.UNAVAILABLE) {
+        if (postState.kind() == BasicDataPostState.Kind.UNAVAILABLE) {
             return targetOnlyResult(historyTarget, label, context);
         }
         final Object beforeSet = readMember(resolver, handles, TRACK_FORM_ANIM_SET, undo);
         final Object afterSet;
         if (postState.useLivePost()) {
-            afterSet = handles.core().liveTrackModelClass().isInstance(source)
-                    ? handles.basicData().trackModelFormAnimationSet().invoke(source)
-                    : null;
+            afterSet = context.resolveWrapperSecondaryLiveHost(TRACK_FORM_ANIM_CLASS, LIVE_TRACK_FORM_ANIM_SET, source);
         } else {
             afterSet = readMember(resolver, handles, TRACK_FORM_ANIM_SET, postState.holder());
         }
@@ -424,17 +425,17 @@ final class BasicDataUndoDecoder {
             final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
         final HistoryDecoderRuntime handles = context.handles();
-        final Object source = readMember(resolver, handles, TOPOLOGY_ORIGINAL, target);
+        final Object source = context.unwrapWrapperPrimary(TOPOLOGY_CLASS, target);
         if (source == null) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_TARGET_UNRESOLVED);
         }
         final HistoryTarget historyTarget =
                 ModelTargetProjection.resolveTyped(resolver, source, ModelTargetProjection.TYPE_ART_MESH);
-        final PostState postState = resolvePostState(handles, entry, TOPOLOGY_CLASS, redo, source, context);
-        if (postState.kind() == PostStateKind.UNSUPPORTED_VALUE) {
+        final BasicDataPostState postState = resolvePostState(handles, entry, TOPOLOGY_CLASS, redo, source, context);
+        if (postState.kind() == BasicDataPostState.Kind.UNSUPPORTED_VALUE) {
             return NativeHistoryDecodeResult.unsupported(DIAGNOSTIC_VALUE_UNSUPPORTED);
         }
-        if (postState.kind() == PostStateKind.UNAVAILABLE) {
+        if (postState.kind() == BasicDataPostState.Kind.UNAVAILABLE) {
             return targetOnlyResult(historyTarget, label, context);
         }
         final boolean useLivePost = postState.useLivePost();
@@ -486,7 +487,7 @@ final class BasicDataUndoDecoder {
         return finalizeDetail(historyTarget, label, changes, context);
     }
 
-    private static PostState resolvePostState(
+    private static BasicDataPostState resolvePostState(
             final HistoryDecoderRuntime handles,
             final Object entry,
             final String classAlias,
@@ -495,14 +496,14 @@ final class BasicDataUndoDecoder {
             final NativeHistoryDecodeContext context) {
         if (redo != null) {
             if (!handles.isExactClass(classAlias, redo)) {
-                return PostState.unsupportedValue();
+                return BasicDataPostState.unsupportedValue();
             }
-            return PostState.fromRedo(redo);
+            return BasicDataPostState.fromRedo(redo);
         }
         if (context.mayReadLiveTarget(entry)) {
-            return PostState.fromLive(source);
+            return BasicDataPostState.fromLive(source);
         }
-        return PostState.unavailable();
+        return BasicDataPostState.unavailable();
     }
 
     static NativeHistoryDecodeResult targetOnlyResult(
@@ -1393,35 +1394,6 @@ final class BasicDataUndoDecoder {
     }
 
     private record FormScopeSummary(int targets, int keyframes, boolean truncated) {}
-
-    private enum PostStateKind {
-        REDO,
-        LIVE,
-        UNAVAILABLE,
-        UNSUPPORTED_VALUE
-    }
-
-    private record PostState(PostStateKind kind, Object holder) {
-        static PostState fromRedo(final Object redo) {
-            return new PostState(PostStateKind.REDO, redo);
-        }
-
-        static PostState fromLive(final Object live) {
-            return new PostState(PostStateKind.LIVE, live);
-        }
-
-        static PostState unavailable() {
-            return new PostState(PostStateKind.UNAVAILABLE, null);
-        }
-
-        static PostState unsupportedValue() {
-            return new PostState(PostStateKind.UNSUPPORTED_VALUE, null);
-        }
-
-        boolean useLivePost() {
-            return kind == PostStateKind.LIVE;
-        }
-    }
 
     @FunctionalInterface
     private interface PayloadDecoder {

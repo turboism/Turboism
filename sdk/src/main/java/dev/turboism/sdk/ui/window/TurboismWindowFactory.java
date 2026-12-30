@@ -185,6 +185,21 @@ public final class TurboismWindowFactory {
      * @return the constructed dialog, or {@code null} in a headless JVM
      */
     public static JDialog dialog(final Window owner, final String title, final boolean modal) {
+        return dialog(owner, title, modal, false);
+    }
+
+    /**
+     * Creates a plugin-owned modeless or modal {@link JDialog} with optional application-modal
+     * exclusion so tool windows remain interactive alongside application-modal host dialogs.
+     *
+     * @param owner the dialog owner, or {@code null} (auto-resolved for modal dialogs)
+     * @param title the dialog title
+     * @param modal whether the dialog blocks its owner
+     * @param applicationExclude {@code true} to apply {@link Dialog.ModalExclusionType#APPLICATION_EXCLUDE}
+     * @return the constructed dialog, or {@code null} in a headless JVM
+     */
+    public static JDialog dialog(
+            final Window owner, final String title, final boolean modal, final boolean applicationExclude) {
         if (GraphicsEnvironment.isHeadless()) {
             return null;
         }
@@ -201,6 +216,7 @@ public final class TurboismWindowFactory {
             dialog = new JDialog((Frame) null, title, modal);
         }
         style(dialog);
+        applyModalExclusion(dialog, applicationExclude);
         return dialog;
     }
 
@@ -212,12 +228,49 @@ public final class TurboismWindowFactory {
      * @return the constructed frame, or {@code null} in a headless JVM
      */
     public static JFrame frame(final String title) {
+        return frame(title, false);
+    }
+
+    /**
+     * Creates a plugin-owned {@link JFrame} with optional application-modal exclusion so tool
+     * windows remain interactive alongside application-modal host dialogs.
+     *
+     * @param title the frame title
+     * @param applicationExclude {@code true} to apply {@link Dialog.ModalExclusionType#APPLICATION_EXCLUDE}
+     * @return the constructed frame, or {@code null} in a headless JVM
+     */
+    public static JFrame frame(final String title, final boolean applicationExclude) {
         if (GraphicsEnvironment.isHeadless()) {
             return null;
         }
         final JFrame frame = new JFrame(title);
         style(frame);
+        applyModalExclusion(frame, applicationExclude);
         return frame;
+    }
+
+    /**
+     * Configures application-modal exclusion on an existing window so it remains interactive
+     * alongside application-modal host dialogs such as Cubism's Physics Simulator.
+     *
+     * @param window the window to configure, or {@code null}
+     * @param applicationExclude {@code true} for {@link Dialog.ModalExclusionType#APPLICATION_EXCLUDE},
+     *     {@code false} for {@link Dialog.ModalExclusionType#NO_EXCLUDE}
+     */
+    public static void applyModalExclusion(final Window window, final boolean applicationExclude) {
+        if (window == null) {
+            return;
+        }
+        final Dialog.ModalExclusionType exclusionType = applicationExclude
+                ? Dialog.ModalExclusionType.APPLICATION_EXCLUDE
+                : Dialog.ModalExclusionType.NO_EXCLUDE;
+        try {
+            window.setModalExclusionType(exclusionType);
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
+        } catch (Throwable ignored) {
+            // Host or toolkit restrictions must not break plugin window creation.
+        }
     }
 
     /**

@@ -211,4 +211,26 @@ final class EditorDeformerEvaluationSupport {
                 sites.modelSourceDefaultKeyformLocked().invoke(modelSource),
                 () -> new IllegalStateException("Default keyform locked flag is not a boolean"));
     }
+
+    static Object deformerFormOpacity(final VerifiedMemberResolver resolver, final Object form) {
+        return withWarpSites(resolver, sites -> sites.deformerFormOpacity().invoke(form));
+    }
+
+    static Object deformerFormMultiplyColor(final VerifiedMemberResolver resolver, final Object form) {
+        return withWarpSites(
+                resolver, sites -> sites.deformerFormMultiplyColor().invoke(form));
+    }
+
+    static Object deformerFormScreenColor(final VerifiedMemberResolver resolver, final Object form) {
+        return withWarpSites(resolver, sites -> sites.deformerFormScreenColor().invoke(form));
+    }
+
+    static Object rotationSourceBaseAngle(final VerifiedMemberResolver resolver, final Object source) {
+        return withWarpSites(resolver, sites -> sites.rotationSourceBaseAngle().invoke(source));
+    }
+
+    static void setRotationSourceBaseAngle(
+            final VerifiedMemberResolver resolver, final Object source, final float angle) {
+        runWithWarpSites(resolver, sites -> sites.rotationSourceSetBaseAngle().invoke(source, Float.valueOf(angle)));
+    }
 }

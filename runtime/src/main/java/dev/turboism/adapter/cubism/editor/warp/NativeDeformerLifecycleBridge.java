@@ -49,68 +49,14 @@ import java.util.function.Supplier;
  */
 final class NativeDeformerLifecycleBridge {
 
-    private static final String ALIAS_APP_INSTANCE = "cubism.editor-model.app-controller.instance";
-    private static final String ALIAS_CURRENT_DOCUMENT = "cubism.editor-model.app-controller.current-document";
-    private static final String ALIAS_MODELING_DOCUMENT_CLASS = "cubism.editor-model.modeling-document.class";
-    private static final String ALIAS_MODELING_EDIT_MODE = "cubism.editor-model.modeling-document.edit-mode";
-    private static final String ALIAS_MODELING_LAST_ACTIVE_VIEW =
-            "cubism.editor-model.modeling-document.last-active-view";
-    private static final String ALIAS_VIEW_COMPLETE_PACK = "cubism.editor-model.view.complete-pack";
-    private static final String ALIAS_UPDATE_INSTANCES = "cubism.editor-model.model-source.update-instances";
-    private static final String ALIAS_UNDO_ADD = "cubism.editor-model.undo.add";
-    private static final String ALIAS_MODEL_ALL_ART_MESHES = "cubism.editor-model.model.all-art-meshes";
-    private static final String ALIAS_DRAWABLE_SOURCE = "cubism.editor-model.art-mesh.source";
-    private static final String ALIAS_DRAWABLE_SOURCE_GUID = "cubism.editor-model.art-mesh-source.guid";
-    private static final String ALIAS_SOURCE_ID = "cubism.editor-model.parameter-controllable-source.id";
-    private static final String ALIAS_ID_VALUE = "cubism.editor-model.id.value";
-    private static final String ALIAS_DEFORMER_SOURCE = "cubism.editor-model.deformer.source";
-    private static final String ALIAS_WARP_SOURCE_ROW = "cubism.editor-model.warp-source.row";
-    private static final String ALIAS_WARP_SOURCE_COL = "cubism.editor-model.warp-source.col";
-    private static final String ALIAS_WARP_FORM_POSITIONS = "cubism.editor-model.warp-form.positions";
-    private static final String ALIAS_MODEL_PARAMETER_SET = "cubism.editor-model.model.parameter-set";
-    private static final String ALIAS_PARAMETER_SET_PARAMETERS = "cubism.editor-model.parameter-set.parameters";
-    private static final String ALIAS_PARAMETER_SOURCE = "cubism.editor-model.parameter.source";
-    private static final String ALIAS_PARAMETER_SOURCE_ID = "cubism.editor-model.parameter-source.id";
-    private static final String ALIAS_MODEL_SOURCE_HANDLER = "cubism.editor-model.model-source.handler";
-    private static final String ALIAS_MODEL_SOURCE_ALL_DEFORMERS = "cubism.editor-model.model-source.all-deformers";
-    private static final String ALIAS_MODEL_SOURCE_ALL_OBJECTS = "cubism.editor-model.model-source.all-objects";
-    private static final String ALIAS_SOURCE_GUID = "cubism.editor-model.parameter-controllable-source.guid";
-    private static final String ALIAS_LOCKED_IN_HIERARCHY =
-            "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy";
-    private static final String ALIAS_TARGET_DEFORMER_SOURCE =
-            "cubism.editor-model.parameter-controllable-source.target-deformer-source";
-    private static final String ALIAS_GUID_VALUE = "cubism.editor-model.guid.value";
     private static final String ALIAS_ART_MESH_SOURCE_CLASS = "cubism.editor-model.art-mesh-source.class";
     private static final String ALIAS_WARP_SOURCE_CLASS = "cubism.editor-model.warp-source.class";
     private static final String ALIAS_ROTATION_SOURCE_CLASS = "cubism.editor-model.rotation-source.class";
     private static final String ALIAS_ART_PATH_SOURCE_CLASS = "cubism.editor-model.art-path-source.class";
-
-    private static final String ALIAS_WARP_CURRENT_KEYFORM = "cubism.deformer-lifecycle.warp-deformer.current-keyform";
-    private static final String ALIAS_WARP_BEZIER_CACHE =
-            "cubism.deformer-lifecycle.warp-deformer.bezier-controller-cache";
-    private static final String ALIAS_WARP_HANDLER = "cubism.deformer-lifecycle.warp-deformer.handler";
-    private static final String ALIAS_WARP_HANDLER_CREATE_UNDO =
-            "cubism.deformer-lifecycle.warp-deformer-handler.create-undo-keyform";
-    private static final String ALIAS_WARP_RESHAPE_INSTANCE = "cubism.deformer-lifecycle.warp-reshape.helper.instance";
-    private static final String ALIAS_WARP_RESHAPE_EXECUTE = "cubism.deformer-lifecycle.warp-reshape.helper.reshape";
-
-    private static final String ALIAS_PARAM_UTILS_INSTANCE = "cubism.deformer-lifecycle.param-utils.instance";
     private static final String ALIAS_PARAM_UTILS_ADD_V50 =
             "cubism.deformer-lifecycle.param-utils.add-rotation-param-v50";
     private static final String ALIAS_PARAM_UTILS_ADD_V53 =
             "cubism.deformer-lifecycle.param-utils.add-rotation-param-v53";
-
-    private static final String ALIAS_AUTO_CREATE_INIT = "cubism.deformer-lifecycle.auto-create.creator.init";
-    private static final String ALIAS_AUTO_CREATE_EXECUTE = "cubism.deformer-lifecycle.auto-create.creator.execute";
-    private static final String ALIAS_AUTO_CREATE_SLOT_CLASS = "cubism.deformer-lifecycle.auto-create.slot.class";
-    private static final String ALIAS_AUTO_CREATE_SLOT_VALUE_OF = "cubism.deformer-lifecycle.auto-create.slot.value-of";
-
-    private static final String ALIAS_SMART_EXPAND_INSTANCE = "cubism.deformer-lifecycle.smart-expand.helper.instance";
-    private static final String ALIAS_SMART_EXPAND_EXECUTE = "cubism.deformer-lifecycle.smart-expand.helper.expand";
-
-    private static final String ALIAS_MODEL_HANDLER_CLASS = "cubism.deformer-lifecycle.model-handler.class";
-    private static final String ALIAS_MODEL_HANDLER_DELETE_AND_REFLECT =
-            "cubism.deformer-lifecycle.model-handler.delete-and-reflect";
 
     private static final int DEFAULT_PARAMETER_GROUP_INDEX = -1;
     static final Set<EditorRefreshRequirement> LIFECYCLE_REFRESH = EnumSet.of(EditorRefreshRequirement.MARK_DIRTY);

@@ -108,16 +108,84 @@ final class EditorObjectSharedCallSitesTest {
         assertThrows(VerifiedAccessException.class, readSites::appControllerInstance);
     }
 
+    @Test
+    void writeCallSitesDelegatesSharedAndConstructorsLazilyAndRejectsAfterClose() {
+        final VerifiedMemberResolver resolver = createResolver();
+        try (EditorObjectCallSites shared = EditorObjectCallSites.open(resolver)) {
+            final EditorObjectWriteCallSites writeSites = EditorObjectWriteCallSites.bind(resolver, shared);
+            assertEquals("app", writeSites.appControllerInstance().invokeStatic());
+            assertSame(writeSites.appControllerInstance(), writeSites.appControllerInstance());
+            assertEquals("positions", writeSites.artMeshSourcePositions().invoke(new SampleHost()));
+            assertSame(writeSites.artMeshSourcePositions(), shared.artMeshSourcePositions());
+            assertThrows(VerifiedAccessException.class, writeSites::artMeshSourceSetPositions);
+            assertThrows(
+                    VerifiedAccessException.class, () -> writeSites.sourceFlagWriteSite("cubism.editor-model.unknown"));
+            assertThrows(VerifiedAccessException.class, () -> writeSites.opacitySite("cubism.editor-model.unknown"));
+            assertThrows(VerifiedAccessException.class, () -> writeSites.colorSite("cubism.editor-model.unknown"));
+
+            writeSites.close();
+            assertFalse(shared.isClosed());
+            assertThrows(VerifiedAccessException.class, writeSites::appControllerInstance);
+            assertThrows(VerifiedAccessException.class, writeSites::artMeshSourcePositions);
+        }
+    }
+
+    @Test
+    void hierarchyEditCallSitesDelegatesSharedAndConstructorsLazilyAndRejectsAfterClose() {
+        final VerifiedMemberResolver resolver = createResolver();
+        try (EditorObjectCallSites shared = EditorObjectCallSites.open(resolver)) {
+            final EditorObjectHierarchyEditCallSites hierarchySites =
+                    EditorObjectHierarchyEditCallSites.bind(resolver, shared);
+            assertEquals("app", hierarchySites.appControllerInstance().invokeStatic());
+            assertSame(hierarchySites.appControllerInstance(), hierarchySites.appControllerInstance());
+            assertEquals("canvas", hierarchySites.coordTypeCanvas().invokeStatic());
+            assertSame(hierarchySites.coordTypeCanvas(), shared.coordTypeCanvasStatic());
+            assertThrows(VerifiedAccessException.class, hierarchySites::modelSourceRootPart);
+            assertThrows(
+                    VerifiedAccessException.class, () -> hierarchySites.keyformsSite("cubism.editor-model.unknown"));
+            assertThrows(
+                    VerifiedAccessException.class, () -> hierarchySites.registeredSite("cubism.editor-model.unknown"));
+            assertThrows(
+                    VerifiedAccessException.class, () -> hierarchySites.paletteSite("cubism.editor-model.unknown"));
+            assertThrows(
+                    VerifiedAccessException.class, () -> hierarchySites.idSetterSite("cubism.editor-model.unknown"));
+
+            hierarchySites.close();
+            assertFalse(shared.isClosed());
+            assertThrows(VerifiedAccessException.class, hierarchySites::appControllerInstance);
+            assertThrows(VerifiedAccessException.class, hierarchySites::coordTypeCanvas);
+        }
+    }
+
     private static VerifiedMemberResolver createResolver() {
-        final List<StaticSelector> selectors = List.of(new StaticSelector(
-                "cubism.editor-model.app-controller.instance",
-                "cubism.editor-model.app-controller.instance",
-                StaticSelector.Kind.METHOD,
-                OWNER,
-                "appInstance",
-                "()Ljava/lang/String;",
-                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC,
-                0));
+        final List<StaticSelector> selectors = List.of(
+                new StaticSelector(
+                        "cubism.editor-model.app-controller.instance",
+                        "cubism.editor-model.app-controller.instance",
+                        StaticSelector.Kind.METHOD,
+                        OWNER,
+                        "appInstance",
+                        "()Ljava/lang/String;",
+                        StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC,
+                        0),
+                new StaticSelector(
+                        "cubism.editor-model.art-mesh-source.positions",
+                        "cubism.editor-model.art-mesh-source.positions",
+                        StaticSelector.Kind.METHOD,
+                        OWNER,
+                        "meshPositions",
+                        "()Ljava/lang/String;",
+                        StaticSelector.ACCESS_PUBLIC,
+                        StaticSelector.ACCESS_STATIC),
+                new StaticSelector(
+                        "cubism.editor-model.coord-type.canvas",
+                        "cubism.editor-model.coord-type.canvas",
+                        StaticSelector.Kind.METHOD,
+                        OWNER,
+                        "canvasCoordType",
+                        "()Ljava/lang/String;",
+                        StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC,
+                        0));
         return TestVerifiedResolvers.create(
                 "editor-model",
                 Set.of("editor.object.shared"),
@@ -128,6 +196,14 @@ final class EditorObjectSharedCallSitesTest {
     public static final class SampleHost {
         public static String appInstance() {
             return "app";
+        }
+
+        public String meshPositions() {
+            return "positions";
+        }
+
+        public static String canvasCoordType() {
+            return "canvas";
         }
     }
 }

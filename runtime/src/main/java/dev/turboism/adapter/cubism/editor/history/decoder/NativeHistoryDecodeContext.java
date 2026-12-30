@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.SimpleUndoWriterTargetResolver;
+import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -60,6 +62,42 @@ final class NativeHistoryDecodeContext implements AutoCloseable {
             }
         }
         return handles;
+    }
+
+    SimpleUndoWriterTargetResolver.CallSiteLookup writerTargetLookup() {
+        return writerTargetLookup(resolver, handles());
+    }
+
+    static SimpleUndoWriterTargetResolver.CallSiteLookup writerTargetLookup(
+            final VerifiedMemberResolver resolver, final HistoryDecoderRuntime callSites) {
+        return new SimpleUndoWriterTargetResolver.CallSiteLookup() {
+            @Override
+            public boolean isExactClass(final String classAlias, final Object candidate) {
+                return callSites.isExactClass(classAlias, candidate);
+            }
+
+            @Override
+            public boolean isInstance(final String classAlias, final Object candidate) {
+                return callSites.catalogClass(classAlias).isInstance(candidate);
+            }
+
+            @Override
+            public Object readMember(final String alias, final Object instance) {
+                return resolver.verifiedSelector(alias).kind() == StaticSelector.Kind.FIELD
+                        ? callSites.catalogField(alias).read(instance)
+                        : callSites.catalogMethod(alias).invoke(instance);
+            }
+        };
+    }
+
+    Object unwrapWrapperPrimary(final String classAlias, final Object target) {
+        return SimpleUndoWriterTargetResolver.unwrapPrimary(resolver, writerTargetLookup(), classAlias, target);
+    }
+
+    Object resolveWrapperSecondaryLiveHost(
+            final String classAlias, final String methodAlias, final Object primaryTarget) {
+        return SimpleUndoWriterTargetResolver.resolveSecondaryLiveHost(
+                writerTargetLookup(), classAlias, methodAlias, primaryTarget);
     }
 
     @Override

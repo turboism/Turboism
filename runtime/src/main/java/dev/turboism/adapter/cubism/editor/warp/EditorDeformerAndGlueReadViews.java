@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.warp;
 
 import static dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
+import static dev.turboism.adapter.cubism.editor.warp.EditorDeformerEvaluationSupport.runWithWarpSites;
 
 import dev.turboism.adapter.cubism.editor.bridge.NativeWarpBezierBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
@@ -51,9 +52,6 @@ import java.util.function.Supplier;
  * closed instead of reading another generation.</p>
  */
 public final class EditorDeformerAndGlueReadViews {
-    private static final String MULTIPLY_COLOR = "cubism.editor-model.deformer-form.multiply-color";
-    private static final String SCREEN_COLOR = "cubism.editor-model.deformer-form.screen-color";
-
     private final VerifiedMemberResolver resolver;
     private final EditorCurrentGuard currentGuard;
     private final EditorObjectReadCore core;
@@ -326,12 +324,8 @@ public final class EditorDeformerAndGlueReadViews {
 
         @Override
         public float getOpacity() {
-            return number(
-                    EditorDeformerEvaluationSupport.withWarpSites(
-                            resolver,
-                            sites -> sites.deformerFormOpacity()
-                                    .invoke(core.deformerForm(current().instance()))),
-                    "Deformer opacity");
+            final Object form = core.deformerForm(current().instance());
+            return number(EditorDeformerEvaluationSupport.deformerFormOpacity(resolver, form), "Deformer opacity");
         }
 
         @Override
@@ -350,18 +344,14 @@ public final class EditorDeformerAndGlueReadViews {
 
         @Override
         public Color multiplyColor() {
-            return core.readColor(EditorDeformerEvaluationSupport.withWarpSites(
-                    resolver,
-                    sites -> sites.deformerFormMultiplyColor()
-                            .invoke(core.deformerForm(current().instance()))));
+            final Object form = core.deformerForm(current().instance());
+            return core.readColor(EditorDeformerEvaluationSupport.deformerFormMultiplyColor(resolver, form));
         }
 
         @Override
         public Color screenColor() {
-            return core.readColor(EditorDeformerEvaluationSupport.withWarpSites(
-                    resolver,
-                    sites -> sites.deformerFormScreenColor()
-                            .invoke(core.deformerForm(current().instance()))));
+            final Object form = core.deformerForm(current().instance());
+            return core.readColor(EditorDeformerEvaluationSupport.deformerFormScreenColor(resolver, form));
         }
 
         @Override
@@ -737,7 +727,7 @@ public final class EditorDeformerAndGlueReadViews {
                     },
                     () -> {
                         final var unused = replaySource.get();
-                        EditorDeformerEvaluationSupport.runWithWarpSites(resolver, sites -> {
+                        runWithWarpSites(resolver, sites -> {
                             sites.modelSourceUpdateInstances().invoke(modelSource);
                             writes.refresh(sites.appControllerInstance().invokeStatic(), Kind.WARP, true);
                         });
@@ -816,12 +806,9 @@ public final class EditorDeformerAndGlueReadViews {
 
         @Override
         public float baseAngle() {
+            final Object src = current().source();
             return number(
-                    EditorDeformerEvaluationSupport.withWarpSites(
-                            resolver,
-                            sites -> sites.rotationSourceBaseAngle()
-                                    .invoke(current().source())),
-                    "Rotation base angle");
+                    EditorDeformerEvaluationSupport.rotationSourceBaseAngle(resolver, src), "Rotation base angle");
         }
 
         @Override
@@ -835,15 +822,11 @@ public final class EditorDeformerAndGlueReadViews {
                     modelSource,
                     value.source(),
                     "Set Rotation base angle",
-                    () -> EditorDeformerEvaluationSupport.runWithWarpSites(
-                            resolver,
-                            sites -> sites.rotationSourceSetBaseAngle().invoke(value.source(), Float.valueOf(angle))),
+                    () -> EditorDeformerEvaluationSupport.setRotationSourceBaseAngle(resolver, value.source(), angle),
                     () -> Float.compare(
                                     number(
-                                            EditorDeformerEvaluationSupport.withWarpSites(
-                                                    resolver,
-                                                    sites -> sites.rotationSourceBaseAngle()
-                                                            .invoke(value.source())),
+                                            EditorDeformerEvaluationSupport.rotationSourceBaseAngle(
+                                                    resolver, value.source()),
                                             "Rotation base angle"),
                                     angle)
                             == 0);
@@ -942,7 +925,7 @@ public final class EditorDeformerAndGlueReadViews {
                     },
                     () -> {
                         final var unused = replaySource.get();
-                        EditorDeformerEvaluationSupport.runWithWarpSites(resolver, sites -> {
+                        runWithWarpSites(resolver, sites -> {
                             sites.modelSourceUpdateInstances().invoke(modelSource);
                             writes.refresh(sites.appControllerInstance().invokeStatic(), Kind.ROTATION, true);
                         });

@@ -1,5 +1,9 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import static dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi.findDialogButton;
+import static dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi.findMenuItem;
+import static dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi.findTabbedPane;
+import static dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi.repaintView;
 import static dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasNativeInvocationAdapter.IMPL_CONTAINER;
 import static dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasNativeInvocationAdapter.STATISTICS_VIEW_DATA_MODEL;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
@@ -16,7 +20,6 @@ import dev.turboism.sdk.cubism.textureatlas.TextureAtlasSizeBucket;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasSummary;
 import dev.turboism.sdk.plugin.Registration;
 import java.awt.Component;
-import java.awt.Container;
 import java.awt.Window;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.HierarchyListener;
@@ -30,7 +33,6 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -47,12 +49,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.swing.AbstractButton;
-import javax.swing.JDialog;
-import javax.swing.JFrame;
-import javax.swing.JMenu;
-import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
-import javax.swing.JRootPane;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 
@@ -109,8 +106,6 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
     private static final Set<String> REQUIRED_PAGE_EDIT_ALIASES = buildRequiredPageEditAliases();
     private static final long OPEN_WAIT_TIMEOUT_MS = 8_000L;
     private static final long CLOSE_WAIT_TIMEOUT_MS = 30_000L;
-    private static final Set<String> OK_LABELS = Set.of("ok", "确定", "確定", "확인");
-    private static final Set<String> CANCEL_LABELS = Set.of("cancel", "取消", "キャンセル", "취소");
 
     private final Supplier<GenerationBinding> binding;
     private final Function<Consumer<Object>, Registration> viewBindRegistrar;
@@ -1006,91 +1001,6 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
                 settings,
                 options.scale());
         return settings;
-    }
-
-    private static void repaintView(final Object view) {
-        if (view instanceof Component component) {
-            component.revalidate();
-            component.repaint();
-            final JTabbedPane tabs = findTabbedPane(view);
-            if (tabs != null) {
-                for (int i = 0; i < tabs.getTabCount(); i++) {
-                    final Component tab = tabs.getComponentAt(i);
-                    if (tab != null) {
-                        tab.revalidate();
-                        tab.repaint();
-                    }
-                }
-            }
-        }
-    }
-
-    private static JTabbedPane findTabbedPane(final Object root) {
-        if (!(root instanceof Component component)) return null;
-        if (component instanceof JTabbedPane tabs) return tabs;
-        if (component instanceof Container container) {
-            for (Component child : container.getComponents()) {
-                final JTabbedPane found = findTabbedPane(child);
-                if (found != null) return found;
-            }
-        }
-        return null;
-    }
-
-    private static JMenuItem findMenuItem(final String actionCommand) {
-        for (Window window : Window.getWindows()) {
-            if (!window.isShowing() || !(window instanceof JFrame frame)) continue;
-            final JMenuBar bar = frame.getJMenuBar();
-            if (bar == null) continue;
-            for (int index = 0; index < bar.getMenuCount(); index++) {
-                final JMenuItem found = findMenuItem(bar.getMenu(index), actionCommand);
-                if (found != null) return found;
-            }
-        }
-        return null;
-    }
-
-    private static JMenuItem findMenuItem(final JMenuItem item, final String actionCommand) {
-        if (item == null) return null;
-        if (actionCommand.equals(item.getActionCommand())) return item;
-        if (item instanceof JMenu menu) {
-            for (Component child : menu.getMenuComponents()) {
-                if (child instanceof JMenuItem menuItem) {
-                    final JMenuItem found = findMenuItem(menuItem, actionCommand);
-                    if (found != null) return found;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static AbstractButton findDialogButton(final Window window, final boolean confirm) {
-        if (confirm && window instanceof JDialog dialog) {
-            final JRootPane root = dialog.getRootPane();
-            if (root != null
-                    && root.getDefaultButton() != null
-                    && root.getDefaultButton().isShowing()) {
-                return root.getDefaultButton();
-            }
-        }
-        final Set<String> targets = confirm ? OK_LABELS : CANCEL_LABELS;
-        return findButtonByLabel(window, targets);
-    }
-
-    private static AbstractButton findButtonByLabel(final Container container, final Set<String> labels) {
-        for (Component child : container.getComponents()) {
-            if (child instanceof AbstractButton button && button.isShowing()) {
-                final String text = button.getText();
-                if (text != null && labels.contains(text.strip().toLowerCase(Locale.ROOT))) {
-                    return button;
-                }
-            }
-            if (child instanceof Container nested) {
-                final AbstractButton found = findButtonByLabel(nested, labels);
-                if (found != null) return found;
-            }
-        }
-        return null;
     }
 
     private static String atlasName(

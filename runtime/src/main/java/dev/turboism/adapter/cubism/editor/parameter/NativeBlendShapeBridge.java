@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.cubism.model.BlendShapeOperations.*;
 import java.util.*;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -145,36 +146,65 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
         });
     }
 
-    Snapshot read() {
+    private record MorphTraversal<F>(
+            Object rawForms, Object targetSet, Map<String, F> formsByGuid, List<KeyMeta> keys, String baseFormGuid) {}
+
+    private <F> MorphTraversal<F> traverseMorphState(boolean resolveBase, BiFunction<String, Object, F> formMapper) {
         current.run();
         EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
         Object set = call(TARGET_SET, source);
-        var forms = new LinkedHashMap<String, Form>();
-        var nativeGuidObjects = new LinkedHashMap<String, Object>();
-        var nativeForms = list(call(formsAlias(), source));
+        Object rawForms = call(formsAlias(), source);
+        var nativeForms = list(rawForms);
         if (nativeForms.size() > MAX_POINTS) throw unavailable("Keyform count exceeds budget");
-        int samples = FIRST_INDEX;
+        var formsByGuid = new LinkedHashMap<String, F>(nativeForms.size());
+        var nativeGuidObjects = resolveBase ? new LinkedHashMap<String, Object>(nativeForms.size()) : null;
         for (Object form : nativeForms) {
             Object guidObj = call(SEMANTIC_FORM_GUID, form);
             String guid = text(call(FORM_GUID, guidObj));
-            Form value = new Form(guid, readGeometry(form));
-            samples = Math.addExact(
-                    samples, Math.max(SINGLE_ENTRY, value.geometry().positions().size()));
-            if (samples > MAX_POINTS) throw unavailable("Total keyform sample budget exceeded");
-            if (forms.put(guid, value) != null) throw unavailable("Duplicate keyform guid");
-            nativeGuidObjects.put(guid, guidObj);
+            F mapped = formMapper.apply(guid, form);
+            if (formsByGuid.put(guid, mapped) != null) throw unavailable("Duplicate keyform guid");
+            if (nativeGuidObjects != null) {
+                nativeGuidObjects.put(guid, guidObj);
+            }
         }
         var morphGuids = new HashSet<String>();
-        var keys = new ArrayList<Key>();
+        var keys = new ArrayList<KeyMeta>();
         for (Object key : list(call(TARGETS, set))) {
             String formGuid = text(call(FORM_GUID, call(KEY_FORM, key)));
-            var value = forms.get(formGuid);
-            if (value == null) throw unavailable("Morph target references missing keyform " + formGuid);
+            if (!formsByGuid.containsKey(formGuid)) {
+                throw unavailable("Morph target references missing keyform " + formGuid);
+            }
             morphGuids.add(formGuid);
-            keys.add(new Key(text(call(GUID, call(KEY_GUID, key))), number(call(KEY_VALUE, key)), value));
+            keys.add(new KeyMeta(text(call(GUID, call(KEY_GUID, key))), number(call(KEY_VALUE, key)), formGuid));
         }
-        Form base = forms.get(resolveBaseFormGuid(List.copyOf(forms.keySet()), nativeGuidObjects, morphGuids));
-        var limits = readWeightLimits(set, new ParameterIndex());
+        String baseFormGuid;
+        if (resolveBase) {
+            baseFormGuid = resolveBaseFormGuid(List.copyOf(formsByGuid.keySet()), nativeGuidObjects, morphGuids);
+        } else {
+            if (formsByGuid.size() <= morphGuids.size()) {
+                throw unavailable("Source has no ordinary base keyform");
+            }
+            baseFormGuid = "";
+        }
+        return new MorphTraversal<>(rawForms, set, formsByGuid, List.copyOf(keys), baseFormGuid);
+    }
+
+    Snapshot read() {
+        int[] samples = {FIRST_INDEX};
+        MorphTraversal<Form> state = traverseMorphState(true, (guid, form) -> {
+            Form value = new Form(guid, readGeometry(form));
+            samples[0] = Math.addExact(
+                    samples[0],
+                    Math.max(SINGLE_ENTRY, value.geometry().positions().size()));
+            if (samples[0] > MAX_POINTS) throw unavailable("Total keyform sample budget exceeded");
+            return value;
+        });
+        var keys = state.keys().stream()
+                .map(k -> new Key(
+                        k.parameterGuid(), k.value(), state.formsByGuid().get(k.formGuid())))
+                .toList();
+        Form base = state.formsByGuid().get(state.baseFormGuid());
+        var limits = readWeightLimits(state.targetSet(), new ParameterIndex());
         return new Snapshot(sourceGuid(), base, keys, limits);
     }
 
@@ -191,47 +221,15 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
     /** Reads structural blend-shape metadata without decoding keyform vertex arrays. */
     @Override
     MetadataRead readMetadata(ParameterIndex parameterIndex, boolean includeWeightLimits) {
-        current.run();
-        EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
-        Object set = call(TARGET_SET, source);
-        Object rawForms = call(formsAlias(), source);
-        var nativeForms = list(rawForms);
-        if (nativeForms.size() > MAX_POINTS) throw unavailable("Keyform count exceeds budget");
-        var formGuids = new ArrayList<String>(nativeForms.size());
-        var nativeByGuid = new LinkedHashMap<String, Object>(nativeForms.size());
-        var nativeGuidObjects = includeWeightLimits ? new LinkedHashMap<String, Object>(nativeForms.size()) : null;
-        for (Object form : nativeForms) {
-            Object guidObj = call(SEMANTIC_FORM_GUID, form);
-            String guid = text(call(FORM_GUID, guidObj));
-            if (nativeByGuid.put(guid, form) != null) throw unavailable("Duplicate keyform guid");
-            formGuids.add(guid);
-            if (nativeGuidObjects != null) {
-                nativeGuidObjects.put(guid, guidObj);
-            }
-        }
-        var morphGuids = new HashSet<String>();
-        var keys = new ArrayList<KeyMeta>();
-        for (Object key : list(call(TARGETS, set))) {
-            String formGuid = text(call(FORM_GUID, call(KEY_FORM, key)));
-            if (!nativeByGuid.containsKey(formGuid)) {
-                throw unavailable("Morph target references missing keyform " + formGuid);
-            }
-            morphGuids.add(formGuid);
-            keys.add(new KeyMeta(text(call(GUID, call(KEY_GUID, key))), number(call(KEY_VALUE, key)), formGuid));
-        }
-        String baseFormGuid;
-        if (includeWeightLimits) {
-            baseFormGuid = resolveBaseFormGuid(formGuids, nativeGuidObjects, morphGuids);
-        } else {
-            if (formGuids.size() <= morphGuids.size()) {
-                throw unavailable("Source has no ordinary base keyform");
-            }
-            baseFormGuid = "";
-        }
-        var limits = includeWeightLimits ? readWeightLimits(set, parameterIndex) : List.<WeightLimit>of();
+        MorphTraversal<Object> state = traverseMorphState(includeWeightLimits, (guid, form) -> form);
+        var limits = includeWeightLimits ? readWeightLimits(state.targetSet(), parameterIndex) : List.<WeightLimit>of();
         var snapshot = new MetadataSnapshot(
-                sourceGuid(), baseFormGuid, List.copyOf(formGuids), List.copyOf(keys), List.copyOf(limits));
-        return new MetadataRead(snapshot, nativeByGuid, rawForms, set);
+                sourceGuid(),
+                state.baseFormGuid(),
+                List.copyOf(state.formsByGuid().keySet()),
+                state.keys(),
+                List.copyOf(limits));
+        return new MetadataRead(snapshot, state.formsByGuid(), state.rawForms(), state.targetSet());
     }
 
     List<WeightLimit> readWeightLimits(Object set, ParameterIndex parameterIndex) {
@@ -546,32 +544,20 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
         if (isAttributeOnlyTarget()) {
             throw unavailable("Geometry writes are not supported on attribute-only target: " + target.type());
         }
-        EditorHostThread.dispatch(LABEL, () -> {
-            admitDomain();
-            validateNonDefaultKey(key);
-            MetadataRead beforeRead = readMetadataWithoutLimits();
-            MetadataSnapshot before = beforeRead.snapshot();
-            String paramGuid = parameterGuid();
-            KeyMeta selected = before.keys().stream()
-                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
-                    .findFirst()
-                    .orElseThrow(NoSuchElementException::new);
-            String targetGuid = selected.formGuid();
-            Object targetForm = beforeRead.nativeFormsByGuid().get(targetGuid);
-            if (targetForm == null) throw new NoSuchElementException();
+        dispatchForTargetKey(key, ctx -> {
+            Object targetForm = resolveTargetForm(ctx);
             Geometry old = readGeometry(targetForm);
             if ((old.rotation() == null) != (geometry.rotation() == null)
                     || old.positions().size() != geometry.positions().size()) throw invalid();
             Geometry expected = normalizeExpectedGeometry(old, geometry);
-            if (old.equals(expected)) return null;
+            if (old.equals(expected)) return;
             write(
-                    beforeRead,
+                    ctx.beforeRead(),
                     () -> setGeometry(targetForm, expected),
-                    () -> hasExpectedStructure(before, targetForm, targetGuid)
+                    () -> hasExpectedStructure(ctx.before(), targetForm, ctx.targetGuid())
                             && readGeometry(targetForm).equals(expected),
-                    () -> readMetadataWithoutLimits().snapshot().equals(before)
-                            && readGeometry(nativeForm(targetGuid)).equals(old));
-            return null;
+                    () -> readMetadataWithoutLimits().snapshot().equals(ctx.before())
+                            && readGeometry(nativeForm(ctx.targetGuid())).equals(old));
         });
     }
 
@@ -583,54 +569,12 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
         if (opacityGetter == null || opacitySetter == null) {
             throw unavailable("Opacity is not supported on target " + target.type() + " in this Cubism Editor version");
         }
-        EditorHostThread.dispatch(LABEL, () -> {
-            admitDomain();
-            validateNonDefaultKey(key);
-            MetadataRead beforeRead = readMetadataWithoutLimits();
-            MetadataSnapshot before = beforeRead.snapshot();
-            String paramGuid = parameterGuid();
-            KeyMeta selected = before.keys().stream()
-                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
-                    .findFirst()
-                    .orElseThrow(NoSuchElementException::new);
-            String targetGuid = selected.formGuid();
-            Object targetForm = beforeRead.nativeFormsByGuid().get(targetGuid);
-            if (targetForm == null) throw new NoSuchElementException();
-            float currentOpacity = number(call(opacityGetter, targetForm));
-            if (Float.compare(currentOpacity, opacity) == 0) return null;
-            write(
-                    beforeRead,
-                    () -> call(opacitySetter, targetForm, opacity),
-                    () -> {
-                        float updated = number(call(opacityGetter, targetForm));
-                        return Math.abs(updated - opacity) <= OPACITY_TOLERANCE
-                                && hasExpectedStructure(before, targetForm, targetGuid);
-                    },
-                    () -> Float.compare(number(call(opacityGetter, nativeForm(targetGuid))), currentOpacity) == 0
-                            && readMetadataWithoutLimits().snapshot().equals(before));
-            return null;
-        });
+        writeFloatFormPropertyWithRollback(key, opacity, opacityGetter, opacitySetter);
     }
 
     @Override
     public Map<String, Float> formOpacities() {
-        return EditorHostThread.dispatch(LABEL, () -> {
-            current.run();
-            EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
-            String opacityGetter = opacityReadAlias();
-            if (opacityGetter == null) {
-                return Map.of();
-            }
-            var result = new LinkedHashMap<String, Float>();
-            for (Object form : list(call(formsAlias(), source))) {
-                String guid = text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form)));
-                Object raw = call(opacityGetter, form);
-                if (raw instanceof Number n && Float.isFinite(n.floatValue())) {
-                    result.put(guid, n.floatValue());
-                }
-            }
-            return Collections.unmodifiableMap(result);
-        });
+        return readFormAttributeMap(opacityReadAlias(), BlendShapeProjectionSupport::finiteFloatOrNull);
     }
 
     @Override
@@ -644,53 +588,19 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
         if (drawOrder < MIN_DRAW_ORDER || drawOrder > MAX_DRAW_ORDER) {
             throw invalid("BlendShape draw order must be between 0 and 1000: " + drawOrder);
         }
-        EditorHostThread.dispatch(LABEL, () -> {
-            admitDomain();
-            validateNonDefaultKey(key);
-            MetadataRead beforeRead = readMetadataWithoutLimits();
-            MetadataSnapshot before = beforeRead.snapshot();
-            String paramGuid = parameterGuid();
-            KeyMeta selected = before.keys().stream()
-                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
-                    .findFirst()
-                    .orElseThrow(NoSuchElementException::new);
-            String targetGuid = selected.formGuid();
-            Object targetForm = beforeRead.nativeFormsByGuid().get(targetGuid);
-            if (targetForm == null) throw new NoSuchElementException();
-            int currentOrder = intValue(call(drawOrderGetter, targetForm));
-            if (currentOrder == drawOrder) return null;
-            write(
-                    beforeRead,
-                    () -> call(drawOrderSetter, targetForm, drawOrder),
-                    () -> {
-                        int updated = intValue(call(drawOrderGetter, targetForm));
-                        return updated == drawOrder && hasExpectedStructure(before, targetForm, targetGuid);
-                    },
-                    () -> intValue(call(drawOrderGetter, nativeForm(targetGuid))) == currentOrder
-                            && readMetadataWithoutLimits().snapshot().equals(before));
-            return null;
-        });
+        writeFormPropertyWithRollback(
+                key,
+                drawOrder,
+                form -> intValue(call(drawOrderGetter, form)),
+                null,
+                targetForm -> call(drawOrderSetter, targetForm, drawOrder),
+                Integer::equals,
+                Integer::equals);
     }
 
     @Override
     public Map<String, Integer> formDrawOrders() {
-        return EditorHostThread.dispatch(LABEL, () -> {
-            current.run();
-            EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
-            String drawOrderGetter = drawOrderReadAlias();
-            if (drawOrderGetter == null) {
-                return Map.of();
-            }
-            var result = new LinkedHashMap<String, Integer>();
-            for (Object form : list(call(formsAlias(), source))) {
-                String guid = text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form)));
-                Object raw = call(drawOrderGetter, form);
-                if (raw instanceof Integer order) {
-                    result.put(guid, order);
-                }
-            }
-            return Collections.unmodifiableMap(result);
-        });
+        return readFormAttributeMap(drawOrderReadAlias(), raw -> raw instanceof Integer order ? order : null);
     }
 
     @Override
@@ -731,34 +641,7 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
         if (!Float.isFinite(intensity) || intensity < ZERO || intensity > MAX_OPACITY) {
             throw invalid("BlendShape glue intensity must be within [0, 1]: " + intensity);
         }
-        EditorHostThread.dispatch(LABEL, () -> {
-            admitDomain();
-            validateNonDefaultKey(key);
-            MetadataRead beforeRead = readMetadataWithoutLimits();
-            MetadataSnapshot before = beforeRead.snapshot();
-            String paramGuid = parameterGuid();
-            KeyMeta selected = before.keys().stream()
-                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
-                    .findFirst()
-                    .orElseThrow(NoSuchElementException::new);
-            String targetGuid = selected.formGuid();
-            Object targetForm = beforeRead.nativeFormsByGuid().get(targetGuid);
-            if (targetForm == null) throw new NoSuchElementException();
-            float currentIntensity = number(call(GLUE_FORM_INTENSITY, targetForm));
-            if (Float.compare(currentIntensity, intensity) == 0) return null;
-            write(
-                    beforeRead,
-                    () -> call(GLUE_FORM_SET_INTENSITY, targetForm, intensity),
-                    () -> {
-                        float updated = number(call(GLUE_FORM_INTENSITY, targetForm));
-                        return Math.abs(updated - intensity) <= OPACITY_TOLERANCE
-                                && hasExpectedStructure(before, targetForm, targetGuid);
-                    },
-                    () -> Float.compare(number(call(GLUE_FORM_INTENSITY, nativeForm(targetGuid))), currentIntensity)
-                                    == 0
-                            && readMetadataWithoutLimits().snapshot().equals(before));
-            return null;
-        });
+        writeFloatFormPropertyWithRollback(key, intensity, GLUE_FORM_INTENSITY, GLUE_FORM_SET_INTENSITY);
     }
 
     @Override
@@ -766,88 +649,25 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implement
         if (target.type() != ParameterBindingTargetType.GLUE) {
             return Map.of();
         }
-        return EditorHostThread.dispatch(LABEL, () -> {
-            current.run();
-            EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
-            var result = new LinkedHashMap<String, Float>();
-            for (Object form : list(call(formsAlias(), source))) {
-                String guid = text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form)));
-                Object raw = call(GLUE_FORM_INTENSITY, form);
-                if (raw instanceof Number n && Float.isFinite(n.floatValue())) {
-                    result.put(guid, n.floatValue());
-                }
-            }
-            return Collections.unmodifiableMap(result);
-        });
+        return readFormAttributeMap(GLUE_FORM_INTENSITY, BlendShapeProjectionSupport::finiteFloatOrNull);
     }
 
     @Override
     public Map<ParameterId, Float> editBaseParameters(float key) {
-        return EditorHostThread.dispatch(LABEL, () -> {
-            current.run();
-            EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
-            validateNonDefaultKey(key);
-            MetadataRead meta = readMetadataWithoutLimits();
-            String paramGuid = parameterGuid();
-            KeyMeta selected = meta.snapshot().keys().stream()
-                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
-                    .findFirst()
-                    .orElseThrow(NoSuchElementException::new);
-            Object nativeTarget = nativeMorphTarget(meta.nativeTargetSet(), paramGuid, selected.formGuid(), key);
-            Object baseMap = call(MORPH_TARGET_EDIT_BASE_MAP, nativeTarget);
-            if (baseMap == null) {
-                return Map.of();
-            }
-            return readEditBaseParameters(baseMap, new ParameterIndex());
+        return dispatchForTargetKey(key, false, ctx -> {
+            Object baseMap = currentEditBaseMap(ctx, ctx.beforeRead().nativeTargetSet());
+            return readEditBaseParametersOrEmpty(baseMap, new ParameterIndex());
         });
     }
 
     @Override
     public void captureEditBaseParameters(float key) {
-        EditorHostThread.dispatch(LABEL, () -> {
-            admitDomain();
-            validateNonDefaultKey(key);
-            var parameterIndex = new ParameterIndex();
-            MetadataRead beforeRead = readMetadataWithoutLimits();
-            MetadataSnapshot before = beforeRead.snapshot();
-            String paramGuid = parameterGuid();
-            KeyMeta selected = before.keys().stream()
-                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
-                    .findFirst()
-                    .orElseThrow(NoSuchElementException::new);
-            String targetGuid = selected.formGuid();
-            Object nativeTarget = nativeMorphTarget(beforeRead.nativeTargetSet(), paramGuid, targetGuid, key);
-            Object baseMap = call(MORPH_TARGET_EDIT_BASE_MAP, nativeTarget);
-            if (baseMap == null) {
-                throw unavailable("Morph target editBaseParameterMap is unavailable");
-            }
-            Map<ParameterId, Float> beforeMap = readEditBaseParameters(baseMap, parameterIndex);
-            write(
-                    beforeRead,
-                    () -> {
-                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
-                        Object currentBaseMap = call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget);
-                        if (currentBaseMap == null) {
-                            throw unavailable("Morph target editBaseParameterMap is unavailable");
-                        }
-                        call(EDIT_BASE_MAP_SETUP, currentBaseMap, source, call(PARAMETERS, model));
-                    },
-                    () -> {
-                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
-                        return call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget) != null
-                                && hasExpectedStructure(before, nativeForm(targetGuid), targetGuid);
-                    },
-                    () -> {
-                        Object currentTarget = nativeMorphTarget(call(TARGET_SET, source), paramGuid, targetGuid, key);
-                        Object currentBaseMap = call(MORPH_TARGET_EDIT_BASE_MAP, currentTarget);
-                        Map<ParameterId, Float> restoredMap = currentBaseMap == null
-                                ? Map.of()
-                                : readEditBaseParameters(currentBaseMap, parameterIndex);
-                        return editBaseMapsEqual(restoredMap, beforeMap)
-                                && readMetadataWithoutLimits().snapshot().equals(before);
-                    });
-            return null;
-        });
+        mutateEditBaseParameters(
+                key,
+                true,
+                (baseMap, parameterIndex) ->
+                        currentBaseMap -> call(EDIT_BASE_MAP_SETUP, currentBaseMap, source, call(PARAMETERS, model)),
+                (currentBaseMap, parameterIndex) -> currentBaseMap != null);
     }
 
     @Override

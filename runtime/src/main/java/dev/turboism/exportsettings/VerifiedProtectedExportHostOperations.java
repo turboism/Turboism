@@ -401,20 +401,7 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     }
 
     private static Map<String, String> featureGates() {
-        final Map<String, String> gates = new LinkedHashMap<>();
-        gates.put(MS_CONTAIN_MULTIPLY, "multiply-color");
-        gates.put(MS_CONTAIN_SCREEN, "screen-color");
-        gates.put(MS_CONTAIN_MORPH, "morph-target");
-        gates.put(MS_CONTAIN_MORPH_ENH, "morph-target-enhancement");
-        gates.put(MS_CONTAIN_ADVANCED_BLEND, "advanced-blend");
-        gates.put(MS_CONTAIN_ART_PATH, "art-path");
-        gates.put(MS_CONTAIN_ALIAS, "alias");
-        gates.put(MS_CONTAIN_INVERT_CLIP, "invert-clipping");
-        gates.put(MS_CONTAIN_QUAD, "quad-transform");
-        gates.put(MS_CONTAIN_OFFSCREEN, "offscreen-rendering");
-        gates.put(MS_CONTAIN_MOTION_SYNC, "motion-sync");
-        gates.put(MS_CONTAIN_MOTION_SYNC_FIX, "motion-sync-correction");
-        return java.util.Collections.unmodifiableMap(gates);
+        return ProtectedExportHostVocabulary.featureGates();
     }
 
     private static Map<String, String> featureGatesForAliases(final Set<String> admittedAliases) {

@@ -1,5 +1,8 @@
 package dev.turboism.adapter.cubism.editor.warp;
 
+import static dev.turboism.adapter.cubism.editor.warp.EditorDeformerEvaluationSupport.runWithWarpSites;
+import static dev.turboism.adapter.cubism.editor.warp.EditorDeformerEvaluationSupport.withWarpSites;
+
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
@@ -83,14 +86,6 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     private static final String ART_MESH = "ART_MESH";
     private static final String ROTATION = "ROTATION";
     private static final String WARP = "WARP";
-    private static final String INTERPOLATED_FORM = "cubism.editor-model.parameter-controllable.interpolated-form";
-    private static final String LOCAL_TO_CANVAS = "cubism.editor-model.deformer.transform-local-to-canvas";
-    private static final String CANVAS_TO_LOCAL = "cubism.editor-model.deformer.transform-canvas-to-local";
-    /** Native keyform edit notification; no host cache refreshes a written Form without it. */
-    private static final String FORM_SET_UPDATED = "cubism.editor-model.form.set-updated";
-    /** Native deformer source edit notification used by Warp and Rotation keyform writes. */
-    private static final String DEFORMER_SOURCE_SET_UPDATED_FLAG =
-            "cubism.editor-model.deformer-source.set-updated-flag";
 
     private static final String LABEL = "Turboism: Warp Mirror";
     private static final System.Logger LOGGER = System.getLogger(EditorWarpMirrorAccess.class.getName());
@@ -212,10 +207,10 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
         final boolean defaultLocked = defaultKeyformLocked(binding.source());
         requireSelectedDefaultUnlocked(root, rootForm, defaultLocked);
 
-        final int rows = number(EditorDeformerEvaluationSupport.withWarpSites(
-                resolver, sites -> sites.warpSourceRow().invoke(root.source())));
-        final int columns = number(EditorDeformerEvaluationSupport.withWarpSites(
-                resolver, sites -> sites.warpSourceCol().invoke(root.source())));
+        final int rows =
+                number(withWarpSites(resolver, sites -> sites.warpSourceRow().invoke(root.source())));
+        final int columns =
+                number(withWarpSites(resolver, sites -> sites.warpSourceCol().invoke(root.source())));
         final float[] rootPositions = positions(rootForm, "WARP");
         if (rootPositions.length != (columns + 1) * (rows + 1) * 2) {
             throw blocked(
@@ -290,7 +285,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
                     final float[] baseline = {rotationProbeDelta(targetInstance, stored[1], stored[2])};
                     prepared.add(new PreparedCompensation(direct, origin, baseline));
                 } else {
-                    final Object interpolated = EditorDeformerEvaluationSupport.withWarpSites(
+                    final Object interpolated = withWarpSites(
                             resolver,
                             sites -> sites.parameterControllableInterpolatedForm()
                                     .invoke(direct.object().instance()));
@@ -771,7 +766,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     }
 
     private void admitUndo(final Object edit, final String label, final List<EditorNativeObjectSummary> writable) {
-        EditorDeformerEvaluationSupport.runWithWarpSites(resolver, sites -> {
+        runWithWarpSites(resolver, sites -> {
             final Set<Object> admitted = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
             for (EditorNativeObjectSummary object : writable) {
                 if (!admitted.add(object.source())) continue;
@@ -788,7 +783,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     }
 
     private Object currentForm(final EditorNativeObjectSummary object) {
-        final Object form = EditorDeformerEvaluationSupport.withWarpSites(
+        final Object form = withWarpSites(
                 resolver,
                 sites -> object.kind().equals("ART_MESH")
                         ? sites.artMeshCurrentKeyform().invoke(object.instance())
@@ -818,7 +813,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
             final EditorNativeObjectSummary object, final Object selected, final boolean defaultLocked) {
         if (defaultLocked
                 && selected
-                        == EditorDeformerEvaluationSupport.withWarpSites(
+                        == withWarpSites(
                                 resolver,
                                 sites -> sites.parameterControllableSourceDefaultKeyForm()
                                         .invoke(object.source()))) {
@@ -842,7 +837,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     }
 
     private boolean defaultKeyformLocked(final Object modelSource) {
-        final Object value = EditorDeformerEvaluationSupport.withWarpSites(
+        final Object value = withWarpSites(
                 resolver, sites -> sites.modelSourceDefaultKeyformLocked().invoke(modelSource));
         if (!(value instanceof Boolean locked)) {
             throw new IllegalStateException("Editor default-keyform lock state is unavailable.");
@@ -851,7 +846,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     }
 
     private List<?> sourceForms(final EditorNativeObjectSummary object) {
-        return list(EditorDeformerEvaluationSupport.withWarpSites(resolver, sites -> switch (object.kind()) {
+        return list(withWarpSites(resolver, sites -> switch (object.kind()) {
             case "ART_MESH" -> sites.artMeshSourceKeyforms().invoke(object.source());
             case "WARP" -> sites.warpSourceKeyforms().invoke(object.source());
             case "ROTATION" -> sites.rotationSourceKeyforms().invoke(object.source());
@@ -860,7 +855,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     }
 
     private Object calculatedForm(final Object instance) {
-        final Object form = EditorDeformerEvaluationSupport.withWarpSites(
+        final Object form = withWarpSites(
                 resolver, sites -> sites.parameterControllableCalculatedForm().invoke(instance));
         if (form == null) throw new IllegalStateException("Calculated Form is unavailable.");
         return form;
@@ -876,7 +871,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     private float[] rotationReferenceCanvas(final Object rotation) {
         final float[] local = new float[] {0f, 0f, 100f, 0f, 0f, 100f};
         final float[] canvas = new float[local.length];
-        EditorDeformerEvaluationSupport.runWithWarpSites(
+        runWithWarpSites(
                 resolver,
                 sites ->
                         sites.deformerTransformLocalToCanvas().invoke(rotation, local, canvas, local.length / 2, 0, 2));
@@ -1091,7 +1086,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     private float[] inverseAndVerify(final Object targetInstance, final float[] canvas) {
         final float[] input = canvas.clone();
         final float[] local = new float[input.length];
-        EditorDeformerEvaluationSupport.runWithWarpSites(
+        runWithWarpSites(
                 resolver,
                 sites -> sites.deformerTransformCanvasToLocal()
                         .invoke(targetInstance, input, local, input.length / POINT_STRIDE, POINT_OFFSET, POINT_STRIDE));
@@ -1117,7 +1112,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
 
     private float[] toCanvas(final Object targetInstance, final float[] local) {
         final float[] canvas = new float[local.length];
-        EditorDeformerEvaluationSupport.runWithWarpSites(
+        runWithWarpSites(
                 resolver,
                 sites -> sites.deformerTransformLocalToCanvas()
                         .invoke(
@@ -1242,7 +1237,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     }
 
     private float[] positions(final Object form, final String kind) {
-        return ((float[]) EditorDeformerEvaluationSupport.withWarpSites(
+        return ((float[]) withWarpSites(
                         resolver,
                         sites -> kind.equals("ART_MESH")
                                 ? sites.artMeshFormPositions().invoke(form)
@@ -1251,8 +1246,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     }
 
     private void writePositions(final Object form, final float[] positions) {
-        EditorDeformerEvaluationSupport.runWithWarpSites(
-                resolver, sites -> sites.warpFormSetPositions().invoke(form, positions.clone()));
+        runWithWarpSites(resolver, sites -> sites.warpFormSetPositions().invoke(form, positions.clone()));
     }
 
     /**
@@ -1261,8 +1255,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
      * interpolation, glue, and affecter caches keep pre-write geometry without it.
      */
     private void markFormUpdated(final Object form) {
-        EditorDeformerEvaluationSupport.runWithWarpSites(
-                resolver, sites -> sites.formSetUpdated().invoke(form));
+        runWithWarpSites(resolver, sites -> sites.formSetUpdated().invoke(form));
     }
 
     /**
@@ -1272,7 +1265,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
      */
     private void markSourceUpdated(final String kind, final Object source) {
         if (!kind.equals(ART_MESH)) {
-            EditorDeformerEvaluationSupport.runWithWarpSites(
+            runWithWarpSites(
                     resolver, sites -> sites.deformerSourceSetUpdatedFlag().invoke(source));
         }
     }
@@ -1289,12 +1282,11 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
      */
     private void updateInstances(final Object source) {
         ModelInstanceCoalesceBridge.invalidateCurrentThread();
-        EditorDeformerEvaluationSupport.runWithWarpSites(
-                resolver, sites -> sites.modelSourceUpdateInstances().invoke(source));
+        runWithWarpSites(resolver, sites -> sites.modelSourceUpdateInstances().invoke(source));
     }
 
     private Object detachedCopy(final Object value) {
-        return EditorDeformerEvaluationSupport.withWarpSites(
+        return withWarpSites(
                 resolver, sites -> sites.copyHelperCopy().invokeStatic(value, null, Integer.valueOf(1), null));
     }
 
@@ -1447,7 +1439,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
         }
 
         static FormState read(final VerifiedMemberResolver resolver, final String kind, final Object form) {
-            return EditorDeformerEvaluationSupport.withWarpSites(resolver, sites -> switch (kind) {
+            return withWarpSites(resolver, sites -> switch (kind) {
                 case "ART_MESH" ->
                     new FormState(kind, ((float[]) sites.artMeshFormPositions().invoke(form)).clone(), false, false);
                 case "WARP" ->
@@ -1481,7 +1473,7 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
         }
 
         void write(final VerifiedMemberResolver resolver, final Object form) {
-            EditorDeformerEvaluationSupport.runWithWarpSites(resolver, sites -> {
+            runWithWarpSites(resolver, sites -> {
                 switch (kind) {
                     case "ART_MESH" -> sites.artMeshFormSetPositions().invoke(form, values.clone());
                     case "WARP" -> sites.warpFormSetPositions().invoke(form, values.clone());
