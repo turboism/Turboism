@@ -2643,7 +2643,16 @@ class HistoryPanelServiceTest {
                         "legacyUiState",
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("POINT_WEIGHT", "1.5"),
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
-                                "NAMED_POINT_WEIGHT", "Draw_1", "2.5")));
+                                "NAMED_POINT_WEIGHT", "Draw_1", "2.5")),
+                tokenEntry(
+                        11,
+                        "ANIME_SCENE",
+                        "as-1",
+                        "sceneFade",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "MOVIE_SCENE_FADE", "0", "250"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "MOVIE_SCENE_FADE", "150", "500")));
 
         final HistorySnapshot snapshot = available(10, entries.size(), entries.size(), entries, true, false);
         final List<String> debugLeaks = List.of(

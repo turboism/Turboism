@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-sync
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.7` |
+| 버전 | `0.68.8` |
 | 플러그인 ID | `dev.turboism.plugin.parameter-sync` |
 | 카테고리 | `modeling` |
 | 태그 | parameter, sync, link, workflow |
@@ -118,6 +118,10 @@ interface: swing
 | 동기화 일시 중지됨 | 컨텍스트 메뉴에서 매개변수 동기화 전환을 사용하거나 대화상자의 전체 스위치를 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.8
+
+- 다중 이름 지정 동기화 그룹과 멤버별 매핑 모드(정규화, 반전 정규화, 직접, 비율+오프셋), v1–v4 무손실 마이그레이션을 포함한 v5 영속화 및 그룹 간 단일 홉 병합을 활성화했습니다.
 
 ### 0.68.7
 

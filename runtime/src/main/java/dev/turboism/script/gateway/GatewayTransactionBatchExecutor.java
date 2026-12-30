@@ -66,10 +66,9 @@ final class GatewayTransactionBatchExecutor {
                         + PythonSdkGatewaySession.MAX_TRANSACTION_BATCH_OPS + " operations");
             }
             session.components().invocationPermissions.requirePermission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-            session.components().syncCoordinator.rejectIfEdtCallbackActive("authoringTransaction");
             return (PythonSdkGatewaySession.InvokeResponse) session.components()
                     .syncCoordinator
-                    .runOnUiThread(null, () -> {
+                    .runOnEdtOrActiveTurn(null, "authoringTransaction", false, () -> {
                         final AuthoringTransactionService txService = resolveAuthoringTransactionService();
                         final AuthoringTransactionResult<List<Object>> txResult = txService.execute(
                                 AuthoringTransactionOptions.of(label), () -> executeRecordedBatch(operations, batch));
@@ -254,11 +253,14 @@ final class GatewayTransactionBatchExecutor {
                         arr.length == 0 ? null : new GatewayCallbackLifecycle.LazyCallbackIds(arr);
                 final boolean opOneShot = opCallbackIds != null
                         && GatewayCallbackLifecycle.isCallScopedSynchronousMethod(ownerBinaryName, receiver, member);
+                final boolean opActiveEdtScope = opCallbackIds != null
+                        && GatewayCallbackLifecycle.isActiveEdtMutationScopeMethod(ownerBinaryName, receiver, member);
                 final GatewayCallbackLifecycle.CallCallbackContext opCallbackContext = opCallbackIds == null
                         ? null
                         : new GatewayCallbackLifecycle.CallCallbackContext(
                                 opCallbackIds,
                                 opOneShot,
+                                opActiveEdtScope,
                                 ownerBinaryName,
                                 receiver == null ? null : receiver.getClass(),
                                 member);
@@ -382,11 +384,14 @@ final class GatewayTransactionBatchExecutor {
                 final String effectiveOwner = resolvedOwner != null && !resolvedOwner.isEmpty() ? resolvedOwner : owner;
                 final boolean opOneShot = opCallbackIds != null
                         && GatewayCallbackLifecycle.isCallScopedSynchronousMethod(effectiveOwner, receiver, member);
+                final boolean opActiveEdtScope = opCallbackIds != null
+                        && GatewayCallbackLifecycle.isActiveEdtMutationScopeMethod(effectiveOwner, receiver, member);
                 final GatewayCallbackLifecycle.CallCallbackContext opCallbackContext = opCallbackIds == null
                         ? null
                         : new GatewayCallbackLifecycle.CallCallbackContext(
                                 opCallbackIds,
                                 opOneShot,
+                                opActiveEdtScope,
                                 effectiveOwner,
                                 receiver == null ? null : receiver.getClass(),
                                 member);
