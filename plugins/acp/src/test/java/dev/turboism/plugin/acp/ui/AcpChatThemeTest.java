@@ -24,8 +24,8 @@ final class AcpChatThemeTest {
                 UIManager.put("Panel.background", sample);
                 assertEquals(
                         TurboismThemeTokens.isDark(sample),
-                        AcpChatTheme.isDark(),
-                        "AcpChatTheme.isDark() must match TurboismThemeTokens.isDark for " + sample);
+                        TurboismThemeTokens.isDark(AcpChatTheme.background()),
+                        "AcpChatTheme.background() polarity must match TurboismThemeTokens.isDark for " + sample);
             }
         } finally {
             UIManager.put("Panel.background", previous);

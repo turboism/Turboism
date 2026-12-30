@@ -27,6 +27,7 @@ from .common import (
     canonical_json,
     digest_json,
     process_identity,
+    stage_support_packages,
     storage_lock,
 )
 from .common import (
@@ -925,14 +926,7 @@ class PreparedStore:
                 copy_verified(
                     corpus_source, stage / "tool" / corpus_source.relative_to(source_root)
                 )
-            hvq_source = source_root / "scripts/preview/hvq"
-            if not (hvq_source / "__init__.py").is_file():
-                raise QueueError("missing canonical runner/helper: hvq")
-            hvq_tool = tool_dir / "hvq"
-            hvq_tool.mkdir(mode=0o700, parents=True)
-            for path in sorted(hvq_source.iterdir()):
-                if path.suffix == ".py" and path.is_file():
-                    copy_verified(path, hvq_tool / path.name)
+            stage_support_packages(source_root, stage, tool_dir, copy_verified)
             for required in (
                 "run-cubism-host-validation.sh",
                 "host-validation-env.sh",
@@ -945,8 +939,6 @@ class PreparedStore:
             ):
                 if not (tool_dir / required).is_file():
                     raise QueueError(f"missing canonical runner/helper: {required}")
-            if not (hvq_tool / "__init__.py").is_file():
-                raise QueueError("missing canonical runner/helper: hvq")
             rendered: list[str] = []
             source_inputs: list[dict[str, Any]] = []
             host_dependencies: list[dict[str, str]] = [

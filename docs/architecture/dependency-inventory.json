@@ -44,7 +44,8 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils"
+        ":plugins:shared:io-utils",
+        ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
         ":sdk",
@@ -84,7 +85,8 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:io-utils"
+        ":plugins:shared:io-utils",
+        ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
         ":sdk",
@@ -112,6 +114,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:settings-binding"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -123,6 +128,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
         ":sdk",
@@ -668,6 +676,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:settings-binding"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -765,7 +776,9 @@
         "dev.turboism.plugin.acp.protocol",
         "dev.turboism.plugin.acp.session",
         "dev.turboism.plugin.acp.support",
-        "dev.turboism.plugin.acp.ui"
+        "dev.turboism.plugin.acp.ui",
+        "dev.turboism.plugin.acp.ui.controls",
+        "dev.turboism.plugin.acp.ui.render"
       ]
     },
     ":plugins:atlas-bitmask-nesting": {
@@ -873,6 +886,15 @@
         "dev.turboism.plugin.mesheditmirroraxisenhance.service"
       ]
     },
+    ":plugins:mirror-relation": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.mirrorrelation",
+        "dev.turboism.plugin.mirrorrelation.domain",
+        "dev.turboism.plugin.mirrorrelation.service",
+        "dev.turboism.plugin.mirrorrelation.ui"
+      ]
+    },
     ":plugins:model-import-3d": {
       "packageCycles": [],
       "packages": [
@@ -911,11 +933,45 @@
         "dev.turboism.plugin.parametersync.ui"
       ]
     },
+    ":plugins:paste-in-place": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.pasteinplace",
+        "dev.turboism.plugin.pasteinplace.model",
+        "dev.turboism.plugin.pasteinplace.service",
+        "dev.turboism.plugin.pasteinplace.ui"
+      ]
+    },
+    ":plugins:protected-export": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.protectedexport",
+        "dev.turboism.plugin.protectedexport.service",
+        "dev.turboism.plugin.protectedexport.ui"
+      ]
+    },
+    ":plugins:psd-clip-mask-import": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.psdclipmaskimport",
+        "dev.turboism.plugin.psdclipmaskimport.model",
+        "dev.turboism.plugin.psdclipmaskimport.service",
+        "dev.turboism.plugin.psdclipmaskimport.ui"
+      ]
+    },
     ":plugins:recent-preview": {
       "packageCycles": [],
       "packages": [
         "dev.turboism.plugin.recentpreview",
         "dev.turboism.plugin.recentpreview.cache"
+      ]
+    },
+    ":plugins:recent-project-board": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.recentprojectboard",
+        "dev.turboism.plugin.recentprojectboard.service",
+        "dev.turboism.plugin.recentprojectboard.ui"
       ]
     },
     ":plugins:rotation-chain-ik-fk": {

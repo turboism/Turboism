@@ -3,6 +3,9 @@ package dev.turboism.plugin.pasteinplace;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.pasteinplace.model.PaletteTree;
+import dev.turboism.plugin.pasteinplace.service.InPlacePasteService;
+import dev.turboism.plugin.pasteinplace.service.NativeCopyPasteInterceptor;
 import dev.turboism.sdk.cubism.edit.EditObjectKind;
 import dev.turboism.sdk.cubism.edit.EditObjectNode;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
@@ -124,22 +127,22 @@ class NativeCopyPasteInterceptorTest {
         }
 
         @Override
-        boolean isInternalOperation() {
+        public boolean isInternalOperation() {
             return internal.get();
         }
 
         @Override
-        Optional<CopySnapshot> captureNativeCopy() {
+        public Optional<CopySnapshot> captureNativeCopy() {
             return copySnapshot;
         }
 
         @Override
-        Optional<PaletteTree> captureBeforeNativePaste(final CopySnapshot snapshot) {
+        public Optional<PaletteTree> captureBeforeNativePaste(final CopySnapshot snapshot) {
             return beforePaste;
         }
 
         @Override
-        boolean tryFinishNativePaste(
+        public boolean tryFinishNativePaste(
                 final CopySnapshot snapshot, final PaletteTree beforePaste, final HistorySnapshot beforeHistory) {
             finishCalls.incrementAndGet();
             return true;

@@ -274,7 +274,30 @@ public final class DeformerLifecycleVerificationManifest {
             "cubism.deformer-lifecycle.original-shape.helper.find",
             "cubism.deformer-lifecycle.original-shape.helper.update",
             "cubism.deformer-lifecycle.original-shape.helper.delete",
-            "cubism.deformer-lifecycle.original-shape.helper.restore");
+            "cubism.deformer-lifecycle.original-shape.helper.restore",
+            "cubism.deformer-lifecycle.original-shape.base.class",
+            "cubism.deformer-lifecycle.original-shape.base.positions",
+            "cubism.deformer-lifecycle.original-shape.base.last-updated-time",
+            "cubism.deformer-lifecycle.original-shape.base.auto-refresh",
+            "cubism.deformer-lifecycle.original-shape.base.set-auto-refresh",
+            "cubism.deformer-lifecycle.original-shape.base.lock-auto-refresh",
+            "cubism.deformer-lifecycle.original-shape.base.creation-method",
+            "cubism.deformer-lifecycle.original-shape.base.is-available",
+            "cubism.deformer-lifecycle.original-shape.warp.class",
+            "cubism.deformer-lifecycle.original-shape.warp.col",
+            "cubism.deformer-lifecycle.original-shape.warp.row",
+            "cubism.deformer-lifecycle.original-shape.rotation.class",
+            "cubism.deformer-lifecycle.original-shape.rotation.base-angle",
+            "cubism.deformer-lifecycle.original-shape.rotation.global-angle",
+            "cubism.deformer-lifecycle.original-shape.rotation.global-scale",
+            "cubism.deformer-lifecycle.original-shape.rotation.circle-radius-times-scale",
+            "cubism.deformer-lifecycle.original-shape.rotation.handle-length",
+            "cubism.deformer-lifecycle.original-shape.rotation.reflect-x",
+            "cubism.deformer-lifecycle.original-shape.rotation.reflect-y",
+            "cubism.deformer-lifecycle.original-shape.undo.class",
+            "cubism.deformer-lifecycle.original-shape.undo.init",
+            "cubism.deformer-lifecycle.original-shape.extension.class",
+            "cubism.deformer-lifecycle.original-shape.extension.get-original-shape");
 
     /** Selector aliases for Smart Warp Expansion on Cubism 5.3.00+. */
     public static final Set<String> SMART_EXPAND_ALIASES = Set.of(

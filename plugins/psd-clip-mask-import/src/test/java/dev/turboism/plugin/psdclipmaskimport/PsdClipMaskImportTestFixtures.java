@@ -1,5 +1,6 @@
 package dev.turboism.plugin.psdclipmaskimport;
 
+import dev.turboism.plugin.psdclipmaskimport.service.PsdClipMaskImportService;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
@@ -26,31 +27,31 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-final class PsdClipMaskImportTestFixtures {
+public final class PsdClipMaskImportTestFixtures {
 
-    static final ArtMeshId TARGET_A = new ArtMeshId("ArtMeshA");
-    static final ArtMeshId TARGET_B = new ArtMeshId("ArtMeshB");
-    static final ArtMeshId TARGET_OVERWRITE = new ArtMeshId("ArtMeshOverwrite");
-    static final ArtMeshId MISSING = new ArtMeshId("NotInModel");
-    static final ArtMeshId MASK_A = new ArtMeshId("ArtMeshMaskA");
-    static final ArtMeshId MASK_B = new ArtMeshId("ArtMeshMaskB");
+    public static final ArtMeshId TARGET_A = new ArtMeshId("ArtMeshA");
+    public static final ArtMeshId TARGET_B = new ArtMeshId("ArtMeshB");
+    public static final ArtMeshId TARGET_OVERWRITE = new ArtMeshId("ArtMeshOverwrite");
+    public static final ArtMeshId MISSING = new ArtMeshId("NotInModel");
+    public static final ArtMeshId MASK_A = new ArtMeshId("ArtMeshMaskA");
+    public static final ArtMeshId MASK_B = new ArtMeshId("ArtMeshMaskB");
 
-    static PsdClipMaskImportService service(final RecordingHost host) {
+    public static PsdClipMaskImportService service(final RecordingHost host) {
         return new PsdClipMaskImportService(host.modelAccess, host.context, host.ui);
     }
 
-    static final class RecordingHost {
-        final RecordingUiHost ui = new RecordingUiHost();
-        final RecordingPluginContext context = new RecordingPluginContext();
-        final CubismModelAccess modelAccess;
-        final List<PsdClipMaskDocumentSnapshot> psds = new ArrayList<>(List.of(psdFace()));
-        final java.util.Map<ArtMeshId, Boolean> invertedState = new java.util.HashMap<>();
-        final List<List<ClipMaskReplacement>> batches = new ArrayList<>();
-        ModelId activeModelId = new ModelId("model-a");
-        RuntimeException modelFailure;
-        RuntimeException backendFailure;
+    public static final class RecordingHost {
+        public final RecordingUiHost ui = new RecordingUiHost();
+        public final RecordingPluginContext context = new RecordingPluginContext();
+        public final CubismModelAccess modelAccess;
+        public final List<PsdClipMaskDocumentSnapshot> psds = new ArrayList<>(List.of(psdFace()));
+        public final java.util.Map<ArtMeshId, Boolean> invertedState = new java.util.HashMap<>();
+        public final List<List<ClipMaskReplacement>> batches = new ArrayList<>();
+        public ModelId activeModelId = new ModelId("model-a");
+        public RuntimeException modelFailure;
+        public RuntimeException backendFailure;
 
-        RecordingHost() {
+        public RecordingHost() {
             modelAccess = new CubismModelAccess() {
                 @Override
                 public CubismModel active() {
@@ -130,7 +131,7 @@ final class PsdClipMaskImportTestFixtures {
             };
         }
 
-        static PsdClipMaskDocumentSnapshot psdFace() {
+        public static PsdClipMaskDocumentSnapshot psdFace() {
             return new PsdClipMaskDocumentSnapshot(
                     "psd-face",
                     "textures/face.psd",
@@ -225,7 +226,7 @@ final class PsdClipMaskImportTestFixtures {
         }
     }
 
-    static Drawable drawable(
+    public static Drawable drawable(
             final ArtMeshId id, final List<ArtMeshId> masks, final java.util.Map<ArtMeshId, Boolean> invertedState) {
         return new Drawable() {
             @Override
@@ -325,7 +326,7 @@ final class PsdClipMaskImportTestFixtures {
         };
     }
 
-    static final class RecordingPluginContext extends FakePluginContext {
+    public static final class RecordingPluginContext extends FakePluginContext {
 
         String activeDocumentId = "document-1";
         String activeDocumentModelId = "model-a";
@@ -390,7 +391,7 @@ final class PsdClipMaskImportTestFixtures {
         }
     }
 
-    static final class RecordingUiHost extends dev.turboism.test.ui.RecordingUiHost {
+    public static final class RecordingUiHost extends dev.turboism.test.ui.RecordingUiHost {
         Runnable onConfirm = () -> {};
         public DialogRequest lastPreview;
 
@@ -422,7 +423,7 @@ final class PsdClipMaskImportTestFixtures {
      * {@code format} applies MessageFormat exactly like the production runtime,
      * so assertions prove real template formatting, never key-name output.
      */
-    static final class FakeLocalization implements dev.turboism.sdk.i18n.PluginLocalization {
+    public static final class FakeLocalization implements dev.turboism.sdk.i18n.PluginLocalization {
         final java.util.Map<String, String> catalog = loadBaseCatalog();
 
         @Override

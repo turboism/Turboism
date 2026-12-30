@@ -54,20 +54,56 @@ class OwnedMocSelectorContractTest {
     @Test
     void ownedMocSliceIsPromotedIntoTheGeneratedRosterOutsideTheStructuralSurface() {
         for (final Set<String> generated : List.of(
+                CorePublicApiSelectorContract.REQUIRED_ALIASES_5_1_03,
                 CorePublicApiSelectorContract.REQUIRED_ALIASES_5_2_03,
                 CorePublicApiSelectorContract.REQUIRED_ALIASES_5_3_02)) {
             assertTrue(generated.containsAll(OwnedMocSelectorContract.REQUIRED_ALIASES));
         }
-        for (final String profile : List.of("5.2.03", "5.3.02")) {
+        final Set<String> lifecycleMethodAliases = OwnedMocSelectorContract.REQUIRED_ALIASES.stream()
+                .filter(alias -> !alias.endsWith(".class"))
+                .collect(java.util.stream.Collectors.toSet());
+        final Set<String> partialUpdateBaseMethodAliases = Set.of(
+                "cubism.core.model.create-partial-update-model-factor",
+                "cubism.core.model.partial-update",
+                "cubism.core.partial-update-factor.parts",
+                "cubism.core.partial-update-factor.drawables",
+                "cubism.core.partial-update-factor.deformers",
+                "cubism.core.partial-update-factor.glues",
+                "cubism.core.partial-update-factor.reset-parts",
+                "cubism.core.partial-update-factor.reset-drawables",
+                "cubism.core.partial-update-factor.reset-deformers",
+                "cubism.core.partial-update-factor.reset-glues",
+                "cubism.core.partial-update-factor.reset-all");
+        final Set<String> partialUpdateOffscreenMethodAliases = Set.of(
+                "cubism.core.partial-update-factor.offscreen-rendering",
+                "cubism.core.partial-update-factor.reset-offscreen-rendering");
+
+        final java.util.Map<String, Set<String>> expectedOwnedMocMethods = java.util.Map.of(
+                "5.1.03",
+                lifecycleMethodAliases,
+                "5.2.03",
+                union(lifecycleMethodAliases, partialUpdateBaseMethodAliases),
+                "5.3.02",
+                union(lifecycleMethodAliases, partialUpdateBaseMethodAliases, partialUpdateOffscreenMethodAliases));
+
+        for (final var entry : expectedOwnedMocMethods.entrySet()) {
+            final String profile = entry.getKey();
             final Set<String> structural = CorePublicApiSelectorContract.structuralMethodAliasesFor(profile)
                     .orElseThrow();
+            final Set<String> ownedMocMethods = CorePublicApiSelectorContract.ownedMocMethodAliasesFor(profile)
+                    .orElseThrow();
             assertTrue(java.util.Collections.disjoint(OwnedMocSelectorContract.REQUIRED_ALIASES, structural));
-            assertEquals(
-                    OwnedMocSelectorContract.REQUIRED_ALIASES.stream()
-                            .filter(alias -> !alias.endsWith(".class"))
-                            .collect(java.util.stream.Collectors.toSet()),
-                    CorePublicApiSelectorContract.ownedMocMethodAliasesFor(profile)
-                            .orElseThrow());
+            assertTrue(java.util.Collections.disjoint(ownedMocMethods, structural));
+            assertEquals(entry.getValue(), ownedMocMethods);
         }
+    }
+
+    @SafeVarargs
+    private static Set<String> union(final Set<String>... sets) {
+        final java.util.Set<String> merged = new java.util.HashSet<>();
+        for (final Set<String> set : sets) {
+            merged.addAll(set);
+        }
+        return Set.copyOf(merged);
     }
 }

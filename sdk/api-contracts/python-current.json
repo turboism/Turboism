@@ -19355,16 +19355,34 @@
               "order": 1,
               "value": null
             },
+            "extended_blend_modes": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
             "moc_inspection": {
               "annotation": "bool",
               "has_default": true,
               "order": 2,
               "value": null
             },
+            "offscreen_rendering": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
             "parameter_repeat": {
               "annotation": "bool",
               "has_default": true,
               "order": 0,
+              "value": null
+            },
+            "partial_update": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
               "value": null
             }
           },
@@ -19852,10 +19870,22 @@
             "slots": false
           },
           "fields": {
+            "alpha_composition": {
+              "annotation": "_sdk_cubism_model.AlphaComposition",
+              "has_default": true,
+              "order": 18,
+              "value": null
+            },
             "blend_mode": {
               "annotation": "_sdk_cubism_model.BlendMode",
               "has_default": true,
               "order": 3,
+              "value": null
+            },
+            "color_composition": {
+              "annotation": "_sdk_cubism_model.ColorComposition",
+              "has_default": true,
+              "order": 17,
               "value": null
             },
             "constant_flag": {
@@ -20103,12 +20133,35 @@
                 "return_annotation": "int"
               }
             ],
+            "offscreen_renderings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[OwnedOffscreenRendering]"
+              }
+            ],
             "parameters": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[OwnedParameter]"
+              }
+            ],
+            "partial_update": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OwnedPartialUpdateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "None"
               }
             ],
             "parts": [
@@ -20128,6 +20181,83 @@
               }
             ]
           }
+        },
+        "OwnedOffscreenRendering": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "alpha_composition": {
+              "annotation": "_sdk_cubism_model.AlphaComposition",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "blend_mode": {
+              "annotation": "_sdk_cubism_model.BlendMode",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "color_composition": {
+              "annotation": "_sdk_cubism_model.ColorComposition",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "constant_flag": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "masks": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "multiply_color": {
+              "annotation": "_sdk_cubism_model.Color",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "opacity": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "owner_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "screen_color": {
+              "annotation": "_sdk_cubism_model.Color",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "OwnedParameter": {
           "bases": [
@@ -20228,6 +20358,53 @@
           },
           "is_dataclass": true,
           "methods": {}
+        },
+        "OwnedPartialUpdateRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "deformer_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "drawable_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "glue_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "offscreen_rendering_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "part_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         }
       },
       "constants": {},
@@ -20249,8 +20426,10 @@
         "OwnedGlue",
         "OwnedMoc",
         "OwnedModel",
+        "OwnedOffscreenRendering",
         "OwnedParameter",
         "OwnedPart",
+        "OwnedPartialUpdateRequest",
         "SdkEnum",
         "SdkException",
         "SdkObject",
@@ -71447,6 +71626,14 @@
                 "return_annotation": "int"
               }
             ],
+            "lock_original_shape_auto_refresh": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
             "locked": [
               {
                 "is_async": false,
@@ -71485,6 +71672,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "OrdinaryKeyformWriteSupport"
+              }
+            ],
+            "original_shape": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "Deformer.OriginalShape | None"
               }
             ],
             "parameter_ids": [
@@ -71621,6 +71816,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "opacity"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_original_shape_auto_refresh": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "auto_refresh_available"
                   }
                 ],
                 "return_annotation": "None"
@@ -71774,6 +71984,250 @@
               }
             ]
           }
+        },
+        "Deformer.OriginalShape": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "auto_refresh_available": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "available": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "creation_method": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "Deformer.OriginalShape.CreationMethod"
+              }
+            ],
+            "last_updated_time": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "float | None"
+              }
+            ],
+            "positions": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "list[Point2]"
+              }
+            ]
+          }
+        },
+        "Deformer.OriginalShape.CreationMethod": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "AFTER_KEY_ADDED": {
+              "annotation": "Deformer.OriginalShape.CreationMethod",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.Deformer$OriginalShape$CreationMethod",
+                "AFTER_KEY_ADDED"
+              ]
+            },
+            "DEFORMER_CREATED": {
+              "annotation": "Deformer.OriginalShape.CreationMethod",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.Deformer$OriginalShape$CreationMethod",
+                "DEFORMER_CREATED"
+              ]
+            },
+            "MANUAL": {
+              "annotation": "Deformer.OriginalShape.CreationMethod",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.model.Deformer$OriginalShape$CreationMethod",
+                "MANUAL"
+              ]
+            },
+            "NOT_INITIALIZED": {
+              "annotation": "Deformer.OriginalShape.CreationMethod",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.Deformer$OriginalShape$CreationMethod",
+                "NOT_INITIALIZED"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "Deformer.OriginalShape.Rotation": {
+          "bases": [
+            "SdkRecord",
+            "Deformer.OriginalShape"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "auto_refresh_available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "base_angle": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "circle_radius_times_scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "creation_method": {
+              "annotation": "Deformer.OriginalShape.CreationMethod",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "global_angle": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "global_scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "handle_length": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "last_updated_time": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "positions": {
+              "annotation": "list[Point2]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "reflect_x": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "reflect_y": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "Deformer.OriginalShape.Warp": {
+          "bases": [
+            "SdkRecord",
+            "Deformer.OriginalShape"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "auto_refresh_available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "col": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "creation_method": {
+              "annotation": "Deformer.OriginalShape.CreationMethod",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "last_updated_time": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "positions": {
+              "annotation": "list[Point2]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "row": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "DeformerContainmentReport": {
           "bases": [
@@ -88900,6 +89354,9 @@
         "CoordinateSpace": {
           "annotation": null
         },
+        "CreationMethod": {
+          "annotation": null
+        },
         "CubismParameter": {
           "annotation": null
         },
@@ -88996,6 +89453,9 @@
         "Operation": {
           "annotation": null
         },
+        "OriginalShape": {
+          "annotation": null
+        },
         "OutputBinding": {
           "annotation": null
         },
@@ -89054,6 +89514,9 @@
           "annotation": null
         },
         "ResolutionState": {
+          "annotation": null
+        },
+        "Rotation": {
           "annotation": null
         },
         "ScalarLoopClosure": {
@@ -89153,6 +89616,9 @@
           "annotation": null
         },
         "ValidationIssue": {
+          "annotation": null
+        },
+        "Warp": {
           "annotation": null
         },
         "WeightLimit": {
@@ -89299,6 +89765,7 @@
         "ColorComposition",
         "ControllerSpec",
         "CoordinateSpace",
+        "CreationMethod",
         "CubismExportTexture",
         "CubismMocExport",
         "CubismMocExportSettings",
@@ -89396,6 +89863,7 @@
         "NativeAutoMeshOptions",
         "Operation",
         "OrdinaryKeyformWriteSupport",
+        "OriginalShape",
         "OutputBinding",
         "Parameter",
         "ParameterBinding",
@@ -89468,6 +89936,7 @@
         "Rotate3DKeyformScope",
         "Rotate3DMethod",
         "Rotate3DTargetKind",
+        "Rotation",
         "RotationAuthoringSnapshot",
         "RotationChainPoseService",
         "RotationDeformer",
@@ -89520,6 +89989,7 @@
         "UserFileBakeRequest",
         "UserFileTrackBakeRequest",
         "ValidationIssue",
+        "Warp",
         "WarpAuthoringSnapshot",
         "WarpDeformer",
         "WarpDeformers",
@@ -89873,6 +90343,36 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "analyze_audio_headless": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "MotionSyncService.HeadlessAnalysisRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "MotionSyncService.HeadlessAnalysisResult"
+              }
+            ],
+            "analyze_audio_headless_async": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "MotionSyncService.HeadlessAnalysisRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "SdkFuture[MotionSyncService.HeadlessAnalysisResult]"
+              }
+            ],
             "control_ow_audio": [
               {
                 "is_async": false,
@@ -89960,6 +90460,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "bytes | bytearray | memoryview"
+              }
+            ],
+            "headless_engine_info": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "MotionSyncService.HeadlessEngineInfo"
               }
             ],
             "import_motion_sync_json": [
@@ -90091,6 +90599,35 @@
             ]
           }
         },
+        "MotionSyncService.AnalyzedFrame": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "frame_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "parameter_values": {
+              "annotation": "dict[str, float]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "MotionSyncService.CreatePresetRequest": {
           "bases": [
             "SdkRecord"
@@ -90154,6 +90691,371 @@
           },
           "is_dataclass": true,
           "methods": {}
+        },
+        "MotionSyncService.EngineVersion": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "display_string": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "major": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "minor": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "patch": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "version_number": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "MotionSyncService.HeadlessAnalysisRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "DEFAULT_AUDIO_LEVEL_EFFECT_RATIO": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 12,
+              "value": 0.0
+            },
+            "DEFAULT_FRAMES_PER_SECOND": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 11,
+              "value": 30.0
+            },
+            "audio_file": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "audio_handle": {
+              "annotation": "_sdk_ui.UserFileHandle | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "audio_level_effect_ratio": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "end_frame": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "frame_step": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "frames_per_second": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "mapping": {
+              "annotation": "_sdk_cubism_model.MotionSyncSettings.Mapping | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "pcm_audio": {
+              "annotation": "MotionSyncService.PcmAudioBuffer | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "setting": {
+              "annotation": "_sdk_cubism_model.MotionSyncSettings.Setting | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "setting_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "for_pcm_audio": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "MotionSyncService.PcmAudioBuffer",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "pcm_audio"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.MotionSyncSettings.Mapping",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mapping"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frames_per_second"
+                  }
+                ],
+                "return_annotation": "MotionSyncService.HeadlessAnalysisRequest"
+              }
+            ],
+            "for_user_file": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "audio_handle"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "setting_id"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frames_per_second"
+                  }
+                ],
+                "return_annotation": "MotionSyncService.HeadlessAnalysisRequest"
+              }
+            ]
+          }
+        },
+        "MotionSyncService.HeadlessAnalysisResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "bit_depth": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "capability_note": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "engine_version": {
+              "annotation": "MotionSyncService.EngineVersion | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "frame_step": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "frames": {
+              "annotation": "list[MotionSyncService.AnalyzedFrame]",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "frames_per_second": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "parameter_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "sample_rate": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "total_frame_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "capability_note"
+                  }
+                ],
+                "return_annotation": "MotionSyncService.HeadlessAnalysisResult"
+              }
+            ]
+          }
+        },
+        "MotionSyncService.HeadlessEngineInfo": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "capability_note": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "engine_loaded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "engine_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "engine_type": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "engine_version": {
+              "annotation": "MotionSyncService.EngineVersion | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "capability_note"
+                  }
+                ],
+                "return_annotation": "MotionSyncService.HeadlessEngineInfo"
+              }
+            ]
+          }
         },
         "MotionSyncService.MotionSyncJsonExportResult": {
           "bases": [
@@ -90522,6 +91424,56 @@
             ]
           }
         },
+        "MotionSyncService.PcmAudioBuffer": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "MAX_SAMPLE_RATE": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 3,
+              "value": 128000
+            },
+            "MIN_SAMPLE_RATE": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 2,
+              "value": 16000
+            },
+            "sample_rate": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "samples": {
+              "annotation": "Sequence[float | int] | Any",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "sample_count": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
         "MotionSyncService.PresetCatalog": {
           "bases": [
             "SdkRecord"
@@ -90622,6 +91574,36 @@
           },
           "is_dataclass": false,
           "methods": {
+            "analyze_audio_headless": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "MotionSyncService.HeadlessAnalysisRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "MotionSyncService.HeadlessAnalysisResult"
+              }
+            ],
+            "analyze_audio_headless_async": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "MotionSyncService.HeadlessAnalysisRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "SdkFuture[MotionSyncService.HeadlessAnalysisResult]"
+              }
+            ],
             "control_ow_audio": [
               {
                 "is_async": false,
@@ -90709,6 +91691,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "bytes | bytearray | memoryview"
+              }
+            ],
+            "headless_engine_info": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "MotionSyncService.HeadlessEngineInfo"
               }
             ],
             "import_motion_sync_json": [
@@ -90834,10 +91824,25 @@
         }
       },
       "constants": {
+        "AnalyzedFrame": {
+          "annotation": null
+        },
         "CreatePresetRequest": {
           "annotation": null
         },
         "DeletePresetsResult": {
+          "annotation": null
+        },
+        "EngineVersion": {
+          "annotation": null
+        },
+        "HeadlessAnalysisRequest": {
+          "annotation": null
+        },
+        "HeadlessAnalysisResult": {
+          "annotation": null
+        },
+        "HeadlessEngineInfo": {
           "annotation": null
         },
         "MotionSyncJsonExportResult": {
@@ -90861,6 +91866,9 @@
         "OwAudioPreviewState": {
           "annotation": null
         },
+        "PcmAudioBuffer": {
+          "annotation": null
+        },
         "PresetCatalog": {
           "annotation": null
         },
@@ -90869,9 +91877,14 @@
         }
       },
       "exports": [
+        "AnalyzedFrame",
         "ClosableSdkObject",
         "CreatePresetRequest",
         "DeletePresetsResult",
+        "EngineVersion",
+        "HeadlessAnalysisRequest",
+        "HeadlessAnalysisResult",
+        "HeadlessEngineInfo",
         "MotionSyncJsonExportResult",
         "MotionSyncJsonImportResult",
         "MotionSyncService",
@@ -90880,6 +91893,7 @@
         "OwAudioControlAction",
         "OwAudioControlRequest",
         "OwAudioPreviewState",
+        "PcmAudioBuffer",
         "PresetCatalog",
         "PresetEntry",
         "SdkEnum",
