@@ -60,10 +60,6 @@ final class EditorWarpEvaluationAccess {
             "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy";
     private static final String MODEL_ALL_DEFORMERS = "cubism.editor-model.model.all-deformers";
     private static final String DEFORMER_SOURCE = "cubism.editor-model.deformer.source";
-    private static final String KEYFORM_GRID = "cubism.editor-model.parameter-controllable.keyform-grid";
-    private static final String KEYFORM_GRID_BINDINGS = "cubism.editor-model.keyform-grid.bindings";
-    private static final String KEYFORM_BINDING_PARAM_GUID = "cubism.editor-model.keyform-binding.parameter-guid";
-    private static final String GUID_VALUE = "cubism.editor-model.guid.value";
 
     private static final Set<String> BATCH_CANVAS_ALIASES = Set.of(
             LOCAL_TO_CANVAS,

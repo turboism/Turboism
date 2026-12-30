@@ -1,6 +1,7 @@
 package dev.turboism.script.gateway;
 
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.cubism.export.RuntimeExportPreflightEngine;
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.Parameters;
@@ -47,7 +48,9 @@ final class GatewayCallbackLifecycle {
             CubismExportTexture.class.getName(),
             Set.of("writePng"),
             CubismExportTexture.PngEncoder.class.getName(),
-            Set.of("encodeArgbToStream"));
+            Set.of("encodeArgbToStream"),
+            RuntimeExportPreflightEngine.class.getName(),
+            Set.of("evaluate", "scanFidelity"));
 
     private final PythonSdkGatewaySession session;
     private final AtomicBoolean sessionClosed;

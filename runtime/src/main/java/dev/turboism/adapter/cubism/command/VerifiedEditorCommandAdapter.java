@@ -32,10 +32,6 @@ import javax.swing.JMenuItem;
 /** Invokes only enabled exact-version native menu items from the verified top-menu root. */
 public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter, AutoCloseable {
     private static final String APP_INSTANCE = "cubism.ui-top-menu.app-controller.instance";
-    private static final String APP_MAIN_FRAME = "cubism.ui-top-menu.app-controller.main-frame";
-    private static final String MAIN_FRAME_WINDOW = "cubism.ui-top-menu.main-frame.window";
-    private static final String WINDOW_MENU_BAR = "cubism.ui-top-menu.window.menu-bar";
-    private static final String MENU_BAR_SWING = "cubism.ui-top-menu.menu-bar.swing";
 
     private final VerifiedMemberResolver resolver;
     private final VerifiedMemberResolver fileCommandResolver;
