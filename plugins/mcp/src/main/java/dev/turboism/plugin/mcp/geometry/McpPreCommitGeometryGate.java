@@ -203,6 +203,15 @@ public final class McpPreCommitGeometryGate {
         public static Scope empty() {
             return new Scope(Set.of(), Set.of(), Set.of(), List.of(), Set.of(), false);
         }
+
+        /**
+         * Returns whether this scope names at least one explicit ArtMesh, Deformer, or Glue target.
+         *
+         * @return {@code true} if any explicit target ID is present
+         */
+        public boolean hasExplicitTargets() {
+            return !artMeshIds.isEmpty() || !deformerIds.isEmpty() || !glueIds.isEmpty();
+        }
     }
 
     /**
@@ -545,7 +554,21 @@ public final class McpPreCommitGeometryGate {
      * @return immutable baseline snapshot
      */
     public static McpSoftwarePoseEvaluator.ModelPoseSnapshot captureBaseline(final CubismModel model) {
-        return McpGeometrySnapshotCapture.captureGeometrySnapshot(model);
+        return captureBaseline(model, null);
+    }
+
+    /**
+     * Captures a lightweight geometry-only baseline snapshot from {@code model}, pruned to the
+     * dependency closure of {@code scope} when {@code scope} specifies explicit targets and does
+     * not request a full scan.
+     *
+     * @param model active Cubism model
+     * @param scope optional incremental write scope (may be {@code null})
+     * @return immutable baseline snapshot
+     */
+    public static McpSoftwarePoseEvaluator.ModelPoseSnapshot captureBaseline(
+            final CubismModel model, final Scope scope) {
+        return McpGeometrySnapshotCapture.captureGeometrySnapshot(model, scope);
     }
 
     /**
@@ -556,6 +579,20 @@ public final class McpPreCommitGeometryGate {
      * @return optional baseline snapshot
      */
     public static Optional<McpSoftwarePoseEvaluator.ModelPoseSnapshot> captureBaseline(final CubismFacade cubism) {
+        return captureBaseline(cubism, null);
+    }
+
+    /**
+     * Captures a lightweight geometry-only baseline snapshot from the active model of {@code cubism},
+     * pruned to the dependency closure of {@code scope} when {@code scope} specifies explicit
+     * targets and does not request a full scan.
+     *
+     * @param cubism Cubism facade (may be {@code null})
+     * @param scope optional incremental write scope (may be {@code null})
+     * @return optional baseline snapshot
+     */
+    public static Optional<McpSoftwarePoseEvaluator.ModelPoseSnapshot> captureBaseline(
+            final CubismFacade cubism, final Scope scope) {
         if (cubism == null) {
             return Optional.empty();
         }
@@ -568,7 +605,7 @@ public final class McpPreCommitGeometryGate {
             if (model == null) {
                 return Optional.empty();
             }
-            return Optional.of(McpGeometrySnapshotCapture.captureGeometrySnapshot(model));
+            return Optional.of(McpGeometrySnapshotCapture.captureGeometrySnapshot(model, scope));
         } catch (RuntimeException unavailable) {
             return Optional.empty();
         }
@@ -589,7 +626,7 @@ public final class McpPreCommitGeometryGate {
             final Scope scope,
             final Policy policy) {
         final McpSoftwarePoseEvaluator.ModelPoseSnapshot candidate =
-                McpGeometrySnapshotCapture.captureGeometrySnapshot(candidateModel);
+                McpGeometrySnapshotCapture.captureGeometrySnapshot(candidateModel, scope);
         return evaluate(baseline, candidate, scope, policy);
     }
 
@@ -607,7 +644,7 @@ public final class McpPreCommitGeometryGate {
             final CubismFacade cubism,
             final Scope scope,
             final Policy policy) {
-        final Optional<McpSoftwarePoseEvaluator.ModelPoseSnapshot> candidate = captureBaseline(cubism);
+        final Optional<McpSoftwarePoseEvaluator.ModelPoseSnapshot> candidate = captureBaseline(cubism, scope);
         if (candidate.isEmpty()) {
             return emptyReport(policy);
         }

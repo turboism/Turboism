@@ -10,7 +10,6 @@ import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.domain.common.McpTransactionDomain;
 import dev.turboism.plugin.mcp.geometry.McpPreCommitGeometryGate;
-import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
@@ -210,8 +209,9 @@ public final class McpKeyformWriteDomain {
                     transactions, AuthoringTransactionOptions.of("MCP Manage Keyforms"), () -> {
                         try {
                             final boolean runLocalGate = !McpTransactionDomain.isOuterGeometryGateActive();
-                            final McpSoftwarePoseEvaluator.ModelPoseSnapshot baseline =
-                                    runLocalGate ? McpPreCommitGeometryGate.captureBaseline(model) : null;
+                            final var baseline = runLocalGate
+                                    ? McpKeyformGeometryGateSupport.captureManageBaseline(model, ops)
+                                    : null;
                             int index = 0;
                             while (index < ops.size()) {
                                 final Map<String, Object> first = ops.get(index);
@@ -242,7 +242,7 @@ public final class McpKeyformWriteDomain {
                             }
                             if (runLocalGate && baseline != null) {
                                 safetyReportRef[0] = McpKeyformGeometryGateSupport.evaluateManageGate(
-                                        geometryGate, baseline, model, ops, policy);
+                                        geometryGate, baseline, model, policy);
                             }
                             return Boolean.TRUE;
                         } catch (RuntimeException failure) {
