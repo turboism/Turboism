@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.mesh.MeshEdgeRef;
 import dev.turboism.sdk.cubism.mesh.MeshPointRef;
@@ -100,15 +101,19 @@ public final class NativeArtMeshExtensionOps {
                 SUBDIV_ENABLED,
                 SUBDIV_DIV,
                 SUBDIV_USE_EDGE_REFINE);
-        final Object extension = findExtension(resolver, source, SUBDIV_CLASS);
-        if (extension == null) {
-            return ArtMeshSmoothingSettings.disabled();
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            final Object extension = findExtension(handles, source, handles.subdivisionExtensionClass());
+            if (extension == null) {
+                return ArtMeshSmoothingSettings.disabled();
+            }
+            final boolean enabled =
+                    requireBoolean(handles.subdivisionExtensionEnabled().invoke(extension), "smoothing.enabled");
+            final int divisions =
+                    requireInt(handles.subdivisionExtensionSubdivideDiv().invoke(extension), "smoothing.subDivideDiv");
+            final boolean useEdgeRefine = requireBoolean(
+                    handles.subdivisionExtensionUseEdgeRefine().invoke(extension), "smoothing.useEdgeRefine");
+            return new ArtMeshSmoothingSettings(enabled, divisions, useEdgeRefine);
         }
-        final boolean enabled = requireBoolean(resolver.invoke(SUBDIV_ENABLED, extension), "smoothing.enabled");
-        final int divisions = requireInt(resolver.invoke(SUBDIV_DIV, extension), "smoothing.subDivideDiv");
-        final boolean useEdgeRefine =
-                requireBoolean(resolver.invoke(SUBDIV_USE_EDGE_REFINE, extension), "smoothing.useEdgeRefine");
-        return new ArtMeshSmoothingSettings(enabled, divisions, useEdgeRefine);
     }
 
     /**
@@ -136,14 +141,16 @@ public final class NativeArtMeshExtensionOps {
                 SUBDIV_SET_DIV,
                 SUBDIV_USE_EDGE_REFINE,
                 SUBDIV_SET_USE_EDGE_REFINE);
-        Object extension = findExtension(resolver, source, SUBDIV_CLASS);
-        if (extension == null) {
-            extension = resolver.construct(SUBDIV_CREATE, source);
-            resolver.invoke(ADD_EXTENSION, source, extension, 0);
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            Object extension = findExtension(handles, source, handles.subdivisionExtensionClass());
+            if (extension == null) {
+                extension = handles.subdivisionExtensionCreate().construct(source);
+                handles.parameterControllableSourceAddExtension().invoke(source, extension, 0);
+            }
+            handles.subdivisionExtensionSetEnabled().invoke(extension, settings.enabled());
+            handles.subdivisionExtensionSetSubdivideDiv().invoke(extension, settings.divisions());
+            handles.subdivisionExtensionSetUseEdgeRefine().invoke(extension, settings.useEdgeRefine());
         }
-        resolver.invoke(SUBDIV_SET_ENABLED, extension, settings.enabled());
-        resolver.invoke(SUBDIV_SET_DIV, extension, settings.divisions());
-        resolver.invoke(SUBDIV_SET_USE_EDGE_REFINE, extension, settings.useEdgeRefine());
     }
 
     /**
@@ -158,9 +165,14 @@ public final class NativeArtMeshExtensionOps {
         Objects.requireNonNull(source, "source");
         requireAliases(
                 resolver, "ArtMesh mesh lock state", EXTENSIONS, EDITABLE_MESH_EXT_CLASS, EDITABLE_MESH_EXT_LOCKED);
-        final Object extension = requireExtension(
-                resolver, source, EDITABLE_MESH_EXT_CLASS, "ArtMesh editable-mesh extension is unavailable.");
-        return requireBoolean(resolver.invoke(EDITABLE_MESH_EXT_LOCKED, extension), "editableMesh.locked");
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            final Object extension = requireExtension(
+                    handles,
+                    source,
+                    handles.editableMeshExtensionClass(),
+                    "ArtMesh editable-mesh extension is unavailable.");
+            return requireBoolean(handles.editableMeshExtensionLocked().invoke(extension), "editableMesh.locked");
+        }
     }
 
     /**
@@ -181,9 +193,14 @@ public final class NativeArtMeshExtensionOps {
                 EDITABLE_MESH_EXT_CLASS,
                 EDITABLE_MESH_EXT_LOCKED,
                 EDITABLE_MESH_EXT_SET_LOCKED);
-        final Object extension = requireExtension(
-                resolver, source, EDITABLE_MESH_EXT_CLASS, "ArtMesh editable-mesh extension is unavailable.");
-        resolver.invoke(EDITABLE_MESH_EXT_SET_LOCKED, extension, locked);
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            final Object extension = requireExtension(
+                    handles,
+                    source,
+                    handles.editableMeshExtensionClass(),
+                    "ArtMesh editable-mesh extension is unavailable.");
+            handles.editableMeshExtensionSetLocked().invoke(extension, locked);
+        }
     }
 
     /**
@@ -212,13 +229,18 @@ public final class NativeArtMeshExtensionOps {
                 SETTING_DENSITY_SCALE,
                 SETTING_MIN_BOUNDS_PT,
                 SETTING_THRESHOLD_ALPHA);
-        final Object generator = requireExtension(
-                resolver, source, MESH_GEN_EXT_CLASS, "Native Cubism Auto-Mesh generator extension is unavailable.");
-        final Object setting = resolver.invoke(MESH_GEN_EXT_SETTING, generator);
-        if (setting == null || !resolver.isInstance(SETTING_CLASS, setting)) {
-            throw new UnsupportedOperationException("Native MeshGenerateSetting is unavailable.");
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            final Object generator = requireExtension(
+                    handles,
+                    source,
+                    handles.meshGeneratorExtensionClass(),
+                    "Native Cubism Auto-Mesh generator extension is unavailable.");
+            final Object setting = handles.meshGeneratorExtensionSetting().invoke(generator);
+            if (setting == null || !handles.meshGenerateSettingClass().isInstance(setting)) {
+                throw new UnsupportedOperationException("Native MeshGenerateSetting is unavailable.");
+            }
+            return readMeshGenerateSetting(handles, setting);
         }
-        return readMeshGenerateSetting(resolver, setting);
     }
 
     /**
@@ -248,20 +270,25 @@ public final class NativeArtMeshExtensionOps {
                 SETTING_SET_DENSITY_SCALE,
                 SETTING_SET_MIN_BOUNDS_PT,
                 SETTING_SET_THRESHOLD_ALPHA);
-        final Object generator = requireExtension(
-                resolver, source, MESH_GEN_EXT_CLASS, "Native Cubism Auto-Mesh generator extension is unavailable.");
-        final Object setting = resolver.invoke(MESH_GEN_EXT_SETTING, generator);
-        if (setting == null || !resolver.isInstance(SETTING_CLASS, setting)) {
-            throw new UnsupportedOperationException("Native MeshGenerateSetting is unavailable.");
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            final Object generator = requireExtension(
+                    handles,
+                    source,
+                    handles.meshGeneratorExtensionClass(),
+                    "Native Cubism Auto-Mesh generator extension is unavailable.");
+            final Object setting = handles.meshGeneratorExtensionSetting().invoke(generator);
+            if (setting == null || !handles.meshGenerateSettingClass().isInstance(setting)) {
+                throw new UnsupportedOperationException("Native MeshGenerateSetting is unavailable.");
+            }
+            handles.meshGenerateSettingSetOuterDensity().invoke(setting, options.outerDensity());
+            handles.meshGenerateSettingSetInnerDensity().invoke(setting, options.innerDensity());
+            handles.meshGenerateSettingSetMargin().invoke(setting, options.margin());
+            handles.meshGenerateSettingSetInnerMargin().invoke(setting, options.innerMargin());
+            handles.meshGenerateSettingSetMinMargin().invoke(setting, options.minMargin());
+            handles.meshGenerateSettingSetDensityScale().invoke(setting, options.densityScale());
+            handles.meshGenerateSettingSetMinBoundsPt().invoke(setting, options.minBoundsPt());
+            handles.meshGenerateSettingSetThresholdAlpha().invoke(setting, options.thresholdAlpha());
         }
-        resolver.invoke(SETTING_SET_OUTER_DENSITY, setting, options.outerDensity());
-        resolver.invoke(SETTING_SET_INNER_DENSITY, setting, options.innerDensity());
-        resolver.invoke(SETTING_SET_MARGIN, setting, options.margin());
-        resolver.invoke(SETTING_SET_INNER_MARGIN, setting, options.innerMargin());
-        resolver.invoke(SETTING_SET_MIN_MARGIN, setting, options.minMargin());
-        resolver.invoke(SETTING_SET_DENSITY_SCALE, setting, options.densityScale());
-        resolver.invoke(SETTING_SET_MIN_BOUNDS_PT, setting, options.minBoundsPt());
-        resolver.invoke(SETTING_SET_THRESHOLD_ALPHA, setting, options.thresholdAlpha());
     }
 
     /**
@@ -276,9 +303,15 @@ public final class NativeArtMeshExtensionOps {
         Objects.requireNonNull(resolver, "resolver");
         Objects.requireNonNull(source, "source");
         requireAliases(resolver, "ArtMesh mesh snapshot", EXTENSIONS, EDITABLE_MESH_EXT_CLASS, EDITABLE_MESH_EXT_MESH);
-        final Object extension = requireExtension(
-                resolver, source, EDITABLE_MESH_EXT_CLASS, "ArtMesh editable-mesh extension is unavailable.");
-        final Object editableMesh = resolver.invoke(EDITABLE_MESH_EXT_MESH, extension);
+        final Object editableMesh;
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            final Object extension = requireExtension(
+                    handles,
+                    source,
+                    handles.editableMeshExtensionClass(),
+                    "ArtMesh editable-mesh extension is unavailable.");
+            editableMesh = handles.editableMeshExtensionMesh().invoke(extension);
+        }
         if (editableMesh == null) {
             throw new UnsupportedOperationException("ArtMesh editable mesh instance is unavailable.");
         }
@@ -319,11 +352,13 @@ public final class NativeArtMeshExtensionOps {
                 SETTING_DENSITY_SCALE,
                 SETTING_MIN_BOUNDS_PT,
                 SETTING_THRESHOLD_ALPHA);
-        final List<AutoMeshPreset> result = new ArrayList<>(3);
-        addPresetIfValid(resolver, resolver.invokeStatic(PRESET_BIG_OBJECT), true, result);
-        addPresetIfValid(resolver, resolver.invokeStatic(PRESET_MIDDLE_OBJECT), true, result);
-        addPresetIfValid(resolver, resolver.invokeStatic(PRESET_SMALL_OBJECT), true, result);
-        return List.copyOf(result);
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            final List<AutoMeshPreset> result = new ArrayList<>(3);
+            addPresetIfValid(handles, handles.meshGeneratePresetBigObject().invokeStatic(), true, result);
+            addPresetIfValid(handles, handles.meshGeneratePresetMiddleObject().invokeStatic(), true, result);
+            addPresetIfValid(handles, handles.meshGeneratePresetSmallObject().invokeStatic(), true, result);
+            return List.copyOf(result);
+        }
     }
 
     /**
@@ -356,75 +391,83 @@ public final class NativeArtMeshExtensionOps {
                 SETTING_DENSITY_SCALE,
                 SETTING_MIN_BOUNDS_PT,
                 SETTING_THRESHOLD_ALPHA);
-        final Object store = resolver.readStaticField(PRESET_STORE_INSTANCE);
-        if (store == null) {
-            return List.of();
+        try (GeneratedEditorMeshCallSites handles = GeneratedEditorMeshCallSites.bind(resolver)) {
+            final Object store = handles.meshGeneratePresetStoreInstance().readStatic();
+            if (store == null) {
+                return List.of();
+            }
+            final Object fileObj = handles.meshGeneratePresetStoreFile().invoke(store);
+            if (!(fileObj instanceof File file) || !file.exists()) {
+                return List.of();
+            }
+            final Object serializer = handles.serializeInstance().readStatic();
+            if (serializer == null) {
+                return List.of();
+            }
+            final Object deserialized = handles.serializeReadXmlFile().invoke(serializer, file, null);
+            if (deserialized == null || !handles.meshGeneratePresetClass().isInstance(deserialized)) {
+                return List.of();
+            }
+            if (handles.meshGeneratePresetVersion().invoke(deserialized) == null) {
+                return List.of();
+            }
+            final Object listObj = handles.meshGeneratePresetList().invoke(deserialized);
+            if (!(listObj instanceof Iterable<?> entries)) {
+                return List.of();
+            }
+            final List<AutoMeshPreset> result = new ArrayList<>();
+            for (Object entry : entries) {
+                addPresetIfValid(handles, entry, false, result);
+            }
+            return List.copyOf(result);
         }
-        final Object fileObj = resolver.invoke(PRESET_STORE_FILE, store);
-        if (!(fileObj instanceof File file) || !file.exists()) {
-            return List.of();
-        }
-        final Object serializer = resolver.readStaticField(SERIALIZE_INSTANCE);
-        if (serializer == null) {
-            return List.of();
-        }
-        final Object deserialized = resolver.invoke(SERIALIZE_READ_XML_FILE, serializer, file, null);
-        if (deserialized == null || !resolver.isInstance(PRESET_CLASS, deserialized)) {
-            return List.of();
-        }
-        if (resolver.invoke(PRESET_VERSION, deserialized) == null) {
-            return List.of();
-        }
-        final Object listObj = resolver.invoke(PRESET_LIST, deserialized);
-        if (!(listObj instanceof Iterable<?> entries)) {
-            return List.of();
-        }
-        final List<AutoMeshPreset> result = new ArrayList<>();
-        for (Object entry : entries) {
-            addPresetIfValid(resolver, entry, false, result);
-        }
-        return List.copyOf(result);
     }
 
     private static void addPresetIfValid(
-            final VerifiedMemberResolver resolver,
+            final GeneratedEditorMeshCallSites handles,
             final Object presetSetting,
             final boolean builtIn,
             final List<AutoMeshPreset> out) {
-        if (presetSetting == null || !resolver.isInstance(PRESET_SETTING_CLASS, presetSetting)) {
+        if (presetSetting == null || !handles.meshGeneratePresetSettingClass().isInstance(presetSetting)) {
             return;
         }
-        final Object nameObj = resolver.invoke(PRESET_SETTING_NAME, presetSetting);
-        final Object settingObj = resolver.invoke(PRESET_SETTING_SETTING, presetSetting);
+        final Object nameObj = handles.meshGeneratePresetSettingName().invoke(presetSetting);
+        final Object settingObj = handles.meshGeneratePresetSettingSetting().invoke(presetSetting);
         if (!(nameObj instanceof String name) || name.isBlank()) {
             return;
         }
-        if (settingObj == null || !resolver.isInstance(SETTING_CLASS, settingObj)) {
+        if (settingObj == null || !handles.meshGenerateSettingClass().isInstance(settingObj)) {
             return;
         }
-        out.add(new AutoMeshPreset(name, readMeshGenerateSetting(resolver, settingObj), builtIn));
+        out.add(new AutoMeshPreset(name, readMeshGenerateSetting(handles, settingObj), builtIn));
     }
 
     private static NativeAutoMeshOptions readMeshGenerateSetting(
-            final VerifiedMemberResolver resolver, final Object setting) {
-        final int outerDensity = requireInt(resolver.invoke(SETTING_OUTER_DENSITY, setting), "outerDensity");
-        final int innerDensity = requireInt(resolver.invoke(SETTING_INNER_DENSITY, setting), "innerDensity");
-        final int margin = requireInt(resolver.invoke(SETTING_MARGIN, setting), "margin");
-        final int innerMargin = requireInt(resolver.invoke(SETTING_INNER_MARGIN, setting), "innerMargin");
-        final int minMargin = requireInt(resolver.invoke(SETTING_MIN_MARGIN, setting), "minMargin");
-        final float densityScale = requireFloat(resolver.invoke(SETTING_DENSITY_SCALE, setting), "densityScale");
-        final int minBoundsPt = requireInt(resolver.invoke(SETTING_MIN_BOUNDS_PT, setting), "minBoundsPt");
-        final int thresholdAlpha = requireInt(resolver.invoke(SETTING_THRESHOLD_ALPHA, setting), "thresholdAlpha");
+            final GeneratedEditorMeshCallSites handles, final Object setting) {
+        final int outerDensity =
+                requireInt(handles.meshGenerateSettingOuterDensity().invoke(setting), "outerDensity");
+        final int innerDensity =
+                requireInt(handles.meshGenerateSettingInnerDensity().invoke(setting), "innerDensity");
+        final int margin = requireInt(handles.meshGenerateSettingMargin().invoke(setting), "margin");
+        final int innerMargin =
+                requireInt(handles.meshGenerateSettingInnerMargin().invoke(setting), "innerMargin");
+        final int minMargin = requireInt(handles.meshGenerateSettingMinMargin().invoke(setting), "minMargin");
+        final float densityScale =
+                requireFloat(handles.meshGenerateSettingDensityScale().invoke(setting), "densityScale");
+        final int minBoundsPt =
+                requireInt(handles.meshGenerateSettingMinBoundsPt().invoke(setting), "minBoundsPt");
+        final int thresholdAlpha =
+                requireInt(handles.meshGenerateSettingThresholdAlpha().invoke(setting), "thresholdAlpha");
         return new NativeAutoMeshOptions(
                 outerDensity, innerDensity, margin, innerMargin, minMargin, densityScale, minBoundsPt, thresholdAlpha);
     }
 
     private static Object requireExtension(
-            final VerifiedMemberResolver resolver,
+            final GeneratedEditorMeshCallSites handles,
             final Object source,
-            final String classAlias,
+            final VerifiedClassCheck extensionClass,
             final String unavailableMessage) {
-        final Object extension = findExtension(resolver, source, classAlias);
+        final Object extension = findExtension(handles, source, extensionClass);
         if (extension == null) {
             throw new UnsupportedOperationException(unavailableMessage);
         }
@@ -432,13 +475,14 @@ public final class NativeArtMeshExtensionOps {
     }
 
     private static Object findExtension(
-            final VerifiedMemberResolver resolver, final Object source, final String classAlias) {
-        final Object extensions = resolver.invoke(EXTENSIONS, source);
+            final GeneratedEditorMeshCallSites handles, final Object source, final VerifiedClassCheck extensionClass) {
+        final Object extensions =
+                handles.parameterControllableSourceExtensions().invoke(source);
         if (!(extensions instanceof Iterable<?> iterable)) {
             return null;
         }
         for (Object extension : iterable) {
-            if (extension != null && resolver.isInstance(classAlias, extension)) {
+            if (extension != null && extensionClass.isInstance(extension)) {
                 return extension;
             }
         }

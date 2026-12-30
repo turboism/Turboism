@@ -212,8 +212,10 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
         final boolean defaultLocked = defaultKeyformLocked(binding.source());
         requireSelectedDefaultUnlocked(root, rootForm, defaultLocked);
 
-        final int rows = number(resolver.invoke("cubism.editor-model.warp-source.row", root.source()));
-        final int columns = number(resolver.invoke("cubism.editor-model.warp-source.col", root.source()));
+        final int rows = number(EditorDeformerEvaluationSupport.withWarpSites(
+                resolver, sites -> sites.warpSourceRow().invoke(root.source())));
+        final int columns = number(EditorDeformerEvaluationSupport.withWarpSites(
+                resolver, sites -> sites.warpSourceCol().invoke(root.source())));
         final float[] rootPositions = positions(rootForm, "WARP");
         if (rootPositions.length != (columns + 1) * (rows + 1) * 2) {
             throw blocked(
@@ -288,8 +290,10 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
                     final float[] baseline = {rotationProbeDelta(targetInstance, stored[1], stored[2])};
                     prepared.add(new PreparedCompensation(direct, origin, baseline));
                 } else {
-                    final Object interpolated =
-                            resolver.invoke(INTERPOLATED_FORM, direct.object().instance());
+                    final Object interpolated = EditorDeformerEvaluationSupport.withWarpSites(
+                            resolver,
+                            sites -> sites.parameterControllableInterpolatedForm()
+                                    .invoke(direct.object().instance()));
                     final float[] local = positions(interpolated, kind);
                     if (local.length != direct.originalSelectedState().values().length) {
                         throw blocked(
@@ -767,26 +771,28 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     }
 
     private void admitUndo(final Object edit, final String label, final List<EditorNativeObjectSummary> writable) {
-        final Set<Object> admitted = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
-        for (EditorNativeObjectSummary object : writable) {
-            if (!admitted.add(object.source())) continue;
-            final Object handler =
-                    resolver.invoke("cubism.editor-model.parameter-controllable-source.handler", object.source());
-            final Object undo = resolver.invoke(
-                    "cubism.editor-model.parameter-controllable-handler.create-undo-for-keyform-edit", handler, label);
-            final Object accepted = resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE);
-            if (!Boolean.TRUE.equals(accepted)) {
-                throw new IllegalStateException("Cubism rejected a Warp mirror Form Undo snapshot.");
+        EditorDeformerEvaluationSupport.runWithWarpSites(resolver, sites -> {
+            final Set<Object> admitted = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+            for (EditorNativeObjectSummary object : writable) {
+                if (!admitted.add(object.source())) continue;
+                final Object handler =
+                        sites.parameterControllableSourceHandler().invoke(object.source());
+                final Object undo = sites.parameterControllableHandlerCreateUndoForKeyformEdit()
+                        .invoke(handler, label);
+                final Object accepted = sites.undoAdd().invoke(edit, undo, Boolean.TRUE);
+                if (!Boolean.TRUE.equals(accepted)) {
+                    throw new IllegalStateException("Cubism rejected a Warp mirror Form Undo snapshot.");
+                }
             }
-        }
+        });
     }
 
     private Object currentForm(final EditorNativeObjectSummary object) {
-        final Object form = resolver.invoke(
-                object.kind().equals("ART_MESH")
-                        ? "cubism.editor-model.art-mesh.current-keyform"
-                        : "cubism.editor-model.deformer.current-keyform",
-                object.instance());
+        final Object form = EditorDeformerEvaluationSupport.withWarpSites(
+                resolver,
+                sites -> object.kind().equals("ART_MESH")
+                        ? sites.artMeshCurrentKeyform().invoke(object.instance())
+                        : sites.deformerCurrentKeyform().invoke(object.instance()));
         if (form == null) {
             throw blocked(
                     WarpMirrorBlockerCode.UNAVAILABLE, "The current keyform of " + object.id() + " is unavailable.");
@@ -812,9 +818,10 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
             final EditorNativeObjectSummary object, final Object selected, final boolean defaultLocked) {
         if (defaultLocked
                 && selected
-                        == resolver.invoke(
-                                "cubism.editor-model.parameter-controllable-source.default-key-form",
-                                object.source())) {
+                        == EditorDeformerEvaluationSupport.withWarpSites(
+                                resolver,
+                                sites -> sites.parameterControllableSourceDefaultKeyForm()
+                                        .invoke(object.source()))) {
             throw blocked(
                     WarpMirrorBlockerCode.TARGET_LOCKED,
                     "The current Form of " + object.id() + " aliases the locked default keyform.");
@@ -835,7 +842,8 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     }
 
     private boolean defaultKeyformLocked(final Object modelSource) {
-        final Object value = resolver.invoke("cubism.editor-model.model-source.default-keyform-locked", modelSource);
+        final Object value = EditorDeformerEvaluationSupport.withWarpSites(
+                resolver, sites -> sites.modelSourceDefaultKeyformLocked().invoke(modelSource));
         if (!(value instanceof Boolean locked)) {
             throw new IllegalStateException("Editor default-keyform lock state is unavailable.");
         }
@@ -843,18 +851,17 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     }
 
     private List<?> sourceForms(final EditorNativeObjectSummary object) {
-        return list(resolver.invoke(
-                switch (object.kind()) {
-                    case "ART_MESH" -> "cubism.editor-model.art-mesh-source.keyforms";
-                    case "WARP" -> "cubism.editor-model.warp-source.keyforms";
-                    case "ROTATION" -> "cubism.editor-model.rotation-source.keyforms";
-                    default -> throw new IllegalStateException("Unsupported Editor object kind");
-                },
-                object.source()));
+        return list(EditorDeformerEvaluationSupport.withWarpSites(resolver, sites -> switch (object.kind()) {
+            case "ART_MESH" -> sites.artMeshSourceKeyforms().invoke(object.source());
+            case "WARP" -> sites.warpSourceKeyforms().invoke(object.source());
+            case "ROTATION" -> sites.rotationSourceKeyforms().invoke(object.source());
+            default -> throw new IllegalStateException("Unsupported Editor object kind");
+        }));
     }
 
     private Object calculatedForm(final Object instance) {
-        final Object form = resolver.invoke("cubism.editor-model.parameter-controllable.calculated-form", instance);
+        final Object form = EditorDeformerEvaluationSupport.withWarpSites(
+                resolver, sites -> sites.parameterControllableCalculatedForm().invoke(instance));
         if (form == null) throw new IllegalStateException("Calculated Form is unavailable.");
         return form;
     }
@@ -869,14 +876,10 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     private float[] rotationReferenceCanvas(final Object rotation) {
         final float[] local = new float[] {0f, 0f, 100f, 0f, 0f, 100f};
         final float[] canvas = new float[local.length];
-        resolver.invoke(
-                "cubism.editor-model.deformer.transform-local-to-canvas",
-                rotation,
-                local,
-                canvas,
-                local.length / 2,
-                0,
-                2);
+        EditorDeformerEvaluationSupport.runWithWarpSites(
+                resolver,
+                sites ->
+                        sites.deformerTransformLocalToCanvas().invoke(rotation, local, canvas, local.length / 2, 0, 2));
         return canvas;
     }
 
@@ -1088,8 +1091,10 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     private float[] inverseAndVerify(final Object targetInstance, final float[] canvas) {
         final float[] input = canvas.clone();
         final float[] local = new float[input.length];
-        resolver.invoke(
-                CANVAS_TO_LOCAL, targetInstance, input, local, input.length / POINT_STRIDE, POINT_OFFSET, POINT_STRIDE);
+        EditorDeformerEvaluationSupport.runWithWarpSites(
+                resolver,
+                sites -> sites.deformerTransformCanvasToLocal()
+                        .invoke(targetInstance, input, local, input.length / POINT_STRIDE, POINT_OFFSET, POINT_STRIDE));
         for (float coordinate : local) {
             if (!Float.isFinite(coordinate)) {
                 throw blocked(
@@ -1112,14 +1117,16 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
 
     private float[] toCanvas(final Object targetInstance, final float[] local) {
         final float[] canvas = new float[local.length];
-        resolver.invoke(
-                LOCAL_TO_CANVAS,
-                targetInstance,
-                local.clone(),
-                canvas,
-                local.length / POINT_STRIDE,
-                POINT_OFFSET,
-                POINT_STRIDE);
+        EditorDeformerEvaluationSupport.runWithWarpSites(
+                resolver,
+                sites -> sites.deformerTransformLocalToCanvas()
+                        .invoke(
+                                targetInstance,
+                                local.clone(),
+                                canvas,
+                                local.length / POINT_STRIDE,
+                                POINT_OFFSET,
+                                POINT_STRIDE));
         return canvas;
     }
 
@@ -1235,14 +1242,17 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     }
 
     private float[] positions(final Object form, final String kind) {
-        final String alias = kind.equals("ART_MESH")
-                ? "cubism.editor-model.art-mesh-form.positions"
-                : "cubism.editor-model.warp-form.positions";
-        return ((float[]) resolver.invoke(alias, form)).clone();
+        return ((float[]) EditorDeformerEvaluationSupport.withWarpSites(
+                        resolver,
+                        sites -> kind.equals("ART_MESH")
+                                ? sites.artMeshFormPositions().invoke(form)
+                                : sites.warpFormPositions().invoke(form)))
+                .clone();
     }
 
     private void writePositions(final Object form, final float[] positions) {
-        resolver.invoke("cubism.editor-model.warp-form.set-positions", form, positions.clone());
+        EditorDeformerEvaluationSupport.runWithWarpSites(
+                resolver, sites -> sites.warpFormSetPositions().invoke(form, positions.clone()));
     }
 
     /**
@@ -1251,7 +1261,8 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
      * interpolation, glue, and affecter caches keep pre-write geometry without it.
      */
     private void markFormUpdated(final Object form) {
-        resolver.invoke(FORM_SET_UPDATED, form);
+        EditorDeformerEvaluationSupport.runWithWarpSites(
+                resolver, sites -> sites.formSetUpdated().invoke(form));
     }
 
     /**
@@ -1261,7 +1272,8 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
      */
     private void markSourceUpdated(final String kind, final Object source) {
         if (!kind.equals(ART_MESH)) {
-            resolver.invoke(DEFORMER_SOURCE_SET_UPDATED_FLAG, source);
+            EditorDeformerEvaluationSupport.runWithWarpSites(
+                    resolver, sites -> sites.deformerSourceSetUpdatedFlag().invoke(source));
         }
     }
 
@@ -1277,11 +1289,13 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
      */
     private void updateInstances(final Object source) {
         ModelInstanceCoalesceBridge.invalidateCurrentThread();
-        resolver.invoke("cubism.editor-model.model-source.update-instances", source);
+        EditorDeformerEvaluationSupport.runWithWarpSites(
+                resolver, sites -> sites.modelSourceUpdateInstances().invoke(source));
     }
 
     private Object detachedCopy(final Object value) {
-        return resolver.invokeStatic("cubism.editor-model.copy-helper.copy", value, null, Integer.valueOf(1), null);
+        return EditorDeformerEvaluationSupport.withWarpSites(
+                resolver, sites -> sites.copyHelperCopy().invokeStatic(value, null, Integer.valueOf(1), null));
     }
 
     private static boolean nearlyEqual(final float[] left, final float[] right) {
@@ -1433,35 +1447,24 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
         }
 
         static FormState read(final VerifiedMemberResolver resolver, final String kind, final Object form) {
-            return switch (kind) {
+            return EditorDeformerEvaluationSupport.withWarpSites(resolver, sites -> switch (kind) {
                 case "ART_MESH" ->
-                    new FormState(
-                            kind,
-                            ((float[]) resolver.invoke("cubism.editor-model.art-mesh-form.positions", form)).clone(),
-                            false,
-                            false);
+                    new FormState(kind, ((float[]) sites.artMeshFormPositions().invoke(form)).clone(), false, false);
                 case "WARP" ->
-                    new FormState(
-                            kind,
-                            ((float[]) resolver.invoke("cubism.editor-model.warp-form.positions", form)).clone(),
-                            false,
-                            false);
+                    new FormState(kind, ((float[]) sites.warpFormPositions().invoke(form)).clone(), false, false);
                 case "ROTATION" ->
                     new FormState(
                             kind,
                             new float[] {
-                                ((Number) resolver.invoke("cubism.editor-model.rotation-form.angle", form))
-                                        .floatValue(),
-                                ((Number) resolver.invoke("cubism.editor-model.rotation-form.origin-x", form))
-                                        .floatValue(),
-                                ((Number) resolver.invoke("cubism.editor-model.rotation-form.origin-y", form))
-                                        .floatValue(),
-                                ((Number) resolver.invoke("cubism.editor-model.rotation-form.scale", form)).floatValue()
+                                ((Number) sites.rotationFormAngle().invoke(form)).floatValue(),
+                                ((Number) sites.rotationFormOriginX().invoke(form)).floatValue(),
+                                ((Number) sites.rotationFormOriginY().invoke(form)).floatValue(),
+                                ((Number) sites.rotationFormScale().invoke(form)).floatValue()
                             },
-                            Boolean.TRUE.equals(resolver.invoke("cubism.editor-model.rotation-form.reflect-x", form)),
-                            Boolean.TRUE.equals(resolver.invoke("cubism.editor-model.rotation-form.reflect-y", form)));
+                            Boolean.TRUE.equals(sites.rotationFormReflectX().invoke(form)),
+                            Boolean.TRUE.equals(sites.rotationFormReflectY().invoke(form)));
                 default -> throw new IllegalStateException("Unsupported Form kind: " + kind);
-            };
+            });
         }
 
         /** Preserves offsets from the stored keyform that the host adds during interpolation. */
@@ -1478,20 +1481,21 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
         }
 
         void write(final VerifiedMemberResolver resolver, final Object form) {
-            switch (kind) {
-                case "ART_MESH" ->
-                    resolver.invoke("cubism.editor-model.art-mesh-form.set-positions", form, values.clone());
-                case "WARP" -> resolver.invoke("cubism.editor-model.warp-form.set-positions", form, values.clone());
-                case "ROTATION" -> {
-                    resolver.invoke("cubism.editor-model.rotation-form.set-angle", form, values[0]);
-                    resolver.invoke("cubism.editor-model.rotation-form.set-origin-x", form, values[1]);
-                    resolver.invoke("cubism.editor-model.rotation-form.set-origin-y", form, values[2]);
-                    resolver.invoke("cubism.editor-model.rotation-form.set-scale", form, values[3]);
-                    resolver.invoke("cubism.editor-model.rotation-form.set-reflect-x", form, reflectX);
-                    resolver.invoke("cubism.editor-model.rotation-form.set-reflect-y", form, reflectY);
+            EditorDeformerEvaluationSupport.runWithWarpSites(resolver, sites -> {
+                switch (kind) {
+                    case "ART_MESH" -> sites.artMeshFormSetPositions().invoke(form, values.clone());
+                    case "WARP" -> sites.warpFormSetPositions().invoke(form, values.clone());
+                    case "ROTATION" -> {
+                        sites.rotationFormSetAngle().invoke(form, values[0]);
+                        sites.rotationFormSetOriginX().invoke(form, values[1]);
+                        sites.rotationFormSetOriginY().invoke(form, values[2]);
+                        sites.rotationFormSetScale().invoke(form, values[3]);
+                        sites.rotationFormSetReflectX().invoke(form, reflectX);
+                        sites.rotationFormSetReflectY().invoke(form, reflectY);
+                    }
+                    default -> throw new IllegalStateException("Unsupported Form kind: " + kind);
                 }
-                default -> throw new IllegalStateException("Unsupported Form kind: " + kind);
-            }
+            });
         }
 
         boolean same(final VerifiedMemberResolver resolver, final Object form) {

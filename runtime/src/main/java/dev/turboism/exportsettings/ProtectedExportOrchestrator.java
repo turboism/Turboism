@@ -1367,23 +1367,33 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         }
         lastCapturedBehavior = null;
         worker.shutdownNow();
-        final ProtectedExportSession<?, ?, ?, ?, ?, ?> session = armed.getAndSet(null);
-        if (session == null) {
-            return;
-        }
-        session.aborted.set(true);
-        session.signalLifecycleWait();
         try {
-            // The worker owns teardown in its finally; give it a bounded drain so
-            // callers do not race task-owned files still being deleted.
-            if (!worker.awaitTermination(10L, TimeUnit.SECONDS)) {
-                // Worker never finished — a queued-but-never-started session or a
-                // wedged EDT call. Run the same idempotent teardown here.
+            final ProtectedExportSession<?, ?, ?, ?, ?, ?> session = armed.getAndSet(null);
+            if (session == null) {
+                return;
+            }
+            session.aborted.set(true);
+            session.signalLifecycleWait();
+            try {
+                // The worker owns teardown in its finally; give it a bounded drain so
+                // callers do not race task-owned files still being deleted.
+                if (!worker.awaitTermination(10L, TimeUnit.SECONDS)) {
+                    // Worker never finished — a queued-but-never-started session or a
+                    // wedged EDT call. Run the same idempotent teardown here.
+                    restoreCoordinator.runTeardownFallback(session);
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
                 restoreCoordinator.runTeardownFallback(session);
             }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            restoreCoordinator.runTeardownFallback(session);
+        } finally {
+            if (host instanceof AutoCloseable closeable) {
+                try {
+                    closeable.close();
+                } catch (Exception ignored) {
+                    // Closing prebound call-site handles is best-effort during orchestrator teardown.
+                }
+            }
         }
     }
 

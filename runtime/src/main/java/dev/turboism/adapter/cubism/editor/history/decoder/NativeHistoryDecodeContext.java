@@ -14,7 +14,7 @@ final class NativeHistoryDecodeContext implements AutoCloseable {
     static final int MAX_STRING_LENGTH = 256;
 
     private final VerifiedMemberResolver resolver;
-    private HistoryDecoderCallSites handles;
+    private HistoryDecoderRuntime handles;
     private boolean ownsHandles;
     private final IdentityHashMap<Object, Boolean> visited = new IdentityHashMap<>();
     private final boolean livePostStateAllowed;
@@ -39,7 +39,7 @@ final class NativeHistoryDecodeContext implements AutoCloseable {
     NativeHistoryDecodeContext(
             final VerifiedMemberResolver resolver,
             final boolean livePostStateAllowed,
-            final HistoryDecoderCallSites handles) {
+            final HistoryDecoderRuntime handles) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.livePostStateAllowed = livePostStateAllowed;
         this.handles = handles;
@@ -49,13 +49,13 @@ final class NativeHistoryDecodeContext implements AutoCloseable {
         return resolver;
     }
 
-    HistoryDecoderCallSites handles() {
+    HistoryDecoderRuntime handles() {
         if (handles == null) {
-            final HistoryDecoderCallSites active = HistoryDecoderCallSites.current(resolver);
+            final HistoryDecoderRuntime active = HistoryDecoderRuntime.current(resolver);
             if (active != null) {
                 handles = active;
             } else {
-                handles = HistoryDecoderCallSites.open(resolver);
+                handles = HistoryDecoderRuntime.open(resolver);
                 ownsHandles = true;
             }
         }

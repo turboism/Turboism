@@ -169,7 +169,7 @@ public final class VerifiedCallSiteBundle implements AutoCloseable {
         }
         try {
             return register(target.bind(alias));
-        } catch (final VerifiedAccessException unavailable) {
+        } catch (final VerifiedAccessException | TypeNotPresentException | LinkageError unavailable) {
             return null;
         }
     }
@@ -188,7 +188,7 @@ public final class VerifiedCallSiteBundle implements AutoCloseable {
         }
         try {
             return register(target.bindStatic(alias));
-        } catch (final VerifiedAccessException unavailable) {
+        } catch (final VerifiedAccessException | TypeNotPresentException | LinkageError unavailable) {
             return null;
         }
     }
@@ -207,7 +207,7 @@ public final class VerifiedCallSiteBundle implements AutoCloseable {
         }
         try {
             return register(target.bindField(alias));
-        } catch (final VerifiedAccessException unavailable) {
+        } catch (final VerifiedAccessException | TypeNotPresentException | LinkageError unavailable) {
             return null;
         }
     }
@@ -226,7 +226,7 @@ public final class VerifiedCallSiteBundle implements AutoCloseable {
         }
         try {
             return register(target.bindWritableField(alias));
-        } catch (final VerifiedAccessException unavailable) {
+        } catch (final VerifiedAccessException | TypeNotPresentException | LinkageError unavailable) {
             return null;
         }
     }
@@ -245,7 +245,7 @@ public final class VerifiedCallSiteBundle implements AutoCloseable {
         }
         try {
             return register(target.bindStaticField(alias));
-        } catch (final VerifiedAccessException unavailable) {
+        } catch (final VerifiedAccessException | TypeNotPresentException | LinkageError unavailable) {
             return null;
         }
     }
@@ -264,7 +264,7 @@ public final class VerifiedCallSiteBundle implements AutoCloseable {
         }
         try {
             return register(target.bindClass(alias));
-        } catch (final VerifiedAccessException unavailable) {
+        } catch (final VerifiedAccessException | TypeNotPresentException | LinkageError unavailable) {
             return null;
         }
     }
@@ -283,7 +283,7 @@ public final class VerifiedCallSiteBundle implements AutoCloseable {
         }
         try {
             return register(target.bindConstructor(alias));
-        } catch (final VerifiedAccessException unavailable) {
+        } catch (final VerifiedAccessException | TypeNotPresentException | LinkageError unavailable) {
             return null;
         }
     }

@@ -91,16 +91,16 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             return requiredAliases;
         }
 
-        boolean isInstance(final HistoryDecoderCallSites handles, final Object value) {
+        boolean isInstance(final HistoryDecoderRuntime handles, final Object value) {
             return handles.isFormFamilyExactInstance(this, value);
         }
 
         boolean isInstance(final VerifiedMemberResolver resolver, final Object value) {
-            return HistoryDecoderCallSites.withHandles(resolver, handles -> isInstance(handles, value));
+            return HistoryDecoderRuntime.withHandles(resolver, handles -> isInstance(handles, value));
         }
 
         /** {@return the family this value is an exact instance of, or {@code null}} */
-        static FormFamily of(final HistoryDecoderCallSites handles, final Object value) {
+        static FormFamily of(final HistoryDecoderRuntime handles, final Object value) {
             if (value == null) {
                 return null;
             }
@@ -114,7 +114,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
 
         /** {@return the family this value is an exact instance of, or {@code null}} */
         static FormFamily of(final VerifiedMemberResolver resolver, final Object value) {
-            return HistoryDecoderCallSites.withHandles(resolver, handles -> of(handles, value));
+            return HistoryDecoderRuntime.withHandles(resolver, handles -> of(handles, value));
         }
     }
 
@@ -126,11 +126,11 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             final int depth,
             final NativeHistoryDecoderRegistry registry) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final HistoryDecoderCallSites handles = context.handles();
+        final HistoryDecoderRuntime handles = context.handles();
         if (handles != null) {
             return decodeWithHandles(entry, label, context, resolver, handles);
         }
-        return HistoryDecoderCallSites.withHandles(
+        return HistoryDecoderRuntime.withHandles(
                 resolver, bound -> decodeWithHandles(entry, label, context, resolver, bound));
     }
 
@@ -139,13 +139,13 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             final String label,
             final NativeHistoryDecodeContext context,
             final VerifiedMemberResolver resolver,
-            final HistoryDecoderCallSites handles) {
-        final Object undoValue = handles.listUndo != null
-                ? handles.listUndo.invoke(entry)
-                : handles.listUndo().invoke(entry);
-        final Object redoValue = handles.listRedo != null
-                ? handles.listRedo.invoke(entry)
-                : handles.listRedo().invoke(entry);
+            final HistoryDecoderRuntime handles) {
+        final Object undoValue = handles.core().hasListUndo()
+                ? handles.core().listUndo().invoke(entry)
+                : handles.core().listUndo().invoke(entry);
+        final Object redoValue = handles.core().hasListRedo()
+                ? handles.core().listRedo().invoke(entry)
+                : handles.core().listRedo().invoke(entry);
         if (!(undoValue instanceof List<?> undoForms)) {
             return NativeHistoryDecodeResult.unsupported(POST_STATE_UNAVAILABLE);
         }
@@ -156,9 +156,9 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         if (redoValue != null) {
             afterValue = redoValue;
         } else if (context.mayReadLiveTarget(entry)) {
-            afterValue = handles.listTarget != null
-                    ? handles.listTarget.invoke(entry)
-                    : handles.listTarget().invoke(entry);
+            afterValue = handles.core().hasListTarget()
+                    ? handles.core().listTarget().invoke(entry)
+                    : handles.core().listTarget().invoke(entry);
             if (afterValue == null) {
                 return formsWithoutPostState(resolver, handles, context.boundedLabel(label), undoForms);
             }
@@ -186,12 +186,12 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             final List<?> undoForms,
             final List<?> redoForms,
             final FormFamily family) {
-        return HistoryDecoderCallSites.withHandles(
+        return HistoryDecoderRuntime.withHandles(
                 resolver, handles -> decodeForms(handles, label, undoForms, redoForms, family));
     }
 
     static NativeHistoryDecodeResult decodeForms(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final String label,
             final List<?> undoForms,
             final List<?> redoForms,
@@ -329,7 +329,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 degradation.isEmpty() ? Optional.empty() : Optional.of(degradation)));
     }
 
-    static boolean allForms(final HistoryDecoderCallSites handles, final List<?> forms, final FormFamily family) {
+    static boolean allForms(final HistoryDecoderRuntime handles, final List<?> forms, final FormFamily family) {
         if (forms.isEmpty()) return false;
         for (Object form : forms) {
             if (!family.isInstance(handles, form)) {
@@ -340,10 +340,10 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     }
 
     static boolean allForms(final VerifiedMemberResolver resolver, final List<?> forms, final FormFamily family) {
-        return HistoryDecoderCallSites.withHandles(resolver, handles -> allForms(handles, forms, family));
+        return HistoryDecoderRuntime.withHandles(resolver, handles -> allForms(handles, forms, family));
     }
 
-    private static Map<String, Object> formsByGuid(final HistoryDecoderCallSites handles, final List<?> forms) {
+    private static Map<String, Object> formsByGuid(final HistoryDecoderRuntime handles, final List<?> forms) {
         final Map<String, Object> result = new LinkedHashMap<>();
         for (Object form : forms) {
             final String guid = formGuid(handles, form);
@@ -352,26 +352,26 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         return result;
     }
 
-    private static String formGuid(final HistoryDecoderCallSites handles, final Object form) {
-        final Object guid = handles.formGuid != null
-                ? handles.formGuid.invoke(form)
-                : handles.formGuid().invoke(form);
+    private static String formGuid(final HistoryDecoderRuntime handles, final Object form) {
+        final Object guid = handles.core().hasFormGuid()
+                ? handles.core().formGuid().invoke(form)
+                : handles.core().formGuid().invoke(form);
         if (guid == null) return "";
-        final Object value = handles.formGuidValue != null
-                ? handles.formGuidValue.invoke(guid)
-                : handles.formGuidValue().invoke(guid);
+        final Object value = handles.core().hasFormGuidValue()
+                ? handles.core().formGuidValue().invoke(guid)
+                : handles.core().formGuidValue().invoke(guid);
         return semanticString(value);
     }
 
     /** Keeps the exact form owner when the historical post state is unavailable. */
     static NativeHistoryDecodeResult formTargetWithoutPostState(
             final VerifiedMemberResolver resolver, final String label, final Object form, final FormFamily family) {
-        return HistoryDecoderCallSites.withHandles(
+        return HistoryDecoderRuntime.withHandles(
                 resolver, handles -> formTargetWithoutPostState(handles, label, form, family));
     }
 
     static NativeHistoryDecodeResult formTargetWithoutPostState(
-            final HistoryDecoderCallSites handles, final String label, final Object form, final FormFamily family) {
+            final HistoryDecoderRuntime handles, final String label, final Object form, final FormFamily family) {
         final Object source = handles.invokeFormFamilySource(family, form);
         if (source == null) {
             return NativeHistoryDecodeResult.unsupported(POST_STATE_UNAVAILABLE);
@@ -393,7 +393,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     /** Keeps resolved form owners when a list entry's historical post state is unavailable. */
     private static NativeHistoryDecodeResult formsWithoutPostState(
             final VerifiedMemberResolver resolver,
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final String label,
             final List<?> undoForms) {
         for (final FormFamily family : handles.authorizedFormFamilies()) {
@@ -427,31 +427,31 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static HistoryTarget formTarget(
-            final HistoryDecoderCallSites handles, final Object source, final FormFamily family) {
+            final HistoryDecoderRuntime handles, final Object source, final FormFamily family) {
         final Object id;
         final Object idValue;
         if (family == FormFamily.PART) {
-            id = handles.partSourceId != null
-                    ? handles.partSourceId.invoke(source)
-                    : handles.partSourceId().invoke(source);
+            id = handles.core().hasPartSourceId()
+                    ? handles.core().partSourceId().invoke(source)
+                    : handles.core().partSourceId().invoke(source);
             idValue = id == null
                     ? null
-                    : (handles.partIdValue != null
-                            ? handles.partIdValue.invoke(id)
-                            : handles.partIdValue().invoke(id));
+                    : (handles.core().hasPartIdValue()
+                            ? handles.core().partIdValue().invoke(id)
+                            : handles.core().partIdValue().invoke(id));
         } else {
-            id = handles.controllableSourceId != null
-                    ? handles.controllableSourceId.invoke(source)
-                    : handles.controllableSourceId().invoke(source);
+            id = handles.core().hasControllableSourceId()
+                    ? handles.core().controllableSourceId().invoke(source)
+                    : handles.core().controllableSourceId().invoke(source);
             idValue = id == null
                     ? null
-                    : (handles.idValue != null
-                            ? handles.idValue.invoke(id)
-                            : handles.idValue().invoke(id));
+                    : (handles.core().hasIdValue()
+                            ? handles.core().idValue().invoke(id)
+                            : handles.core().idValue().invoke(id));
         }
-        final Object nameValue = handles.controllableSourceLocalName != null
-                ? handles.controllableSourceLocalName.invoke(source)
-                : handles.controllableSourceLocalName().invoke(source);
+        final Object nameValue = handles.core().hasControllableSourceLocalName()
+                ? handles.core().controllableSourceLocalName().invoke(source)
+                : handles.core().controllableSourceLocalName().invoke(source);
         final String targetId = semanticString(idValue);
         final String targetName = semanticString(nameValue);
         return new HistoryTarget(
@@ -461,12 +461,12 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static ContextProjection editContext(
-            final HistoryDecoderCallSites handles, final Object source, final Object form, final String formId) {
+            final HistoryDecoderRuntime handles, final Object source, final Object form, final String formId) {
         return editContext(handles, source, form, formId, null);
     }
 
     private static ContextProjection editContext(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object source,
             final Object form,
             final String formId,
@@ -476,15 +476,15 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         if (morphProjection != null) {
             return morphProjection;
         }
-        final Object grid = handles.keyformGrid != null
-                ? handles.keyformGrid.invoke(source)
-                : handles.keyformGrid().invoke(source);
+        final Object grid = handles.core().hasKeyformGrid()
+                ? handles.core().keyformGrid().invoke(source)
+                : handles.core().keyformGrid().invoke(source);
         if (grid == null) {
             return ContextProjection.degraded("history.form-scope-unresolved");
         }
-        final Object bindingValue = handles.keyformGridBindings != null
-                ? handles.keyformGridBindings.invoke(grid)
-                : handles.keyformGridBindings().invoke(grid);
+        final Object bindingValue = handles.core().hasKeyformGridBindings()
+                ? handles.core().keyformGridBindings().invoke(grid)
+                : handles.core().keyformGridBindings().invoke(grid);
         if (!(bindingValue instanceof List<?> bindings)) {
             return ContextProjection.degraded("history.parameter-bindings-unresolved");
         }
@@ -492,71 +492,71 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             return new ContextProjection(
                     new HistoryEditContext(HistoryEditContext.Kind.DEFAULT_FORM, Optional.of(formId), List.of()), "");
         }
-        final Object guid = handles.formGuid != null
-                ? handles.formGuid.invoke(form)
-                : handles.formGuid().invoke(form);
-        final Object rowValue = handles.keyformGridFormsForGuid != null
-                ? handles.keyformGridFormsForGuid.invoke(grid, guid)
-                : handles.keyformGridFormsForGuid().invoke(grid, guid);
+        final Object guid = handles.core().hasFormGuid()
+                ? handles.core().formGuid().invoke(form)
+                : handles.core().formGuid().invoke(form);
+        final Object rowValue = handles.core().hasKeyformGridFormsForGuid()
+                ? handles.core().keyformGridFormsForGuid().invoke(grid, guid)
+                : handles.core().keyformGridFormsForGuid().invoke(grid, guid);
         if (!(rowValue instanceof List<?> rows)
                 || rows.size() != 1
-                || !(handles.keyformOnGridClass != null
-                        ? handles.keyformOnGridClass.isExactInstance(rows.get(0))
+                || !(handles.core().hasKeyformOnGridClass()
+                        ? handles.core().keyformOnGridClass().isExactInstance(rows.get(0))
                         : handles.isExactClass("cubism.editor-history.semantic.keyform-on-grid.class", rows.get(0)))) {
             return ContextProjection.degraded("history.form-scope-unresolved");
         }
-        final Object accessKey = handles.keyformOnGridAccessKey != null
-                ? handles.keyformOnGridAccessKey.invoke(rows.get(0))
-                : handles.keyformOnGridAccessKey().invoke(rows.get(0));
-        if (!(handles.keyformAccessKeyClass != null
-                ? handles.keyformAccessKeyClass.isExactInstance(accessKey)
+        final Object accessKey = handles.core().hasKeyformOnGridAccessKey()
+                ? handles.core().keyformOnGridAccessKey().invoke(rows.get(0))
+                : handles.core().keyformOnGridAccessKey().invoke(rows.get(0));
+        if (!(handles.core().hasKeyformAccessKeyClass()
+                ? handles.core().keyformAccessKeyClass().isExactInstance(accessKey)
                 : handles.isExactClass("cubism.editor-history.semantic.keyform-access-key.class", accessKey))) {
             return ContextProjection.degraded("history.keyform-coordinates-incomplete");
         }
-        final Object coordinateValue = handles.keyformAccessKeyCoordinates != null
-                ? handles.keyformAccessKeyCoordinates.invoke(accessKey)
-                : handles.keyformAccessKeyCoordinates().invoke(accessKey);
+        final Object coordinateValue = handles.core().hasKeyformAccessKeyCoordinates()
+                ? handles.core().keyformAccessKeyCoordinates().invoke(accessKey)
+                : handles.core().keyformAccessKeyCoordinates().invoke(accessKey);
         if (!(coordinateValue instanceof List<?> coordinates) || coordinates.size() != bindings.size()) {
             return ContextProjection.degraded("history.keyform-coordinates-incomplete");
         }
         final List<HistoryParameterCoordinate> projected = new ArrayList<>(coordinates.size());
         for (int index = 0; index < coordinates.size(); index++) {
             final Object coordinate = coordinates.get(index);
-            if (!(handles.keyOnParameterClass != null
-                    ? handles.keyOnParameterClass.isExactInstance(coordinate)
+            if (!(handles.core().hasKeyOnParameterClass()
+                    ? handles.core().keyOnParameterClass().isExactInstance(coordinate)
                     : handles.isExactClass("cubism.editor-history.semantic.key-on-parameter.class", coordinate))) {
                 return ContextProjection.degraded("history.keyform-coordinates-incomplete");
             }
-            final Object binding = handles.keyOnParameterBinding != null
-                    ? handles.keyOnParameterBinding.invoke(coordinate)
-                    : handles.keyOnParameterBinding().invoke(coordinate);
+            final Object binding = handles.core().hasKeyOnParameterBinding()
+                    ? handles.core().keyOnParameterBinding().invoke(coordinate)
+                    : handles.core().keyOnParameterBinding().invoke(coordinate);
             if (binding != bindings.get(index)
-                    || !(handles.keyformBindingClass != null
-                            ? handles.keyformBindingClass.isExactInstance(binding)
+                    || !(handles.core().hasKeyformBindingClass()
+                            ? handles.core().keyformBindingClass().isExactInstance(binding)
                             : handles.isExactClass("cubism.editor-model.keyform-binding.class", binding))) {
                 return ContextProjection.degraded("history.keyform-coordinates-incomplete");
             }
-            final Object parameter = handles.keyformBindingParameter != null
-                    ? handles.keyformBindingParameter.invoke(binding)
-                    : handles.keyformBindingParameter().invoke(binding);
+            final Object parameter = handles.core().hasKeyformBindingParameter()
+                    ? handles.core().keyformBindingParameter().invoke(binding)
+                    : handles.core().keyformBindingParameter().invoke(binding);
             final Object parameterId = parameter == null
                     ? null
-                    : (handles.parameterSourceId != null
-                            ? handles.parameterSourceId.invoke(parameter)
-                            : handles.parameterSourceId().invoke(parameter));
+                    : (handles.core().hasParameterSourceId()
+                            ? handles.core().parameterSourceId().invoke(parameter)
+                            : handles.core().parameterSourceId().invoke(parameter));
             final Object parameterIdValue = parameterId == null
                     ? null
-                    : (handles.idValue != null
-                            ? handles.idValue.invoke(parameterId)
-                            : handles.idValue().invoke(parameterId));
+                    : (handles.core().hasIdValue()
+                            ? handles.core().idValue().invoke(parameterId)
+                            : handles.core().idValue().invoke(parameterId));
             final Object parameterName = parameter == null
                     ? null
-                    : (handles.parameterSourceName != null
-                            ? handles.parameterSourceName.invoke(parameter)
-                            : handles.parameterSourceName().invoke(parameter));
-            final Object coordinateNumber = handles.keyOnParameterValue != null
-                    ? handles.keyOnParameterValue.invoke(coordinate)
-                    : handles.keyOnParameterValue().invoke(coordinate);
+                    : (handles.core().hasParameterSourceName()
+                            ? handles.core().parameterSourceName().invoke(parameter)
+                            : handles.core().parameterSourceName().invoke(parameter));
+            final Object coordinateNumber = handles.core().hasKeyOnParameterValue()
+                    ? handles.core().keyOnParameterValue().invoke(coordinate)
+                    : handles.core().keyOnParameterValue().invoke(coordinate);
             final String id = semanticString(parameterIdValue);
             if (id.isEmpty() || !(coordinateNumber instanceof Number number) || !Float.isFinite(number.floatValue())) {
                 return ContextProjection.degraded("history.keyform-coordinates-incomplete");
@@ -581,15 +581,15 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
      * or the matched morph target has incomplete metadata.</p>
      */
     private static ContextProjection tryResolveMorphKeyformContext(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object source,
             final String formId,
             final Map<Object, MorphTargetIndex> morphIndexBySource) {
-        if (handles.morphTargetSet == null) {
-            final boolean partiallyConfigured = handles.morphTargets != null
-                    || handles.morphTargetKeyformGuid != null
-                    || handles.morphTargetKeyValue != null
-                    || handles.morphTargetParameterSource != null;
+        if (!handles.core().hasMorphTargetSet()) {
+            final boolean partiallyConfigured = handles.core().hasMorphTargets()
+                    || handles.core().hasMorphTargetKeyformGuid()
+                    || handles.core().hasMorphTargetKeyValue()
+                    || handles.core().hasMorphTargetParameterSource();
             return partiallyConfigured ? ContextProjection.degraded("history.form-scope-unresolved") : null;
         }
         final MorphTargetIndex index = morphIndexBySource != null
@@ -599,27 +599,29 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static ContextProjection resolveMatchedMorphTarget(
-            final HistoryDecoderCallSites handles, final Object matched, final String formId) {
+            final HistoryDecoderRuntime handles, final Object matched, final String formId) {
         if (!handles.isMorphKeyformContextAuthorized()
-                || handles.morphTargetKeyValue == null
-                || handles.morphTargetParameterSource == null) {
+                || !handles.core().hasMorphTargetKeyValue()
+                || !handles.core().hasMorphTargetParameterSource()) {
             return ContextProjection.degraded("history.form-scope-unresolved");
         }
-        final Object rawKeyValue = handles.morphTargetKeyValue.invoke(matched);
+        final Object rawKeyValue = handles.core().morphTargetKeyValue().invoke(matched);
         if (!(rawKeyValue instanceof Number keyNumber) || !Float.isFinite(keyNumber.floatValue())) {
             return ContextProjection.degraded("history.form-scope-unresolved");
         }
-        final Object parameter = handles.morphTargetParameterSource.invoke(matched);
+        final Object parameter = handles.core().morphTargetParameterSource().invoke(matched);
         if (parameter == null) {
             return ContextProjection.degraded("history.form-scope-unresolved");
         }
-        if (handles.parameterSourceId == null || handles.idValue == null) {
+        if (!handles.core().hasParameterSourceId() || !handles.core().hasIdValue()) {
             return ContextProjection.degraded("history.form-scope-unresolved");
         }
-        final Object parameterId = handles.parameterSourceId.invoke(parameter);
-        final Object parameterIdValue = parameterId == null ? null : handles.idValue.invoke(parameterId);
-        final Object parameterName =
-                handles.parameterSourceName != null ? handles.parameterSourceName.invoke(parameter) : null;
+        final Object parameterId = handles.core().parameterSourceId().invoke(parameter);
+        final Object parameterIdValue =
+                parameterId == null ? null : handles.core().idValue().invoke(parameterId);
+        final Object parameterName = handles.core().hasParameterSourceName()
+                ? handles.core().parameterSourceName().invoke(parameter)
+                : null;
         final String id = semanticString(parameterIdValue);
         if (id.isEmpty()) {
             return ContextProjection.degraded("history.form-scope-unresolved");
@@ -634,45 +636,65 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static Optional<String> summarizeMorphForm(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object form,
             final Object referenceBaseForm,
             final FormFamily family) {
         return switch (family) {
             case ART_MESH -> {
-                final Object rawPositions =
-                        handles.artMeshFormPositions != null ? handles.artMeshFormPositions.invoke(form) : null;
+                final Object rawPositions = handles.core().hasArtMeshFormPositions()
+                        ? handles.core().artMeshFormPositions().invoke(form)
+                        : null;
                 if (rawPositions instanceof float[] positions && positions.length % POINT_DIMENSIONS == 0) {
                     yield Optional.of(HistoryVocabulary.encodeValueToken(
                             "POINTS_COUNT", Integer.toString(positions.length / POINT_DIMENSIONS)));
                 }
-                yield summarizeOpacityToken(handles.drawableFormOpacity, form);
+                yield summarizeOpacityToken(
+                        (handles.core().hasDrawableFormOpacity()
+                                ? handles.core().drawableFormOpacity()
+                                : null),
+                        form);
             }
             case WARP_DEFORMER -> summarizeWarpMorphForm(handles, form, referenceBaseForm);
             case ROTATION_DEFORMER -> summarizeRotationMorphForm(handles, form, referenceBaseForm);
-            case ART_PATH -> summarizeOpacityToken(handles.drawableFormOpacity, form);
+            case ART_PATH ->
+                summarizeOpacityToken(
+                        (handles.core().hasDrawableFormOpacity()
+                                ? handles.core().drawableFormOpacity()
+                                : null),
+                        form);
             case GLUE -> {
-                final Object raw = handles.glueFormIntensity != null ? handles.glueFormIntensity.invoke(form) : null;
+                final Object raw = handles.core().hasGlueFormIntensity()
+                        ? handles.core().glueFormIntensity().invoke(form)
+                        : null;
                 yield raw instanceof Number number && Float.isFinite(number.floatValue())
                         ? Optional.of(Float.toString(number.floatValue()))
                         : Optional.empty();
             }
-            case PART -> summarizeOpacityToken(handles.partFormOpacity, form);
-            case ALIAS -> summarizeOpacityToken(handles.aliasFormOpacity, form);
+            case PART ->
+                summarizeOpacityToken(
+                        (handles.core().hasPartFormOpacity() ? handles.core().partFormOpacity() : null), form);
+            case ALIAS ->
+                summarizeOpacityToken(
+                        (handles.core().hasAliasFormOpacity() ? handles.core().aliasFormOpacity() : null), form);
         };
     }
 
     private static Optional<String> summarizeWarpMorphForm(
-            final HistoryDecoderCallSites handles, final Object form, final Object referenceBaseForm) {
-        final Object rawOpacity = handles.deformerFormOpacity != null ? handles.deformerFormOpacity.invoke(form) : null;
-        final Object rawPositions = handles.warpFormPositions != null ? handles.warpFormPositions.invoke(form) : null;
+            final HistoryDecoderRuntime handles, final Object form, final Object referenceBaseForm) {
+        final Object rawOpacity = handles.core().hasDeformerFormOpacity()
+                ? handles.core().deformerFormOpacity().invoke(form)
+                : null;
+        final Object rawPositions = handles.core().hasWarpFormPositions()
+                ? handles.core().warpFormPositions().invoke(form)
+                : null;
         if (referenceBaseForm != null
                 && rawOpacity instanceof Number afterOpacity
                 && Float.isFinite(afterOpacity.floatValue())
                 && rawPositions instanceof float[] afterPositions
                 && afterPositions.length % POINT_DIMENSIONS == 0) {
-            final Object baseOpacityRaw = handles.deformerFormOpacity.invoke(referenceBaseForm);
-            final Object basePositionsRaw = handles.warpFormPositions.invoke(referenceBaseForm);
+            final Object baseOpacityRaw = handles.core().deformerFormOpacity().invoke(referenceBaseForm);
+            final Object basePositionsRaw = handles.core().warpFormPositions().invoke(referenceBaseForm);
             if (baseOpacityRaw instanceof Number baseOpacity
                     && Float.isFinite(baseOpacity.floatValue())
                     && basePositionsRaw instanceof float[] basePositions
@@ -686,16 +708,19 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             return Optional.of(HistoryVocabulary.encodeValueToken(
                     "POINTS_COUNT", Integer.toString(positions.length / POINT_DIMENSIONS)));
         }
-        return summarizeOpacityToken(handles.deformerFormOpacity, form);
+        return summarizeOpacityToken(
+                (handles.core().hasDeformerFormOpacity() ? handles.core().deformerFormOpacity() : null), form);
     }
 
     private static Optional<String> summarizeRotationMorphForm(
-            final HistoryDecoderCallSites handles, final Object form, final Object referenceBaseForm) {
-        final Object rawOpacity = handles.deformerFormOpacity != null ? handles.deformerFormOpacity.invoke(form) : null;
+            final HistoryDecoderRuntime handles, final Object form, final Object referenceBaseForm) {
+        final Object rawOpacity = handles.core().hasDeformerFormOpacity()
+                ? handles.core().deformerFormOpacity().invoke(form)
+                : null;
         if (referenceBaseForm != null
                 && rawOpacity instanceof Number afterOpacity
                 && Float.isFinite(afterOpacity.floatValue())) {
-            final Object baseOpacityRaw = handles.deformerFormOpacity.invoke(referenceBaseForm);
+            final Object baseOpacityRaw = handles.core().deformerFormOpacity().invoke(referenceBaseForm);
             if (baseOpacityRaw instanceof Number baseOpacity
                     && Float.isFinite(baseOpacity.floatValue())
                     && Float.compare(baseOpacity.floatValue(), afterOpacity.floatValue()) != 0
@@ -704,21 +729,50 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                         HistoryVocabulary.encodeValueToken("OPACITY_VALUE", Float.toString(afterOpacity.floatValue())));
             }
         }
-        final Object rawAngle = handles.rotationFormAngle != null ? handles.rotationFormAngle.invoke(form) : null;
+        final Object rawAngle = handles.core().hasRotationFormAngle()
+                ? handles.core().rotationFormAngle().invoke(form)
+                : null;
         if (rawAngle instanceof Number angle && Float.isFinite(angle.floatValue())) {
             return Optional.of(Float.toString(angle.floatValue()));
         }
-        return summarizeOpacityToken(handles.deformerFormOpacity, form);
+        return summarizeOpacityToken(
+                (handles.core().hasDeformerFormOpacity() ? handles.core().deformerFormOpacity() : null), form);
     }
 
     private static boolean sameRotationTransform(
-            final HistoryDecoderCallSites handles, final Object left, final Object right) {
-        return sameFiniteFloat(handles.rotationFormAngle, left, right)
-                && sameFiniteFloat(handles.rotationFormOriginX, left, right)
-                && sameFiniteFloat(handles.rotationFormOriginY, left, right)
-                && sameFiniteFloat(handles.rotationFormScale, left, right)
-                && sameBoolean(handles.rotationFormReflectX, left, right)
-                && sameBoolean(handles.rotationFormReflectY, left, right);
+            final HistoryDecoderRuntime handles, final Object left, final Object right) {
+        return sameFiniteFloat(
+                        (handles.core().hasRotationFormAngle() ? handles.core().rotationFormAngle() : null),
+                        left,
+                        right)
+                && sameFiniteFloat(
+                        (handles.core().hasRotationFormOriginX()
+                                ? handles.core().rotationFormOriginX()
+                                : null),
+                        left,
+                        right)
+                && sameFiniteFloat(
+                        (handles.core().hasRotationFormOriginY()
+                                ? handles.core().rotationFormOriginY()
+                                : null),
+                        left,
+                        right)
+                && sameFiniteFloat(
+                        (handles.core().hasRotationFormScale() ? handles.core().rotationFormScale() : null),
+                        left,
+                        right)
+                && sameBoolean(
+                        (handles.core().hasRotationFormReflectX()
+                                ? handles.core().rotationFormReflectX()
+                                : null),
+                        left,
+                        right)
+                && sameBoolean(
+                        (handles.core().hasRotationFormReflectY()
+                                ? handles.core().rotationFormReflectY()
+                                : null),
+                        left,
+                        right);
     }
 
     private static boolean sameFiniteFloat(final VerifiedMethodCallSite site, final Object left, final Object right) {
@@ -757,7 +811,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
 
     static ArtMeshPropertyCapture captureProperty(
             final VerifiedMemberResolver resolver, final Object form, final String property) {
-        return HistoryDecoderCallSites.withHandles(resolver, handles -> {
+        return HistoryDecoderRuntime.withHandles(resolver, handles -> {
             if (!handles.isFormFamilyAuthorized(FormFamily.ART_MESH)
                     || !handles.isFormFamilyExactInstance(FormFamily.ART_MESH, form)) {
                 throw new IllegalStateException("Artmesh capture selectors unavailable");
@@ -771,14 +825,14 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             final String value;
             switch (property) {
                 case "opacity" -> {
-                    final Object raw = handles.drawableFormOpacity().invoke(form);
+                    final Object raw = handles.core().drawableFormOpacity().invoke(form);
                     if (!(raw instanceof Number number) || !validChannel(number.floatValue())) {
                         throw new IllegalStateException("invalid opacity");
                     }
                     value = Float.toString(number.floatValue());
                 }
                 case "drawOrder" -> {
-                    final Object raw = handles.drawableFormDrawOrder().invoke(form);
+                    final Object raw = handles.core().drawableFormDrawOrder().invoke(form);
                     if (!(raw instanceof Integer number)) throw new IllegalStateException("invalid draw order");
                     value = Integer.toString(number);
                 }
@@ -786,7 +840,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                     if (!handles.isFloatColorAlphaAuthorized()) {
                         throw new IllegalStateException("color alpha unavailable");
                     }
-                    final Object raw = handles.methodByAlias(
+                    final Object raw = handles.catalogMethod(
                                     property.equals("multiplyColor")
                                             ? "cubism.editor-model.drawable-form.multiply-color"
                                             : "cubism.editor-model.drawable-form.screen-color")
@@ -804,7 +858,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static String compareFormValues(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final HistoryEditContext context,
@@ -962,7 +1016,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static String comparePartForm(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final HistoryEditContext context,
@@ -1009,7 +1063,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static String compareAliasForm(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final HistoryEditContext context,
@@ -1050,7 +1104,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
      * a single point, so reporting the axes separately would invent two facts out of one edit.</p>
      */
     private static String compareRotationForm(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final HistoryEditContext context,
@@ -1128,15 +1182,15 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static String addOriginChange(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final HistoryEditContext context,
             final List<HistoryChange> changes) {
-        final Object beforeX = handles.rotationFormOriginX().invoke(before);
-        final Object beforeY = handles.rotationFormOriginY().invoke(before);
-        final Object afterX = handles.rotationFormOriginX().invoke(after);
-        final Object afterY = handles.rotationFormOriginY().invoke(after);
+        final Object beforeX = handles.core().rotationFormOriginX().invoke(before);
+        final Object beforeY = handles.core().rotationFormOriginY().invoke(before);
+        final Object afterX = handles.core().rotationFormOriginX().invoke(after);
+        final Object afterY = handles.core().rotationFormOriginY().invoke(after);
         if (!(beforeX instanceof Number bx)
                 || !(beforeY instanceof Number by)
                 || !(afterX instanceof Number ax)
@@ -1160,15 +1214,15 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static String addBooleanChange(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final HistoryEditContext context,
             final List<HistoryChange> changes,
             final String property,
             final String alias) {
-        final Object beforeValue = handles.methodByAlias(alias).invoke(before);
-        final Object afterValue = handles.methodByAlias(alias).invoke(after);
+        final Object beforeValue = handles.catalogMethod(alias).invoke(before);
+        final Object afterValue = handles.catalogMethod(alias).invoke(after);
         if (!(beforeValue instanceof Boolean left) || !(afterValue instanceof Boolean right)) {
             return "history.value-codec-unavailable";
         }
@@ -1190,15 +1244,15 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
      * unbounded coordinate arrays either way.</p>
      */
     private static String addPositionsChange(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final HistoryEditContext context,
             final List<HistoryChange> changes,
             final String alias,
             final String property) {
-        final Object beforeValue = handles.methodByAlias(alias).invoke(before);
-        final Object afterValue = handles.methodByAlias(alias).invoke(after);
+        final Object beforeValue = handles.catalogMethod(alias).invoke(before);
+        final Object afterValue = handles.catalogMethod(alias).invoke(after);
         if (!(beforeValue instanceof float[] left)
                 || !(afterValue instanceof float[] right)
                 || left.length % 2 != 0
@@ -1209,15 +1263,15 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static String addArtPathControlPointsChanges(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final HistoryEditContext context,
             final List<HistoryChange> changes) {
-        final ArtPathPointsSnapshot left =
-                artPathPointsSnapshot(handles, handles.artPathFormPositions().invoke(before));
-        final ArtPathPointsSnapshot right =
-                artPathPointsSnapshot(handles, handles.artPathFormPositions().invoke(after));
+        final ArtPathPointsSnapshot left = artPathPointsSnapshot(
+                handles, handles.core().artPathFormPositions().invoke(before));
+        final ArtPathPointsSnapshot right = artPathPointsSnapshot(
+                handles, handles.core().artPathFormPositions().invoke(after));
         if (left == null || right == null) {
             return "history.value-codec-unavailable";
         }
@@ -1263,7 +1317,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static ArtPathPointsSnapshot artPathPointsSnapshot(
-            final HistoryDecoderCallSites handles, final Object rawPositions) {
+            final HistoryDecoderRuntime handles, final Object rawPositions) {
         if (!(rawPositions instanceof List<?> points)) {
             return null;
         }
@@ -1281,19 +1335,20 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
 
         for (int index = 0; index < size; index++) {
             final Object point = points.get(index);
-            if (point == null || !handles.artPathPointClass().isInstance(point)) {
+            if (point == null || !handles.core().artPathPointClass().isInstance(point)) {
                 return null;
             }
             if (positionsValid) {
-                final Object curvePos = handles.artPathPointCurvePosition().invoke(point);
+                final Object curvePos =
+                        handles.core().artPathPointCurvePosition().invoke(point);
                 final Object vector = curvePos == null
                         ? null
-                        : handles.splineCurvePointPoint().invoke(curvePos);
+                        : handles.core().splineCurvePointPoint().invoke(curvePos);
                 if (vector == null) {
                     positionsValid = false;
                 } else {
-                    final Object rawX = handles.vectorX().invoke(vector);
-                    final Object rawY = handles.vectorY().invoke(vector);
+                    final Object rawX = handles.core().vectorX().invoke(vector);
+                    final Object rawY = handles.core().vectorY().invoke(vector);
                     if (rawX instanceof Number x && rawY instanceof Number y) {
                         coordinates[index * POINT_DIMENSIONS] = x.floatValue();
                         coordinates[index * POINT_DIMENSIONS + 1] = y.floatValue();
@@ -1303,7 +1358,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 }
             }
             if (widthsValid) {
-                final Object rawWidth = handles.artPathPointWidth().invoke(point);
+                final Object rawWidth = handles.core().artPathPointWidth().invoke(point);
                 if (rawWidth instanceof Number w && Float.isFinite(w.floatValue())) {
                     widths[index] = w.floatValue();
                 } else {
@@ -1311,7 +1366,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 }
             }
             if (opacitiesValid) {
-                final Object rawOpacity = handles.artPathPointOpacity().invoke(point);
+                final Object rawOpacity = handles.core().artPathPointOpacity().invoke(point);
                 if (rawOpacity instanceof Number o && Float.isFinite(o.floatValue())) {
                     opacities[index] = o.floatValue();
                 } else {
@@ -1319,7 +1374,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 }
             }
             if (colorsValid) {
-                final String rgb = color(handles, handles.artPathPointColor().invoke(point));
+                final String rgb =
+                        color(handles, handles.core().artPathPointColor().invoke(point));
                 if (rgb.isEmpty()) {
                     colorsValid = false;
                 } else {
@@ -1327,7 +1383,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 }
             }
             if (cornersValid) {
-                final Object rawCorner = handles.artPathPointCorner().invoke(point);
+                final Object rawCorner = handles.core().artPathPointCorner().invoke(point);
                 if (rawCorner instanceof Boolean c) {
                     corners[index] = c.booleanValue();
                 } else {
@@ -1513,15 +1569,15 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static String addNumberChange(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final HistoryEditContext context,
             final List<HistoryChange> changes,
             final String property,
             final String alias) {
-        final Object beforeValue = handles.methodByAlias(alias).invoke(before);
-        final Object afterValue = handles.methodByAlias(alias).invoke(after);
+        final Object beforeValue = handles.catalogMethod(alias).invoke(before);
+        final Object afterValue = handles.catalogMethod(alias).invoke(after);
         if (!(beforeValue instanceof Number left)
                 || !(afterValue instanceof Number right)
                 || !Float.isFinite(left.floatValue())
@@ -1537,15 +1593,15 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static String addIntegerChange(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final HistoryEditContext context,
             final List<HistoryChange> changes,
             final String property,
             final String alias) {
-        final Object beforeValue = handles.methodByAlias(alias).invoke(before);
-        final Object afterValue = handles.methodByAlias(alias).invoke(after);
+        final Object beforeValue = handles.catalogMethod(alias).invoke(before);
+        final Object afterValue = handles.catalogMethod(alias).invoke(after);
         if (!(beforeValue instanceof Number left) || !(afterValue instanceof Number right)) {
             return "history.value-codec-unavailable";
         }
@@ -1558,15 +1614,15 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static String addColorChange(
-            final HistoryDecoderCallSites handles,
+            final HistoryDecoderRuntime handles,
             final Object before,
             final Object after,
             final HistoryEditContext context,
             final List<HistoryChange> changes,
             final String property,
             final String alias) {
-        final String beforeValue = color(handles, handles.methodByAlias(alias).invoke(before));
-        final String afterValue = color(handles, handles.methodByAlias(alias).invoke(after));
+        final String beforeValue = color(handles, handles.catalogMethod(alias).invoke(before));
+        final String afterValue = color(handles, handles.catalogMethod(alias).invoke(after));
         if (beforeValue.isEmpty() || afterValue.isEmpty()) return "history.value-codec-unavailable";
         if (beforeValue.equals(afterValue)) return "";
         if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
@@ -1576,17 +1632,17 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         return "";
     }
 
-    private static String color(final HistoryDecoderCallSites handles, final Object color) {
+    private static String color(final HistoryDecoderRuntime handles, final Object color) {
         if (color == null) return "";
-        final Object red = handles.floatColorRed != null
-                ? handles.floatColorRed.invoke(color)
-                : handles.floatColorRed().invoke(color);
-        final Object green = handles.floatColorGreen != null
-                ? handles.floatColorGreen.invoke(color)
-                : handles.floatColorGreen().invoke(color);
-        final Object blue = handles.floatColorBlue != null
-                ? handles.floatColorBlue.invoke(color)
-                : handles.floatColorBlue().invoke(color);
+        final Object red = handles.core().hasFloatColorRed()
+                ? handles.core().floatColorRed().invoke(color)
+                : handles.core().floatColorRed().invoke(color);
+        final Object green = handles.core().hasFloatColorGreen()
+                ? handles.core().floatColorGreen().invoke(color)
+                : handles.core().floatColorGreen().invoke(color);
+        final Object blue = handles.core().hasFloatColorBlue()
+                ? handles.core().floatColorBlue().invoke(color)
+                : handles.core().floatColorBlue().invoke(color);
         if (!(red instanceof Number r) || !(green instanceof Number g) || !(blue instanceof Number b)) {
             return "";
         }
@@ -1599,9 +1655,9 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         if (!handles.isFloatColorAlphaAuthorized()) {
             return rgb;
         }
-        final Object alpha = handles.floatColorAlpha != null
-                ? handles.floatColorAlpha.invoke(color)
-                : handles.floatColorAlpha().invoke(color);
+        final Object alpha = handles.core().hasFloatColorAlpha()
+                ? handles.core().floatColorAlpha().invoke(color)
+                : handles.core().floatColorAlpha().invoke(color);
         if (!(alpha instanceof Number a)) {
             return "";
         }
@@ -1679,15 +1735,15 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             this.resolvedByGuid = targetsByGuid.isEmpty() ? Map.of() : new HashMap<>();
         }
 
-        static MorphTargetIndex build(final HistoryDecoderCallSites handles, final Object source) {
-            final Object targetSet = handles.morphTargetSet.invoke(source);
+        static MorphTargetIndex build(final HistoryDecoderRuntime handles, final Object source) {
+            final Object targetSet = handles.core().morphTargetSet().invoke(source);
             if (targetSet == null) {
                 return NONE;
             }
-            if (handles.morphTargets == null) {
+            if (!handles.core().hasMorphTargets()) {
                 return DEGRADED;
             }
-            final Object rawTargets = handles.morphTargets.invoke(targetSet);
+            final Object rawTargets = handles.core().morphTargets().invoke(targetSet);
             if (!(rawTargets instanceof List<?> targets)) {
                 return DEGRADED;
             }
@@ -1695,8 +1751,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 return NONE;
             }
             if (targets.size() > NativeHistoryDecodeContext.MAX_NODES
-                    || handles.morphTargetKeyformGuid == null
-                    || handles.formGuidValue == null) {
+                    || !handles.core().hasMorphTargetKeyformGuid()
+                    || !handles.core().hasFormGuidValue()) {
                 return DEGRADED;
             }
             final Map<String, Object> byGuid = new HashMap<>(targets.size() * 2);
@@ -1704,11 +1760,11 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 if (morphTarget == null) {
                     return DEGRADED;
                 }
-                final Object rawGuid = handles.morphTargetKeyformGuid.invoke(morphTarget);
+                final Object rawGuid = handles.core().morphTargetKeyformGuid().invoke(morphTarget);
                 if (rawGuid == null) {
                     return DEGRADED;
                 }
-                final Object guidValue = handles.formGuidValue.invoke(rawGuid);
+                final Object guidValue = handles.core().formGuidValue().invoke(rawGuid);
                 final String candidateGuid = semanticString(guidValue);
                 if (candidateGuid.isEmpty()) {
                     return DEGRADED;
@@ -1718,7 +1774,7 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             return new MorphTargetIndex(false, byGuid);
         }
 
-        ContextProjection resolve(final HistoryDecoderCallSites handles, final String formId) {
+        ContextProjection resolve(final HistoryDecoderRuntime handles, final String formId) {
             if (sourceDegraded) {
                 return ContextProjection.degraded("history.form-scope-unresolved");
             }

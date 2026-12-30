@@ -207,12 +207,14 @@ final class EditorRotationKeyformAccess {
     }
 
     private static void set(VerifiedMemberResolver resolver, Object form, RotationDeformerForm value) {
-        resolver.invoke("cubism.editor-model.rotation-form.set-angle", form, value.angle());
-        resolver.invoke("cubism.editor-model.rotation-form.set-origin-x", form, value.originX());
-        resolver.invoke("cubism.editor-model.rotation-form.set-origin-y", form, value.originY());
-        resolver.invoke("cubism.editor-model.rotation-form.set-scale", form, value.scale());
-        resolver.invoke("cubism.editor-model.rotation-form.set-reflect-x", form, value.reflectedX());
-        resolver.invoke("cubism.editor-model.rotation-form.set-reflect-y", form, value.reflectedY());
+        EditorDeformerEvaluationSupport.runWithWarpSites(resolver, sites -> {
+            sites.rotationFormSetAngle().invoke(form, value.angle());
+            sites.rotationFormSetOriginX().invoke(form, value.originX());
+            sites.rotationFormSetOriginY().invoke(form, value.originY());
+            sites.rotationFormSetScale().invoke(form, value.scale());
+            sites.rotationFormSetReflectX().invoke(form, value.reflectedX());
+            sites.rotationFormSetReflectY().invoke(form, value.reflectedY());
+        });
     }
 
     private static boolean sameLayout(RotationAuthoringSnapshot a, RotationAuthoringSnapshot b) {

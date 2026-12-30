@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.ProtectedExportVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.EdtDispatchException;
@@ -40,7 +41,7 @@ import javax.swing.filechooser.FileNameExtensionFilter;
  * {@link ProtectedExportHostExportSurfaceOps} for native export and file-cache release. The
  * alias literals themselves live in {@link ProtectedExportHostVocabulary}.</p>
  */
-public final class VerifiedProtectedExportHostOperations implements ProtectedExportHostOperations {
+public final class VerifiedProtectedExportHostOperations implements ProtectedExportHostOperations, AutoCloseable {
 
     private static final Set<String> METHOD_ALIASES_USED = Set.of(
             APP_INSTANCE,
@@ -426,7 +427,7 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
         return java.util.Collections.unmodifiableMap(admitted);
     }
 
-    private final VerifiedMemberResolver resolver;
+    private final GeneratedProtectedExportCallSites handles;
     private final ProtectedExportHostModelReadWriteOps modelOps;
     private final ProtectedExportHostSettingsOps settingsOps;
     private final ProtectedExportHostExportSurfaceOps exportSurfaceOps;
@@ -448,7 +449,7 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
      */
     public VerifiedProtectedExportHostOperations(
             final VerifiedMemberResolver resolver, final EditorMocExportAccess mocExportAccess) {
-        this.resolver = Objects.requireNonNull(resolver, "resolver");
+        Objects.requireNonNull(resolver, "resolver");
         // Only an exact binding admits a narrowed version roster: a compatibility-bound plan keeps
         // the full alias family even when its contract generation is flagged.
         final boolean compatibilityBinding = resolver.isCompatibilityBinding();
@@ -465,9 +466,15 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
         }
         // The halves are built only after the plan is authorized, so a rejected plan can never
         // expose a partially wired host surface.
-        this.modelOps = new ProtectedExportHostModelReadWriteOps(resolver, legacySurface, admittedFeatureGates);
-        this.settingsOps = new ProtectedExportHostSettingsOps(resolver, modelOps, hasMotionSyncCorrection);
-        this.exportSurfaceOps = new ProtectedExportHostExportSurfaceOps(resolver, mocExportAccess);
+        this.handles = GeneratedProtectedExportCallSites.bind(resolver);
+        this.modelOps = new ProtectedExportHostModelReadWriteOps(handles, legacySurface, admittedFeatureGates);
+        this.settingsOps = new ProtectedExportHostSettingsOps(handles, modelOps, hasMotionSyncCorrection);
+        this.exportSurfaceOps = new ProtectedExportHostExportSurfaceOps(resolver, handles, mocExportAccess);
+    }
+
+    @Override
+    public void close() {
+        handles.close();
     }
 
     // ------------------------------------------------------------------
@@ -476,28 +483,28 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
 
     @Override
     public Object appController() {
-        return resolver.invokeStatic(APP_INSTANCE);
+        return handles.appInstance().invokeStatic();
     }
 
     @Override
     public Object currentDocument() {
         final Object controller = appController();
-        return controller == null ? null : resolver.invoke(CURRENT_DOCUMENT, controller);
+        return controller == null ? null : handles.currentDocument().invoke(controller);
     }
 
     @Override
     public Object currentProject() {
         final Object controller = appController();
-        return controller == null ? null : resolver.invoke(CURRENT_PROJECT, controller);
+        return controller == null ? null : handles.currentProject().invoke(controller);
     }
 
     @Override
     public boolean projectContains(final Object document) {
         final Object project = currentProject();
-        if (project == null || document == null || !resolver.isInstance(PROJECT_CLASS, project)) {
+        if (project == null || document == null || !handles.projectClass().isInstance(project)) {
             return false;
         }
-        final Object children = resolver.invoke(PROJECT_CHILDREN, project);
+        final Object children = handles.projectChildren().invoke(project);
         if (!(children instanceof List<?> list)) {
             return false;
         }
@@ -512,10 +519,10 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     @Override
     public List<?> projectDocuments() {
         final Object project = currentProject();
-        if (project == null || !resolver.isInstance(PROJECT_CLASS, project)) {
+        if (project == null || !handles.projectClass().isInstance(project)) {
             return List.of();
         }
-        final Object children = resolver.invoke(PROJECT_CHILDREN, project);
+        final Object children = handles.projectChildren().invoke(project);
         if (!(children instanceof List<?> list)) {
             return List.of();
         }
@@ -534,28 +541,28 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
         if (controller == null) {
             return null;
         }
-        final Object frameCtrl = resolver.invoke(MAIN_FRAME_CTRL, controller);
-        if (frameCtrl == null || !resolver.isInstance(MAIN_FRAME_CTRL_CLASS, frameCtrl)) {
+        final Object frameCtrl = handles.mainFrameCtrl().invoke(controller);
+        if (frameCtrl == null || !handles.mainFrameCtrlClass().isInstance(frameCtrl)) {
             return null;
         }
-        return resolver.invoke(MAIN_FRAME, frameCtrl);
+        return handles.mainFrame().invoke(frameCtrl);
     }
 
     @Override
     public void openFile(final File file) {
-        resolver.invoke(
-                COMMAND_OPEN,
-                Objects.requireNonNull(appController(), "appController"),
-                Objects.requireNonNull(file, "file"),
-                Boolean.FALSE);
+        handles.commandOpen()
+                .invoke(
+                        Objects.requireNonNull(appController(), "appController"),
+                        Objects.requireNonNull(file, "file"),
+                        Boolean.FALSE);
     }
 
     @Override
     public void closeFileContent(final Object fileContent) {
-        resolver.invoke(
-                COMMAND_CLOSE,
-                Objects.requireNonNull(appController(), "appController"),
-                Objects.requireNonNull(fileContent, "fileContent"));
+        handles.commandClose()
+                .invoke(
+                        Objects.requireNonNull(appController(), "appController"),
+                        Objects.requireNonNull(fileContent, "fileContent"));
     }
 
     // ------------------------------------------------------------------
@@ -564,48 +571,48 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
 
     @Override
     public boolean isModelingDocument(final Object document) {
-        return resolver.isInstance(DOCUMENT_CLASS, document);
+        return handles.documentClass().isInstance(document);
     }
 
     @Override
     public Object documentModelSource(final Object document) {
-        return document == null ? null : resolver.invoke(DOC_MODEL_SOURCE, document);
+        return document == null ? null : handles.docModelSource().invoke(document);
     }
 
     @Override
     public Object documentFileContent(final Object document) {
-        return document == null ? null : resolver.invoke(DOC_FILE_CONTENT, document);
+        return document == null ? null : handles.docFileContent().invoke(document);
     }
 
     @Override
     public Object documentSelector(final Object document) {
-        return document == null ? null : resolver.invoke(DOC_SELECTOR, document);
+        return document == null ? null : handles.docSelector().invoke(document);
     }
 
     @Override
     public Object documentCurrentEditMode(final Object document) {
-        return document == null ? null : resolver.invoke(DOC_EDIT_MODE_CURRENT, document);
+        return document == null ? null : handles.docEditModeCurrent().invoke(document);
     }
 
     @Override
     public Object documentMainEditMode(final Object document) {
-        return document == null ? null : resolver.invoke(DOC_EDIT_MODE_MAIN, document);
+        return document == null ? null : handles.docEditModeMain().invoke(document);
     }
 
     @Override
     public File documentFile(final Object document) {
-        final Object file = document == null ? null : resolver.invoke(DOC_FILE, document);
+        final Object file = document == null ? null : handles.docFile().invoke(document);
         return file instanceof File path ? path : null;
     }
 
     @Override
     public Object documentUndoManager(final Object document) {
-        return document == null ? null : resolver.invoke(DOC_UNDO, document);
+        return document == null ? null : handles.docUndo().invoke(document);
     }
 
     @Override
     public void markDocumentSaved(final Object document) {
-        resolver.invoke(DOC_MARK_SAVED, Objects.requireNonNull(document, "document"), Long.MAX_VALUE);
+        handles.docMarkSaved().invoke(Objects.requireNonNull(document, "document"), Long.MAX_VALUE);
     }
 
     // ------------------------------------------------------------------
@@ -614,36 +621,36 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
 
     @Override
     public File fileContentFile(final Object fileContent) {
-        if (fileContent == null || !resolver.isInstance(FILE_CONTENT_CLASS, fileContent)) {
+        if (fileContent == null || !handles.fileContentClass().isInstance(fileContent)) {
             return null;
         }
-        final Object file = resolver.invoke(FILE_CONTENT_FILE, fileContent);
+        final Object file = handles.fileContentFile().invoke(fileContent);
         return file instanceof File path ? path : null;
     }
 
     @Override
     public boolean fileContentModified(final Object fileContent) {
-        if (fileContent == null || !resolver.isInstance(FILE_CONTENT_CLASS, fileContent)) {
+        if (fileContent == null || !handles.fileContentClass().isInstance(fileContent)) {
             return false;
         }
-        return Boolean.TRUE.equals(resolver.invoke(FILE_CONTENT_MODIFIED, fileContent));
+        return Boolean.TRUE.equals(handles.fileContentModified().invoke(fileContent));
     }
 
     @Override
     public int undoPosition(final Object undoManager) {
-        return intMember(UNDO_POSITION, undoManager);
+        return intMember(handles.undoPosition(), undoManager);
     }
 
     @Override
     public int undoEditCount(final Object undoManager) {
-        return intMember(UNDO_EDIT_COUNT, undoManager);
+        return intMember(handles.undoEditCount(), undoManager);
     }
 
     @Override
     public boolean undoCanUndo(final Object undoManager) {
         return undoManager != null
-                && resolver.isInstance(UNDO_CLASS, undoManager)
-                && Boolean.TRUE.equals(resolver.invoke(UNDO_CAN_UNDO, undoManager));
+                && handles.undoClass().isInstance(undoManager)
+                && Boolean.TRUE.equals(handles.undoCanUndo().invoke(undoManager));
     }
 
     // ------------------------------------------------------------------
@@ -652,33 +659,33 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
 
     @Override
     public boolean isMainSelector(final Object selector) {
-        return resolver.isInstance(SELECTOR_CLASS, selector);
+        return handles.selectorClass().isInstance(selector);
     }
 
     @Override
     public boolean isMainEditMode(final Object editMode) {
-        return resolver.isInstance(EDIT_MODE_CLASS, editMode);
+        return handles.editModeClass().isInstance(editMode);
     }
 
     @Override
     public void clearSelection(final Object selector) {
-        resolver.invoke(SELECTOR_CLEAR, requireSelector(selector));
+        handles.selectorClear().invoke(requireSelector(selector));
     }
 
     @Override
     public int selectedCount(final Object selector) {
-        final Object count = resolver.invoke(SELECTOR_SELECTED_COUNT, requireSelector(selector));
+        final Object count = handles.selectorSelectedCount().invoke(requireSelector(selector));
         return count instanceof Number n ? n.intValue() : -1;
     }
 
     @Override
     public void selectSource(final Object selector, final Object source) {
-        resolver.invoke(SELECTOR_ADD_SOURCE, requireSelector(selector), Objects.requireNonNull(source, "source"), -1);
+        handles.selectorAddSource().invoke(requireSelector(selector), Objects.requireNonNull(source, "source"), -1);
     }
 
     @Override
     public List<?> selectedDeformers(final Object selector) {
-        final Object selected = resolver.invoke(SELECTOR_SELECTED_DEFORMERS, requireSelector(selector));
+        final Object selected = handles.selectorSelectedDeformers().invoke(requireSelector(selector));
         return selected instanceof List<?> list ? List.copyOf(list) : List.of();
     }
 
@@ -687,7 +694,7 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
         if (!isMainEditMode(mainEditMode)) {
             throw new IllegalStateException("edit mode is not the modeling main edit mode");
         }
-        resolver.invoke(EDIT_MODE_APPLY, mainEditMode);
+        handles.editModeApply().invoke(mainEditMode);
     }
 
     // ------------------------------------------------------------------
@@ -1175,11 +1182,11 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
         return selector;
     }
 
-    private int intMember(final String alias, final Object target) {
+    private int intMember(final VerifiedMethodCallSite callSite, final Object target) {
         if (target == null) {
             return -1;
         }
-        final Object value = resolver.invoke(alias, target);
+        final Object value = callSite.invoke(target);
         return value instanceof Number n ? n.intValue() : -1;
     }
 }

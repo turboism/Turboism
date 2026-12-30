@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.warp;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockReadSelectorContract;
@@ -9,10 +10,30 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import javax.swing.SwingUtilities;
 
 /** Shared EDT checks, read authorization diagnostics, and evaluation metadata readers for deformers. */
 final class EditorDeformerEvaluationSupport {
+
+    static final EditorCallSiteScope<GeneratedEditorWarpCallSites> WARP_CALL_SITES = new EditorCallSiteScope<>(
+            GeneratedEditorWarpCallSites::bind,
+            GeneratedEditorWarpCallSites::isClosed,
+            GeneratedEditorWarpCallSites::close);
+
+    static <T> T withWarpSites(
+            final VerifiedMemberResolver resolver, final Function<GeneratedEditorWarpCallSites, T> action) {
+        return WARP_CALL_SITES.withHandles(resolver, action);
+    }
+
+    static void runWithWarpSites(
+            final VerifiedMemberResolver resolver, final Consumer<GeneratedEditorWarpCallSites> action) {
+        WARP_CALL_SITES.withHandles(resolver, sites -> {
+            action.accept(sites);
+            return null;
+        });
+    }
 
     static final String CALCULATED_FORM = "cubism.editor-model.parameter-controllable.calculated-form";
     static final String INTERPOLATED_FORM = "cubism.editor-model.parameter-controllable.interpolated-form";
@@ -90,20 +111,31 @@ final class EditorDeformerEvaluationSupport {
             final Object source,
             final Object instance,
             final Object modelSource) {
-        final Object currentForm = resolver.invoke(CURRENT_KEYFORM, instance);
-        final Object defaultForm = resolver.invoke(DEFAULT_KEYFORM, source);
-        final List<?> storedForms = EditorAuthoringCoercions.copyList(
-                resolver.invoke(keyformsAlias, source), () -> new IllegalStateException("Expected native list"));
-        final boolean currentStored =
-                currentForm != null && storedForms.stream().anyMatch(stored -> stored == currentForm);
-        final boolean currentIsDefault = currentForm != null && currentForm == defaultForm;
-        final Optional<String> currentGuid =
-                currentStored ? readFormGuid(resolver, adapterSliceId, currentForm) : Optional.empty();
-        final String sourceGuid = readSourceGuid(resolver, adapterSliceId, source, id);
-        final boolean defaultLocked = readDefaultKeyformLocked(resolver, modelSource);
-        final boolean hasMorphs = readHasMorphTargets(resolver, adapterSliceId, source);
-        return new DeformerEvaluationMetadata(
-                sourceGuid, currentGuid, currentStored, currentIsDefault, defaultLocked, hasMorphs);
+        return withWarpSites(resolver, sites -> {
+            final Object currentForm = sites.deformerCurrentKeyform().invoke(instance);
+            final Object defaultForm =
+                    sites.parameterControllableSourceDefaultKeyForm().invoke(source);
+            final Object rawStoredForms =
+                    switch (keyformsAlias) {
+                        case "cubism.editor-model.warp-source.keyforms" ->
+                            sites.warpSourceKeyforms().invoke(source);
+                        case "cubism.editor-model.rotation-source.keyforms" ->
+                            sites.rotationSourceKeyforms().invoke(source);
+                        default -> throw new IllegalArgumentException("Unsupported keyforms alias: " + keyformsAlias);
+                    };
+            final List<?> storedForms = EditorAuthoringCoercions.copyList(
+                    rawStoredForms, () -> new IllegalStateException("Expected native list"));
+            final boolean currentStored =
+                    currentForm != null && storedForms.stream().anyMatch(stored -> stored == currentForm);
+            final boolean currentIsDefault = currentForm != null && currentForm == defaultForm;
+            final Optional<String> currentGuid =
+                    currentStored ? readFormGuid(resolver, sites, adapterSliceId, currentForm) : Optional.empty();
+            final String sourceGuid = readSourceGuid(resolver, sites, adapterSliceId, source, id);
+            final boolean defaultLocked = readDefaultKeyformLocked(resolver, sites, modelSource);
+            final boolean hasMorphs = readHasMorphTargets(resolver, sites, adapterSliceId, source);
+            return new DeformerEvaluationMetadata(
+                    sourceGuid, currentGuid, currentStored, currentIsDefault, defaultLocked, hasMorphs);
+        });
     }
 
     /**
@@ -117,48 +149,58 @@ final class EditorDeformerEvaluationSupport {
                 Set.of(DEFAULT_KEYFORM_LOCKED))) {
             return true;
         }
-        return EditorAuthoringCoercions.requireBoolean(
-                resolver.invoke(DEFAULT_KEYFORM_LOCKED, modelSource),
-                () -> new IllegalStateException("Default keyform locked flag is not a boolean"));
+        return withWarpSites(
+                resolver,
+                sites -> EditorAuthoringCoercions.requireBoolean(
+                        sites.modelSourceDefaultKeyformLocked().invoke(modelSource),
+                        () -> new IllegalStateException("Default keyform locked flag is not a boolean")));
     }
 
     private static String readSourceGuid(
             final VerifiedMemberResolver resolver,
+            final GeneratedEditorWarpCallSites sites,
             final String adapterSliceId,
             final Object source,
             final DeformerId fallbackId) {
         if (!resolver.authorizesFeature(adapterSliceId, "cubism.editor-model.objects.read", SOURCE_GUID_ALIASES)) {
             return fallbackId.value();
         }
-        final Object guid = resolver.invoke(DEFORMER_SOURCE_GUID, source);
-        final Object value = guid == null ? null : resolver.invoke(GUID_VALUE, guid);
+        final Object guid = sites.deformerSourceGuid().invoke(source);
+        final Object value = guid == null ? null : sites.guidValue().invoke(guid);
         return (value instanceof String text && !text.isBlank()) ? text : fallbackId.value();
     }
 
     private static Optional<String> readFormGuid(
-            final VerifiedMemberResolver resolver, final String adapterSliceId, final Object form) {
+            final VerifiedMemberResolver resolver,
+            final GeneratedEditorWarpCallSites sites,
+            final String adapterSliceId,
+            final Object form) {
         if (!resolver.authorizesFeature(adapterSliceId, "cubism.editor-history.semantic-read", FORM_GUID_ALIASES)) {
             return Optional.empty();
         }
-        final Object guid = resolver.invoke(FORM_GUID, form);
-        final Object value = guid == null ? null : resolver.invoke(FORM_GUID_VALUE, guid);
+        final Object guid = sites.formGuid().invoke(form);
+        final Object value = guid == null ? null : sites.formGuidValue().invoke(guid);
         return (value instanceof String text && !text.isBlank()) ? Optional.of(text) : Optional.empty();
     }
 
     private static boolean readHasMorphTargets(
-            final VerifiedMemberResolver resolver, final String adapterSliceId, final Object source) {
+            final VerifiedMemberResolver resolver,
+            final GeneratedEditorWarpCallSites sites,
+            final String adapterSliceId,
+            final Object source) {
         if (!resolver.authorizesFeature(adapterSliceId, "cubism.editor-model.morph-target.read", MORPH_ALIASES)) {
             return false;
         }
-        final Object morphSet = resolver.invoke(MORPH_TARGET_SET, source);
+        final Object morphSet = sites.parameterControllableMorphTargetSet().invoke(source);
         return morphSet != null
                 && !EditorAuthoringCoercions.copyList(
-                                resolver.invoke(MORPH_TARGETS, morphSet),
+                                sites.morphTargetSetMorphTargets().invoke(morphSet),
                                 () -> new IllegalStateException("Expected native list"))
                         .isEmpty();
     }
 
-    private static boolean readDefaultKeyformLocked(final VerifiedMemberResolver resolver, final Object modelSource) {
+    private static boolean readDefaultKeyformLocked(
+            final VerifiedMemberResolver resolver, final GeneratedEditorWarpCallSites sites, final Object modelSource) {
         if (!resolver.authorizesFeature(
                 EditorDefaultKeyformLockReadSelectorContract.ADAPTER_SLICE_ID,
                 EditorDefaultKeyformLockReadSelectorContract.CAPABILITY_ID,
@@ -166,7 +208,7 @@ final class EditorDeformerEvaluationSupport {
             return false;
         }
         return EditorAuthoringCoercions.requireBoolean(
-                resolver.invoke(DEFAULT_KEYFORM_LOCKED, modelSource),
+                sites.modelSourceDefaultKeyformLocked().invoke(modelSource),
                 () -> new IllegalStateException("Default keyform locked flag is not a boolean"));
     }
 }

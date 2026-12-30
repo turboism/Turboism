@@ -36,7 +36,7 @@ import java.util.Optional;
  * write must replace that instance. Re-resolving it from the current selection would address a
  * different mesh whenever the user changes the selection while the compute runs.</p>
  */
-public final class EditorAutoMeshTargetResolver implements AutoMeshTargetResolver {
+public final class EditorAutoMeshTargetResolver implements AutoMeshTargetResolver, AutoCloseable {
 
     private static final String MODELING_EXTENSION_OWNER = "cubism.editor-model.editable-mesh-extension.owner";
     private static final String MESH_EDIT_DATA_CLASS = "cubism.editor-model.mesh-edit-data.class";
@@ -57,6 +57,7 @@ public final class EditorAutoMeshTargetResolver implements AutoMeshTargetResolve
     private static final int SELECTION_ARGUMENT = 2;
 
     private final VerifiedMemberResolver resolver;
+    private final GeneratedEditorMeshCallSites handles;
     private final CubismModelAccess modelAccess;
 
     /**
@@ -67,7 +68,13 @@ public final class EditorAutoMeshTargetResolver implements AutoMeshTargetResolve
      */
     public EditorAutoMeshTargetResolver(final VerifiedMemberResolver resolver, final CubismModelAccess modelAccess) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.handles = GeneratedEditorMeshCallSites.bind(this.resolver);
         this.modelAccess = Objects.requireNonNull(modelAccess, "modelAccess");
+    }
+
+    @Override
+    public void close() {
+        handles.close();
     }
 
     @Override
@@ -131,13 +138,13 @@ public final class EditorAutoMeshTargetResolver implements AutoMeshTargetResolve
         }
         final Object source =
                 switch (funnel) {
-                    case MODELING_MODE -> resolver.invoke(MODELING_EXTENSION_OWNER, entry);
+                    case MODELING_MODE -> handles.editableMeshExtensionOwner().invoke(entry);
                     case MESH_EDITOR_MODE ->
-                        resolver.isInstance(MESH_EDIT_DATA_CLASS, entry)
-                                ? resolver.invoke(MESH_EDIT_DATA_SOURCE, entry)
+                        handles.meshEditDataClass().isInstance(entry)
+                                ? handles.meshEditDataArtMeshSource().invoke(entry)
                                 : null;
                 };
-        return source != null && resolver.isInstance(ART_MESH_SOURCE_CLASS, source) ? source : null;
+        return source != null && handles.artMeshSourceClass().isInstance(source) ? source : null;
     }
 
     /**
@@ -152,8 +159,8 @@ public final class EditorAutoMeshTargetResolver implements AutoMeshTargetResolve
     private Object editableMeshOf(final AutoMeshFunnel funnel, final Object entry, final Object source) {
         switch (funnel) {
             case MESH_EDITOR_MODE:
-                return resolver.isInstance(MESH_EDIT_DATA_CLASS, entry)
-                        ? resolver.invoke(MESH_EDIT_DATA_EDITABLE_MESH, entry)
+                return handles.meshEditDataClass().isInstance(entry)
+                        ? handles.meshEditDataEditableMesh().invoke(entry)
                         : null;
             case MODELING_MODE:
                 return firstEditableMesh(source);
@@ -184,13 +191,14 @@ public final class EditorAutoMeshTargetResolver implements AutoMeshTargetResolve
     }
 
     private Object firstEditableMesh(final Object source) {
-        final Object extensions = resolver.invoke(EXTENSIONS, source);
+        final Object extensions =
+                handles.parameterControllableSourceExtensions().invoke(source);
         if (!(extensions instanceof Iterable<?> values)) {
             return null;
         }
         for (final Object extension : values) {
-            if (resolver.isInstance(EDITABLE_MESH_EXTENSION_CLASS, extension)) {
-                return resolver.invoke(EDITABLE_MESH_EXTENSION_MESH, extension);
+            if (handles.editableMeshExtensionClass().isInstance(extension)) {
+                return handles.editableMeshExtensionMesh().invoke(extension);
             }
         }
         return null;
@@ -200,8 +208,8 @@ public final class EditorAutoMeshTargetResolver implements AutoMeshTargetResolve
         if (source == null) {
             return null;
         }
-        final Object id = resolver.invoke(SOURCE_ID, source);
-        final Object value = id == null ? null : resolver.invoke(ID_VALUE, id);
+        final Object id = handles.parameterControllableSourceId().invoke(source);
+        final Object value = id == null ? null : handles.idValue().invoke(id);
         return value instanceof String text && !text.isBlank() ? text : null;
     }
 
