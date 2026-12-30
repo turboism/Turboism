@@ -96,54 +96,54 @@ public final class RenameDialog {
         private static final String CARD_RULE = "rule";
         private static final int ICON_SIZE = 16;
 
-        private final PluginLocalization i18n;
-        private final ModelNamingIndex index;
-        private final RenamePlanner.SelectionFilter selection;
-        private final Callback callback;
-        private final Map<CubismIcon, Icon> iconCache = new EnumMap<>(CubismIcon.class);
-        private final Set<String> manuallyUnchecked = new HashSet<>();
-        private final AtomicBoolean closed = new AtomicBoolean();
-        private boolean suppressEvents;
+        private final transient PluginLocalization i18n;
+        private final transient ModelNamingIndex index;
+        private final transient RenamePlanner.SelectionFilter selection;
+        private final transient Callback callback;
+        private final transient Map<CubismIcon, Icon> iconCache = new EnumMap<>(CubismIcon.class);
+        private final transient Set<String> manuallyUnchecked = new HashSet<>();
+        private final transient AtomicBoolean closed = new AtomicBoolean();
+        private transient boolean suppressEvents;
 
         // Top controls
-        private final JRadioButton modeAutoButton;
-        private final JRadioButton modeRuleButton;
-        private final JRadioButton scopeAllButton;
-        private final JRadioButton scopeSelectedButton;
-        private final JCheckBox kindPartBox;
-        private final JCheckBox kindDeformerBox;
-        private final JCheckBox kindArtMeshBox;
-        private final JCheckBox kindParameterBox;
-        private final JCheckBox onlyChangedBox;
+        private final transient JRadioButton modeAutoButton;
+        private final transient JRadioButton modeRuleButton;
+        private final transient JRadioButton scopeAllButton;
+        private final transient JRadioButton scopeSelectedButton;
+        private final transient JCheckBox kindPartBox;
+        private final transient JCheckBox kindDeformerBox;
+        private final transient JCheckBox kindArtMeshBox;
+        private final transient JCheckBox kindParameterBox;
+        private final transient JCheckBox onlyChangedBox;
 
         // Mode config cards
-        private final CardLayout configCards = new CardLayout();
-        private final JPanel configPanel = new JPanel(configCards);
-        private final JComboBox<RenamePlanner.BaseNameMode> baseNameCombo;
+        private final transient CardLayout configCards = new CardLayout();
+        private final transient JPanel configPanel = new JPanel(configCards);
+        private final transient JComboBox<RenamePlanner.BaseNameMode> baseNameCombo;
 
         // Rule controls
-        private final JTextField findField = new JTextField(14);
-        private final JTextField replaceField = new JTextField(14);
-        private final JCheckBox regexBox;
-        private final JCheckBox caseSensitiveBox;
-        private final JTextField addPrefixField = new JTextField(10);
-        private final JTextField addSuffixField = new JTextField(10);
-        private final JTextField removePrefixField = new JTextField(10);
-        private final JTextField removeSuffixField = new JTextField(10);
-        private final JSpinner trimStartSpinner = new JSpinner(new SpinnerNumberModel(0, 0, 256, 1));
-        private final JSpinner trimEndSpinner = new JSpinner(new SpinnerNumberModel(0, 0, 256, 1));
-        private final JComboBox<RenamePlanner.CaseMode> caseCombo;
-        private final JButton resetRulesButton;
+        private final transient JTextField findField = new JTextField(14);
+        private final transient JTextField replaceField = new JTextField(14);
+        private final transient JCheckBox regexBox;
+        private final transient JCheckBox caseSensitiveBox;
+        private final transient JTextField addPrefixField = new JTextField(10);
+        private final transient JTextField addSuffixField = new JTextField(10);
+        private final transient JTextField removePrefixField = new JTextField(10);
+        private final transient JTextField removeSuffixField = new JTextField(10);
+        private final transient JSpinner trimStartSpinner = new JSpinner(new SpinnerNumberModel(0, 0, 256, 1));
+        private final transient JSpinner trimEndSpinner = new JSpinner(new SpinnerNumberModel(0, 0, 256, 1));
+        private final transient JComboBox<RenamePlanner.CaseMode> caseCombo;
+        private final transient JButton resetRulesButton;
 
         // Preview table & footer
-        private final PreviewTableModel tableModel;
-        private final JTable table;
-        private final JLabel summaryLabel = new JLabel();
-        private final JLabel errorLabel = new JLabel();
-        private final JButton confirmButton;
-        private final JButton cancelButton;
+        private final transient PreviewTableModel tableModel;
+        private final transient JTable table;
+        private final transient JLabel summaryLabel = new JLabel();
+        private final transient JLabel errorLabel = new JLabel();
+        private final transient JButton confirmButton;
+        private final transient JButton cancelButton;
 
-        private RenamePlanner.PlanResult currentResult =
+        private transient RenamePlanner.PlanResult currentResult =
                 new RenamePlanner.PlanResult(List.of(), 0, 0, 0, Optional.empty());
 
         /**

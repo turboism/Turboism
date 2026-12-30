@@ -159,6 +159,7 @@ public final class GifFrameEncoder implements AutoCloseable {
      * operator nothing and an unoptimized export needs no optimizer at all.</p>
      */
     public static final class OptimizerUnavailableException extends IOException {
+        /** Configured optimizer executable path that could not be started. */
         private final String executable;
 
         OptimizerUnavailableException(final String executable, final IOException cause) {
