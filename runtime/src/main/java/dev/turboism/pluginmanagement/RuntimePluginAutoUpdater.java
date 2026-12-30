@@ -483,6 +483,8 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                 registrationsToClose.add(binding.registration());
             }
             listenerBindings.clear();
+            eventBroker = null;
+            internalOwner = null;
             final Snapshot closedSnapshot = new Snapshot(Status.CLOSED, Map.of(), false, false);
             if (inFlight != null) {
                 pendingFuture = inFlight;
@@ -493,12 +495,8 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
             }
             snapshot = closedSnapshot;
         }
-        for (Registration registration : registrationsToClose) {
-            registration.close();
-        }
-        cancelDownloads(downloadsToCancel);
-        executor.shutdownNow();
-        downloadExecutor.shutdownNow();
+        dev.turboism.pluginmanagement.lifecycle.PluginAutoUpdaterClose.closeResources(
+                registrationsToClose, () -> cancelDownloads(downloadsToCancel), executor, downloadExecutor);
     }
 
     private CompletionStage<Snapshot> request(final boolean manual) {
@@ -1399,7 +1397,9 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
             if (!isCurrentSnapshotLocked(candidate, expectedGeneration)) return;
             broker = eventBroker;
         }
-        broker.publishRuntimeSync(new SnapshotEvent(this, candidate, expectedGeneration));
+        if (broker != null) {
+            broker.publishRuntimeSync(new SnapshotEvent(this, candidate, expectedGeneration));
+        }
     }
 
     private void report(final String code) {
