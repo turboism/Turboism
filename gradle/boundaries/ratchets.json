@@ -288,7 +288,7 @@
         "cubism/editor/deformer/NativeDeformPathBridge.java": 1570,
         "cubism/editor/deformer/NativeSkinningBridge.java": 1151,
         "cubism/editor/history/EditorHistorySnapshotProvider.java": 1684,
-        "cubism/editor/history/NativeEditIngressSession.java": 1029,
+        "cubism/editor/history/NativeEditIngressSession.java": 1028,
         "cubism/editor/history/decoder/BasicDataUndoDecoder.java": 1425,
         "cubism/editor/history/decoder/HistoryDecoderCallSites.java": 1082,
         "cubism/editor/history/decoder/ListUndoDecoder.java": 1741,
