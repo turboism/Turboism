@@ -1,5 +1,8 @@
 package dev.turboism.plugin.parametersync.ui;
 
+import dev.turboism.plugin.parametersync.domain.SyncGroupMember;
+import dev.turboism.plugin.parametersync.domain.SyncMode;
+import dev.turboism.plugin.parametersync.domain.SyncRule;
 import dev.turboism.plugin.parametersync.domain.SyncRuleSet;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -9,6 +12,7 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -17,14 +21,22 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import javax.swing.BorderFactory;
+import javax.swing.DefaultCellEditor;
+import javax.swing.DefaultComboBoxModel;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -33,42 +45,69 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.table.AbstractTableModel;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.TableCellEditor;
 
 /**
- * Unified single dialog for parameter synchronization.
+ * Unified dialog for multi-group parameter synchronization.
  *
- * <p>Top controls whether synchronization is enabled and displays the synchronized parameter count.
- * The central table allows each parameter to be independently checked into synchronization without
- * separate source, mode, or count columns.</p>
+ * <p>Top controls manage global synchronization enablement, named synchronization groups
+ * (create, switch, rename, delete, and per-group enable toggle), and live parameter filtering.
+ * The central table manages membership in the selected group along with each member's
+ * {@link SyncMode}, {@code ratio}, and {@code offset}.</p>
  */
 public class ParameterSyncDialog extends JDialog {
 
-    /** Model. */
+    /** Column index for the membership checkbox. */
+    public static final int COL_SYNC = 0;
+    /** Column index for the parameter identifier and display name. */
+    public static final int COL_PARAMETER = 1;
+    /** Column index for the parameter value range. */
+    public static final int COL_RANGE = 2;
+    /** Column index for the live current value. */
+    public static final int COL_CURRENT = 3;
+    /** Column index for the member {@link SyncMode}. */
+    public static final int COL_MODE = 4;
+    /** Column index for the member ratio (editable in {@link SyncMode#RATIO}). */
+    public static final int COL_RATIO = 5;
+    /** Column index for the member offset (editable in {@link SyncMode#RATIO}). */
+    public static final int COL_OFFSET = 6;
+
+    /** Active Cubism model. */
     private final CubismModel model;
-    /** Rule set. */
+    /** Synchronization rule set edited by this dialog. */
     private final SyncRuleSet ruleSet;
-    /** On save rules. */
+    /** Persistence callback invoked on every rule edit. */
     private final RuleSaveCallback onSaveRules;
-    /** I18n. */
+    /** Plugin localization bundle. */
     private final PluginLocalization i18n;
 
-    /** Global enabled check. */
+    /** Global enable checkbox. */
     private final JCheckBox globalEnabledCheck;
-    /** Count label. */
+    /** Selected parameter count label. */
     private final JLabel countLabel;
-    /** Search field. */
+    /** Named group selector combo box. */
+    private final JComboBox<GroupOption> groupCombo;
+    /** Active group enable checkbox. */
+    private final JCheckBox groupEnabledCheck;
+    /** New group button. */
+    private final JButton newGroupButton;
+    /** Rename group button. */
+    private final JButton renameGroupButton;
+    /** Delete group button. */
+    private final JButton deleteGroupButton;
+    /** Parameter search filter field. */
     private final JTextField searchField;
 
-    /** All rows. */
-    private final List<ParamRow> allRows = new ArrayList<>();
-    /** Filtered rows. */
-    private final List<ParamRow> filteredRows = new ArrayList<>();
-    /** Table model. */
-    private final ParamTableModel tableModel;
-    /** Table. */
+    /** Table model backing the parameter table. */
+    private final ParameterSyncTableModel tableModel;
+    /** Parameter selection and mapping table. */
     private final JTable table;
-    /** Parameter value subscription. */
+    /** Identifier of the currently selected group, if any. */
+    private String selectedGroupId;
+    /** Re-entrancy guard while synchronizing group UI controls. */
+    private boolean refreshingGroupControls;
+    /** EventBus subscription for live parameter value updates. */
     private volatile Registration parameterValueSubscription;
 
     /**
@@ -117,7 +156,7 @@ public class ParameterSyncDialog extends JDialog {
         final JPanel content = new JPanel(new BorderLayout(0, 10));
         content.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
 
-        // ── Top Panel: Global Enable Toggle & Parameter Count ──
+        // ── Top Panel: Global Enable, Group Management Bar, and Search Filter ──
         final JPanel topPanel = new JPanel(new GridBagLayout());
         final GridBagConstraints gbc = new GridBagConstraints();
         gbc.insets = new Insets(3, 4, 3, 4);
@@ -129,7 +168,6 @@ public class ParameterSyncDialog extends JDialog {
         gbc.weightx = 0.0;
         globalEnabledCheck =
                 new JCheckBox(i18n.text("dialog.top.enable"), ruleSet != null && ruleSet.isGlobalEnabled());
-        // The right-hand count and buttons keep the default look-and-feel size; match it.
         globalEnabledCheck.setFont(globalEnabledCheck.getFont().deriveFont(Font.PLAIN));
         globalEnabledCheck.addActionListener(e -> {
             if (ruleSet != null) {
@@ -151,62 +189,151 @@ public class ParameterSyncDialog extends JDialog {
         countPanel.add(clearBtn);
         topPanel.add(countPanel, gbc);
 
-        // Row 1: Search Filter Field
+        // Row 1: Named Sync Group Management Bar
         gbc.gridx = 0;
         gbc.gridy = 1;
         gbc.weightx = 0.0;
-        final JLabel searchLabel = new JLabel(i18n.text("dialog.search.label"));
-        topPanel.add(searchLabel, gbc);
+        topPanel.add(new JLabel(i18n.text("dialog.group.label")), gbc);
 
         gbc.gridx = 1;
         gbc.gridy = 1;
+        gbc.weightx = 1.0;
+        final JPanel groupBar = new JPanel(new BorderLayout(8, 0));
+        groupCombo = new JComboBox<>();
+        groupCombo.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(
+                    final JList<?> list,
+                    final Object value,
+                    final int index,
+                    final boolean isSelected,
+                    final boolean cellHasFocus) {
+                super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                if (value instanceof GroupOption option) {
+                    setText(option.displayLabel());
+                }
+                return this;
+            }
+        });
+        groupCombo.addActionListener(e -> {
+            if (refreshingGroupControls) {
+                return;
+            }
+            stopTableEditing();
+            if (groupCombo.getSelectedItem() instanceof GroupOption option) {
+                selectedGroupId = option.id();
+                syncRowsFromSelectedGroup();
+                updateGroupControls();
+                updateCountLabel();
+            }
+        });
+        groupBar.add(groupCombo, BorderLayout.CENTER);
+
+        final JPanel groupActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        groupEnabledCheck = new JCheckBox(i18n.text("dialog.group.enable"));
+        groupEnabledCheck.setFont(groupEnabledCheck.getFont().deriveFont(Font.PLAIN));
+        groupEnabledCheck.addActionListener(e -> {
+            if (refreshingGroupControls || ruleSet == null || selectedGroupId == null) {
+                return;
+            }
+            stopTableEditing();
+            ruleSet.setRuleEnabled(selectedGroupId, groupEnabledCheck.isSelected());
+            refreshGroupCombo();
+            persist();
+        });
+        groupActions.add(groupEnabledCheck);
+
+        newGroupButton = new JButton(i18n.text("dialog.group.new"));
+        newGroupButton.addActionListener(e -> promptAndCreateGroup());
+        groupActions.add(newGroupButton);
+
+        renameGroupButton = new JButton(i18n.text("dialog.group.rename"));
+        renameGroupButton.addActionListener(e -> promptAndRenameGroup());
+        groupActions.add(renameGroupButton);
+
+        deleteGroupButton = new JButton(i18n.text("dialog.group.delete"));
+        deleteGroupButton.addActionListener(e -> deleteSelectedGroup());
+        groupActions.add(deleteGroupButton);
+
+        groupBar.add(groupActions, BorderLayout.EAST);
+        topPanel.add(groupBar, gbc);
+
+        // Row 2: Search Filter Field
+        gbc.gridx = 0;
+        gbc.gridy = 2;
+        gbc.weightx = 0.0;
+        topPanel.add(new JLabel(i18n.text("dialog.search.label")), gbc);
+
+        gbc.gridx = 1;
+        gbc.gridy = 2;
         gbc.weightx = 1.0;
         searchField = new JTextField();
         searchField.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(final DocumentEvent e) {
-                applyFilter();
+                tableModel.applyFilter(searchField.getText());
             }
 
             @Override
             public void removeUpdate(final DocumentEvent e) {
-                applyFilter();
+                tableModel.applyFilter(searchField.getText());
             }
 
             @Override
             public void changedUpdate(final DocumentEvent e) {
-                applyFilter();
+                tableModel.applyFilter(searchField.getText());
             }
         });
         topPanel.add(searchField, gbc);
-
         content.add(topPanel, BorderLayout.NORTH);
 
-        // ── Center Table: Checkbox, Parameter, Range, Current Value ──
-        tableModel = new ParamTableModel();
+        // ── Center Table: Sync, Parameter, Range, Current, Mode, Ratio, Offset ──
+        tableModel = new ParameterSyncTableModel(i18n, new ParameterSyncTableModel.MemberEditListener() {
+            @Override
+            public void onMembershipToggled(final ParameterSyncTableModel.ParamRow row, final boolean checked) {
+                if (ruleSet != null) {
+                    if (checked) {
+                        final SyncRule targetRule = ensureSelectedGroup();
+                        if (targetRule != null) {
+                            ruleSet.upsertRuleMember(targetRule.id(), row.toMember());
+                        }
+                    } else if (selectedGroupId != null) {
+                        ruleSet.removeRuleMember(selectedGroupId, row.id);
+                    }
+                    refreshGroupCombo();
+                    updateGroupControls();
+                    persist();
+                }
+                updateCountLabel();
+            }
+
+            @Override
+            public void onMemberConfigUpdated(final ParameterSyncTableModel.ParamRow row) {
+                if (ruleSet != null && selectedGroupId != null) {
+                    ruleSet.upsertRuleMember(selectedGroupId, row.toMember());
+                    persist();
+                }
+            }
+        });
         initRows(model, focusedParamId);
         table = new JTable(tableModel);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setRowHeight(26);
-        table.getColumnModel().getColumn(0).setMaxWidth(65);
-        table.getColumnModel().getColumn(2).setMaxWidth(130);
-        table.getColumnModel().getColumn(3).setMaxWidth(110);
+        configureTableColumns();
 
         final JScrollPane tableScroll = new JScrollPane(table);
-        tableScroll.setPreferredSize(new Dimension(680, 280));
+        tableScroll.setPreferredSize(new Dimension(780, 300));
         content.add(tableScroll, BorderLayout.CENTER);
 
-        // Every checkbox and the global switch persist immediately, so the dialog has no
-        // confirm/close footer: the window close control is the only way out.
+        refreshGroupCombo();
+        updateGroupControls();
         updateCountLabel();
 
         setContentPane(content);
         pack();
-        setMinimumSize(new Dimension(640, 420));
+        setMinimumSize(new Dimension(760, 440));
         setLocationRelativeTo(null);
 
-        // The dialog is non-modal: keep the Current column in step with editor parameter changes
-        // via typed ParameterValueEvent.On notifications instead of timer polling.
         if (eventBus != null) {
             parameterValueSubscription =
                     eventBus.subscribe(ParameterValueEvent.On.class, this::onParameterValueChanged);
@@ -215,6 +342,45 @@ public class ParameterSyncDialog extends JDialog {
             @Override
             public void windowClosed(final java.awt.event.WindowEvent e) {
                 closeSubscription();
+            }
+        });
+    }
+
+    private void configureTableColumns() {
+        table.getColumnModel().getColumn(COL_SYNC).setMaxWidth(60);
+        table.getColumnModel().getColumn(COL_SYNC).setPreferredWidth(52);
+        table.getColumnModel().getColumn(COL_PARAMETER).setPreferredWidth(210);
+        table.getColumnModel().getColumn(COL_RANGE).setMaxWidth(120);
+        table.getColumnModel().getColumn(COL_RANGE).setPreferredWidth(105);
+        table.getColumnModel().getColumn(COL_CURRENT).setMaxWidth(90);
+        table.getColumnModel().getColumn(COL_CURRENT).setPreferredWidth(75);
+        table.getColumnModel().getColumn(COL_MODE).setPreferredWidth(135);
+        table.getColumnModel().getColumn(COL_RATIO).setMaxWidth(90);
+        table.getColumnModel().getColumn(COL_RATIO).setPreferredWidth(75);
+        table.getColumnModel().getColumn(COL_OFFSET).setMaxWidth(90);
+        table.getColumnModel().getColumn(COL_OFFSET).setPreferredWidth(75);
+
+        final JComboBox<SyncMode> modeCombo = new JComboBox<>(SyncMode.values());
+        modeCombo.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(
+                    final JList<?> list,
+                    final Object value,
+                    final int index,
+                    final boolean isSelected,
+                    final boolean cellHasFocus) {
+                super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                if (value instanceof SyncMode mode) {
+                    setText(modeLabel(mode));
+                }
+                return this;
+            }
+        });
+        table.getColumnModel().getColumn(COL_MODE).setCellEditor(new DefaultCellEditor(modeCombo));
+        table.getColumnModel().getColumn(COL_MODE).setCellRenderer(new DefaultTableCellRenderer() {
+            @Override
+            protected void setValue(final Object value) {
+                setText(value instanceof SyncMode mode ? modeLabel(mode) : ParameterSyncTableModel.UNSET_MARKER);
             }
         });
     }
@@ -238,14 +404,7 @@ public class ParameterSyncDialog extends JDialog {
             return;
         }
         final String paramId = event.parameter().id().value();
-        final Runnable refresh = () -> {
-            for (int i = 0; i < filteredRows.size(); i++) {
-                if (filteredRows.get(i).id.equals(paramId)) {
-                    tableModel.fireTableCellUpdated(i, 3);
-                    return;
-                }
-            }
-        };
+        final Runnable refresh = () -> tableModel.notifyParameterCurrentValueUpdated(paramId);
         if (SwingUtilities.isEventDispatchThread()) {
             refresh.run();
         } else {
@@ -254,74 +413,308 @@ public class ParameterSyncDialog extends JDialog {
     }
 
     private void initRows(final CubismModel model, final String focusedId) {
-        allRows.clear();
+        final List<ParameterSyncTableModel.ParamRow> rows = new ArrayList<>();
         boolean autoSelected = false;
+
+        selectedGroupId = ruleSet != null && !ruleSet.allRules().isEmpty() ? resolveInitialGroupId(focusedId) : null;
+
         if (model != null) {
             try {
                 for (final Parameter p : model.parameters().all()) {
                     final String id = p.id().value();
                     final String name = p.name().filter(s -> !s.isBlank()).orElse(null);
-                    boolean sync = ruleSet != null && ruleSet.synchronizedIds().contains(id.strip());
-                    if (focusedId != null && focusedId.equals(id) && ruleSet != null && ruleSet.isEmpty()) {
-                        sync = true;
-                        ruleSet.setSynchronized(id, true);
-                        autoSelected = true;
-                    }
-                    allRows.add(new ParamRow(sync, id, name, p.getMinimumValue(), p.getMaximumValue(), p));
+                    rows.add(new ParameterSyncTableModel.ParamRow(
+                            id, name, p.getMinimumValue(), p.getMaximumValue(), p));
                 }
             } catch (RuntimeException ignored) {
             }
         }
-        applyFilter();
-        // The initial auto-selection of the focused parameter is a real change: persist it so the
-        // choice survives a restart even when the operator closes the dialog without touching it.
+        tableModel.setAllRows(rows);
+
+        if (focusedId != null && ruleSet != null && ruleSet.isEmpty()) {
+            for (final ParameterSyncTableModel.ParamRow row : rows) {
+                if (focusedId.equals(row.id)) {
+                    final SyncRule created = ensureSelectedGroup();
+                    if (created != null) {
+                        ruleSet.upsertRuleMember(created.id(), SyncGroupMember.of(row.id));
+                        autoSelected = true;
+                    }
+                    break;
+                }
+            }
+        }
+
+        syncRowsFromSelectedGroup();
         if (autoSelected) {
             persist();
         }
     }
 
-    private void applyFilter() {
-        final String query = searchField.getText().trim().toLowerCase(Locale.ROOT);
-        filteredRows.clear();
-        for (final ParamRow row : allRows) {
-            if (query.isEmpty()
-                    || row.id.toLowerCase(Locale.ROOT).contains(query)
-                    || (row.name != null && row.name.toLowerCase(Locale.ROOT).contains(query))) {
-                filteredRows.add(row);
+    private String resolveInitialGroupId(final String focusedId) {
+        final List<SyncRule> rules = ruleSet.allRules();
+        if (rules.isEmpty()) {
+            return null;
+        }
+        if (focusedId != null && !focusedId.isBlank()) {
+            for (final SyncRule rule : rules) {
+                if (rule.contains(focusedId.strip())) {
+                    return rule.id();
+                }
             }
         }
-        tableModel.fireTableDataChanged();
+        return rules.get(0).id();
+    }
+
+    private SyncRule ensureSelectedGroup() {
+        if (ruleSet == null) {
+            return null;
+        }
+        if (selectedGroupId != null) {
+            final Optional<SyncRule> existing = ruleSet.findRule(selectedGroupId);
+            if (existing.isPresent()) {
+                return existing.get();
+            }
+        }
+        final List<SyncRule> all = ruleSet.allRules();
+        if (!all.isEmpty()) {
+            selectedGroupId = all.get(0).id();
+            return all.get(0);
+        }
+        final SyncRule created = ruleSet.createRule(i18n.text("dialog.group.default.name"));
+        selectedGroupId = created.id();
+        refreshGroupCombo();
+        updateGroupControls();
+        return created;
+    }
+
+    private void syncRowsFromSelectedGroup() {
+        final Map<String, SyncGroupMember> memberById = new LinkedHashMap<>();
+        if (ruleSet != null && selectedGroupId != null) {
+            ruleSet.findRule(selectedGroupId).ifPresent(rule -> {
+                for (final SyncGroupMember member : rule.members()) {
+                    memberById.put(member.parameterId(), member);
+                }
+            });
+        }
+        tableModel.applyGroupMembers(memberById, searchField.getText());
+    }
+
+    private void refreshGroupCombo() {
+        refreshingGroupControls = true;
+        try {
+            final DefaultComboBoxModel<GroupOption> comboModel = new DefaultComboBoxModel<>();
+            GroupOption selectedOption = null;
+            if (ruleSet != null) {
+                for (final SyncRule rule : ruleSet.allRules()) {
+                    final GroupOption option = new GroupOption(
+                            rule.id(), rule.name(), rule.members().size(), rule.enabled());
+                    comboModel.addElement(option);
+                    if (rule.id().equals(selectedGroupId)) {
+                        selectedOption = option;
+                    }
+                }
+            }
+            groupCombo.setModel(comboModel);
+            if (selectedOption != null) {
+                groupCombo.setSelectedItem(selectedOption);
+            } else if (comboModel.getSize() > 0) {
+                final GroupOption first = comboModel.getElementAt(0);
+                selectedGroupId = first.id();
+                groupCombo.setSelectedItem(first);
+            } else {
+                selectedGroupId = null;
+            }
+        } finally {
+            refreshingGroupControls = false;
+        }
+    }
+
+    private void updateGroupControls() {
+        refreshingGroupControls = true;
+        try {
+            final Optional<SyncRule> activeRule =
+                    ruleSet != null && selectedGroupId != null ? ruleSet.findRule(selectedGroupId) : Optional.empty();
+            final boolean hasGroup = activeRule.isPresent();
+            groupCombo.setEnabled(hasGroup);
+            groupEnabledCheck.setEnabled(hasGroup);
+            groupEnabledCheck.setSelected(hasGroup && activeRule.get().enabled());
+            renameGroupButton.setEnabled(hasGroup);
+            deleteGroupButton.setEnabled(hasGroup);
+        } finally {
+            refreshingGroupControls = false;
+        }
     }
 
     private void updateCountLabel() {
-        final int count = (int) allRows.stream().filter(r -> r.sync).count();
-        countLabel.setText(String.format(i18n.text("dialog.top.count"), count));
+        countLabel.setText(String.format(i18n.text("dialog.top.count"), tableModel.checkedCount()));
+    }
+
+    private void stopTableEditing() {
+        if (table != null && table.isEditing()) {
+            final TableCellEditor editor = table.getCellEditor();
+            if (editor != null) {
+                editor.stopCellEditing();
+            }
+        }
+    }
+
+    private void promptAndCreateGroup() {
+        stopTableEditing();
+        final int nextIndex = ruleSet != null ? ruleSet.ruleCount() + 1 : 1;
+        final String suggested = i18n.text("dialog.group.default.name") + " " + nextIndex;
+        final Object result = JOptionPane.showInputDialog(
+                this,
+                i18n.text("dialog.group.new.prompt"),
+                i18n.text("dialog.group.new.title"),
+                JOptionPane.PLAIN_MESSAGE,
+                null,
+                null,
+                suggested);
+        if (result instanceof String name && !name.isBlank()) {
+            createGroup(name.strip());
+        }
+    }
+
+    private void promptAndRenameGroup() {
+        if (ruleSet == null || selectedGroupId == null) {
+            return;
+        }
+        final Optional<SyncRule> current = ruleSet.findRule(selectedGroupId);
+        if (current.isEmpty()) {
+            return;
+        }
+        stopTableEditing();
+        final Object result = JOptionPane.showInputDialog(
+                this,
+                i18n.text("dialog.group.rename.prompt"),
+                i18n.text("dialog.group.rename.title"),
+                JOptionPane.PLAIN_MESSAGE,
+                null,
+                null,
+                current.get().name());
+        if (result instanceof String name && !name.isBlank()) {
+            renameSelectedGroup(name.strip());
+        }
+    }
+
+    /**
+     * Creates a new named synchronization group, selects it, and persists immediately.
+     *
+     * @param name the group display name
+     * @return the created rule, or {@code null} when no rule set is attached
+     */
+    public SyncRule createGroup(final String name) {
+        if (ruleSet == null) {
+            return null;
+        }
+        stopTableEditing();
+        final SyncRule created = ruleSet.createRule(name);
+        selectedGroupId = created.id();
+        refreshGroupCombo();
+        syncRowsFromSelectedGroup();
+        updateGroupControls();
+        updateCountLabel();
+        persist();
+        return created;
+    }
+
+    /**
+     * Renames the currently selected synchronization group and persists immediately.
+     *
+     * @param newName the new group display name
+     * @return {@code true} when the selected group was renamed
+     */
+    public boolean renameSelectedGroup(final String newName) {
+        if (ruleSet == null || selectedGroupId == null || newName == null || newName.isBlank()) {
+            return false;
+        }
+        stopTableEditing();
+        final Optional<SyncRule> renamed = ruleSet.renameRule(selectedGroupId, newName.strip());
+        if (renamed.isEmpty()) {
+            return false;
+        }
+        refreshGroupCombo();
+        updateGroupControls();
+        persist();
+        return true;
+    }
+
+    /**
+     * Deletes the currently selected synchronization group, selects an adjacent group when present,
+     * and persists immediately.
+     *
+     * @return {@code true} when a group was removed
+     */
+    public boolean deleteSelectedGroup() {
+        if (ruleSet == null || selectedGroupId == null) {
+            return false;
+        }
+        stopTableEditing();
+        if (!ruleSet.removeRule(selectedGroupId)) {
+            return false;
+        }
+        final List<SyncRule> remaining = ruleSet.allRules();
+        selectedGroupId = remaining.isEmpty() ? null : remaining.get(0).id();
+        refreshGroupCombo();
+        syncRowsFromSelectedGroup();
+        updateGroupControls();
+        updateCountLabel();
+        persist();
+        return true;
+    }
+
+    /**
+     * Selects an existing synchronization group by ID and refreshes the table view.
+     *
+     * @param ruleId the group ID to select
+     * @return {@code true} when the group exists and was selected
+     */
+    public boolean selectGroup(final String ruleId) {
+        if (ruleSet == null || ruleId == null || ruleSet.findRule(ruleId).isEmpty()) {
+            return false;
+        }
+        stopTableEditing();
+        selectedGroupId = ruleId.strip();
+        refreshGroupCombo();
+        syncRowsFromSelectedGroup();
+        updateGroupControls();
+        updateCountLabel();
+        return true;
+    }
+
+    /**
+     * Returns the identifier of the currently selected synchronization group, if any.
+     *
+     * @return the selected group id, or {@code null}
+     */
+    public String selectedGroupId() {
+        return selectedGroupId;
     }
 
     private void clearSelection() {
-        for (final ParamRow r : allRows) {
-            r.sync = false;
-        }
-        if (ruleSet != null) {
-            ruleSet.clear();
+        stopTableEditing();
+        tableModel.clearAllSelections();
+        if (ruleSet != null && selectedGroupId != null) {
+            ruleSet.updateRuleMembers(selectedGroupId, List.of());
+            refreshGroupCombo();
             persist();
         }
-        tableModel.fireTableDataChanged();
         updateCountLabel();
     }
 
     private void persist() {
-        if (ruleSet != null) {
-            ruleSet.clear();
-            for (final ParamRow r : allRows) {
-                if (r.sync) {
-                    ruleSet.setSynchronized(r.id, true);
-                }
-            }
-        }
         if (onSaveRules != null && model != null) {
             onSaveRules.saveRules(model.id().value());
         }
+    }
+
+    private String modeLabel(final SyncMode mode) {
+        return switch (mode) {
+            case NORMALIZED_RANGE -> i18n.text("dialog.mode.normalized_range");
+            case NORMALIZED_INVERTED -> i18n.text("dialog.mode.normalized_inverted");
+            case DIRECT -> i18n.text("dialog.mode.direct");
+            case RATIO -> i18n.text("dialog.mode.ratio");
+        };
     }
 
     /**
@@ -351,105 +744,54 @@ public class ParameterSyncDialog extends JDialog {
         return countLabel;
     }
 
-    private static final class ParamRow {
-        boolean sync;
-        final String id;
-        final String name;
-        final float min;
-        final float max;
-        final Parameter parameter;
-
-        ParamRow(
-                final boolean sync,
-                final String id,
-                final String name,
-                final float min,
-                final float max,
-                final Parameter parameter) {
-            this.sync = sync;
-            this.id = id;
-            this.name = name;
-            this.min = min;
-            this.max = max;
-            this.parameter = parameter;
-        }
-
-        float current() {
-            try {
-                return parameter.getValue();
-            } catch (RuntimeException failure) {
-                return Float.NaN;
-            }
-        }
-
-        String displayName() {
-            return name != null ? id + " (" + name + ")" : id;
-        }
+    /**
+     * Returns the named group selector combo box.
+     *
+     * @return the group selector combo box
+     */
+    public JComboBox<?> groupSelector() {
+        return groupCombo;
     }
 
-    private final class ParamTableModel extends AbstractTableModel {
-        private final String[] columns = new String[] {
-            i18n.text("dialog.table.col.sync"),
-            i18n.text("dialog.table.col.parameter"),
-            i18n.text("dialog.table.col.range"),
-            i18n.text("dialog.table.col.current")
-        };
+    /**
+     * Returns the active group enable checkbox.
+     *
+     * @return the group enabled check
+     */
+    public JCheckBox groupEnabledCheck() {
+        return groupEnabledCheck;
+    }
 
-        @Override
-        public int getRowCount() {
-            return filteredRows.size();
-        }
+    /**
+     * Returns the new-group button.
+     *
+     * @return the new group button
+     */
+    public JButton newGroupButton() {
+        return newGroupButton;
+    }
 
-        @Override
-        public int getColumnCount() {
-            return columns.length;
-        }
+    /**
+     * Returns the rename-group button.
+     *
+     * @return the rename group button
+     */
+    public JButton renameGroupButton() {
+        return renameGroupButton;
+    }
 
-        @Override
-        public String getColumnName(final int col) {
-            return columns[col];
-        }
+    /**
+     * Returns the delete-group button.
+     *
+     * @return the delete group button
+     */
+    public JButton deleteGroupButton() {
+        return deleteGroupButton;
+    }
 
-        @Override
-        public Class<?> getColumnClass(final int col) {
-            return col == 0 ? Boolean.class : String.class;
-        }
-
-        @Override
-        public boolean isCellEditable(final int rowIndex, final int columnIndex) {
-            return columnIndex == 0;
-        }
-
-        @Override
-        public Object getValueAt(final int rowIndex, final int columnIndex) {
-            if (rowIndex < 0 || rowIndex >= filteredRows.size()) {
-                return null;
-            }
-            final ParamRow row = filteredRows.get(rowIndex);
-            return switch (columnIndex) {
-                case 0 -> row.sync;
-                case 1 -> row.displayName();
-                case 2 -> String.format("[%.1f, %.1f]", row.min, row.max);
-                case 3 -> String.format(Locale.ROOT, "%.2f", row.current());
-                default -> "";
-            };
-        }
-
-        @Override
-        public void setValueAt(final Object aValue, final int rowIndex, final int columnIndex) {
-            if (rowIndex < 0 || rowIndex >= filteredRows.size()) {
-                return;
-            }
-            final ParamRow row = filteredRows.get(rowIndex);
-            if (columnIndex == 0 && aValue instanceof Boolean b) {
-                row.sync = b;
-                if (ruleSet != null) {
-                    ruleSet.setSynchronized(row.id, b);
-                    persist();
-                }
-                fireTableCellUpdated(rowIndex, columnIndex);
-                updateCountLabel();
-            }
+    private record GroupOption(String id, String name, int memberCount, boolean enabled) {
+        String displayLabel() {
+            return enabled ? name + " (" + memberCount + ")" : name + " (" + memberCount + ") [OFF]";
         }
     }
 }
