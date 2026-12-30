@@ -1,0 +1,35 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.warp",
+  "className": "GeneratedEditorWarpEvaluationCallSites",
+  "description": "Prebound verified call-site handle table for EditorWarpEvaluationAccess ancestor axis inspection.",
+  "strictAccessors": true,
+  "entries": {
+    "targetDeformerSource": {
+      "alias": "cubism.editor-model.parameter-controllable-source.target-deformer-source",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformGrid": {
+      "alias": "cubism.editor-model.parameter-controllable.keyform-grid",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformGridBindings": {
+      "alias": "cubism.editor-model.keyform-grid.bindings",
+      "kind": "method",
+      "optional": true
+    },
+    "keyformBindingParamGuid": {
+      "alias": "cubism.editor-model.keyform-binding.parameter-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "guidValue": {
+      "alias": "cubism.editor-model.guid.value",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

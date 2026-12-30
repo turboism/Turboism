@@ -13,6 +13,7 @@ import dev.turboism.adapter.cubism.optimization.HostArtifactTestLoader;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
@@ -224,6 +225,7 @@ class NativeModelTemplateBridgeTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void reviewedArtifactsBuildMergeConfigWithAllOptionsAcross6ArgAnd7ArgVersions() throws Exception {
         final String root = System.getenv("TURBOISM_CUBISM_REF_ROOT");
         assumeTrue(root != null);

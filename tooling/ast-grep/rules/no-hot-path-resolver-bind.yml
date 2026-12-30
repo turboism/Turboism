@@ -42,3 +42,4 @@ rule:
     - pattern: $OBJ.resolver.bindClass($$$)
     - pattern: resolver.bindClassOptional($$$)
     - pattern: $OBJ.resolver.bindClassOptional($$$)
+    - pattern: new VerifiedCallSiteBundle($$$)

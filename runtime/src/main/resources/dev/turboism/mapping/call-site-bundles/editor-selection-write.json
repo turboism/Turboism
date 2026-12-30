@@ -1,0 +1,178 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.object.selection",
+  "className": "GeneratedEditorSelectionWriteCallSites",
+  "description": "Prebound verified call-site handle table for EditorSelectionWriteAccess.",
+  "strictAccessors": true,
+  "entries": {
+    "appControllerInstance": {
+      "alias": "cubism.editor-model.app-controller.instance",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "appControllerUpdateManager": {
+      "alias": "cubism.editor-model.app-controller.update-manager",
+      "kind": "method",
+      "optional": true
+    },
+    "appControllerCurrentDocument": {
+      "alias": "cubism.editor-model.app-controller.current-document",
+      "kind": "method",
+      "optional": true
+    },
+    "appControllerMainFrame": {
+      "alias": "cubism.editor-model.app-controller.main-frame",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingDocumentClass": {
+      "alias": "cubism.editor-model.modeling-document.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelingDocumentModelSource": {
+      "alias": "cubism.editor-model.modeling-document.model-source",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceAllObjects": {
+      "alias": "cubism.editor-model.model-source.all-objects",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceAllParameters": {
+      "alias": "cubism.editor-model.model-source.all-parameters",
+      "kind": "method",
+      "optional": true
+    },
+    "controllableSourceId": {
+      "alias": "cubism.editor-model.parameter-controllable-source.id",
+      "kind": "method",
+      "optional": true
+    },
+    "controllableSourceGuid": {
+      "alias": "cubism.editor-model.parameter-controllable-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterSourceId": {
+      "alias": "cubism.editor-model.parameter-source.id",
+      "kind": "method",
+      "optional": true
+    },
+    "idValue": {
+      "alias": "cubism.editor-model.id.value",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshSourceClass": {
+      "alias": "cubism.editor-model.art-mesh-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "warpSourceClass": {
+      "alias": "cubism.editor-model.warp-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "rotationSourceClass": {
+      "alias": "cubism.editor-model.rotation-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "partSourceClass": {
+      "alias": "cubism.editor-model.part-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "glueSourceClass": {
+      "alias": "cubism.editor-model.glue-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artPathSourceClass": {
+      "alias": "cubism.editor-model.art-path-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "aliasSourceClass": {
+      "alias": "cubism.editor-model.alias-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "updateManagerSetSelection": {
+      "alias": "cubism.editor-model.update-manager.set-selection",
+      "kind": "method",
+      "optional": true
+    },
+    "updateManagerClearSelection": {
+      "alias": "cubism.editor-model.update-manager.clear-selection",
+      "kind": "method",
+      "optional": true
+    },
+    "mainFrameParameterPalette": {
+      "alias": "cubism.editor-model.main-frame.parameter-palette",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterPaletteView": {
+      "alias": "cubism.editor-model.parameter-palette.view",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterPaletteViewOperation": {
+      "alias": "cubism.editor-model.parameter-palette-view.operation",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterOperationRows": {
+      "alias": "cubism.editor-model.parameter-operation.rows",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterOperationRowLayout": {
+      "alias": "cubism.editor-model.parameter-operation.row-layout",
+      "kind": "method",
+      "optional": true,
+      "strict": false
+    },
+    "parameterRowContainerChildren": {
+      "alias": "cubism.editor-model.parameter-row-container.children",
+      "kind": "method",
+      "optional": true,
+      "strict": false
+    },
+    "parameterGroupRowLayout": {
+      "alias": "cubism.editor-model.parameter-group-row.layout",
+      "kind": "method",
+      "optional": true,
+      "strict": false
+    },
+    "parameterOperationClearSelection": {
+      "alias": "cubism.editor-model.parameter-operation.clear-selection",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterOperationSelectRow": {
+      "alias": "cubism.editor-model.parameter-operation.select-row",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterRowMainWidget": {
+      "alias": "cubism.editor-model.parameter-row.main-widget",
+      "kind": "method",
+      "optional": true
+    },
+    "widgetJComponent": {
+      "alias": "cubism.editor-model.widget.jcomponent",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterRowParameters": {
+      "alias": "object-context-menu.parameter.row-parameters",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

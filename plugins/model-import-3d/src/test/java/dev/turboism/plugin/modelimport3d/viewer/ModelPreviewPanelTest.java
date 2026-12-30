@@ -2,6 +2,8 @@ package dev.turboism.plugin.modelimport3d.viewer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.modelimport3d.scene.GlbViewerLoader;
+import dev.turboism.plugin.modelimport3d.scene.ViewerScene;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.event.MouseEvent;

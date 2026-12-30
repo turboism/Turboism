@@ -51,8 +51,9 @@ final class EditorPartCopyMetadataResolver {
                 Optional<ModelObjectReference> resolvedParent = Optional.empty();
                 if (treeAuthorized) {
                     try {
-                        final Object parentObj =
-                                resolver.invoke("cubism.editor-model.part-source.parent", target.source());
+                        final Object targetSource = target.source();
+                        final Object parentObj = EditorPartOpacityKeyframeSync.withPartCallSites(
+                                resolver, sites -> sites.partSourceParent().invoke(targetSource));
                         if (parentObj != null) {
                             for (final EditorPartOpacityKeyframeSync.PartBinding candidate : parts) {
                                 if (candidate.source() == parentObj) {

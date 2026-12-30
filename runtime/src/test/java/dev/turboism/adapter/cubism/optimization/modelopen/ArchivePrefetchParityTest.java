@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -130,6 +131,7 @@ final class ArchivePrefetchParityTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void patchesArchiveReaderPrefetchAndCloseHooksAcrossAllTwentyOneJars() throws Exception {
         final List<Path> jars = discoverAllTwentyOneJars();
         Assumptions.assumeTrue(

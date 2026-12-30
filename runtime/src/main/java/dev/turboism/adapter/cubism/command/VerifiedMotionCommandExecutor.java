@@ -3,9 +3,10 @@ package dev.turboism.adapter.cubism.command;
 import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
 
 import dev.turboism.adapter.cubism.command.batch.BatchSceneExportPlanner;
+import dev.turboism.adapter.cubism.command.batch.GeneratedBatchSceneExportCallSites;
 import dev.turboism.adapter.cubism.command.motion.MotionExportNativeContract;
 import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
@@ -22,8 +23,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -31,12 +35,37 @@ import java.util.Optional;
  * entries. Every entry enforces {@link EditorFileUsePointGuard}, matches {@code UserFileMode},
  * validates active document state, and resolves verified native selectors before mutating or writing.
  */
-final class VerifiedMotionCommandExecutor {
+final class VerifiedMotionCommandExecutor implements AutoCloseable {
 
     private final VerifiedEditorFileCommandOperations ops;
+    private final Map<VerifiedMemberResolver, GeneratedBatchSceneExportCallSites> batchExportCallSitesByResolver =
+            new IdentityHashMap<>();
 
     VerifiedMotionCommandExecutor(final VerifiedEditorFileCommandOperations ops) {
         this.ops = ops;
+    }
+
+    synchronized GeneratedBatchSceneExportCallSites batchExportCallSites(final VerifiedMemberResolver targetResolver) {
+        return batchExportCallSitesByResolver.computeIfAbsent(
+                Objects.requireNonNull(targetResolver, "resolver"), GeneratedBatchSceneExportCallSites::bind);
+    }
+
+    @Override
+    public synchronized void close() {
+        RuntimeException first = null;
+        final List<AutoCloseable> toClose = new ArrayList<>(batchExportCallSitesByResolver.values());
+        batchExportCallSitesByResolver.clear();
+        for (final AutoCloseable item : toClose) {
+            try {
+                item.close();
+            } catch (Exception failure) {
+                final RuntimeException re =
+                        failure instanceof RuntimeException r ? r : new IllegalStateException(failure);
+                if (first == null) first = re;
+                else first.addSuppressed(re);
+            }
+        }
+        if (first != null) throw first;
     }
 
     EditorCommandResult exportMotion(final ResolvedEditorFileCommand command) {
@@ -96,12 +125,8 @@ final class VerifiedMotionCommandExecutor {
                     final Object activeDoc = ops.activeSceneDocument();
                     if (activeDoc == null) return List.of();
                     return BatchSceneExportPlanner.enumerateScenes(
-                            ops.resolver,
-                            ops.sceneContext.animationContent(activeDoc),
-                            ANIMATION_CONTENT_SCENE_DOCS,
-                            SCENE_SOURCE_SCENE_NAME,
-                            SCENE_SOURCE_GUID,
-                            FILE_GUID_VALUE);
+                            ops.motions.batchExportCallSites(ops.resolver),
+                            ops.sceneContext.animationContent(activeDoc));
                 },
                 (root, path) -> EditorFileUsePointGuard.admitBundleWrite(root, path, command.overwritePolicy())
                         .allowed());
@@ -426,14 +451,13 @@ final class VerifiedMotionCommandExecutor {
         if (!(rawDuration instanceof Number duration) || !Double.isFinite(duration.doubleValue())) {
             return failed(command);
         }
-        try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(ops.resolver)) {
-            final Object rawBezierRestricted =
-                    bundle.bind(MOTION_IMPORT_RESULT_BEZIER_RESTRICTED).invoke(rawResult);
-            if (!(rawBezierRestricted instanceof Boolean bezierRestricted)) {
-                return failed(command);
-            }
-            bundle.bind(MOVIE_INFO_SET_BEZIER_RESTRICTED).invoke(movieInfo, bezierRestricted);
+        final GeneratedCommandMotionImportCallSites motionSites = ops.motionImportCallSites(ops.resolver);
+        final Object rawBezierRestricted =
+                motionSites.motionImportResultBezierRestricted().invoke(rawResult);
+        if (!(rawBezierRestricted instanceof Boolean bezierRestricted)) {
+            return failed(command);
         }
+        motionSites.movieInfoSetBezierRestricted().invoke(movieInfo, bezierRestricted);
         return executed(command);
     }
 

@@ -22,6 +22,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /** Uses original host bytes, so obfuscation drift cannot hide behind generated fixtures. */
+@ReviewedCubismArtifactTest
 final class ParameterLockReviewedArtifactsTest {
     private static final String OPERATION = "cubism.editor-model.parameter-operation.set-value";
     private static final String SOURCE_ID = "cubism.editor-model.parameter-source.id";

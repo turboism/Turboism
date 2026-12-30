@@ -1,7 +1,7 @@
 package dev.turboism.plugin.modelimport3d.planner;
 
 import dev.turboism.plugin.modelimport3d.model.ModelImportDigests;
-import dev.turboism.plugin.modelimport3d.viewer.ViewerScene;
+import dev.turboism.plugin.modelimport3d.scene.ViewerScene;
 import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;

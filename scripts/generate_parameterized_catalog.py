@@ -193,7 +193,8 @@ VERIFIED_REASONS: dict[str, str] = {
         "via independent adapter.editor-command.animation slice"
     ),
     "RESIZE_ARTMESH_WITH_SCALE": (
-        "typed EditorResizeArtMeshWithScaleRequest verified across Cubism 5.0.00-5.3.05 "
+        "typed EditorResizeArtMeshWithScaleRequest (ArtMesh, ArtPath, WarpDeformer, RotationDeformer; "
+        "all-keyform and currentKeyformOnly scopes) verified across Cubism 5.0.00-5.3.05 "
         "via independent adapter.editor-command.modeling slice"
     ),
     "RESIZE_MODEL_DOCUMENT": (

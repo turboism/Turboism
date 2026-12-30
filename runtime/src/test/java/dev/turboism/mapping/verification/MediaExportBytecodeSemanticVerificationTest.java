@@ -163,6 +163,7 @@ final class MediaExportBytecodeSemanticVerificationTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void allReviewedCubismJarsSatisfyMediaExportBytecodeSemantics() throws Exception {
         final Path refRoot = resolveCubismRefRoot();
         assumeTrue(
@@ -244,6 +245,7 @@ final class MediaExportBytecodeSemanticVerificationTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void allReviewedCubismJarsSatisfyBatchExportHostBytecodeContracts() throws Exception {
         final List<String> reviewedVersions = loadReviewedVersions();
         assertEquals(21, reviewedVersions.size(), "Expected 21 reviewed Cubism releases");

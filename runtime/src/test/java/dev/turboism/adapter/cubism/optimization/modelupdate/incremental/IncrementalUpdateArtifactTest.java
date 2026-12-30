@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateTarget.Dep;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -30,6 +31,7 @@ import org.objectweb.asm.Opcodes;
  * transformer must admit the real bytes of all five touched classes while leaving every
  * other method untouched. Versions without a configured artifact are skipped, not failed.
  */
+@ReviewedCubismArtifactTest
 class IncrementalUpdateArtifactTest {
 
     @TestFactory

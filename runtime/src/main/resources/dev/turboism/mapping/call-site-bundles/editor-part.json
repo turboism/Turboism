@@ -1,0 +1,521 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.part",
+  "className": "GeneratedEditorPartCallSites",
+  "description": "Prebound verified call-site handle table for dev.turboism.adapter.cubism.editor.part.",
+  "strictAccessors": true,
+  "aliasIndexes": [ "method", "staticField" ],
+  "entries": {
+    "alphaCompositionAtop": {
+      "alias": "cubism.editor-model.alpha-composition.atop",
+      "kind": "staticField",
+      "optional": true
+    },
+    "alphaCompositionConjoint": {
+      "alias": "cubism.editor-model.alpha-composition.conjoint",
+      "kind": "staticField",
+      "optional": true
+    },
+    "alphaCompositionDisjoint": {
+      "alias": "cubism.editor-model.alpha-composition.disjoint",
+      "kind": "staticField",
+      "optional": true
+    },
+    "alphaCompositionOut": {
+      "alias": "cubism.editor-model.alpha-composition.out",
+      "kind": "staticField",
+      "optional": true
+    },
+    "alphaCompositionOver": {
+      "alias": "cubism.editor-model.alpha-composition.over",
+      "kind": "staticField",
+      "optional": true
+    },
+    "appControllerCompletePack": {
+      "alias": "cubism.editor-model.app-controller.complete-pack",
+      "kind": "method",
+      "optional": true
+    },
+    "appControllerCurrentDocument": {
+      "alias": "cubism.editor-model.app-controller.current-document",
+      "kind": "method",
+      "optional": true
+    },
+    "appControllerInstance": {
+      "alias": "cubism.editor-model.app-controller.instance",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "artMeshSourceClass": {
+      "alias": "cubism.editor-model.art-mesh-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artMeshSourceGuid": {
+      "alias": "cubism.editor-model.art-mesh-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "colorAlpha": {
+      "alias": "cubism.editor-model.color.alpha",
+      "kind": "method",
+      "optional": true
+    },
+    "colorBlue": {
+      "alias": "cubism.editor-model.color.blue",
+      "kind": "method",
+      "optional": true
+    },
+    "colorClass": {
+      "alias": "cubism.editor-model.color.class",
+      "kind": "class",
+      "optional": true
+    },
+    "colorCompositionValues": {
+      "alias": "cubism.editor-model.color-composition.values",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "colorCreate": {
+      "alias": "cubism.editor-model.color.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "colorGreen": {
+      "alias": "cubism.editor-model.color.green",
+      "kind": "method",
+      "optional": true
+    },
+    "colorRed": {
+      "alias": "cubism.editor-model.color.red",
+      "kind": "method",
+      "optional": true
+    },
+    "completePackRepaintCanvas": {
+      "alias": "cubism.editor-model.complete-pack.repaint-canvas",
+      "kind": "method",
+      "optional": true
+    },
+    "completePackUpdateDeformerPalette": {
+      "alias": "cubism.editor-model.complete-pack.update-deformer-palette",
+      "kind": "method",
+      "optional": true
+    },
+    "completePackUpdatePartPalette": {
+      "alias": "cubism.editor-model.complete-pack.update-part-palette",
+      "kind": "method",
+      "optional": true
+    },
+    "copyHelperCopy": {
+      "alias": "cubism.editor-model.copy-helper.copy",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "floatColorAlpha": {
+      "alias": "cubism.editor-model.float-color.alpha",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorBlue": {
+      "alias": "cubism.editor-model.float-color.blue",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorGreen": {
+      "alias": "cubism.editor-model.float-color.green",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorRed": {
+      "alias": "cubism.editor-model.float-color.red",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorSetAlpha": {
+      "alias": "cubism.editor-model.float-color.set-alpha",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorSetBlue": {
+      "alias": "cubism.editor-model.float-color.set-blue",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorSetGreen": {
+      "alias": "cubism.editor-model.float-color.set-green",
+      "kind": "method",
+      "optional": true
+    },
+    "floatColorSetRed": {
+      "alias": "cubism.editor-model.float-color.set-red",
+      "kind": "method",
+      "optional": true
+    },
+    "idValue": {
+      "alias": "cubism.editor-model.id.value",
+      "kind": "method",
+      "optional": true
+    },
+    "modelHandlerClass": {
+      "alias": "cubism.editor-model.model-handler.class",
+      "kind": "class",
+      "optional": true
+    },
+    "modelHandlerCreateFreeIdDefault": {
+      "alias": "cubism.editor-model.model-handler.create-free-id-default",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "modelHandlerRemoveObjects": {
+      "alias": "cubism.editor-model.model-handler.remove-objects",
+      "kind": "method",
+      "optional": true
+    },
+    "modelParts": {
+      "alias": "cubism.editor-model.model.parts",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceAllArtMeshes": {
+      "alias": "cubism.editor-model.model-source.all-art-meshes",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceAllDeformers": {
+      "alias": "cubism.editor-model.model-source.all-deformers",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceAllGlues": {
+      "alias": "cubism.editor-model.model-source.all-glues",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceCurrentInstance": {
+      "alias": "cubism.editor-model.model-source.current-instance",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceHandler": {
+      "alias": "cubism.editor-model.model-source.handler",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceParts": {
+      "alias": "cubism.editor-model.model-source.parts",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceRootPart": {
+      "alias": "cubism.editor-model.model-source.root-part",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceUpdateInstances": {
+      "alias": "cubism.editor-model.model-source.update-instances",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceUpdateVisibleLockHierarchy": {
+      "alias": "cubism.editor-model.model-source.update-visible-lock-hierarchy",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceVerify": {
+      "alias": "cubism.editor-model.model-source.verify",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "modelingDocumentModelSource": {
+      "alias": "cubism.editor-model.modeling-document.model-source",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableHandlerCreateUndoForAllEdit": {
+      "alias": "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceHandler": {
+      "alias": "cubism.editor-model.parameter-controllable-source.handler",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceId": {
+      "alias": "cubism.editor-model.parameter-controllable-source.id",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceLocked": {
+      "alias": "cubism.editor-model.parameter-controllable-source.locked",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceLockedInHierarchy": {
+      "alias": "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceSetLocked": {
+      "alias": "cubism.editor-model.parameter-controllable-source.set-locked",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceSetVisible": {
+      "alias": "cubism.editor-model.parameter-controllable-source.set-visible",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceVisible": {
+      "alias": "cubism.editor-model.parameter-controllable-source.visible",
+      "kind": "method",
+      "optional": true
+    },
+    "parameterControllableSourceVisibleInHierarchy": {
+      "alias": "cubism.editor-model.parameter-controllable-source.visible-in-hierarchy",
+      "kind": "method",
+      "optional": true
+    },
+    "partClass": {
+      "alias": "cubism.editor-model.part.class",
+      "kind": "class",
+      "optional": true
+    },
+    "partCurrentKeyform": {
+      "alias": "cubism.editor-model.part.current-keyform",
+      "kind": "method",
+      "optional": true
+    },
+    "partFormClass": {
+      "alias": "cubism.editor-model.part-form.class",
+      "kind": "class",
+      "optional": true
+    },
+    "partFormMultiplyColor": {
+      "alias": "cubism.editor-model.part-form.multiply-color",
+      "kind": "method",
+      "optional": true
+    },
+    "partFormOpacity": {
+      "alias": "cubism.editor-model.part-form.opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "partFormScreenColor": {
+      "alias": "cubism.editor-model.part-form.screen-color",
+      "kind": "method",
+      "optional": true
+    },
+    "partFormSetDrawOrder": {
+      "alias": "cubism.editor-model.part-form.set-draw-order",
+      "kind": "method",
+      "optional": true
+    },
+    "partFormSetOpacity": {
+      "alias": "cubism.editor-model.part-form.set-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "partGuidCreate": {
+      "alias": "cubism.editor-model.part-guid.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "partHandlerAddPartChild": {
+      "alias": "cubism.editor-model.part-handler.add-part-child",
+      "kind": "method",
+      "optional": true
+    },
+    "partHandlerClass": {
+      "alias": "cubism.editor-model.part-handler.class",
+      "kind": "class",
+      "optional": true
+    },
+    "partHandlerCreateUndoForAllEdit": {
+      "alias": "cubism.editor-model.part-handler.create-undo-for-all-edit",
+      "kind": "method",
+      "optional": true
+    },
+    "partIdCreate": {
+      "alias": "cubism.editor-model.part-id.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "partIdValue": {
+      "alias": "cubism.editor-model.part-id.value",
+      "kind": "method",
+      "optional": true
+    },
+    "partPartsOpacity": {
+      "alias": "cubism.editor-model.part.parts-opacity",
+      "kind": "method",
+      "optional": true
+    },
+    "partSource": {
+      "alias": "cubism.editor-model.part.source",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceAlphaComposition": {
+      "alias": "cubism.editor-model.part-source.alpha-composition",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceChildren": {
+      "alias": "cubism.editor-model.part-source.children",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceClass": {
+      "alias": "cubism.editor-model.part-source.class",
+      "kind": "class",
+      "optional": true
+    },
+    "partSourceClipGuidList": {
+      "alias": "cubism.editor-model.part-source.clip-guid-list",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceColorComposition": {
+      "alias": "cubism.editor-model.part-source.color-composition",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceCreate": {
+      "alias": "cubism.editor-model.part-source.create",
+      "kind": "constructor",
+      "optional": true
+    },
+    "partSourceCreateUndoForBasicSettings": {
+      "alias": "cubism.editor-model.part-source.create-undo-for-basic-settings",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceDefaultOrder": {
+      "alias": "cubism.editor-model.part-source.default-order",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceEditColor": {
+      "alias": "cubism.editor-model.part-source.edit-color",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceEnableDrawOrderGroup": {
+      "alias": "cubism.editor-model.part-source.enable-draw-order-group",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceHandler": {
+      "alias": "cubism.editor-model.part-source.handler",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceId": {
+      "alias": "cubism.editor-model.part-source.id",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceInvertClippingMask": {
+      "alias": "cubism.editor-model.part-source.invert-clipping-mask",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceKeyforms": {
+      "alias": "cubism.editor-model.part-source.keyforms",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceLocalName": {
+      "alias": "cubism.editor-model.part-source.local-name",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceParent": {
+      "alias": "cubism.editor-model.part-source.parent",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceSetAlphaComposition": {
+      "alias": "cubism.editor-model.part-source.set-alpha-composition",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceSetColorComposition": {
+      "alias": "cubism.editor-model.part-source.set-color-composition",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceSetDefaultOrder": {
+      "alias": "cubism.editor-model.part-source.set-default-order",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceSetEditColor": {
+      "alias": "cubism.editor-model.part-source.set-edit-color",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceSetEnableDrawOrderGroup": {
+      "alias": "cubism.editor-model.part-source.set-enable-draw-order-group",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceSetGuid": {
+      "alias": "cubism.editor-model.part-source.set-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceSetId": {
+      "alias": "cubism.editor-model.part-source.set-id",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceSetInvertClippingMask": {
+      "alias": "cubism.editor-model.part-source.set-invert-clipping-mask",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceSetLocalName": {
+      "alias": "cubism.editor-model.part-source.set-local-name",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceSetSketch": {
+      "alias": "cubism.editor-model.part-source.set-sketch",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceSetUseOffscreen": {
+      "alias": "cubism.editor-model.part-source.set-use-offscreen",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceSketch": {
+      "alias": "cubism.editor-model.part-source.sketch",
+      "kind": "method",
+      "optional": true
+    },
+    "partSourceUseOffscreen": {
+      "alias": "cubism.editor-model.part-source.use-offscreen",
+      "kind": "method",
+      "optional": true
+    },
+    "undoAdd": {
+      "alias": "cubism.editor-model.undo.add",
+      "kind": "method",
+      "optional": true
+    },
+    "undoAddListener": {
+      "alias": "cubism.editor-model.undo.add-listener",
+      "kind": "method",
+      "optional": true
+    },
+    "undoListenerClass": {
+      "alias": "cubism.editor-model.undo-listener.class",
+      "kind": "class",
+      "optional": true
+    }
+  }
+}

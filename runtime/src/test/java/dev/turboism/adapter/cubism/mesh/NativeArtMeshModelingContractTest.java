@@ -4,6 +4,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -33,6 +34,7 @@ class NativeArtMeshModelingContractTest {
             "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting.class";
 
     @Test
+    @ReviewedCubismArtifactTest
     void externalizedModelingSelectorsExistAcrossAllReviewedCubismJars() throws IOException {
         final String refRoot = System.getenv("TURBOISM_CUBISM_REF");
         Assumptions.assumeTrue(

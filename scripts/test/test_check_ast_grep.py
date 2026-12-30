@@ -675,6 +675,149 @@ class RuntimeStringAliasDispatchRatchetTest(unittest.TestCase):
         self._write_manifest({"dev.turboism.demo": 3})
         self.assertEqual(self.mod.check_string_alias_dispatch_ratchet(self.tempdir), [])
 
+    def test_typed_verified_member_resolver_aliases_and_method_chains_are_counted(self):
+        self._write(
+            "runtime/src/main/java/dev/turboism/demo/TypedReceivers.java",
+            "package dev.turboism.demo;\n"
+            "class TypedReceivers {\n"
+            "    private final VerifiedMemberResolver extended;\n"
+            "    void run(final VerifiedMemberResolver r) {\n"
+            '        extended.invoke("cubism.a", this);\n'
+            '        r.readStaticField("cubism.b");\n'
+            '        support.resolver().construct("cubism.c");\n'
+            "    }\n"
+            "}\n",
+        )
+        self._write_manifest({"dev.turboism.demo": 3})
+        self.assertEqual(self.mod.check_string_alias_dispatch_ratchet(self.tempdir), [])
+
+
+class NoPerCallBundleConstructionGateTest(unittest.TestCase):
+    def setUp(self):
+        if str(SCRIPTS_DIR) not in sys.path:
+            sys.path.insert(0, str(SCRIPTS_DIR))
+        import check_ast_grep
+
+        self.mod = check_ast_grep
+        self.tempdir = Path(tempfile.mkdtemp(prefix="ast-grep-bundle-gate-"))
+        self.addCleanup(self._cleanup)
+
+    def _cleanup(self):
+        import shutil
+
+        shutil.rmtree(self.tempdir, ignore_errors=True)
+
+    def _write(self, rel: str, content: str) -> None:
+        target = self.tempdir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+    def test_factory_and_build_call_pass(self):
+        self._write(
+            self.mod.VERIFIED_CALL_SITE_BUNDLE_FACTORY_FILE,
+            "package dev.turboism.mapping.verification;\n"
+            "public final class VerifiedCallSiteBundle {\n"
+            "    static VerifiedCallSiteBundle make(VerifiedMemberResolver r) {\n"
+            "        return new VerifiedCallSiteBundle(r);\n"
+            "    }\n"
+            "}\n",
+        )
+        self._write(
+            "runtime/src/main/java/dev/turboism/demo/Good.java",
+            "package dev.turboism.demo;\n"
+            "class Good {\n"
+            "    // new VerifiedCallSiteBundle(r) in comment is ignored\n"
+            '    String lit = "new VerifiedCallSiteBundle(r)";\n'
+            "    Object ok(VerifiedMemberResolver r) { return VerifiedCallSiteBundle.build(r, b -> b); }\n"
+            "}\n",
+        )
+        self.assertEqual(self.mod.check_no_per_call_bundle_construction(self.tempdir), [])
+
+    def test_direct_and_fully_qualified_construction_fail(self):
+        rel = "runtime/src/main/java/dev/turboism/demo/Bad.java"
+        self._write(
+            rel,
+            "package dev.turboism.demo;\n"
+            "class Bad {\n"
+            "    void a(VerifiedMemberResolver r) {\n"
+            "        try (var b = new VerifiedCallSiteBundle(r)) {}\n"
+            "        try (var b2 = new dev.turboism.mapping.verification.VerifiedCallSiteBundle(r)) {}\n"
+            "    }\n"
+            "}\n",
+        )
+        errors = self.mod.check_no_per_call_bundle_construction(self.tempdir)
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn(f"{rel}:4", errors[0])
+        self.assertIn(f"{rel}:5", errors[1])
+
+
+class HandwrittenCallSitesRatchetTest(unittest.TestCase):
+    def setUp(self):
+        if str(SCRIPTS_DIR) not in sys.path:
+            sys.path.insert(0, str(SCRIPTS_DIR))
+        import check_ast_grep
+
+        self.mod = check_ast_grep
+        self.tempdir = Path(tempfile.mkdtemp(prefix="ast-grep-handwritten-ratchet-"))
+        self.addCleanup(self._cleanup)
+
+    def _cleanup(self):
+        import shutil
+
+        shutil.rmtree(self.tempdir, ignore_errors=True)
+
+    def _write(self, rel: str, content: str) -> None:
+        target = self.tempdir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+    def _write_manifest(self, max_files: int, max_lines: int, files: dict[str, int]) -> None:
+        self._write(
+            self.mod.HANDWRITTEN_CALLSITES_RATCHET_PATH,
+            json.dumps(
+                {
+                    "schemaVersion": 1,
+                    "maxFileCount": max_files,
+                    "maxTotalLines": max_lines,
+                    "files": files,
+                },
+                indent=2,
+            )
+            + "\n",
+        )
+
+    def test_exact_and_shrunk_line_count_passes(self):
+        rel = "runtime/src/main/java/dev/turboism/demo/LegacyCallSites.java"
+        self._write(rel, "package dev.turboism.demo;\nclass LegacyCallSites {}\n")
+        self._write_manifest(1, 5, {rel: 3})
+        self.assertEqual(self.mod.check_handwritten_callsites_ratchet(self.tempdir), [])
+
+    def test_new_unregistered_callsites_file_fails(self):
+        rel = "runtime/src/main/java/dev/turboism/demo/BrandNewCallSites.java"
+        self._write(rel, "package dev.turboism.demo;\nclass BrandNewCallSites {}\n")
+        self._write_manifest(0, 0, {})
+        errors = self.mod.check_handwritten_callsites_ratchet(self.tempdir)
+        self.assertTrue(
+            any("new handwritten *CallSites.java file is forbidden" in e for e in errors), errors
+        )
+
+    def test_line_count_growth_fails(self):
+        rel = "runtime/src/main/java/dev/turboism/demo/GrowingCallSites.java"
+        self._write(rel, "line1\nline2\nline3\nline4\n")
+        self._write_manifest(1, 10, {rel: 3})
+        errors = self.mod.check_handwritten_callsites_ratchet(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("observed=4, allowed=3", errors[0])
+
+    def test_deleted_file_requires_tightening_manifest(self):
+        rel = "runtime/src/main/java/dev/turboism/demo/MigratedCallSites.java"
+        self._write_manifest(1, 10, {rel: 10})
+        errors = self.mod.check_handwritten_callsites_ratchet(self.tempdir)
+        self.assertTrue(
+            any("stale handwritten *CallSites.java ratchet entry" in e for e in errors), errors
+        )
+        self.assertTrue(any("file count dropped below ratchet" in e for e in errors), errors)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

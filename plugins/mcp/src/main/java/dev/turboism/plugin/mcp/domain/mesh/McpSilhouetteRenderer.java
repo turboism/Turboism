@@ -1,8 +1,8 @@
 package dev.turboism.plugin.mcp.domain.mesh;
 
-import dev.turboism.plugin.declarativemesh.CoordinateFrames;
-import dev.turboism.plugin.declarativemesh.CoordinateFrames.CropRect;
-import dev.turboism.plugin.declarativemesh.CoordinateFrames.CroppedAlphaContext;
+import dev.turboism.plugin.declarativemesh.geometry.CoordinateFrames;
+import dev.turboism.plugin.declarativemesh.geometry.CoordinateFrames.CropRect;
+import dev.turboism.plugin.declarativemesh.geometry.CoordinateFrames.CroppedAlphaContext;
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.geometry.McpTexturePixelBatch;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;

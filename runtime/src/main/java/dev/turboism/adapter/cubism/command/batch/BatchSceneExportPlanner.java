@@ -1,8 +1,5 @@
 package dev.turboism.adapter.cubism.command.batch;
 
-import dev.turboism.mapping.verification.VerifiedCallSiteBundle;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.export.EditorSceneExportScope;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -41,62 +38,46 @@ public final class BatchSceneExportPlanner {
      * Enumerates all scenes from {@code CAnimationFileContent.getSceneDocs()} without mutating the
      * active scene.
      *
-     * @param resolver verified call-site resolver
+     * @param callSites prebound batch scene export call sites
      * @param animationContent host {@code CAnimationFileContent} instance
-     * @param sceneDocsAlias verified alias for {@code CAnimationFileContent.getSceneDocs()}
-     * @param sceneNameAlias verified alias for {@code CSceneSource.getSceneName()}
-     * @param guidAlias verified alias for {@code CSceneSource.getGuid()}
-     * @param guidValueAlias verified alias for {@code CGuid.getValue()}
      * @return immutable list of enumerated scene entries
      */
     public static List<SceneEntry> enumerateScenes(
-            final VerifiedMemberResolver resolver,
-            final Object animationContent,
-            final String sceneDocsAlias,
-            final String sceneNameAlias,
-            final String guidAlias,
-            final String guidValueAlias) {
+            final GeneratedBatchSceneExportCallSites callSites, final Object animationContent) {
+        Objects.requireNonNull(callSites, "callSites");
         if (animationContent == null) {
             return List.of();
         }
-        try (VerifiedCallSiteBundle bundle = new VerifiedCallSiteBundle(resolver)) {
-            final VerifiedMethodCallSite getSceneDocs = bundle.bind(sceneDocsAlias);
-            final VerifiedMethodCallSite getSceneSource = bundle.bind(SCENE_DOC_SCENE_SOURCE);
-            final VerifiedMethodCallSite isExportMotionFile = bundle.bind(SCENE_SOURCE_IS_EXPORT_MOTION_FILE);
-            final VerifiedMethodCallSite getSceneName = bundle.bind(sceneNameAlias);
-            final VerifiedMethodCallSite getGuid = bundle.bind(guidAlias);
-            final VerifiedMethodCallSite guidValue = bundle.bind(guidValueAlias);
-
-            final Object rawDocs = getSceneDocs.invoke(animationContent);
-            if (!(rawDocs instanceof List<?> docs) || docs.isEmpty()) {
-                return List.of();
-            }
-            final List<SceneEntry> entries = new ArrayList<>(docs.size());
-            for (final Object doc : docs) {
-                if (doc == null) {
-                    continue;
-                }
-                final Object sceneSource = getSceneSource.invoke(doc);
-                if (sceneSource == null) {
-                    continue;
-                }
-                final Object rawName = getSceneName.invoke(sceneSource);
-                final String sceneName = rawName instanceof String text ? text : "";
-                final Object rawGuid = getGuid.invoke(sceneSource);
-                final String guid;
-                if (rawGuid instanceof String guidText) {
-                    guid = guidText;
-                } else if (rawGuid != null) {
-                    final Object unwrapped = guidValue.invoke(rawGuid);
-                    guid = unwrapped instanceof String guidText ? guidText : null;
-                } else {
-                    guid = null;
-                }
-                final boolean exportFlagged = Boolean.TRUE.equals(isExportMotionFile.invoke(sceneSource));
-                entries.add(new SceneEntry(doc, sceneSource, sceneName, guid, exportFlagged));
-            }
-            return List.copyOf(entries);
+        final Object rawDocs = callSites.animationContentSceneDocs().invoke(animationContent);
+        if (!(rawDocs instanceof List<?> docs) || docs.isEmpty()) {
+            return List.of();
         }
+        final List<SceneEntry> entries = new ArrayList<>(docs.size());
+        for (final Object doc : docs) {
+            if (doc == null) {
+                continue;
+            }
+            final Object sceneSource = callSites.sceneDocSceneSource().invoke(doc);
+            if (sceneSource == null) {
+                continue;
+            }
+            final Object rawName = callSites.sceneSourceSceneName().invoke(sceneSource);
+            final String sceneName = rawName instanceof String text ? text : "";
+            final Object rawGuid = callSites.sceneSourceGuid().invoke(sceneSource);
+            final String guid;
+            if (rawGuid instanceof String guidText) {
+                guid = guidText;
+            } else if (rawGuid != null) {
+                final Object unwrapped = callSites.guidValue().invoke(rawGuid);
+                guid = unwrapped instanceof String guidText ? guidText : null;
+            } else {
+                guid = null;
+            }
+            final boolean exportFlagged = Boolean.TRUE.equals(
+                    callSites.sceneSourceIsExportMotionFile().invoke(sceneSource));
+            entries.add(new SceneEntry(doc, sceneSource, sceneName, guid, exportFlagged));
+        }
+        return List.copyOf(entries);
     }
 
     /**

@@ -11,6 +11,7 @@ import dev.turboism.adapter.cubism.OptimizationTransformers;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.psd.PsdOptimizationTransformer;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -846,6 +847,7 @@ final class ModelOpenRealHostPatchVerificationTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void dropCompletePatcherSignalsDropCompleteImmediatelyAndIsIdempotent() throws Exception {
         final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
         cw.visit(

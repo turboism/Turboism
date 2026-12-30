@@ -10,6 +10,7 @@ import dev.turboism.automesh.AutoMeshSelectorHost;
 import dev.turboism.automesh.AutoMeshSelectorSource;
 import dev.turboism.automesh.AutoMeshText;
 import dev.turboism.mapping.profile.CubismAutoMeshUiProfile;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmParameterDescriptor;
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmPreset;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithm;
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.Test;
  * into a row that joins the container's centre. Without the artifact archive every case is skipped
  * with an explicit assumption message.</p>
  */
+@ReviewedCubismArtifactTest
 class AutoMeshSelectorRowReviewedArtifactsTest {
 
     private static final String NO_ARCHIVE_MESSAGE = "reviewed Cubism artifact archive is not configured; set "
