@@ -753,10 +753,6 @@ final class VerifiedCommandCallSites extends VerifiedCommandBaseCallSites {
         return table.requireClassCheck("cubism.editor-command.canvas.edit-mode-main");
     }
 
-    VerifiedClassCheck canvasFormAnimationViewClass() {
-        return table.requireClassCheck("cubism.editor-command.canvas.form-animation-view");
-    }
-
     VerifiedClassCheck canvasModelingViewClass() {
         return table.requireClassCheck("cubism.editor-command.canvas.modeling-view");
     }

@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandHost;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.VerifiedClassCheck;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
@@ -33,6 +34,7 @@ final class VerifiedCommandSupport implements AutoCloseable {
     private final java.util.List<AutoCloseable> ownedCloseables = new java.util.ArrayList<>();
     private final String appInstanceAlias;
     private final ActiveSceneContextResolver sceneContext;
+    private volatile VerifiedClassCheck formAnimationViewClass;
 
     VerifiedCommandSupport(final VerifiedMemberResolver resolver, final String appInstanceAlias) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
@@ -604,8 +606,7 @@ final class VerifiedCommandSupport implements AutoCloseable {
         if (!callSites(resolver).canvasModelingViewClass().isInstance(viewContext)) {
             throw new VerifiedTypedEditorCommandOperations.InvalidState();
         }
-        if (!allowFormAnimationView
-                && callSites(resolver).canvasFormAnimationViewClass().isInstance(viewContext)) {
+        if (!allowFormAnimationView && formAnimationViewClass().isInstance(viewContext)) {
             throw new VerifiedTypedEditorCommandOperations.InvalidState();
         }
         final Object document = callSites(resolver).canvasModelingDoc().invoke(viewContext);
@@ -617,6 +618,15 @@ final class VerifiedCommandSupport implements AutoCloseable {
         final Object canvas = callSites(resolver).canvasCanvas().invoke(modelSource);
         final Object model = callSites(resolver).canvasModel().invoke(viewContext);
         return new ModelingContext(viewContext, document, editMode, modelSource, canvas, model);
+    }
+
+    private VerifiedClassCheck formAnimationViewClass() {
+        VerifiedClassCheck check = formAnimationViewClass;
+        if (check == null) {
+            check = resolver.bindClass(Aliases.CANVAS_FORM_ANIMATION_VIEW);
+            formAnimationViewClass = check;
+        }
+        return check;
     }
 
     @FunctionalInterface
