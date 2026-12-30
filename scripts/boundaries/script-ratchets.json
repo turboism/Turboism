@@ -7,7 +7,6 @@
   "legacyFileLimits": {
     "scripts/check_cubism_version_coverage.py": 1215,
     "scripts/check_remote_hygiene.py": 1256,
-    "scripts/compat_matrix/constants.py": 1099,
     "scripts/dev/cubism_symbol_map.py": 1041,
     "scripts/preview/host_validation_containment.py": 1416,
     "scripts/preview/host_validation_disposition.py": 1559,

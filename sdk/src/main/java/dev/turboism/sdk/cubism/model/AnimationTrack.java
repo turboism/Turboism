@@ -601,6 +601,67 @@ public interface AnimationTrack {
     }
 
     /**
+     * Bakes LipSync {@code ATTR_SOUND_LEVEL} keyframes on this motion-exportable track
+     * ({@link AnimationTrackKind#LIVE2D_MODEL} or {@link AnimationTrackKind#MOC3}) from the
+     * synchronized sound or nested scene track identified by {@code soundTrackGuid} inside a
+     * single host undo step.
+     *
+     * @param soundTrackGuid non-blank guid of the sound or nested scene track supplying {@code MovieSoundLevel}
+     * @param volumeType non-null audio volume sampling mode
+     * @param startFrame optional inclusive start frame (empty uses the sound track's start frame)
+     * @param endFrame optional inclusive end frame (empty uses the sound track's end frame)
+     * @param frameStep positive frame interval between baked keyframes (native Cubism default is {@code 2})
+     * @return number of keyframes written to {@code ATTR_SOUND_LEVEL}
+     * @throws NullPointerException when {@code volumeType}, {@code startFrame}, or {@code endFrame} is {@code null}
+     * @throws IllegalArgumentException when {@code soundTrackGuid} is null/blank, {@code frameStep < 1},
+     *     or {@code startFrame > endFrame}
+     * @throws IllegalStateException when this track is neither {@link AnimationTrackKind#LIVE2D_MODEL}
+     *     nor {@link AnimationTrackKind#MOC3}, has no LipSync effect, or the sound track cannot supply audio levels
+     * @throws UnsupportedOperationException when LipSync audio keyframe baking lacks exact verified host evidence
+     */
+    default int bakeLipSyncKeyframes(
+            final String soundTrackGuid,
+            final AnimationLipSyncEffect.VolumeType volumeType,
+            final OptionalInt startFrame,
+            final OptionalInt endFrame,
+            final int frameStep) {
+        if (soundTrackGuid == null || soundTrackGuid.isBlank()) {
+            throw new IllegalArgumentException("soundTrackGuid must be non-blank");
+        }
+        Objects.requireNonNull(volumeType, "volumeType");
+        Objects.requireNonNull(startFrame, "startFrame");
+        Objects.requireNonNull(endFrame, "endFrame");
+        if (frameStep < 1) {
+            throw new IllegalArgumentException("frameStep must be >= 1");
+        }
+        if (startFrame.isPresent() && endFrame.isPresent() && startFrame.getAsInt() > endFrame.getAsInt()) {
+            throw new IllegalArgumentException("startFrame must be <= endFrame");
+        }
+        throw new UnsupportedOperationException(
+                "Animation track LipSync audio keyframe baking is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Convenience overload baking LipSync {@code ATTR_SOUND_LEVEL} keyframes across the full sound
+     * track range using {@link AnimationLipSyncEffect.VolumeType#TRACK_OUTPUT} and the native
+     * frame step of {@code 2}.
+     *
+     * @param soundTrackGuid non-blank guid of the sound or nested scene track supplying {@code MovieSoundLevel}
+     * @return number of keyframes written to {@code ATTR_SOUND_LEVEL}
+     * @throws IllegalArgumentException when {@code soundTrackGuid} is null or blank
+     * @throws IllegalStateException when this track is not motion-exportable or the sound track cannot supply audio levels
+     * @throws UnsupportedOperationException when LipSync audio keyframe baking lacks exact verified host evidence
+     */
+    default int bakeLipSyncKeyframes(final String soundTrackGuid) {
+        return bakeLipSyncKeyframes(
+                soundTrackGuid,
+                AnimationLipSyncEffect.VolumeType.TRACK_OUTPUT,
+                OptionalInt.empty(),
+                OptionalInt.empty(),
+                2);
+    }
+
+    /**
      * Timeline Form Animation edit effect ({@code CMvEffect_FormEdit}) for
      * {@link AnimationTrackKind#LIVE2D_MODEL} tracks.
      *

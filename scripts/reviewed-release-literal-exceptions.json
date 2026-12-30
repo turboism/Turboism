@@ -121,5 +121,8 @@
   }, {
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/ShapeCopyPasteVerificationManifest.java",
     "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/ShapeCopyPasteVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
+  }, {
+    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/DeformBrushVerificationManifest.java",
+    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/DeformBrushVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
   } ]
 }

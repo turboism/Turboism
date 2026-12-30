@@ -18,15 +18,23 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 final class RenameReadRunner implements AutoCloseable {
 
-    /** Reads the active model's naming index. */
+    /** Detached snapshot captured off the UI thread. */
+    record Snapshot(ModelNamingIndex index, RenamePlanner.SelectionFilter selection) {
+        Snapshot {
+            Objects.requireNonNull(index, "index");
+            selection = selection == null ? RenamePlanner.SelectionFilter.empty() : selection;
+        }
+    }
+
+    /** Reads the active model's naming index and current selection. */
     @FunctionalInterface
     interface ReadOperation {
-        ModelNamingIndex read();
+        Snapshot read();
     }
 
     /** Receives one read result, or the failure that ended the read. */
     interface ResultSink {
-        void ready(ModelNamingIndex index);
+        void ready(Snapshot snapshot);
 
         void failed(Throwable failure);
     }
@@ -89,10 +97,10 @@ final class RenameReadRunner implements AutoCloseable {
 
     private void runRead(final RenameReadProgress progress, final ResultSink sink) {
         try {
-            final ModelNamingIndex index = operation.read();
-            if (index == null) throw new IllegalStateException("The naming read returned no index.");
+            final Snapshot snapshot = operation.read();
+            if (snapshot == null) throw new IllegalStateException("The naming read returned no snapshot.");
             progress.preparing();
-            sink.ready(index);
+            sink.ready(snapshot);
         } catch (ThreadDeath | VirtualMachineError fatal) {
             throw fatal;
         } catch (Throwable failure) {

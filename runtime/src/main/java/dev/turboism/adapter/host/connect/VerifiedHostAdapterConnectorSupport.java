@@ -197,4 +197,47 @@ public final class VerifiedHostAdapterConnectorSupport {
                 evidence.artifactSha256(),
                 CanvasOverlayVerificationManifest.ADAPTER_SLICE_ID);
     }
+
+    /**
+     * Resolves the production {@link dev.turboism.ui.appearance.AppearanceHostProvider} for a verified project slice.
+     *
+     * @param slice the verified project-workspace slice
+     * @return the host appearance provider, or an unavailable fallback
+     * @throws Exception if artifact digest lookup fails
+     */
+    public static dev.turboism.ui.appearance.AppearanceHostProvider productionAppearanceProvider(
+            final dev.turboism.adapter.HostVerificationEvidence.Slice slice) throws Exception {
+        if (!java.nio.file.Files.isRegularFile(slice.verifiedArtifact())) {
+            return new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider();
+        }
+        final String version = slice.contract().isPresent()
+                ? slice.contract().orElseThrow().sourceVersion()
+                : dev.turboism.mapping.verification.ProjectWorkspaceVerificationManifest.versionForArtifact(
+                        dev.turboism.mapping.verification.HostArtifactDigest.cached(slice.verifiedArtifact()));
+        final java.util.function.Consumer<java.awt.Color> refreshBackground =
+                dev.turboism.mapping.verification.ReviewedHostArtifacts.isReviewed(
+                                dev.turboism.mapping.verification.HostArtifactDigest.cached(slice.verifiedArtifact()))
+                        ? new dev.turboism.adapter.ui.OffCanvasBackgroundHostAccess(
+                                slice.verifiedArtifact(), slice.hostClassLoader())
+                        : background -> {};
+        return productionAppearanceProviderForVersion(
+                version,
+                new dev.turboism.ui.appearance.SwingFlatLafHostOperations(slice.hostClassLoader(), refreshBackground));
+    }
+
+    /**
+     * Resolves the production {@link dev.turboism.ui.appearance.AppearanceHostProvider} for an explicit Cubism version.
+     *
+     * @param version the Cubism Editor version string
+     * @param hostOperations the FlatLaf host operations adapter
+     * @return the host appearance provider, or an unavailable fallback
+     */
+    public static dev.turboism.ui.appearance.AppearanceHostProvider productionAppearanceProviderForVersion(
+            final String version,
+            final dev.turboism.ui.appearance.FlatLafAppearanceHostProvider.HostOperations hostOperations) {
+        if (!dev.turboism.mapping.verification.ReviewedHostArtifacts.admitsFullRuntime(version)) {
+            return new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider();
+        }
+        return new dev.turboism.ui.appearance.FlatLafAppearanceHostProvider(version, hostOperations);
+    }
 }

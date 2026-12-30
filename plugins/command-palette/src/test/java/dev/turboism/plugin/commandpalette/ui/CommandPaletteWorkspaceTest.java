@@ -204,7 +204,8 @@ class CommandPaletteWorkspaceTest {
                     WorkspaceOperationResult.Outcome.NO_CHANGE,
                     WorkspaceOperationResult.Outcome.NOT_FOUND,
                     WorkspaceOperationResult.Outcome.UNAVAILABLE,
-                    WorkspaceOperationResult.Outcome.FAILED)) {
+                    WorkspaceOperationResult.Outcome.FAILED,
+                    WorkspaceOperationResult.Outcome.VETOED)) {
                 workspaceService.forcedSwitchOutcome.set(outcome);
                 runPaletteQueryAndSubmit(holder[0], "workspace:switch:animation");
                 SwingUtilities.invokeAndWait(() -> {

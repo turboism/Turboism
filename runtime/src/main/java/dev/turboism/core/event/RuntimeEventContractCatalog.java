@@ -69,6 +69,7 @@ import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.sdk.ui.table.SceneTableHeaderClickEvent;
 import dev.turboism.sdk.ui.table.SceneTableItemOrderEvent;
 import dev.turboism.sdk.ui.table.SceneTableSnapshotEvent;
+import dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -124,7 +125,9 @@ public final class RuntimeEventContractCatalog {
             ShapeCopyPasteLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class,
             OwViewerLifecycleEvent.class,
-            DocumentArchiveLifecycleEvent.class);
+            DocumentArchiveLifecycleEvent.class,
+            WorkspaceLifecycleEvent.class,
+            WorkspaceLifecycleEvent.Family.class);
 
     // PerformanceSampleEvent is intentionally excluded: RuntimePerformanceEventPublisher already
     // throttles and coalesces samples at the source and carries per-window coalescedSamples counts.
@@ -223,7 +226,9 @@ public final class RuntimeEventContractCatalog {
             HostPanelSurfaceEvent.class,
             HostTableEvent.class,
             DocumentArchiveLifecycleEvent.class,
-            DocumentArchiveSettingsChangedEvent.class);
+            DocumentArchiveSettingsChangedEvent.class,
+            WorkspaceLifecycleEvent.class,
+            WorkspaceLifecycleEvent.Family.class);
 
     /**
      * Authoritative set of the 13 mutable object-state {@code Before} transform event types

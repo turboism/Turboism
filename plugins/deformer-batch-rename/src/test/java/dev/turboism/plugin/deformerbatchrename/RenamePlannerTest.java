@@ -132,6 +132,190 @@ class RenamePlannerTest {
         assertFalse(request.rows().get(1).selected());
     }
 
+    @Test
+    void ruleModeReplacesAcrossAllFourObjectTypesWithRegexAndCaseControl() {
+        var index = index(
+                List.of(parameter("ParamEyeL", "Eye_L_Open"), parameter("ParamMouth", "Mouth")),
+                List.of(part("PartEyeL", "Part_Eye_L")),
+                List.of(deformer("DefEyeL", "Warp_Eye_L", false, null, List.of())),
+                List.of(mesh("Mesh_Eye_L", "DefEyeL", "PartEyeL")));
+        var rule = new RenamePlanner.RuleConfig(
+                "_L", "_R", false, true, "", "", "", "", 0, 0, RenamePlanner.CaseMode.NONE);
+        var request = new RenamePlanner.PlanRequest(
+                RenamePlanner.Mode.RULE,
+                RenamePlanner.BaseNameMode.MINIMAL_COMMON,
+                EnumSet.allOf(RenamePlanner.TargetKind.class),
+                RenamePlanner.Scope.ALL,
+                rule,
+                true);
+        var result = RenamePlanner.plan(index, RenamePlanner.SelectionFilter.empty(), request);
+        assertFalse(result.hasError());
+        assertEquals(5, result.matchedCount());
+        assertEquals(4, result.changedCount());
+        assertEquals(4, result.rows().size());
+        assertEquals("Part_Eye_R", result.rows().get(0).target());
+        assertEquals("Warp_Eye_R", result.rows().get(1).target());
+        assertEquals("Mesh_Eye_R", result.rows().get(2).target());
+        assertEquals("Eye_R_Open", result.rows().get(3).target());
+
+        // Regex capture group replacement
+        var regexRule = new RenamePlanner.RuleConfig(
+                "^(Part|Warp|Mesh)_(.+)_L$",
+                "$1_Right_$2",
+                true,
+                true,
+                "",
+                "",
+                "",
+                "",
+                0,
+                0,
+                RenamePlanner.CaseMode.NONE);
+        var regexResult = RenamePlanner.plan(
+                index,
+                RenamePlanner.SelectionFilter.empty(),
+                new RenamePlanner.PlanRequest(
+                        RenamePlanner.Mode.RULE,
+                        RenamePlanner.BaseNameMode.MINIMAL_COMMON,
+                        EnumSet.of(RenamePlanner.TargetKind.PART, RenamePlanner.TargetKind.DEFORMER),
+                        RenamePlanner.Scope.ALL,
+                        regexRule,
+                        false));
+        assertFalse(regexResult.hasError());
+        assertEquals("Part_Right_Eye", regexResult.rows().get(0).target());
+        assertEquals("Warp_Right_Eye", regexResult.rows().get(1).target());
+    }
+
+    @Test
+    void ruleModeHandlesPrefixSuffixTrimCodePointsAndCaseTransforms() {
+        var index = index(List.of(), List.of(part("p1", "old_😀_hair_bak")), List.of(), List.of());
+        var rule = new RenamePlanner.RuleConfig(
+                "", "", false, true, "new_", "_v2", "old_", "_bak", 2, 0, RenamePlanner.CaseMode.TITLE);
+        var result = RenamePlanner.plan(
+                index,
+                RenamePlanner.SelectionFilter.empty(),
+                new RenamePlanner.PlanRequest(
+                        RenamePlanner.Mode.RULE,
+                        RenamePlanner.BaseNameMode.MINIMAL_COMMON,
+                        EnumSet.of(RenamePlanner.TargetKind.PART),
+                        RenamePlanner.Scope.ALL,
+                        rule,
+                        false));
+        assertFalse(result.hasError());
+        // "old_😀_hair_bak" -> removePrefix("old_") = "😀_hair_bak" -> removeSuffix("_bak") = "😀_hair"
+        // -> trimStart(2 code points: '😀' and '_') = "hair" -> addPrefix("new_") + addSuffix("_v2") = "new_hair_v2"
+        // -> TITLE = "New_Hair_V2"
+        assertEquals("New_Hair_V2", result.rows().get(0).target());
+    }
+
+    @Test
+    void ruleModeReportsInvalidRegexAndEmptyOrOverlongTargets() {
+        var index = index(List.of(), List.of(part("p1", "Hair")), List.of(), List.of());
+
+        // Invalid regex syntax
+        var badRegex = new RenamePlanner.RuleConfig(
+                "[unclosed", "x", true, true, "", "", "", "", 0, 0, RenamePlanner.CaseMode.NONE);
+        var badRegexResult = RenamePlanner.plan(
+                index,
+                RenamePlanner.SelectionFilter.empty(),
+                new RenamePlanner.PlanRequest(
+                        RenamePlanner.Mode.RULE,
+                        RenamePlanner.BaseNameMode.MINIMAL_COMMON,
+                        EnumSet.of(RenamePlanner.TargetKind.PART),
+                        RenamePlanner.Scope.ALL,
+                        badRegex,
+                        false));
+        assertTrue(badRegexResult.hasError());
+        assertTrue(badRegexResult.regexError().isPresent());
+
+        // Invalid regex replacement group reference
+        var badGroup = new RenamePlanner.RuleConfig(
+                "Hair", "$9", true, true, "", "", "", "", 0, 0, RenamePlanner.CaseMode.NONE);
+        var badGroupResult = RenamePlanner.plan(
+                index,
+                RenamePlanner.SelectionFilter.empty(),
+                new RenamePlanner.PlanRequest(
+                        RenamePlanner.Mode.RULE,
+                        RenamePlanner.BaseNameMode.MINIMAL_COMMON,
+                        EnumSet.of(RenamePlanner.TargetKind.PART),
+                        RenamePlanner.Scope.ALL,
+                        badGroup,
+                        false));
+        assertTrue(badGroupResult.hasError());
+        assertTrue(badGroupResult.regexError().isPresent());
+
+        // Empty target name after trimming
+        var emptyRule =
+                new RenamePlanner.RuleConfig("", "", false, true, "", "", "", "", 10, 0, RenamePlanner.CaseMode.NONE);
+        var emptyResult = RenamePlanner.plan(
+                index,
+                RenamePlanner.SelectionFilter.empty(),
+                new RenamePlanner.PlanRequest(
+                        RenamePlanner.Mode.RULE,
+                        RenamePlanner.BaseNameMode.MINIMAL_COMMON,
+                        EnumSet.of(RenamePlanner.TargetKind.PART),
+                        RenamePlanner.Scope.ALL,
+                        emptyRule,
+                        true));
+        assertTrue(emptyResult.hasError());
+        assertEquals(1, emptyResult.invalidCount());
+        assertEquals(
+                RenamePlanner.ValidationError.EMPTY_NAME,
+                emptyResult.rows().get(0).error());
+
+        // Overlong target name (>256 chars)
+        var longSuffix = "x".repeat(260);
+        var longRule = new RenamePlanner.RuleConfig(
+                "", "", false, true, "", longSuffix, "", "", 0, 0, RenamePlanner.CaseMode.NONE);
+        var longResult = RenamePlanner.plan(
+                index,
+                RenamePlanner.SelectionFilter.empty(),
+                new RenamePlanner.PlanRequest(
+                        RenamePlanner.Mode.RULE,
+                        RenamePlanner.BaseNameMode.MINIMAL_COMMON,
+                        EnumSet.of(RenamePlanner.TargetKind.PART),
+                        RenamePlanner.Scope.ALL,
+                        longRule,
+                        false));
+        assertTrue(longResult.hasError());
+        assertEquals(
+                RenamePlanner.ValidationError.TOO_LONG, longResult.rows().get(0).error());
+    }
+
+    @Test
+    void selectedScopeFiltersCandidatesBySelectionSummary() {
+        var index = index(
+                List.of(parameter("p1", "ParamA"), parameter("p2", "ParamB")),
+                List.of(part("part1", "PartA"), part("part2", "PartB")),
+                List.of(deformer("d1", "DefA", false, null, List.of()), deformer("d2", "DefB", false, null, List.of())),
+                List.of(mesh("m1", "d1", "part1"), mesh("m2", "d2", "part2")));
+        var summary = new dev.turboism.sdk.cubism.service.query.SelectionSummary(
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                List.of(new ParameterId("p1")),
+                List.of(new ArtMeshId("m2")),
+                List.of(new DeformerId("d1")),
+                List.of(new ModelObjectId("part2")));
+        var filter = RenamePlanner.SelectionFilter.fromSummary(summary, index);
+        var rule =
+                new RenamePlanner.RuleConfig("", "", false, true, "X_", "", "", "", 0, 0, RenamePlanner.CaseMode.NONE);
+        var result = RenamePlanner.plan(
+                index,
+                filter,
+                new RenamePlanner.PlanRequest(
+                        RenamePlanner.Mode.RULE,
+                        RenamePlanner.BaseNameMode.MINIMAL_COMMON,
+                        EnumSet.allOf(RenamePlanner.TargetKind.class),
+                        RenamePlanner.Scope.SELECTED,
+                        rule,
+                        false));
+        assertEquals(4, result.matchedCount());
+        assertEquals(
+                List.of("X_PartB", "X_DefA", "X_m2", "X_ParamA"),
+                result.rows().stream().map(RenamePlanner.UnifiedRow::target).toList());
+    }
+
     private static ModelNamingIndex index(
             List<ModelNamingIndex.ParameterEntry> parameters,
             List<ModelNamingIndex.PartEntry> parts,

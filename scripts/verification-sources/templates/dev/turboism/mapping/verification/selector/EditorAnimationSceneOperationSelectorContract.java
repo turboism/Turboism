@@ -76,6 +76,8 @@ public final class EditorAnimationSceneOperationSelectorContract {
             "cubism.editor-model.animation-file-content.add-scene",
             "cubism.editor-model.animation-file-content.delete-scene",
             "cubism.editor-model.scene-document.animation",
+            "cubism.editor-model.scene-document.set-width",
+            "cubism.editor-model.scene-document.set-height",
             "cubism.editor-model.scene-handler.create",
             "cubism.editor-model.scene-handler.basic-undo",
             "cubism.editor-model.scene-source.default-curve-type",

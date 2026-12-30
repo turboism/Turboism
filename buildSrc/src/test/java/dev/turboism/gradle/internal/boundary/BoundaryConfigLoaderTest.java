@@ -27,7 +27,7 @@ class BoundaryConfigLoaderTest {
         assertEquals(1000, ratchets.defaultMaxFileLines());
         assertEquals(36, ratchets.runtimeTopPackages().size());
         assertEquals(6, ratchets.moduleRatchets().size());
-        assertEquals(49, ratchets.deployablePlugins().size());
+        assertEquals(50, ratchets.deployablePlugins().size());
         assertEquals(4, ratchets.sharedPluginLibraries().size());
         long totalRuntimeLegacy = ratchets.runtimeTopPackages().values().stream()
                 .mapToLong(r -> r.legacyFileLimits().size())
@@ -45,7 +45,7 @@ class BoundaryConfigLoaderTest {
         assertEquals(1, ratchets.packageEdgeRatchets().size());
         assertEquals(3, ratchets.packageEdgeRatchets().get(":sdk").size());
         assertEquals(
-                Integer.valueOf(26),
+                Integer.valueOf(27),
                 ratchets.packageEdgeRatchets()
                         .get(":sdk")
                         .get("dev.turboism.sdk.cubism")
@@ -57,7 +57,7 @@ class BoundaryConfigLoaderTest {
                         .get("dev.turboism.sdk.cubism")
                         .maxIncoming());
         assertEquals(
-                Integer.valueOf(15),
+                Integer.valueOf(16),
                 ratchets.packageEdgeRatchets()
                         .get(":sdk")
                         .get("dev.turboism.sdk.cubism.model")
