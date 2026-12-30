@@ -560,22 +560,13 @@ public final class HookInstrumentation {
             int ri = 0;
             int out = 0;
             long lastSeq = -1L;
-            while (li < left.length && ri < right.length) {
-                final Entry next = left[li].sequence <= right[ri].sequence ? left[li++] : right[ri++];
-                if (next.sequence != lastSeq) {
-                    merged[out++] = next;
-                    lastSeq = next.sequence;
+            while (li < left.length || ri < right.length) {
+                final Entry next;
+                if (ri >= right.length || (li < left.length && left[li].sequence <= right[ri].sequence)) {
+                    next = left[li++];
+                } else {
+                    next = right[ri++];
                 }
-            }
-            while (li < left.length) {
-                final Entry next = left[li++];
-                if (next.sequence != lastSeq) {
-                    merged[out++] = next;
-                    lastSeq = next.sequence;
-                }
-            }
-            while (ri < right.length) {
-                final Entry next = right[ri++];
                 if (next.sequence != lastSeq) {
                     merged[out++] = next;
                     lastSeq = next.sequence;
@@ -601,10 +592,10 @@ public final class HookInstrumentation {
                 return null;
             }
 
-            final boolean mayChain = (hasExact && !hasPrefix && !hasWild && exact.length > 1)
-                    || (!hasExact && hasPrefix && !hasWild && prefix.length > 1)
-                    || (!hasExact && !hasPrefix && wild.length > 1)
-                    || ((hasExact ? 1 : 0) + (hasPrefix ? 1 : 0) + (hasWild ? 1 : 0) > 1);
+            final Entry[] single = hasExact && !hasPrefix && !hasWild
+                    ? exact
+                    : (!hasExact && hasPrefix && !hasWild ? prefix : (!hasExact && !hasPrefix ? wild : null));
+            final boolean mayChain = single == null || single.length > 1;
             final ReviewedMethodShape.DispatchChainScope chainScope = (mayChain && className != null && bytes != null)
                     ? ReviewedMethodShape.beginDispatchChain(className, bytes)
                     : null;
@@ -612,30 +603,8 @@ public final class HookInstrumentation {
             byte[] current = bytes;
             boolean modified = false;
             try {
-                if (hasExact && !hasPrefix && !hasWild) {
-                    for (final Entry entry : exact) {
-                        final byte[] next = invokeEntry(entry, module, loader, className, redefining, domain, current);
-                        if (next != null) {
-                            current = next;
-                            modified = true;
-                            if (chainScope != null) {
-                                chainScope.advance(current);
-                            }
-                        }
-                    }
-                } else if (!hasExact && hasPrefix && !hasWild) {
-                    for (final Entry entry : prefix) {
-                        final byte[] next = invokeEntry(entry, module, loader, className, redefining, domain, current);
-                        if (next != null) {
-                            current = next;
-                            modified = true;
-                            if (chainScope != null) {
-                                chainScope.advance(current);
-                            }
-                        }
-                    }
-                } else if (!hasExact && !hasPrefix) {
-                    for (final Entry entry : wild) {
+                if (single != null) {
+                    for (final Entry entry : single) {
                         final byte[] next = invokeEntry(entry, module, loader, className, redefining, domain, current);
                         if (next != null) {
                             current = next;

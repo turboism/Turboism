@@ -1,16 +1,12 @@
 package dev.turboism.adapter.cubism.optimization;
 
+import dev.turboism.adapter.bytecode.ClassfileMethodTable;
+import dev.turboism.adapter.bytecode.ClassfileMethodTable.MethodKey;
+import dev.turboism.adapter.bytecode.MethodShapeVisitor;
 import dev.turboism.mapping.verification.BytecodeContractTable;
-import java.io.ByteArrayInputStream;
-import java.io.DataInputStream;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -19,16 +15,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.LongAdder;
-import java.util.function.Consumer;
-import java.util.stream.Collectors;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ConstantDynamic;
-import org.objectweb.asm.Handle;
-import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.Type;
 
 /** Constant-pool-independent instruction, branch and handler identity for a reviewed native method. */
 public final class ReviewedMethodShape {
@@ -71,9 +61,6 @@ public final class ReviewedMethodShape {
 
     /** Identity of one class inspection: byte length, 64-bit fingerprint, and expected owner. */
     private record ClassKey(int byteLength, long fastDigest64, String owner) {}
-
-    /** Identity of one method within a parsed classfile. */
-    private record MethodId(String name, String descriptor) {}
 
     /**
      * Thread-local scope for a single chained transformer dispatch on one host class.
@@ -153,7 +140,7 @@ public final class ReviewedMethodShape {
                 originalTable = ClassfileMethodTable.parse(originalBytes);
             }
             final ClassfileMethodTable currentTable = ClassfileMethodTable.parse(bytes);
-            final Set<MethodId> modified =
+            final Set<MethodKey> modified =
                     ClassfileMethodTable.diffModifiedMethods(originalBytes, originalTable, bytes, currentTable);
             if (modified == null) {
                 invalidated = true;
@@ -199,21 +186,21 @@ public final class ReviewedMethodShape {
         private static final List<String> ABSENT_SHAPE = List.of();
 
         private final String owner;
-        private final Map<MethodId, List<String>> shapes;
-        private final Set<MethodId> modifiedMethods;
+        private final Map<MethodKey, List<String>> shapes;
+        private final Set<MethodKey> modifiedMethods;
         private final byte[] overlayBytes;
-        private final ConcurrentHashMap<MethodId, List<String>> parsedModifiedShapes;
+        private final ConcurrentHashMap<MethodKey, List<String>> parsedModifiedShapes;
 
-        private ClassShapes(final String owner, final Map<MethodId, List<String>> shapes) {
+        private ClassShapes(final String owner, final Map<MethodKey, List<String>> shapes) {
             this(owner, shapes, null, null, null);
         }
 
         private ClassShapes(
                 final String owner,
-                final Map<MethodId, List<String>> shapes,
-                final Set<MethodId> modifiedMethods,
+                final Map<MethodKey, List<String>> shapes,
+                final Set<MethodKey> modifiedMethods,
                 final byte[] overlayBytes,
-                final ConcurrentHashMap<MethodId, List<String>> parsedModifiedShapes) {
+                final ConcurrentHashMap<MethodKey, List<String>> parsedModifiedShapes) {
             this.owner = owner;
             this.shapes = shapes;
             this.modifiedMethods = modifiedMethods;
@@ -225,7 +212,7 @@ public final class ReviewedMethodShape {
             return new ClassShapes(owner, Map.of());
         }
 
-        private ClassShapes withModifiedOverlay(final Set<MethodId> modified, final byte[] currentBytes) {
+        private ClassShapes withModifiedOverlay(final Set<MethodKey> modified, final byte[] currentBytes) {
             return new ClassShapes(owner, shapes, modified, currentBytes, new ConcurrentHashMap<>(modified.size()));
         }
 
@@ -250,7 +237,7 @@ public final class ReviewedMethodShape {
             if (methodName == null || descriptor == null) {
                 return null;
             }
-            final MethodId id = new MethodId(methodName, descriptor);
+            final MethodKey id = new MethodKey(methodName, descriptor);
             if (modifiedMethods != null && modifiedMethods.contains(id)) {
                 final List<String> cached = parsedModifiedShapes.computeIfAbsent(id, key -> {
                     final List<String> parsed = parseSingleMethod(
@@ -800,8 +787,8 @@ public final class ReviewedMethodShape {
         if (!owner.equals(reader.getClassName())) {
             return ClassShapes.empty(owner);
         }
-        final Set<MethodId> seen = new HashSet<>();
-        final Map<MethodId, List<String>> shapes = new HashMap<>();
+        final Set<MethodKey> seen = new HashSet<>();
+        final Map<MethodKey, List<String>> shapes = new HashMap<>();
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9) {
                     @Override
@@ -811,7 +798,7 @@ public final class ReviewedMethodShape {
                             final String desc,
                             final String signature,
                             final String[] exceptions) {
-                        final MethodId methodId = new MethodId(name, desc);
+                        final MethodKey methodId = new MethodKey(name, desc);
                         if (!seen.add(methodId)) {
                             // Duplicate (name, descriptor) in the same classfile fails closed to null.
                             shapes.remove(methodId);
@@ -820,7 +807,7 @@ public final class ReviewedMethodShape {
                         if ((access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
                             return null;
                         }
-                        return new ShapeMethodVisitor(access, shape -> shapes.put(methodId, shape));
+                        return new MethodShapeVisitor(access, shape -> shapes.put(methodId, shape));
                     }
                 },
                 ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
@@ -851,468 +838,11 @@ public final class ReviewedMethodShape {
                         if (count[0] > 1 || (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
                             return null;
                         }
-                        return new ShapeMethodVisitor(access, results::add);
+                        return new MethodShapeVisitor(access, results::add);
                     }
                 },
                 ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return count[0] == 1 && results.size() == 1 ? results.get(0) : null;
-    }
-
-    /**
-     * Minimal, zero-ASM, fail-closed binary classfile method-table index used inside a
-     * {@link DispatchChainScope} to identify which methods changed between the original classfile
-     * and an intermediate rewritten classfile.
-     */
-    private static final class ClassfileMethodTable {
-        private static final int CLASS_MAGIC = 0xCAFEBABE;
-        private static final int CONSTANT_POOL_START = 10;
-
-        private final String className;
-        private final int cpCount;
-        private final int cpEnd;
-        private final int bsmCount;
-        private final int bsmDataStart;
-        private final int bsmDataEnd;
-        private final Map<MethodId, MethodSlice> methods;
-
-        private record MethodSlice(
-                int accessFlags, boolean hasCode, int codeStart, int exTableEnd, boolean duplicate) {}
-
-        private ClassfileMethodTable(
-                final String className,
-                final int cpCount,
-                final int cpEnd,
-                final int bsmCount,
-                final int bsmDataStart,
-                final int bsmDataEnd,
-                final Map<MethodId, MethodSlice> methods) {
-            this.className = className;
-            this.cpCount = cpCount;
-            this.cpEnd = cpEnd;
-            this.bsmCount = bsmCount;
-            this.bsmDataStart = bsmDataStart;
-            this.bsmDataEnd = bsmDataEnd;
-            this.methods = methods;
-        }
-
-        private static Set<MethodId> diffModifiedMethods(
-                final byte[] originalBytes,
-                final ClassfileMethodTable orig,
-                final byte[] currentBytes,
-                final ClassfileMethodTable curr) {
-            if (orig == null || curr == null) {
-                return null;
-            }
-            if (!orig.className.equals(curr.className)) {
-                return null;
-            }
-            if (curr.cpCount < orig.cpCount || curr.cpEnd < orig.cpEnd) {
-                return null;
-            }
-            if (!Arrays.equals(
-                    originalBytes, CONSTANT_POOL_START, orig.cpEnd, currentBytes, CONSTANT_POOL_START, orig.cpEnd)) {
-                return null;
-            }
-            if (orig.bsmCount > 0) {
-                final int origBsmLen = orig.bsmDataEnd - orig.bsmDataStart;
-                if (curr.bsmCount < orig.bsmCount
-                        || curr.bsmDataEnd - curr.bsmDataStart < origBsmLen
-                        || !Arrays.equals(
-                                originalBytes,
-                                orig.bsmDataStart,
-                                orig.bsmDataEnd,
-                                currentBytes,
-                                curr.bsmDataStart,
-                                curr.bsmDataStart + origBsmLen)) {
-                    return null;
-                }
-            }
-            final Set<MethodId> modified = new HashSet<>();
-            for (final Map.Entry<MethodId, MethodSlice> entry : curr.methods.entrySet()) {
-                final MethodId id = entry.getKey();
-                final MethodSlice currSlice = entry.getValue();
-                final MethodSlice origSlice = orig.methods.get(id);
-                if (origSlice == null
-                        || currSlice.duplicate
-                        || origSlice.duplicate
-                        || currSlice.accessFlags != origSlice.accessFlags
-                        || currSlice.hasCode != origSlice.hasCode) {
-                    modified.add(id);
-                } else if (currSlice.hasCode
-                        && !Arrays.equals(
-                                originalBytes,
-                                origSlice.codeStart,
-                                origSlice.exTableEnd,
-                                currentBytes,
-                                currSlice.codeStart,
-                                currSlice.exTableEnd)) {
-                    modified.add(id);
-                }
-            }
-            for (final MethodId id : orig.methods.keySet()) {
-                if (!curr.methods.containsKey(id)) {
-                    modified.add(id);
-                }
-            }
-            return modified;
-        }
-
-        private static ClassfileMethodTable parse(final byte[] bytes) {
-            if (bytes == null || bytes.length < CONSTANT_POOL_START) {
-                return null;
-            }
-            if (readInt(bytes, 0) != CLASS_MAGIC) {
-                return null;
-            }
-            final int cpCount = readU2(bytes, 8);
-            if (cpCount < 1) {
-                return null;
-            }
-            final int[] cpOffsets = new int[cpCount];
-            final byte[] cpTags = new byte[cpCount];
-            int pos = CONSTANT_POOL_START;
-            for (int i = 1; i < cpCount; i++) {
-                if (pos >= bytes.length) {
-                    return null;
-                }
-                final int tag = bytes[pos] & 0xFF;
-                cpTags[i] = (byte) tag;
-                cpOffsets[i] = pos + 1;
-                pos++;
-                switch (tag) {
-                    case 1 -> { // CONSTANT_Utf8
-                        if (pos + 2 > bytes.length) return null;
-                        final int len = readU2(bytes, pos);
-                        pos += 2 + len;
-                    }
-                    case 3, 4, 9, 10, 11, 12, 17, 18 -> pos += 4;
-                    case 5, 6 -> { // CONSTANT_Long, CONSTANT_Double occupy 2 slots
-                        pos += 8;
-                        i++;
-                        if (i >= cpCount) return null;
-                    }
-                    case 7, 8, 16, 19, 20 -> pos += 2;
-                    case 15 -> pos += 3;
-                    default -> {
-                        return null;
-                    }
-                }
-                if (pos > bytes.length) {
-                    return null;
-                }
-            }
-            final int cpEnd = pos;
-            if (pos + 8 > bytes.length) {
-                return null;
-            }
-            final int thisClassIndex = readU2(bytes, pos + 2);
-            final String className = readClassName(bytes, cpTags, cpOffsets, cpCount, thisClassIndex);
-            if (className == null) {
-                return null;
-            }
-            final int interfacesCount = readU2(bytes, pos + 6);
-            pos += 8 + interfacesCount * 2;
-            if (pos + 2 > bytes.length) {
-                return null;
-            }
-            // Skip fields
-            final int fieldsCount = readU2(bytes, pos);
-            pos += 2;
-            for (int i = 0; i < fieldsCount; i++) {
-                if (pos + 8 > bytes.length) return null;
-                final int attrCount = readU2(bytes, pos + 6);
-                pos += 8;
-                pos = skipAttributes(bytes, pos, attrCount);
-                if (pos < 0) return null;
-            }
-            // Parse methods
-            if (pos + 2 > bytes.length) {
-                return null;
-            }
-            final int methodsCount = readU2(bytes, pos);
-            pos += 2;
-            final Map<MethodId, MethodSlice> methods = new HashMap<>(Math.max(4, methodsCount * 2));
-            for (int i = 0; i < methodsCount; i++) {
-                if (pos + 8 > bytes.length) return null;
-                final int accessFlags = readU2(bytes, pos);
-                final int nameIndex = readU2(bytes, pos + 2);
-                final int descIndex = readU2(bytes, pos + 4);
-                final int attrCount = readU2(bytes, pos + 6);
-                pos += 8;
-                final String name = readUtf8(bytes, cpTags, cpOffsets, cpCount, nameIndex);
-                final String desc = readUtf8(bytes, cpTags, cpOffsets, cpCount, descIndex);
-                if (name == null || desc == null) {
-                    return null;
-                }
-                boolean hasCode = false;
-                int codeStart = 0;
-                int exTableEnd = 0;
-                for (int a = 0; a < attrCount; a++) {
-                    if (pos + 6 > bytes.length) return null;
-                    final int attrNameIndex = readU2(bytes, pos);
-                    final int attrLength = readInt(bytes, pos + 2);
-                    pos += 6;
-                    if (attrLength < 0 || pos + attrLength > bytes.length) return null;
-                    if (!hasCode && utf8EqualsAscii(bytes, cpTags, cpOffsets, cpCount, attrNameIndex, "Code")) {
-                        if (attrLength < 10) return null;
-                        final int codeLength = readInt(bytes, pos + 4);
-                        if (codeLength < 0 || 8 + codeLength + 2 > attrLength) return null;
-                        final int exTableOffset = pos + 8 + codeLength;
-                        final int exTableLength = readU2(bytes, exTableOffset);
-                        final int exEnd = exTableOffset + 2 + exTableLength * 8;
-                        if (exEnd > pos + attrLength) return null;
-                        hasCode = true;
-                        codeStart = pos + 8;
-                        exTableEnd = exEnd;
-                    }
-                    pos += attrLength;
-                }
-                final MethodId id = new MethodId(name, desc);
-                final MethodSlice existing = methods.get(id);
-                if (existing != null) {
-                    methods.put(id, new MethodSlice(accessFlags, hasCode, codeStart, exTableEnd, true));
-                } else {
-                    methods.put(id, new MethodSlice(accessFlags, hasCode, codeStart, exTableEnd, false));
-                }
-            }
-            // Scan class attributes for BootstrapMethods
-            if (pos + 2 > bytes.length) {
-                return null;
-            }
-            final int classAttrCount = readU2(bytes, pos);
-            pos += 2;
-            int bsmCount = 0;
-            int bsmDataStart = 0;
-            int bsmDataEnd = 0;
-            for (int a = 0; a < classAttrCount; a++) {
-                if (pos + 6 > bytes.length) return null;
-                final int attrNameIndex = readU2(bytes, pos);
-                final int attrLength = readInt(bytes, pos + 2);
-                pos += 6;
-                if (attrLength < 0 || pos + attrLength > bytes.length) return null;
-                if (utf8EqualsAscii(bytes, cpTags, cpOffsets, cpCount, attrNameIndex, "BootstrapMethods")) {
-                    if (attrLength < 2) return null;
-                    bsmCount = readU2(bytes, pos);
-                    bsmDataStart = pos + 2;
-                    bsmDataEnd = pos + attrLength;
-                }
-                pos += attrLength;
-            }
-            return new ClassfileMethodTable(className, cpCount, cpEnd, bsmCount, bsmDataStart, bsmDataEnd, methods);
-        }
-
-        private static int skipAttributes(final byte[] bytes, int pos, final int count) {
-            for (int i = 0; i < count; i++) {
-                if (pos + 6 > bytes.length) return -1;
-                final int len = readInt(bytes, pos + 2);
-                pos += 6;
-                if (len < 0 || pos + len > bytes.length) return -1;
-                pos += len;
-            }
-            return pos;
-        }
-
-        private static String readClassName(
-                final byte[] bytes,
-                final byte[] cpTags,
-                final int[] cpOffsets,
-                final int cpCount,
-                final int classIndex) {
-            if (classIndex <= 0 || classIndex >= cpCount || cpTags[classIndex] != 7) {
-                return null;
-            }
-            final int nameIndex = readU2(bytes, cpOffsets[classIndex]);
-            return readUtf8(bytes, cpTags, cpOffsets, cpCount, nameIndex);
-        }
-
-        private static boolean utf8EqualsAscii(
-                final byte[] bytes,
-                final byte[] cpTags,
-                final int[] cpOffsets,
-                final int cpCount,
-                final int index,
-                final String ascii) {
-            if (index <= 0 || index >= cpCount || cpTags[index] != 1) {
-                return false;
-            }
-            final int off = cpOffsets[index];
-            final int len = readU2(bytes, off);
-            if (len != ascii.length()) {
-                return false;
-            }
-            final int dataOff = off + 2;
-            for (int i = 0; i < len; i++) {
-                if ((bytes[dataOff + i] & 0xFF) != ascii.charAt(i)) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        private static String readUtf8(
-                final byte[] bytes, final byte[] cpTags, final int[] cpOffsets, final int cpCount, final int index) {
-            if (index <= 0 || index >= cpCount || cpTags[index] != 1) {
-                return null;
-            }
-            final int off = cpOffsets[index];
-            final int len = readU2(bytes, off);
-            final int dataOff = off + 2;
-            for (int i = 0; i < len; i++) {
-                if (bytes[dataOff + i] < 0) {
-                    try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes, off, 2 + len))) {
-                        return in.readUTF();
-                    } catch (IOException ignored) {
-                        return null;
-                    }
-                }
-            }
-            return new String(bytes, dataOff, len, StandardCharsets.ISO_8859_1);
-        }
-
-        private static int readU2(final byte[] bytes, final int offset) {
-            return ((bytes[offset] & 0xFF) << 8) | (bytes[offset + 1] & 0xFF);
-        }
-
-        private static int readInt(final byte[] bytes, final int offset) {
-            return ((bytes[offset] & 0xFF) << 24)
-                    | ((bytes[offset + 1] & 0xFF) << 16)
-                    | ((bytes[offset + 2] & 0xFF) << 8)
-                    | (bytes[offset + 3] & 0xFF);
-        }
-    }
-
-    private static final class ShapeMethodVisitor extends MethodVisitor {
-
-        private final int access;
-        private final Consumer<List<String>> sink;
-        private final List<String> ops = new ArrayList<>();
-        private final IdentityHashMap<Label, Integer> positions = new IdentityHashMap<>();
-        private final List<Jump> jumps = new ArrayList<>();
-        private final List<Switch> switches = new ArrayList<>();
-        private final List<Handler> handlers = new ArrayList<>();
-
-        private ShapeMethodVisitor(final int access, final Consumer<List<String>> sink) {
-            super(Opcodes.ASM9);
-            this.access = access;
-            this.sink = sink;
-        }
-
-        @Override
-        public void visitLabel(final Label label) {
-            positions.put(label, ops.size());
-        }
-
-        @Override
-        public void visitInsn(final int op) {
-            ops.add("op:" + op);
-        }
-
-        @Override
-        public void visitIntInsn(final int op, final int operand) {
-            ops.add("int:" + op + ":" + operand);
-        }
-
-        @Override
-        public void visitVarInsn(final int op, final int variable) {
-            ops.add("var:" + op + ":" + variable);
-        }
-
-        @Override
-        public void visitTypeInsn(final int op, final String type) {
-            ops.add("type:" + op + ":" + encode(type));
-        }
-
-        @Override
-        public void visitFieldInsn(final int op, final String type, final String field, final String desc) {
-            ops.add("field:" + op + ":" + encode(type) + ":" + encode(field) + ":" + encode(desc));
-        }
-
-        @Override
-        public void visitMethodInsn(
-                final int op, final String type, final String method, final String desc, final boolean itf) {
-            ops.add(call(op, type, method, desc, itf));
-        }
-
-        @Override
-        public void visitLdcInsn(final Object value) {
-            ops.add("ldc:" + encode(constant(value)));
-        }
-
-        @Override
-        public void visitIincInsn(final int variable, final int increment) {
-            ops.add("inc:" + variable + ":" + increment);
-        }
-
-        @Override
-        public void visitJumpInsn(final int op, final Label label) {
-            jumps.add(new Jump(ops.size(), op, label));
-            ops.add("jump");
-        }
-
-        @Override
-        public void visitTableSwitchInsn(final int min, final int max, final Label fallback, final Label... targets) {
-            final int[] keys = new int[targets.length];
-            for (int i = 0; i < keys.length; i++) {
-                keys[i] = min + i;
-            }
-            switches.add(new Switch(ops.size(), "table:" + min + ":" + max, keys, fallback, targets.clone()));
-            ops.add("switch");
-        }
-
-        @Override
-        public void visitLookupSwitchInsn(final Label fallback, final int[] keys, final Label[] targets) {
-            switches.add(new Switch(ops.size(), "lookup", keys.clone(), fallback, targets.clone()));
-            ops.add("switch");
-        }
-
-        @Override
-        public void visitInvokeDynamicInsn(
-                final String name, final String desc, final Handle bootstrap, final Object... args) {
-            ops.add("dynamic:" + encode(name) + ":" + encode(desc) + ":" + encode(constant(bootstrap)) + ":"
-                    + constants(args));
-        }
-
-        @Override
-        public void visitMultiANewArrayInsn(final String desc, final int dimensions) {
-            ops.add("multiarray:" + encode(desc) + ":" + dimensions);
-        }
-
-        @Override
-        public void visitTryCatchBlock(final Label start, final Label end, final Label target, final String type) {
-            handlers.add(new Handler(start, end, target, type));
-        }
-
-        private int at(final Label label) {
-            final Integer value = positions.get(label);
-            if (value == null) {
-                throw new IllegalArgumentException("unresolved native method label");
-            }
-            return value;
-        }
-
-        @Override
-        public void visitEnd() {
-            for (final Jump jump : jumps) {
-                ops.set(jump.index(), "jump:" + jump.opcode() + ":" + at(jump.target()));
-            }
-            for (final Switch branch : switches) {
-                final String targets = Arrays.stream(branch.targets())
-                        .map(label -> Integer.toString(at(label)))
-                        .collect(Collectors.joining(","));
-                ops.set(
-                        branch.index(),
-                        "switch:" + branch.kind() + ":" + Arrays.toString(branch.keys()) + ":" + at(branch.fallback())
-                                + ":" + targets);
-            }
-            final List<String> result = new ArrayList<>();
-            result.add("access:" + access);
-            result.addAll(ops);
-            for (final Handler handler : handlers) {
-                result.add("handler:" + at(handler.start()) + ":" + at(handler.end()) + ":" + at(handler.target()) + ":"
-                        + encode(handler.type()));
-            }
-            sink.accept(List.copyOf(result));
-        }
     }
 
     /**
@@ -1325,43 +855,6 @@ public final class ReviewedMethodShape {
      * @return {@code true} if invokes special succeeds
      */
     public static boolean invokesSpecial(List<String> shape, String owner, String name, String descriptor) {
-        return shape.contains(call(Opcodes.INVOKESPECIAL, owner, name, descriptor, false));
+        return shape.contains(MethodShapeVisitor.callToken(Opcodes.INVOKESPECIAL, owner, name, descriptor, false));
     }
-
-    private static String call(int op, String type, String method, String desc, boolean itf) {
-        return "call:" + op + ":" + encode(type) + ":" + encode(method) + ":" + encode(desc) + ":" + itf;
-    }
-
-    private static String encode(String text) {
-        return text == null ? "~" : Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private static String constants(Object[] values) {
-        return Arrays.stream(values).map(value -> encode(constant(value))).collect(Collectors.joining(","));
-    }
-
-    private static String constant(Object value) {
-        if (value instanceof String text) return "string:" + encode(text);
-        if (value instanceof Float number) return "float:" + Integer.toHexString(Float.floatToRawIntBits(number));
-        if (value instanceof Double number) return "double:" + Long.toHexString(Double.doubleToRawLongBits(number));
-        if (value instanceof Integer || value instanceof Long)
-            return value.getClass().getName() + ":" + value;
-        if (value instanceof Type type) return "type:" + encode(type.getDescriptor());
-        if (value instanceof Handle handle)
-            return "handle:" + handle.getTag() + ":" + encode(handle.getOwner()) + ":" + encode(handle.getName()) + ":"
-                    + encode(handle.getDesc()) + ":" + handle.isInterface();
-        if (value instanceof ConstantDynamic dynamic) {
-            Object[] args = new Object[dynamic.getBootstrapMethodArgumentCount()];
-            for (int i = 0; i < args.length; i++) args[i] = dynamic.getBootstrapMethodArgument(i);
-            return "constantDynamic:" + encode(dynamic.getName()) + ":" + encode(dynamic.getDescriptor()) + ":"
-                    + encode(constant(dynamic.getBootstrapMethod())) + ":" + constants(args);
-        }
-        throw new IllegalArgumentException("unsupported native classfile constant");
-    }
-
-    private record Jump(int index, int opcode, Label target) {}
-
-    private record Switch(int index, String kind, int[] keys, Label fallback, Label[] targets) {}
-
-    private record Handler(Label start, Label end, Label target, String type) {}
 }
