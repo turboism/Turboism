@@ -208,6 +208,46 @@
         "descriptor": "()Z"
       } ]
     },
+    "cubism.appCtrlImpl.ui.tempSnapshot.controller": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;I)V"
+      }, {
+        "memberKind": "method",
+        "name": "b",
+        "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;I)V"
+      } ]
+    },
+    "cubism.appCtrlImpl.ui.tempSnapshot.data": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "()Ljava/util/List;"
+      }, {
+        "memberKind": "method",
+        "name": "b",
+        "descriptor": "()Z"
+      }, {
+        "memberKind": "method",
+        "name": "c",
+        "descriptor": "()I"
+      } ]
+    },
+    "cubism.appCtrlImpl.ui.tempSnapshot.slotEntry": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "()Lcom/live2d/graphics3d/geometry/GImageEntity;"
+      }, {
+        "memberKind": "method",
+        "name": "b",
+        "descriptor": "()Lcom/live2d/graphics3d/texture/GTexture2D;"
+      } ]
+    },
     "cubism.doc.ACEditMode": {
       "expectedSuperName": "java/lang/Object",
       "requiredMembers": [ {

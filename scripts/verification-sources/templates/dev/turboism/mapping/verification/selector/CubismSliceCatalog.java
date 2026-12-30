@@ -2118,6 +2118,154 @@ public final class CubismSliceCatalog {
             "${record:cubism-5.3.05-workspace-control.json:adapterSliceId}",
             "${record:cubism-5.3.05-workspace-control.json:profileId}");
 
+    private static final Candidate C_TEMP_SNAPSHOT_5_0_00 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.0.00-temp-snapshot.json:cubismVersion}",
+            "cubism-5.0.00-temp-snapshot.json",
+            "${record:cubism-5.0.00-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.0.00-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.0.00-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_0_01 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.0.01-temp-snapshot.json:cubismVersion}",
+            "cubism-5.0.01-temp-snapshot.json",
+            "${record:cubism-5.0.01-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.0.01-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.0.01-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_0_02 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.0.02-temp-snapshot.json:cubismVersion}",
+            "cubism-5.0.02-temp-snapshot.json",
+            "${record:cubism-5.0.02-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.0.02-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.0.02-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_0_03 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.0.03-temp-snapshot.json:cubismVersion}",
+            "cubism-5.0.03-temp-snapshot.json",
+            "${record:cubism-5.0.03-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.0.03-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.0.03-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_0_04 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.0.04-temp-snapshot.json:cubismVersion}",
+            "cubism-5.0.04-temp-snapshot.json",
+            "${record:cubism-5.0.04-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.0.04-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.0.04-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_0_05 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.0.05-temp-snapshot.json:cubismVersion}",
+            "cubism-5.0.05-temp-snapshot.json",
+            "${record:cubism-5.0.05-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.0.05-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.0.05-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_0_06 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.0.06-temp-snapshot.json:cubismVersion}",
+            "cubism-5.0.06-temp-snapshot.json",
+            "${record:cubism-5.0.06-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.0.06-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.0.06-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_1_00 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.1.00-temp-snapshot.json:cubismVersion}",
+            "cubism-5.1.00-temp-snapshot.json",
+            "${record:cubism-5.1.00-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.1.00-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.1.00-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_1_01 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.1.01-temp-snapshot.json:cubismVersion}",
+            "cubism-5.1.01-temp-snapshot.json",
+            "${record:cubism-5.1.01-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.1.01-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.1.01-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_1_02 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.1.02-temp-snapshot.json:cubismVersion}",
+            "cubism-5.1.02-temp-snapshot.json",
+            "${record:cubism-5.1.02-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.1.02-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.1.02-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_1_03 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.1.03-temp-snapshot.json:cubismVersion}",
+            "cubism-5.1.03-temp-snapshot.json",
+            "${record:cubism-5.1.03-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.1.03-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.1.03-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_2_00 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.2.00-temp-snapshot.json:cubismVersion}",
+            "cubism-5.2.00-temp-snapshot.json",
+            "${record:cubism-5.2.00-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.2.00-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.2.00-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_2_01 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.2.01-temp-snapshot.json:cubismVersion}",
+            "cubism-5.2.01-temp-snapshot.json",
+            "${record:cubism-5.2.01-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.2.01-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.2.01-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_2_02 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.2.02-temp-snapshot.json:cubismVersion}",
+            "cubism-5.2.02-temp-snapshot.json",
+            "${record:cubism-5.2.02-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.2.02-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.2.02-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_2_03 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.2.03-temp-snapshot.json:cubismVersion}",
+            "cubism-5.2.03-temp-snapshot.json",
+            "${record:cubism-5.2.03-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.2.03-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.2.03-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_3_00 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.3.00-temp-snapshot.json:cubismVersion}",
+            "cubism-5.3.00-temp-snapshot.json",
+            "${record:cubism-5.3.00-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.3.00-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.3.00-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_3_01 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.3.01-temp-snapshot.json:cubismVersion}",
+            "cubism-5.3.01-temp-snapshot.json",
+            "${record:cubism-5.3.01-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.3.01-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.3.01-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_3_02 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.3.02-temp-snapshot.json:cubismVersion}",
+            "cubism-5.3.02-temp-snapshot.json",
+            "${record:cubism-5.3.02-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.3.02-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.3.02-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_3_03 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.3.03-temp-snapshot.json:cubismVersion}",
+            "cubism-5.3.03-temp-snapshot.json",
+            "${record:cubism-5.3.03-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.3.03-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.3.03-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_3_04 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.3.04-temp-snapshot.json:cubismVersion}",
+            "cubism-5.3.04-temp-snapshot.json",
+            "${record:cubism-5.3.04-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.3.04-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.3.04-temp-snapshot.json:profileId}");
+    private static final Candidate C_TEMP_SNAPSHOT_5_3_05 = new Candidate(
+            "temp-snapshot",
+            "${record:cubism-5.3.05-temp-snapshot.json:cubismVersion}",
+            "cubism-5.3.05-temp-snapshot.json",
+            "${record:cubism-5.3.05-temp-snapshot.json:verificationId}",
+            "${record:cubism-5.3.05-temp-snapshot.json:adapterSliceId}",
+            "${record:cubism-5.3.05-temp-snapshot.json:profileId}");
+
     private static final Candidate C_DEFORM_BRUSH_5_0_00 = new Candidate(
             "deform-brush",
             "${record:cubism-5.0.00-deform-brush.json:cubismVersion}",
@@ -3895,6 +4043,29 @@ public final class CubismSliceCatalog {
         C_EDITOR_COMMAND_MODELING_5_3_05
     };
 
+    private static final Candidate[] CANDIDATES_TEMP_SNAPSHOT = {
+        C_TEMP_SNAPSHOT_5_0_00,
+        C_TEMP_SNAPSHOT_5_0_01,
+        C_TEMP_SNAPSHOT_5_0_02,
+        C_TEMP_SNAPSHOT_5_0_03,
+        C_TEMP_SNAPSHOT_5_0_04,
+        C_TEMP_SNAPSHOT_5_0_05,
+        C_TEMP_SNAPSHOT_5_0_06,
+        C_TEMP_SNAPSHOT_5_1_00,
+        C_TEMP_SNAPSHOT_5_1_01,
+        C_TEMP_SNAPSHOT_5_1_02,
+        C_TEMP_SNAPSHOT_5_1_03,
+        C_TEMP_SNAPSHOT_5_2_00,
+        C_TEMP_SNAPSHOT_5_2_01,
+        C_TEMP_SNAPSHOT_5_2_02,
+        C_TEMP_SNAPSHOT_5_2_03,
+        C_TEMP_SNAPSHOT_5_3_00,
+        C_TEMP_SNAPSHOT_5_3_01,
+        C_TEMP_SNAPSHOT_5_3_02,
+        C_TEMP_SNAPSHOT_5_3_03,
+        C_TEMP_SNAPSHOT_5_3_04,
+        C_TEMP_SNAPSHOT_5_3_05,
+    };
     private static final Candidate[] CANDIDATES_DEFORM_BRUSH = {
         C_DEFORM_BRUSH_5_0_00,
         C_DEFORM_BRUSH_5_0_01,
@@ -3964,6 +4135,7 @@ public final class CubismSliceCatalog {
         index.put("project-workspace", CANDIDATES_PROJECT_WORKSPACE);
         index.put("protected-export", CANDIDATES_PROTECTED_EXPORT);
         index.put("shape-copy-paste", CANDIDATES_SHAPE_COPY_PASTE);
+        index.put("temp-snapshot", CANDIDATES_TEMP_SNAPSHOT);
         index.put("ui-bounding-box-overlay", CANDIDATES_UI_BOUNDING_BOX_OVERLAY);
         index.put("ui-control-appearance", CANDIDATES_UI_CONTROL_APPEARANCE);
         index.put("ui-embedded-panel", CANDIDATES_UI_EMBEDDED_PANEL);

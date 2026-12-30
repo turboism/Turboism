@@ -447,7 +447,23 @@ public enum EditorCommand {
     /** Palette move here option. */
     PALETTE_MOVE_HERE(ReviewedVersions.since("5.3.04")),
     /** Palette set move target option. */
-    PALETTE_SET_MOVE_TARGET(ReviewedVersions.since("5.3.04"));
+    PALETTE_SET_MOVE_TARGET(ReviewedVersions.since("5.3.04")),
+    /** Save temporary snapshot slot 0 option. */
+    SAVE_TEMP_SNAP_SHOT_0(ReviewedVersions.since("5.0.00")),
+    /** Save temporary snapshot slot 1 option. */
+    SAVE_TEMP_SNAP_SHOT_1(ReviewedVersions.since("5.0.00")),
+    /** Save temporary snapshot slot 2 option. */
+    SAVE_TEMP_SNAP_SHOT_2(ReviewedVersions.since("5.0.00")),
+    /** Save temporary snapshot slot 3 option. */
+    SAVE_TEMP_SNAP_SHOT_3(ReviewedVersions.since("5.0.00")),
+    /** Show or toggle temporary snapshot slot 0 option. */
+    SHOW_TEMP_SNAP_SHOT_0(ReviewedVersions.since("5.0.00")),
+    /** Show or toggle temporary snapshot slot 1 option. */
+    SHOW_TEMP_SNAP_SHOT_1(ReviewedVersions.since("5.0.00")),
+    /** Show or toggle temporary snapshot slot 2 option. */
+    SHOW_TEMP_SNAP_SHOT_2(ReviewedVersions.since("5.0.00")),
+    /** Show or toggle temporary snapshot slot 3 option. */
+    SHOW_TEMP_SNAP_SHOT_3(ReviewedVersions.since("5.0.00"));
 
     private final Set<String> supportedVersions;
 

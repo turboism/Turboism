@@ -117,6 +117,10 @@ public final class SliceRegistry {
     public static final SliceDescriptor STATUS_BAR = new SliceDescriptor(
             StatusBarVerificationManifest.ADAPTER_SLICE_ID, StatusBarVerificationManifest::forArtifact);
 
+    /** Modeling-view temporary snapshot slice descriptor. */
+    public static final SliceDescriptor TEMP_SNAPSHOT = new SliceDescriptor(
+            TempSnapshotVerificationManifest.ADAPTER_SLICE_ID, TempSnapshotVerificationManifest::forArtifact);
+
     /** Top menu slice descriptor. */
     public static final SliceDescriptor TOP_MENU =
             new SliceDescriptor(TopMenuVerificationManifest.ADAPTER_SLICE_ID, TopMenuVerificationManifest::forArtifact);
@@ -149,6 +153,7 @@ public final class SliceRegistry {
             PROTECTED_EXPORT,
             SHAPE_COPY_PASTE,
             STATUS_BAR,
+            TEMP_SNAPSHOT,
             TOP_MENU,
             WORKSPACE_CONTROL);
 
