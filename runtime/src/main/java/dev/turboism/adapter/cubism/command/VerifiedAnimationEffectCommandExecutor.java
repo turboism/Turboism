@@ -4,6 +4,9 @@ import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.
 import dev.turboism.adapter.cubism.command.fade.FadeCommandHost;
 import dev.turboism.adapter.cubism.command.fade.GeneratedFadeCommandCallSites;
 import dev.turboism.adapter.cubism.command.fade.VerifiedFadeCommandExecutor;
+import dev.turboism.adapter.cubism.command.lipsync.GeneratedLipSyncCommandCallSites;
+import dev.turboism.adapter.cubism.command.lipsync.VerifiedAnimationLipSyncAliases;
+import dev.turboism.adapter.cubism.command.lipsync.VerifiedAnimationLipSyncBakeSupport;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -15,6 +18,7 @@ import dev.turboism.sdk.cubism.command.EditorLipSyncRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorReflectFadeRequest;
+import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
@@ -49,12 +53,15 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
     private final VerifiedCommandSupport support;
     private final VerifiedMemberResolver animationCommandResolver;
     private final VerifiedFadeCommandExecutor fadeExecutor;
+    private final VerifiedAnimationLipSyncBakeSupport lipSyncBakeSupport;
+    private volatile GeneratedLipSyncCommandCallSites lipSyncCallSites;
 
     VerifiedAnimationEffectCommandExecutor(
             final VerifiedCommandSupport support, final VerifiedMemberResolver animationCommandResolver) {
         this.support = Objects.requireNonNull(support, "support");
         this.animationCommandResolver = animationCommandResolver;
         this.fadeExecutor = new VerifiedFadeCommandExecutor(asFadeHost());
+        this.lipSyncBakeSupport = new VerifiedAnimationLipSyncBakeSupport(this::lipSyncCallSites);
     }
 
     @Override
@@ -109,6 +116,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
                 Aliases.ANIMATION_ATTR_GET_ID,
                 Aliases.ANIMATION_ID_VALUE,
                 Aliases.ANIMATION_CARRAY_LIST_CREATE);
+        requireVolumeTypeAndBakeSelectors(request);
         final SceneContext scene = openSceneContext();
         if (scene == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
@@ -134,22 +142,24 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
 
+        final Object resolvedSoundTrack;
         final Object targetSoundTrackGuid;
         if (request.soundTrackName().isPresent()) {
-            final Object soundTrack = findUniqueTrackByName(
+            resolvedSoundTrack = findUniqueTrackByName(
                     tracks,
                     Aliases.ANIMATION_SOUND_TRACK_CLASS,
                     request.soundTrackName().get());
-            if (soundTrack == null) {
+            if (resolvedSoundTrack == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
             }
             targetSoundTrackGuid = support.callSites(animationCommandResolver)
                     .animationTrackGetGuid()
-                    .invoke(soundTrack);
+                    .invoke(resolvedSoundTrack);
             if (targetSoundTrackGuid == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
             }
         } else {
+            resolvedSoundTrack = null;
             targetSoundTrackGuid = null;
         }
 
@@ -158,6 +168,52 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
 
+        final Object soundLevelAttr = (request.volumeType().isPresent() || request.bakeAudioKeyframes())
+                ? lipSyncBakeSupport.resolveLipSyncSoundLevelAttr(lipSyncEffect)
+                : null;
+        if ((request.volumeType().isPresent() || request.bakeAudioKeyframes()) && soundLevelAttr == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+
+        final Integer targetVolumeTypeNative = request.volumeType().isPresent()
+                ? lipSyncBakeSupport.resolveNativeVolumeType(
+                        request.volumeType().get())
+                : null;
+        final Object prevVolumeTypeOption = request.volumeType().isPresent()
+                ? support.callSites(animationCommandResolver)
+                        .animationAttrGetOptionParam()
+                        .invoke(soundLevelAttr, VerifiedAnimationLipSyncBakeSupport.OPTION_KEY_LIP_SYNC_VOLUME_TYPE)
+                : null;
+
+        final VerifiedAnimationLipSyncBakeSupport.LipSyncBakePlan bakePlan;
+        if (request.bakeAudioKeyframes()) {
+            final Object bakeSoundTrack = resolvedSoundTrack != null
+                    ? resolvedSoundTrack
+                    : lipSyncBakeSupport.findUniqueSoundTrackByGuid(
+                            tracks,
+                            support.callSites(animationCommandResolver)
+                                    .animationLipsyncSyncTrackGuidField()
+                                    .read(lipSyncEffect));
+            if (bakeSoundTrack == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+            }
+            final AnimationLipSyncEffect.VolumeType effectiveVolumeType = request.volumeType()
+                    .orElseGet(
+                            () -> lipSyncBakeSupport.decodeVolumeTypeOption(support.callSites(animationCommandResolver)
+                                    .animationAttrGetOptionParam()
+                                    .invoke(
+                                            soundLevelAttr,
+                                            VerifiedAnimationLipSyncBakeSupport.OPTION_KEY_LIP_SYNC_VOLUME_TYPE)));
+            bakePlan = lipSyncBakeSupport.prepareLipSyncBakePlan(
+                    scene.movieInfo(), bakeSoundTrack, soundLevelAttr, effectiveVolumeType, request);
+            if (bakePlan == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+            }
+        } else {
+            bakePlan = null;
+        }
+
+        final int targetFrame = request.targetFrame();
         final boolean prevInvert = (Boolean) support.callSites(animationCommandResolver)
                 .animationLipsyncIsInvert()
                 .invoke(lipSyncEffect);
@@ -203,10 +259,25 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
                                     .animationLipsyncSyncTrackGuidWritableField()
                                     .write(lipSyncEffect, targetSoundTrackGuid);
                         }
+                        if (targetVolumeTypeNative != null) {
+                            support.callSites(animationCommandResolver)
+                                    .animationAttrSetOptionParam()
+                                    .invoke(
+                                            soundLevelAttr,
+                                            VerifiedAnimationLipSyncBakeSupport.OPTION_KEY_LIP_SYNC_VOLUME_TYPE,
+                                            targetVolumeTypeNative);
+                        }
+                        if (bakePlan != null) {
+                            lipSyncBakeSupport.applyBakedCurve(
+                                    bakePlan.sequence(),
+                                    bakePlan.startFrame(),
+                                    bakePlan.endFrame(),
+                                    bakePlan.bakedKeyframes());
+                        }
                         for (LipSyncAttrEdit edit : attrEdits) {
                             support.callSites(animationCommandResolver)
                                     .animationAttrSetValueAuto()
-                                    .invoke(edit.attr(), 0, edit.targetValue());
+                                    .invoke(edit.attr(), targetFrame, edit.targetValue());
                         }
                     },
                     () -> {
@@ -226,11 +297,26 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
                                     .animationLipsyncSyncTrackGuidWritableField()
                                     .write(lipSyncEffect, prevSyncTrackGuid);
                         }
+                        if (targetVolumeTypeNative != null) {
+                            support.callSites(animationCommandResolver)
+                                    .animationAttrSetOptionParam()
+                                    .invoke(
+                                            soundLevelAttr,
+                                            VerifiedAnimationLipSyncBakeSupport.OPTION_KEY_LIP_SYNC_VOLUME_TYPE,
+                                            prevVolumeTypeOption);
+                        }
+                        if (bakePlan != null) {
+                            lipSyncBakeSupport.applyBakedCurve(
+                                    bakePlan.sequence(),
+                                    bakePlan.startFrame(),
+                                    bakePlan.endFrame(),
+                                    bakePlan.preBakeKeyframes());
+                        }
                         for (LipSyncAttrEdit edit : attrEdits) {
                             if (edit.prevValue() != null) {
                                 support.callSites(animationCommandResolver)
                                         .animationAttrSetValueAuto()
-                                        .invoke(edit.attr(), 0, edit.prevValue());
+                                        .invoke(edit.attr(), targetFrame, edit.prevValue());
                             }
                         }
                     });
@@ -265,17 +351,38 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
                             + targetSoundTrackGuid + " actual=" + actualGuid);
                 }
             }
+            if (targetVolumeTypeNative != null) {
+                support.callSites(animationCommandResolver)
+                        .animationAttrSetOptionParam()
+                        .invoke(
+                                soundLevelAttr,
+                                VerifiedAnimationLipSyncBakeSupport.OPTION_KEY_LIP_SYNC_VOLUME_TYPE,
+                                targetVolumeTypeNative);
+                final Object actualVolumeType = support.callSites(animationCommandResolver)
+                        .animationAttrGetOptionParam()
+                        .invoke(soundLevelAttr, VerifiedAnimationLipSyncBakeSupport.OPTION_KEY_LIP_SYNC_VOLUME_TYPE);
+                if (!(actualVolumeType instanceof Number num) || num.intValue() != targetVolumeTypeNative) {
+                    throw new IllegalStateException("LipSync volumeType readback mismatch: expected="
+                            + targetVolumeTypeNative + " actual=" + actualVolumeType);
+                }
+            }
+            if (bakePlan != null) {
+                lipSyncBakeSupport.applyBakedCurve(
+                        bakePlan.sequence(), bakePlan.startFrame(), bakePlan.endFrame(), bakePlan.bakedKeyframes());
+                lipSyncBakeSupport.verifyBakedCurve(bakePlan.sequence(), bakePlan.bakedKeyframes());
+            }
             for (LipSyncAttrEdit edit : attrEdits) {
                 support.callSites(animationCommandResolver)
                         .animationAttrSetValueAuto()
-                        .invoke(edit.attr(), 0, edit.targetValue());
+                        .invoke(edit.attr(), targetFrame, edit.targetValue());
                 final Object actualValue = support.callSites(animationCommandResolver)
                         .animationAttrGetValue()
-                        .invoke(edit.attr(), 0);
+                        .invoke(edit.attr(), targetFrame);
                 if (!(actualValue instanceof Number number)
                         || Math.abs(number.doubleValue() - edit.targetValue()) > ATTR_VALUE_TOLERANCE) {
                     throw new IllegalStateException("LipSync attribute readback mismatch for " + edit.name()
-                            + ": expected=" + edit.targetValue() + " actual=" + actualValue);
+                            + " at frame " + targetFrame + ": expected=" + edit.targetValue()
+                            + " actual=" + actualValue);
                 }
             }
             support.callSites(animationCommandResolver)
@@ -287,6 +394,56 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
             // @containment-exempt: rollback and cleanup merge with fatal prioritized before rethrow
             rollbackOrThrow(scene.editMode(), undoPosBefore, failure);
             throw failure;
+        }
+    }
+
+    private GeneratedLipSyncCommandCallSites lipSyncCallSites() {
+        GeneratedLipSyncCommandCallSites cached = lipSyncCallSites;
+        if (cached == null) {
+            synchronized (this) {
+                cached = lipSyncCallSites;
+                if (cached == null) {
+                    cached = GeneratedLipSyncCommandCallSites.bind(animationCommandResolver);
+                    support.registerCloseable(cached);
+                    lipSyncCallSites = cached;
+                }
+            }
+        }
+        return cached;
+    }
+
+    private void requireVolumeTypeAndBakeSelectors(final EditorLipSyncRequest request) {
+        if (request.volumeType().isPresent() || request.bakeAudioKeyframes()) {
+            VerifiedCommandSupport.requireResolvable(
+                    animationCommandResolver,
+                    Aliases.ANIMATION_ATTR_GET_OPTION_PARAM,
+                    Aliases.ANIMATION_ATTR_SET_OPTION_PARAM,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_LIPSYNC_VOLUME_TYPE_TRACK_OUTPUT,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_LIPSYNC_VOLUME_TYPE_SOUND_SOURCE);
+        }
+        if (request.bakeAudioKeyframes()) {
+            VerifiedCommandSupport.requireResolvable(
+                    animationCommandResolver,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_JAVA_SOUND_TRACK_CLASS,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_SCENE_TRACK_CLASS,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_JAVA_SOUND_TRACK_GET_SOUND_LEVEL,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_SCENE_TRACK_GET_SOUND_LEVEL,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_SOUND_TRACK_GET_START_FRAME,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_TRACK_GET_START,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_TRACK_GET_END,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_TRACK_GET_MUTE,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_TRACK_GET_SOUND_EFFECT,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_SOUND_EFFECT_ATTR_VOLUME,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_MOVIE_INFO_GET_FPS,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_MOVIE_SOUND_LEVEL_GET_LEVEL01,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_PROGRESS_CLASS,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_ATTR_F_GET_VALUE_DATA,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_ATTR_F_GET_KEY_FRAMES,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_CLASS,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_REMOVE_DOUBLE_VALUE_AUTO,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_SET_DOUBLE_VALUE_AUTO,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_GET_DOUBLE_VALUE,
+                    VerifiedAnimationLipSyncAliases.ANIMATION_MUTABLE_SEQUENCE_FORCE_UPDATE);
         }
     }
 
@@ -341,13 +498,15 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
             return null;
         }
         final List<LipSyncAttrEdit> edits = new ArrayList<>(4);
+        final int targetFrame = request.targetFrame();
         if (!appendLipSyncAttrEdit(
                 edits,
                 lipSyncEffect,
                 companion,
                 Aliases.ANIMATION_LIPSYNC_ATTR_EFFECT_LEVEL,
                 "effectLevel",
-                request.effectLevel())) {
+                request.effectLevel(),
+                targetFrame)) {
             return null;
         }
         if (!appendLipSyncAttrEdit(
@@ -356,7 +515,8 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
                 companion,
                 Aliases.ANIMATION_LIPSYNC_ATTR_BASE,
                 "lipSyncBase",
-                request.lipSyncBase())) {
+                request.lipSyncBase(),
+                targetFrame)) {
             return null;
         }
         if (!appendLipSyncAttrEdit(
@@ -365,7 +525,8 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
                 companion,
                 Aliases.ANIMATION_LIPSYNC_ATTR_SCALE,
                 "lipSyncScale",
-                request.lipSyncScale())) {
+                request.lipSyncScale(),
+                targetFrame)) {
             return null;
         }
         if (!appendLipSyncAttrEdit(
@@ -374,7 +535,8 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
                 companion,
                 Aliases.ANIMATION_LIPSYNC_ATTR_SOUND_LEVEL,
                 "soundLevel",
-                request.soundLevel())) {
+                request.soundLevel(),
+                targetFrame)) {
             return null;
         }
         return edits;
@@ -386,7 +548,8 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
             final Object companion,
             final String attrIdGetterAlias,
             final String name,
-            final Optional<Double> targetValue) {
+            final Optional<Double> targetValue,
+            final int targetFrame) {
         if (targetValue.isEmpty()) {
             return true;
         }
@@ -404,7 +567,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
         }
         final Object prevValue = support.callSites(animationCommandResolver)
                 .animationAttrGetValue()
-                .invoke(attr, 0);
+                .invoke(attr, targetFrame);
         edits.add(new LipSyncAttrEdit(name, attr, prevValue, targetValue.get()));
         return true;
     }

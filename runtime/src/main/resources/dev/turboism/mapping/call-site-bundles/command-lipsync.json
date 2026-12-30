@@ -1,0 +1,150 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.command.lipsync",
+  "className": "GeneratedLipSyncCommandCallSites",
+  "description": "Generated prebound call sites, field handles, and class checks for LipSync audio keyframe baking and volume-type commands.",
+  "strictAccessors": true,
+  "entries": {
+    "attrFGetKeyFrames": {
+      "alias": "cubism.editor-command.animation.attr-f.get-key-frames",
+      "kind": "method",
+      "optional": true
+    },
+    "attrFGetValueData": {
+      "alias": "cubism.editor-command.animation.attr-f.get-value-data",
+      "kind": "method",
+      "optional": true
+    },
+    "attrGetValue": {
+      "alias": "cubism.editor-command.animation.attr.get-value",
+      "kind": "method",
+      "optional": true
+    },
+    "effectGetAttr": {
+      "alias": "cubism.editor-command.animation.effect.get-attr",
+      "kind": "method",
+      "optional": true
+    },
+    "javaSoundTrackClass": {
+      "alias": "cubism.editor-command.animation.java-sound-track.class",
+      "kind": "class",
+      "optional": true
+    },
+    "javaSoundTrackGetSoundLevel": {
+      "alias": "cubism.editor-command.animation.java-sound-track.get-sound-level",
+      "kind": "method",
+      "optional": true
+    },
+    "lipsyncAttrSoundLevel": {
+      "alias": "cubism.editor-command.animation.lipsync.attr-sound-level",
+      "kind": "method",
+      "optional": true
+    },
+    "lipsyncCompanionField": {
+      "alias": "cubism.editor-command.animation.lipsync.companion",
+      "kind": "staticField",
+      "optional": true
+    },
+    "movieInfoGetFps": {
+      "alias": "cubism.editor-command.animation.movie-info.get-fps",
+      "kind": "method",
+      "optional": true
+    },
+    "movieSoundLevelGetLevel01": {
+      "alias": "cubism.editor-command.animation.movie-sound-level.get-level01",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceClass": {
+      "alias": "cubism.editor-command.animation.mutable-sequence.class",
+      "kind": "class",
+      "optional": true
+    },
+    "mutableSequenceForceUpdate": {
+      "alias": "cubism.editor-command.animation.mutable-sequence.force-update",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceGetDoubleValue": {
+      "alias": "cubism.editor-command.animation.mutable-sequence.get-double-value",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceRemoveDoubleValueAuto": {
+      "alias": "cubism.editor-command.animation.mutable-sequence.remove-double-value-auto",
+      "kind": "method",
+      "optional": true
+    },
+    "mutableSequenceSetDoubleValueAuto": {
+      "alias": "cubism.editor-command.animation.mutable-sequence.set-double-value-auto",
+      "kind": "method",
+      "optional": true
+    },
+    "progressClass": {
+      "alias": "cubism.editor-command.animation.progress.class",
+      "kind": "class",
+      "optional": true
+    },
+    "sceneTrackClass": {
+      "alias": "cubism.editor-command.animation.scene-track.class",
+      "kind": "class",
+      "optional": true
+    },
+    "sceneTrackGetSoundLevel": {
+      "alias": "cubism.editor-command.animation.scene-track.get-sound-level",
+      "kind": "method",
+      "optional": true
+    },
+    "soundEffectAttrVolumeField": {
+      "alias": "cubism.editor-command.animation.sound-effect.attr-volume",
+      "kind": "field",
+      "optional": true
+    },
+    "soundTrackClass": {
+      "alias": "cubism.editor-command.animation.sound-track.class",
+      "kind": "class",
+      "optional": true
+    },
+    "soundTrackGetStartFrame": {
+      "alias": "cubism.editor-command.animation.sound-track.get-start-frame",
+      "kind": "method",
+      "optional": true
+    },
+    "trackGetEnd": {
+      "alias": "cubism.editor-command.animation.track.get-end",
+      "kind": "method",
+      "optional": true
+    },
+    "trackGetGuid": {
+      "alias": "cubism.editor-command.animation.track.get-guid",
+      "kind": "method",
+      "optional": true
+    },
+    "trackGetMute": {
+      "alias": "cubism.editor-command.animation.track.get-mute",
+      "kind": "method",
+      "optional": true
+    },
+    "trackGetSoundEffect": {
+      "alias": "cubism.editor-command.animation.track.get-sound-effect",
+      "kind": "method",
+      "optional": true
+    },
+    "trackGetStart": {
+      "alias": "cubism.editor-command.animation.track.get-start",
+      "kind": "method",
+      "optional": true
+    },
+    "volumeTypeSoundSource": {
+      "alias": "cubism.editor-command.animation.lipsync.volume-type-sound-source",
+      "kind": "staticMethod",
+      "optional": true
+    },
+    "volumeTypeTrackOutput": {
+      "alias": "cubism.editor-command.animation.lipsync.volume-type-track-output",
+      "kind": "staticMethod",
+      "optional": true
+    }
+  }
+}

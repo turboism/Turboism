@@ -383,6 +383,29 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
     }
 
     @Override
+    public int bakeLipSyncKeyframes(
+            final String soundTrackGuid,
+            final AnimationLipSyncEffect.VolumeType volumeType,
+            final OptionalInt startFrame,
+            final OptionalInt endFrame,
+            final int frameStep) {
+        facade.requireModelWrite("model.animationTrack.bakeLipSyncKeyframes");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.bakeLipSyncKeyframes(soundTrackGuid, volumeType, startFrame, endFrame, frameStep));
+    }
+
+    @Override
+    public int bakeLipSyncKeyframes(final String soundTrackGuid) {
+        facade.requireModelWrite("model.animationTrack.bakeLipSyncKeyframes");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.bakeLipSyncKeyframes(soundTrackGuid));
+    }
+
+    @Override
     public Optional<AnimationFormEditEffect> formEditEffect() {
         facade.requireModelRead("model.animationTrack.formEditEffect");
         return delegate.formEditEffect();

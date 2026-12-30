@@ -15967,6 +15967,36 @@
             "slots": false
           },
           "fields": {
+            "DEFAULT_BAKE_FRAME_STEP": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 15,
+              "value": 2
+            },
+            "bake_audio_keyframes": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 10,
+              "value": null
+            },
+            "bake_end_frame": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 12,
+              "value": null
+            },
+            "bake_frame_step": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 13,
+              "value": null
+            },
+            "bake_start_frame": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 11,
+              "value": null
+            },
             "effect_level": {
               "annotation": "float | None",
               "has_default": true,
@@ -16019,6 +16049,18 @@
               "annotation": "str | None",
               "has_default": true,
               "order": 4,
+              "value": null
+            },
+            "target_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "volume_type": {
+              "annotation": "_sdk_cubism_model.AnimationLipSyncEffect.VolumeType | None",
+              "has_default": true,
+              "order": 14,
               "value": null
             }
           },
@@ -61319,9 +61361,42 @@
               "has_default": true,
               "order": 2,
               "value": null
+            },
+            "volume_type": {
+              "annotation": "AnimationLipSyncEffect.VolumeType",
+              "has_default": true,
+              "order": 6,
+              "value": null
             }
           },
           "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationLipSyncEffect.VolumeType": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "SOUND_SOURCE": {
+              "annotation": "AnimationLipSyncEffect.VolumeType",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationLipSyncEffect$VolumeType",
+                "SOUND_SOURCE"
+              ]
+            },
+            "TRACK_OUTPUT": {
+              "annotation": "AnimationLipSyncEffect.VolumeType",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.AnimationLipSyncEffect$VolumeType",
+                "TRACK_OUTPUT"
+              ]
+            }
+          },
+          "is_dataclass": false,
           "methods": {}
         },
         "AnimationParamCtrlGroupsEffect": {
@@ -64274,6 +64349,58 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[AnimationAttribute]"
+              }
+            ],
+            "bake_lip_sync_keyframes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "sound_track_guid"
+                  }
+                ],
+                "return_annotation": "int"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "sound_track_guid"
+                  },
+                  {
+                    "annotation": "AnimationLipSyncEffect.VolumeType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "volume_type"
+                  },
+                  {
+                    "annotation": "int | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "int | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame_step"
+                  }
+                ],
+                "return_annotation": "int"
               }
             ],
             "bake_motion_sync_async": [
@@ -90461,6 +90588,9 @@
         "ValidationIssue": {
           "annotation": null
         },
+        "VolumeType": {
+          "annotation": null
+        },
         "Warp": {
           "annotation": null
         },
@@ -90832,6 +90962,7 @@
         "UserFileBakeRequest",
         "UserFileTrackBakeRequest",
         "ValidationIssue",
+        "VolumeType",
         "Warp",
         "WarpAuthoringSnapshot",
         "WarpDeformer",
@@ -127983,6 +128114,21 @@
                 "return_annotation": "_sdk_plugin.Registration"
               }
             ],
+            "contribute_horizontal_panel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui_toolbar.HorizontalPanelContribution",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "contribution"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              }
+            ],
             "contribute_horizontal_toolbar": [
               {
                 "is_async": false,
@@ -137765,6 +137911,397 @@
     },
     "turboism.ui.toolbar": {
       "classes": {
+        "HorizontalPanelContribution": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "content": {
+              "annotation": "HorizontalStripView",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "contribution_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "side": {
+              "annotation": "_sdk_ui.HorizontalToolbarContribution.HorizontalSide",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "visible": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "of_panel": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "contribution_id"
+                  },
+                  {
+                    "annotation": "_sdk_ui.PanelView",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "panel_view"
+                  },
+                  {
+                    "annotation": "_sdk_ui.HorizontalToolbarContribution.HorizontalSide",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "side"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "visible"
+                  }
+                ],
+                "return_annotation": "HorizontalPanelContribution"
+              }
+            ]
+          }
+        },
+        "HorizontalStripView": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "items": {
+              "annotation": "list[HorizontalStripView.Item]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "empty": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "HorizontalStripView"
+              }
+            ],
+            "of_panel": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.PanelView",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "panel_view"
+                  }
+                ],
+                "return_annotation": "HorizontalStripView"
+              }
+            ]
+          }
+        },
+        "HorizontalStripView.ChipButton": {
+          "bases": [
+            "SdkRecord",
+            "Item"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "action_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "emphasized": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "icon": {
+              "annotation": "_sdk_ui_resource.UiIconRef",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "secondary_action_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "tooltip": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "value": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "HorizontalStripView.Item": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "HorizontalStripView.MenuButton": {
+          "bases": [
+            "SdkRecord",
+            "Item"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "action_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "icon": {
+              "annotation": "_sdk_ui_resource.UiIconRef",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "items": {
+              "annotation": "list[HorizontalStripView.MenuItem]",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "tooltip": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "HorizontalStripView.MenuItem": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "icon": {
+              "annotation": "_sdk_ui_resource.UiIconRef",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "selected": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "value": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "HorizontalStripView.Panel": {
+          "bases": [
+            "SdkRecord",
+            "Item"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "content": {
+              "annotation": "_sdk_ui.PanelView",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "HorizontalStripView.Text": {
+          "bases": [
+            "SdkRecord",
+            "Item"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "font_scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "muted": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "value": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "of": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "value"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "muted"
+                  }
+                ],
+                "return_annotation": "HorizontalStripView.Text"
+              }
+            ]
+          }
+        },
         "MainToolbarRegistry": {
           "bases": [
             "SdkObject"
@@ -138363,7 +138900,13 @@
         "Anchor": {
           "annotation": null
         },
+        "ChipButton": {
+          "annotation": null
+        },
         "IconVariants": {
+          "annotation": null
+        },
+        "Item": {
           "annotation": null
         },
         "MainToolbarButtonContribution": {
@@ -138372,7 +138915,16 @@
         "MainToolbarContribution": {
           "annotation": null
         },
+        "MenuButton": {
+          "annotation": null
+        },
+        "MenuItem": {
+          "annotation": null
+        },
         "PaletteToolbarContribution": {
+          "annotation": null
+        },
+        "Panel": {
           "annotation": null
         },
         "Placement": {
@@ -138380,23 +138932,34 @@
         },
         "Position": {
           "annotation": null
+        },
+        "Text": {
+          "annotation": null
         }
       },
       "exports": [
         "Anchor",
+        "ChipButton",
         "ClosableSdkObject",
+        "HorizontalPanelContribution",
+        "HorizontalStripView",
         "IconVariants",
+        "Item",
         "MainToolbarButtonContribution",
         "MainToolbarContribution",
         "MainToolbarRegistry",
+        "MenuButton",
+        "MenuItem",
         "PaletteToolbarContribution",
         "PaletteToolbarRegistry",
+        "Panel",
         "Placement",
         "Position",
         "SdkEnum",
         "SdkException",
         "SdkObject",
-        "SdkRecord"
+        "SdkRecord",
+        "Text"
       ],
       "functions": {}
     },
