@@ -261,6 +261,19 @@ public final class ClipMaskVerificationManifest {
             "cubism.clipmask.alias-guid.class");
 
     /**
+     * Returns the full set of required clip-mask aliases for Cubism 5.3.00 and later, including
+     * offscreen Part and Alias target selectors.
+     *
+     * @return immutable set of verified aliases for Cubism 5.3.00+
+     */
+    public static Set<String> cubism53PlusAliases() {
+        final java.util.HashSet<String> aliases = new java.util.HashSet<>(REQUIRED_ALIASES);
+        aliases.addAll(OFFSCREEN_PART_ALIASES);
+        aliases.addAll(OFFSCREEN_ALIAS_ALIASES);
+        return Set.copyOf(aliases);
+    }
+
+    /**
      * Reviewed exact Cubism versions this clip-mask trust root can serve.
      *
      * @return unmodifiable set of reviewed Cubism version strings
@@ -270,8 +283,11 @@ public final class ClipMaskVerificationManifest {
     }
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
-        return ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "clip-mask")
-                .toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, REQUIRED_ALIASES);
+        final ReviewedSliceRecord record = ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "clip-mask");
+        final Set<String> aliases = record.cubismVersion().compareTo(CUBISM_VERSION_5_3_00) >= 0
+                ? cubism53PlusAliases()
+                : REQUIRED_ALIASES;
+        return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, aliases);
     }
 
     private ClipMaskVerificationManifest() {}
