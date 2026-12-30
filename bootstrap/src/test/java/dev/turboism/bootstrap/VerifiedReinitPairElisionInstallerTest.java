@@ -5,11 +5,13 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.bootstrap.installer.VerifiedReinitPairElisionInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
+@ReviewedCubismArtifactTest
 class VerifiedReinitPairElisionInstallerTest {
     private static final Path MISSING_ARTIFACT = Path.of("missing-cubism-host.jar");
 

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessBridge;
 import dev.turboism.bootstrap.installer.VerifiedEditDragResponsivenessInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Verifies admission gates and startup policy checks for the edit drag responsiveness installer. */
+@ReviewedCubismArtifactTest
 class VerifiedEditDragResponsivenessInstallerTest {
 
     private static final Path MISSING_ARTIFACT = Path.of("missing-cubism-host.jar");

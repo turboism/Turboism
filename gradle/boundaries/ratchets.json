@@ -131,7 +131,7 @@
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/timeline",
     "scope": "directOnly",
-    "maxFiles": 42,
+    "maxFiles": 41,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "runtimeHighDensityCubismOptimizationModelOpen",
@@ -280,7 +280,7 @@
         "cubism/command/VerifiedCommandBaseCallSites.java": 1852,
         "cubism/command/VerifiedCommandCallSites.java": 1795,
         "cubism/command/VerifiedEditorCommandAdapter.java": 1090,
-        "cubism/command/VerifiedEditorFileCommandOperations.java": 1092,
+        "cubism/command/VerifiedEditorFileCommandOperations.java": 1090,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1186,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1390,
         "cubism/command/VerifiedTypedEditorCommandOperations.java": 1873,
@@ -292,7 +292,7 @@
         "cubism/editor/history/EditorHistorySnapshotProvider.java": 1684,
         "cubism/editor/history/NativeEditIngressSession.java": 1029,
         "cubism/editor/history/decoder/BasicDataUndoDecoder.java": 1425,
-        "cubism/editor/history/decoder/HistoryDecoderCallSites.java": 1094,
+        "cubism/editor/history/decoder/HistoryDecoderCallSites.java": 1082,
         "cubism/editor/history/decoder/ListUndoDecoder.java": 1741,
         "cubism/editor/history/decoder/basicdata/BasicDataFieldCatalog.java": 1260,
         "cubism/editor/model/NativeModelTemplateBridge.java": 1449,
@@ -313,7 +313,7 @@
         "cubism/editor/parameter/EditorParameterCallSites.java": 1788,
         "cubism/editor/parameter/EditorParameterInterpolationAccess.java": 1411,
         "cubism/editor/parameter/EditorParameterStructureAccess.java": 1311,
-        "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1108,
+        "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1105,
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1685,
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1188,
         "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1591,
@@ -328,7 +328,6 @@
         "cubism/editor/timeline/ProjectedFormAnimation.java": 1091,
         "cubism/editor/timeline/ProjectedScene.java": 1130,
         "cubism/editor/timeline/TimelineAnimationCallSites.java": 1404,
-        "cubism/editor/timeline/TimelineTrackCurveCallSites.java": 1393,
         "cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java": 1103,
         "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1748,
         "cubism/editor/warp/EditorWarpMirrorAccess.java": 1527,
@@ -365,8 +364,8 @@
         "cubism/optimization/meshedit/EditableMeshTopologyOptimizer.java": 1837,
         "cubism/optimization/meshedit/PointInTriangleAccelerator.java": 1798,
         "cubism/optimization/meshedit/SubdivisionUtilsAccelerator.java": 1094,
-        "cubism/optimization/modelopen/DirectTextureUploadBridge.java": 1704,
-        "cubism/optimization/modelopen/ImageDecodeBridge.java": 1400,
+        "cubism/optimization/modelopen/DirectTextureUploadBridge.java": 1581,
+        "cubism/optimization/modelopen/ImageDecodeBridge.java": 1285,
         "cubism/optimization/modelopen/ImageDecodePatcher.java": 1046,
         "cubism/optimization/modelopen/StreamingXmlDeserializeBridge.java": 1910,
         "cubism/optimization/modelopen/Utf8XmlPullScanner.java": 1801,
@@ -552,21 +551,11 @@
     ":plugins:atlas-maxrects-bssf": 1000,
     ":plugins:boundingbox-warp-mirror": 1000,
     ":plugins:clipmask-viewer": 1000,
-    ":plugins:command-palette": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/commandpalette/CommandPaletteDialog.java": 1357
-      }
-    },
+    ":plugins:command-palette": 1000,
     ":plugins:cubism-tab-filter": 1000,
     ":plugins:deformer-batch-rename": 1000,
     ":plugins:demo": 1000,
-    ":plugins:external-psd-edit": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/externalpsdedit/ExternalPsdEditSessionManager.java": 1842
-      }
-    },
+    ":plugins:external-psd-edit": 1000,
     ":plugins:frame-animation-import": 1000,
     ":plugins:geometric-mesh-layout": 1000,
     ":plugins:history-panel": {
@@ -579,14 +568,8 @@
     ":plugins:mcp": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/mcp/TurboismMcpBridge.java": 1534,
         "dev/turboism/plugin/mcp/domain/McpServerLauncher.java": 1498,
-        "dev/turboism/plugin/mcp/domain/animation/McpAnimationDomain.java": 1716,
-        "dev/turboism/plugin/mcp/domain/animation/McpAnimationExportDomain.java": 1637,
         "dev/turboism/plugin/mcp/domain/animation/McpAnimationProjection.java": 1106,
-        "dev/turboism/plugin/mcp/domain/animation/McpMotionSyncDomain.java": 1643,
-        "dev/turboism/plugin/mcp/domain/animation/McpPhysicsDomain.java": 1561,
-        "dev/turboism/plugin/mcp/domain/animation/McpPhysicsSimulatorTools.java": 1721,
         "dev/turboism/plugin/mcp/domain/common/McpKeyformWritePlan.java": 1101,
         "dev/turboism/plugin/mcp/domain/common/McpTransactionDomain.java": 1078,
         "dev/turboism/plugin/mcp/domain/keyform/McpKeyformHead3dProjector.java": 1061,
@@ -596,29 +579,18 @@
         "dev/turboism/plugin/mcp/domain/mesh/McpArtPathDomain.java": 1175,
         "dev/turboism/plugin/mcp/domain/mesh/McpAtlasDomain.java": 1084,
         "dev/turboism/plugin/mcp/domain/mesh/McpDrawableDomain.java": 1013,
-        "dev/turboism/plugin/mcp/domain/mesh/McpMeshEditDomain.java": 1500,
-        "dev/turboism/plugin/mcp/domain/mesh/McpTextureDomain.java": 1945,
-        "dev/turboism/plugin/mcp/domain/session/McpDraftDomain.java": 1868,
         "dev/turboism/plugin/mcp/domain/session/McpHistoryCommandDomain.java": 1079,
         "dev/turboism/plugin/mcp/domain/session/McpParameterControllerDomain.java": 1014,
-        "dev/turboism/plugin/mcp/domain/session/McpParameterDomain.java": 1539,
-        "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1173,
+        "dev/turboism/plugin/mcp/domain/session/McpParameterizedCommandRegistry.java": 1169,
         "dev/turboism/plugin/mcp/domain/session/McpPsdRoundTripDomain.java": 1036,
         "dev/turboism/plugin/mcp/domain/session/McpSpatialSummaryDomain.java": 1032,
-        "dev/turboism/plugin/mcp/domain/session/McpTools.java": 1821,
-        "dev/turboism/plugin/mcp/domain/validation/McpGeometryValidationDomain.java": 1608,
-        "dev/turboism/plugin/mcp/domain/visual/McpPoseGridDomain.java": 1994,
-        "dev/turboism/plugin/mcp/domain/visual/McpVisualInspectDomain.java": 1792,
         "dev/turboism/plugin/mcp/geometry/McpAnimationFrameEvaluator.java": 1354,
         "dev/turboism/plugin/mcp/geometry/McpHead3dProjector.java": 1013,
-        "dev/turboism/plugin/mcp/geometry/McpIntervalScanEngine.java": 1783,
-        "dev/turboism/plugin/mcp/geometry/McpMeshRasterizer.java": 1615,
-        "dev/turboism/plugin/mcp/geometry/McpMeshRasterizerInspectOverlay.java": 1024,
+        "dev/turboism/plugin/mcp/geometry/McpMeshRasterizerInspectOverlay.java": 1019,
         "dev/turboism/plugin/mcp/geometry/McpPoseStageEvaluators.java": 1384,
         "dev/turboism/plugin/mcp/geometry/McpSoftwareInterpolation.java": 1400,
         "dev/turboism/plugin/mcp/geometry/McpSoftwarePoseEvaluator.java": 1199,
-        "dev/turboism/plugin/mcp/geometry/McpWeightOverlayRenderer.java": 1222,
-        "dev/turboism/plugin/mcp/transport/McpHttpServer.java": 1797
+        "dev/turboism/plugin/mcp/geometry/McpWeightOverlayRenderer.java": 1222
       }
     },
     ":plugins:mesh-edit-mirror-axis-enhance": 1000,
@@ -628,12 +600,7 @@
         "dev/turboism/plugin/mirrorrelation/MirrorRelationPlugin.java": 1657
       }
     },
-    ":plugins:model-import-3d": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/modelimport3d/viewer/GlbViewerLoader.java": 1815
-      }
-    },
+    ":plugins:model-import-3d": 1000,
     ":plugins:modeling-guide": 1000,
     ":plugins:palette-flyout": 1000,
     ":plugins:palette-label-style": 1000,
@@ -695,12 +662,7 @@
     }
   },
   "sharedPluginLibraries": {
-    ":plugins:shared:declarative-mesh": {
-      "maxFileLines": 1000,
-      "legacyFileLimits": {
-        "dev/turboism/plugin/declarativemesh/DeclarativeMeshRecipe.java": 1140
-      }
-    },
+    ":plugins:shared:declarative-mesh": 1000,
     ":plugins:shared:io-utils": 1000,
     ":plugins:shared:psd": 1000,
     ":plugins:shared:settings-binding": 1000

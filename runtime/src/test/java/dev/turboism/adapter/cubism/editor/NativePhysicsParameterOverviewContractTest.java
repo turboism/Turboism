@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
 import java.io.InputStream;
@@ -52,6 +53,7 @@ final class NativePhysicsParameterOverviewContractTest {
     private static final String INSETS = "com/live2d/type/CInsets";
 
     @Test
+    @ReviewedCubismArtifactTest
     void everyReviewedHostExposesTheNativeOverviewContract() throws IOException {
         final Path root = dev.turboism.mapping.verification.ReviewedCubismArtifactRoots.resolveOrDefault(
                 Path.of(System.getProperty("user.home"), REFERENCE_DIRECTORY));

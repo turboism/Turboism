@@ -1428,6 +1428,130 @@ class NativeHistoryOperationsTest {
                         scopedPropertyLeaf("ART_MESH", "ArtMesh1", "drawOrder", morphCtx))));
     }
 
+    @Test
+    void keyformGridEditsClassifyBindUnbindCreateDeleteAndMoveBindingPointsAccurately() {
+        // Unbound object (keyforms=1, keyformBindings=0) -> bound to 1 param with 3 keyforms => BIND_PARAMETER
+        assertKeyformGrid(
+                "ART_MESH",
+                "mesh-1",
+                Optional.of("1"),
+                Optional.of("3"),
+                Optional.of("0"),
+                Optional.of("1"),
+                CubismOperation.BIND_PARAMETER);
+
+        // Bound to 1 param with 3 keyforms -> unbound (keyforms=1, keyformBindings=0) => UNBIND_PARAMETER
+        assertKeyformGrid(
+                "ART_MESH",
+                "mesh-1",
+                Optional.of("3"),
+                Optional.of("1"),
+                Optional.of("1"),
+                Optional.of("0"),
+                CubismOperation.UNBIND_PARAMETER);
+
+        // Multi-parameter bind (1 -> 2 bindings, e.g. 3 -> 9 keyforms) => BIND_PARAMETER
+        assertKeyformGrid(
+                "WARP_DEFORMER",
+                "warp-1",
+                Optional.of("3"),
+                Optional.of("9"),
+                Optional.of("1"),
+                Optional.of("2"),
+                CubismOperation.BIND_PARAMETER);
+
+        // Multi-parameter unbind (2 -> 1 bindings, e.g. 9 -> 3 keyforms) => UNBIND_PARAMETER
+        assertKeyformGrid(
+                "ROTATION_DEFORMER",
+                "rot-1",
+                Optional.of("9"),
+                Optional.of("3"),
+                Optional.of("2"),
+                Optional.of("1"),
+                CubismOperation.UNBIND_PARAMETER);
+
+        // Same binding count (1 -> 1), keyforms 2 -> 3 => CREATE_PARAMETER_BINDING_POINT
+        assertKeyformGrid(
+                "ART_PATH",
+                "path-1",
+                Optional.of("2"),
+                Optional.of("3"),
+                Optional.of("1"),
+                Optional.of("1"),
+                CubismOperation.CREATE_PARAMETER_BINDING_POINT);
+
+        // Same binding count (1 -> 1), keyforms 3 -> 2 => DELETE_PARAMETER_BINDING_POINT
+        assertKeyformGrid(
+                "PART",
+                "part-1",
+                Optional.of("3"),
+                Optional.of("2"),
+                Optional.of("1"),
+                Optional.of("1"),
+                CubismOperation.DELETE_PARAMETER_BINDING_POINT);
+
+        // Same binding count (1 -> 1), keyforms 3 -> 3 => MOVE_PARAMETER_BINDING_POINT
+        assertKeyformGrid(
+                "GLUE",
+                "glue-1",
+                Optional.of("3"),
+                Optional.of("3"),
+                Optional.of("1"),
+                Optional.of("1"),
+                CubismOperation.MOVE_PARAMETER_BINDING_POINT);
+
+        // Degraded post-state unavailable (after omitted) => conservative BIND_PARAMETER fallback
+        assertKeyformGrid(
+                "ART_MESH",
+                "mesh-1",
+                Optional.of("1"),
+                Optional.empty(),
+                Optional.of("0"),
+                Optional.empty(),
+                CubismOperation.BIND_PARAMETER);
+
+        // Standalone keyformBindings property change
+        assertTyped("ART_MESH", "mesh-1", "keyformBindings", CubismOperation.BIND_PARAMETER);
+    }
+
+    private static void assertKeyformGrid(
+            final String targetType,
+            final String targetId,
+            final Optional<String> kfBefore,
+            final Optional<String> kfAfter,
+            final Optional<String> bindBefore,
+            final Optional<String> bindAfter,
+            final CubismOperation expected) {
+        final boolean full = kfAfter.isPresent() && bindAfter.isPresent();
+        final HistoryEditContext objectCtx =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
+                "Edit keyform grid",
+                full ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of(targetId), Optional.of(targetId))),
+                List.of(
+                        new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("keyforms"),
+                                kfBefore,
+                                kfAfter,
+                                objectCtx),
+                        new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("keyformBindings"),
+                                bindBefore,
+                                bindAfter,
+                                objectCtx)),
+                Optional.empty(),
+                full ? Optional.empty() : Optional.of("history.detail.post-state-unavailable"));
+        final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
+        assertEquals(expected, resolution.operation());
+        assertEquals(Optional.of(targetId), resolution.subjectId());
+    }
+
     private static HistoryEntryDetail scopedPropertyLeaf(
             final String targetType, final String targetId, final String property, final HistoryEditContext context) {
         return new HistoryEntryDetail(

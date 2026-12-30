@@ -103,7 +103,7 @@ public interface FadeCommandHost {
     /**
      * Returns the prebound fade command call sites for the animation command resolver.
      *
-     * @return {@link VerifiedFadeCommandCallSites}
+     * @return {@link GeneratedFadeCommandCallSites}
      */
-    VerifiedFadeCommandCallSites fadeCallSites();
+    GeneratedFadeCommandCallSites fadeCallSites();
 }

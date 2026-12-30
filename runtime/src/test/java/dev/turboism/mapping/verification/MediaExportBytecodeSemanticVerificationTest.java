@@ -162,6 +162,7 @@ final class MediaExportBytecodeSemanticVerificationTest {
     }
 
     @Test
+    @ReviewedCubismArtifactTest
     void allReviewedCubismJarsSatisfyMediaExportBytecodeSemantics() throws Exception {
         final Path refRoot = resolveCubismRefRoot();
         assumeTrue(

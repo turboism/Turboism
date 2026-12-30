@@ -11,7 +11,7 @@ import dev.turboism.plugin.modelimport3d.planner.SurfaceEditableTopologyPlan;
 import dev.turboism.plugin.modelimport3d.planner.SurfaceWarpImagePlan;
 import dev.turboism.plugin.modelimport3d.reader.GlbSurfaceReader;
 import dev.turboism.plugin.modelimport3d.reader.ModelInputNormalizer;
-import dev.turboism.plugin.modelimport3d.viewer.GlbViewerLoader;
+import dev.turboism.plugin.modelimport3d.scene.GlbViewerLoader;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.ArtMeshSourceTriangulation;

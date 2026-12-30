@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.fade.FadeCommandHost;
-import dev.turboism.adapter.cubism.command.fade.VerifiedFadeCommandCallSites;
+import dev.turboism.adapter.cubism.command.fade.GeneratedFadeCommandCallSites;
 import dev.turboism.adapter.cubism.command.fade.VerifiedFadeCommandExecutor;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.HostHandleBinder;
@@ -732,7 +732,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
             }
 
             @Override
-            public VerifiedFadeCommandCallSites fadeCallSites() {
+            public GeneratedFadeCommandCallSites fadeCallSites() {
                 return support.fadeCallSites(animationCommandResolver);
             }
         };

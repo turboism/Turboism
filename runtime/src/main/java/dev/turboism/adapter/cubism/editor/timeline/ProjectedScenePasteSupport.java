@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.timeline;
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValues.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.timeline.EditorTimelinePointSupport.TimelineTransactionIndex;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
@@ -377,6 +378,7 @@ final class ProjectedScenePasteSupport {
             final AnimationBezierKeyPastePlan plan,
             final Map<AnimationBezierKeyPastePlan.AttributePastePlan, Object> resolvedNativeAttrs,
             final Map<AnimationBezierKeyPastePlan.AttributePastePlan, Object> resolvedSequences) {
+        final TimelineTransactionIndex verifyIndex = new TimelineTransactionIndex(core);
         for (final AnimationBezierKeyPastePlan.AttributePastePlan attrPlan : plan.attributePlans()) {
             final Object nativeAttr = resolvedNativeAttrs.get(attrPlan);
             if (nativeAttr == null) {
@@ -385,7 +387,7 @@ final class ProjectedScenePasteSupport {
             if (attrPlan.requiresAttributeActivation() && !readAttributeActive(nativeAttr, true)) {
                 return false;
             }
-            final List<Integer> actualFrames = core.keyframeFrames(nativeAttr);
+            final Set<Integer> actualFrames = verifyIndex.liveFrames(nativeAttr);
             final Object sequence = resolvedSequences.get(attrPlan);
             for (final AnimationKeyframe kf : attrPlan.keyframesToWrite()) {
                 if (!actualFrames.contains(kf.frame())) {
@@ -516,13 +518,13 @@ final class ProjectedScenePasteSupport {
         if (trackCache.containsKey(paramId)) {
             return trackCache.get(paramId);
         }
-        if (core.handles().trackCurve().trackModelModel == null
+        if (!core.handles().trackCurve().hasTrackModelModel()
                 || core.handles().pasteParameter().modelSourceParameterSourceSet == null
                 || core.handles().pasteParameter().parameterSourceSetGetById == null) {
             trackCache.put(paramId, null);
             return null;
         }
-        final Object modelSource = core.handles().trackCurve().trackModelModel.invoke(pt.trackSource);
+        final Object modelSource = core.handles().trackCurve().trackModelModel().invoke(pt.trackSource);
         if (modelSource == null) {
             trackCache.put(paramId, null);
             return null;
@@ -647,42 +649,42 @@ final class ProjectedScenePasteSupport {
     }
 
     private int readTrackStart(final Object trackSource, final int fallback) {
-        if (core.handles().trackCurve().trackSourceStart == null) {
+        if (!core.handles().trackCurve().hasTrackSourceStart()) {
             return fallback;
         }
-        final Object raw = core.handles().trackCurve().trackSourceStart.invoke(trackSource);
+        final Object raw = core.handles().trackCurve().trackSourceStart().invoke(trackSource);
         return raw instanceof Number n ? n.intValue() : fallback;
     }
 
     private int readTrackDuration(final Object trackSource, final int fallback) {
-        if (core.handles().trackCurve().trackSourceDuration == null) {
+        if (!core.handles().trackCurve().hasTrackSourceDuration()) {
             return fallback;
         }
-        final Object raw = core.handles().trackCurve().trackSourceDuration.invoke(trackSource);
+        final Object raw = core.handles().trackCurve().trackSourceDuration().invoke(trackSource);
         return raw instanceof Number n ? n.intValue() : fallback;
     }
 
     private boolean readTrackEditable(final Object trackSource, final boolean fallback) {
-        if (core.handles().trackCurve().trackSourceEditable == null) {
+        if (!core.handles().trackCurve().hasTrackSourceEditable()) {
             return fallback;
         }
-        final Object raw = core.handles().trackCurve().trackSourceEditable.invoke(trackSource);
+        final Object raw = core.handles().trackCurve().trackSourceEditable().invoke(trackSource);
         return raw instanceof Boolean b ? b : fallback;
     }
 
     private boolean readAttributeEditable(final Object nativeAttr, final boolean fallback) {
-        if (core.handles().trackCurve().attrEditable == null) {
+        if (!core.handles().trackCurve().hasAttrEditable()) {
             return fallback;
         }
-        final Object raw = core.handles().trackCurve().attrEditable.invoke(nativeAttr);
+        final Object raw = core.handles().trackCurve().attrEditable().invoke(nativeAttr);
         return raw instanceof Boolean b ? b : fallback;
     }
 
     private boolean readAttributeActive(final Object nativeAttr, final boolean fallback) {
-        if (core.handles().trackCurve().attrActive == null) {
+        if (!core.handles().trackCurve().hasAttrActive()) {
             return fallback;
         }
-        final Object raw = core.handles().trackCurve().attrActive.invoke(nativeAttr);
+        final Object raw = core.handles().trackCurve().attrActive().invoke(nativeAttr);
         return raw instanceof Boolean b ? b : fallback;
     }
 }

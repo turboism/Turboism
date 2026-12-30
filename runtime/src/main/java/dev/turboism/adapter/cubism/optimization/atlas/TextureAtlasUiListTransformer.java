@@ -38,6 +38,7 @@ public final class TextureAtlasUiListTransformer implements ModuleClassFileTrans
     public static final String CONFIRM_BRIDGE = OptimizationAtlasHostNames.CONFIRM_BRIDGE;
 
     private static final String MODEL_SOURCE_INTERNAL = "com/live2d/cubism/doc/model/CModelSource";
+    private static final String MODEL_IMAGE_INTERNAL = "com/live2d/cubism/doc/model/texture/modelImage/CModelImage";
     private static final String IMAGE_RESOURCE_INTERNAL = "com/live2d/graphics/CImageResource";
     private static final String WRITABLE_IMAGE_INTERNAL = "com/live2d/graphics/CWritableImage";
     private static final String PATH_2D_FLOAT = "java/awt/geom/Path2D$Float";
@@ -52,8 +53,12 @@ public final class TextureAtlasUiListTransformer implements ModuleClassFileTrans
     private static final String UPDATE_LIST = "updateList";
     private static final String VOID_DESC = "()V";
     private static final String METHOD_A = OptimizationAtlasHostNames.METHOD_A;
+    private static final String GET_FILTERED_IMAGE = "getFilteredImage";
+    private static final String GET_FILTERED_IMAGE_DESC = "()L" + IMAGE_RESOURCE_INTERNAL + ";";
     private static final String GET_IMAGE = "getImage";
     private static final String CREATE_SCALED = "createScaled";
+    private static final String RESOLVE_FILTERED_IMAGE = "resolveFilteredImage";
+    private static final String RESOLVE_FILTERED_IMAGE_DESC = "(Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String SCHEDULE_PREVIEW = "acquireOrSchedule";
     private static final String SCHEDULE_PREVIEW_DESC =
             "(Ljava/lang/Object;Ljava/lang/Object;IILjava/lang/Object;)Ljava/lang/Object;";
@@ -168,6 +173,7 @@ public final class TextureAtlasUiListTransformer implements ModuleClassFileTrans
     private static final class PreviewScan extends ClassVisitor {
         private String ctorDesc;
         private boolean alreadyPatched;
+        private int getFilteredImageCalls;
         private int createScaledCalls;
         private int getImageCalls;
 
@@ -176,7 +182,7 @@ public final class TextureAtlasUiListTransformer implements ModuleClassFileTrans
         }
 
         boolean matches() {
-            return ctorDesc != null && createScaledCalls == 1 && getImageCalls == 1;
+            return ctorDesc != null && getFilteredImageCalls == 1 && createScaledCalls == 1 && getImageCalls == 1;
         }
 
         @Override
@@ -187,14 +193,21 @@ public final class TextureAtlasUiListTransformer implements ModuleClassFileTrans
                 @Override
                 public void visitMethodInsn(
                         final int op, final String owner, final String m, final String d, final boolean itf) {
-                    if (op == INVOKEVIRTUAL && IMAGE_RESOURCE_INTERNAL.equals(owner) && GET_IMAGE.equals(m)) {
+                    if (op == INVOKEVIRTUAL
+                            && MODEL_IMAGE_INTERNAL.equals(owner)
+                            && GET_FILTERED_IMAGE.equals(m)
+                            && GET_FILTERED_IMAGE_DESC.equals(d)) {
+                        getFilteredImageCalls++;
+                    } else if (op == INVOKEVIRTUAL && IMAGE_RESOURCE_INTERNAL.equals(owner) && GET_IMAGE.equals(m)) {
                         getImageCalls++;
                     } else if (op == INVOKEVIRTUAL
                             && WRITABLE_IMAGE_INTERNAL.equals(owner)
                             && CREATE_SCALED.equals(m)) {
                         createScaledCalls++;
                         ctorDesc = desc;
-                    } else if (op == INVOKESTATIC && PREVIEW_BRIDGE.equals(owner) && SCHEDULE_PREVIEW.equals(m)) {
+                    } else if (op == INVOKESTATIC
+                            && PREVIEW_BRIDGE.equals(owner)
+                            && (SCHEDULE_PREVIEW.equals(m) || RESOLVE_FILTERED_IMAGE.equals(m))) {
                         alreadyPatched = true;
                     }
                 }
@@ -223,6 +236,19 @@ public final class TextureAtlasUiListTransformer implements ModuleClassFileTrans
                 @Override
                 public void visitMethodInsn(
                         final int op, final String owner, final String m, final String d, final boolean itf) {
+                    if (op == INVOKEVIRTUAL
+                            && MODEL_IMAGE_INTERNAL.equals(owner)
+                            && GET_FILTERED_IMAGE.equals(m)
+                            && GET_FILTERED_IMAGE_DESC.equals(d)) {
+                        super.visitMethodInsn(
+                                INVOKESTATIC,
+                                PREVIEW_BRIDGE,
+                                RESOLVE_FILTERED_IMAGE,
+                                RESOLVE_FILTERED_IMAGE_DESC,
+                                false);
+                        super.visitTypeInsn(CHECKCAST, IMAGE_RESOURCE_INTERNAL);
+                        return;
+                    }
                     if (op == INVOKEVIRTUAL && IMAGE_RESOURCE_INTERNAL.equals(owner) && GET_IMAGE.equals(m)) {
                         // Replace synchronous PNG decode with [layer, srcImage] for parallel worker offload.
                         previewZone = true;

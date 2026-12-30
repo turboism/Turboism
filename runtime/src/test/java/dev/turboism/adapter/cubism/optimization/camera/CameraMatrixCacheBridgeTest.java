@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import java.lang.ref.WeakReference;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -29,6 +30,8 @@ import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+@HostAppLibArtifactTest(
+        reason = "Requires Cubism app/lib kotlin-stdlib (kotlin.jvm.internal.markers.KMappedMarker) for host linkage.")
 final class CameraMatrixCacheBridgeTest {
 
     public static final class StubMatrix {}

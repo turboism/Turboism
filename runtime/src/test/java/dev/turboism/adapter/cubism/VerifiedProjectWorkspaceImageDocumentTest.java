@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.workspace.ProjectWorkspaceAdapter;
 import dev.turboism.adapter.cubism.workspace.VerifiedProjectWorkspaceHostOperations;
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -22,6 +23,8 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+@HostAppLibArtifactTest(
+        reason = "Requires legacy Cubism evidence directory (TURBOISM_LEGACY_CUBISM_REF) outside the 21-JAR archive")
 class VerifiedProjectWorkspaceImageDocumentTest {
 
     private static final Path LEGACY_EVIDENCE = locateLegacyEvidence();

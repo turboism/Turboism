@@ -4,7 +4,23 @@ severity: error
 message: Migrated hot-path editor adapters must dispatch through module-level prebound handle tables instead of per-call string-alias VerifiedMemberResolver or wrapper *CallSites methods (invoke, invokeStatic, readField, writeField, readStaticField, isInstance, isExactInstance, construct, newInstance).
 files:
   - runtime/src/main/java/dev/turboism/adapter/cubism/backup/VerifiedAutoBackupHostOperations.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/command/FormPropertySnapshot.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedAnimationCommandExecutor.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedCommandSupport.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedExportCommandExecutor.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedExternalAppCommandExecutor.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedModelingCommandExecutor.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedParameterSettingsCommandExecutor.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedValidationAndToolsCommandExecutor.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/command/VerifiedWave2ModelingCommandExecutor.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/artmesh/EditorArtMeshMorphAccess.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/artmesh/EditorArtMeshMorphState.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/part/EditorPartCopyMetadataResolver.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/part/EditorPartKeyformAccess.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/part/EditorPartOpacityAccess.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/part/EditorPartOpacityKeyframeSync.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/part/EditorPartOpacityReadSupport.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/part/EditorPartStructureAccess.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/NativeParameterControllerBridge.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/ParameterControllerHostSupport.java
   - runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge/ParameterControllerReadSupport.java
@@ -23,63 +39,81 @@ files:
 rule:
   any:
     - pattern: resolver.invoke($$$)
+    - pattern: resolver().invoke($$$)
     - pattern: $OBJ.resolver.invoke($$$)
+    - pattern: $OBJ.resolver().invoke($$$)
     - pattern: callSites.invoke($$$)
     - pattern: $OBJ.callSites.invoke($$$)
     - pattern: handles.invoke($$$)
     - pattern: handles().invoke($$$)
     - pattern: $OBJ.handles().invoke($$$)
     - pattern: resolver.invokeStatic($$$)
+    - pattern: resolver().invokeStatic($$$)
     - pattern: $OBJ.resolver.invokeStatic($$$)
+    - pattern: $OBJ.resolver().invokeStatic($$$)
     - pattern: callSites.invokeStatic($$$)
     - pattern: $OBJ.callSites.invokeStatic($$$)
     - pattern: handles.invokeStatic($$$)
     - pattern: handles().invokeStatic($$$)
     - pattern: $OBJ.handles().invokeStatic($$$)
     - pattern: resolver.readField($$$)
+    - pattern: resolver().readField($$$)
     - pattern: $OBJ.resolver.readField($$$)
+    - pattern: $OBJ.resolver().readField($$$)
     - pattern: callSites.readField($$$)
     - pattern: $OBJ.callSites.readField($$$)
     - pattern: handles.readField($$$)
     - pattern: handles().readField($$$)
     - pattern: $OBJ.handles().readField($$$)
     - pattern: resolver.writeField($$$)
+    - pattern: resolver().writeField($$$)
     - pattern: $OBJ.resolver.writeField($$$)
+    - pattern: $OBJ.resolver().writeField($$$)
     - pattern: callSites.writeField($$$)
     - pattern: $OBJ.callSites.writeField($$$)
     - pattern: handles.writeField($$$)
     - pattern: handles().writeField($$$)
     - pattern: $OBJ.handles().writeField($$$)
     - pattern: resolver.readStaticField($$$)
+    - pattern: resolver().readStaticField($$$)
     - pattern: $OBJ.resolver.readStaticField($$$)
+    - pattern: $OBJ.resolver().readStaticField($$$)
     - pattern: callSites.readStaticField($$$)
     - pattern: $OBJ.callSites.readStaticField($$$)
     - pattern: handles.readStaticField($$$)
     - pattern: handles().readStaticField($$$)
     - pattern: $OBJ.handles().readStaticField($$$)
     - pattern: resolver.isInstance($$$)
+    - pattern: resolver().isInstance($$$)
     - pattern: $OBJ.resolver.isInstance($$$)
+    - pattern: $OBJ.resolver().isInstance($$$)
     - pattern: callSites.isInstance($$$)
     - pattern: $OBJ.callSites.isInstance($$$)
     - pattern: handles.isInstance($$$)
     - pattern: handles().isInstance($$$)
     - pattern: $OBJ.handles().isInstance($$$)
     - pattern: resolver.isExactInstance($$$)
+    - pattern: resolver().isExactInstance($$$)
     - pattern: $OBJ.resolver.isExactInstance($$$)
+    - pattern: $OBJ.resolver().isExactInstance($$$)
     - pattern: callSites.isExactInstance($$$)
     - pattern: $OBJ.callSites.isExactInstance($$$)
     - pattern: handles.isExactInstance($$$)
     - pattern: handles().isExactInstance($$$)
     - pattern: $OBJ.handles().isExactInstance($$$)
     - pattern: resolver.construct($$$)
+    - pattern: resolver().construct($$$)
     - pattern: $OBJ.resolver.construct($$$)
+    - pattern: $OBJ.resolver().construct($$$)
     - pattern: callSites.construct($$$)
     - pattern: $OBJ.callSites.construct($$$)
     - pattern: handles.construct($$$)
     - pattern: handles().construct($$$)
     - pattern: $OBJ.handles().construct($$$)
     - pattern: resolver.newInstance($$$)
+    - pattern: resolver().newInstance($$$)
     - pattern: $OBJ.resolver.newInstance($$$)
+    - pattern: $OBJ.resolver().newInstance($$$)
     - pattern: callSites.newInstance($$$)
     - pattern: $OBJ.callSites.newInstance($$$)
     - pattern: handles.newInstance($$$)

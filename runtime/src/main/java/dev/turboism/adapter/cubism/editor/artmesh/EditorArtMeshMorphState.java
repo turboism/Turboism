@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.artmesh;
 
+import dev.turboism.adapter.cubism.editor.host.EditorCallSiteScope;
 import dev.turboism.adapter.cubism.editor.object.EditorArtMeshAuthoringReadAccess;
 import dev.turboism.adapter.cubism.editor.object.EditorArtMeshKeyformAccess;
 import dev.turboism.adapter.cubism.editor.object.EditorAuthoringCoercions;
@@ -31,6 +32,12 @@ import javax.swing.SwingUtilities;
 
 /** Native references never escape this package; values include the observable protection domain. */
 final class EditorArtMeshMorphState {
+    private static final EditorCallSiteScope<GeneratedArtMeshMorphStateCallSites> CALL_SITES_SCOPE =
+            new EditorCallSiteScope<>(
+                    GeneratedArtMeshMorphStateCallSites::bind,
+                    GeneratedArtMeshMorphStateCallSites::isClosed,
+                    GeneratedArtMeshMorphStateCallSites::close);
+
     final Object source;
     final Object parentDeformer;
     final Object parentPart;
@@ -106,6 +113,16 @@ final class EditorArtMeshMorphState {
             final Object source,
             final Object modelSource,
             final Object model) {
+        return CALL_SITES_SCOPE.withHandles(r, sites -> readWithSites(r, sites, id, source, modelSource, model));
+    }
+
+    private static EditorArtMeshMorphState readWithSites(
+            final VerifiedMemberResolver r,
+            final GeneratedArtMeshMorphStateCallSites sites,
+            final ArtMeshId id,
+            final Object source,
+            final Object modelSource,
+            final Object model) {
         requireAuthorized(r);
         if (Boolean.TRUE.equals(
                 call(r, "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy", source)))
@@ -118,7 +135,7 @@ final class EditorArtMeshMorphState {
         final Object parentDeformer =
                 call(r, "cubism.editor-model.parameter-controllable-source.target-deformer-source", source);
         final Object root = call(r, "cubism.editor-model.model-source.root-part", modelSource);
-        final Object parentPart = findParentPart(r, root, source);
+        final Object parentPart = findParentPart(r, sites, root, source);
         if (parentPart == null) throw unsupported();
         final List<Object> extensions =
                 list(call(r, "cubism.editor-model.parameter-controllable-source.extensions", source));
@@ -136,11 +153,9 @@ final class EditorArtMeshMorphState {
         final var attributes = new LinkedHashMap<String, Attributes>();
         final var formObjects = new LinkedHashMap<String, Object>();
         for (final Object form : list(forms)) {
-            if (r.invoke("cubism.editor-history.semantic.art-mesh-form.source", form) != source) throw unsupported();
+            if (sites.artMeshFormSource().invoke(form) != source) throw unsupported();
             final String guid = text(call(
-                    r,
-                    "cubism.editor-model.form-guid.value",
-                    r.invoke("cubism.editor-history.semantic.form.guid", form)));
+                    r, "cubism.editor-model.form-guid.value", sites.formGuid().invoke(form)));
             if (formObjects.put(guid, form) != null) throw unsupported();
             attributes.put(
                     guid,
@@ -209,7 +224,11 @@ final class EditorArtMeshMorphState {
                 extendedMorphSnapshot);
     }
 
-    private static Object findParentPart(final VerifiedMemberResolver r, final Object rootPart, final Object target) {
+    private static Object findParentPart(
+            final VerifiedMemberResolver r,
+            final GeneratedArtMeshMorphStateCallSites sites,
+            final Object rootPart,
+            final Object target) {
         if (rootPart == null) return null;
         final var visited = Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
         final var queue = new ArrayDeque<Object>();
@@ -225,7 +244,7 @@ final class EditorArtMeshMorphState {
                 if (child == target) return part;
                 if (child != null
                         && visited.add(child)
-                        && ((canCheckPartClass && r.isInstance("cubism.editor-model.part-source.class", child))
+                        && ((canCheckPartClass && sites.partSourceClass().isInstance(child))
                                 || rootPart.getClass().isInstance(child))) {
                     queue.add(child);
                 }
@@ -479,7 +498,8 @@ final class EditorArtMeshMorphState {
 
     public static Object call(
             final VerifiedMemberResolver r, final String suffix, final Object owner, final Object... args) {
-        return r.invoke(suffix, Objects.requireNonNull(owner, suffix), args);
+        return CALL_SITES_SCOPE.withHandles(
+                r, sites -> sites.methodByAlias(suffix).invoke(Objects.requireNonNull(owner, suffix), args));
     }
 
     private static List<Float> color(final VerifiedMemberResolver r, final Object color) {

@@ -636,6 +636,9 @@
     "cubism.doc.model.extension.meshGenerator.a.a": {
       "default": "com/live2d/cubism/doc/model/extension/meshGenerator/a/a"
     },
+    "cubism.doc.model.extension.textureInput.inputFilter.ModelImageFilterEnv": {
+      "default": "com/live2d/cubism/doc/model/extension/textureInput/inputFilter/ModelImageFilterEnv"
+    },
     "cubism.doc.model.extension.warpBezier.CWarpDeformerBezierExtension": {
       "default": "com/live2d/cubism/doc/model/extension/warpBezier/CWarpDeformerBezierExtension"
     },
@@ -974,6 +977,9 @@
     },
     "cubism.doc.modeling.CModelingSelector_Main": {
       "default": "com/live2d/cubism/doc/modeling/CModelingSelector_Main"
+    },
+    "cubism.doc.modeling.editor.Editor_Texture.a": {
+      "default": "com/live2d/cubism/doc/modeling/editor/Editor_Texture$a"
     },
     "cubism.doc.modeling.ui.atlasEditor.f.c": {
       "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/f$c"
@@ -2903,6 +2909,9 @@
     },
     "graphics.e": {
       "default": "com/live2d/graphics/e"
+    },
+    "graphics.filter.FilterSet": {
+      "default": "com/live2d/graphics/filter/FilterSet"
     },
     "graphics.image.a.a": {
       "default": "com/live2d/graphics/image/a/a"

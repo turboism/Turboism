@@ -6,8 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.declarativemesh.DeclarativeMeshEngine.SolveResult;
-import dev.turboism.plugin.declarativemesh.DeclarativeMeshRecipe.ConcentricRadialSpec;
-import dev.turboism.plugin.declarativemesh.DeclarativeMeshRecipe.TopologyPrimitive;
+import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe;
+import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe.ConcentricRadialSpec;
+import dev.turboism.plugin.declarativemesh.model.DeclarativeMeshRecipe.TopologyPrimitive;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.TexturePixels;

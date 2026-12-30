@@ -38,6 +38,7 @@ import org.objectweb.asm.Opcodes;
  * {@code Live2D_Cubism.jar} with matching exact JVM descriptor and {@code ACC_STATIC}/{@code ACC_FINAL}
  * modifiers.</p>
  */
+@ReviewedCubismArtifactTest
 final class GeneratedCallSiteBundleReviewedArtifactsTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();

@@ -55,7 +55,7 @@ public final class VerifiedFadeCommandExecutor {
                 VerifiedFadeCommandAliases.ANIMATION_MOVIE_INFO_SET_FADE_IN,
                 VerifiedFadeCommandAliases.ANIMATION_MOVIE_INFO_GET_FADE_OUT,
                 VerifiedFadeCommandAliases.ANIMATION_MOVIE_INFO_SET_FADE_OUT);
-        final VerifiedFadeCommandCallSites sites = host.fadeCallSites();
+        final GeneratedFadeCommandCallSites sites = host.fadeCallSites();
         final int prevFadeIn = (Integer) sites.animationMovieInfoGetFadeIn().invoke(scene.movieInfo());
         final int prevFadeOut = (Integer) sites.animationMovieInfoGetFadeOut().invoke(scene.movieInfo());
         final int targetFadeIn = request.fadeInMillis();
@@ -127,7 +127,7 @@ public final class VerifiedFadeCommandExecutor {
         if (selectedTrack == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final VerifiedFadeCommandCallSites sites = host.fadeCallSites();
+        final GeneratedFadeCommandCallSites sites = host.fadeCallSites();
         final List<Object> candidateAttrs;
         if (selectedOnly) {
             final Object timelineInfo = sites.animationSceneSourceTimelineInfo().invoke(scene.sceneSource());
@@ -240,7 +240,7 @@ public final class VerifiedFadeCommandExecutor {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
 
-        final VerifiedFadeCommandCallSites sites = host.fadeCallSites();
+        final GeneratedFadeCommandCallSites sites = host.fadeCallSites();
         final String fadeInKey = request.applyFadeIn() ? readEffectCompanionFadeKey(true) : null;
         final String fadeOutKey = request.applyFadeOut() ? readEffectCompanionFadeKey(false) : null;
         final Integer sourceSceneFadeIn = request.applyFadeIn()
@@ -319,7 +319,7 @@ public final class VerifiedFadeCommandExecutor {
     }
 
     private List<Object> collectTrackParameterAttributes(final Object modelTrack) {
-        final VerifiedFadeCommandCallSites sites = host.fadeCallSites();
+        final GeneratedFadeCommandCallSites sites = host.fadeCallSites();
         final Object keyParam = sites.animationModelTrackGetKeyParam().invoke(modelTrack);
         if (keyParam == null) {
             return List.of();
@@ -328,7 +328,7 @@ public final class VerifiedFadeCommandExecutor {
     }
 
     private void writeAndVerifyFadeOption(final Object attr, final String optionKey, final int expectedMillis) {
-        final VerifiedFadeCommandCallSites sites = host.fadeCallSites();
+        final GeneratedFadeCommandCallSites sites = host.fadeCallSites();
         sites.animationAttrSetOptionParam().invoke(attr, optionKey, expectedMillis);
         final Object raw = sites.animationAttrGetOptionParam().invoke(attr, optionKey);
         final Integer actual = parseOptionalInt(raw);
@@ -339,7 +339,7 @@ public final class VerifiedFadeCommandExecutor {
     }
 
     private Object resolveSingleSelectedTrack(final SceneContext scene) {
-        final VerifiedFadeCommandCallSites sites = host.fadeCallSites();
+        final GeneratedFadeCommandCallSites sites = host.fadeCallSites();
         final Object selector = sites.animationSceneEditModeSelector().invoke(scene.editMode());
         if (selector == null) {
             return null;
@@ -371,7 +371,7 @@ public final class VerifiedFadeCommandExecutor {
 
     private Object resolveReflectFadeSourceTrack(
             final SceneContext sourceScene, final EditorReflectFadeRequest request) {
-        final VerifiedFadeCommandCallSites sites = host.fadeCallSites();
+        final GeneratedFadeCommandCallSites sites = host.fadeCallSites();
         if (request.sourceModelTrackName().isPresent()) {
             final Object rawTracks = sites.animationSceneSourceAllTracks().invoke(sourceScene.sceneSource());
             if (!(rawTracks instanceof List<?> tracks) || tracks.isEmpty()) {
@@ -388,7 +388,7 @@ public final class VerifiedFadeCommandExecutor {
     }
 
     private Object findUniqueLive2dModelTrackByName(final List<?> tracks, final String targetName) {
-        final VerifiedFadeCommandCallSites sites = host.fadeCallSites();
+        final GeneratedFadeCommandCallSites sites = host.fadeCallSites();
         Object matched = null;
         for (Object track : tracks) {
             if (track == null || !sites.animationLive2dModelTrackClass().isInstance(track)) {
@@ -407,7 +407,7 @@ public final class VerifiedFadeCommandExecutor {
 
     private List<SceneContext> resolveReflectFadeTargetScenes(
             final SceneContext sourceScene, final EditorReflectFadeRequest request) {
-        final VerifiedFadeCommandCallSites sites = host.fadeCallSites();
+        final GeneratedFadeCommandCallSites sites = host.fadeCallSites();
         final Object animationContent =
                 sites.animationSceneDocAnimationContent().invoke(sourceScene.sceneDoc());
         if (animationContent == null) {
@@ -470,7 +470,7 @@ public final class VerifiedFadeCommandExecutor {
 
     private Map<Object, SourceAttrFade> collectSourceAttrFades(
             final Object sourceTrack, final String fadeInKey, final String fadeOutKey) {
-        final VerifiedFadeCommandCallSites sites = host.fadeCallSites();
+        final GeneratedFadeCommandCallSites sites = host.fadeCallSites();
         final Map<Object, SourceAttrFade> result = new LinkedHashMap<>();
         for (Object attr : collectTrackParameterAttributes(sourceTrack)) {
             final Object attrId = sites.animationAttrGetId().invoke(attr);
@@ -500,7 +500,7 @@ public final class VerifiedFadeCommandExecutor {
         if (sourceAttrFades.isEmpty()) {
             return List.of();
         }
-        final VerifiedFadeCommandCallSites sites = host.fadeCallSites();
+        final GeneratedFadeCommandCallSites sites = host.fadeCallSites();
         final Object rawTracks = sites.animationSceneSourceAllTracks().invoke(targetScene.sceneSource());
         if (!(rawTracks instanceof List<?> tracks) || tracks.isEmpty()) {
             return List.of();
@@ -577,7 +577,7 @@ public final class VerifiedFadeCommandExecutor {
             final String fadeInKey,
             final String fadeOutKey,
             final boolean verifyReadback) {
-        final VerifiedFadeCommandCallSites sites = host.fadeCallSites();
+        final GeneratedFadeCommandCallSites sites = host.fadeCallSites();
         final Object movieInfo = plan.scene().movieInfo();
         if (targetSceneFadeIn != null) {
             sites.animationMovieInfoSetFadeIn().invoke(movieInfo, targetSceneFadeIn);
@@ -625,7 +625,7 @@ public final class VerifiedFadeCommandExecutor {
             final boolean revertFadeOut,
             final String fadeInKey,
             final String fadeOutKey) {
-        final VerifiedFadeCommandCallSites sites = host.fadeCallSites();
+        final GeneratedFadeCommandCallSites sites = host.fadeCallSites();
         final Object movieInfo = plan.scene().movieInfo();
         if (revertFadeIn) {
             sites.animationMovieInfoSetFadeIn().invoke(movieInfo, plan.prevSceneFadeIn());
@@ -644,7 +644,7 @@ public final class VerifiedFadeCommandExecutor {
     }
 
     private String readEffectCompanionFadeKey(final boolean fadeIn) {
-        final VerifiedFadeCommandCallSites sites = host.fadeCallSites();
+        final GeneratedFadeCommandCallSites sites = host.fadeCallSites();
         final Object companion = sites.animationEffectCompanionStaticField().readStatic();
         if (companion == null) {
             throw new IllegalStateException("ICMvEffect.Companion is null");

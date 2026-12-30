@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -38,6 +39,7 @@ import org.objectweb.asm.Opcodes;
  * Verifies bytecode rewriting across reviewed Cubism artifacts, fail-closed guards, zero
  * allocation on the fast path, and exact behavioral/IEEE-754 parity.
  */
+@ReviewedCubismArtifactTest
 class MeshHitTestArtifactTest {
 
     private static final String REF_DIR_PROPERTY = "turboism.test.cubismRefDir";

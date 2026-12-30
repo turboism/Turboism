@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.sun.management.ThreadMXBean;
+import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.awt.Graphics2D;
@@ -66,6 +67,8 @@ import org.junit.jupiter.api.io.TempDir;
  * Verifies bytecode rewriting across reviewed Cubism releases, formatting/context pooling parity,
  * and Graph Editor horizontal viewport culling pixel parity.
  */
+@HostAppLibArtifactTest(
+        reason = "Requires Cubism app/lib kotlin-stdlib and jdom JARs for host class loading and -Xverify:all.")
 class AnimationAccelerationArtifactTest {
 
     private static final String REF_DIR_PROPERTY = "turboism.test.cubismRefDir";
