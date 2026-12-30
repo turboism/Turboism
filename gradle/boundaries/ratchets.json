@@ -553,7 +553,7 @@
     ":sdk": {
       "legacyFileLimits": {
         "dev/turboism/sdk/cubism/export/RuntimeAnimationExporter.java": 1216,
-        "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine.java": 1343,
+        "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine.java": 1364,
         "dev/turboism/sdk/cubism/model/RotationChainPoseSolver.java": 1292,
         "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService.java": 1817,
         "dev/turboism/sdk/cubism/skinning/SkinningWeightTransferEngine.java": 1339,

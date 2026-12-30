@@ -2,7 +2,6 @@ package dev.turboism.sdk.cubism.export;
 
 import static dev.turboism.sdk.cubism.export.MocTargetCapabilityMatrix.captureSceneIndices;
 import static dev.turboism.sdk.cubism.export.MocTargetCapabilityMatrix.collectModelScenes;
-import static dev.turboism.sdk.cubism.export.MocTargetCapabilityMatrix.computeSnapshotId;
 import static dev.turboism.sdk.cubism.export.MocTargetCapabilityMatrix.effectiveAnimationSettings;
 import static dev.turboism.sdk.cubism.export.MocTargetCapabilityMatrix.isVersionAtLeast;
 import static dev.turboism.sdk.cubism.export.MocTargetCapabilityMatrix.resolveHostVersion;
@@ -50,8 +49,12 @@ import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.model.PhysicsSettingsSource;
 import dev.turboism.sdk.cubism.owhitarea.OwHitAreaService;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -1339,5 +1342,23 @@ public final class RuntimeExportPreflightEngine {
         }
 
         return StageOutcome.ran("Checked " + sources.size() + " physics group(s).");
+    }
+
+    private static String computeSnapshotId(
+            final String documentId, final CubismModel model, final List<AnimationScene> scenes) {
+        final StringBuilder payload = new StringBuilder();
+        payload.append("doc=").append(documentId == null ? "" : documentId);
+        payload.append("|model=").append(model.id().value());
+        payload.append("|scenes=");
+        for (final AnimationScene scene : scenes) {
+            payload.append(scene.guid() == null ? scene.name() : scene.guid()).append(',');
+        }
+        try {
+            final MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            final byte[] hash = digest.digest(payload.toString().getBytes(StandardCharsets.UTF_8));
+            return "preflight-" + HexFormat.of().formatHex(hash).substring(0, 16);
+        } catch (NoSuchAlgorithmException never) {
+            return "preflight-" + Integer.toHexString(payload.toString().hashCode());
+        }
     }
 }

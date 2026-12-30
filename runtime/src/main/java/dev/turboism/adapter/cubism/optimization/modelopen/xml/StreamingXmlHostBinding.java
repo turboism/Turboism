@@ -61,79 +61,151 @@ public class StreamingXmlHostBinding {
     private static final String METHOD_INTERNAL_SET_ID_STRING = hostSymbol("id.internalSetIdString");
     private static final String METHOD_SET_ID_STRING = hostSymbol("id.setIdString");
 
+    /** Classification of host custom-serialized types that have a fast-path reader. */
     public enum CustomFastKind {
+        /** No fast-path custom deserializer applies. */
         NONE,
+        /** Host {@code com.live2d.type.Guid} type. */
         GUID,
+        /** Host {@code com.live2d.type.CFloatColor} type. */
         FLOAT_COLOR,
+        /** Host {@code com.live2d.type.CAffine} type. */
         AFFINE,
+        /** Host {@code com.live2d.type.CSize} type. */
         SIZE,
+        /** Host model identifier type. */
         ID
     }
 
+    /** Cached fast-path classification and optional constructor handle for a custom host type. */
     public static final class CustomFastDescriptor {
+        /** Shared sentinel descriptor indicating no custom fast path applies. */
         public static final CustomFastDescriptor NONE = new CustomFastDescriptor(CustomFastKind.NONE, null);
 
+        /** Fast-path kind for the target host class. */
         public final CustomFastKind kind;
+        /** Optional {@code (UUID) -> Object} constructor handle for {@link CustomFastKind#GUID} types. */
         public final MethodHandle guidUuidCtor;
 
+        /**
+         * Creates a custom fast-path descriptor.
+         *
+         * @param kind fast-path classification
+         * @param guidUuidCtor optional {@link UUID} constructor handle for GUID subclasses, or {@code null}
+         */
         public CustomFastDescriptor(final CustomFastKind kind, final MethodHandle guidUuidCtor) {
             this.kind = kind;
             this.guidUuidCtor = guidUuidCtor;
         }
     }
 
+    /** Whether all required host XML deserialization bindings resolved successfully. */
     public final boolean available;
+    /** Resolution failure captured when {@link #available} is {@code false}, or {@code null}. */
     public final Throwable resolutionFailure;
+    /** Host {@code ClassSerializer} class. */
     public final Class<?> classSerializerType;
+    /** Optional host {@code CustomClassSerializer} class. */
     public final Class<?> customClassSerializerType;
+    /** Host {@code IXmlSerializable_postProcess} interface. */
     public final Class<?> postProcessType;
+    /** Host {@code kotlin.reflect.KMutableProperty1} class. */
     public final Class<?> kMutableProperty1Type;
+    /** Host {@code org.jdom.Element} class. */
     public final Class<?> jdomElementType;
+    /** Host {@code com.live2d.serialize.XmlReader} class. */
     public final Class<?> xmlReaderType;
+    /** Optional host {@code com.live2d.type.Guid} class. */
     public final Class<?> guidType;
+    /** Optional host {@code com.live2d.type.CFloatColor} class. */
     public final Class<?> floatColorType;
+    /** Optional host {@code com.live2d.type.CAffine} class. */
     public final Class<?> affineType;
+    /** Optional host {@code com.live2d.type.CSize} class. */
     public final Class<?> sizeType;
+    /** Optional host model identifier class. */
     public final Class<?> idType;
+    /** Singleton host {@code SerializeManager} instance. */
     public final Object serializeManagerInstance;
 
+    /** Handle constructing a host {@code XmlReader}. */
     public final MethodHandle newXmlReader;
+    /** Handle invoking {@code XmlReader.parseProcessingInstruction}. */
     public final MethodHandle parseProcessingInstruction;
+    /** Handle invoking {@code XmlReader.parseImport}. */
     public final MethodHandle parseImport;
+    /** Handle invoking {@code SerializeManager.findSerializer}. */
     public final MethodHandle findSerializer;
+    /** Handle invoking {@code SerializeManager.getClassByTagName}. */
     public final MethodHandle getClassByTagName;
+    /** Handle invoking {@code XmlReader.getVersion}. */
     public final MethodHandle getVersion;
+    /** Handle reading {@code XmlReader.readObjectRefs}. */
     public final MethodHandle getReadObjectRefs;
+    /** Handle reading {@code XmlReader.postProcessTasks}. */
     public final MethodHandle getPostProcessTasks;
+    /** Handle invoking {@code SerializeManager.findOrBuildObjectSerializer}. */
     public final MethodHandle findOrBuildObjectSerializer;
+    /** Handle reading {@code ClassSerializer.propertyMap}. */
     public final MethodHandle getPropertyMap;
+    /** Handle reading {@code PropertySet.property}. */
     public final MethodHandle getProperty;
+    /** Handle reading {@code PropertySet.backingField}. */
     public final MethodHandle getBackingField;
+    /** Handle invoking {@code ClassSerializer.createInstance}. */
     public final MethodHandle serializerCreateInstance;
+    /** Handle invoking {@code ClassSerializer.setupInstance}. */
     public final MethodHandle serializerSetupInstance;
+    /** Handle invoking {@code IXmlSerializable_postProcess.onDeserialized}. */
     public final MethodHandle onDeserialized;
+    /** Handle constructing an empty host {@code CArrayList}. */
     public final MethodHandle newEmptyCArrayList;
+    /** Handle constructing a sized host {@code CArrayList}. */
     public final MethodHandle newSizedCArrayList;
+    /** Handle constructing a host {@code UncheckedJDOMFactory}. */
     public final MethodHandle newUncheckedJdomFactory;
+    /** Handle constructing a JDOM {@code Element}. */
     public final MethodHandle jdomElement;
+    /** Handle constructing a JDOM {@code Attribute}. */
     public final MethodHandle jdomAttribute;
+    /** Handle constructing a JDOM {@code Text}. */
     public final MethodHandle jdomText;
+    /** Handle constructing a JDOM {@code CDATA}. */
     public final MethodHandle jdomCdata;
+    /** Handle constructing a JDOM {@code ProcessingInstruction}. */
     public final MethodHandle jdomPi;
+    /** Handle invoking {@code Element.addContent}. */
     public final MethodHandle jdomAddContent;
+    /** Handle invoking {@code Element.setAttribute}. */
     public final MethodHandle jdomSetAttribute;
+    /** Handle invoking {@code kotlin.jvm.functions.Function0.invoke}. */
     public final MethodHandle function0Invoke;
+    /** Handle invoking {@code KMutableProperty1.getSetter}. */
     public final MethodHandle kMutableGetSetter;
+    /** Handle invoking {@code KCallable.call}. */
     public final MethodHandle kCallableCall;
+    /** Handle invoking {@code KCallablesJvm.setAccessible}. */
     public final MethodHandle kCallableSetAccessible;
+    /** Optional handle setting {@code Guid.uuid}. */
     public final MethodHandle guidSetUuid;
+    /** Optional handle invoking {@code Guid.setDebugString}. */
     public final MethodHandle guidSetDebugString;
+    /** Optional handle constructing a 4-component {@code CFloatColor}. */
     public final MethodHandle newFloatColor4;
+    /** Optional handle constructing a {@code CAffine}. */
     public final MethodHandle newAffine;
+    /** Optional handle constructing a 2-component {@code CSize}. */
     public final MethodHandle newSize2;
+    /** Optional handle setting an identifier string on a host ID instance. */
     public final MethodHandle idSetIdString;
+
     private final ConcurrentHashMap<Class<?>, CustomFastDescriptor> customFastDescriptors = new ConcurrentHashMap<>();
 
+    /**
+     * Creates an unavailable binding capturing the host resolution failure.
+     *
+     * @param resolutionFailure failure encountered while resolving host bindings
+     */
     protected StreamingXmlHostBinding(final Throwable resolutionFailure) {
         this.available = false;
         this.resolutionFailure = resolutionFailure;
@@ -186,7 +258,7 @@ public class StreamingXmlHostBinding {
         this.idSetIdString = null;
     }
 
-    protected StreamingXmlHostBinding(
+    private StreamingXmlHostBinding(
             final Class<?> classSerializerType,
             final Class<?> customClassSerializerType,
             final Class<?> postProcessType,
@@ -285,6 +357,12 @@ public class StreamingXmlHostBinding {
         this.idSetIdString = idSetIdString;
     }
 
+    /**
+     * Returns the cached custom fast-path descriptor for {@code clazz}.
+     *
+     * @param clazz host model type to classify
+     * @return cached descriptor, or {@link CustomFastDescriptor#NONE} when no fast path applies
+     */
     public CustomFastDescriptor getCustomFastDescriptor(final Class<?> clazz) {
         final CustomFastDescriptor cached = customFastDescriptors.get(clazz);
         if (cached != null) {
@@ -348,6 +426,12 @@ public class StreamingXmlHostBinding {
         }
     }
 
+    /**
+     * Resolves host XML deserialization bindings against the given host {@link ClassLoader}.
+     *
+     * @param loader host application class loader
+     * @return resolved binding instance (check {@link #available} before use)
+     */
     public static StreamingXmlHostBinding resolveBase(final ClassLoader loader) {
         try {
             final Class<?> xmlReaderClass = HostClassCache.load(loader, XML_READER_CLASS, false);
@@ -672,6 +756,11 @@ public class StreamingXmlHostBinding {
         return HostMemberReflector.unreflectMethod(method).asType(targetType);
     }
 
+    /**
+     * Copy constructor for subclasses wrapping a resolved {@link StreamingXmlHostBinding}.
+     *
+     * @param other resolved base binding to copy fields from
+     */
     protected StreamingXmlHostBinding(final StreamingXmlHostBinding other) {
         this.available = other.available;
         this.resolutionFailure = other.resolutionFailure;

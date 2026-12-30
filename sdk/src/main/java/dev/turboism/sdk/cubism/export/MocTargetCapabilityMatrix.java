@@ -16,13 +16,10 @@ import dev.turboism.sdk.json.Json;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -498,24 +495,6 @@ final class MocTargetCapabilityMatrix {
             return patch >= reqPatch;
         } catch (NumberFormatException ignored) {
             return false;
-        }
-    }
-
-    static String computeSnapshotId(
-            final String documentId, final CubismModel model, final List<AnimationScene> scenes) {
-        final StringBuilder payload = new StringBuilder();
-        payload.append("doc=").append(documentId == null ? "" : documentId);
-        payload.append("|model=").append(model.id().value());
-        payload.append("|scenes=");
-        for (final AnimationScene scene : scenes) {
-            payload.append(scene.guid() == null ? scene.name() : scene.guid()).append(',');
-        }
-        try {
-            final MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            final byte[] hash = digest.digest(payload.toString().getBytes(StandardCharsets.UTF_8));
-            return "preflight-" + HexFormat.of().formatHex(hash).substring(0, 16);
-        } catch (NoSuchAlgorithmException never) {
-            return "preflight-" + Integer.toHexString(payload.toString().hashCode());
         }
     }
 
