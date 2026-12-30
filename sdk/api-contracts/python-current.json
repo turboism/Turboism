@@ -15147,6 +15147,12 @@
             "slots": false
           },
           "fields": {
+            "INHERIT_MILLIS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 3,
+              "value": -1
+            },
             "fade_in_millis": {
               "annotation": "int",
               "has_default": true,
@@ -15157,6 +15163,12 @@
               "annotation": "int",
               "has_default": true,
               "order": 1,
+              "value": null
+            },
+            "scope": {
+              "annotation": "EditorFadeSettingRequest.FadeScope",
+              "has_default": true,
+              "order": 2,
               "value": null
             }
           },
@@ -15179,6 +15191,42 @@
               }
             ]
           }
+        },
+        "EditorFadeSettingRequest.FadeScope": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALL_TRACK_PARAMETERS": {
+              "annotation": "EditorFadeSettingRequest.FadeScope",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorFadeSettingRequest$FadeScope",
+                "ALL_TRACK_PARAMETERS"
+              ]
+            },
+            "SCENE": {
+              "annotation": "EditorFadeSettingRequest.FadeScope",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorFadeSettingRequest$FadeScope",
+                "SCENE"
+              ]
+            },
+            "SELECTED_PARAMETERS": {
+              "annotation": "EditorFadeSettingRequest.FadeScope",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorFadeSettingRequest$FadeScope",
+                "SELECTED_PARAMETERS"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "EditorFileCommand": {
           "bases": [
@@ -17017,6 +17065,12 @@
               "has_default": true,
               "order": 1,
               "value": null
+            },
+            "new_group_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
             }
           },
           "is_dataclass": true,
@@ -18226,6 +18280,18 @@
               "has_default": true,
               "order": 1,
               "value": null
+            },
+            "source_model_track_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "target_scene_names": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 3,
+              "value": null
             }
           },
           "is_dataclass": true,
@@ -19003,6 +19069,9 @@
         "Direction": {
           "annotation": null
         },
+        "FadeScope": {
+          "annotation": null
+        },
         "InterpolationType": {
           "annotation": null
         },
@@ -19139,6 +19208,7 @@
         "EditorValidateDeformerDialogRequest",
         "EditorValidateParameterMappingDialogRequest",
         "EditorVideoExportOptions",
+        "FadeScope",
         "InterpolationType",
         "Mode",
         "MtnMotionNormalizer",
