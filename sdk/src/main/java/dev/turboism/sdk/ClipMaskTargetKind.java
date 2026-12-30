@@ -1,6 +1,4 @@
-package dev.turboism.sdk.cubism.clipmask;
-
-import dev.turboism.sdk.CubismEditor;
+package dev.turboism.sdk;
 
 /**
  * Kind of Cubism model object that can be clipped by a clipping mask.

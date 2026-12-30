@@ -1,7 +1,7 @@
 package dev.turboism.sdk.cubism.service.clipmask;
 
+import dev.turboism.sdk.ClipMaskTargetKind;
 import dev.turboism.sdk.CubismEditor;
-import dev.turboism.sdk.cubism.clipmask.ClipMaskTargetKind;
 import java.util.List;
 import java.util.Objects;
 

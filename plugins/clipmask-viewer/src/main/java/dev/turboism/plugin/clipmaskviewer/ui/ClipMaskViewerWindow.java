@@ -6,8 +6,8 @@ import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskEditCoordinator.EditRes
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskRecordAdapter;
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskViewerState;
 import dev.turboism.plugin.clipmaskviewer.domain.SelectionSyncGuard;
+import dev.turboism.sdk.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
-import dev.turboism.sdk.cubism.clipmask.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.model.ModelSelectionResult;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService.ClipMaskRecord;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;

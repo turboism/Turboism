@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.service.clipmask;
 
+import dev.turboism.sdk.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.ArtMeshSnapshot;
 import dev.turboism.sdk.cubism.ClipMaskSnapshot;
-import dev.turboism.sdk.cubism.clipmask.ClipMaskTargetKind;
 import dev.turboism.sdk.cubism.model.Alias;
 import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
