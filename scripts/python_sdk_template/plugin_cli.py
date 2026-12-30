@@ -7,9 +7,9 @@ Compatibility facade re-exporting the decomposed internal ``_plugin_cli_*.py`` s
 compatible.
 
 Usage:
-    turboism-plugin init [directory] [options]
-    turboism-plugin validate <directory-or-zip> [--json]
-    turboism-plugin package [directory] [--output <file.zip>] [--vendor] [--strict]
+    turboism-plugin init [--dir <directory>] [options]
+    turboism-plugin validate [directory-or-zip] [--json] [--strict-preflight]
+    turboism-plugin package [directory] [--output <file.zip>] [--skip-vendor] [--no-sha256] [--strict-preflight]
 """
 
 from __future__ import annotations

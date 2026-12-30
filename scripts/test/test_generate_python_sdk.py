@@ -3859,6 +3859,92 @@ class PluginCliAndWheelTests(unittest.TestCase):
         finally:
             sys.modules.pop(spec.name, None)
 
+    def test_plugin_cli_docstring_usage_matches_build_parser(self) -> None:
+        import argparse
+
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_usage_doc_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+            doc = cli.__doc__ or ""
+            self.assertIn("Usage:", doc)
+            usage_section = doc.split("Usage:", 1)[1]
+            usage_lines = [
+                line.strip()
+                for line in usage_section.splitlines()
+                if line.strip().startswith("turboism-plugin ")
+            ]
+            self.assertTrue(usage_lines, f"Expected Usage lines in plugin_cli.__doc__: {doc!r}")
+
+            parser = cli.build_parser()
+            subparsers_action = next(
+                action
+                for action in parser._actions
+                if isinstance(action, argparse._SubParsersAction)
+            )
+            subparser_map: dict[str, argparse.ArgumentParser] = dict(subparsers_action.choices)
+
+            documented_commands: dict[str, str] = {}
+            for line in usage_lines:
+                parts = line.split()
+                self.assertGreaterEqual(len(parts), 2, f"Malformed usage line: {line!r}")
+                cmd = parts[1]
+                documented_commands[cmd] = line
+
+            self.assertEqual(set(documented_commands.keys()), set(subparser_map.keys()))
+
+            for cmd, line in documented_commands.items():
+                sub_parser = subparser_map[cmd]
+                valid_long_opts = {
+                    opt
+                    for action in sub_parser._actions
+                    for opt in action.option_strings
+                    if opt.startswith("--")
+                }
+                positional_actions = [
+                    action for action in sub_parser._actions if not action.option_strings
+                ]
+                documented_long_opts = set(re.findall(r"--[a-z0-9][a-z0-9-]*", line))
+                self.assertTrue(
+                    documented_long_opts.issubset(valid_long_opts),
+                    f"Usage line for {cmd!r} documents unknown option(s) "
+                    f"{documented_long_opts - valid_long_opts}: {line!r}",
+                )
+                if not positional_actions:
+                    # Commands with no positional arguments (such as `init`) must not document
+                    # a bare positional token right after the subcommand name.
+                    after_cmd = line.split(f"turboism-plugin {cmd}", 1)[1].strip()
+                    self.assertTrue(
+                        after_cmd.startswith("[--") or after_cmd.startswith("--"),
+                        f"Usage line for {cmd!r} must not document a positional argument: {line!r}",
+                    )
+                else:
+                    # All optional positionals (nargs='?') should be bracketed as [...], not <...>.
+                    all_optional = all(a.nargs in ("?", "*") for a in positional_actions)
+                    if all_optional:
+                        after_cmd = line.split(f"turboism-plugin {cmd}", 1)[1].strip()
+                        self.assertFalse(
+                            after_cmd.startswith("<"),
+                            f"Usage line for {cmd!r} should mark optional positional in [...]: {line!r}",
+                        )
+
+            self.assertNotIn("--vendor]", doc)
+            self.assertNotIn("--strict]", doc)
+            self.assertIn("turboism-plugin init [--dir <directory>] [options]", doc)
+            self.assertIn(
+                "turboism-plugin validate [directory-or-zip] [--json] [--strict-preflight]",
+                doc,
+            )
+            self.assertIn(
+                "turboism-plugin package [directory] [--output <file.zip>] [--skip-vendor] [--no-sha256] [--strict-preflight]",
+                doc,
+            )
+        finally:
+            sys.modules.pop(spec.name, None)
+
     def test_plugin_cli_shared_contract_and_permission_anti_drift(self) -> None:
         import ast
         import json
