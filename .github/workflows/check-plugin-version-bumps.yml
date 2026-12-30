@@ -20,6 +20,7 @@ on:
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle.properties"
+      - "buildSrc/**"
       - "gradle/**"
       - "sdk/**"
 
@@ -68,6 +69,7 @@ jobs:
               print("mode=none")
               print("projects=")
               print("gradle_tasks=")
+              print("base_ref=")
               raise SystemExit(0)
 
           base_sha = os.environ.get("BASE_SHA", "").strip()
@@ -79,9 +81,11 @@ jobs:
               "plugins/build.gradle.kts",
               "packaging/market-plugins.txt",
               "packaging/market-plugins.json",
+              "gradle/common-java.gradle.kts",
+              "gradle/libs.versions.toml",
           }
           shared_prefixes = (
-              "gradle/",
+              "buildSrc/",
               "sdk/",
               "plugins/shared/",
           )
@@ -90,9 +94,20 @@ jobs:
               "gradle/sdk-api.gradle.kts",
               "gradle/test-skip-allowlist.txt",
               "gradle/test-zero-executed-allowlist.txt",
+              "gradle/module-boundaries.gradle.kts",
+              "gradle/architecture-governance.gradle.kts",
+              "gradle/dependency-inventory.gradle.kts",
+              "gradle/asm-admission.gradle.kts",
+              "gradle/distribution-preview.gradle.kts",
+              "gradle/image-archive-validation.gradle.kts",
+              "gradle/init-ci-cache.gradle.kts",
+              "gradle/runtime-verification.gradle.kts",
+              "gradle/verification.gradle.kts",
+              "gradle/verification-metadata.xml",
           }
           non_plugin_shared_prefixes = (
               "gradle/boundaries/",
+              "gradle/verification/",
               "sdk/api-contracts/",
           )
 
@@ -112,10 +127,13 @@ jobs:
 
           if len(parents) == 3 and head_sha and parents[2] == head_sha:
               diff_cmd = ["git", "diff", "--name-only", "HEAD^1", "HEAD"]
+              base_ref = parents[1]
           elif base_sha:
               diff_cmd = ["git", "diff", "--name-only", f"{base_sha}...{head_sha or 'HEAD'}"]
+              base_ref = base_sha
           else:
               diff_cmd = None
+              base_ref = ""
 
           diff = subprocess.run(
               diff_cmd,
@@ -132,6 +150,7 @@ jobs:
               print("mode=all")
               print("projects=")
               print("gradle_tasks=")
+              print(f"base_ref={base_ref}")
               raise SystemExit(0)
 
           changed = [line.strip() for line in diff.stdout.splitlines() if line.strip()]
@@ -141,6 +160,7 @@ jobs:
               print("mode=all")
               print("projects=")
               print("gradle_tasks=")
+              print(f"base_ref={base_ref}")
               raise SystemExit(0)
 
           touched = sorted({
@@ -155,6 +175,7 @@ jobs:
               print("mode=none")
               print("projects=")
               print("gradle_tasks=")
+              print(f"base_ref={base_ref}")
               raise SystemExit(0)
 
           projects = [f":plugins:{module}" for module in touched]
@@ -163,6 +184,7 @@ jobs:
           print("mode=touched")
           print(f"projects={' '.join(projects)}")
           print(f"gradle_tasks={' '.join(tasks)}")
+          print(f"base_ref={base_ref}")
           PY
 
       - name: Validate store eligibility policy
@@ -205,7 +227,9 @@ jobs:
         env:
           SCOPE_MODE: ${{ steps.scope.outputs.mode }}
           SELECTED_PROJECTS: ${{ steps.scope.outputs.projects }}
+          BASE_REF: ${{ steps.scope.outputs.base_ref }}
         run: |
+          set -euo pipefail
           project_args=()
           if [ "$SCOPE_MODE" = "touched" ]; then
             read -r -a selected_projects <<< "$SELECTED_PROJECTS"
@@ -213,10 +237,70 @@ jobs:
               project_args+=(--project "$project")
             done
           fi
-          python3 scripts/release/prepare-market-release.py \
+          baseline_args=()
+          if [ -f packaging/market-release-baseline.json ]; then
+            baseline_args=(--baseline-manifest packaging/market-release-baseline.json)
+          fi
+          report_path="$RUNNER_TEMP/market-check-report.json"
+          if python3 scripts/release/prepare-market-release.py \
             --repo-root "$GITHUB_WORKSPACE" \
             --manifest packaging/market-plugins.json \
             --build-root build/worktree/market-publish \
             --catalog https://plugin.turboism.dev/api/v2/catalog.json \
+            --report-json "$report_path" \
             --check-only \
-            "${project_args[@]}"
+            "${baseline_args[@]}" \
+            "${project_args[@]}"; then
+            exit 0
+          fi
+          if [ "$SCOPE_MODE" != "all" ] || [ -z "$BASE_REF" ] || [ ! -f "$report_path" ]; then
+            exit 1
+          fi
+          mapfile -t drifted_modules < <(python3 - "$report_path" <<'PY'
+          import json, sys
+          doc = json.loads(open(sys.argv[1], encoding="utf-8").read())
+          for item in doc.get("errors", []):
+              if item.get("category") == "drift" and item.get("module"):
+                  print(item["module"])
+          PY
+          )
+          if [ "${#drifted_modules[@]}" -eq 0 ]; then
+            exit 1
+          fi
+          BASE_WORKTREE="$RUNNER_TEMP/base-worktree"
+          cleanup_base_worktree() {
+            git worktree remove --force "$BASE_WORKTREE" >/dev/null 2>&1 || true
+          }
+          trap cleanup_base_worktree EXIT
+          git worktree add --detach "$BASE_WORKTREE" "$BASE_REF"
+          base_tasks=()
+          for module in "${drifted_modules[@]}"; do
+            if [ -d "$BASE_WORKTREE/plugins/$module" ]; then
+              base_tasks+=(":plugins:${module}:jar")
+            fi
+          done
+          if [ "${#base_tasks[@]}" -eq 0 ]; then
+            exit 1
+          fi
+          (
+            cd "$BASE_WORKTREE"
+            TURBOISM_WORKTREE_ID=market-publish-base ./gradlew --no-daemon "${base_tasks[@]}"
+          )
+          python3 scripts/release/prepare-market-release.py \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --manifest packaging/market-plugins.json \
+            --build-root build/worktree/market-publish \
+            --base-build-root "$BASE_WORKTREE/build/worktree/market-publish-base" \
+            --catalog https://plugin.turboism.dev/api/v2/catalog.json \
+            --report-json "$report_path" \
+            --check-only \
+            "${baseline_args[@]}"
+          python3 - "$report_path" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          doc = json.loads(open(sys.argv[1], encoding="utf-8").read())
+          drifted = doc.get("baselineDrifted", [])
+          if drifted:
+              print("### Pre-existing base branch plugin drift (not introduced by this PR)\n")
+              for item in drifted:
+                  print(f"- `{item['project']}` (`{item['plugin_id']}@{item['version']}`): {item['reason']}")
+          PY

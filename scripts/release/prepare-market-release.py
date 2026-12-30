@@ -65,8 +65,10 @@ import zipfile
 from pathlib import Path
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
-if _SCRIPTS_DIR not in sys.path:
-    sys.path.insert(0, _SCRIPTS_DIR)
+_RELEASE_DIR = str(Path(__file__).resolve().parent)
+for _import_dir in (_SCRIPTS_DIR, _RELEASE_DIR):
+    if _import_dir not in sys.path:
+        sys.path.insert(0, _import_dir)
 
 from plugin_event_metadata import (
     EventMetadataError,
@@ -75,6 +77,30 @@ from plugin_event_metadata import (
     validate_event_routes,
 )
 from turboism_dev.hashing import sha256_bytes as sha256
+from turboism_release.market_release_io import (
+    CONTAMINATED_PREFIXES as CONTAMINATED_PREFIXES,
+    CONTAMINATED_SUFFIXES as CONTAMINATED_SUFFIXES,
+    INSTALLER_NAMES as INSTALLER_NAMES,
+    INSTALLER_SCRIPT_SUFFIXES as INSTALLER_SCRIPT_SUFFIXES,
+    _convert_escapes as _convert_escapes,
+    _logical_lines as _logical_lines,
+    build_sidecar,
+    canonical_json,
+    commit_directory,
+    is_contaminated_entry,
+    parse_java_properties,
+    rewrite_jar_version,
+)
+from turboism_release.market_release_policy import (
+    PluginFailure,
+    build_baseline_manifest,
+    check_baseline_entry,
+    format_aggregated_errors,
+    isolate_baseline_drift,
+    load_baseline_manifest,
+    prune_skipped_dependents,
+    write_release_report,
+)
 
 DESCRIPTOR_ENTRY = "META-INF/turboism/plugin.json"
 SIDECAR_NAME = "market-release.json"
@@ -110,163 +136,14 @@ RETIRED_PLUGIN_IDS = frozenset(
     }
 )
 
-# Mirrors runtime/src/main/java/dev/turboism/distribution/PluginPathPolicy.java
-# contamination() rules so contaminated JAR entries fail staging before publication.
-CONTAMINATED_PREFIXES = (
-    "meta-inf/versions/",
-    "dev/turboism/core/",
-    "dev/turboism/hook/",
-    "dev/turboism/mapping/",
-    "dev/turboism/adapter/",
-    "dev/turboism/permissions/",
-    "dev/turboism/diagnostics/",
-    "dev/turboism/bootstrap/",
-    "dev/turboism/ui/",
-    "dev/turboism/internal/",
-    "dev/turboism/sdk/",
-    "dev/turboism/test/",
-    "dev/turboism/testframework/",
-    "testframework/",
-    "com/live2d/",
-    "native/",
-    "natives/",
-    "host/",
-    "cubism/",
-    "live2d/",
-)
-CONTAMINATED_SUFFIXES = (
-    ".jar",
-    ".dll",
-    ".so",
-    ".dylib",
-    ".exe",
-    ".msi",
-    ".dmg",
-    ".pkg",
-    ".app",
-    ".deb",
-    ".rpm",
-)
-INSTALLER_NAMES = ("install", "installer", "setup")
-INSTALLER_SCRIPT_SUFFIXES = frozenset({".sh", ".bat", ".cmd", ".ps1"})
+# Contamination rules are defined in turboism_release.market_release_io.
 
 
 class MarketError(Exception):
     """Fatal validation/staging failure with a diagnostic message."""
 
 
-# --------------------------------------------------------------------------
-# Java .properties subset (java.util.Properties.load semantics for the
-# catalogs tracked in plugins/*/src/main/resources/META-INF/turboism/i18n)
-# --------------------------------------------------------------------------
-
-
-def _logical_lines(text: str):
-    """Yield Java .properties logical lines, joining continuations.
-
-    Natural lines end at \n or \r only (form feed stays inside the line),
-    matching java.util.Properties.LineReader. A natural line ending in an odd
-    number of backslashes continues: the final backslash is dropped and the
-    next natural line's leading whitespace is skipped before joining.
-    """
-    current = None
-    for raw in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        line = raw
-        if current is None:
-            line = line.lstrip()
-            if not line or line[0] in "#!":
-                continue
-            current = line
-        else:
-            current += line.lstrip()
-        trailing = 0
-        for ch in reversed(current):
-            if ch != "\\":
-                break
-            trailing += 1
-        if trailing % 2 == 1:
-            current = current[:-1]  # the continuation backslash
-            continue
-        yield current
-        current = None
-    if current is not None:
-        yield current
-
-
-def _convert_escapes(segment: str) -> str:
-    """Resolve \\t \\n \\r \\f \\\\ \\uXXXX and non-valid escapes."""
-    out = []
-    i = 0
-    while i < len(segment):
-        ch = segment[i]
-        if ch != "\\":
-            out.append(ch)
-            i += 1
-            continue
-        if i + 1 >= len(segment):
-            out.append("\\")
-            i += 1
-            continue
-        nxt = segment[i + 1]
-        if nxt == "t":
-            out.append("\t")
-        elif nxt == "n":
-            out.append("\n")
-        elif nxt == "r":
-            out.append("\r")
-        elif nxt == "f":
-            out.append("\f")
-        elif nxt == "u":
-            hex_part = segment[i + 2 : i + 6]
-            if len(hex_part) != 4 or not all(c in "0123456789abcdefABCDEF" for c in hex_part):
-                raise ValueError("malformed \\u escape")
-            out.append(chr(int(hex_part, 16)))
-            i += 6
-            continue
-        else:
-            # Non-valid escape: the backslash is dropped, the character is kept.
-            out.append(nxt)
-        i += 2
-    return "".join(out)
-
-
-def parse_java_properties(text: str) -> dict:
-    """Parse a Java .properties document into an ordered key/value dict.
-
-    Mirrors java.util.Properties.load0: the key ends at the first unescaped
-    separator or whitespace; the value then skips whitespace and consumes one
-    additional separator when the key scan found none, then starts at the
-    first remaining non-whitespace character.
-    """
-    result = {}
-    for line in _logical_lines(text):
-        key_len = 0
-        value_start = len(line)
-        has_sep = False
-        escaped = False
-        while key_len < len(line):
-            ch = line[key_len]
-            if ch in " \t\f" and not escaped:
-                value_start = key_len + 1
-                break
-            if ch in "=:" and not escaped:
-                value_start = key_len + 1
-                has_sep = True
-                break
-            escaped = ch == "\\" and not escaped
-            key_len += 1
-        while value_start < len(line):
-            ch = line[value_start]
-            if ch not in " \t\f":
-                if not has_sep and ch in "=:":
-                    has_sep = True
-                else:
-                    break
-            value_start += 1
-        key = _convert_escapes(line[:key_len])
-        value = _convert_escapes(line[value_start:])
-        result[key] = value
-    return result
+# Java .properties parsing is implemented in turboism_release.market_release_io.
 
 
 # --------------------------------------------------------------------------
@@ -888,32 +765,6 @@ def jar_content_digest(jar_bytes: bytes) -> str:
     return outer.hexdigest()
 
 
-def rewrite_jar_version(jar_bytes: bytes, new_descriptor_bytes: bytes) -> bytes:
-    """Return a deterministic copy of jar_bytes with META-INF/turboism/plugin.json replaced."""
-    out = io.BytesIO()
-    with zipfile.ZipFile(io.BytesIO(jar_bytes), "r") as source:
-        infos = source.infolist()
-        with zipfile.ZipFile(out, "w") as target:
-            for info in infos:
-                data = (
-                    new_descriptor_bytes
-                    if info.filename == DESCRIPTOR_ENTRY
-                    else source.read(info.filename)
-                )
-                cloned = zipfile.ZipInfo(filename=info.filename, date_time=info.date_time)
-                cloned.compress_type = info.compress_type
-                cloned.create_system = info.create_system
-                cloned.create_version = info.create_version
-                cloned.extract_version = info.extract_version
-                cloned.flag_bits = info.flag_bits
-                cloned.external_attr = info.external_attr
-                cloned.internal_attr = info.internal_attr
-                cloned.extra = info.extra
-                cloned.comment = info.comment
-                target.writestr(cloned, data)
-    return out.getvalue()
-
-
 def jar_matches_catalog_release(
     jar_bytes: bytes,
     tracked_raw: bytes,
@@ -967,8 +818,26 @@ def requires_catalog_release(
     artifact_loader,
     *,
     target_channel: str | None = None,
+    baseline_entry: dict | None = None,
 ) -> bool:
     """Require a committed version advance before shipping changed plugin content."""
+    if baseline_entry:
+        try:
+            check_baseline_entry(
+                descriptor,
+                raw,
+                data,
+                baseline_entry,
+                target_channel=target_channel,
+                sha256_fn=sha256,
+                content_digest_fn=jar_content_digest,
+                rewrite_desc_fn=rewrite_descriptor_version,
+                rewrite_jar_fn=rewrite_jar_version,
+                parse_version_fn=parse_strict_version,
+                is_promotion_fn=is_channel_promotion,
+            )
+        except ValueError as failure:
+            raise MarketError(str(failure)) from failure
     plugin_id = descriptor["id"]
     version = descriptor["version"]
     releases = catalog_plugin.get("releases", [])
@@ -999,23 +868,63 @@ def requires_catalog_release(
     return False
 
 
+def _load_baseline(baseline_manifest: Path | None) -> dict[str, dict]:
+    if baseline_manifest is None:
+        return {}
+    try:
+        return load_baseline_manifest(baseline_manifest)
+    except (ValueError, TypeError) as failure:
+        raise MarketError(str(failure)) from failure
+
+
 def verify_bundled_versions(
-    repo_root: Path, plugin_dir: Path, catalog: str, catalog_sig: str | None
+    repo_root: Path,
+    plugin_dir: Path,
+    catalog: str,
+    catalog_sig: str | None,
+    *,
+    baseline_manifest: Path | None = None,
 ) -> int:
     """Check bundled JAR identities against source and the signed Plugin Directory."""
     catalog_doc, artifact_loader = load_catalog(catalog, catalog_sig)
     by_id = catalog_plugins(catalog_doc)
+    baseline_by_id = _load_baseline(baseline_manifest)
     jars = sorted(plugin_dir.glob("*.jar"))
     if not jars:
         raise MarketError(f"{plugin_dir}: no bundled plugin JARs")
+    failures: list[PluginFailure] = []
     for jar in jars:
-        descriptor, raw = load_descriptor(repo_root, jar.stem)
-        data = jar.read_bytes()
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            verify_descriptor_against_tracked(archive.read(DESCRIPTOR_ENTRY), raw, str(jar))
-        requires_catalog_release(
-            descriptor, raw, data, by_id.get(descriptor["id"], {}), artifact_loader
-        )
+        module = jar.stem
+        plugin_id = module
+        version = ""
+        try:
+            descriptor, raw = load_descriptor(repo_root, module)
+            plugin_id = descriptor.get("id", module)
+            version = descriptor.get("version", "")
+            data = jar.read_bytes()
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                verify_descriptor_against_tracked(archive.read(DESCRIPTOR_ENTRY), raw, str(jar))
+            requires_catalog_release(
+                descriptor,
+                raw,
+                data,
+                by_id.get(plugin_id, {}),
+                artifact_loader,
+                baseline_entry=baseline_by_id.get(plugin_id),
+            )
+        except (MarketError, KeyError, zipfile.BadZipFile) as failure:
+            failures.append(
+                PluginFailure(
+                    project=f":plugins:{module}",
+                    module=module,
+                    plugin_id=plugin_id,
+                    version=version,
+                    reason=str(failure),
+                    category="drift" if isinstance(failure, MarketError) else "error",
+                )
+            )
+    if failures:
+        raise MarketError(format_aggregated_errors(failures))
     return len(jars)
 
 
@@ -1171,24 +1080,6 @@ def load_catalog(catalog_source: str, sig_source: str | None = None) -> tuple[di
     return catalog, load_artifact_bytes
 
 
-def is_contaminated_entry(name: str) -> bool:
-    """Reject JAR entry names prohibited by runtime PluginPathPolicy."""
-    lower = name.lower()
-    if lower.startswith(CONTAMINATED_PREFIXES) or lower.endswith(CONTAMINATED_SUFFIXES):
-        return True
-    if lower.startswith("dev/turboism/") and "/internal/" in lower:
-        return True
-    if (
-        lower == "meta-inf/turboism/plugin.json" or lower.endswith("/meta-inf/turboism/plugin.json")
-    ) and lower != "meta-inf/turboism/plugin.json":
-        return True
-    base = lower.removeprefix("scripts/")
-    if base in INSTALLER_NAMES or any(base.startswith(prefix + ".") for prefix in INSTALLER_NAMES):
-        dot = base.find(".")
-        return dot < 0 or base[dot:] in INSTALLER_SCRIPT_SUFFIXES
-    return False
-
-
 def jar_artifact(
     build_root: Path, module: str, tracked_raw: bytes, base_name: str, locales: list
 ) -> tuple:
@@ -1240,85 +1131,6 @@ def jar_artifact(
     return jar, sha256(embedded), localizations
 
 
-def canonical_json(value: dict) -> bytes:
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(
-        "utf-8"
-    )
-
-
-def build_sidecar(revision: str, prepared: list) -> dict:
-    artifacts = []
-    for item in prepared:
-        entry = item["entry"]
-        descriptor = item["descriptor"]
-        module = item["module"]
-        artifacts.append(
-            {
-                "project": entry["project"],
-                "module": module,
-                "asset": f"{module}-{descriptor['version']}.jar",
-                "sha256": item["jar_sha256"],
-                "size": item["size"],
-                "descriptorSha256": item["descriptor_sha256"],
-                "policy": {
-                    "channel": entry["channel"],
-                    "cubismVersions": entry["cubismVersions"],
-                    "repository": entry["repository"],
-                    "support": entry["support"],
-                },
-                "descriptor": {
-                    "id": descriptor["id"],
-                    "version": descriptor["version"],
-                    "name": descriptor["name"],
-                    "description": descriptor["description"],
-                    "author": descriptor["author"],
-                    "license": descriptor["license"],
-                    "category": descriptor["category"],
-                    "tags": descriptor["tags"],
-                    "turboismApi": descriptor["turboismApi"],
-                    "environment": descriptor["environment"],
-                    "dependencies": descriptor["dependencies"],
-                    "permissions": descriptor["permissions"],
-                    "publishedEvents": descriptor["eventExports"],
-                    "subscribedEvents": descriptor["eventImports"],
-                    "embeddedContracts": descriptor["eventContracts"],
-                    "lifecycle": {"hotReload": bool(descriptor.get("hotReload", False))},
-                },
-                "localizations": {
-                    locale: {
-                        "name": entry["plugin.name"],
-                        "description": entry["plugin.description"],
-                    }
-                    for locale, entry in item["localizations"].items()
-                },
-            }
-        )
-    return {
-        "format": "turboism.market-release",
-        "schemaVersion": 1,
-        "source": {"revision": revision},
-        "artifacts": artifacts,
-    }
-
-
-def commit_directory(temporary: Path, output: Path) -> None:
-    """Atomically replace ``output`` with the fully staged ``temporary``."""
-    output.parent.mkdir(parents=True, exist_ok=True)
-    backup = output.with_name(output.name + ".old")
-    if backup.exists():
-        shutil.rmtree(backup)
-    if output.exists():
-        os.replace(output, backup)
-    try:
-        os.replace(temporary, output)
-    except BaseException:
-        if backup.exists() and not output.exists():
-            os.replace(backup, output)
-        raise
-    if backup.exists():
-        shutil.rmtree(backup)
-
-
 def _normalize_release_channel(release_channel: str | None) -> str | None:
     if release_channel is None:
         return None
@@ -1356,6 +1168,11 @@ def _evaluate_release_items(
     require_output: bool = False,
     output: Path | None = None,
     revision: str | None = None,
+    allow_partial: bool = False,
+    baseline_manifest: Path | None = None,
+    base_build_root: Path | None = None,
+    report_json: Path | None = None,
+    stats: dict | None = None,
 ) -> list[dict] | None:
     channel = _normalize_release_channel(release_channel)
     if channel == "nightly":
@@ -1375,39 +1192,62 @@ def _evaluate_release_items(
     if catalog is not None:
         catalog_doc, artifact_loader = load_catalog(catalog, catalog_sig)
         catalog_by_id = catalog_plugins(catalog_doc)
+    baseline_by_id = _load_baseline(baseline_manifest)
     verify_withheld_dependencies(
         manifest_path, prepared, approved, catalog_by_id if catalog is not None else None
     )
 
     resolved_build_root = Path(os.path.abspath(build_root))
-    staged_items = []
-    published_descriptors = {}
+    staged_items: list[dict] = []
+    published_descriptors: dict[str, dict] = {}
+    failures: list[PluginFailure] = []
+    head_jars: dict[str, bytes] = {}
     for item in approved:
         module = item["module"]
         descriptor = dict(item["descriptor"])
         entry = dict(item["entry"])
         if channel in ("beta", "preview"):
             entry["channel"] = CHANNEL_PREVIEW
-        _, tracked_raw = load_descriptor(repo_root, module)
-        jar, descriptor_sha256, localizations = jar_artifact(
-            resolved_build_root,
-            module,
-            tracked_raw,
-            descriptor["i18n"]["baseName"],
-            descriptor["i18n"]["locales"],
-        )
-        data = jar.read_bytes()
-        if len(data) > MAX_JAR_BYTES:
-            raise MarketError(f"{jar}: JAR exceeds {MAX_JAR_BYTES} bytes")
-        if catalog is not None and not requires_catalog_release(
-            descriptor,
-            tracked_raw,
-            data,
-            catalog_by_id.get(descriptor["id"], {}),
-            artifact_loader,
-            target_channel=entry["channel"],
-        ):
-            published_descriptors[descriptor["id"]] = descriptor
+        try:
+            _, tracked_raw = load_descriptor(repo_root, module)
+            jar, descriptor_sha256, localizations = jar_artifact(
+                resolved_build_root,
+                module,
+                tracked_raw,
+                descriptor["i18n"]["baseName"],
+                descriptor["i18n"]["locales"],
+            )
+            data = jar.read_bytes()
+            if len(data) > MAX_JAR_BYTES:
+                raise MarketError(f"{jar}: JAR exceeds {MAX_JAR_BYTES} bytes")
+            head_jars[module] = data
+        except MarketError as failure:
+            failures.append(
+                PluginFailure(
+                    entry["project"], module, descriptor["id"], descriptor["version"], str(failure), "error"
+                )
+            )
+            continue
+        try:
+            if catalog is not None or baseline_by_id:
+                needs_release = requires_catalog_release(
+                    descriptor,
+                    tracked_raw,
+                    data,
+                    catalog_by_id.get(descriptor["id"], {}),
+                    artifact_loader,
+                    target_channel=entry["channel"],
+                    baseline_entry=baseline_by_id.get(descriptor["id"]),
+                )
+                if catalog is not None and not needs_release:
+                    published_descriptors[descriptor["id"]] = descriptor
+                    continue
+        except MarketError as failure:
+            failures.append(
+                PluginFailure(
+                    entry["project"], module, descriptor["id"], descriptor["version"], str(failure), "drift"
+                )
+            )
             continue
         staged_items.append(
             {
@@ -1422,7 +1262,65 @@ def _evaluate_release_items(
             }
         )
         published_descriptors[descriptor["id"]] = descriptor
+
+    baseline_drifted: list[PluginFailure] = []
+    if base_build_root is not None and not allow_partial and failures:
+        failures, baseline_drifted = isolate_baseline_drift(
+            failures,
+            head_jars,
+            Path(os.path.abspath(base_build_root)),
+            find_jar_fn=find_jar,
+            content_digest_fn=jar_content_digest,
+            error_types=(MarketError, OSError, ValueError),
+        )
+        if baseline_drifted:
+            print(
+                f"notice: {len(baseline_drifted)} plugin(s) have pre-existing base branch drift "
+                "(unchanged by this PR): "
+                + ", ".join(f"{item.project} ({item.version})" for item in baseline_drifted),
+                file=sys.stderr,
+            )
+
+    if allow_partial:
+        staged_items, published_descriptors, skipped = prune_skipped_dependents(
+            staged_items,
+            published_descriptors,
+            failures,
+            dependency_range_contains_fn=dependency_range_contains,
+        )
+        if stats is not None:
+            stats["skipped"] = len(skipped)
+            stats["baseline_by_id"] = baseline_by_id
+        for item in skipped:
+            print(f"skipped: {item.project} ({item.plugin_id}@{item.version}): {item.reason}", file=sys.stderr)
+        if report_json is not None:
+            write_release_report(
+                report_json, selected=staged_items, skipped=skipped, baseline_drifted=[], errors=[]
+            )
+        return staged_items
+
+    if failures:
+        if report_json is not None:
+            write_release_report(
+                report_json,
+                selected=staged_items,
+                skipped=[],
+                baseline_drifted=baseline_drifted,
+                errors=failures,
+            )
+        raise MarketError(format_aggregated_errors(failures))
     validate_published_dependencies(published_descriptors)
+    if stats is not None:
+        stats["skipped"] = 0
+        stats["baseline_by_id"] = baseline_by_id
+    if report_json is not None:
+        write_release_report(
+            report_json,
+            selected=staged_items,
+            skipped=[],
+            baseline_drifted=baseline_drifted,
+            errors=[],
+        )
     return staged_items
 
 
@@ -1435,6 +1333,9 @@ def check_only(
     catalog_sig: str | None = None,
     release_channel: str | None = None,
     project: str | list[str] | tuple[str, ...] | set[str] | None = None,
+    baseline_manifest: Path | None = None,
+    base_build_root: Path | None = None,
+    report_json: Path | None = None,
 ) -> int:
     """Validate built plugin JARs against the manifest and catalog without staging files."""
     staged_items = _evaluate_release_items(
@@ -1446,6 +1347,9 @@ def check_only(
         release_channel=release_channel,
         project=project,
         require_output=False,
+        baseline_manifest=baseline_manifest,
+        base_build_root=base_build_root,
+        report_json=report_json,
     )
     return 0 if not staged_items else len(staged_items)
 
@@ -1461,7 +1365,13 @@ def stage(
     catalog_sig: str | None = None,
     release_channel: str | None = None,
     project: str | list[str] | tuple[str, ...] | set[str] | None = None,
+    allow_partial: bool = False,
+    baseline_manifest: Path | None = None,
+    report_json: Path | None = None,
+    write_baseline: Path | None = None,
+    stats: dict | None = None,
 ) -> int:
+    run_stats = stats if stats is not None else {}
     staged_items = _evaluate_release_items(
         repo_root,
         manifest_path,
@@ -1473,6 +1383,10 @@ def stage(
         require_output=True,
         output=output,
         revision=revision,
+        allow_partial=allow_partial,
+        baseline_manifest=baseline_manifest,
+        report_json=report_json,
+        stats=run_stats,
     )
     if staged_items is None:
         return 0
@@ -1497,6 +1411,19 @@ def stage(
     except BaseException:
         shutil.rmtree(temporary, ignore_errors=True)
         raise
+    if write_baseline is not None:
+        snapshot = build_baseline_manifest(
+            revision,
+            staged_items,
+            run_stats.get("baseline_by_id"),
+            content_digest_fn=jar_content_digest,
+            parse_version_fn=parse_strict_version,
+        )
+        write_baseline.parent.mkdir(parents=True, exist_ok=True)
+        write_baseline.write_text(
+            json.dumps(snapshot, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
     return len(staged_items)
 
 
@@ -1571,6 +1498,31 @@ def parse_args(argv):
         action="append",
         help="only select this approved Gradle plugin project (repeatable)",
     )
+    parser.add_argument(
+        "--baseline-manifest",
+        type=Path,
+        help="optional locked release baseline manifest or market-release.json sidecar",
+    )
+    parser.add_argument(
+        "--base-build-root",
+        type=Path,
+        help="optional base-commit build root for isolating pre-existing drift in --check-only",
+    )
+    parser.add_argument(
+        "--allow-partial",
+        action="store_true",
+        help="skip damaged plugins and their required dependents while staging healthy plugins",
+    )
+    parser.add_argument(
+        "--report-json",
+        type=Path,
+        help="optional path to write a structured JSON report of selected/skipped/failed plugins",
+    )
+    parser.add_argument(
+        "--write-baseline",
+        type=Path,
+        help="optional path to write/update a locked release baseline snapshot after staging",
+    )
     operation = parser.add_mutually_exclusive_group()
     operation.add_argument(
         "--verify-bundled",
@@ -1601,14 +1553,21 @@ def main(argv=None) -> int:
     )
     project = _normalize_projects(args.project)
     try:
+        if args.allow_partial and (args.check_only or args.plan or args.verify_bundled is not None):
+            raise MarketError("--allow-partial is only supported when staging release candidates")
         if args.verify_bundled is not None:
             if args.catalog is None:
                 raise MarketError("--verify-bundled requires --catalog")
             count = verify_bundled_versions(
-                args.repo_root, args.verify_bundled, args.catalog, args.catalog_sig
+                args.repo_root,
+                args.verify_bundled,
+                args.catalog,
+                args.catalog_sig,
+                baseline_manifest=args.baseline_manifest,
             )
             print(f"verified={count}")
             return 0
+        stats: dict = {}
         if args.plan:
             count = plan(
                 args.repo_root, manifest, release_channel=args.release_channel, project=project
@@ -1622,6 +1581,9 @@ def main(argv=None) -> int:
                 catalog_sig=args.catalog_sig,
                 release_channel=args.release_channel,
                 project=project,
+                baseline_manifest=args.baseline_manifest,
+                base_build_root=args.base_build_root,
+                report_json=args.report_json,
             )
         else:
             count = stage(
@@ -1634,11 +1596,18 @@ def main(argv=None) -> int:
                 catalog_sig=args.catalog_sig,
                 release_channel=args.release_channel,
                 project=project,
+                allow_partial=args.allow_partial,
+                baseline_manifest=args.baseline_manifest,
+                report_json=args.report_json,
+                write_baseline=args.write_baseline,
+                stats=stats,
             )
     except (MarketError, OSError, KeyError, zipfile.BadZipFile) as failure:
         print(f"error: {failure}", file=sys.stderr)
         return 1
     print(f"selected={count}")
+    if args.allow_partial:
+        print(f"skipped={stats.get('skipped', 0)}")
     return 0
 
 

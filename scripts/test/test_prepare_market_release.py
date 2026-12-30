@@ -2054,6 +2054,292 @@ class CommittedPluginVersionTest(unittest.TestCase):
         self.assertNotEqual(unknown.returncode, 0)
         self.assertIn("':plugins:metrics' is not approved for publication", unknown.stderr)
 
+    def test_check_only_and_verify_bundled_aggregate_multiple_drifted_plugins(self):
+        self.publish_once_then_catalog("stable")
+        shutil.rmtree(self.output)
+        for mod in ("mcp", "webdav-backup"):
+            jar = self.build_root / f"{mod}/libs/{mod}-0.42.0-SNAPSHOT-market-publish.jar"
+            with zipfile.ZipFile(jar, "a") as archive:
+                archive.writestr("dev/turboism/plugin/fixture/Drift.class", b"drifted")
+
+        report_path = self.tmp / "check-report.json"
+        result = run_script(
+            self.tmp,
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--catalog",
+            str(self.catalog_path),
+            "--report-json",
+            str(report_path),
+            "--check-only",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("2 plugin(s) failed release validation", result.stderr)
+        self.assertIn("dev.turboism.plugin.mcp", result.stderr)
+        self.assertIn("dev.turboism.plugin.webdav", result.stderr)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(report["errors"]), 2)
+        self.assertEqual({item["module"] for item in report["errors"]}, {"mcp", "webdav-backup"})
+
+        bundled = self.tmp / "bundled-plugins"
+        bundled.mkdir()
+        for mod in ("mcp", "webdav-backup"):
+            shutil.copy2(
+                self.build_root / f"{mod}/libs/{mod}-0.42.0-SNAPSHOT-market-publish.jar",
+                bundled / f"{mod}.jar",
+            )
+        verify = run_script(
+            self.tmp,
+            "--verify-bundled",
+            str(bundled),
+            "--catalog",
+            str(self.catalog_path),
+        )
+        self.assertNotEqual(verify.returncode, 0)
+        self.assertIn("2 plugin(s) failed release validation", verify.stderr)
+        self.assertIn("dev.turboism.plugin.mcp", verify.stderr)
+        self.assertIn("dev.turboism.plugin.webdav", verify.stderr)
+
+    def test_stage_allow_partial_skips_drifted_and_required_dependents(self):
+        self.publish_once_then_catalog("stable")
+        shutil.rmtree(self.output)
+
+        # Drift mcp without bumping its version; bump webdav-backup and make it require mcp.
+        mcp_jar = self.build_root / "mcp/libs/mcp-0.42.0-SNAPSHOT-market-publish.jar"
+        with zipfile.ZipFile(mcp_jar, "a") as archive:
+            archive.writestr("dev/turboism/plugin/fixture/Drift.class", b"drifted")
+
+        backup_desc = json.loads(self.fixture.backup_descriptor.read_text())
+        backup_desc["version"] = "0.1.1"
+        backup_desc["dependencies"] = [
+            {
+                "id": "dev.turboism.plugin.mcp",
+                "version": "[0.1.0,1.0.0)",
+                "type": "required",
+                "ordering": "after",
+                "reason": "fixture",
+            }
+        ]
+        self.fixture.backup_descriptor.write_text(json.dumps(backup_desc) + "\n")
+        self.fixture.build_modules([("webdav-backup", self.fixture.backup_descriptor.read_bytes())])
+
+        report_path = self.tmp / "partial-report.json"
+        res = run_script(
+            self.tmp,
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(self.output),
+            "--source-revision",
+            "a" * 40,
+            "--catalog",
+            str(self.catalog_path),
+            "--allow-partial",
+            "--report-json",
+            str(report_path),
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("selected=0", res.stdout)
+        self.assertIn("skipped=2", res.stdout)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(report["selected"]), 0)
+        self.assertEqual(
+            {(item["module"], item["category"]) for item in report["skipped"]},
+            {("mcp", "drift"), ("webdav-backup", "dependency")},
+        )
+
+        # Now remove the dependency so webdav-backup is healthy and stages while mcp is skipped.
+        backup_desc["dependencies"] = []
+        self.fixture.backup_descriptor.write_text(json.dumps(backup_desc) + "\n")
+        self.fixture.build_modules([("webdav-backup", self.fixture.backup_descriptor.read_bytes())])
+        res2 = run_script(
+            self.tmp,
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(self.output),
+            "--source-revision",
+            "a" * 40,
+            "--catalog",
+            str(self.catalog_path),
+            "--allow-partial",
+            "--report-json",
+            str(report_path),
+        )
+        self.assertEqual(res2.returncode, 0, res2.stderr)
+        self.assertIn("selected=1", res2.stdout)
+        self.assertIn("skipped=1", res2.stdout)
+        sidecar = json.loads((self.output / "market-release.json").read_text(encoding="utf-8"))
+        self.assertEqual([a["module"] for a in sidecar["artifacts"]], ["webdav-backup"])
+        self.assertTrue((self.output / "webdav-backup-0.1.1.jar").is_file())
+        self.assertFalse((self.output / "mcp-0.1.0.jar").exists())
+
+        # --allow-partial must be rejected in --check-only mode.
+        bad = run_script(
+            self.tmp,
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--catalog",
+            str(self.catalog_path),
+            "--check-only",
+            "--allow-partial",
+        )
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("--allow-partial is only supported when staging", bad.stderr)
+
+    def test_check_only_base_build_root_isolates_preexisting_main_drift(self):
+        self.publish_once_then_catalog("stable")
+        shutil.rmtree(self.output)
+
+        # Simulate pre-existing drift on main: mcp JAR already differs from catalog in BOTH base and head.
+        mcp_jar = self.build_root / "mcp/libs/mcp-0.42.0-SNAPSHOT-market-publish.jar"
+        with zipfile.ZipFile(mcp_jar, "a") as archive:
+            archive.writestr("dev/turboism/plugin/fixture/PreExisting.class", b"main-drift")
+        base_build_root = self.tmp / "base-build-root"
+        shutil.copytree(self.build_root, base_build_root)
+
+        report_path = self.tmp / "isolated-report.json"
+        isolated = run_script(
+            self.tmp,
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--base-build-root",
+            str(base_build_root),
+            "--catalog",
+            str(self.catalog_path),
+            "--report-json",
+            str(report_path),
+            "--check-only",
+        )
+        self.assertEqual(isolated.returncode, 0, isolated.stderr)
+        self.assertIn("pre-existing base branch drift", isolated.stderr)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual([item["module"] for item in report["baselineDrifted"]], ["mcp"])
+        self.assertEqual(report["errors"], [])
+
+        # If the PR itself modifies webdav-backup without bumping, it must fail while still isolating mcp.
+        backup_jar = self.build_root / "webdav-backup/libs/webdav-backup-0.42.0-SNAPSHOT-market-publish.jar"
+        with zipfile.ZipFile(backup_jar, "a") as archive:
+            archive.writestr("dev/turboism/plugin/fixture/PrChange.class", b"pr-drift")
+        pr_fail = run_script(
+            self.tmp,
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--base-build-root",
+            str(base_build_root),
+            "--catalog",
+            str(self.catalog_path),
+            "--report-json",
+            str(report_path),
+            "--check-only",
+        )
+        self.assertNotEqual(pr_fail.returncode, 0)
+        self.assertIn("dev.turboism.plugin.webdav", pr_fail.stderr)
+        report2 = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual([item["module"] for item in report2["baselineDrifted"]], ["mcp"])
+        self.assertEqual([item["module"] for item in report2["errors"]], ["webdav-backup"])
+
+    def test_dual_baseline_manifest_blocks_async_window_unbumped_and_downgrade(self):
+        # Live catalog is still at 0.1.0, while a release candidate for mcp@0.1.1 was staged into baseline.
+        self.publish_once_then_catalog("stable")
+        shutil.rmtree(self.output)
+
+        mcp_desc = json.loads(self.fixture.mcp_descriptor.read_text())
+        mcp_desc["version"] = "0.1.1"
+        self.fixture.mcp_descriptor.write_text(json.dumps(mcp_desc) + "\n")
+        self.fixture.build_modules([("mcp", self.fixture.mcp_descriptor.read_bytes())])
+        mcp_jar = self.build_root / "mcp/libs/mcp-0.42.0-SNAPSHOT-market-publish.jar"
+        with zipfile.ZipFile(mcp_jar, "a") as archive:
+            archive.writestr("dev/turboism/plugin/fixture/V1.class", b"candidate-0.1.1")
+
+        baseline_path = self.tmp / "market-release-baseline.json"
+        staged = run_script(
+            self.tmp,
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--output",
+            str(self.output),
+            "--source-revision",
+            "a" * 40,
+            "--catalog",
+            str(self.catalog_path),
+            "--write-baseline",
+            str(baseline_path),
+        )
+        self.assertEqual(staged.returncode, 0, staged.stderr)
+        self.assertTrue(baseline_path.is_file())
+        sidecar_path = self.output / "market-release.json"
+
+        # 1. Identical 0.1.1 passes against both baseline manifest and sidecar baseline.
+        for candidate_baseline in (baseline_path, sidecar_path):
+            ok = run_script(
+                self.tmp,
+                "--manifest",
+                str(self.manifest),
+                "--build-root",
+                str(self.build_root),
+                "--catalog",
+                str(self.catalog_path),
+                "--baseline-manifest",
+                str(candidate_baseline),
+                "--check-only",
+            )
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+
+        # 2. Modifying mcp@0.1.1 in the async window without bumping to 0.1.2 is BLOCKED.
+        with zipfile.ZipFile(mcp_jar, "a") as archive:
+            archive.writestr("dev/turboism/plugin/fixture/V2.class", b"async-window-change")
+        blocked = run_script(
+            self.tmp,
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--catalog",
+            str(self.catalog_path),
+            "--baseline-manifest",
+            str(baseline_path),
+            "--check-only",
+        )
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("commit a version above 0.1.1", blocked.stderr)
+        self.assertIn("locked release baseline", blocked.stderr)
+
+        # 3. Bumping to 0.1.2 passes.
+        mcp_desc["version"] = "0.1.2"
+        self.fixture.mcp_descriptor.write_text(json.dumps(mcp_desc) + "\n")
+        self.fixture.build_modules([("mcp", self.fixture.mcp_descriptor.read_bytes())])
+        with zipfile.ZipFile(mcp_jar, "a") as archive:
+            archive.writestr("dev/turboism/plugin/fixture/V2.class", b"async-window-change")
+        bumped = run_script(
+            self.tmp,
+            "--manifest",
+            str(self.manifest),
+            "--build-root",
+            str(self.build_root),
+            "--catalog",
+            str(self.catalog_path),
+            "--baseline-manifest",
+            str(baseline_path),
+            "--check-only",
+        )
+        self.assertEqual(bumped.returncode, 0, bumped.stderr)
+        self.assertEqual(bumped.stdout.strip(), "selected=1")
+
 
 class WorkflowStaticTest(unittest.TestCase):
     def test_all_checkouts_drop_persisted_credentials(self):
@@ -2162,6 +2448,11 @@ class WorkflowStaticTest(unittest.TestCase):
             attest_step["with"]["subject-path"],
             "build/market-release/*.jar",
         )
+        stage_run = steps[stage_idx].get("run", "")
+        self.assertIn("--allow-partial", stage_run)
+        self.assertIn("--report-json build/market-release-report.json", stage_run)
+        self.assertIn("skipped=", stage_run)
+        self.assertIn("GITHUB_STEP_SUMMARY", stage_run)
 
 
 if __name__ == "__main__":
