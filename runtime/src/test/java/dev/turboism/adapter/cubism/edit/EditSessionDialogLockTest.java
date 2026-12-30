@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.edit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.edit.EditSessionDialogPrimitives.InvisibleModal;
@@ -77,6 +79,23 @@ final class EditSessionDialogLockTest {
         primitives.fireAll();
         assertEquals(1, primitives.modal.showCount);
         assertFalse(primitives.status.shown);
+    }
+
+    @Test
+    void disengageReleasesRemainingResourcesWhenOneReleaseStepFails() {
+        final Primitives primitives = new Primitives();
+        final EditSessionDialogLock lock = new EditSessionDialogLock(
+                primitives, new EditSessionUiLockContext(Optional.of(new Object()), () -> {}));
+        lock.engage(true);
+        final IllegalStateException disposeFailure = new IllegalStateException("status dispose failed");
+        primitives.status.disposeFailure = disposeFailure;
+
+        final RuntimeException thrown = assertThrows(RuntimeException.class, lock::disengage);
+
+        assertSame(disposeFailure, thrown);
+        assertTrue(primitives.timers.stream().allMatch(FakeTimer::cancelled));
+        assertTrue(primitives.modal.disposed);
+        assertEquals(List.of(false, true), primitives.windowEnabled);
     }
 
     @Test
@@ -228,6 +247,7 @@ final class EditSessionDialogLockTest {
     private static final class FakeStatus implements StatusDialog {
         boolean shown;
         boolean disposed;
+        RuntimeException disposeFailure;
         final List<String> logs = new ArrayList<>();
         final List<Double> progressValues = new ArrayList<>();
 
@@ -249,6 +269,9 @@ final class EditSessionDialogLockTest {
         @Override
         public void dispose() {
             disposed = true;
+            if (disposeFailure != null) {
+                throw disposeFailure;
+            }
         }
     }
 }
