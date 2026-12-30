@@ -6,6 +6,7 @@ import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Desktop;
+import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Frame;
@@ -122,6 +123,7 @@ public final class TurboismCardWindow {
     private final PageDots dots;
     private int index;
     private boolean dismissed;
+    private boolean modalExcluded;
 
     /**
      * Creates a multi-page frameless card window with default browser link handling.
@@ -312,6 +314,27 @@ public final class TurboismCardWindow {
      */
     public boolean isShowing() {
         return dialog != null && dialog.isShowing();
+    }
+
+    /**
+     * Returns whether this card window excludes itself from application-modal blocking.
+     *
+     * @return {@code true} when {@link Dialog.ModalExclusionType#APPLICATION_EXCLUDE} is active
+     */
+    public boolean isModalExcluded() {
+        return dialog != null
+                ? dialog.getModalExclusionType() == Dialog.ModalExclusionType.APPLICATION_EXCLUDE
+                : modalExcluded;
+    }
+
+    /**
+     * Configures whether this card window remains interactive alongside application-modal host dialogs.
+     *
+     * @param modalExcluded {@code true} to apply {@link Dialog.ModalExclusionType#APPLICATION_EXCLUDE}
+     */
+    public void setModalExcluded(final boolean modalExcluded) {
+        this.modalExcluded = modalExcluded;
+        TurboismWindowFactory.applyModalExclusion(dialog, modalExcluded);
     }
 
     /**

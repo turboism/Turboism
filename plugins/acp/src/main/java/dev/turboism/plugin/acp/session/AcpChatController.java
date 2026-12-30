@@ -12,11 +12,14 @@ import dev.turboism.plugin.acp.support.AcpPluginSettings;
 import dev.turboism.plugin.acp.support.AcpQuestion;
 import dev.turboism.plugin.acp.support.AcpTargetSdk;
 import dev.turboism.plugin.acp.support.AgentLaunchSpec;
+import dev.turboism.plugin.acp.support.CustomModelOptionMerger;
+import dev.turboism.plugin.acp.support.NativeCustomModelDiscovery;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.mcp.McpHttpConnection;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
@@ -44,11 +47,13 @@ import java.util.function.Supplier;
 public final class AcpChatController implements AutoCloseable, AcpListener {
 
     static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
-    private static final Duration CLIENT_START_TIMEOUT = Duration.ofSeconds(25);
+    private static final Duration CLIENT_START_TIMEOUT = Duration.ofSeconds(15);
     static final int MAX_ACTIVE_CHECKPOINTS = 32;
     static final int MAX_PENDING_LOAD_EVENTS = 4096;
     static final long MAX_PENDING_LOAD_TEXT_BYTES = 1024L * 1024L;
     static final int MAX_PROMPT_CHARS = 1024 * 1024;
+    private static final String DEEPSEEK_AGENT_ID = "deepseek";
+    private static final String USER_HOME_PROPERTY = "user.home";
     static final String SYSTEM_BOUNDARY = "Turboism session context:\n";
     static final List<AcpTargetSdk> DEFAULT_TARGET_SDK_CHOICES = List.of(AcpTargetSdk.values());
 
@@ -548,7 +553,7 @@ public final class AcpChatController implements AutoCloseable, AcpListener {
 
     @Override
     public void agentText(final AcpClient source, final String sessionId, final String text) {
-        streamDispatch.sourceEvent(source, sessionId, new AcpStreamDispatch.AgentTextEvent(text));
+        streamDispatch.agentText(source, sessionId, text);
     }
 
     @Override
@@ -638,6 +643,34 @@ public final class AcpChatController implements AutoCloseable, AcpListener {
 
     boolean ui(final Runnable work) {
         return streamDispatch.ui(work);
+    }
+
+    List<AcpConfigOption> enrichedConfigOptions(final List<AcpConfigOption> options) {
+        final String agentId = activeHarnessId != null ? activeHarnessId : settings.agentId();
+        final List<String> customModels = settings.customModels(agentId);
+        final List<NativeCustomModelDiscovery.DiscoveredModel> discoveredModels = DEEPSEEK_AGENT_ID.equals(agentId)
+                ? NativeCustomModelDiscovery.discoverDeepSeekModels(processEnvironment(), processHome())
+                        .models()
+                : List.of();
+        return CustomModelOptionMerger.mergeOptions(options, customModels, discoveredModels);
+    }
+
+    private static Map<String, String> processEnvironment() {
+        try {
+            return System.getenv();
+        } catch (SecurityException denied) {
+            return Map.of();
+        }
+    }
+
+    private static Path processHome() {
+        final String home = System.getProperty(USER_HOME_PROPERTY, "");
+        if (home.isBlank()) return null;
+        try {
+            return Path.of(home);
+        } catch (RuntimeException invalid) {
+            return null;
+        }
     }
 
     void activateSession(final AcpSession created) {
