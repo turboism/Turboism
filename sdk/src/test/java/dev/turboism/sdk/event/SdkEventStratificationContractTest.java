@@ -101,6 +101,7 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.cubism.mirror.MirrorConflictEvent",
             "dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent",
             "dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent",
+            "dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent",
             "dev.turboism.sdk.cubism.preview.PreviewFocusEvent",
             "dev.turboism.sdk.cubism.recentpreview.RecentPreviewCapturedEvent",
             "dev.turboism.sdk.cubism.recentpreview.RecentPreviewDeletedEvent",

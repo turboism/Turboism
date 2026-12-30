@@ -112,6 +112,8 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.mesh.MeshToolCoordinator();
     private final dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator =
             new dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator();
+    private final dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator modelingSoloCoordinator =
+            new dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator();
     private final dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator =
             new dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator();
     private final dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents editSessionLifecycleEvents =
@@ -291,6 +293,7 @@ final class HostSessionCoordinators {
             physicsEditorCoordinator.attachEventBroker(target);
             temporaryDeformCoordinator.attachEventBroker(target);
             modelingToolCoordinator.attachEventBroker(target);
+            modelingSoloCoordinator.attachEventBroker(target);
             meshToolCoordinator.attachEventBroker(target);
             for (LifecyclePublisherBinding binding : lifecycleEventPublishers) {
                 binding.attach().accept(target);
@@ -597,6 +600,10 @@ final class HostSessionCoordinators {
         return modelingToolCoordinator;
     }
 
+    dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator modelingSoloCoordinator() {
+        return modelingSoloCoordinator;
+    }
+
     dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator() {
         return temporaryDeformCoordinator;
     }
@@ -696,6 +703,8 @@ final class HostSessionCoordinators {
         recordDetachStep(timeline, mark, "meshMirrorAxis");
         modelingToolCoordinator.disconnect();
         recordDetachStep(timeline, mark, "modelingTool");
+        modelingSoloCoordinator.disconnect();
+        recordDetachStep(timeline, mark, "modelingSolo");
         temporaryDeformCoordinator.disconnect();
         recordDetachStep(timeline, mark, "temporaryDeform");
         meshToolCoordinator.endSession();
@@ -793,6 +802,7 @@ final class HostSessionCoordinators {
         outcome = outcome.combine(Outcome.attempt(meshEditUiService::resetSession));
         outcome = outcome.combine(Outcome.attempt(meshMirrorAxisService::resetSession));
         outcome = outcome.combine(Outcome.attempt(modelingToolCoordinator::close));
+        outcome = outcome.combine(Outcome.attempt(modelingSoloCoordinator::close));
         outcome = outcome.combine(Outcome.attempt(temporaryDeformCoordinator::close));
         outcome = outcome.combine(Outcome.attempt(meshToolCoordinator::close));
         outcome = outcome.combine(Outcome.attempt(editorUiPluginResources::close));

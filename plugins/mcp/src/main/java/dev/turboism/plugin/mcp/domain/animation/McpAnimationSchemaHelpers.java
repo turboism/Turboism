@@ -91,8 +91,27 @@ final class McpAnimationSchemaHelpers {
         return object(success, List.of("ok", "operationId", "action"));
     }
 
+    static Map<String, Object> issueSchema() {
+        final Map<String, Object> props = new LinkedHashMap<>();
+        props.put("code", text(64));
+        props.put("trackGuid", nullable(text(256)));
+        props.put("attributeGuid", nullable(text(256)));
+        props.put("sourceFrame", nullable(integer(Integer.MIN_VALUE, Integer.MAX_VALUE)));
+        props.put("targetFrame", nullable(integer(Integer.MIN_VALUE, Integer.MAX_VALUE)));
+        props.put("message", text(512));
+        return object(props, List.of("code", "message"));
+    }
+
     static Map<String, Object> oneOfSuccessOrError(final Map<String, Object> success) {
         return Map.of("oneOf", List.of(success, object(Map.of("ok", Map.of("const", false), "error", text(128)))));
+    }
+
+    static Map<String, Object> oneOfSuccessOrPreflightError(final Map<String, Object> success) {
+        final Map<String, Object> errProps = new LinkedHashMap<>();
+        errProps.put("ok", Map.of("const", false));
+        errProps.put("error", text(128));
+        errProps.put("issues", Map.of("type", "array", "items", issueSchema()));
+        return Map.of("type", "object", "oneOf", List.of(success, object(errProps, List.of("ok", "error"))));
     }
 
     static Map<String, Object> annotations(

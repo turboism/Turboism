@@ -351,6 +351,7 @@ public final class PhysicsSettingsWriteCoordinator {
     static void refreshPhysics(final NativePhysicsSimulatorBridge.HostContext context) {
         invoke(context.settingsSet(), SETUP, context.source());
         invoke(context.source(), UPDATE_MODEL_INSTANCES);
+        NativePhysicsWindowController.refreshOpenPhysicsPanel();
     }
 
     /** Shallow snapshot of a native {@code CPhysicsSettingsSourceSet}. */

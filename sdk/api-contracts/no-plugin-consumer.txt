@@ -15,7 +15,6 @@ dev.turboism.sdk.config.ConfigValue
 dev.turboism.sdk.config.ConfigValueSource
 dev.turboism.sdk.cubism.ActiveReadProjections
 dev.turboism.sdk.cubism.CubismActivitySnapshot
-dev.turboism.sdk.cubism.DeformerType
 dev.turboism.sdk.cubism.DocumentKind
 dev.turboism.sdk.cubism.EditorExitResult
 dev.turboism.sdk.cubism.EditorLifecycleSnapshot
@@ -198,7 +197,9 @@ dev.turboism.sdk.ui.ChoiceDialogResultListener
 dev.turboism.sdk.ui.ColorPickerResultListener
 dev.turboism.sdk.ui.ConditionalCanvasHint
 dev.turboism.sdk.ui.FormDialogResultListener
+dev.turboism.sdk.ui.SelectionTableDialogRequest
 dev.turboism.sdk.ui.SelectionTableDialogResultListener
+dev.turboism.sdk.ui.SelectionTableFooter
 dev.turboism.sdk.ui.UserFileError
 dev.turboism.sdk.ui.ViewportSnapshot
 dev.turboism.sdk.ui.context.PanelTabSelection

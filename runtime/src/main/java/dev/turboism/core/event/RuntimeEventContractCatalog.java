@@ -58,6 +58,7 @@ import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
+import dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
 import dev.turboism.sdk.event.CancellableEvent;
@@ -181,6 +182,7 @@ public final class RuntimeEventContractCatalog {
             RotationDeformerFormEvent.class,
             CubismOperationLifecycleEvent.class,
             ModelUpdateEvent.class,
+            ModelingSoloStateChangedEvent.class,
             ProjectFileLifecycleEvent.class,
             ProjectDocumentLifecycleEvent.class,
             HistoryLifecycleEvent.class,

@@ -9,6 +9,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Collection;
 import java.util.Objects;
 
 /**
@@ -696,5 +697,22 @@ public final class HostHandles {
             }
             return field;
         }
+    }
+
+    /**
+     * Narrows an erased host collection returned from reflective/verified lookup into a mutable
+     * {@code Collection<Object>}, failing closed when the value is null or not a collection.
+     *
+     * @param value host value returned by a verified member lookup
+     * @param unavailableMessage message used when {@code value} is not a {@link Collection}
+     * @return the narrowed mutable collection view
+     */
+    // VerifiedMemberResolver returns native Cubism collections as erased Object values.
+    @SuppressWarnings("unchecked")
+    public static Collection<Object> asMutableCollection(final Object value, final String unavailableMessage) {
+        if (!(value instanceof Collection<?> collection)) {
+            throw new IllegalStateException(unavailableMessage);
+        }
+        return (Collection<Object>) collection;
     }
 }

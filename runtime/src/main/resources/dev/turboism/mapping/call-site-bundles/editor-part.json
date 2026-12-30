@@ -152,6 +152,11 @@
       "kind": "method",
       "optional": true
     },
+    "guidValue": {
+      "alias": "cubism.editor-model.guid.value",
+      "kind": "method",
+      "optional": true
+    },
     "idValue": {
       "alias": "cubism.editor-model.id.value",
       "kind": "method",

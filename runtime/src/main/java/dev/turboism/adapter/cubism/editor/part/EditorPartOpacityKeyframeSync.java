@@ -310,6 +310,11 @@ abstract class EditorPartOpacityKeyframeSync {
         }
 
         @Override
+        public String guid() {
+            return EditorPartReadHelpers.readPartGuid(resolver, current().source());
+        }
+
+        @Override
         public int index() {
             final PartBinding value = current();
             requireTreeAuthorization();
@@ -353,7 +358,8 @@ abstract class EditorPartOpacityKeyframeSync {
                     if (child == null) {
                         continue;
                     }
-                    final String childId = resolveMixedChildId(child);
+                    final String childId = EditorPartReadHelpers.resolveMixedChildId(
+                            resolver, child, EditorPartOpacityKeyframeSync.this::partId);
                     if (childId != null && !childId.isEmpty()) {
                         ids.add(childId);
                     }
@@ -361,25 +367,6 @@ abstract class EditorPartOpacityKeyframeSync {
                 return List.copyOf(ids);
             } catch (final RuntimeException ignored) {
                 return List.of();
-            }
-        }
-
-        private String resolveMixedChildId(final Object child) {
-            if (EditorPartOpacityKeyframeSync.withPartCallSites(
-                    resolver, sites -> sites.partSourceClass().isInstance(child))) {
-                return partId(child).value();
-            }
-            try {
-                final Object idObject = EditorPartOpacityKeyframeSync.withPartCallSites(
-                        resolver, sites -> sites.parameterControllableSourceId().invoke(child));
-                if (idObject == null) {
-                    return null;
-                }
-                final Object value = EditorPartOpacityKeyframeSync.withPartCallSites(
-                        resolver, sites -> sites.idValue().invoke(idObject));
-                return value instanceof String id && !id.isBlank() ? id : null;
-            } catch (final RuntimeException ignored) {
-                return null;
             }
         }
 

@@ -2915,6 +2915,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Alias",
+    "method": "guid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Alias",
     "method": "id",
     "readOnly": true
   }, {
@@ -3839,6 +3843,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ArtPath",
+    "method": "guid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ArtPath",
     "method": "id",
     "readOnly": true
   }, {
@@ -4252,6 +4260,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/CubismModel",
     "method": "modelInstances",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/CubismModel",
+    "method": "modelingSolo",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/CubismModel",
@@ -5487,6 +5499,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Part",
+    "method": "guid",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Part",
     "method": "id",
     "readOnly": true
   }, {
@@ -5933,6 +5949,38 @@
     "owner": "dev/turboism/sdk/cubism/modeling/ModelingBrush",
     "method": "radiusPixels",
     "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingSoloService",
+    "method": "isAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingSoloService",
+    "method": "setActive",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingSoloService",
+    "method": "setApplyColor",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingSoloService",
+    "method": "setApplyOpacity",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingSoloService",
+    "method": "setMaskColor",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingSoloService",
+    "method": "setTargetObjectIds",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingSoloService",
+    "method": "state",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingSoloService",
+    "method": "update",
+    "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/modeling/ModelingTool",
     "method": "activeIconResourcePath",

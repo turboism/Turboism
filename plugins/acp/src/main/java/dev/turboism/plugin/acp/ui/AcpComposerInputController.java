@@ -7,8 +7,12 @@ import dev.turboism.plugin.acp.protocol.AcpClient;
 import dev.turboism.plugin.acp.protocol.NativeCodexProvider;
 import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
+import dev.turboism.plugin.acp.support.AcpMentionSupport;
+import dev.turboism.plugin.acp.support.AcpModelContextView;
+import dev.turboism.plugin.acp.support.AcpModelEntityIndex;
 import dev.turboism.plugin.acp.support.AcpPluginSettings;
 import dev.turboism.plugin.acp.support.AcpQuickCommand;
+import dev.turboism.plugin.acp.support.AcpSelectionContext;
 import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
@@ -42,9 +46,55 @@ final class AcpComposerInputController {
     boolean nativeCodex;
     AcpPluginSettings quickCommandSettings;
     boolean submittedAttachments;
+    AcpAttachmentStripPanel.SelectionStrip selectionStrip;
+    AcpModelEntityIndex.ModelEntitySnapshot modelEntitySnapshot = AcpModelEntityIndex.ModelEntitySnapshot.NO_MODEL;
 
     AcpComposerInputController(final AcpChatWindow window) {
         this.window = Objects.requireNonNull(window, "window");
+    }
+
+    AcpAttachmentStripPanel.SelectionStrip selectionStrip() {
+        if (selectionStrip == null) {
+            selectionStrip = new AcpAttachmentStripPanel.SelectionStrip(window.localization);
+        }
+        return selectionStrip;
+    }
+
+    AcpModelContextView modelContext() {
+        return new AcpModelContextView() {
+            @Override
+            public void bindModelEntityRefresh(final Runnable refreshAction) {
+                window.slashCommands.setOnMentionTrigger(refreshAction);
+            }
+
+            @Override
+            public void showModelEntities(final AcpModelEntityIndex.ModelEntitySnapshot snapshot) {
+                if (!window.acceptingEvents.get()) return;
+                modelEntitySnapshot = snapshot == null ? AcpModelEntityIndex.ModelEntitySnapshot.NO_MODEL : snapshot;
+                AcpComposerInputController.this.showModelEntities(modelEntitySnapshot);
+            }
+
+            @Override
+            public void showSelectionContext(final AcpSelectionContext selection) {
+                if (!window.acceptingEvents.get()) return;
+                selectionStrip().updateSelection(selection, modelEntitySnapshot);
+            }
+
+            @Override
+            public AcpSelectionContext selectionContext() {
+                return selectionStrip().selectionContext();
+            }
+
+            @Override
+            public boolean isSelectionContextIncluded() {
+                return selectionStrip().isSelectionIncluded();
+            }
+
+            @Override
+            public void setSelectionContextIncluded(final boolean include) {
+                selectionStrip().setIncludeSelection(include);
+            }
+        };
     }
 
     private static final String QUICK_UNAVAILABLE = "quick.unavailable";
@@ -175,6 +225,33 @@ final class AcpComposerInputController {
             }
         }
         window.slashCommands.setItems(items);
+    }
+
+    void showModelEntities(final AcpModelEntityIndex.ModelEntitySnapshot snapshot) {
+        final AcpModelEntityIndex.ModelEntitySnapshot safe =
+                snapshot == null ? AcpModelEntityIndex.ModelEntitySnapshot.NO_MODEL : snapshot;
+        final List<AcpSlashCommands.CompletionItem> items =
+                new ArrayList<>(safe.entities().size());
+        for (final AcpModelEntityIndex.ModelEntity entity : safe.entities()) {
+            final AcpSlashCommands.SourceKind source =
+                    switch (entity.kind()) {
+                        case ART_MESH -> AcpSlashCommands.SourceKind.ART_MESH;
+                        case WARP_DEFORMER -> AcpSlashCommands.SourceKind.WARP_DEFORMER;
+                        case ROTATION_DEFORMER -> AcpSlashCommands.SourceKind.ROTATION_DEFORMER;
+                        case PART -> AcpSlashCommands.SourceKind.PART;
+                        case PARAMETER -> AcpSlashCommands.SourceKind.PARAMETER;
+                    };
+            items.add(new AcpSlashCommands.CompletionItem(
+                    source,
+                    "@" + entity.name(),
+                    entity.name(),
+                    entity.id(),
+                    entity.parentSummary(),
+                    AcpMentionSupport.formatInsertText(entity),
+                    false));
+        }
+        window.slashCommands.setMentionItems(items);
+        selectionStrip().updateEntities(safe);
     }
 
     private static String previewLine(final String body) {

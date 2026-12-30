@@ -258,6 +258,60 @@ class NativePhysicsWindowControllerTest {
                         "5.3.05", "nativePhysicsWindowController.appControllerClass"));
     }
 
+    @Test
+    void refreshOpenPhysicsPanelRefreshesWhenOpenNoOpsWhenClosedAndFailsSoft() throws Exception {
+        final FakeViewer viewer = new FakeViewer();
+        SwingUtilities.invokeAndWait(() -> NativePhysicsWindowController.refreshOpenPhysicsPanel(
+                () -> new NativePhysicsWindowController.ViewerWindow(null, viewer), v -> {
+                    final FakeViewer fv = (FakeViewer) v;
+                    fv.panel.l().s.invoke(null);
+                    fv.panel.l().x();
+                }));
+        assertEquals(1, viewer.panel.physicsPanel.groupRefreshes);
+        assertEquals(1, viewer.panel.physicsPanel.tableRefreshes);
+
+        final AtomicBoolean calledWhenClosed = new AtomicBoolean();
+        SwingUtilities.invokeAndWait(() -> NativePhysicsWindowController.refreshOpenPhysicsPanel(
+                () -> null, ignored -> calledWhenClosed.set(true)));
+        assertFalse(calledWhenClosed.get(), "closed simulator window must be a no-op");
+
+        SwingUtilities.invokeAndWait(() -> NativePhysicsWindowController.refreshOpenPhysicsPanel(
+                () -> new NativePhysicsWindowController.ViewerWindow(null, viewer), ignored -> {
+                    throw new IllegalStateException("simulated refresh failure");
+                }));
+    }
+
+    @Test
+    void attachPhysicsTableContextMenusHooksOutputAndPendulumTables() throws Exception {
+        final FakeViewer viewer = new FakeViewer();
+        final javax.swing.JTable[] tables = new javax.swing.JTable[2];
+        final javax.swing.JPopupMenu[] popups = new javax.swing.JPopupMenu[2];
+        final int[] baselineListeners = new int[2];
+        SwingUtilities.invokeAndWait(() -> {
+            tables[0] = new javax.swing.JTable(2, 2);
+            popups[0] = new javax.swing.JPopupMenu();
+            baselineListeners[0] = popups[0].getPopupMenuListeners().length;
+            tables[0].setComponentPopupMenu(popups[0]);
+            viewer.panel.physicsPanel.h = new FakeTablePanel(tables[0]);
+
+            tables[1] = new javax.swing.JTable(3, 2);
+            popups[1] = new javax.swing.JPopupMenu();
+            baselineListeners[1] = popups[1].getPopupMenuListeners().length;
+            tables[1].setComponentPopupMenu(popups[1]);
+            viewer.panel.physicsPanel.k = new FakePendulumContainer(new FakeTablePanel(tables[1]));
+
+            NativePhysicsWindowController.attachPhysicsTableContextMenus(viewer);
+        });
+        assertEquals(
+                baselineListeners[0] + 1,
+                popups[0].getPopupMenuListeners().length,
+                "output table popup must have listener attached");
+        assertEquals(
+                baselineListeners[1] + 1,
+                popups[1].getPopupMenuListeners().length,
+                "pendulum table popup must have listener attached");
+    }
+
     private PhysicsSimulatorService.SimulatorWindowState closedState() {
         return PhysicsSimulatorService.SimulatorWindowState.closed(true);
     }
@@ -382,13 +436,53 @@ class NativePhysicsWindowControllerTest {
     public static final class FakePanel {
         final FakeDrawPanel drawPanel = new FakeDrawPanel();
         final FakeTabsWrapper tabsWrapper = new FakeTabsWrapper();
+        final FakePhysicsPanel physicsPanel = new FakePhysicsPanel();
 
         public FakeDrawPanel d() {
             return drawPanel;
         }
 
+        public FakePhysicsPanel l() {
+            return physicsPanel;
+        }
+
         public FakeTabsWrapper m() {
             return tabsWrapper;
+        }
+    }
+
+    public static final class FakePhysicsPanel {
+        int groupRefreshes;
+        int tableRefreshes;
+        public final FakeGroupRefresh s = new FakeGroupRefresh();
+        public FakeTablePanel h;
+        public FakePendulumContainer k;
+
+        public void x() {
+            tableRefreshes++;
+        }
+
+        public final class FakeGroupRefresh {
+            public Object invoke(final Object ignored) {
+                groupRefreshes++;
+                return null;
+            }
+        }
+    }
+
+    public static final class FakePendulumContainer {
+        public final FakeTablePanel e;
+
+        FakePendulumContainer(final FakeTablePanel tablePanel) {
+            this.e = tablePanel;
+        }
+    }
+
+    public static final class FakeTablePanel {
+        public final javax.swing.JTable d;
+
+        FakeTablePanel(final javax.swing.JTable table) {
+            this.d = table;
         }
     }
 

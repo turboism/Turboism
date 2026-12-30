@@ -19,6 +19,15 @@ public interface ArtPath {
     ArtPathId id();
 
     /**
+     * Stable ArtPath GUID (distinct from {@link #id()}); unavailable until the host access implements it.
+     *
+     * @return the guid
+     */
+    default String guid() {
+        throw unavailable("ArtPath guid");
+    }
+
+    /**
      * Returns the Editor display name, or the ID text when no authoring name is available.
      *
      * @return ArtPath display name

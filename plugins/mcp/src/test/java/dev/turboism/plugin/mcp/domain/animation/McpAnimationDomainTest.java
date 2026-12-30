@@ -832,6 +832,91 @@ class McpAnimationDomainTest {
     }
 
     @Test
+    void formWriteCreateFormKeyframeHonorsCopyPreviousFormSemantics() {
+        final var fixture = new Fixture();
+
+        final var createTrue = fixture.call(
+                McpAnimationDomain.FORM_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-form-create-true",
+                        "action",
+                        "createFormKeyframe",
+                        "trackGuid",
+                        "track-1",
+                        "objectGuid",
+                        "obj-form-1",
+                        "scope",
+                        "GLOBAL",
+                        "frame",
+                        15,
+                        "copyPreviousForm",
+                        true));
+        assertEquals(true, createTrue.get("ok"));
+        assertTrue(fixture.calls.contains("form.createKeyframe:obj-form-1:GLOBAL:15:true"));
+
+        final var createFalse = fixture.call(
+                McpAnimationDomain.FORM_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-form-create-false",
+                        "action",
+                        "createFormKeyframe",
+                        "trackGuid",
+                        "track-1",
+                        "objectGuid",
+                        "obj-form-1",
+                        "scope",
+                        "LOCAL",
+                        "frame",
+                        20,
+                        "copyPreviousForm",
+                        false));
+        assertEquals(true, createFalse.get("ok"));
+        assertTrue(fixture.calls.contains("form.createKeyframe:obj-form-1:LOCAL:20:false"));
+
+        final var createDefault = fixture.call(
+                McpAnimationDomain.FORM_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-form-create-default",
+                        "action",
+                        "createFormKeyframe",
+                        "trackGuid",
+                        "track-1",
+                        "objectGuid",
+                        "obj-form-1",
+                        "scope",
+                        "GLOBAL",
+                        "frame",
+                        25));
+        assertEquals(true, createDefault.get("ok"));
+        assertTrue(fixture.calls.contains("form.createKeyframe:obj-form-1:GLOBAL:25:true"));
+
+        final int callsBeforeInvalid = fixture.calls.size();
+        assertThrows(
+                dev.turboism.plugin.mcp.domain.common.McpToolCatalog.SchemaMismatch.class,
+                () -> fixture.call(
+                        McpAnimationDomain.FORM_WRITE,
+                        Map.of(
+                                "operationId",
+                                "op-form-create-invalid",
+                                "action",
+                                "createFormKeyframe",
+                                "trackGuid",
+                                "track-1",
+                                "objectGuid",
+                                "obj-form-1",
+                                "scope",
+                                "GLOBAL",
+                                "frame",
+                                30,
+                                "copyPreviousForm",
+                                "false")));
+        assertEquals(callsBeforeInvalid, fixture.calls.size());
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void formAnimationSchemaAndDomainRoundTripExercisesAllNewChannels() {
         final var fixture = new Fixture();
@@ -2868,6 +2953,26 @@ class McpAnimationDomainTest {
                         @Override
                         public List<dev.turboism.sdk.cubism.model.AnimationFormObjectTrack> tracks() {
                             return List.of(objTrack);
+                        }
+
+                        @Override
+                        public dev.turboism.sdk.cubism.model.AnimationFormKeyframe createKeyframe(
+                                final String objectGuid,
+                                final dev.turboism.sdk.cubism.model.AnimationFormScope scope,
+                                final int frame,
+                                final boolean copyPreviousForm) {
+                            calls.add("form.createKeyframe:"
+                                    + objectGuid
+                                    + ":"
+                                    + scope.name()
+                                    + ":"
+                                    + frame
+                                    + ":"
+                                    + copyPreviousForm);
+                            return new dev.turboism.sdk.cubism.model.AnimationFormKeyframe(
+                                    frame,
+                                    List.of(new dev.turboism.sdk.cubism.model.AnimationFormPoint(0.0, 0.0)),
+                                    List.of(new dev.turboism.sdk.cubism.model.AnimationFormPoint(0.0, 0.0)));
                         }
 
                         @Override

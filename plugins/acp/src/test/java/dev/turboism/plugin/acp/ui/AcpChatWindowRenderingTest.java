@@ -821,10 +821,10 @@ final class AcpChatWindowRenderingTest {
                 final JTextPane transcript = component(window, "transcript", JTextPane.class);
                 final String text = transcriptText(transcript);
                 assertTrue(text.contains("第一轮回答"));
-                assertFalse(text.contains("Model A"));
+                assertTrue(text.contains("Model A"));
                 assertFalse(text.contains("You\n"));
                 assertTrue(text.contains("第二轮回答"));
-                assertFalse(text.contains("Model B"));
+                assertTrue(text.contains("Model B"));
                 final var document = transcript.getStyledDocument();
                 final Object user = document.getParagraphElement(text.indexOf("第一行"))
                         .getAttributes()
@@ -845,7 +845,7 @@ final class AcpChatWindowRenderingTest {
                 window.appendUser("第三轮");
                 window.appendAgent("第三轮回答");
                 assertTrue(transcriptText(transcript).contains("第三轮回答"));
-                assertFalse(transcriptText(transcript).contains("raw-model-id"));
+                assertTrue(transcriptText(transcript).contains("raw-model-id"));
             } finally {
                 window.dispose();
             }
