@@ -455,7 +455,7 @@ public final class AcpMessageRenderer {
         final SimpleAttributeSet style = new SimpleAttributeSet(base);
         final int start = writer.offset;
         if (cursor.markdown && cursor.fence != null) {
-            codeStyle(style);
+            codeStyle(style, line);
             writer.append(line + "\n", style);
         } else if (cursor.markdown) {
             final Matcher image = IMAGE.matcher(line);
@@ -760,7 +760,7 @@ public final class AcpMessageRenderer {
     private static SimpleAttributeSet spanAttributeSet(final SimpleAttributeSet base, final InlineSpan span) {
         final SimpleAttributeSet style = new SimpleAttributeSet(base);
         if (span.code()) {
-            codeStyle(style);
+            codeStyle(style, span.text());
             return style;
         }
         if (span.bold()) {
@@ -1359,8 +1359,8 @@ public final class AcpMessageRenderer {
         }
     }
 
-    private static void codeStyle(final SimpleAttributeSet style) {
-        StyleConstants.setFontFamily(style, AcpFonts.codeFontFamily());
+    private static void codeStyle(final SimpleAttributeSet style, final String text) {
+        StyleConstants.setFontFamily(style, AcpFonts.codeFontFamilyFor(text));
         StyleConstants.setBackground(style, AcpChatTheme.codeBackground());
         StyleConstants.setItalic(style, false);
         StyleConstants.setBold(style, false);

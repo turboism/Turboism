@@ -225,9 +225,8 @@ final class AcpConnectionCoordinator {
                     .find(McpConnectionService.class)
                     .orElseGet(McpConnectionService::unavailable);
             ensureMcpSubscription(mcpConnections);
-            final McpHttpConnection connection = controller.mcpSubscription.get() != null
-                    ? controller.lastMcpSnapshot.get().orElse(null)
-                    : mcpConnections.current().orElse(null);
+            final McpHttpConnection connection =
+                    controller.lastMcpSnapshot.get().or(mcpConnections::current).orElse(null);
             final AgentLaunchSpec spec;
             try {
                 spec = resolveLaunchSpec();
