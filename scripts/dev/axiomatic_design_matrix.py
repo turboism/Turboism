@@ -673,12 +673,12 @@ def validate_repository_matrix(
         errors.append(f"processMatrix omits declared PVs: {', '.join(missing_pvs)}")
 
     exc_ids: set[str] = set()
-    for exc in matrix["exceptions"]:
-        eid = exc["id"]
+    for exception_entry in matrix["exceptions"]:
+        eid = exception_entry["id"]
         if eid in exc_ids:
             errors.append(f"duplicate exception id: {eid}")
         exc_ids.add(eid)
-        for path in exc["codePaths"]:
+        for path in exception_entry["codePaths"]:
             errors.extend(verify_repo_path(root, path, f"exception {eid}"))
 
     doc_text = (root / doc_rel).read_text(encoding="utf-8")

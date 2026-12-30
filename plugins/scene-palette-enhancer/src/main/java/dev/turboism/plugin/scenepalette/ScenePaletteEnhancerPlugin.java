@@ -178,14 +178,34 @@ public final class ScenePaletteEnhancerPlugin implements TurboismPlugin {
         if (generation.get() != expectedGeneration || GraphicsEnvironment.isHeadless()) {
             return;
         }
+        final LoopPhaseOffsetDialog existing;
         synchronized (windowLock) {
-            if (activeDialog != null && activeDialog.isDisplayable()) {
-                activeDialog.toFront();
-                activeDialog.requestFocus();
-                return;
-            }
+            existing = activeDialog;
         }
         final Optional<AnimationScene> sceneOpt = resolveActiveAnimationScene();
+        if (existing != null && existing.isDisplayable()) {
+            if (sceneOpt.isEmpty()) {
+                JOptionPane.showMessageDialog(
+                        existing,
+                        text("phaseOffset.error.noActiveScene"),
+                        text("phaseOffset.dialog.title"),
+                        JOptionPane.INFORMATION_MESSAGE);
+                synchronized (windowLock) {
+                    if (activeDialog == existing) {
+                        activeDialog = null;
+                    }
+                }
+                existing.dispose();
+                return;
+            }
+            final AnimationScene activeScene = sceneOpt.get();
+            if (!Objects.equals(existing.boundSceneGuid(), activeScene.guid())) {
+                existing.rebindScene(activeScene);
+            }
+            existing.toFront();
+            existing.requestFocus();
+            return;
+        }
         if (sceneOpt.isEmpty()) {
             JOptionPane.showMessageDialog(
                     null,
@@ -194,13 +214,14 @@ public final class ScenePaletteEnhancerPlugin implements TurboismPlugin {
                     JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        final LoopPhaseOffsetDialog dialog = new LoopPhaseOffsetDialog(null, sceneOpt.get(), this::text, () -> {
-            synchronized (windowLock) {
-                if (activeDialog != null && !activeDialog.isDisplayable()) {
-                    activeDialog = null;
-                }
-            }
-        });
+        final LoopPhaseOffsetDialog dialog =
+                new LoopPhaseOffsetDialog(null, sceneOpt.get(), this::text, this::resolveActiveAnimationScene, () -> {
+                    synchronized (windowLock) {
+                        if (activeDialog != null && !activeDialog.isDisplayable()) {
+                            activeDialog = null;
+                        }
+                    }
+                });
         synchronized (windowLock) {
             if (generation.get() != expectedGeneration) {
                 dialog.dispose();
@@ -209,6 +230,12 @@ public final class ScenePaletteEnhancerPlugin implements TurboismPlugin {
             activeDialog = dialog;
         }
         dialog.setVisible(true);
+    }
+
+    LoopPhaseOffsetDialog activeDialogForTest() {
+        synchronized (windowLock) {
+            return activeDialog;
+        }
     }
 
     private Optional<AnimationScene> resolveActiveAnimationScene() {
