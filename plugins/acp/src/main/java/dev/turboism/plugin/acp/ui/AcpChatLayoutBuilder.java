@@ -93,6 +93,11 @@ final class AcpChatLayoutBuilder {
         }
 
         @Override
+        public boolean isOptimizedDrawingEnabled() {
+            return false;
+        }
+
+        @Override
         protected void paintComponent(final Graphics graphics) {
             final Graphics2D g = (Graphics2D) graphics.create();
             try {
@@ -566,8 +571,52 @@ final class AcpChatLayoutBuilder {
             }
             if (bar.getValue() + bar.getVisibleAmount() >= bar.getMaximum()) window.readingHistory = false;
         });
-        window.conversation.add(window.transcriptScroll, BorderLayout.CENTER);
-        window.conversation.add(composer(), BorderLayout.SOUTH);
+        final JPanel composerPanel = composer();
+        window.conversation.setLayout(new java.awt.LayoutManager() {
+            @Override
+            public void addLayoutComponent(final String name, final Component comp) {}
+
+            @Override
+            public void removeLayoutComponent(final Component comp) {}
+
+            @Override
+            public Dimension preferredLayoutSize(final java.awt.Container parent) {
+                final Insets insets = parent.getInsets();
+                final Dimension transcriptPref = window.transcriptScroll.getPreferredSize();
+                final Dimension composerPref = composerPanel.getPreferredSize();
+                return new Dimension(
+                        Math.max(transcriptPref.width, composerPref.width) + insets.left + insets.right,
+                        transcriptPref.height + composerPref.height + insets.top + insets.bottom);
+            }
+
+            @Override
+            public Dimension minimumLayoutSize(final java.awt.Container parent) {
+                final Insets insets = parent.getInsets();
+                final Dimension composerMin = composerPanel.getMinimumSize();
+                return new Dimension(
+                        composerMin.width + insets.left + insets.right,
+                        composerMin.height + insets.top + insets.bottom);
+            }
+
+            @Override
+            public void layoutContainer(final java.awt.Container parent) {
+                final Insets insets = parent.getInsets();
+                final int contentWidth = Math.max(0, parent.getWidth() - insets.left - insets.right);
+                final int contentHeight = Math.max(0, parent.getHeight() - insets.top - insets.bottom);
+                final int composerHeight = Math.min(contentHeight, composerPanel.getPreferredSize().height);
+                final int composerY = insets.top + contentHeight - composerHeight;
+                composerPanel.setBounds(insets.left, composerY, contentWidth, composerHeight);
+                composerPanel.doLayout();
+                if (window.composerCard != null) window.composerCard.doLayout();
+                final int overlap = window.composerCard == null ? 0 : window.composerCard.tabOverlapHeight();
+                final int transcriptHeight =
+                        Math.min(contentHeight, Math.max(0, contentHeight - composerHeight + overlap));
+                window.transcriptScroll.setBounds(insets.left, insets.top, contentWidth, transcriptHeight);
+            }
+        });
+        // Add composer before transcriptScroll so Swing paints the composer tab on top of the scrolling transcript.
+        window.conversation.add(composerPanel);
+        window.conversation.add(window.transcriptScroll);
 
         final JPanel workspacePanel = new JPanel(new BorderLayout());
         workspacePanel.add(window.titleBar, BorderLayout.NORTH);
@@ -589,23 +638,37 @@ final class AcpChatLayoutBuilder {
     }
 
     JPanel composer() {
-        final JPanel composer = new JPanel(new BorderLayout(0, 6));
+        final JPanel prompt = promptPanel();
+        final JPanel strip = statusStrip();
+        final JPanel composer = new JPanel(new BorderLayout(0, 6)) {
+            @Override
+            public boolean contains(final int x, final int y) {
+                if (prompt.getBounds().contains(x, y)) {
+                    return prompt.contains(x - prompt.getX(), y - prompt.getY());
+                }
+                return strip.getBounds().contains(x, y);
+            }
+        };
+        composer.setOpaque(false);
         composer.setBorder(BorderFactory.createEmptyBorder(0, 16, 12, 16));
-        composer.add(promptPanel(), BorderLayout.CENTER);
-        composer.add(statusStrip(), BorderLayout.SOUTH);
+        composer.add(prompt, BorderLayout.CENTER);
+        composer.add(strip, BorderLayout.SOUTH);
         return composer;
     }
 
     JPanel statusStrip() {
         final JPanel strip = new JPanel(new BorderLayout(8, 0));
+        strip.setOpaque(false);
         strip.setBorder(BorderFactory.createEmptyBorder(6, 0, 2, 0));
         final JPanel state = new JPanel(new BorderLayout(6, 0));
+        state.setOpaque(false);
         window.connectionDot.setPreferredSize(
                 new Dimension(STATUS_DOT_WIDTH, window.connectionDot.getPreferredSize().height));
         window.connectionDot.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
         state.add(window.connectionDot, BorderLayout.WEST);
         state.add(window.agentStatus, BorderLayout.CENTER);
         final JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        actions.setOpaque(false);
         actions.add(window.authenticate);
         actions.add(window.quickConnect);
         actions.add(window.quickConnecting);

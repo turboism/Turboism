@@ -6,6 +6,7 @@ import static dev.turboism.plugin.acp.ui.AcpChatWindowConstants.*;
 import dev.turboism.plugin.acp.session.TurnCheckpointState;
 import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpToolImageLabel;
+import dev.turboism.plugin.acp.support.CustomModelOptionMerger;
 import java.awt.Color;
 import java.awt.Font;
 import java.time.Instant;
@@ -785,7 +786,29 @@ final class AcpTranscriptRenderer {
 
     String currentMessageTimestamp(Sender sender) {
         final String time = formatMessageTimestamp(Instant.now(), ZoneId.systemDefault(), window.localization.locale());
-        return sender == Sender.AGENT && window.replyAgent != null ? window.replyAgent + AGENT_SEPARATOR + time : time;
+        if (sender != Sender.AGENT) return time;
+        final String agent = window.replyAgent == null ? "" : window.replyAgent.strip();
+        final String model = activeModelDisplayName();
+        if (!agent.isEmpty() && !model.isEmpty()) {
+            return agent + AGENT_SEPARATOR + model + AGENT_SEPARATOR + time;
+        }
+        if (!agent.isEmpty()) return agent + AGENT_SEPARATOR + time;
+        if (!model.isEmpty()) return model + AGENT_SEPARATOR + time;
+        return time;
+    }
+
+    private String activeModelDisplayName() {
+        for (var option : window.currentConfigOptions) {
+            if (!CustomModelOptionMerger.isModelOption(option)) continue;
+            final String currentValue = option.currentValue();
+            for (var choice : option.choices()) {
+                if (currentValue.equals(choice.value()) && !choice.name().isBlank()) {
+                    return choice.name().strip();
+                }
+            }
+            return CustomModelOptionMerger.displayModelId(currentValue).strip();
+        }
+        return "";
     }
 
     static String formatMessageTimestamp(final Instant instant, final ZoneId zone, final java.util.Locale locale) {
