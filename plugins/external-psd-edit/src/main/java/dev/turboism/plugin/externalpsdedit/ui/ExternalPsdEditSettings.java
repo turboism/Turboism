@@ -47,7 +47,7 @@ public final class ExternalPsdEditSettings {
                         "external-psd-edit.application",
                         localization.text("external-psd-edit.settings.application"),
                         36,
-                        SettingsBinding.of(this::applicationPath, this::saveApplicationPath),
+                        SettingsBinding.of(this::applicationPath, this::saveApplicationPath, ""),
                         localization.text("external-psd-edit.settings.browse"),
                         () -> ui.requestFile(new FileChooserRequest(
                                 "external-psd-edit.application",
