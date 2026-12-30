@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-stats
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Shows total and current-texture model-image counts in Cubism's native texture-at
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.10` |
+| Version | `0.68.11` |
 | Plugin ID | `dev.turboism.plugin.texture-atlas-stats` |
 | Category | `analysis` |
 | Tags | texture-atlas, metrics, inspection |
@@ -106,6 +106,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ## Changelog
 
+
+### 0.68.11
+
+- Sync localized documentation packaged in the plugin release.
 ### 0.68.10
 
 - Refresh the install-and-enable section so it states the current bundled and Plugin Market delivery.

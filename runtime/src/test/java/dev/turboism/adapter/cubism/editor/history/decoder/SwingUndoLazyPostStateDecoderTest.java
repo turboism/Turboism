@@ -168,7 +168,7 @@ final class SwingUndoLazyPostStateDecoderTest {
         final VerifiedMemberResolver resolver =
                 EditorSwingHistorySliceLoader.loadForVersion(VERSION, loader).orElseThrow();
 
-        // A) Movie track duration edit (a/a)
+        // A) Movie track duration edit (a/a -> getDuration())
         final StaticSelector durClassSel =
                 resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_CLASS_ALIAS);
         final StaticSelector durTrackSel =
@@ -201,7 +201,7 @@ final class SwingUndoLazyPostStateDecoderTest {
         final SwingUndoDecoderRegistry.SwingDecodeResult durTip =
                 registry.decode(resolver, durEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
         assertEquals(HistoryAction.DetailLevel.FULL, durTip.detail().detailLevel());
-        assertEquals(Optional.of("75"), durTip.detail().changes().get(0).after());
+        assertEquals(Optional.of("240"), durTip.detail().changes().get(0).after());
 
         final SwingUndoDecoderRegistry.SwingDecodeResult durPreUndo =
                 registry.decode(resolver, durEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
@@ -209,7 +209,7 @@ final class SwingUndoLazyPostStateDecoderTest {
         assertTrue(durPreUndo.lazyPostStatePending());
         assertTrue(durPreUndo.detail().changes().get(0).after().isEmpty());
 
-        setField(durEdit, durAfterSel.memberName(), 75);
+        setField(durEdit, durAfterSel.memberName(), 240);
         ((UndoableEdit) durEdit).undo();
         assertEquals(
                 HistoryAction.DetailLevel.FULL,
@@ -217,7 +217,7 @@ final class SwingUndoLazyPostStateDecoderTest {
                         .detail()
                         .detailLevel());
 
-        // B) Movie track start edit (a/a -> getDuration())
+        // B) Movie track start edit (a/g -> getStart())
         final StaticSelector startClassSel =
                 resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_CLASS_ALIAS);
         final StaticSelector startTrackSel =
@@ -238,7 +238,7 @@ final class SwingUndoLazyPostStateDecoderTest {
         final SwingUndoDecoderRegistry.SwingDecodeResult startTip =
                 registry.decode(resolver, startEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
         assertEquals(HistoryAction.DetailLevel.FULL, startTip.detail().detailLevel());
-        assertEquals(Optional.of("240"), startTip.detail().changes().get(0).after());
+        assertEquals(Optional.of("75"), startTip.detail().changes().get(0).after());
 
         final SwingUndoDecoderRegistry.SwingDecodeResult startPreUndo =
                 registry.decode(resolver, startEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);

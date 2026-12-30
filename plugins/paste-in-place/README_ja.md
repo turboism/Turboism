@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paste-in-place
-version: 0.1.4
+version: 0.1.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.1.4` |
+| バージョン | `0.1.5` |
 | プラグイン ID | `dev.turboism.plugin.paste-in-place` |
 | カテゴリー | `workflow` |
 | タグ | paste, duplicate, parts, layers |
@@ -114,6 +114,10 @@ Turboism の標準パッケージには本プラグインが同梱され、プ�
 
 ## 変更履歴
 
+
+### 0.1.5
+
+- プラグイン内部を `model/`・`service/`・`ui/` サブパッケージに整理し、サービス処理を UI ダイアログから分離しました。
 ### 0.1.0
 
 - 初回リリース：パーツ、デフォーマ、アートメッシュの複数選択に対応した構造を保つその場での複製。ネイティブ貼り付けのインターセプトと貼り付け先の指定を含みます。

@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.psdclipmaskimport.model.PsdClipMaskImportProgress;
+import dev.turboism.plugin.psdclipmaskimport.service.PsdClipMaskImportRunner;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
