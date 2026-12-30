@@ -128,7 +128,7 @@ final class AcpChatLayoutBuilder {
         window.settingsStatus.setName("turboism-acp.settings-status");
         window.sessionList.setName("turboism-acp.sessions");
         AcpSessionActions.configureSearchComponents(
-                window.sessionSearch, window.sessionEmptyState, window.localization);
+                window.sessionSearch, window.sessionEmptyState, window.sessionEmptyClear, window.localization);
         window.newSession.setName("turboism-acp.new-session");
         window.openGuide.setName(NAME_OPEN_GUIDE);
         window.openSettings.setName("turboism-acp.open-settings");
@@ -500,7 +500,8 @@ final class AcpChatLayoutBuilder {
         window.sessionList.configureDeleteInteractions(
                 window.localization.text("session.delete-short"),
                 () -> window.sessionList.isEnabled() && !window.prompting,
-                window.sessionPresenter::requestDeleteSession,
+                window.sessionPresenter::requestDeleteSessionFromSwipe,
+                window.sessionPresenter::performDeleteSession,
                 window.sessionPresenter::showSessionContextMenu,
                 previousIndex -> {
                     window.applyingSessions = true;
@@ -541,7 +542,9 @@ final class AcpChatLayoutBuilder {
                 sessionHeader,
                 window.sessionSearch,
                 window.sessionList,
+                window.sessionEmptyPanel,
                 window.sessionEmptyState,
+                window.sessionEmptyClear,
                 window.sessionListCards,
                 window.sessionListContainer,
                 SESSION_CARD_LIST,
@@ -898,6 +901,8 @@ final class AcpChatLayoutBuilder {
         if (window.activePermissionDialog != null) window.activePermissionDialog.dispose();
         if (window.activeCustomCommandDialog != null) window.activeCustomCommandDialog.dispose();
         if (window.activeRenameDialog != null) window.activeRenameDialog.dispose();
+        if (window.activeDeleteDialog != null) window.activeDeleteDialog.dispose();
+        if (window.activeExportOverwriteDialog != null) window.activeExportOverwriteDialog.dispose();
     }
 
     void bindProjectAccess(final dev.turboism.plugin.acp.support.AcpProjectAccess access, final Runnable reload) {

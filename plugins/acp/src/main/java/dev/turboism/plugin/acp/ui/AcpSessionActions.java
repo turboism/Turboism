@@ -5,25 +5,34 @@ import dev.turboism.plugin.acp.session.ConversationHistory;
 import dev.turboism.plugin.acp.support.AcpMarkdownExporter;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dialog;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.HeadlessException;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -32,8 +41,10 @@ import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.KeyStroke;
+import javax.swing.SwingConstants;
 import javax.swing.SwingWorker;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -99,23 +110,44 @@ final class AcpSessionActions {
     }
 
     static void configureSearchComponents(
-            final JTextField sessionSearch, final JLabel sessionEmptyState, final PluginLocalization localization) {
+            final JTextField sessionSearch,
+            final JLabel sessionEmptyState,
+            final JButton sessionEmptyClear,
+            final PluginLocalization localization) {
         sessionSearch.setName("turboism-acp.session-search");
         final String placeholder = localization.text("session.search.placeholder");
         sessionSearch.setToolTipText(placeholder);
         sessionSearch.getAccessibleContext().setAccessibleName(placeholder);
         sessionEmptyState.setName("turboism-acp.session-search-empty");
-        sessionEmptyState.setText(localization.text("session.search.empty"));
-        sessionEmptyState.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
-        sessionEmptyState.setVerticalAlignment(javax.swing.SwingConstants.TOP);
-        sessionEmptyState.setBorder(BorderFactory.createEmptyBorder(24, 12, 12, 12));
+        sessionEmptyState.putClientProperty("html.disable", true);
+        final String emptyText = localization.text("session.search.empty");
+        sessionEmptyState.setText(emptyText);
+        sessionEmptyState.getAccessibleContext().setAccessibleName(emptyText);
+        sessionEmptyState.setHorizontalAlignment(SwingConstants.CENTER);
+        sessionEmptyState.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        sessionEmptyClear.setName("turboism-acp.session-search-clear");
+        final String clearText = localization.text("session.search.clear");
+        sessionEmptyClear.setText(clearText);
+        sessionEmptyClear.setToolTipText(clearText);
+        sessionEmptyClear.getAccessibleContext().setAccessibleName(clearText);
+        sessionEmptyClear.setAlignmentX(Component.CENTER_ALIGNMENT);
+        AcpThemeControls.styleButton(sessionEmptyClear, AcpThemeControls.ButtonVariant.SECONDARY);
+        sessionEmptyClear.addActionListener(ignored -> {
+            if (!sessionSearch.getText().isEmpty()) {
+                sessionSearch.setText("");
+            }
+            sessionSearch.requestFocusInWindow();
+        });
     }
 
     static JPanel buildSidebarPanel(
             final JPanel sessionHeader,
             final JTextField sessionSearch,
             final AcpAnimatedSessionList sessionList,
+            final JPanel sessionEmptyPanel,
             final JLabel sessionEmptyState,
+            final JButton sessionEmptyClear,
             final java.awt.CardLayout sessionListCards,
             final JPanel sessionListContainer,
             final String listCard,
@@ -134,8 +166,19 @@ final class AcpSessionActions {
         sessionScroll.setBorder(BorderFactory.createEmptyBorder());
         sessionScroll.setHorizontalScrollBarPolicy(javax.swing.JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         AcpThemeControls.configureScrollPane(sessionScroll, true);
+
+        sessionEmptyPanel.setName("turboism-acp.session-search-empty-panel");
+        sessionEmptyPanel.removeAll();
+        final JPanel emptyStack = new JPanel();
+        emptyStack.setLayout(new BoxLayout(emptyStack, BoxLayout.Y_AXIS));
+        emptyStack.setBorder(BorderFactory.createEmptyBorder(24, 12, 12, 12));
+        emptyStack.add(sessionEmptyState);
+        emptyStack.add(Box.createVerticalStrut(10));
+        emptyStack.add(sessionEmptyClear);
+        sessionEmptyPanel.add(emptyStack, BorderLayout.NORTH);
+
         sessionListContainer.add(sessionScroll, listCard);
-        sessionListContainer.add(sessionEmptyState, emptyCard);
+        sessionListContainer.add(sessionEmptyPanel, emptyCard);
         sessionListCards.show(sessionListContainer, listCard);
         sessionPanel.add(sessionListContainer, BorderLayout.CENTER);
         return sessionPanel;
@@ -316,6 +359,168 @@ final class AcpSessionActions {
         return dialog;
     }
 
+    static JDialog createDeleteSessionDialog(
+            final Window owner,
+            final PluginLocalization localization,
+            final AcpChatWindow.SessionItem item,
+            final Consumer<Component> themeTreeApplier,
+            final Runnable onConfirm) {
+        final String title = localization.text("session.delete.confirm.title");
+        final JDialog dialog = new JDialog(owner, title, Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setName("turboism-acp.delete-session-dialog");
+        dialog.getAccessibleContext().setAccessibleName(title);
+        dialog.setUndecorated(true);
+        dialog.setResizable(false);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+
+        final JPanel shell = new JPanel(new BorderLayout());
+        shell.add(AcpTitleBar.dialogHeader(dialog, localization), BorderLayout.NORTH);
+
+        final JPanel body = new JPanel(new BorderLayout(0, 12));
+        body.setBorder(BorderFactory.createEmptyBorder(8, 16, 16, 16));
+
+        final JPanel content = new JPanel();
+        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
+        final String messageText = localization.format("session.delete.confirm.message", item.label());
+        content.add(createDialogMessageArea(messageText, "turboism-acp.delete-session.message", false));
+        if (item.pinned()) {
+            content.add(Box.createVerticalStrut(8));
+            final String pinnedWarning = localization.text("session.delete.confirm.pinned-warning");
+            content.add(createDialogMessageArea(pinnedWarning, "turboism-acp.delete-session.pinned-warning", true));
+        }
+        body.add(content, BorderLayout.CENTER);
+
+        final String cancelText = localization.text("session.delete.confirm.cancel");
+        final JButton cancelButton = new JButton(cancelText);
+        cancelButton.setName("turboism-acp.delete-session.cancel");
+        cancelButton.getAccessibleContext().setAccessibleName(cancelText);
+        AcpThemeControls.styleButton(cancelButton, AcpThemeControls.ButtonVariant.SECONDARY);
+        cancelButton.addActionListener(ignored -> dialog.dispose());
+
+        final String confirmText = localization.text("session.delete.confirm.action");
+        final JButton confirmButton = new JButton(confirmText);
+        confirmButton.setName("turboism-acp.delete-session.confirm");
+        confirmButton.getAccessibleContext().setAccessibleName(confirmText);
+        AcpThemeControls.styleButton(confirmButton, AcpThemeControls.ButtonVariant.PRIMARY);
+        confirmButton.addActionListener(ignored -> {
+            dialog.dispose();
+            onConfirm.run();
+        });
+
+        final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 8, 0));
+        buttons.add(cancelButton);
+        buttons.add(confirmButton);
+        body.add(buttons, BorderLayout.SOUTH);
+
+        shell.add(body, BorderLayout.CENTER);
+        dialog.setContentPane(AcpWindowShadow.install(dialog, shell));
+        installSafeConfirmDefaults(dialog, cancelButton);
+        themeTreeApplier.accept(dialog.getContentPane());
+        dialog.pack();
+        if (owner != null) dialog.setLocationRelativeTo(owner);
+        return dialog;
+    }
+
+    static JDialog createExportOverwriteDialog(
+            final Window owner,
+            final PluginLocalization localization,
+            final String fileName,
+            final Consumer<Component> themeTreeApplier,
+            final Runnable onConfirm) {
+        final String title = localization.text("session.export-markdown.overwrite.title");
+        final JDialog dialog = new JDialog(owner, title, Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setName("turboism-acp.export-overwrite-dialog");
+        dialog.getAccessibleContext().setAccessibleName(title);
+        dialog.setUndecorated(true);
+        dialog.setResizable(false);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+
+        final JPanel shell = new JPanel(new BorderLayout());
+        shell.add(AcpTitleBar.dialogHeader(dialog, localization), BorderLayout.NORTH);
+
+        final JPanel body = new JPanel(new BorderLayout(0, 12));
+        body.setBorder(BorderFactory.createEmptyBorder(8, 16, 16, 16));
+
+        final String messageText = localization.format("session.export-markdown.overwrite.message", fileName);
+        body.add(
+                createDialogMessageArea(messageText, "turboism-acp.export-overwrite.message", false),
+                BorderLayout.CENTER);
+
+        final String cancelText = localization.text("session.export-markdown.overwrite.cancel");
+        final JButton cancelButton = new JButton(cancelText);
+        cancelButton.setName("turboism-acp.export-overwrite.cancel");
+        cancelButton.getAccessibleContext().setAccessibleName(cancelText);
+        AcpThemeControls.styleButton(cancelButton, AcpThemeControls.ButtonVariant.SECONDARY);
+        cancelButton.addActionListener(ignored -> dialog.dispose());
+
+        final String confirmText = localization.text("session.export-markdown.overwrite.confirm");
+        final JButton confirmButton = new JButton(confirmText);
+        confirmButton.setName("turboism-acp.export-overwrite.confirm");
+        confirmButton.getAccessibleContext().setAccessibleName(confirmText);
+        AcpThemeControls.styleButton(confirmButton, AcpThemeControls.ButtonVariant.PRIMARY);
+        confirmButton.addActionListener(ignored -> {
+            dialog.dispose();
+            onConfirm.run();
+        });
+
+        final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 8, 0));
+        buttons.add(cancelButton);
+        buttons.add(confirmButton);
+        body.add(buttons, BorderLayout.SOUTH);
+
+        shell.add(body, BorderLayout.CENTER);
+        dialog.setContentPane(AcpWindowShadow.install(dialog, shell));
+        installSafeConfirmDefaults(dialog, cancelButton);
+        themeTreeApplier.accept(dialog.getContentPane());
+        dialog.pack();
+        if (owner != null) dialog.setLocationRelativeTo(owner);
+        return dialog;
+    }
+
+    private static JTextArea createDialogMessageArea(final String text, final String name, final boolean errorTone) {
+        final JTextArea area = errorTone
+                ? new JTextArea(text) {
+                    @Override
+                    public Color getForeground() {
+                        return AcpChatTheme.error();
+                    }
+                }
+                : new JTextArea(text);
+        area.setName(name);
+        area.getAccessibleContext().setAccessibleName(text);
+        area.setEditable(false);
+        area.setFocusable(false);
+        area.setOpaque(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        area.setBorder(null);
+        final Font baseFont = new JLabel().getFont();
+        area.setFont(errorTone ? baseFont.deriveFont(Font.BOLD) : baseFont);
+        area.setAlignmentX(Component.LEFT_ALIGNMENT);
+        final int targetWidth = 380;
+        area.setSize(new Dimension(targetWidth, Short.MAX_VALUE));
+        final Dimension preferred = area.getPreferredSize();
+        final Dimension fixed = new Dimension(targetWidth, Math.max(1, preferred.height));
+        area.setPreferredSize(fixed);
+        area.setMaximumSize(fixed);
+        return area;
+    }
+
+    private static void installSafeConfirmDefaults(final JDialog dialog, final JButton cancelButton) {
+        dialog.getRootPane().setDefaultButton(cancelButton);
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowOpened(final WindowEvent event) {
+                cancelButton.requestFocusInWindow();
+            }
+        });
+        dialog.getRootPane()
+                .registerKeyboardAction(
+                        ignored -> dialog.dispose(),
+                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
+                        JComponent.WHEN_IN_FOCUSED_WINDOW);
+    }
+
     static void copyMarkdown(
             final String sessionId,
             final BooleanSupplier acceptingEvents,
@@ -346,6 +551,7 @@ final class AcpSessionActions {
             final BooleanSupplier acceptingEvents,
             final PluginLocalization localization,
             final BiConsumer<String, Consumer<AcpMarkdownExporter.ExportedMarkdown>> exporter,
+            final Predicate<Path> confirmOverwrite,
             final Consumer<String> statusSink) {
         exporter.accept(sessionId, exported -> {
             if (!acceptingEvents.getAsBoolean()) return;
@@ -360,30 +566,78 @@ final class AcpSessionActions {
             if (chooser.showSaveDialog(owner) != JFileChooser.APPROVE_OPTION) return;
             final Path target = AcpMarkdownExporter.ensureMarkdownExtension(
                     chooser.getSelectedFile().toPath());
-            new SwingWorker<Void, Void>() {
-                @Override
-                protected Void doInBackground() throws Exception {
-                    Files.writeString(target, exported.markdown(), StandardCharsets.UTF_8);
-                    return null;
-                }
+            writeMarkdownToPath(
+                    target, exported.markdown(), acceptingEvents, localization, confirmOverwrite, statusSink);
+        });
+    }
 
-                @Override
-                protected void done() {
+    static void writeMarkdownToPath(
+            final Path target,
+            final String markdown,
+            final BooleanSupplier acceptingEvents,
+            final PluginLocalization localization,
+            final Predicate<Path> confirmOverwrite,
+            final Consumer<String> statusSink) {
+        new SwingWorker<Boolean, Void>() {
+            @Override
+            protected Boolean doInBackground() {
+                return Files.exists(target, LinkOption.NOFOLLOW_LINKS);
+            }
+
+            @Override
+            protected void done() {
+                if (!acceptingEvents.getAsBoolean()) return;
+                final boolean exists;
+                try {
+                    exists = get();
+                } catch (Exception failure) {
+                    final Throwable cause = failure.getCause() == null ? failure : failure.getCause();
+                    statusSink.accept(
+                            localization.format("session.export-markdown.failed", AcpClient.failureDetails(cause)));
+                    return;
+                }
+                if (exists) {
+                    final boolean approved = confirmOverwrite.test(target);
                     if (!acceptingEvents.getAsBoolean()) return;
-                    try {
-                        get();
-                        statusSink.accept(localization.format(
-                                "session.export-markdown.success",
-                                target.getFileName() == null
-                                        ? target.toString()
-                                        : target.getFileName().toString()));
-                    } catch (Exception failure) {
-                        final Throwable cause = failure.getCause() == null ? failure : failure.getCause();
-                        statusSink.accept(
-                                localization.format("session.export-markdown.failed", AcpClient.failureDetails(cause)));
+                    if (!approved) {
+                        statusSink.accept(localization.text("session.export-markdown.cancelled"));
+                        return;
                     }
                 }
-            }.execute();
-        });
+                writeMarkdownFileOnWorker(target, markdown, acceptingEvents, localization, statusSink);
+            }
+        }.execute();
+    }
+
+    private static void writeMarkdownFileOnWorker(
+            final Path target,
+            final String markdown,
+            final BooleanSupplier acceptingEvents,
+            final PluginLocalization localization,
+            final Consumer<String> statusSink) {
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws Exception {
+                Files.writeString(target, markdown, StandardCharsets.UTF_8);
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                if (!acceptingEvents.getAsBoolean()) return;
+                try {
+                    get();
+                    statusSink.accept(localization.format(
+                            "session.export-markdown.success",
+                            target.getFileName() == null
+                                    ? target.toString()
+                                    : target.getFileName().toString()));
+                } catch (Exception failure) {
+                    final Throwable cause = failure.getCause() == null ? failure : failure.getCause();
+                    statusSink.accept(
+                            localization.format("session.export-markdown.failed", AcpClient.failureDetails(cause)));
+                }
+            }
+        }.execute();
     }
 }

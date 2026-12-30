@@ -76,6 +76,8 @@ public final class AcpChatWindow implements AcpChatController.View {
     JDialog activePermissionDialog;
     JDialog activeCustomCommandDialog;
     JDialog activeRenameDialog;
+    JDialog activeDeleteDialog;
+    JDialog activeExportOverwriteDialog;
     TurboismProgressDialog sessionCreateProgress;
     boolean creatingSession;
     AcpGuideWindow guideWindow;
@@ -106,6 +108,8 @@ public final class AcpChatWindow implements AcpChatController.View {
     final AcpAnimatedSessionList sessionList = new AcpAnimatedSessionList(sessions);
     final AcpComposerPanel.PromptSearchField sessionSearch;
     final JLabel sessionEmptyState = new JLabel();
+    final JButton sessionEmptyClear = new JButton();
+    final JPanel sessionEmptyPanel = new JPanel(new BorderLayout());
     final CardLayout sessionListCards = new CardLayout();
     final JPanel sessionListContainer = new JPanel(sessionListCards);
     final JButton newSession = new JButton();
@@ -948,6 +952,18 @@ public final class AcpChatWindow implements AcpChatController.View {
 
     JDialog createRenameSessionDialog(final Window owner, final SessionItem item, final Consumer<String> onConfirm) {
         return sessionPresenter.createRenameSessionDialog(owner, item, onConfirm);
+    }
+
+    JDialog createDeleteSessionDialog(final Window owner, final SessionItem item, final Runnable onConfirm) {
+        return sessionPresenter.createDeleteSessionDialog(owner, item, onConfirm);
+    }
+
+    JDialog createExportOverwriteDialog(final Window owner, final String fileName, final Runnable onConfirm) {
+        return sessionPresenter.createExportOverwriteDialog(owner, fileName, onConfirm);
+    }
+
+    void setDeleteSessionConfirmerForTest(final java.util.function.Predicate<SessionItem> confirmer) {
+        sessionPresenter.setDeleteSessionConfirmerForTest(confirmer);
     }
 
     static String sessionDateTime(final String timestamp, final ZoneId zone) {
