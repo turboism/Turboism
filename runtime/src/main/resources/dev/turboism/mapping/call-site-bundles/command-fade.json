@@ -1,0 +1,170 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.command.fade",
+  "className": "GeneratedFadeCommandCallSites",
+  "description": "Generated prebound call sites, field handles, and class checks for Cubism 5.3.00+ fade-setting and fade-reflection commands.",
+  "strictAccessors": true,
+  "entries": {
+    "animationAttrGetId": {
+      "alias": "cubism.editor-command.animation.attr.get-id",
+      "kind": "method",
+      "optional": true
+    },
+    "animationAttrGetOptionParam": {
+      "alias": "cubism.editor-command.animation.attr.get-option-param",
+      "kind": "method",
+      "optional": true
+    },
+    "animationAttrIsEditable": {
+      "alias": "cubism.editor-command.animation.attr.is-editable",
+      "kind": "method",
+      "optional": true
+    },
+    "animationAttrSetOptionParam": {
+      "alias": "cubism.editor-command.animation.attr.set-option-param",
+      "kind": "method",
+      "optional": true
+    },
+    "animationContentSceneDocs": {
+      "alias": "cubism.editor-command.animation.animation-content.scene-docs",
+      "kind": "method",
+      "optional": true
+    },
+    "animationEffectCompanionKeyAttrFadeIn": {
+      "alias": "cubism.editor-command.animation.effect.companion.key-attr-fade-in",
+      "kind": "method",
+      "optional": true
+    },
+    "animationEffectCompanionKeyAttrFadeOut": {
+      "alias": "cubism.editor-command.animation.effect.companion.key-attr-fade-out",
+      "kind": "method",
+      "optional": true
+    },
+    "animationEffectCompanionStaticField": {
+      "alias": "cubism.editor-command.animation.effect.companion",
+      "kind": "staticField",
+      "optional": true
+    },
+    "animationEffectGetAttrList": {
+      "alias": "cubism.editor-command.animation.effect.get-attr-list",
+      "kind": "method",
+      "optional": true
+    },
+    "animationIdValue": {
+      "alias": "cubism.editor-command.animation.id.value",
+      "kind": "method",
+      "optional": true
+    },
+    "animationLive2dModelTrackClass": {
+      "alias": "cubism.editor-command.animation.live2d-model-track.class",
+      "kind": "class",
+      "optional": true
+    },
+    "animationLive2dModelTrackModelSourceFile": {
+      "alias": "cubism.editor-command.animation.live2d-model-track.model-source-file",
+      "kind": "method",
+      "optional": true
+    },
+    "animationModelTrackClass": {
+      "alias": "cubism.editor-command.animation.model-track.class",
+      "kind": "class",
+      "optional": true
+    },
+    "animationModelTrackGetKeyParam": {
+      "alias": "cubism.editor-command.animation.model-track.get-key-param",
+      "kind": "method",
+      "optional": true
+    },
+    "animationMovieInfoGetFadeIn": {
+      "alias": "cubism.editor-command.animation.movie-info.get-fade-in",
+      "kind": "method",
+      "optional": true
+    },
+    "animationMovieInfoGetFadeOut": {
+      "alias": "cubism.editor-command.animation.movie-info.get-fade-out",
+      "kind": "method",
+      "optional": true
+    },
+    "animationMovieInfoSetFadeIn": {
+      "alias": "cubism.editor-command.animation.movie-info.set-fade-in",
+      "kind": "method",
+      "optional": true
+    },
+    "animationMovieInfoSetFadeOut": {
+      "alias": "cubism.editor-command.animation.movie-info.set-fade-out",
+      "kind": "method",
+      "optional": true
+    },
+    "animationSceneDocAnimationContent": {
+      "alias": "cubism.editor-command.animation.scene-doc.animation-content",
+      "kind": "method",
+      "optional": true
+    },
+    "animationSceneEditModeBeginEdit": {
+      "alias": "cubism.editor-command.animation.scene-edit-mode.begin-edit",
+      "kind": "method",
+      "optional": true
+    },
+    "animationSceneEditModeEndEdit": {
+      "alias": "cubism.editor-command.animation.scene-edit-mode.end-edit",
+      "kind": "method",
+      "optional": true
+    },
+    "animationSceneEditModeSelector": {
+      "alias": "cubism.editor-command.animation.scene-edit-mode.selector",
+      "kind": "method",
+      "optional": true
+    },
+    "animationSceneSourceAllTracks": {
+      "alias": "cubism.editor-command.animation.scene-source.all-tracks",
+      "kind": "method",
+      "optional": true
+    },
+    "animationSceneSourceGetTrackSource": {
+      "alias": "cubism.editor-command.animation.scene-source.get-track-source",
+      "kind": "method",
+      "optional": true
+    },
+    "animationSceneSourceGuid": {
+      "alias": "cubism.editor-command.animation.scene-source.guid",
+      "kind": "method",
+      "optional": true
+    },
+    "animationSceneSourceSceneName": {
+      "alias": "cubism.editor-command.animation.scene-source.scene-name",
+      "kind": "method",
+      "optional": true
+    },
+    "animationSceneSourceTimelineInfo": {
+      "alias": "cubism.editor-command.animation.scene-source.timeline-info",
+      "kind": "method",
+      "optional": true
+    },
+    "animationTimelineInfoActiveTrack": {
+      "alias": "cubism.editor-command.animation.timeline-info.active-track",
+      "kind": "method",
+      "optional": true
+    },
+    "animationTimelineInfoSelectedAttrs": {
+      "alias": "cubism.editor-command.animation.timeline-info.selected-attrs",
+      "kind": "method",
+      "optional": true
+    },
+    "animationTrackGetName": {
+      "alias": "cubism.editor-command.animation.track.get-name",
+      "kind": "method",
+      "optional": true
+    },
+    "animationTrackGuidClass": {
+      "alias": "cubism.editor-command.animation.track-guid.class",
+      "kind": "class",
+      "optional": true
+    },
+    "animationTrackSelectorSelectedGuids": {
+      "alias": "cubism.editor-command.animation.track-selector.selected-guids",
+      "kind": "method",
+      "optional": true
+    }
+  }
+}

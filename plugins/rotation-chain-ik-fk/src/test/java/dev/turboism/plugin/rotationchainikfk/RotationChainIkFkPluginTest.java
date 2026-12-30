@@ -63,7 +63,7 @@ final class RotationChainIkFkPluginTest {
         rig.addRotation("tip", "mid", 0f, 60f, 0f, 1f, false);
 
         final PluginTestEnvironment env = new PluginTestEnvironment(rig);
-        final RotationChainIkFkPlugin plugin = new RotationChainIkFkPlugin();
+        final RotationChainIkFkPlugin plugin = new RotationChainIkFkPlugin(Runnable::run);
         plugin.init(env.context);
         plugin.enable();
 
@@ -162,7 +162,7 @@ final class RotationChainIkFkPluginTest {
         final var param = rig.addParameter("ParamAngleX", 0f);
 
         final PluginTestEnvironment env = new PluginTestEnvironment(rig);
-        final RotationChainIkFkPlugin plugin = new RotationChainIkFkPlugin();
+        final RotationChainIkFkPlugin plugin = new RotationChainIkFkPlugin(Runnable::run);
         plugin.init(env.context);
         plugin.enable();
 
@@ -246,7 +246,7 @@ final class RotationChainIkFkPluginTest {
         rig.addRotation("hand", "lower", 0f, 80f, 0f, 1f, false);
 
         final PluginTestEnvironment env = new PluginTestEnvironment(rig);
-        final RotationChainIkFkPlugin plugin = new RotationChainIkFkPlugin();
+        final RotationChainIkFkPlugin plugin = new RotationChainIkFkPlugin(Runnable::run);
         plugin.init(env.context);
         plugin.enable();
 
@@ -609,6 +609,213 @@ final class RotationChainIkFkPluginTest {
                     "Previous handle must be closed after contributing replacement at index " + (i + 1) + ": "
                             + events);
         }
+        plugin.disable();
+    }
+
+    @Test
+    void coalescesConsecutiveParameterValueEventsIntoSingleScopedRefreshAndGuardsEdgeCases() {
+        final RigHarness rig = new RigHarness("model-coalesce-1");
+        final FakeRotation root = rig.addRotation("root", null, 0f, 0f, 0f, 1f, false);
+        final FakeRotation mid = rig.addRotation("mid", "root", 0f, 80f, 0f, 1f, false);
+        rig.addRotation("tip", "mid", 0f, 60f, 0f, 1f, false);
+        final var param = rig.addParameter("ParamAngleX", 0f);
+
+        final List<Runnable> queue = new ArrayList<>();
+        final PluginTestEnvironment env = new PluginTestEnvironment(rig);
+        final RotationChainIkFkPlugin plugin = new RotationChainIkFkPlugin(queue::add);
+        plugin.init(env.context);
+        plugin.enable();
+
+        // Selection opens a ReadScope during chain discovery.
+        rig.openReadScopeCalls.set(0);
+        env.selectionQuery.selected = List.of(mid.id);
+        plugin.onSelectionChanged(new SelectionChangedEvent(SelectionSummary.empty(), SelectionSummary.empty()));
+        assertEquals(1, rig.openReadScopeCalls.get(), "refreshChainAndViews must open a ReadScope");
+        assertEquals(0, rig.activeReadScopes.get(), "ReadScope must be closed after refreshChainAndViews");
+
+        // Fire 5 rapid ParameterValueEvent.After events: must coalesce into a single queued runnable.
+        rig.openReadScopeCalls.set(0);
+        rig.deformersAllCalls.set(0);
+        rig.deformerFindCalls.set(0);
+        rig.rotationDeformerFindCalls.set(0);
+        rig.rotationFindInsideReadScopeCalls.set(0);
+        final int panelsBefore = env.panels.size();
+        for (int i = 1; i <= 5; i++) {
+            root.form = new RotationDeformerForm(i * 5f, 0f, 0f, 1f, false, false);
+            plugin.onParameterValue(new ParameterValueEvent.After(param.proxy, i * 5f));
+        }
+        assertEquals(1, queue.size(), "Consecutive parameter events must coalesce into a single queued task");
+        assertEquals(0, rig.rotationDeformerFindCalls.get(), "Refresh must defer until UI dispatcher runs");
+        assertEquals(panelsBefore, env.panels.size());
+
+        // Drain the single coalesced task -> executes once inside openReadScope with 0 deformers().find() calls.
+        queue.remove(0).run();
+        assertEquals(1, rig.openReadScopeCalls.get(), "Coalesced refresh must open a single ReadScope");
+        assertEquals(0, rig.activeReadScopes.get(), "ReadScope must be closed after coalesced refresh");
+        assertEquals(0, rig.deformersAllCalls.get());
+        assertEquals(0, rig.deformerFindCalls.get(), "IkOverlaySceneBuilder must reuse snapshot worldPivot");
+        assertEquals(3, rig.rotationDeformerFindCalls.get());
+        assertEquals(
+                3,
+                rig.rotationFindInsideReadScopeCalls.get(),
+                "All rotationDeformers().find() lookups must run inside openReadScope()");
+        assertEquals(panelsBefore + 1, env.panels.size());
+        assertEquals(25f, plugin.currentChainState().fkNodes().get(0).localAngleDeg(), 0.05f);
+
+        // Edge case 1: drag starts while a parameter refresh is queued -> queued task exits safely.
+        root.form = new RotationDeformerForm(40f, 0f, 0f, 1f, false, false);
+        plugin.onParameterValue(new ParameterValueEvent.After(param.proxy, 40f));
+        assertEquals(1, queue.size());
+        final Point2 handlePos =
+                plugin.currentOverlayScene().ikHandle().orElseThrow().canvasPosition();
+        assertEquals(
+                OutcomeKind.DRAG_STARTED,
+                plugin.handleCanvasPointerPress(handlePos).kind());
+        rig.rotationDeformerFindCalls.set(0);
+        queue.remove(0).run();
+        assertEquals(0, rig.rotationDeformerFindCalls.get(), "Queued refresh must skip while dragging");
+        plugin.handleCanvasDragCancel();
+
+        // Edge case 2: document close resets pending flag -> queued task exits safely.
+        plugin.onParameterValue(new ParameterValueEvent.After(param.proxy, 45f));
+        assertEquals(1, queue.size());
+        env.hasActiveModel = false;
+        plugin.onProjectDocumentLifecycle(new ProjectDocumentLifecycleEvent.After(
+                ProjectDocumentLifecycleEvent.Operation.CLOSE,
+                true,
+                Optional.of("model-coalesce-1"),
+                Optional.empty()));
+        rig.rotationDeformerFindCalls.set(0);
+        queue.remove(0).run();
+        assertEquals(0, rig.rotationDeformerFindCalls.get(), "Queued refresh must skip after document close");
+
+        // Edge case 3: disable() resets pending flag -> queued task exits safely.
+        env.hasActiveModel = true;
+        env.selectionQuery.selected = List.of(mid.id);
+        plugin.onSelectionChanged(new SelectionChangedEvent(SelectionSummary.empty(), SelectionSummary.empty()));
+        plugin.onParameterValue(new ParameterValueEvent.After(param.proxy, 50f));
+        assertEquals(1, queue.size());
+        plugin.disable();
+        rig.rotationDeformerFindCalls.set(0);
+        queue.remove(0).run();
+        assertEquals(0, rig.rotationDeformerFindCalls.get(), "Queued refresh must skip after disable()");
+    }
+
+    @Test
+    void ikOverlaySceneBuilderReusesSnapshotWorldPivotAndFallsBackForExternalEffector() {
+        // Native chain: all joints and effector (tip) are in fkNodes -> zero model.deformers().find() calls.
+        final RigHarness nativeRig = new RigHarness("model-pivot-native");
+        nativeRig.addRotation("root", null, 15f, 10f, 20f, 1f, false);
+        final FakeRotation mid = nativeRig.addRotation("mid", "root", 25f, 80f, 0f, 1f, false);
+        nativeRig.addRotation("tip", "mid", 0f, 60f, 0f, 1f, false);
+
+        final DiscoveredChainState nativeState = RotationChainDiscovery.discover(
+                nativeRig.model, nativeRig.poseService, List.of(mid.id), WriteTargetKind.CURRENT_POSE);
+        nativeRig.deformerFindCalls.set(0);
+        final IkOverlayScene nativeScene = IkOverlaySceneBuilder.build(nativeRig.model, nativeState);
+        assertEquals(0, nativeRig.deformerFindCalls.get(), "In-chain joints and effector must reuse worldPivot()");
+        assertEquals(2, nativeScene.joints().size());
+        assertEquals(
+                nativeState.fkNodes().get(0).worldPivot(),
+                nativeScene.joints().get(0).canvasPosition());
+        assertEquals(
+                nativeState.fkNodes().get(1).worldPivot(),
+                nativeScene.joints().get(1).canvasPosition());
+        assertEquals(
+                nativeState.fkNodes().get(2).worldPivot(),
+                nativeScene.ikHandle().orElseThrow().canvasPosition());
+
+        // External warp effector not in fkNodes -> joints still reuse worldPivot(), effector falls back once.
+        final RigHarness externalRig = new RigHarness("model-pivot-warp");
+        externalRig.addRotation("upper", null, 0f, 0f, 0f, 1f, false);
+        final FakeRotation lower = externalRig.addRotation("lower", "upper", 0f, 100f, 0f, 1f, false);
+        externalRig.addWarp("hand_warp", "lower", false, p -> new Point2(p.x() + 55f, p.y() + 15f));
+
+        final DiscoveredChainState externalState = RotationChainDiscovery.discover(
+                externalRig.model, externalRig.poseService, List.of(lower.id), WriteTargetKind.CURRENT_POSE);
+        externalRig.deformerFindCalls.set(0);
+        final IkOverlayScene externalScene = IkOverlaySceneBuilder.build(externalRig.model, externalState);
+        assertEquals(
+                1,
+                externalRig.deformerFindCalls.get(),
+                "Only external effector absent from fkNodes should fall back to deformers().find()");
+        assertEquals(
+                new Point2(155f, 15f), externalScene.ikHandle().orElseThrow().canvasPosition());
+    }
+
+    @Test
+    void pointerMoveHotPathSkipsParameterScanWhenIdleCachesDuringDragAndCoalescesPanelRebuilds() {
+        final RigHarness rig = new RigHarness("model-drag-hotpath");
+        final FakeRotation upper = rig.addRotation("upper", null, 10f, 0f, 0f, 1f, false);
+        final FakeRotation lower = rig.addRotation("lower", "upper", 20f, 100f, 0f, 1f, false);
+        rig.addRotation("hand", "lower", 0f, 80f, 0f, 1f, false);
+        rig.addParameter("ParamAngleX", 0f);
+        rig.addParameter("ParamAngleY", 5f);
+        upper.configureOrdinaryKeyform("ParamAngleX", 0f, "form-upper", false);
+        lower.configureOrdinaryKeyform("ParamAngleX", 0f, "form-lower", false);
+
+        final List<Runnable> queue = new ArrayList<>();
+        final PluginTestEnvironment env = new PluginTestEnvironment(rig);
+        final RotationChainIkFkPlugin plugin = new RotationChainIkFkPlugin(queue::add);
+        plugin.init(env.context);
+        plugin.enable();
+
+        env.selectionQuery.selected = List.of(lower.id);
+        plugin.onSelectionChanged(new SelectionChangedEvent(SelectionSummary.empty(), SelectionSummary.empty()));
+
+        // 1. Idle (non-dragging) pointer move must return IGNORED with zero parameter scans.
+        rig.parametersAllCalls.set(0);
+        assertEquals(
+                OutcomeKind.IGNORED,
+                plugin.handleCanvasPointerMove(new Point2(10f, 20f)).kind());
+        assertEquals(0, rig.parametersAllCalls.get(), "Non-dragging pointer move must not scan parameters");
+
+        // 2. Dragging in CURRENT_POSE mode must perform zero parameter scans across press, moves, and release.
+        final Point2 handlePos =
+                plugin.currentOverlayScene().ikHandle().orElseThrow().canvasPosition();
+        assertEquals(
+                OutcomeKind.DRAG_STARTED,
+                plugin.handleCanvasPointerPress(handlePos).kind());
+        assertEquals(0, rig.parametersAllCalls.get(), "CURRENT_POSE drag must not scan parameters");
+        assertEquals(
+                OutcomeKind.PREVIEWED,
+                plugin.handleCanvasPointerMove(new Point2(130f, 70f)).kind());
+        assertEquals(
+                OutcomeKind.PREVIEWED,
+                plugin.handleCanvasPointerMove(new Point2(120f, 60f)).kind());
+        assertEquals(0, rig.parametersAllCalls.get(), "CURRENT_POSE drag moves must not scan parameters");
+        // Drag preview panel rebuilds must be coalesced into 1 queued task while overlay scene updates immediately.
+        assertEquals(1, queue.size(), "Multiple drag preview moves must coalesce rebuildPanel() into 1 task");
+        assertEquals(
+                Optional.of(new Point2(120f, 60f)),
+                plugin.currentOverlayScene().activeDragTargetCanvas(),
+                "Overlay scene must update immediately during drag");
+        final int panelUpdatesBeforeFlush = env.panelUpdateCount.get();
+        queue.remove(0).run();
+        assertEquals(panelUpdatesBeforeFlush + 1, env.panelUpdateCount.get());
+        plugin.handleCanvasDragCancel();
+
+        // 3. Dragging in ORDINARY_KEYFORM mode scans parameters once on DRAG_STARTED and reuses across moves.
+        env.invokeAction(
+                RotationChainPosePanelView.ACTION_WRITE_TARGET,
+                UiActionEvent.selection("write.target", WriteTargetKind.ORDINARY_KEYFORM.name()));
+        rig.parametersAllCalls.set(0);
+        final Point2 handlePos2 =
+                plugin.currentOverlayScene().ikHandle().orElseThrow().canvasPosition();
+        assertEquals(
+                OutcomeKind.DRAG_STARTED,
+                plugin.handleCanvasPointerPress(handlePos2).kind());
+        assertEquals(1, rig.parametersAllCalls.get(), "ORDINARY_KEYFORM drag must capture parameters once on start");
+        assertEquals(
+                OutcomeKind.PREVIEWED,
+                plugin.handleCanvasPointerMove(new Point2(135f, 65f)).kind());
+        assertEquals(
+                OutcomeKind.PREVIEWED,
+                plugin.handleCanvasPointerMove(new Point2(125f, 55f)).kind());
+        assertEquals(1, rig.parametersAllCalls.get(), "ORDINARY_KEYFORM drag moves must reuse cached coordinates");
+        assertEquals(1, queue.size(), "Drag preview panel rebuilds must coalesce in ORDINARY_KEYFORM mode too");
+        queue.clear();
+        plugin.handleCanvasDragCancel();
         plugin.disable();
     }
 
