@@ -476,6 +476,7 @@ final class SwingUndoDecoderRegistryTest {
         setField(movieEdit, afterStartSel.memberName(), 10);
         setField(movieEdit, afterOffsetSel.memberName(), 5);
         setField(movieEdit, afterDurSel.memberName(), 100);
+        ((javax.swing.undo.UndoableEdit) movieEdit).undo();
 
         final SwingUndoDecoderRegistry.SwingDecodeResult movieResult = registry.decode(resolver, movieEdit);
         assertTrue(movieResult.tier2());
@@ -661,37 +662,47 @@ final class SwingUndoDecoderRegistryTest {
         assertTrue(dlPartialResult.tier2());
         assertEquals(HistoryAction.DetailLevel.PARTIAL, dlPartialResult.detail().detailLevel());
 
-        // 4) SwingAnimeUndoDecoder: Scene Frame Range (FULL)
+        // 4) SwingAnimeUndoDecoder: Scene Fade-In / Fade-Out (FULL)
         final StaticSelector animeSceneClassSel =
                 resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.class");
         final StaticSelector animeSceneTargetSel =
                 resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.scene");
-        final StaticSelector animeBsSel = resolver.verifiedSelector(
-                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-start");
-        final StaticSelector animeBeSel = resolver.verifiedSelector(
-                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-end");
-        final StaticSelector animeAsSel = resolver.verifiedSelector(
-                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-start");
-        final StaticSelector animeAeSel = resolver.verifiedSelector(
-                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-end");
+        final StaticSelector animeBeforeFadeInSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-fade-in-msec");
+        final StaticSelector animeBeforeFadeOutSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-fade-out-msec");
+        final StaticSelector animeAfterFadeInSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-fade-in-msec");
+        final StaticSelector animeAfterFadeOutSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-fade-out-msec");
         final Class<?> animeSceneClass = defineUndoEditWithFields(
                 loader,
                 animeSceneClassSel.ownerInternalName(),
-                "Raw Anime Scene Range",
-                List.of(animeSceneTargetSel, animeBsSel, animeBeSel, animeAsSel, animeAeSel));
+                "Raw Anime Scene Fade",
+                List.of(
+                        animeSceneTargetSel,
+                        animeBeforeFadeInSel,
+                        animeBeforeFadeOutSel,
+                        animeAfterFadeInSel,
+                        animeAfterFadeOutSel));
         final Object animeEdit = animeSceneClass.getDeclaredConstructor().newInstance();
-        setField(animeEdit, animeBsSel.memberName(), 0);
-        setField(animeEdit, animeBeSel.memberName(), 60);
-        setField(animeEdit, animeAsSel.memberName(), 10);
-        setField(animeEdit, animeAeSel.memberName(), 120);
+        setField(animeEdit, animeBeforeFadeInSel.memberName(), 0);
+        setField(animeEdit, animeBeforeFadeOutSel.memberName(), 60);
+        setField(animeEdit, animeAfterFadeInSel.memberName(), 10);
+        setField(animeEdit, animeAfterFadeOutSel.memberName(), 120);
         final SwingUndoDecoderRegistry.SwingDecodeResult animeResult = registry.decode(resolver, animeEdit);
         assertTrue(animeResult.tier2());
         assertEquals("SWING.ANIME", animeResult.domain());
         assertEquals(HistoryAction.DetailLevel.FULL, animeResult.detail().detailLevel());
         assertEquals("ANIME_SCENE", animeResult.detail().targets().get(0).type());
-        assertEquals(Optional.of("0..60"), animeResult.detail().changes().get(0).before());
         assertEquals(
-                Optional.of("10..120"), animeResult.detail().changes().get(0).after());
+                Optional.of("sceneFade"), animeResult.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_SCENE_FADE", "0", "60")),
+                animeResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_SCENE_FADE", "10", "120")),
+                animeResult.detail().changes().get(0).after());
 
         // 5) SwingUiCoreUndoDecoder: Table Cell Edit (FULL + PARTIAL on null)
         final StaticSelector cellClassSel = resolver.verifiedSelector(
@@ -2800,14 +2811,14 @@ final class SwingUndoDecoderRegistryTest {
                 resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.class");
         final StaticSelector animeSceneTarget =
                 resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.scene");
-        final StaticSelector animeBs = resolver.verifiedSelector(
-                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-start");
-        final StaticSelector animeBe = resolver.verifiedSelector(
-                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-end");
-        final StaticSelector animeAs = resolver.verifiedSelector(
-                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-start");
-        final StaticSelector animeAe = resolver.verifiedSelector(
-                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-end");
+        final StaticSelector animeBeforeFadeIn = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-fade-in-msec");
+        final StaticSelector animeBeforeFadeOut = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.before-fade-out-msec");
+        final StaticSelector animeAfterFadeIn = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-fade-in-msec");
+        final StaticSelector animeAfterFadeOut = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-fade-out-msec");
         final Class<?> mvSceneType =
                 defineThrowingToStringBean(loader, internalFromDescriptor(animeSceneTarget.descriptor()));
         final Object mvScene = mvSceneType.getDeclaredConstructor().newInstance();
@@ -2815,17 +2826,26 @@ final class SwingUndoDecoderRegistryTest {
                 loader,
                 animeSceneClass.ownerInternalName(),
                 "Anime Scene",
-                List.of(animeSceneTarget, animeBs, animeBe, animeAs, animeAe));
+                List.of(animeSceneTarget, animeBeforeFadeIn, animeBeforeFadeOut, animeAfterFadeIn, animeAfterFadeOut));
         final Object animeSceneEdit =
                 animeSceneEditType.getDeclaredConstructor().newInstance();
         setField(animeSceneEdit, animeSceneTarget.memberName(), mvScene);
-        setField(animeSceneEdit, animeBs.memberName(), 0);
-        setField(animeSceneEdit, animeBe.memberName(), 30);
-        setField(animeSceneEdit, animeAs.memberName(), 5);
-        setField(animeSceneEdit, animeAe.memberName(), 60);
+        setField(animeSceneEdit, animeBeforeFadeIn.memberName(), 0);
+        setField(animeSceneEdit, animeBeforeFadeOut.memberName(), 30);
+        setField(animeSceneEdit, animeAfterFadeIn.memberName(), 5);
+        setField(animeSceneEdit, animeAfterFadeOut.memberName(), 60);
         final SwingUndoDecoderRegistry.SwingDecodeResult animeSceneRes = registry.decode(resolver, animeSceneEdit);
         assertTrue(animeSceneRes.tier2());
         assertEquals(Optional.empty(), animeSceneRes.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("sceneFade"),
+                animeSceneRes.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_SCENE_FADE", "0", "30")),
+                animeSceneRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_SCENE_FADE", "5", "60")),
+                animeSceneRes.detail().changes().get(0).after());
 
         final StaticSelector animeAttrClass =
                 resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-e.class");
@@ -2977,6 +2997,166 @@ final class SwingUndoDecoderRegistryTest {
         final Object throwingPsd = throwingPsdType.getDeclaredConstructor().newInstance();
         setField(throwingPsd, "sourceImage", srcImage);
         assertEquals(Optional.of("PSD_Safe"), SwingUndoDecoderSupport.formatValue(resolver, throwingPsd));
+    }
+
+    @Test
+    void movieTrackAndAnimeFadeDecodersMatchLiteralHostBytecodeLayout() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        // Construct synthetic host classes directly from literal obfuscated class and field names
+        // (no resolver.verifiedSelector reverse-lookup) to prevent circular verification.
+        final StaticSelector movieTrackNameSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_NAME_ALIAS);
+        final StaticSelector movieTrackIdSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_ID_ALIAS);
+        final String trackIdRet = returnDescriptor(movieTrackIdSel.descriptor());
+        final Class<?> trackIdType =
+                defineThrowingToStringHostIdSubclass(loader, resolver, internalFromDescriptor(trackIdRet));
+        final Class<?> movieTrackType = defineSimpleBean(
+                loader,
+                "jp/noids/movie/track/IMvTrack",
+                Map.of(movieTrackNameSel.memberName(), "Ljava/lang/String;", movieTrackIdSel.memberName(), trackIdRet));
+        final Object trackObj = instantiateBean(
+                movieTrackType,
+                Map.of(
+                        movieTrackNameSel.memberName(),
+                        "Voice Track",
+                        movieTrackIdSel.memberName(),
+                        instantiateHostId(trackIdType, resolver, "Track_42")));
+
+        // 1) jp/noids/movie/ui/track/edit/a/g -> trackStart (IMvTrack.getStart/setStart)
+        final Class<?> literalStartEditClass = defineLiteralUndoEdit(
+                loader,
+                "jp/noids/movie/ui/track/edit/a/g",
+                "Move Track Start",
+                Map.of("a", "Ljp/noids/movie/track/IMvTrack;", "b", "I", "c", "I"));
+        final Object startEdit = literalStartEditClass.getDeclaredConstructor().newInstance();
+        setField(startEdit, "a", trackObj);
+        setField(startEdit, "b", 12);
+        setField(startEdit, "c", 48);
+        final SwingUndoDecoderRegistry.SwingDecodeResult startRes = registry.decode(resolver, startEdit);
+        assertTrue(startRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, startRes.detail().detailLevel());
+        assertEquals("MOVIE_TRACK", startRes.detail().targets().get(0).type());
+        assertEquals(
+                HistoryChange.Operation.MOVE, startRes.detail().changes().get(0).operation());
+        assertEquals(
+                Optional.of("trackStart"), startRes.detail().changes().get(0).property());
+        assertEquals(Optional.of("12"), startRes.detail().changes().get(0).before());
+        assertEquals(Optional.of("48"), startRes.detail().changes().get(0).after());
+
+        // 2) jp/noids/movie/ui/track/edit/a/a -> trackDuration (IMvTrack.getDuration/setDuration)
+        final Class<?> literalDurationEditClass = defineLiteralUndoEdit(
+                loader,
+                "jp/noids/movie/ui/track/edit/a/a",
+                "Resize Track Duration",
+                Map.of("a", "Ljp/noids/movie/track/IMvTrack;", "b", "I", "c", "I"));
+        final Object durationEdit =
+                literalDurationEditClass.getDeclaredConstructor().newInstance();
+        setField(durationEdit, "a", trackObj);
+        setField(durationEdit, "b", 90);
+        setField(durationEdit, "c", 180);
+        final SwingUndoDecoderRegistry.SwingDecodeResult durationRes = registry.decode(resolver, durationEdit);
+        assertTrue(durationRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, durationRes.detail().detailLevel());
+        assertEquals("MOVIE_TRACK", durationRes.detail().targets().get(0).type());
+        assertEquals(
+                HistoryChange.Operation.SET,
+                durationRes.detail().changes().get(0).operation());
+        assertEquals(
+                Optional.of("trackDuration"),
+                durationRes.detail().changes().get(0).property());
+        assertEquals(Optional.of("90"), durationRes.detail().changes().get(0).before());
+        assertEquals(Optional.of("180"), durationRes.detail().changes().get(0).after());
+
+        // 3) jp/noids/movie/ui/track/edit/a/c -> trackBounds interleaved pairs:
+        //    b=beforeStart, c=afterStart, d=beforeDuration, e=afterDuration, f=beforeOffset, g=afterOffset
+        final Class<?> literalBoundsEditClass = defineLiteralUndoEdit(
+                loader,
+                "jp/noids/movie/ui/track/edit/a/c",
+                "Adjust Track Bounds",
+                Map.of(
+                        "a", "Ljp/noids/movie/track/IMvTrack;",
+                        "b", "I",
+                        "c", "I",
+                        "d", "I",
+                        "e", "I",
+                        "f", "I",
+                        "g", "I"));
+        final Object boundsEdit =
+                literalBoundsEditClass.getDeclaredConstructor().newInstance();
+        setField(boundsEdit, "a", trackObj);
+        setField(boundsEdit, "b", 10);
+        setField(boundsEdit, "c", 20);
+        setField(boundsEdit, "d", 100);
+        setField(boundsEdit, "e", 150);
+        setField(boundsEdit, "f", 5);
+        setField(boundsEdit, "g", 15);
+        final SwingUndoDecoderRegistry.SwingDecodeResult boundsRes = registry.decode(resolver, boundsEdit);
+        assertTrue(boundsRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, boundsRes.detail().detailLevel());
+        assertEquals(
+                Optional.of("trackBounds"), boundsRes.detail().changes().get(0).property());
+        // MOVIE_TRACK_BOUNDS token argument order is (start, offset, duration)
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "10", "5", "100")),
+                boundsRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "20", "15", "150")),
+                boundsRes.detail().changes().get(0).after());
+
+        // 4) jp/live2d/anime/ctrl/a/f -> sceneFade (b=beforeFadeIn, c=beforeFadeOut, d=afterFadeIn, e=afterFadeOut)
+        final Class<?> literalAnimeFadeClass = defineLiteralUndoEdit(
+                loader,
+                "jp/live2d/anime/ctrl/a/f",
+                "Edit Scene Fade",
+                Map.of("a", "Ljp/noids/movie/scene/MvScene;", "b", "I", "c", "I", "d", "I", "e", "I"));
+        final Object animeFadeEdit =
+                literalAnimeFadeClass.getDeclaredConstructor().newInstance();
+        setField(animeFadeEdit, "b", 100);
+        setField(animeFadeEdit, "c", 200);
+        setField(animeFadeEdit, "d", 300);
+        setField(animeFadeEdit, "e", 400);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fadeRes = registry.decode(resolver, animeFadeEdit);
+        assertTrue(fadeRes.tier2());
+        assertEquals("SWING.ANIME", fadeRes.domain());
+        assertEquals(HistoryAction.DetailLevel.FULL, fadeRes.detail().detailLevel());
+        assertEquals("ANIME_SCENE", fadeRes.detail().targets().get(0).type());
+        assertEquals(Optional.of("sceneFade"), fadeRes.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_SCENE_FADE", "100", "200")),
+                fadeRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_SCENE_FADE", "300", "400")),
+                fadeRes.detail().changes().get(0).after());
+    }
+
+    private static Class<?> defineLiteralUndoEdit(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final String presentationName,
+            final Map<String, String> fields) {
+        for (final String desc : fields.values()) {
+            ensureDescriptorTypeDefined(loader, desc);
+        }
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "javax/swing/undo/AbstractUndoableEdit", null);
+        emitDefaultCtor(cw, "javax/swing/undo/AbstractUndoableEdit");
+        for (final Map.Entry<String, String> field : fields.entrySet()) {
+            cw.visitField(Opcodes.ACC_PUBLIC, field.getKey(), field.getValue(), null, null)
+                    .visitEnd();
+        }
+        final MethodVisitor mv =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "getPresentationName", "()Ljava/lang/String;", null, null);
+        mv.visitCode();
+        mv.visitLdcInsn(presentationName);
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
     }
 
     @Test

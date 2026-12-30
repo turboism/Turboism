@@ -6784,6 +6784,14 @@
         "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh;"
       } ]
     },
+    "cubism.view.context.guiEntity.AGButtonEntity": {
+      "expectedSuperName": "com/live2d/graphics3d/entity/GEntity",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "getRectOnComponent",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GRectF;"
+      } ]
+    },
     "cubism.view.context.guiEntity.GMouseHandlerComponent": {
       "expectedSuperName": "com/live2d/graphics3d/component/GComponent",
       "requiredMembers": [ {
@@ -11002,6 +11010,14 @@
         "memberKind": "method",
         "name": "add",
         "descriptor": "(Lcom/live2d/ui/menu/CMenu;)V"
+      } ]
+    },
+    "ui.menu.CMenuItem": {
+      "expectedSuperName": "com/live2d/ui/control/CAbstractButton",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "getJMenuItem",
+        "descriptor": "()Ljavax/swing/JMenuItem;"
       } ]
     },
     "ui.menu.k": {

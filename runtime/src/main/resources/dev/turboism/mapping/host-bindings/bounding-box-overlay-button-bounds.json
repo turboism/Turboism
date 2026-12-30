@@ -1,0 +1,63 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "buttonEntity": {
+      "default": "@cubism.view.context.guiEntity.AGButtonEntity"
+    },
+    "entity": {
+      "default": "@graphics3d.entity.GEntity"
+    },
+    "rectF": {
+      "default": "@graphics3d.type.GRectF"
+    },
+    "transform": {
+      "default": "@graphics3d.component.GTransform"
+    }
+  },
+  "bindings": {
+    "buttonGetRectOnComponent": {
+      "owner": "@class:buttonEntity",
+      "kind": "virtual",
+      "member": "getRectOnComponent",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GRectF;"
+    },
+    "rectGetX": {
+      "owner": "@class:rectF",
+      "kind": "virtual",
+      "member": "getX",
+      "descriptor": "()F"
+    },
+    "rectGetY": {
+      "owner": "@class:rectF",
+      "kind": "virtual",
+      "member": "getY",
+      "descriptor": "()F"
+    },
+    "rectGetWidth": {
+      "owner": "@class:rectF",
+      "kind": "virtual",
+      "member": "getWidth",
+      "descriptor": "()F"
+    },
+    "rectGetHeight": {
+      "owner": "@class:rectF",
+      "kind": "virtual",
+      "member": "getHeight",
+      "descriptor": "()F"
+    },
+    "entityGetTransform": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "getTransform",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GTransform;"
+    },
+    "transformGetLocalToWorldAffine": {
+      "owner": "@class:transform",
+      "kind": "virtual",
+      "member": "getLocalToWorldAffine",
+      "descriptor": "()Lcom/live2d/type/CAffine;"
+    }
+  }
+}
