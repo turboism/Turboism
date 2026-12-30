@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.main-view-ime-lock
-version: 0.1.4
+version: 0.1.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.1.4` |
+| 版本 | `0.1.5` |
 | 插件 ID | `dev.turboism.plugin.main-view-ime-lock` |
 | 分类 | `workflow` |
 | 标签 | ime, input-method, shortcuts, viewport, workspace |
@@ -85,6 +85,10 @@ Turboism 在标准发行包中内置此插件，并同步发布至插件目录�
 - **需要临时关闭**：取消勾选 **插件设置 -> Main View IME Lock** 中的 **锁定输入法为英文** 并点击 **应用** 或 **确定**，所有控件会立即恢复。
 
 ## 更新日志
+
+### 0.1.5
+
+- 为启用开关和作用域选择器声明默认值，使行内重置和页面重置控件可以恢复默认设置。
 
 ### 0.1.4
 

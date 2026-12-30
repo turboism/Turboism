@@ -197,10 +197,12 @@ final class SettingsBindingSupportTest {
         assertEquals("sample.text-key", choiceContribution.id());
         final SettingsControl.Choice choice = (SettingsControl.Choice) choiceContribution.control();
         assertEquals("default-text", choice.binding().read(), "unknown stored value falls back to key default");
+        assertEquals(Optional.of("default-text"), choice.binding().defaultValue());
 
         final SettingsContribution intContribution =
                 support.boundedIntText(20, INT_KEY, 1, 100, "Budget", "Invalid", "Must be 1..100");
         final SettingsControl.Text intControl = (SettingsControl.Text) intContribution.control();
+        assertEquals(Optional.of("10"), intControl.binding().defaultValue());
         assertTrue(intControl.validator().validate("10", "50").accepted());
         assertFalse(intControl.validator().validate("10", "0").accepted());
         assertFalse(intControl.validator().validate("10", "101").accepted());
@@ -208,6 +210,28 @@ final class SettingsBindingSupportTest {
 
         final SettingsContribution toggleContribution = support.toggle(30, BOOL_KEY, "Enable");
         assertEquals("sample.bool-key", toggleContribution.id());
+        final SettingsControl.Toggle toggleControl = (SettingsControl.Toggle) toggleContribution.control();
+        assertEquals(Optional.of(Boolean.FALSE), toggleControl.binding().defaultValue());
+
+        final AtomicInteger callbackInt = new AtomicInteger(42);
+        final SettingsContribution callbackBounded = support.boundedIntText(
+                40,
+                "sample.callback-int",
+                "Callback Int",
+                8,
+                1,
+                100,
+                25,
+                "Invalid",
+                "Must be 1..100",
+                callbackInt::get,
+                callbackInt::set);
+        final SettingsControl.Text callbackBoundedControl = (SettingsControl.Text) callbackBounded.control();
+        assertEquals(Optional.of("25"), callbackBoundedControl.binding().defaultValue());
+        callbackBoundedControl
+                .binding()
+                .write(callbackBoundedControl.binding().defaultValue().orElseThrow());
+        assertEquals(25, callbackInt.get());
 
         assertEquals(42, SettingsContributionSupport.parseBoundedIntOrNull(" 42 ", 1, 100));
         assertNull(SettingsContributionSupport.parseBoundedIntOrNull("", 1, 100));
