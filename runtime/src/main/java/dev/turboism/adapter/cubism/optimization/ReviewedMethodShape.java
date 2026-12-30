@@ -6,7 +6,6 @@ import dev.turboism.adapter.bytecode.MethodShapeVisitor;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -132,7 +131,7 @@ public final class ReviewedMethodShape {
                 return currentView;
             }
             if (invalidated) {
-                currentView = parseClass(HostClassWriters.newClassReader(bytes), owner);
+                currentView = parseClass(bytes, owner);
                 return currentView;
             }
             if (!originalTableAttempted) {
@@ -144,7 +143,7 @@ public final class ReviewedMethodShape {
                     ClassfileMethodTable.diffModifiedMethods(originalBytes, originalTable, bytes, currentTable);
             if (modified == null) {
                 invalidated = true;
-                currentView = parseClass(HostClassWriters.newClassReader(bytes), owner);
+                currentView = parseClass(bytes, owner);
                 return currentView;
             }
             if (originalShapes == null) {
@@ -240,8 +239,7 @@ public final class ReviewedMethodShape {
             final MethodKey id = new MethodKey(methodName, descriptor);
             if (modifiedMethods != null && modifiedMethods.contains(id)) {
                 final List<String> cached = parsedModifiedShapes.computeIfAbsent(id, key -> {
-                    final List<String> parsed = parseSingleMethod(
-                            HostClassWriters.newClassReader(overlayBytes), owner, key.name(), key.descriptor());
+                    final List<String> parsed = parseSingleMethod(overlayBytes, owner, key.name(), key.descriptor());
                     return parsed == null ? ABSENT_SHAPE : parsed;
                 });
                 return cached == ABSENT_SHAPE ? null : cached;
@@ -384,7 +382,7 @@ public final class ReviewedMethodShape {
         if (cached != null) {
             return cached;
         }
-        final ClassShapes parsed = parseClass(HostClassWriters.newClassReader(bytes), owner);
+        final ClassShapes parsed = parseClass(bytes, owner);
         return cacheClassShapes(key, parsed);
     }
 
@@ -782,67 +780,16 @@ public final class ReviewedMethodShape {
         return found[0];
     }
 
-    private static ClassShapes parseClass(final ClassReader reader, final String owner) {
+    private static ClassShapes parseClass(final byte[] bytes, final String owner) {
         PARSE_COUNT.increment();
-        if (!owner.equals(reader.getClassName())) {
-            return ClassShapes.empty(owner);
-        }
-        final Set<MethodKey> seen = new HashSet<>();
-        final Map<MethodKey, List<String>> shapes = new HashMap<>();
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodKey methodId = new MethodKey(name, desc);
-                        if (!seen.add(methodId)) {
-                            // Duplicate (name, descriptor) in the same classfile fails closed to null.
-                            shapes.remove(methodId);
-                            return null;
-                        }
-                        if ((access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
-                            return null;
-                        }
-                        return new MethodShapeVisitor(access, shape -> shapes.put(methodId, shape));
-                    }
-                },
-                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        return new ClassShapes(owner, Map.copyOf(shapes));
+        final Map<MethodKey, List<String>> shapes = MethodShapeVisitor.parseClassMethods(bytes, owner);
+        return shapes.isEmpty() ? ClassShapes.empty(owner) : new ClassShapes(owner, shapes);
     }
 
     private static List<String> parseSingleMethod(
-            final ClassReader reader, final String owner, final String methodName, final String descriptor) {
+            final byte[] bytes, final String owner, final String methodName, final String descriptor) {
         SINGLE_METHOD_PARSE_COUNT.increment();
-        if (!owner.equals(reader.getClassName())) {
-            return null;
-        }
-        final int[] count = {0};
-        final List<List<String>> results = new ArrayList<>(1);
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        if (!methodName.equals(name) || !descriptor.equals(desc)) {
-                            return null;
-                        }
-                        count[0]++;
-                        if (count[0] > 1 || (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
-                            return null;
-                        }
-                        return new MethodShapeVisitor(access, results::add);
-                    }
-                },
-                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        return count[0] == 1 && results.size() == 1 ? results.get(0) : null;
+        return MethodShapeVisitor.parseSingleMethod(bytes, owner, methodName, descriptor);
     }
 
     /**
