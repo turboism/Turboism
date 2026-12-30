@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.14
+version: 0.68.15
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Opens a Ctrl+K launcher over the Editor's supported menu commands and other plug
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.14` |
+| Version | `0.68.15` |
 | Plugin ID | `dev.turboism.plugin.command-palette` |
 | Category | `workflow` |
 | Tags | launcher, commands, shortcut |
@@ -123,6 +123,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | A command or action does not run on Enter | Check the host log; the result status is logged when execution is denied or fails, and action invocations are audited with this plugin's identity. |
 
 ## Changelog
+
+### 0.68.15
+
+- Move dirty model entity indexing off the Swing EDT via `PluginTaskScheduler` with single-flight coalescing and stale-generation guards, replace full catalog re-sorting with a linear merge, and replace the 80 ms relayout timer with event-driven `SwingUtilities.invokeLater` coalescing.
 
 ### 0.68.14
 

@@ -13,6 +13,7 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.CanvasHintHandle;
 import dev.turboism.sdk.ui.CanvasHintNotification;
 import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
@@ -66,7 +67,7 @@ public final class CoreShell implements ShellHandle {
     /** Last entry in the menu: core items occupy 10..14 and About uses 90. */
     private static final int UPDATE_MENU_ORDER = 100;
 
-    private Registration updateHint;
+    private CanvasHintHandle updateHint;
     /** Identity currently shown by the hint, so a newer build replaces the message. */
     private String updateHintIdentity;
     /** Identity the user dismissed, so acknowledging a build does not make it reappear. */
@@ -629,11 +630,12 @@ public final class CoreShell implements ShellHandle {
     /**
      * Presents the update state in the host's own drawing-area hint.
      *
-     * <p>An available update is a condition, not an event: the hint is issued through the
-     * condition watch so it stays on the drawing area while the update is still offered and clears
-     * itself once it is not, and a click on it opens the download page. A user-visible check result
-     * that is not an update is a one-shot notification, so it is sent dismissible and expires on its
-     * own. Nothing is added to the docked panel or to the plugin tabs.</p>
+     * <p>The hint lifecycle is purely event-driven from {@link CoreUpdateService} snapshots: an
+     * available update is shown directly with {@link CanvasHintNotification#UNTIL_DISMISSED} and a
+     * click action that opens the update window, stays put across in-flight checks, and is closed
+     * immediately on any non-update terminal state, user click, or shell shutdown. A user-visible
+     * check result that is not an update is a one-shot notification, so it is sent dismissible and
+     * expires on its own. Nothing is added to the docked panel or to the plugin tabs.</p>
      */
     private void applyUpdateSnapshot(final CoreUpdateService.Snapshot snapshot, final long expectedUiGeneration) {
         if (!isDeliverable(snapshot, expectedUiGeneration)) return;
@@ -676,14 +678,11 @@ public final class CoreShell implements ShellHandle {
         final String message = localized("updates.hint.available", "Turboism update available");
         updateHint = context.services()
                 .require(UiHostCapabilityService.class)
-                .showCanvasHintWhile(
-                        context.uiScheduler(),
-                        new CanvasHintNotification(
-                                UPDATE_HINT_ID,
-                                message,
-                                CanvasHintNotification.UNTIL_DISMISSED,
-                                java.util.Optional.of(this::openUpdatesFromHint)),
-                        this::updateHintStillWorthShowing);
+                .notifyCanvasHint(new CanvasHintNotification(
+                        UPDATE_HINT_ID,
+                        message,
+                        CanvasHintNotification.UNTIL_DISMISSED,
+                        Optional.of(this::openUpdatesFromHint)));
         logger.info("UPDATE_HINT_SENT id=" + UPDATE_HINT_ID + " identity=" + identity);
     }
 
@@ -698,38 +697,8 @@ public final class CoreShell implements ShellHandle {
         }
     }
 
-    /**
-     * Whether the hint the user is reading should stay up.
-     *
-     * <p>An update that is still offered obviously stays. A check in flight also stays: it has not
-     * disproved the update yet, and dropping the message for the second or two a manual check takes
-     * would make it flicker away and come straight back. Any settled non-update result clears it.</p>
-     *
-     * <p>This is the watch's own condition, so it also has to retire our bookkeeping when it says
-     * "no": once the watch dismisses the hint we no longer hold a live one, and a later update must
-     * be able to show a new hint.</p>
-     */
-    private boolean updateHintStillWorthShowing() {
-        boolean keep = false;
-        if (!closed) {
-            try {
-                final CoreUpdateService.Status status =
-                        services.update().snapshot().status();
-                keep = status == CoreUpdateService.Status.UPDATE_AVAILABLE
-                        || status == CoreUpdateService.Status.CHECKING;
-            } catch (RuntimeException unavailable) {
-                keep = false;
-            }
-        }
-        if (!keep) {
-            updateHint = null;
-            updateHintIdentity = null;
-        }
-        return keep;
-    }
-
     private void closeUpdateHint() {
-        final Registration hint = updateHint;
+        final CanvasHintHandle hint = updateHint;
         updateHint = null;
         updateHintIdentity = null;
         if (hint == null) return;

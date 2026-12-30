@@ -232,11 +232,14 @@ final class GatewayInvocationDispatcher {
                 : (mayContainWireCallback(args) ? new GatewayCallbackLifecycle.LazyCallbackIds(args) : null);
         final boolean callScopedOneShot = lazyCallbackIds != null
                 && GatewayCallbackLifecycle.isCallScopedSynchronousMethod(ownerBinaryName, receiver, member);
+        final boolean activeEdtMutationScope = lazyCallbackIds != null
+                && GatewayCallbackLifecycle.isActiveEdtMutationScopeMethod(ownerBinaryName, receiver, member);
         final GatewayCallbackLifecycle.CallCallbackContext callbackContext = lazyCallbackIds == null
                 ? null
                 : new GatewayCallbackLifecycle.CallCallbackContext(
                         lazyCallbackIds,
                         callScopedOneShot,
+                        activeEdtMutationScope,
                         ownerBinaryName,
                         receiver == null ? null : receiver.getClass(),
                         member);
@@ -288,23 +291,8 @@ final class GatewayInvocationDispatcher {
                             new GatewayCallbackLifecycle.CallExecutionContext(callScope, callbackContext);
                     final Callable<Object> call = () -> callbackLifecycle.withExecutionContext(
                             executionContext, () -> dispatcher.invoke(methodId, effectiveReceiver, args, session));
-                    final Object raw;
-                    if (syncCoordinator.hasActiveEdtCallbacks()) {
-                        if (!dispatcher.isReadOnly(methodId)) {
-                            syncCoordinator.rejectIfEdtCallbackActive(member);
-                        }
-                        final GatewaySyncCallbackCoordinator.SyncCallbackTurn edtTurn =
-                                syncCoordinator.findActiveEdtTurn();
-                        if (edtTurn == null) {
-                            syncCoordinator.rejectIfEdtCallbackActive(member);
-                            raw = syncCoordinator.runOnUiThread(receiver, call);
-                        } else {
-                            raw = edtTurn.executeOnOwnerThread(
-                                    () -> syncCoordinator.withActiveUiTurn(call), edtTurn.remainingNanos());
-                        }
-                    } else {
-                        raw = syncCoordinator.runOnUiThread(receiver, call);
-                    }
+                    final Object raw = syncCoordinator.runOnEdtOrActiveTurn(
+                            receiver, member, dispatcher.isReadOnly(methodId), call);
                     sessionRegistrations.untrackIfExplicitClose(receiver, member);
                     return finalizeInvokeResponseInScope(raw, callbackContext, callScope);
                 }
@@ -410,8 +398,7 @@ final class GatewayInvocationDispatcher {
             };
             final Object closed;
             if (GatewaySessionRegistrations.requiresUiThreadForClose(receiver) && !syncCoordinator.isActiveUiTurn()) {
-                syncCoordinator.rejectIfEdtCallbackActive(memberName);
-                closed = syncCoordinator.runOnUiThread(receiver, closeCall);
+                closed = syncCoordinator.runOnEdtOrActiveTurn(receiver, memberName, false, closeCall);
             } else {
                 closed = closeCall.call();
             }
@@ -427,8 +414,7 @@ final class GatewayInvocationDispatcher {
             };
             final Object result;
             if (GatewaySessionRegistrations.requiresUiThreadForClose(receiver) && !syncCoordinator.isActiveUiTurn()) {
-                syncCoordinator.rejectIfEdtCallbackActive(memberName);
-                result = syncCoordinator.runOnUiThread(receiver, unregisterCall);
+                result = syncCoordinator.runOnEdtOrActiveTurn(receiver, memberName, false, unregisterCall);
             } else {
                 result = unregisterCall.call();
             }
@@ -449,8 +435,7 @@ final class GatewayInvocationDispatcher {
             };
             final Object result;
             if (GatewaySessionRegistrations.requiresUiThreadForClose(receiver) && !syncCoordinator.isActiveUiTurn()) {
-                syncCoordinator.rejectIfEdtCallbackActive(memberName);
-                result = syncCoordinator.runOnUiThread(receiver, dismissCall);
+                result = syncCoordinator.runOnEdtOrActiveTurn(receiver, memberName, false, dismissCall);
             } else {
                 result = dismissCall.call();
             }

@@ -1,25 +1,29 @@
 package dev.turboism.plugin.parametersync.service;
 
 import dev.turboism.plugin.parametersync.domain.ProgrammaticSuppressionGuard;
+import dev.turboism.plugin.parametersync.domain.SyncGroupMember;
+import dev.turboism.plugin.parametersync.domain.SyncMode;
+import dev.turboism.plugin.parametersync.domain.SyncRule;
 import dev.turboism.plugin.parametersync.domain.SyncRuleSet;
 import dev.turboism.sdk.cubism.model.Parameter;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * Normalized parameter synchronization engine.
+ * Multi-group parameter synchronization engine.
  *
- * <p>When any synchronized parameter is manually changed on the UI, its normalized progress
- * (percentage in its min-max range) is derived and immediately applied to all other synchronized parameters.</p>
+ * <p>When any member parameter of one or more enabled {@link SyncRule} groups changes via user
+ * interaction, this engine computes target values for all peer members in those groups using each
+ * member's configured {@link SyncMode}, {@code ratio}, and {@code offset}. Cross-group shared
+ * parameters are merged in single-hop group order without secondary cascading.</p>
  */
 public final class ParameterSyncEngine {
 
-    private static final float ZERO_RANGE_EPSILON = 1e-6f;
-    private static final float MIDPOINT_PROGRESS = 0.5f;
     private static final float VALUE_CHANGE_TOLERANCE = 1e-4f;
 
     private final ProgrammaticSuppressionGuard suppressionGuard;
@@ -66,13 +70,15 @@ public final class ParameterSyncEngine {
     }
 
     /**
-     * Calculates the synchronized values for all other synchronized parameters in the active set.
+     * Calculates single-hop synchronized values for all peer members across every enabled rule
+     * containing {@code changedParamId}, preserving group order when parameters are shared across
+     * multiple groups.
      *
      * @param changedParamId the changed param id
      * @param newValue the new value
      * @param ruleSet the rule set
      * @param parameterLookup the parameter lookup
-     * @return the plan sync
+     * @return the sync plan
      */
     public SyncPlan planSync(
             final String changedParamId,
@@ -83,47 +89,103 @@ public final class ParameterSyncEngine {
         Objects.requireNonNull(ruleSet, "ruleSet");
         Objects.requireNonNull(parameterLookup, "parameterLookup");
 
-        if (!ruleSet.isGlobalEnabled() || !ruleSet.isSynchronized(changedParamId) || ruleSet.synchronizedCount() < 2) {
+        final String cleanTriggerId = changedParamId.strip();
+        if (cleanTriggerId.isEmpty() || !ruleSet.isGlobalEnabled()) {
             return new SyncPlan(changedParamId, newValue, Map.of());
         }
 
-        final Optional<Parameter> changedParamOpt = parameterLookup.apply(changedParamId);
+        final List<SyncRule> activeRules = ruleSet.findActiveRulesForParameter(cleanTriggerId);
+        if (activeRules.isEmpty()) {
+            return new SyncPlan(changedParamId, newValue, Map.of());
+        }
+
+        final Optional<Parameter> changedParamOpt = parameterLookup.apply(cleanTriggerId);
         if (changedParamOpt.isEmpty()) {
             return new SyncPlan(changedParamId, newValue, Map.of());
         }
         final Parameter changedParam = changedParamOpt.get();
-
-        final float min = changedParam.getMinimumValue();
-        final float max = changedParam.getMaximumValue();
-        final float range = max - min;
-        final float t;
-        if (Math.abs(range) < ZERO_RANGE_EPSILON) {
-            t = MIDPOINT_PROGRESS;
-        } else {
-            final float clamped = Math.max(min, Math.min(max, newValue));
-            t = (clamped - min) / range;
-        }
+        final float triggerMin = changedParam.getMinimumValue();
+        final float triggerMax = changedParam.getMaximumValue();
 
         final Map<String, Float> plannedValues = new LinkedHashMap<>();
 
-        // Apply normalized progress to all other synchronized parameters
-        for (final String targetId : ruleSet.synchronizedIds()) {
-            if (targetId.equals(changedParamId)) {
+        for (final SyncRule rule : activeRules) {
+            final Optional<SyncGroupMember> triggerMemberOpt = rule.member(cleanTriggerId);
+            if (triggerMemberOpt.isEmpty()) {
                 continue;
             }
-            final Optional<Parameter> targetOpt = parameterLookup.apply(targetId);
-            if (targetOpt.isEmpty()) {
+            final SyncGroupMember triggerMember = triggerMemberOpt.get();
+            final ResolvedMember anchor = resolveAnchorMember(rule, parameterLookup);
+            if (anchor == null) {
                 continue;
             }
-            final Parameter targetParam = targetOpt.get();
-            final float tgtMin = targetParam.getMinimumValue();
-            final float tgtMax = targetParam.getMaximumValue();
-            final float computedVal = tgtMin + t * (tgtMax - tgtMin);
-            plannedValues.put(targetId, computedVal);
+
+            final float refMin = anchor.parameter().getMinimumValue();
+            final float refMax = anchor.parameter().getMaximumValue();
+            final float refValue;
+            if (triggerMember.parameterId().equals(anchor.member().parameterId())
+                    && triggerMember.mode() == SyncMode.NORMALIZED_RANGE) {
+                refValue = newValue;
+            } else {
+                refValue = triggerMember
+                        .mode()
+                        .computeSource(
+                                newValue,
+                                refMin,
+                                refMax,
+                                triggerMin,
+                                triggerMax,
+                                triggerMember.ratio(),
+                                triggerMember.offset());
+            }
+
+            for (final SyncGroupMember targetMember : rule.members()) {
+                final String targetId = targetMember.parameterId();
+                if (targetId.equals(cleanTriggerId) || plannedValues.containsKey(targetId)) {
+                    continue;
+                }
+                final Optional<Parameter> targetOpt = parameterLookup.apply(targetId);
+                if (targetOpt.isEmpty()) {
+                    continue;
+                }
+                final Parameter targetParam = targetOpt.get();
+                final float tgtMin = targetParam.getMinimumValue();
+                final float tgtMax = targetParam.getMaximumValue();
+                final float computedVal;
+                if (targetId.equals(anchor.member().parameterId())
+                        && targetMember.mode() == SyncMode.NORMALIZED_RANGE) {
+                    computedVal = Math.max(tgtMin, Math.min(tgtMax, refValue));
+                } else {
+                    computedVal = targetMember
+                            .mode()
+                            .computeTarget(
+                                    refValue,
+                                    refMin,
+                                    refMax,
+                                    tgtMin,
+                                    tgtMax,
+                                    targetMember.ratio(),
+                                    targetMember.offset());
+                }
+                plannedValues.put(targetId, computedVal);
+            }
         }
 
         return new SyncPlan(changedParamId, newValue, Collections.unmodifiableMap(plannedValues));
     }
+
+    private static ResolvedMember resolveAnchorMember(
+            final SyncRule rule, final Function<String, Optional<Parameter>> parameterLookup) {
+        for (final SyncGroupMember member : rule.members()) {
+            final Optional<Parameter> paramOpt = parameterLookup.apply(member.parameterId());
+            if (paramOpt.isPresent()) {
+                return new ResolvedMember(member, paramOpt.get());
+            }
+        }
+        return null;
+    }
+
+    private record ResolvedMember(SyncGroupMember member, Parameter parameter) {}
 
     /**
      * Executes synchronization, registering every written value in the suppression guard.
@@ -132,7 +194,7 @@ public final class ParameterSyncEngine {
      * @param newValue the new value
      * @param ruleSet the rule set
      * @param parameterLookup the parameter lookup
-     * @return the execute sync
+     * @return the planned values applied
      */
     public Map<String, Float> executeSync(
             final String changedParamId,

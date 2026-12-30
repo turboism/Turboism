@@ -1176,6 +1176,292 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 )
                 self.assertEqual(low, 1)
 
+    def test_editor_swing_history_undo_semantics_verification(self) -> None:
+        """verify_editor_swing_history_undo_semantics passes valid layouts and rejects mismatches."""
+        from check_cubism_version_coverage import _load_bytecode_verifier
+        from cubism_bytecode_semantics import (
+            verify_editor_swing_history_undo_semantics as _verify_editor_swing_history_undo_semantics,
+        )
+
+        sources = {
+            "jp/noids/movie/track/IMvTrack.java": (
+                "package jp.noids.movie.track;\n"
+                "public class IMvTrack {\n"
+                "    public int getStart() { return 0; }\n"
+                "    public void setStart(int v) {}\n"
+                "    public int getDuration() { return 0; }\n"
+                "    public void setDuration(int v) {}\n"
+                "    public int getInternalOffset() { return 0; }\n"
+                "    public void setInternalOffset(int v) {}\n"
+                "}\n"
+            ),
+            "jp/noids/movie/core/MvMovieInfo.java": (
+                "package jp.noids.movie.core;\n"
+                "public class MvMovieInfo {\n"
+                "    public int getFadeInMSec() { return 0; }\n"
+                "    public void setFadeInMSec(int v) {}\n"
+                "    public int getFadeOutMSec() { return 0; }\n"
+                "    public void setFadeOutMSec(int v) {}\n"
+                "}\n"
+            ),
+            "jp/noids/movie/scene/MvScene.java": (
+                "package jp.noids.movie.scene;\n"
+                "import jp.noids.movie.core.MvMovieInfo;\n"
+                "public class MvScene {\n"
+                "    public MvMovieInfo getMovieInfo() { return new MvMovieInfo(); }\n"
+                "}\n"
+            ),
+            "jp/noids/movie/ui/track/edit/a/a.java": (
+                "package jp.noids.movie.ui.track.edit.a;\n"
+                "import jp.noids.movie.track.IMvTrack;\n"
+                "public class a {\n"
+                "    IMvTrack a; int b; int c;\n"
+                "    public a(IMvTrack t) { this.a = t; this.b = t.getDuration(); }\n"
+                "    public void redo() { this.b = this.a.getDuration(); this.a.setDuration(this.c); }\n"
+                "    public void undo() { this.c = this.a.getDuration(); this.a.setDuration(this.b); }\n"
+                "}\n"
+            ),
+            "jp/noids/movie/ui/track/edit/a/g.java": (
+                "package jp.noids.movie.ui.track.edit.a;\n"
+                "import jp.noids.movie.track.IMvTrack;\n"
+                "public class g {\n"
+                "    IMvTrack a; int b; int c;\n"
+                "    public g(IMvTrack t) { this.a = t; this.b = t.getStart(); }\n"
+                "    public void redo() { this.b = this.a.getStart(); this.a.setStart(this.c); }\n"
+                "    public void undo() { this.c = this.a.getStart(); this.a.setStart(this.b); }\n"
+                "}\n"
+            ),
+            "jp/noids/movie/ui/track/edit/a/c.java": (
+                "package jp.noids.movie.ui.track.edit.a;\n"
+                "import jp.noids.movie.track.IMvTrack;\n"
+                "public class c {\n"
+                "    IMvTrack a; int b; int c; int d; int e; int f; int g;\n"
+                "    public c(IMvTrack t) {\n"
+                "        this.a = t;\n"
+                "        this.b = t.getStart();\n"
+                "        this.d = t.getDuration();\n"
+                "        this.f = t.getInternalOffset();\n"
+                "    }\n"
+                "    public void redo() {\n"
+                "        this.b = this.a.getStart();\n"
+                "        this.d = this.a.getDuration();\n"
+                "        this.f = this.a.getInternalOffset();\n"
+                "        this.a.setStart(this.c);\n"
+                "        this.a.setDuration(this.e);\n"
+                "        this.a.setInternalOffset(this.g);\n"
+                "    }\n"
+                "    public void undo() {\n"
+                "        this.c = this.a.getStart();\n"
+                "        this.e = this.a.getDuration();\n"
+                "        this.g = this.a.getInternalOffset();\n"
+                "        this.a.setStart(this.b);\n"
+                "        this.a.setDuration(this.d);\n"
+                "        this.a.setInternalOffset(this.f);\n"
+                "    }\n"
+                "}\n"
+            ),
+            "jp/live2d/anime/ctrl/a/f.java": (
+                "package jp.live2d.anime.ctrl.a;\n"
+                "import jp.noids.movie.scene.MvScene;\n"
+                "public class f {\n"
+                "    MvScene a; int b; int c; int d; int e;\n"
+                "    public f(MvScene s, int inMs, int outMs) {\n"
+                "        this.a = s; this.d = inMs; this.e = outMs; this.redo();\n"
+                "    }\n"
+                "    public void redo() {\n"
+                "        this.b = this.a.getMovieInfo().getFadeInMSec();\n"
+                "        this.c = this.a.getMovieInfo().getFadeOutMSec();\n"
+                "        this.a.getMovieInfo().setFadeInMSec(this.d);\n"
+                "        this.a.getMovieInfo().setFadeOutMSec(this.e);\n"
+                "    }\n"
+                "    public void undo() {\n"
+                "        this.d = this.a.getMovieInfo().getFadeInMSec();\n"
+                "        this.e = this.a.getMovieInfo().getFadeOutMSec();\n"
+                "        this.a.getMovieInfo().setFadeInMSec(this.b);\n"
+                "        this.a.getMovieInfo().setFadeOutMSec(this.c);\n"
+                "    }\n"
+                "}\n"
+            ),
+        }
+
+        def make_selectors(
+            start_owner: str = "jp/noids/movie/ui/track/edit/a/g",
+            duration_owner: str = "jp/noids/movie/ui/track/edit/a/a",
+            bounds_map: dict[str, str] | None = None,
+            fade_map: dict[str, str] | None = None,
+        ) -> list[dict[str, object]]:
+            bm = bounds_map or {
+                "before-start": "b",
+                "after-start": "c",
+                "before-duration": "d",
+                "after-duration": "e",
+                "before-offset": "f",
+                "after-offset": "g",
+            }
+            fm = fade_map or {
+                "before-fade-in-msec": "b",
+                "before-fade-out-msec": "c",
+                "after-fade-in-msec": "d",
+                "after-fade-out-msec": "e",
+            }
+            sels: list[dict[str, object]] = [
+                {
+                    "alias": "cubism.editor-swing-history.movie-track.start-edit.class",
+                    "ownerInternalName": start_owner,
+                },
+                {
+                    "alias": "cubism.editor-swing-history.movie-track.start-edit.before",
+                    "ownerInternalName": start_owner,
+                    "memberName": "b",
+                    "descriptor": "I",
+                },
+                {
+                    "alias": "cubism.editor-swing-history.movie-track.start-edit.after",
+                    "ownerInternalName": start_owner,
+                    "memberName": "c",
+                    "descriptor": "I",
+                },
+                {
+                    "alias": "cubism.editor-swing-history.movie-track.duration-edit.class",
+                    "ownerInternalName": duration_owner,
+                },
+                {
+                    "alias": "cubism.editor-swing-history.movie-track.duration-edit.before",
+                    "ownerInternalName": duration_owner,
+                    "memberName": "b",
+                    "descriptor": "I",
+                },
+                {
+                    "alias": "cubism.editor-swing-history.movie-track.duration-edit.after",
+                    "ownerInternalName": duration_owner,
+                    "memberName": "c",
+                    "descriptor": "I",
+                },
+                {
+                    "alias": "cubism.editor-swing-history.movie-track.bounds-edit.class",
+                    "ownerInternalName": "jp/noids/movie/ui/track/edit/a/c",
+                },
+                {
+                    "alias": "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.class",
+                    "ownerInternalName": "jp/live2d/anime/ctrl/a/f",
+                },
+            ]
+            for suffix, field_name in bm.items():
+                sels.append(
+                    {
+                        "alias": f"cubism.editor-swing-history.movie-track.bounds-edit.{suffix}",
+                        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/c",
+                        "memberName": field_name,
+                        "descriptor": "I",
+                    }
+                )
+            for suffix, field_name in fm.items():
+                sels.append(
+                    {
+                        "alias": f"cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.{suffix}",
+                        "ownerInternalName": "jp/live2d/anime/ctrl/a/f",
+                        "memberName": field_name,
+                        "descriptor": "I",
+                    }
+                )
+            return sels
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src_dir = root / "src"
+            out_dir = root / "classes"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            java_files: list[str] = []
+            for rel, code in sources.items():
+                path = src_dir / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(code, encoding="utf-8")
+                java_files.append(str(path))
+            subprocess.run(
+                ["javac", "-d", str(out_dir), *java_files],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            jar_path = root / "Live2D_Cubism.jar"
+            with zipfile.ZipFile(jar_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                for cls_file in sorted(out_dir.rglob("*.class")):
+                    zf.write(cls_file, cls_file.relative_to(out_dir).as_posix())
+
+            bytecode = _load_bytecode_verifier()
+            jar_index = bytecode.JarIndex(jar_path)
+            try:
+                # 1) Accurate selectors pass cleanly
+                self.assertEqual(
+                    _verify_editor_swing_history_undo_semantics(
+                        "cubism-5.3.05-editor-swing-history.json",
+                        "5.3.05",
+                        jar_index,
+                        make_selectors(),
+                    ),
+                    [],
+                )
+
+                # 2) Swapped start-edit / duration-edit owners fail
+                swapped_failures = _verify_editor_swing_history_undo_semantics(
+                    "cubism-5.3.05-editor-swing-history.json",
+                    "5.3.05",
+                    jar_index,
+                    make_selectors(
+                        start_owner="jp/noids/movie/ui/track/edit/a/a",
+                        duration_owner="jp/noids/movie/ui/track/edit/a/g",
+                    ),
+                )
+                self.assertTrue(
+                    any("movie-track.start-edit" in f for f in swapped_failures), swapped_failures
+                )
+                self.assertTrue(
+                    any("movie-track.duration-edit" in f for f in swapped_failures),
+                    swapped_failures,
+                )
+
+                # 3) Scrambled bounds-edit fields fail
+                scrambled_bounds_failures = _verify_editor_swing_history_undo_semantics(
+                    "cubism-5.3.05-editor-swing-history.json",
+                    "5.3.05",
+                    jar_index,
+                    make_selectors(
+                        bounds_map={
+                            "before-start": "b",
+                            "before-offset": "c",
+                            "before-duration": "d",
+                            "after-start": "e",
+                            "after-offset": "f",
+                            "after-duration": "g",
+                        }
+                    ),
+                )
+                self.assertTrue(
+                    any("movie-track.bounds-edit" in f for f in scrambled_bounds_failures),
+                    scrambled_bounds_failures,
+                )
+
+                # 4) Swapped anime fade-in / fade-out fields fail
+                swapped_fade_failures = _verify_editor_swing_history_undo_semantics(
+                    "cubism-5.3.05-editor-swing-history.json",
+                    "5.3.05",
+                    jar_index,
+                    make_selectors(
+                        fade_map={
+                            "before-fade-in-msec": "c",
+                            "before-fade-out-msec": "b",
+                            "after-fade-in-msec": "e",
+                            "after-fade-out-msec": "d",
+                        }
+                    ),
+                )
+                self.assertTrue(
+                    any("anime.scene-fade" in f for f in swapped_fade_failures),
+                    swapped_fade_failures,
+                )
+            finally:
+                jar_index.zf.close()
+
 
 if __name__ == "__main__":
     unittest.main()

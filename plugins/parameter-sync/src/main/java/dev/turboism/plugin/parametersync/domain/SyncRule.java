@@ -31,7 +31,7 @@ public final class SyncRule {
      * @param enabled whether enabled is enabled
      */
     public SyncRule(final String id, final String name, final List<SyncGroupMember> members, final boolean enabled) {
-        this.id = id != null && !id.isBlank() ? id : UUID.randomUUID().toString();
+        this.id = id != null && !id.isBlank() ? id.strip() : UUID.randomUUID().toString();
         final List<SyncGroupMember> cleanMembers = new ArrayList<>();
         if (members != null) {
             for (final SyncGroupMember m : members) {
@@ -41,9 +41,6 @@ public final class SyncRule {
                     cleanMembers.add(m);
                 }
             }
-        }
-        if (cleanMembers.size() < 2) {
-            throw new IllegalArgumentException("A synchronization group must have at least 2 distinct parameters.");
         }
         this.members = Collections.unmodifiableList(cleanMembers);
         this.name = name != null && !name.isBlank() ? name.strip() : defaultGroupName(this.members);
@@ -76,7 +73,7 @@ public final class SyncRule {
             final List<SyncTarget> targets,
             final boolean bidirectional,
             final boolean enabled) {
-        this(id, null, adaptLegacyTargets(sourceId, targets), enabled);
+        this(id, null, requireAtLeastTwoMembers(adaptLegacyTargets(sourceId, targets)), enabled);
     }
 
     /**
@@ -103,10 +100,27 @@ public final class SyncRule {
         this(
                 id,
                 null,
-                List.of(
+                requireAtLeastTwoMembers(List.of(
                         SyncGroupMember.of(paramA, SyncMode.NORMALIZED_RANGE),
-                        new SyncGroupMember(paramB, mode, ratio, offset)),
+                        new SyncGroupMember(paramB, mode, ratio, offset))),
                 enabled);
+    }
+
+    private static List<SyncGroupMember> requireAtLeastTwoMembers(final List<SyncGroupMember> rawMembers) {
+        final List<SyncGroupMember> distinct = new ArrayList<>();
+        if (rawMembers != null) {
+            for (final SyncGroupMember member : rawMembers) {
+                if (member != null
+                        && distinct.stream()
+                                .noneMatch(existing -> existing.parameterId().equals(member.parameterId()))) {
+                    distinct.add(member);
+                }
+            }
+        }
+        if (distinct.size() < 2) {
+            throw new IllegalArgumentException("A synchronization group must have at least 2 distinct parameters.");
+        }
+        return distinct;
     }
 
     /**
@@ -137,6 +151,9 @@ public final class SyncRule {
     }
 
     private static String defaultGroupName(final List<SyncGroupMember> members) {
+        if (members.isEmpty()) {
+            return SyncRuleSet.DEFAULT_GROUP_NAME;
+        }
         return members.stream().map(SyncGroupMember::parameterId).collect(Collectors.joining(" ↔ "));
     }
 

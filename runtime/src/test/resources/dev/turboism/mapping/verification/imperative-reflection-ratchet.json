@@ -77,7 +77,6 @@
       "dev/turboism/mapping/verification/VerifiedMemberResolver": 5,
       "dev/turboism/mapping/verification/VerifiedMethodCallSite": 2,
       "dev/turboism/script/gateway/CubismHookDispatchCatalog": 1,
-      "dev/turboism/ui/appearance/control/NativeBridgeReflection": 1,
       "dev/turboism/ui/filter/PaletteComponentFinder": 1,
       "dev/turboism/ui/filter/PaletteFilterHostOperations": 2,
       "dev/turboism/ui/panel/RecentProjectBoardHostOperations": 1,

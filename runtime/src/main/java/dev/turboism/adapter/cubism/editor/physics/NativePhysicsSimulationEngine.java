@@ -45,7 +45,6 @@ import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -1243,17 +1242,6 @@ final class NativePhysicsSimulationEngine {
         }
         final String value = NativePhysicsSimulatorBridge.guidValue(rawGuid);
         return value.isEmpty() ? "<unbound>" : value;
-    }
-
-    private static void deleteQuietly(final Path tempFile) {
-        if (tempFile == null) {
-            return;
-        }
-        try {
-            Files.deleteIfExists(tempFile);
-        } catch (IOException ignored) {
-            // Temp import cleanup is best-effort; the imported document is already live.
-        }
     }
 
     /** Result of one pure output-scale decision. */
