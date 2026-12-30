@@ -5,7 +5,6 @@ import dev.turboism.adapter.bytecode.ClassfileMethodTable.MethodKey;
 import dev.turboism.adapter.bytecode.MethodShapeVisitor;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
