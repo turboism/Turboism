@@ -294,6 +294,7 @@ history.property.scale
 history.property.scene
 history.property.scene-blending-settings
 history.property.scene-bounds
+history.property.scene-fade
 history.property.scenes
 history.property.screen-color
 history.property.select-end-frame
@@ -654,6 +655,7 @@ history.value.mesh.stroked-paths
 history.value.mesh.target-meshes
 history.value.mesh.topology
 history.value.mesh.weight-info
+history.value.movie-scene.fade
 history.value.movie-track.bounds
 history.value.movie.loop
 history.value.movie.work-space

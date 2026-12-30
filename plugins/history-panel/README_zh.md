@@ -120,6 +120,10 @@ interface: embedded
 
 ### 0.68.18
 
+- 新增动画场景淡入/淡出历史记录项的本地化文案（`history.property.scene-fade` 与 `history.value.movie-scene.fade`）。
+
+### 0.68.17
+
 - 在“安装与启用”一节中补充插件市场获取方式，与随包安装并列。
 
 ### 0.68.16

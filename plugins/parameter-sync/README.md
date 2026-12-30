@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-sync
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Synchronizes Cubism parameter values in real time with normalized range mapping 
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.7` |
+| Version | `0.68.8` |
 | Plugin ID | `dev.turboism.plugin.parameter-sync` |
 | Category | `modeling` |
 | Tags | parameter, sync, link, workflow |
@@ -119,6 +119,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Synchronization paused | Use Toggle Parameter Sync from the context menu or check the global switch in the dialog. |
 
 ## Changelog
+
+### 0.68.8
+
+- Activate multi-group named synchronization rules and member-level mapping modes (`NORMALIZED_RANGE`, `NORMALIZED_INVERTED`, `DIRECT`, `RATIO` with `ratio` and `offset`), v5 persistence with lossless v1–v4 migration, and single-hop cross-group sync merging.
 
 ### 0.68.7
 

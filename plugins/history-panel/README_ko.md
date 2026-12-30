@@ -120,6 +120,10 @@ interface: embedded
 
 ### 0.68.18
 
+- 애니메이션 장면 페이드 인/페이드 아웃 히스토리 항목용 현지화 문자열(`history.property.scene-fade`, `history.value.movie-scene.fade`)을 추가했습니다.
+
+### 0.68.17
+
 - 설치 및 활성화 절에 번들 설치 프로그램과 함께 플러그인 마켓 배포를 명시했습니다.
 
 ### 0.68.16

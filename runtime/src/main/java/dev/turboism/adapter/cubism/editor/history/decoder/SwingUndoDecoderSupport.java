@@ -34,6 +34,7 @@ import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
 import java.util.WeakHashMap;
+import javax.swing.undo.UndoableEdit;
 
 /** Shared read-only helpers for Tier-1 and Tier-2 Swing undo decoders. */
 final class SwingUndoDecoderSupport {
@@ -84,12 +85,38 @@ final class SwingUndoDecoderSupport {
         if (target == null || !resolver.hasAlias(alias)) {
             return Optional.empty();
         }
+        return readFieldValue(resolver, alias, target, false);
+    }
+
+    static Optional<Object> readStaticField(final VerifiedMemberResolver resolver, final String alias) {
+        if (resolver == null || !resolver.hasAlias(alias)) {
+            return Optional.empty();
+        }
+        return readFieldValue(resolver, alias, null, true);
+    }
+
+    private static Optional<Object> readFieldValue(
+            final VerifiedMemberResolver resolver, final String alias, final Object target, final boolean isStatic) {
         try {
-            return Optional.ofNullable(HistoryDecoderCallSites.withHandles(
-                    resolver, handles -> handles.fieldByAlias(alias).read(target)));
+            return Optional.ofNullable(HistoryDecoderCallSites.withHandles(resolver, handles -> {
+                final var field = handles.fieldByAlias(alias);
+                return isStatic ? field.readStatic() : field.read(target);
+            }));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();
+        }
+    }
+
+    static boolean isLazyPrimitiveAfterPopulated(final Object edit) {
+        if (!(edit instanceof UndoableEdit undoable)) {
+            return false;
+        }
+        try {
+            return undoable.canRedo();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return false;
         }
     }
 

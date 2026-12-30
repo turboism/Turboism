@@ -23,6 +23,7 @@ public final class EditorHistoryMetadataRegistry {
     private static final ReferenceQueue<Object> OBSERVED_COLLECTED = new ReferenceQueue<>();
     private static final java.util.Set<IdentityReference> NATIVE_INGRESS_OBSERVED = new java.util.HashSet<>();
     private static final AtomicLong METADATA_EPOCH = new AtomicLong();
+    private static final AtomicLong SWING_UNDO_GENERATION = new AtomicLong();
     private static long nextEntryId;
 
     private EditorHistoryMetadataRegistry() {}
@@ -30,6 +31,20 @@ public final class EditorHistoryMetadataRegistry {
     /** Returns the monotonic epoch incremented whenever any entry metadata is registered or updated. */
     static long metadataEpoch() {
         return METADATA_EPOCH.get();
+    }
+
+    /** Returns the monotonic generation incremented whenever a Swing undo transition is observed. */
+    static long swingUndoGeneration() {
+        return SWING_UNDO_GENERATION.get();
+    }
+
+    /**
+     * Records that a Swing {@code undo()} or {@code undoOrRedo()} transition occurred so cached
+     * leaf edits with pending lazy post-state are refreshed on the next snapshot projection.
+     */
+    static void recordSwingUndoTransition() {
+        SWING_UNDO_GENERATION.incrementAndGet();
+        METADATA_EPOCH.incrementAndGet();
     }
 
     /**
@@ -168,6 +183,9 @@ public final class EditorHistoryMetadataRegistry {
         final Object entry = Objects.requireNonNull(swingEdit, "swingEdit");
         final SwingUndoDecoderRegistry.SwingDecodeResult result = Objects.requireNonNull(decoded, "decoded");
         final EntryMetadata current = metadataLocked(entry);
+        if (shouldPreserveExistingFull(current.observedSwing(), result)) {
+            return;
+        }
         ENTRIES.put(
                 new IdentityReference(entry, null),
                 new EntryMetadata(
@@ -177,20 +195,25 @@ public final class EditorHistoryMetadataRegistry {
                         current.detail(),
                         Optional.of(result.detail()),
                         current.observedNativeGroupCount(),
-                        Optional.of(result)));
+                        Optional.of(result),
+                        SWING_UNDO_GENERATION.get()));
         METADATA_EPOCH.incrementAndGet();
     }
 
     /**
      * Caches a Swing decode result on projection miss, refreshing {@code observedDetail} when it
      * originated from an earlier Swing observation while preserving independently registered
-     * observed details.
+     * observed details and never downgrading an already-cached {@link HistoryAction.DetailLevel#FULL}
+     * result to {@link HistoryAction.DetailLevel#PARTIAL}.
      */
     static synchronized void cacheSwingDecode(
             final Object swingEdit, final SwingUndoDecoderRegistry.SwingDecodeResult decoded) {
         final Object entry = Objects.requireNonNull(swingEdit, "swingEdit");
         final SwingUndoDecoderRegistry.SwingDecodeResult result = Objects.requireNonNull(decoded, "decoded");
         final EntryMetadata current = metadataLocked(entry);
+        if (shouldPreserveExistingFull(current.observedSwing(), result)) {
+            return;
+        }
         final Optional<HistoryEntryDetail> updatedObservedDetail = current.observedSwing()
                         .filter(previous -> current.observedDetail()
                                 .map(previous.detail()::equals)
@@ -207,8 +230,21 @@ public final class EditorHistoryMetadataRegistry {
                         current.detail(),
                         updatedObservedDetail,
                         current.observedNativeGroupCount(),
-                        Optional.of(result)));
+                        Optional.of(result),
+                        SWING_UNDO_GENERATION.get()));
         METADATA_EPOCH.incrementAndGet();
+    }
+
+    private static boolean shouldPreserveExistingFull(
+            final Optional<SwingUndoDecoderRegistry.SwingDecodeResult> existing,
+            final SwingUndoDecoderRegistry.SwingDecodeResult candidate) {
+        if (existing.isEmpty()) {
+            return false;
+        }
+        final SwingUndoDecoderRegistry.SwingDecodeResult previous = existing.orElseThrow();
+        return previous.detail().detailLevel() == HistoryAction.DetailLevel.FULL
+                && !previous.lazyPostStatePending()
+                && candidate.detail().detailLevel() != HistoryAction.DetailLevel.FULL;
     }
 
     /**
@@ -447,7 +483,8 @@ public final class EditorHistoryMetadataRegistry {
             Optional<HistoryEntryDetail> detail,
             Optional<HistoryEntryDetail> observedDetail,
             OptionalInt observedNativeGroupCount,
-            Optional<SwingUndoDecoderRegistry.SwingDecodeResult> observedSwing) {
+            Optional<SwingUndoDecoderRegistry.SwingDecodeResult> observedSwing,
+            long observedSwingUndoGeneration) {
         EntryMetadata {
             Objects.requireNonNull(entryId, "entryId");
             transactionId = Objects.requireNonNull(transactionId, "transactionId");
@@ -456,6 +493,17 @@ public final class EditorHistoryMetadataRegistry {
             observedDetail = Objects.requireNonNull(observedDetail, "observedDetail");
             observedNativeGroupCount = Objects.requireNonNull(observedNativeGroupCount, "observedNativeGroupCount");
             observedSwing = Objects.requireNonNull(observedSwing, "observedSwing");
+        }
+
+        EntryMetadata(
+                final HistoryEntryId entryId,
+                final Optional<String> transactionId,
+                final Optional<HistoryAction> action,
+                final Optional<HistoryEntryDetail> detail,
+                final Optional<HistoryEntryDetail> observedDetail,
+                final OptionalInt observedNativeGroupCount,
+                final Optional<SwingUndoDecoderRegistry.SwingDecodeResult> observedSwing) {
+            this(entryId, transactionId, action, detail, observedDetail, observedNativeGroupCount, observedSwing, 0L);
         }
     }
 

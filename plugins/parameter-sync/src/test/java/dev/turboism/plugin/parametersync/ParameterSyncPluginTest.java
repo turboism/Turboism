@@ -421,6 +421,84 @@ class ParameterSyncPluginTest {
         assertTrue(storedIds().containsAll(Set.of("ParamA", "ParamB")));
     }
 
+    @Test
+    void multiGroupRulesAndMemberModesSurvivePluginRestart() throws Exception {
+        final SyncRuleSet ruleSet = plugin.getRuleSet("model-guid-1");
+        final var hands = ruleSet.createRule("Hands Mirror");
+        ruleSet.upsertRuleMember(
+                hands.id(),
+                dev.turboism.plugin.parametersync.domain.SyncGroupMember.of(
+                        "ParamA", dev.turboism.plugin.parametersync.domain.SyncMode.NORMALIZED_RANGE));
+        ruleSet.upsertRuleMember(
+                hands.id(),
+                dev.turboism.plugin.parametersync.domain.SyncGroupMember.of(
+                        "ParamB", dev.turboism.plugin.parametersync.domain.SyncMode.NORMALIZED_INVERTED));
+
+        final var headBody = ruleSet.createRule("Head Body");
+        ruleSet.upsertRuleMember(
+                headBody.id(),
+                dev.turboism.plugin.parametersync.domain.SyncGroupMember.of(
+                        "ParamA", dev.turboism.plugin.parametersync.domain.SyncMode.NORMALIZED_RANGE));
+        ruleSet.upsertRuleMember(
+                headBody.id(),
+                new dev.turboism.plugin.parametersync.domain.SyncGroupMember(
+                        "ParamC", dev.turboism.plugin.parametersync.domain.SyncMode.RATIO, 10.0f, -2.0f));
+        ruleSet.setRuleEnabled(headBody.id(), false);
+
+        assertTrue(plugin.saveRules("model-guid-1").get(5, TimeUnit.SECONDS));
+
+        final ParameterSyncPlugin restarted = new ParameterSyncPlugin();
+        restarted.init(context);
+        restarted.enable();
+
+        final SyncRuleSet loaded = restarted.ensureLoaded("model-guid-1").get(5, TimeUnit.SECONDS);
+        assertEquals(2, loaded.ruleCount());
+        assertEquals("Hands Mirror", loaded.allRules().get(0).name());
+        assertTrue(loaded.allRules().get(0).enabled());
+        assertEquals(
+                dev.turboism.plugin.parametersync.domain.SyncMode.NORMALIZED_INVERTED,
+                loaded.allRules().get(0).member("ParamB").orElseThrow().mode());
+
+        assertEquals("Head Body", loaded.allRules().get(1).name());
+        assertFalse(loaded.allRules().get(1).enabled());
+        final var loadedC = loaded.allRules().get(1).member("ParamC").orElseThrow();
+        assertEquals(dev.turboism.plugin.parametersync.domain.SyncMode.RATIO, loadedC.mode());
+        assertEquals(10.0f, loadedC.ratio(), 1e-4f);
+        assertEquals(-2.0f, loadedC.offset(), 1e-4f);
+    }
+
+    @Test
+    void sharedParameterAcrossEnabledGroupsCommitsInSingleTransactionWithoutLoop() {
+        final SyncRuleSet ruleSet = plugin.getRuleSet("model-guid-1");
+        final var mirror = ruleSet.createRule("Mirror");
+        ruleSet.upsertRuleMember(mirror.id(), dev.turboism.plugin.parametersync.domain.SyncGroupMember.of("ParamA"));
+        ruleSet.upsertRuleMember(
+                mirror.id(),
+                dev.turboism.plugin.parametersync.domain.SyncGroupMember.of(
+                        "ParamB", dev.turboism.plugin.parametersync.domain.SyncMode.NORMALIZED_INVERTED));
+
+        final var ratio = ruleSet.createRule("Ratio");
+        ruleSet.upsertRuleMember(ratio.id(), dev.turboism.plugin.parametersync.domain.SyncGroupMember.of("ParamA"));
+        ruleSet.upsertRuleMember(
+                ratio.id(),
+                new dev.turboism.plugin.parametersync.domain.SyncGroupMember(
+                        "ParamC", dev.turboism.plugin.parametersync.domain.SyncMode.RATIO, 10.0f, 0.0f));
+        context.transactionLabels.clear();
+
+        paramA.setValue(0.8f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramA, 0.0f, 0.8f));
+
+        assertEquals(0.2f, paramB.getValue(), 1e-4f);
+        assertEquals(8.0f, paramC.getValue(), 1e-4f);
+        assertEquals(1, context.transactionLabels.size(), "cross-group targets must commit in one transaction");
+
+        // Secondary host echoes must be suppressed without bouncing ParamA
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramB, 0.0f, 0.2f));
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramC, 0.0f, 8.0f));
+        assertEquals(0.8f, paramA.getValue(), 1e-4f);
+        assertEquals(1, context.transactionLabels.size());
+    }
+
     private Set<String> storedIds() throws Exception {
         final ParameterSyncData data = readStored();
         return data == null ? Set.of() : data.synchronizedParameterIds();

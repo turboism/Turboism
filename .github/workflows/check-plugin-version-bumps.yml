@@ -106,6 +106,9 @@ jobs:
               "gradle/verification.gradle.kts",
               "gradle/verification-metadata.xml",
           }
+          non_plugin_shared_exact = {
+              "sdk/src/main/resources/dev/turboism/sdk/cubism/history/history-vocabulary.json",
+          }
           non_plugin_sdk_exact = {
               "sdk/event-coverage.md",
               "sdk/plugin-author-guide.md",
@@ -119,6 +122,7 @@ jobs:
           def is_shared(path: str) -> bool:
               if (
                   path in non_plugin_gradle_exact
+                  or path in non_plugin_shared_exact
                   or path in non_plugin_sdk_exact
                   or any(path.startswith(prefix) for prefix in non_plugin_shared_prefixes)
               ):
