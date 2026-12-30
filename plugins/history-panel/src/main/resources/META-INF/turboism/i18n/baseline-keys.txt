@@ -645,6 +645,7 @@ history.value.item-count
 history.value.label-color.color
 history.value.label-color.custom
 history.value.label-color.type
+history.value.layer-ref.summary
 history.value.list-separator
 history.value.map-entries
 history.value.mesh.delaunay

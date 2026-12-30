@@ -573,9 +573,6 @@
     "CMD_SNAP_NEAREST_PARAMETER_KEY": {
       "reason": "Context-menu, palette-local, or stateful timeline/editing command not mounted as a standalone top-level no-arg menu action."
     },
-    "CMD_SOLO": {
-      "reason": "Context-dependent canvas/modeling/viewport tool or shortcut action not exposed as a standalone no-arg EditorCommand."
-    },
     "CMD_START_OR_END_TEXTURE_EDITOR": {
       "reason": "Interactive modal dialog, configuration UI, or sub-editor command not safe for no-argument menu dispatch."
     },

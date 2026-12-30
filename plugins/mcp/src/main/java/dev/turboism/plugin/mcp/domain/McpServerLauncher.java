@@ -69,6 +69,7 @@ import dev.turboism.plugin.mcp.domain.session.McpReferenceTransfers;
 import dev.turboism.plugin.mcp.domain.session.McpRuntimeDiagnostics;
 import dev.turboism.plugin.mcp.domain.session.McpSpatialSummaryDomain;
 import dev.turboism.plugin.mcp.domain.session.McpTools;
+import dev.turboism.plugin.mcp.domain.session.modeling.McpModelingSoloDomain;
 import dev.turboism.plugin.mcp.domain.validation.McpGeometryValidationDomain;
 import dev.turboism.plugin.mcp.domain.validation.McpValidationDomain;
 import dev.turboism.plugin.mcp.domain.visual.McpCaptureCompareDomain;
@@ -122,9 +123,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-/**
- * Composition root for assembling the MCP domain graph and launching {@link McpHttpServer}.
- */
+/** Composition root for assembling the MCP domain graph and launching {@link McpHttpServer}. */
 public final class McpServerLauncher {
 
     /** Constant or field for port property. */
@@ -491,6 +490,7 @@ public final class McpServerLauncher {
         final McpHistoryCommandDomain historyCommands =
                 new McpHistoryCommandDomain(checked.history(), checked.editorCommands(), execution);
         final McpExternalAppLinkDomain externalAppLink = new McpExternalAppLinkDomain(checked.cubism(), execution);
+        final McpModelingSoloDomain modelingSolo = new McpModelingSoloDomain(checked.cubism(), execution);
         final McpPluginDevDomain pluginDev =
                 new McpPluginDevDomain(checked.pluginCatalog(), checked.pluginDevReload(), fileGrants, execution);
         final McpRuntimeDiagnostics runtimeDiagnostics = new McpRuntimeDiagnostics();
@@ -521,6 +521,7 @@ public final class McpServerLauncher {
                         documents.tools(),
                         historyCommands.tools(),
                         externalAppLink.tools(),
+                        modelingSolo.tools(),
                         glues.tools(),
                         artPaths.tools(),
                         textures.tools(execution),
@@ -592,6 +593,7 @@ public final class McpServerLauncher {
                 parameterResources,
                 historyCommands.resources(),
                 externalAppLink.resources(),
+                modelingSolo.resources(),
                 pluginDev.resources(),
                 McpGuideResources.catalog()));
         final McpConnectionHistory history = new McpConnectionHistory();
@@ -1468,27 +1470,23 @@ public final class McpServerLauncher {
             stateDir = Objects.requireNonNull(stateDir, "stateDir")
                     .toAbsolutePath()
                     .normalize();
-            if (port < McpHttpServer.MIN_PORT || port > McpHttpServer.MAX_PORT) {
-                throw new IllegalArgumentException(
-                        "port must be between " + McpHttpServer.MIN_PORT + " and " + McpHttpServer.MAX_PORT);
-            }
-            if (requestsPerMinute < 1 || requestsPerMinute > McpHttpServer.MAX_REQUESTS_PER_MINUTE) {
-                throw new IllegalArgumentException(
-                        "requestsPerMinute must be between 1 and " + McpHttpServer.MAX_REQUESTS_PER_MINUTE);
-            }
-            if (sessionIdleTimeoutMinutes < McpHttpServer.MIN_SESSION_IDLE_TIMEOUT_MINUTES
-                    || sessionIdleTimeoutMinutes > McpHttpServer.MAX_SESSION_IDLE_TIMEOUT_MINUTES) {
-                throw new IllegalArgumentException("sessionIdleTimeoutMinutes must be between "
-                        + McpHttpServer.MIN_SESSION_IDLE_TIMEOUT_MINUTES
-                        + " and "
-                        + McpHttpServer.MAX_SESSION_IDLE_TIMEOUT_MINUTES);
-            }
-            if (maxPortProbeCount < McpHttpServer.MIN_MAX_PORT_PROBE_COUNT
-                    || maxPortProbeCount > McpHttpServer.MAX_MAX_PORT_PROBE_COUNT) {
-                throw new IllegalArgumentException("maxPortProbeCount must be between "
-                        + McpHttpServer.MIN_MAX_PORT_PROBE_COUNT
-                        + " and "
-                        + McpHttpServer.MAX_MAX_PORT_PROBE_COUNT);
+            requireRange(port, McpHttpServer.MIN_PORT, McpHttpServer.MAX_PORT, "port");
+            requireRange(requestsPerMinute, 1, McpHttpServer.MAX_REQUESTS_PER_MINUTE, "requestsPerMinute");
+            requireRange(
+                    sessionIdleTimeoutMinutes,
+                    McpHttpServer.MIN_SESSION_IDLE_TIMEOUT_MINUTES,
+                    McpHttpServer.MAX_SESSION_IDLE_TIMEOUT_MINUTES,
+                    "sessionIdleTimeoutMinutes");
+            requireRange(
+                    maxPortProbeCount,
+                    McpHttpServer.MIN_MAX_PORT_PROBE_COUNT,
+                    McpHttpServer.MAX_MAX_PORT_PROBE_COUNT,
+                    "maxPortProbeCount");
+        }
+
+        private static void requireRange(final int value, final int min, final int max, final String name) {
+            if (value < min || value > max) {
+                throw new IllegalArgumentException(name + " must be between " + min + " and " + max);
             }
         }
     }

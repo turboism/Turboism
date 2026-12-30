@@ -421,6 +421,12 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
         return coordinators.modelingToolCoordinator();
     }
 
+    /** Returns the host-owned modeling-view solo mode coordinator. */
+    @Override
+    public dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator modelingSoloCoordinator() {
+        return coordinators.modelingSoloCoordinator();
+    }
+
     /** Returns the host-owned custom temporary deform tool coordinator. */
     @Override
     public dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator() {
@@ -640,6 +646,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 meshEditUiService(),
                 meshToolCoordinator(),
                 modelingToolCoordinator(),
+                modelingSoloCoordinator(),
                 temporaryDeformCoordinator(),
                 editorUiLifecycle(),
                 editorUiContributions(),

@@ -3,10 +3,12 @@ package dev.turboism.plugin.acp.protocol;
 import static dev.turboism.plugin.acp.protocol.NativeAgentTransport.*;
 
 import dev.turboism.plugin.acp.support.AcpQuestion;
+import dev.turboism.plugin.acp.support.NativeCustomModelDiscovery;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -73,11 +75,13 @@ final class NativePiProvider extends NativeAgentProvider {
             throw new IOException("Pi could not load the bundled Turboism MCP extension; check CLI diagnostics");
         final var available = await(command("get_available_models", Map.of()));
         final var options = new ArrayList<Map<String, String>>();
+        final var seen = new LinkedHashSet<String>();
         for (Object raw : list(available.get("models"))) {
             final var model = object(raw);
             final String provider = text(model.get("provider"));
             final String rawModelId = text(model.get("id"));
             final String id = provider + "/" + rawModelId;
+            if (!seen.add(id)) continue;
             models.put(id, model);
             final String rawName = text(model.get("name"));
             options.add(Map.of(
@@ -85,17 +89,35 @@ final class NativePiProvider extends NativeAgentProvider {
                     "name", rawName.isBlank() ? rawModelId : rawName,
                     "description", id));
         }
-        if (!options.isEmpty()) {
-            choices.put("model", options);
-            final var model = object(state.get("model"));
-            final String current = text(model.get("provider")) + "/" + text(model.get("id"));
-            if (models.containsKey(current)) selected.put("model", current);
+        for (var discovered : NativeCustomModelDiscovery.discoverPiModels(modelEnvironment(), modelHomeDirectory())) {
+            final String id = discovered.value();
+            if (!seen.add(id)) continue;
+            models.put(
+                    id,
+                    Map.of(
+                            "provider", discovered.provider(),
+                            "id", discovered.id(),
+                            "name", discovered.name()));
+            options.add(Map.of("value", id, "name", discovered.name(), "description", id));
         }
-        final var model = object(state.get("model"));
-        final String current = text(model.get("provider")) + "/" + text(model.get("id"));
+        final var stateModel = object(state.get("model"));
+        final String current = text(stateModel.get("provider")) + "/" + text(stateModel.get("id"));
         if (!current.equals("/")) {
-            models.putIfAbsent(current, model);
-            selected.put("model", current);
+            models.putIfAbsent(current, stateModel);
+            if (seen.add(current)) {
+                final String rawName = text(stateModel.get("name"));
+                options.add(Map.of(
+                        "value",
+                        current,
+                        "name",
+                        rawName.isBlank() ? text(stateModel.get("id")) : rawName,
+                        "description",
+                        current));
+            }
+            selected.put(MODEL_OPTION, current);
+        }
+        if (!options.isEmpty()) {
+            choices.put("model", List.copyOf(options));
         }
         if (params.containsKey("sessionId")) {
             final var history = await(command("get_messages", Map.of()));
@@ -252,10 +274,23 @@ final class NativePiProvider extends NativeAgentProvider {
             }
             return;
         }
-        if (!id.equals("model") || !models.containsKey(value)) throw new IOException("Unknown Pi model");
+        if (!MODEL_OPTION.equals(id)) throw new IOException("Unknown Pi model");
         final var model = models.get(value);
-        await(command("set_model", Map.of("provider", model.get("provider"), "modelId", model.get("id"))));
+        final String provider;
+        final String modelId;
+        if (model != null) {
+            provider = text(model.get("provider"));
+            modelId = text(model.get("id"));
+        } else {
+            final String custom = requireCustomModelId(value);
+            final int separator = custom.indexOf('/');
+            if (separator <= 0 || separator >= custom.length() - 1) throw new IOException("Unknown Pi model");
+            provider = custom.substring(0, separator);
+            modelId = custom.substring(separator + 1);
+        }
+        await(command("set_model", Map.of("provider", provider, "modelId", modelId)));
         super.configure(id, value);
+        models.putIfAbsent(value, Map.of("provider", provider, "id", modelId, "name", modelId));
         adoptThinkingLevels(await(command("get_state", Map.of())));
     }
 

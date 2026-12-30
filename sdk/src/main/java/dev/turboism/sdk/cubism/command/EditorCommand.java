@@ -448,6 +448,8 @@ public enum EditorCommand {
     PALETTE_MOVE_HERE(ReviewedVersions.since("5.3.04")),
     /** Palette set move target option. */
     PALETTE_SET_MOVE_TARGET(ReviewedVersions.since("5.3.04")),
+    /** Solo display mode toggle option. */
+    SOLO(ReviewedVersions.since("5.0.00")),
     /** Save temporary snapshot slot 0 option. */
     SAVE_TEMP_SNAP_SHOT_0(ReviewedVersions.since("5.0.00")),
     /** Save temporary snapshot slot 1 option. */

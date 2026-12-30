@@ -159,6 +159,13 @@ abstract class EditorAliasProjectionSupport {
         }
 
         @Override
+        public String guid() {
+            final AliasBinding cur = current();
+            return EditorAliasProjectionSupport.this.guid(
+                    invoke("cubism.editor-model.art-mesh-source.guid", cur.source()));
+        }
+
+        @Override
         public int index() {
             return current().index();
         }
@@ -321,8 +328,9 @@ abstract class EditorAliasProjectionSupport {
                             "Alias cannot reference itself: " + cur.id().value());
                 }
                 final Object nextGuidObj = resolveReferenceTargetGuid(source, checked);
-                final String nextGuidText = guid(nextGuidObj);
-                final String selfGuidText = guid(invoke("cubism.editor-model.art-mesh-source.guid", cur.source()));
+                final String nextGuidText = EditorAliasProjectionSupport.this.guid(nextGuidObj);
+                final String selfGuidText = EditorAliasProjectionSupport.this.guid(
+                        invoke("cubism.editor-model.art-mesh-source.guid", cur.source()));
                 if (wouldFormCycle(source, selfGuidText, nextGuidText)) {
                     throw new IllegalArgumentException("Alias reference creates a circular dependency: " + checked);
                 }
