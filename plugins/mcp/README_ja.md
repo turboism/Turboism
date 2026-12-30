@@ -654,9 +654,13 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 
 ## 変更履歴
 
-### 0.68.45
+### 0.68.46
 
 - `turboism.ui.workspace.modify` 権限（正規 `PermissionIds` 83 件）に合わせて同梱のプラグイン開発ガイドと MCP ヘルプカタログを更新しました。
+
+### 0.68.45
+
+- `turboism.model_objects.read` と `turboism.drawables.read` に、読み取り専用かつリビジョン状態に紐付いた削除影響プレビュー（`preview_delete`、`preview_remove`）および双方向オブジェクト参照グラフ（`relations`）操作を追加しました。
 
 ### 0.68.44
 

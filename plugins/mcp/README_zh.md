@@ -654,9 +654,13 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 
 ## 更新日志
 
-### 0.68.45
+### 0.68.46
 
 - 针对 `turboism.ui.workspace.modify` 权限（83 个规范 `PermissionIds`）更新内置插件开发指南与 MCP 帮助目录。
+
+### 0.68.45
+
+- 为 `turboism.model_objects.read` 与 `turboism.drawables.read` 新增只读且绑定修订状态的删除影响预览（`preview_delete`、`preview_remove`）与双向对象引用图（`relations`）操作。
 
 ### 0.68.44
 

@@ -701,9 +701,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.45
+### 0.68.46
 
 - Update the bundled plugin development guide and MCP help catalog for the `turboism.ui.workspace.modify` permission (`83` canonical `PermissionIds`).
+
+### 0.68.45
+
+- Add read-only, revision-anchored deletion impact preview (`preview_delete`, `preview_remove`) and bidirectional object reference graph (`relations`) operations to `turboism.model_objects.read` and `turboism.drawables.read`.
 
 ### 0.68.44
 

@@ -617,9 +617,13 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ## 변경 이력
 
-### 0.68.45
+### 0.68.46
 
 - `turboism.ui.workspace.modify` 권한(정규 `PermissionIds` 83개)에 맞춰 번들 플러그인 개발 가이드와 MCP 도움말 카탈로그를 업데이트했습니다.
+
+### 0.68.45
+
+- `turboism.model_objects.read` 및 `turboism.drawables.read`에 읽기 전용 리비전 기반 삭제 영향 미리보기(`preview_delete`, `preview_remove`)와 양방향 객체 참조 그래프(`relations`) 작업을 추가했습니다.
 
 ### 0.68.44
 
