@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-lock
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism パラメータ値の誤編集を防ぎ、セッション間での永続�
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.8` |
+| バージョン | `0.68.9` |
 | プラグイン ID | `dev.turboism.plugin.parameter-lock` |
 | カテゴリ | `workflow` |
 | タグ | parameter, lock, palette, safety |
@@ -131,6 +131,10 @@ Cubism パラメータ値の誤編集を防ぎ、セッション間での永続�
 | 再起動後にロックが復元されない | モデルが保存されており、`.cmo3` ファイルのネイティブ GUID が改変されていないことを確認します。 |
 
 ## 変更履歴
+
+### 0.68.9
+
+- 現在の SDK リリースに合わせて再パッケージしたプラグイン成果物のパッチバージョンを更新しました。
 
 ### 0.68.8
 

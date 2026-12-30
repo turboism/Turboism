@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mesh-edit-mirror-axis-enhance
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.6` |
+| バージョン | `0.68.7` |
 | プラグイン ID | `dev.turboism.plugin.mesh` |
 | カテゴリー | `modeling` |
 | タグ | mesh, artmesh, editing |
@@ -116,6 +116,10 @@ interface: embedded
 | 角度変更が拒否される | 対応する -180° から 180° の範囲を確認し、プラグインログでホストサービスの可用性を確認します。 |
 
 ## 変更履歴
+
+### 0.68.7
+
+- 現在の SDK リリースに合わせて再パッケージしたプラグイン成果物のパッチバージョンを更新しました。
 
 ### 0.68.6
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mirror-relation
-version: 0.70.17
+version: 0.70.18
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.70.17` |
+| 버전 | `0.70.18` |
 | 플러그인 ID | `dev.turboism.plugin.mirror-relation` |
 | 카테고리 | `modeling` |
 | 태그 | mirror, symmetry, deformer, artmesh, parts-tree |
@@ -95,6 +95,10 @@ Mirror Relation은 모델별 관계 정의를 플러그인 샌드박스 데이�
 - **편집 중 충돌 대화상자가 나타나는 경우:** 미러 쌍의 양쪽이 동시에 선택되거나 수정되었습니다. 한쪽만 선택해 편집하거나 파츠 트리 눈 아이콘으로 동기화를 일시 중지하거나 바인딩을 해제하세요.
 
 ## 변경 이력
+
+### 0.70.18
+
+- 현재 SDK 릴리스에 맞춰 다시 패키징된 플러그인 산출물의 패치 버전을 올렸습니다.
 
 ### 0.70.17
 

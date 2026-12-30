@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mirror-relation
-version: 0.70.17
+version: 0.70.18
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.70.17` |
+| 版本 | `0.70.18` |
 | 插件 ID | `dev.turboism.plugin.mirror-relation` |
 | 分类 | `modeling` |
 | 标签 | mirror, symmetry, deformer, artmesh, parts-tree |
@@ -95,6 +95,10 @@ Mirror Relation 仅在插件沙箱数据目录中本地保存按模型的镜像�
 - **编辑时弹出冲突对话框：** 两侧镜像端点被同时选中或修改。请仅选中一侧再编辑，或在部件树点击眼睛图标暂停同步，或解除绑定。
 
 ## 更新日志
+
+### 0.70.18
+
+- 递增补丁版本号，使重新打包的插件产物与当前 SDK 发布保持一致。
 
 ### 0.70.17
 
