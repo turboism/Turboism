@@ -65,7 +65,7 @@
     "bytecode/ui": [ "optimization" ],
     "command": [ "command/batch", "command/export", "command/fade", "command/keyform", "command/lipsync", "command/modeling", "command/motion", "command/multikey", "editor", "editor/texture", "editor/timeline", "editor/transaction", "lifecycle", "optimization/interpolation" ],
     "command/batch": [ ],
-    "command/export": [ ],
+    "command/export": [ "optimization" ],
     "command/fade": [ ],
     "command/keyform": [ ],
     "command/lipsync": [ ],

@@ -60,6 +60,53 @@ class PreviewFramebufferReadbackTest {
         assertEquals(42, fixture.texture);
     }
 
+    @Test
+    void bindsDrawableAndGlClassesOnceAcrossRepeatedDefaultAndMsaaReadbacks() throws Exception {
+        // Warm both default framebuffer and MSAA FBO resolve branches once.
+        final ReadbackFixture warmDefault = new ReadbackFixture(0, 0);
+        assertNotNull(warmDefault.read());
+        final ReadbackFixture warmMsaa = new ReadbackFixture(7, 8);
+        assertNotNull(warmMsaa.read());
+
+        final long glInitsAfterWarm = bindingInitCount("glBindingInitCount");
+        final long drawableInitsAfterWarm = bindingInitCount("drawableBindingInitCount");
+
+        // Repeated invocations on the same Drawable and GL proxy classes must reuse ClassValue bindings
+        // without re-resolving any handles across both default-framebuffer and MSAA resolve paths.
+        for (int i = 0; i < 5; i++) {
+            final ReadbackFixture defaultFixture = new ReadbackFixture(0, 0);
+            final BufferedImage defaultImage = defaultFixture.read();
+            assertNotNull(defaultImage);
+            assertEquals(0xFF804020, defaultImage.getRGB(0, 0));
+            assertEquals(List.of("read:0"), defaultFixture.operations);
+            assertEquals(0x0404, defaultFixture.readBuffer);
+
+            final ReadbackFixture msaaFixture = new ReadbackFixture(7, 8);
+            final BufferedImage msaaImage = msaaFixture.read();
+            assertNotNull(msaaImage);
+            assertEquals(0xFF804020, msaaImage.getRGB(0, 0));
+            assertEquals(List.of("read:11", "delete:11"), msaaFixture.operations);
+            assertEquals(7, msaaFixture.drawFramebuffer);
+            assertEquals(8, msaaFixture.readFramebuffer);
+            assertEquals(42, msaaFixture.texture);
+        }
+
+        assertEquals(
+                glInitsAfterWarm,
+                bindingInitCount("glBindingInitCount"),
+                "GL readback bindings must initialize once per GL class");
+        assertEquals(
+                drawableInitsAfterWarm,
+                bindingInitCount("drawableBindingInitCount"),
+                "Drawable bindings must initialize once per drawable class");
+    }
+
+    private static long bindingInitCount(final String methodName) throws Exception {
+        final var method = PreviewCaptureHostOperations.class.getDeclaredMethod(methodName);
+        method.setAccessible(true);
+        return (Long) method.invoke(null);
+    }
+
     public static final class Drawable {
         private final GL gl;
 
