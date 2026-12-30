@@ -103,6 +103,8 @@ public final class NativeModelingSoloBridge {
             HostSlotRegistry.remove(properties, key, expected);
             return priorFailure;
         } catch (Throwable failure) {
+            // @containment-exempt: merges cleanup failure into priorFailure for caller rethrow via
+            // FatalErrors.mergeForCleanup
             return priorFailure == null ? failure : FatalErrors.mergeForCleanup(priorFailure, failure);
         }
     }

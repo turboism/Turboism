@@ -1473,27 +1473,23 @@ public final class McpServerLauncher {
             stateDir = Objects.requireNonNull(stateDir, "stateDir")
                     .toAbsolutePath()
                     .normalize();
-            if (port < McpHttpServer.MIN_PORT || port > McpHttpServer.MAX_PORT) {
-                throw new IllegalArgumentException(
-                        "port must be between " + McpHttpServer.MIN_PORT + " and " + McpHttpServer.MAX_PORT);
-            }
-            if (requestsPerMinute < 1 || requestsPerMinute > McpHttpServer.MAX_REQUESTS_PER_MINUTE) {
-                throw new IllegalArgumentException(
-                        "requestsPerMinute must be between 1 and " + McpHttpServer.MAX_REQUESTS_PER_MINUTE);
-            }
-            if (sessionIdleTimeoutMinutes < McpHttpServer.MIN_SESSION_IDLE_TIMEOUT_MINUTES
-                    || sessionIdleTimeoutMinutes > McpHttpServer.MAX_SESSION_IDLE_TIMEOUT_MINUTES) {
-                throw new IllegalArgumentException("sessionIdleTimeoutMinutes must be between "
-                        + McpHttpServer.MIN_SESSION_IDLE_TIMEOUT_MINUTES
-                        + " and "
-                        + McpHttpServer.MAX_SESSION_IDLE_TIMEOUT_MINUTES);
-            }
-            if (maxPortProbeCount < McpHttpServer.MIN_MAX_PORT_PROBE_COUNT
-                    || maxPortProbeCount > McpHttpServer.MAX_MAX_PORT_PROBE_COUNT) {
-                throw new IllegalArgumentException("maxPortProbeCount must be between "
-                        + McpHttpServer.MIN_MAX_PORT_PROBE_COUNT
-                        + " and "
-                        + McpHttpServer.MAX_MAX_PORT_PROBE_COUNT);
+            requireRange(port, McpHttpServer.MIN_PORT, McpHttpServer.MAX_PORT, "port");
+            requireRange(requestsPerMinute, 1, McpHttpServer.MAX_REQUESTS_PER_MINUTE, "requestsPerMinute");
+            requireRange(
+                    sessionIdleTimeoutMinutes,
+                    McpHttpServer.MIN_SESSION_IDLE_TIMEOUT_MINUTES,
+                    McpHttpServer.MAX_SESSION_IDLE_TIMEOUT_MINUTES,
+                    "sessionIdleTimeoutMinutes");
+            requireRange(
+                    maxPortProbeCount,
+                    McpHttpServer.MIN_MAX_PORT_PROBE_COUNT,
+                    McpHttpServer.MAX_MAX_PORT_PROBE_COUNT,
+                    "maxPortProbeCount");
+        }
+
+        private static void requireRange(final int value, final int min, final int max, final String name) {
+            if (value < min || value > max) {
+                throw new IllegalArgumentException(name + " must be between " + min + " and " + max);
             }
         }
     }

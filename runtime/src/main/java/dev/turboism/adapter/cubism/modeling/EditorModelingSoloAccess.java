@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.modeling;
 
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.ModelingSoloVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.Color;
@@ -133,13 +134,9 @@ public final class EditorModelingSoloAccess
                 needsSoloStateSync = true;
             }
             if (resolvedTargets != null) {
-                @SuppressWarnings("unchecked")
-                final Collection<Object> targetSet =
-                        (Collection<Object>) sites.getSoloTargetObjects().invoke(view);
-                if (targetSet == null) {
-                    throw new IllegalStateException(
-                            "Host CEViewContext_ModelingView.getSoloTargetObjects() returned null.");
-                }
+                final Collection<Object> targetSet = ReflectAccess.asMutableCollection(
+                        sites.getSoloTargetObjects().invoke(view),
+                        "Host CEViewContext_ModelingView.getSoloTargetObjects() returned null.");
                 targetSet.clear();
                 targetSet.addAll(resolvedTargets);
                 needsSoloStateSync = true;
