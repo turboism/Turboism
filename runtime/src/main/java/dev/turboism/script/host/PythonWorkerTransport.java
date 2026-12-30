@@ -1,6 +1,7 @@
 package dev.turboism.script.host;
 
 import dev.turboism.core.io.Sha256;
+import dev.turboism.runtime.env.HostOperatingSystem;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.script.shm.SharedMemoryArena;
 import dev.turboism.sdk.plugin.DisposableScope;
@@ -142,9 +143,7 @@ final class PythonWorkerTransport {
 
     static BoundListener openListener(final Path workerDir) throws IOException {
         // CPython on Windows omits socket.AF_UNIX even though Java NIO supports it; use loopback TCP on Windows.
-        final boolean isWindows = System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win");
+        final boolean isWindows = HostOperatingSystem.isWindows();
         if (!isWindows) {
             // Prefer placing the per-worker IPC socket directly inside the isolated worker directory
             // when the path fits within AF_UNIX sun_path byte limits.

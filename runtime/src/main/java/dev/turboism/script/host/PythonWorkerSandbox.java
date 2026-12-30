@@ -1,5 +1,6 @@
 package dev.turboism.script.host;
 
+import dev.turboism.runtime.env.HostOperatingSystem;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -15,7 +16,6 @@ import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -74,14 +74,13 @@ final class PythonWorkerSandbox {
         OTHER;
 
         static OsFamily current() {
-            return detect(System.getProperty("os.name", ""));
+            return detect(HostOperatingSystem.osName());
         }
 
         static OsFamily detect(final String osName) {
-            final String lower = osName == null ? "" : osName.toLowerCase(Locale.ROOT);
-            if (lower.contains("mac") || lower.contains("darwin")) return MACOS;
-            if (lower.contains("win")) return WINDOWS;
-            if (lower.contains("linux")) return LINUX;
+            if (HostOperatingSystem.isMac(osName)) return MACOS;
+            if (HostOperatingSystem.isWindows(osName)) return WINDOWS;
+            if (HostOperatingSystem.isLinux(osName)) return LINUX;
             return OTHER;
         }
     }

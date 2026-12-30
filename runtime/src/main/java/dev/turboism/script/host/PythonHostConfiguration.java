@@ -1,5 +1,6 @@
 package dev.turboism.script.host;
 
+import dev.turboism.runtime.env.HostOperatingSystem;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -8,7 +9,6 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -301,6 +301,6 @@ public final class PythonHostConfiguration {
     }
 
     private static boolean isWindows() {
-        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        return HostOperatingSystem.isWindows();
     }
 }

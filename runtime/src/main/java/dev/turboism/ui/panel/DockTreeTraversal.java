@@ -2,6 +2,7 @@ package dev.turboism.ui.panel;
 
 import dev.turboism.mapping.verification.UiEmbeddedPanelAliases;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.ui.panel.host.NativeWorkspaceDockOperations;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -19,7 +20,7 @@ import java.util.function.Consumer;
  * <p>Runtime-internal shared kernel (not a public API): consumed by
  * {@link VerifiedEmbeddedPanelHostOperations} and the read-only workspace layout provider.</p>
  */
-public final class DockTreeTraversal {
+public final class DockTreeTraversal implements NativeWorkspaceDockOperations.DockTreeAccess {
 
     private final VerifiedMemberResolver resolver;
 
@@ -38,6 +39,7 @@ public final class DockTreeTraversal {
      * @param component the component
      * @return {@code true} if is palette box
      */
+    @Override
     public boolean isPaletteBox(final Object component) {
         return resolver.isInstance(UiEmbeddedPanelAliases.PALETTE_BOX_CLASS, component);
     }
@@ -48,6 +50,7 @@ public final class DockTreeTraversal {
      * @param component the component
      * @return {@code true} if is split container
      */
+    @Override
     public boolean isSplitContainer(final Object component) {
         return resolver.isInstance(UiEmbeddedPanelAliases.SPLIT_CLASS, component);
     }
@@ -58,6 +61,7 @@ public final class DockTreeTraversal {
      * @param splitContainer the split container
      * @return the split contents
      */
+    @Override
     public List<?> splitContents(final Object splitContainer) {
         final Object rawContents = resolver.invoke(UiEmbeddedPanelAliases.SPLIT_CONTENTS, splitContainer);
         if (rawContents instanceof List<?> contents) {
@@ -73,6 +77,7 @@ public final class DockTreeTraversal {
      * @param paletteBox the palette box
      * @return the palette tab count
      */
+    @Override
     public int paletteTabCount(final Object paletteBox) {
         final Object rawPalettes = resolver.invoke(UiEmbeddedPanelAliases.PALETTE_BOX_PALETTES, paletteBox);
         if (rawPalettes instanceof List<?> palettes) {
@@ -88,6 +93,7 @@ public final class DockTreeTraversal {
      * @param target the target
      * @return {@code true} if contains component
      */
+    @Override
     public boolean containsComponent(final Object component, final Object target) {
         if (component == target) {
             return true;
@@ -111,6 +117,7 @@ public final class DockTreeTraversal {
      * @param component the component
      * @param visitor the visitor
      */
+    @Override
     public void walkComponents(final Object component, final Consumer<Object> visitor) {
         Objects.requireNonNull(visitor, "visitor");
         if (component == null) {
