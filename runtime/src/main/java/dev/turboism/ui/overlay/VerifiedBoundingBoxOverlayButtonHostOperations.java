@@ -1,6 +1,7 @@
 package dev.turboism.ui.overlay;
 
 import dev.turboism.core.reflect.HostKotlinInterop;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.selector.ModelingSelectionSelectorContract;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
@@ -269,12 +270,8 @@ public final class VerifiedBoundingBoxOverlayButtonHostOperations implements Bou
     private static final String BOUNDS_TABLE = "bounding-box-overlay-button-bounds";
     private static final MethodType OBJECT_GETTER = MethodType.methodType(Object.class, Object.class);
     private static final MethodType FLOAT_GETTER = MethodType.methodType(float.class, Object.class);
-    private static final ClassValue<BoundsHandles> BOUNDS_HANDLES = new ClassValue<>() {
-        @Override
-        protected BoundsHandles computeValue(final Class<?> type) {
-            return BoundsHandles.bind(type);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<BoundsHandles> BOUNDS_HANDLES =
+            ReflectCaches.perClass(BoundsHandles::bind);
 
     private static String buttonBounds(final Object entity) {
         final String rect = rectOnComponent(entity);
