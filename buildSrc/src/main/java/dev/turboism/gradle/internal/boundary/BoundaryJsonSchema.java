@@ -419,6 +419,53 @@ final class BoundaryJsonSchema {
         return result;
     }
 
+    static Integer optionalNonNegativeInt(Map<String, Object> obj, String key, String source) {
+        if (!obj.containsKey(key) || obj.get(key) == null) {
+            return null;
+        }
+        Object value = obj.get(key);
+        if (!(value instanceof Long number) || number < 0 || number > Integer.MAX_VALUE) {
+            throw new GradleException(source + "." + key + ": expected non-negative integer, got " + value);
+        }
+        return number.intValue();
+    }
+
+    static Map<String, Map<String, PackageCouplingRatchetChecker.PackageEdgeLimit>> parsePackageEdgeRatchets(
+            Map<String, Object> raw, Set<String> knownProjects, String source) {
+        Map<String, Map<String, PackageCouplingRatchetChecker.PackageEdgeLimit>> result = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : raw.entrySet()) {
+            String projectPath = entry.getKey();
+            if (projectPath.isBlank()) {
+                throw new GradleException(source + ": blank project path is forbidden");
+            }
+            validateKnownProject(projectPath, knownProjects, source);
+            String entrySource = source + "." + projectPath;
+            Map<String, Object> rawPackages = requireObject(entry.getValue(), entrySource);
+            if (rawPackages.isEmpty()) {
+                throw new GradleException(entrySource + ": must contain at least one package entry");
+            }
+            Map<String, PackageCouplingRatchetChecker.PackageEdgeLimit> parsedPackages = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> pkgEntry : rawPackages.entrySet()) {
+                String pkg = pkgEntry.getKey();
+                if (pkg.isBlank()) {
+                    throw new GradleException(entrySource + ": blank package name is forbidden");
+                }
+                String pkgSource = entrySource + "." + pkg;
+                Map<String, Object> spec = requireObject(pkgEntry.getValue(), pkgSource);
+                requireAllowedKeys(spec, Set.of("maxOutgoing", "maxIncoming"), pkgSource);
+                Integer maxOutgoing = optionalNonNegativeInt(spec, "maxOutgoing", pkgSource);
+                Integer maxIncoming = optionalNonNegativeInt(spec, "maxIncoming", pkgSource);
+                if (maxOutgoing == null && maxIncoming == null) {
+                    throw new GradleException(
+                            pkgSource + ": must specify at least one of 'maxOutgoing' or 'maxIncoming'");
+                }
+                parsedPackages.put(pkg, new PackageCouplingRatchetChecker.PackageEdgeLimit(maxOutgoing, maxIncoming));
+            }
+            result.put(projectPath, Collections.unmodifiableMap(parsedPackages));
+        }
+        return result;
+    }
+
     static void validateKnownProject(String projectPath, Set<String> knownProjects, String source) {
         if (!knownProjects.isEmpty() && !knownProjects.contains(projectPath)) {
             throw new GradleException(source + ": references unknown Gradle project '" + projectPath + "'");

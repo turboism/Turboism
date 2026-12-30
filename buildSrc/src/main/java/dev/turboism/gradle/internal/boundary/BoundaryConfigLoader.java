@@ -6,6 +6,7 @@ import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.parseLega
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.parseLineRatchetMap;
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.parseNestedPackages;
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.parsePackageCycleBaselines;
+import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.parsePackageEdgeRatchets;
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.parsePluginLineRatchetMap;
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.parseScope;
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.parseStringToStringSetMap;
@@ -79,6 +80,7 @@ public final class BoundaryConfigLoader {
                 "runtimeTopPackages",
                 "moduleRatchets",
                 "packageCycleBaselines",
+                "packageEdgeRatchets",
                 "deployablePlugins",
                 "sharedPluginLibraries");
         for (String key : requiredKeys) {
@@ -198,6 +200,12 @@ public final class BoundaryConfigLoader {
                     source + ".packageCycleBaselines");
         }
 
+        Map<String, Map<String, PackageCouplingRatchetChecker.PackageEdgeLimit>> packageEdgeRatchets = Map.of();
+        if (root.containsKey("packageEdgeRatchets")) {
+            packageEdgeRatchets = parsePackageEdgeRatchets(
+                    requireMap(root, "packageEdgeRatchets", source), knownProjects, source + ".packageEdgeRatchets");
+        }
+
         Map<String, SourceRatchetEvaluator.PluginLineRatchet> deployablePlugins = parsePluginLineRatchetMap(
                 requireMap(root, "deployablePlugins", source),
                 defaultMaxFileLines,
@@ -221,6 +229,7 @@ public final class BoundaryConfigLoader {
                 Collections.unmodifiableMap(runtimeTopPackages),
                 Collections.unmodifiableMap(moduleRatchets),
                 Collections.unmodifiableMap(packageCycleBaselines),
+                Collections.unmodifiableMap(packageEdgeRatchets),
                 Collections.unmodifiableMap(deployablePlugins),
                 Collections.unmodifiableMap(sharedPluginLibraries));
     }
@@ -490,6 +499,7 @@ public final class BoundaryConfigLoader {
      * @param runtimeTopPackages line-count ratchets per {@code :runtime} top-level package
      * @param moduleRatchets line-count ratchets per non-runtime, non-plugin production module
      * @param packageCycleBaselines strongly connected component baselines per core module
+     * @param packageEdgeRatchets per-package cross-package edge-count ratchets per core module
      * @param deployablePlugins per-file line ratchets per deployable plugin project path
      * @param sharedPluginLibraries per-file line ratchets per shared plugin library project path
      */
@@ -500,6 +510,7 @@ public final class BoundaryConfigLoader {
             Map<String, SourceRatchetEvaluator.LineRatchet> runtimeTopPackages,
             Map<String, SourceRatchetEvaluator.LineRatchet> moduleRatchets,
             Map<String, List<List<String>>> packageCycleBaselines,
+            Map<String, Map<String, PackageCouplingRatchetChecker.PackageEdgeLimit>> packageEdgeRatchets,
             Map<String, SourceRatchetEvaluator.PluginLineRatchet> deployablePlugins,
             Map<String, SourceRatchetEvaluator.PluginLineRatchet> sharedPluginLibraries) {}
 

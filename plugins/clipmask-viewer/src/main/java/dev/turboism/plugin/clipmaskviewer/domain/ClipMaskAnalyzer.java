@@ -5,8 +5,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -117,19 +119,199 @@ public final class ClipMaskAnalyzer {
      * @return the count order conflicts
      */
     public static int countOrderConflicts(final List<ClipMaskRecord> records) {
-        final Map<String, List<ClipMaskRecord>> dupes = groupByUnorderedMaskSet(records);
-        int count = 0;
-        for (List<ClipMaskRecord> bucket : dupes.values()) {
-            if (bucket.size() < 2) {
+        return buildNormalizationPlan(records).affectedCount();
+    }
+
+    /**
+     * Finds all suspected duplicate buckets that contain at least one ArtMesh whose mask order
+     * differs from the bucket's canonical order (the first member's {@code orderedMaskGuids}).
+     *
+     * @param records the clip-mask records
+     * @return immutable list of order-conflict groups in first-seen bucket order
+     */
+    public static List<OrderConflictGroup> findOrderConflictGroups(final List<ClipMaskRecord> records) {
+        return findOrderConflictGroups(groupByUnorderedMaskSet(records));
+    }
+
+    /**
+     * Finds all order-conflict groups from precomputed duplicate buckets.
+     *
+     * @param duplicateBuckets buckets produced by {@link #groupByUnorderedMaskSet(List)}
+     * @return immutable list of order-conflict groups in bucket iteration order
+     */
+    public static List<OrderConflictGroup> findOrderConflictGroups(
+            final Map<String, List<ClipMaskRecord>> duplicateBuckets) {
+        if (duplicateBuckets == null || duplicateBuckets.isEmpty()) {
+            return List.of();
+        }
+        final List<OrderConflictGroup> groups = new ArrayList<>();
+        for (Map.Entry<String, List<ClipMaskRecord>> entry : duplicateBuckets.entrySet()) {
+            final List<ClipMaskRecord> bucket = entry.getValue();
+            if (bucket == null || bucket.size() < 2) {
                 continue;
             }
-            final List<String> first = bucket.get(0).orderedMaskGuids();
-            for (int i = 1; i < bucket.size(); i++) {
-                if (!bucket.get(i).orderedMaskGuids().equals(first)) {
-                    count++;
+            final ClipMaskRecord anchor = bucket.get(0);
+            final List<String> canonical = anchor.orderedMaskGuids();
+            final List<ClipMaskRecord> conflicting = new ArrayList<>();
+            for (int index = 1; index < bucket.size(); index++) {
+                final ClipMaskRecord member = bucket.get(index);
+                if (!member.orderedMaskGuids().equals(canonical)) {
+                    conflicting.add(member);
                 }
             }
+            if (!conflicting.isEmpty()) {
+                groups.add(new OrderConflictGroup(entry.getKey(), anchor.inverted(), canonical, bucket, conflicting));
+            }
         }
-        return count;
+        return List.copyOf(groups);
+    }
+
+    /**
+     * Builds an immutable order-normalization plan for all order-conflicting ArtMeshes.
+     *
+     * @param records the clip-mask records
+     * @return the normalization plan
+     */
+    public static NormalizationPlan buildNormalizationPlan(final List<ClipMaskRecord> records) {
+        return buildNormalizationPlan(groupByUnorderedMaskSet(records));
+    }
+
+    /**
+     * Builds an immutable order-normalization plan from precomputed duplicate buckets.
+     *
+     * @param duplicateBuckets buckets produced by {@link #groupByUnorderedMaskSet(List)}
+     * @return the normalization plan
+     */
+    public static NormalizationPlan buildNormalizationPlan(final Map<String, List<ClipMaskRecord>> duplicateBuckets) {
+        final List<OrderConflictGroup> conflictGroups = findOrderConflictGroups(duplicateBuckets);
+        if (conflictGroups.isEmpty()) {
+            return NormalizationPlan.empty();
+        }
+        final List<NormalizationEntry> entries = new ArrayList<>();
+        for (OrderConflictGroup group : conflictGroups) {
+            for (ClipMaskRecord target : group.conflictingMembers()) {
+                entries.add(new NormalizationEntry(target, group.canonicalMaskGuids()));
+            }
+        }
+        return new NormalizationPlan(conflictGroups, entries);
+    }
+
+    /**
+     * One unordered mask-set bucket whose members disagree on mask order.
+     *
+     * @param bucketKey key from {@link #groupByUnorderedMaskSet(List)}
+     * @param inverted whether all members in this bucket use inverted masks
+     * @param canonicalMaskGuids canonical mask GUID order chosen from the bucket's anchor record
+     * @param members all ArtMeshes sharing this unordered mask set (size &gt;= 2)
+     * @param conflictingMembers only the members whose current order differs from {@code canonicalMaskGuids}
+     */
+    public record OrderConflictGroup(
+            String bucketKey,
+            boolean inverted,
+            List<String> canonicalMaskGuids,
+            List<ClipMaskRecord> members,
+            List<ClipMaskRecord> conflictingMembers) {
+        /**
+         * Creates a validated {@code OrderConflictGroup}.
+         *
+         * @param bucketKey key from {@link #groupByUnorderedMaskSet(List)}
+         * @param inverted whether all members in this bucket use inverted masks
+         * @param canonicalMaskGuids canonical mask GUID order chosen from the bucket's anchor
+         * @param members all ArtMeshes sharing this unordered mask set
+         * @param conflictingMembers only the members whose order differs from canonical
+         */
+        public OrderConflictGroup {
+            bucketKey = Objects.requireNonNull(bucketKey, "bucketKey");
+            canonicalMaskGuids = List.copyOf(Objects.requireNonNull(canonicalMaskGuids, "canonicalMaskGuids"));
+            members = List.copyOf(Objects.requireNonNull(members, "members"));
+            conflictingMembers = List.copyOf(Objects.requireNonNull(conflictingMembers, "conflictingMembers"));
+        }
+    }
+
+    /**
+     * One ArtMesh update required to align its mask order with its conflict bucket's canonical order.
+     *
+     * @param target the ArtMesh record to update
+     * @param canonicalMaskGuids the target canonical mask GUID order
+     */
+    public record NormalizationEntry(ClipMaskRecord target, List<String> canonicalMaskGuids) {
+        /**
+         * Creates a validated {@code NormalizationEntry}.
+         *
+         * @param target the ArtMesh record to update
+         * @param canonicalMaskGuids the target canonical mask GUID order
+         */
+        public NormalizationEntry {
+            target = Objects.requireNonNull(target, "target");
+            canonicalMaskGuids = List.copyOf(Objects.requireNonNull(canonicalMaskGuids, "canonicalMaskGuids"));
+        }
+    }
+
+    /**
+     * Complete immutable plan describing all order-conflict groups and the ArtMesh updates needed
+     * to unify them.
+     *
+     * @param conflictGroups all buckets with order conflicts
+     * @param entries all ArtMesh updates required to eliminate order conflicts
+     */
+    public record NormalizationPlan(List<OrderConflictGroup> conflictGroups, List<NormalizationEntry> entries) {
+        /**
+         * Creates a validated {@code NormalizationPlan}.
+         *
+         * @param conflictGroups all buckets with order conflicts
+         * @param entries all ArtMesh updates required to eliminate order conflicts
+         */
+        public NormalizationPlan {
+            conflictGroups = List.copyOf(Objects.requireNonNull(conflictGroups, "conflictGroups"));
+            entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
+        }
+
+        /** @return an empty normalization plan with no conflicts or updates */
+        public static NormalizationPlan empty() {
+            return new NormalizationPlan(List.of(), List.of());
+        }
+
+        /** @return {@code true} when no ArtMeshes require normalization */
+        public boolean isEmpty() {
+            return entries.isEmpty();
+        }
+
+        /** @return number of ArtMeshes whose mask order will be updated */
+        public int affectedCount() {
+            return entries.size();
+        }
+
+        /**
+         * @return all distinct ArtMesh records participating in any order-conflict group, in
+         *     first-seen order
+         */
+        public List<ClipMaskRecord> allConflictMembers() {
+            if (conflictGroups.isEmpty()) {
+                return List.of();
+            }
+            final Map<String, ClipMaskRecord> distinct = new LinkedHashMap<>();
+            for (OrderConflictGroup group : conflictGroups) {
+                for (ClipMaskRecord member : group.members()) {
+                    distinct.putIfAbsent(member.guid(), member);
+                }
+            }
+            return List.copyOf(distinct.values());
+        }
+
+        /**
+         * @return distinct GUIDs of all ArtMeshes participating in any order-conflict group
+         */
+        public Set<String> allConflictMemberGuids() {
+            if (conflictGroups.isEmpty()) {
+                return Set.of();
+            }
+            final Set<String> guids = new LinkedHashSet<>();
+            for (OrderConflictGroup group : conflictGroups) {
+                for (ClipMaskRecord member : group.members()) {
+                    guids.add(member.guid());
+                }
+            }
+            return Set.copyOf(guids);
+        }
     }
 }
