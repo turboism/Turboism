@@ -5,7 +5,7 @@ from __future__ import annotations
 import io
 import threading
 import weakref
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -27,10 +27,23 @@ from ._runtime_streams_tx import (
     SdkFuture,
 )
 from ._runtime_transport_callbacks import (
-    _BridgeCallbacksMixin,
+    _clear_owner_phase,
+    _dispatch_callback_frame,
+    _ensure_async_callback_pool_unlocked,
+    _ensure_sync_callback_pool_unlocked,
+    _handle_callback_frame,
+    _handle_callback_release_frame,
     _OwnerCallbackMailbox,
+    _register_callback,
+    _register_callback_object,
+    _release_callback,
+    _release_callbacks,
+    _release_owner_callbacks,
+    _release_owner_phase_callbacks,
+    _set_owner_phase,
+    _shutdown_callback_executors,
 )
-from ._runtime_transport_codec import _BridgeCodecMixin
+from ._runtime_transport_codec import _from_wire, _to_wire
 from ._runtime_wire import (
     _MAX_REUSABLE_SEND_BUF_BYTES,
     _PACK_INTO_U32,
@@ -41,7 +54,7 @@ from ._runtime_wire import (
 )
 
 
-class BridgeConnection(_BridgeCodecMixin, _BridgeCallbacksMixin):
+class BridgeConnection:
     """Multiplexed full-duplex MessagePack frame client connected to the host JVM gateway."""
 
     def __init__(self, reader: io.BufferedReader, writer: io.BufferedWriter) -> None:
@@ -472,3 +485,86 @@ class BridgeConnection(_BridgeCodecMixin, _BridgeCallbacksMixin):
             for fut in pending_futs:
                 fut._complete_err(close_err)
             self._shutdown_callback_executors()
+
+    def to_wire(self, val: Any) -> Any:
+        """Convert a Python SDK value into its Bridge Protocol v2 wire representation."""
+        return _to_wire(self, val)
+
+    def from_wire(self, raw: Any) -> Any:
+        """Convert a Bridge Protocol v2 wire value back into a Python SDK object or primitive."""
+        return _from_wire(self, raw)
+
+    def register_callback(
+        self, fn: Any, owner_id: str | None = None, phase: str | None = None
+    ) -> int:
+        """Register a Python callable as a host-invokable callback and return its numeric ID."""
+        return _register_callback(self, fn, owner_id=owner_id, phase=phase)
+
+    def _set_owner_phase(self, owner_id: str | None, phase: str | None) -> None:
+        _set_owner_phase(self, owner_id, phase)
+
+    def _clear_owner_phase(self, owner_id: str | None) -> None:
+        _clear_owner_phase(self, owner_id)
+
+    def _release_callback(
+        self,
+        callback_id: int,
+        *,
+        expected_owner: str | None = None,
+        enforce_owner: bool = False,
+    ) -> bool:
+        return _release_callback(
+            self, callback_id, expected_owner=expected_owner, enforce_owner=enforce_owner
+        )
+
+    def release_callback(self, callback_id: int) -> bool:
+        """Idempotently unregister a single callback ID and prune its owner/phase index entries."""
+        return self._release_callback(callback_id)
+
+    def _release_callbacks(
+        self,
+        callback_ids: Iterable[int],
+        *,
+        expected_owner: str | None = None,
+        enforce_owner: bool = False,
+    ) -> int:
+        return _release_callbacks(
+            self, callback_ids, expected_owner=expected_owner, enforce_owner=enforce_owner
+        )
+
+    def release_callbacks(self, callback_ids: Iterable[int]) -> int:
+        """Idempotently unregister multiple callback IDs and return the number removed."""
+        return self._release_callbacks(callback_ids)
+
+    def release_owner_phase_callbacks(self, owner_id: str | None, phase: str | None) -> int:
+        """Unregister all callbacks owned by ``(owner_id, phase)`` and return the number removed."""
+        return _release_owner_phase_callbacks(self, owner_id, phase)
+
+    def release_owner_callbacks(self, owner_id: str | None) -> int:
+        """Unregister all callbacks owned by ``owner_id`` and return the number removed."""
+        return _release_owner_callbacks(self, owner_id)
+
+    def _register_callback_object(self, val: Any) -> dict[str, int]:
+        return _register_callback_object(self, val)
+
+    def _ensure_async_callback_pool_unlocked(self) -> ThreadPoolExecutor:
+        return _ensure_async_callback_pool_unlocked(self)
+
+    def _ensure_sync_callback_pool_unlocked(self) -> ThreadPoolExecutor:
+        return _ensure_sync_callback_pool_unlocked(self)
+
+    def _dispatch_callback_frame(self, frame: dict[str, Any]) -> None:
+        _dispatch_callback_frame(self, frame)
+
+    def _shutdown_callback_executors(self) -> None:
+        _shutdown_callback_executors(self)
+
+    def _handle_callback_release_frame(self, frame: dict[str, Any]) -> None:
+        _handle_callback_release_frame(self, frame)
+
+    def _handle_callback_frame(
+        self,
+        frame: dict[str, Any],
+        resolved: tuple[Any, str | None, str | None] | None = None,
+    ) -> None:
+        _handle_callback_frame(self, frame, resolved=resolved)

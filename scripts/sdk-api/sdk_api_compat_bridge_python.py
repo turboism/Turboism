@@ -413,13 +413,12 @@ def _extract_python_received_frames(tree: ast.Module) -> dict[str, list[str]]:
         if keys:
             bucket.update(keys)
 
-    func_by_name: dict[str, ast.FunctionDef] = {}
+    funcs_by_name: dict[str, list[ast.FunctionDef]] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef):
-            func_by_name[node.name] = node
+            funcs_by_name.setdefault(node.name, []).append(node)
 
-    dispatch_fn = func_by_name.get("dispatch_loop")
-    if dispatch_fn is not None:
+    for dispatch_fn in funcs_by_name.get("dispatch_loop", ()):
         for inner in ast.walk(dispatch_fn):
             if isinstance(inner, ast.If):
                 matched = _matched_ftypes_from_test(inner.test)
@@ -437,16 +436,15 @@ def _extract_python_received_frames(tree: ast.Module) -> dict[str, list[str]]:
         "_handle_future_done_frame": "FUT_DONE",
     }
     for fn_name, ftype in handler_frame_map.items():
-        fn_node = func_by_name.get(fn_name)
-        if fn_node is not None and ftype in received_reads:
-            received_reads[ftype] |= _collect_python_dict_reads(fn_node, {"frame"})
+        if ftype in received_reads:
+            for fn_node in funcs_by_name.get(fn_name, ()):
+                received_reads[ftype] |= _collect_python_dict_reads(fn_node, {"frame"})
 
-    request_fn = func_by_name.get("request")
-    if request_fn is not None and "RES" in received_reads:
-        received_reads["RES"] |= _collect_python_dict_reads(request_fn, {"resp"})
+    if "RES" in received_reads:
+        for request_fn in funcs_by_name.get("request", ()):
+            received_reads["RES"] |= _collect_python_dict_reads(request_fn, {"resp"})
 
-    pl_fn = func_by_name.get("execute_plugin_lifecycle")
-    if pl_fn is not None:
+    for pl_fn in funcs_by_name.get("execute_plugin_lifecycle", ()):
         # Collect top-level reads (before the try/if branches) and branch-specific reads.
         common_pl_keys: set[str] = set()
         for stmt in pl_fn.body:
