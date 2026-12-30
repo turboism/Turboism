@@ -24,10 +24,9 @@ import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
-import java.lang.invoke.MethodType;
-import java.lang.reflect.Method;
+import dev.turboism.mapping.verification.HostBindingTable;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -43,9 +42,17 @@ import java.util.Set;
  * contract table and its dependency-body proof. It requires Java 17 or newer.</p>
  */
 public final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInstaller {
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
-    private static final String HOST_HELPER_OVERLOAD_METHOD = hostSymbol("helperOverloadMethod");
-
+    private static final HostBindingTable.Table BINDINGS = HostBindingTable.load("warp-position-projection");
+    private static final List<String> DEPENDENCY_BINDING_KEYS = List.of(
+            "getPositions",
+            "getSource",
+            "getSourceCubism",
+            "getAllPointRef",
+            "refsGetPos",
+            "vectorSetX",
+            "vectorSetY",
+            "helperInterpolate",
+            "helperInterpolateLegacy");
     private static final String HOST_REFS_ACCESSOR_METHOD = hostSymbol("refsAccessorMethod");
     /** Policy kill-switch identifier for this hook. */
     public static final String HOOK_ID = "cubism.warp-position-projection";
@@ -125,71 +132,24 @@ public final class VerifiedWarpPositionProjectionInstaller implements VerifiedHo
         final ClassLoader loader = context.hostLoader();
         final var instrumentation = context.instrumentation();
         final Set<Class<?>> targets = new LinkedHashSet<>();
-        final Class<?> form =
-                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, WarpPositionProjectionTarget.FORM_OWNER);
-        final Class<?> vector =
-                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, WarpPositionProjectionTarget.VECTOR_OWNER);
-        final Class<?> refs =
-                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, WarpPositionProjectionTarget.REFS_OWNER);
-        final Class<?> helper =
-                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, WarpPositionProjectionTarget.HELPER_OWNER);
-        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, form);
-        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, vector);
-        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, refs);
-        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, helper);
-        if (form != null) {
-            addMethodOwner(targets, instrumentation, form, "getPositions");
-            addMethodOwner(targets, instrumentation, form, "getSource");
-            addMethodOwner(targets, instrumentation, form, "get_source$cubism");
-            addMethodOwner(targets, instrumentation, form, "getAllPointRef");
-        }
-        if (refs != null) {
-            addMethodOwner(targets, instrumentation, refs, "getPos");
-        }
-        if (vector != null) {
-            addMethodOwner(targets, instrumentation, vector, "setX", float.class);
-            addMethodOwner(targets, instrumentation, vector, "setY", float.class);
-        }
-        if (helper != null && vector != null) {
-            addMethodOwner(
-                    targets,
-                    instrumentation,
-                    helper,
-                    HOST_HELPER_OVERLOAD_METHOD,
-                    float[].class,
-                    int.class,
-                    int.class,
-                    vector,
-                    int.class,
-                    Object.class);
-            addMethodOwner(
-                    targets,
-                    instrumentation,
-                    helper,
-                    HOST_HELPER_OVERLOAD_METHOD,
-                    float[].class,
-                    int.class,
-                    int.class,
-                    vector);
+        addPrecapture(targets, instrumentation, loader, WarpPositionProjectionTarget.FORM_OWNER);
+        addPrecapture(targets, instrumentation, loader, WarpPositionProjectionTarget.VECTOR_OWNER);
+        addPrecapture(targets, instrumentation, loader, WarpPositionProjectionTarget.REFS_OWNER);
+        addPrecapture(targets, instrumentation, loader, WarpPositionProjectionTarget.HELPER_OWNER);
+        for (final String bindingKey : DEPENDENCY_BINDING_KEYS) {
+            final String owner = BINDINGS.bindingCandidates(bindingKey).get(0).owner();
+            addPrecapture(targets, instrumentation, loader, owner);
         }
         return targets;
     }
 
-    private static void addMethodOwner(
+    private static void addPrecapture(
             final Collection<Class<?>> targets,
             final java.lang.instrument.Instrumentation instrumentation,
-            final Class<?> type,
-            final String methodName,
-            final Class<?>... parameterTypes) {
-        try {
-            VerifiedHookInstallerSupport.addPrecaptureClass(
-                    targets,
-                    instrumentation,
-                    HostHandleBinder.publicMethod(type, methodName, parameterTypes)
-                            .getDeclaringClass());
-        } catch (NoSuchMethodException | LinkageError ignored) {
-            // Bind handles missing methods fail-closed.
-        }
+            final ClassLoader loader,
+            final String internalName) {
+        VerifiedHookInstallerSupport.addPrecaptureClass(
+                targets, instrumentation, VerifiedHookInstallerSupport.loadClassForPrecapture(loader, internalName));
     }
 
     private static Class<?> load(final InstallContext context, final String internalName) throws Exception {
@@ -211,10 +171,6 @@ public final class VerifiedWarpPositionProjectionInstaller implements VerifiedHo
         }
         final WarpPositionProjectionTransformer transformer = new WarpPositionProjectionTransformer(
                 source.loader(), source.artifact(), referenceBytes, composedShape);
-        final Class<?> form = HostClassCache.load(
-                source.loader(),
-                VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.FORM_OWNER),
-                false);
         final Class<?> vector = HostClassCache.load(
                 source.loader(),
                 VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.VECTOR_OWNER),
@@ -223,33 +179,15 @@ public final class VerifiedWarpPositionProjectionInstaller implements VerifiedHo
                 source.loader(),
                 VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.REFS_OWNER),
                 false);
-        final Class<?> helper = HostClassCache.load(
-                source.loader(),
-                VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.HELPER_OWNER),
-                false);
-        final Method[] methods = new Method[] {
-            HostHandleBinder.publicMethod(form, hostSymbol("warpDeformerForm.getPositions")),
-            HostHandleBinder.publicMethod(form, hostSymbol("warpDeformerForm.getSource")),
-            HostHandleBinder.publicMethod(form, hostSymbol("form.getSourceCubism")),
-            HostHandleBinder.publicMethod(form, hostSymbol("warpDeformerForm.getAllPointRef")),
-            HostHandleBinder.publicMethod(refs, hostSymbol("pointRef.getPos")),
-            HostHandleBinder.publicMethod(vector, hostSymbol("gVector2.setX"), float.class),
-            HostHandleBinder.publicMethod(vector, hostSymbol("gVector2.setY"), float.class),
-            HostHandleBinder.publicMethod(
-                    helper,
-                    HOST_HELPER_OVERLOAD_METHOD,
-                    float[].class,
-                    int.class,
-                    int.class,
-                    vector,
-                    int.class,
-                    Object.class),
-            HostHandleBinder.publicMethod(
-                    helper, HOST_HELPER_OVERLOAD_METHOD, float[].class, int.class, int.class, vector)
-        };
+        record DeclaredMethod(Class<?> owner, String name, String descriptor) {}
+        final List<DeclaredMethod> methods = new ArrayList<>(DEPENDENCY_BINDING_KEYS.size());
         final Set<Class<?>> dependencyOwners = new LinkedHashSet<>();
-        for (final Method method : methods) {
-            final Class<?> owner = method.getDeclaringClass();
+        for (final String bindingKey : DEPENDENCY_BINDING_KEYS) {
+            final HostBindingTable.BindingSpec candidate =
+                    BINDINGS.bindingCandidates(bindingKey).get(0);
+            final Class<?> owner = HostClassCache.load(
+                    source.loader(), VerifiedHookInstallerSupport.toBinaryName(candidate.owner()), false);
+            methods.add(new DeclaredMethod(owner, candidate.member(), candidate.descriptor()));
             if (dependencyOwners.add(owner)) {
                 VerifiedHookInstallerSupport.attestClassSource(
                         owner, source.loader(), source.artifact(), "warp dependency loader/source mismatch");
@@ -269,31 +207,25 @@ public final class VerifiedWarpPositionProjectionInstaller implements VerifiedHo
                 "warp dependency unmodifiable",
                 "warp dependency inspection absent",
                 null));
-        for (final Method method : methods) {
-            final Class<?> owner = method.getDeclaringClass();
-            verifyMethod(
-                    source,
-                    owner,
-                    method.getName(),
-                    MethodType.methodType(method.getReturnType(), method.getParameterTypes())
-                            .descriptorString(),
-                    observed);
+        for (final DeclaredMethod method : methods) {
+            verifyMethod(source, method.owner(), method.name(), method.descriptor(), observed);
         }
         verifyMethod(source, vector, "<init>", "(FF)V", observed);
         verifyMethod(source, vector, "<init>", "()V", observed);
-        final Class<?> origin = HostHandleBinder.publicMethod(form, hostSymbol("warpDeformerForm.getSource"))
-                .getReturnType();
+        final String getSourceDesc =
+                BINDINGS.bindingCandidates("getSource").get(0).descriptor();
+        final String originDesc = getSourceDesc.substring(getSourceDesc.indexOf(')') + 1);
         verifyMethod(
                 source,
                 refs,
                 "<init>",
-                MethodType.methodType(void.class, origin, int.class, form).descriptorString(),
+                "(" + originDesc + "IL" + WarpPositionProjectionTarget.FORM_OWNER + ";)V",
                 observed);
         verifyMethod(
                 source,
                 refs,
                 HOST_REFS_ACCESSOR_METHOD,
-                MethodType.methodType(void.class, form).descriptorString(),
+                "(L" + WarpPositionProjectionTarget.FORM_OWNER + ";)V",
                 observed);
         verifyMethod(source, refs, HOST_REFS_ACCESSOR_METHOD, "()I", observed);
         contract.requireUnchanged(source.artifact());

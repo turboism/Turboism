@@ -531,18 +531,24 @@ final class AtlasTilePageCompositorTest {
         final Object modelImg = env.modelImageClass
                 .getConstructor(String.class, env.imgResClass)
                 .newInstance("shared-tile", imgRes);
-        env.texMgrClass.getMethod("put", Object.class, env.modelImageClass).invoke(texMgr, "shared-guid", modelImg);
+        final Object sharedGuid = env.guidClass.getConstructor().newInstance();
+        env.texMgrClass.getMethod("put", env.guidClass, env.modelImageClass).invoke(texMgr, sharedGuid, modelImg);
 
         final List<Object> pages = new ArrayList<>();
         for (int p = 0; p < 3; p++) {
             final Object cAffine = env.affineClass
                     .getConstructor(AffineTransform.class)
                     .newInstance(AffineTransform.getTranslateInstance(p * 40, 0));
-            final Object entry =
-                    env.entryClass.getConstructor(Object.class, env.affineClass).newInstance("shared-guid", cAffine);
+            final Object entry = env.entryClass
+                    .getConstructor(env.guidClass, env.affineClass)
+                    .newInstance(sharedGuid, cAffine);
+            @SuppressWarnings("unchecked")
+            final List<Object> pageEntries =
+                    (List<Object>) env.arrayListClass.getConstructor().newInstance();
+            pageEntries.add(entry);
             pages.add(env.atlasClass
-                    .getConstructor(String.class, int.class, int.class, env.modelSourceClass, List.class)
-                    .newInstance("p-" + p, 256, 256, modelSource, List.of(entry)));
+                    .getConstructor(String.class, int.class, int.class, env.modelSourceClass, env.arrayListClass)
+                    .newInstance("p-" + p, 256, 256, modelSource, pageEntries));
         }
 
         final AtlasTilePageCompositor.PrewarmCache cache = AtlasTilePageCompositor.newPrewarmCache();
@@ -629,6 +635,8 @@ final class AtlasTilePageCompositorTest {
         private final Class<?> writableClass;
         private final Class<?> colorTypeClass;
         private final Class<?> affineClass;
+        private final Class<?> guidClass;
+        private final Class<?> arrayListClass;
         private final Class<?> entryClass;
         private final Class<?> gClass;
         private final Object gInstance;
@@ -643,6 +651,8 @@ final class AtlasTilePageCompositorTest {
             this.writableClass = loader.loadClass("com.live2d.graphics.CWritableImage");
             this.colorTypeClass = loader.loadClass("com.live2d.graphics.n");
             this.affineClass = loader.loadClass("com.live2d.type.CAffine");
+            this.guidClass = loader.loadClass("com.live2d.type.CModelImageGuid");
+            this.arrayListClass = loader.loadClass("com.live2d.type.CArrayList");
             this.entryClass =
                     loader.loadClass("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas$ModelImageEntry");
             this.gClass = loader.loadClass("com.live2d.util.f.g");
@@ -656,10 +666,12 @@ final class AtlasTilePageCompositorTest {
             classes.put("jp.noids.graphics.h", genHookedEdgeFillH());
             classes.put("jp.noids.util.UtCache", loadFixtureBytes("jp/noids/util/UtCache.class"));
             classes.put("com.live2d.type.CAffine", genCAffine());
+            classes.put("com.live2d.type.CModelImageGuid", genCModelImageGuid());
+            classes.put("com.live2d.type.CArrayList", genCArrayList());
             classes.put("com.live2d.graphics.CImage", genCImage());
             classes.put("com.live2d.graphics.CWritableImage", genCWritableImage());
             classes.put("com.live2d.graphics.CImageResource", genCImageResource());
-            classes.put("com.live2d.ui.g.a", genUiGraphics());
+            classes.put("com.live2d.ui.g", genUiGraphics());
             classes.put("com.live2d.util.a.a", genProgress());
             classes.put("com.live2d.util.a.a$a", genProgressCompanion());
             classes.put("com.live2d.cubism.doc.model.texture.modelImage.CModelImage", genCModelImage());
@@ -707,11 +719,12 @@ final class AtlasTilePageCompositorTest {
             final Object modelSource = modelSourceClass.getConstructor().newInstance();
             final Object texMgr =
                     modelSourceClass.getMethod("getTextureManager").invoke(modelSource);
-            final List<Object> entries = new ArrayList<>(specs.size());
+            @SuppressWarnings("unchecked")
+            final List<Object> entries =
+                    (List<Object>) arrayListClass.getConstructor().newInstance();
             final Map<BufferedImage, Object> writableCache = new IdentityHashMap<>();
-            int guidSeq = 0;
             for (final TileSpec spec : specs) {
-                final String guid = "guid-" + (guidSeq++);
+                final Object guid = guidClass.getConstructor().newInstance();
                 Object srcWi = writableCache.get(spec.src);
                 if (srcWi == null) {
                     srcWi = writableClass.getConstructor(BufferedImage.class).newInstance(spec.src);
@@ -721,15 +734,15 @@ final class AtlasTilePageCompositorTest {
                 final Object modelImg = modelImageClass
                         .getConstructor(String.class, imgResClass)
                         .newInstance(spec.name, imgRes);
-                texMgrClass.getMethod("put", Object.class, modelImageClass).invoke(texMgr, guid, modelImg);
+                texMgrClass.getMethod("put", guidClass, modelImageClass).invoke(texMgr, guid, modelImg);
                 final Object cAffine =
                         affineClass.getConstructor(AffineTransform.class).newInstance(spec.transform);
                 final Object entry =
-                        entryClass.getConstructor(Object.class, affineClass).newInstance(guid, cAffine);
+                        entryClass.getConstructor(guidClass, affineClass).newInstance(guid, cAffine);
                 entries.add(entry);
             }
             return atlasClass
-                    .getConstructor(String.class, int.class, int.class, modelSourceClass, List.class)
+                    .getConstructor(String.class, int.class, int.class, modelSourceClass, arrayListClass)
                     .newInstance(name, w, h, modelSource, entries);
         }
 
@@ -850,6 +863,34 @@ final class AtlasTilePageCompositorTest {
             return cw.toByteArray();
         }
 
+        private static byte[] genCModelImageGuid() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(V17, ACC_PUBLIC, "com/live2d/type/CModelImageGuid", null, "java/lang/Object", null);
+            final MethodVisitor ctor = cw.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+            ctor.visitCode();
+            ctor.visitVarInsn(ALOAD, 0);
+            ctor.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            ctor.visitInsn(RETURN);
+            ctor.visitMaxs(0, 0);
+            ctor.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] genCArrayList() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+            cw.visit(V17, ACC_PUBLIC, "com/live2d/type/CArrayList", null, "java/util/ArrayList", null);
+            final MethodVisitor ctor = cw.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+            ctor.visitCode();
+            ctor.visitVarInsn(ALOAD, 0);
+            ctor.visitMethodInsn(INVOKESPECIAL, "java/util/ArrayList", "<init>", "()V", false);
+            ctor.visitInsn(RETURN);
+            ctor.visitMaxs(0, 0);
+            ctor.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
         private static byte[] genCImage() {
             final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
             cw.visit(V17, ACC_PUBLIC, "com/live2d/graphics/CImage", null, "java/lang/Object", null);
@@ -923,15 +964,15 @@ final class AtlasTilePageCompositorTest {
             mv.visitEnd();
 
             // getGraphics()
-            mv = cw.visitMethod(ACC_PUBLIC, "getGraphics", "()Lcom/live2d/ui/g/a;", null, null);
+            mv = cw.visitMethod(ACC_PUBLIC, "getGraphics", "()Lcom/live2d/ui/g;", null, null);
             mv.visitCode();
-            mv.visitTypeInsn(NEW, "com/live2d/ui/g/a");
+            mv.visitTypeInsn(NEW, "com/live2d/ui/g");
             mv.visitInsn(DUP);
             mv.visitVarInsn(ALOAD, 0);
             mv.visitFieldInsn(GETFIELD, "com/live2d/graphics/CWritableImage", "bi", "Ljava/awt/image/BufferedImage;");
             mv.visitMethodInsn(
                     INVOKEVIRTUAL, "java/awt/image/BufferedImage", "createGraphics", "()Ljava/awt/Graphics2D;", false);
-            mv.visitMethodInsn(INVOKESPECIAL, "com/live2d/ui/g/a", "<init>", "(Ljava/awt/Graphics2D;)V", false);
+            mv.visitMethodInsn(INVOKESPECIAL, "com/live2d/ui/g", "<init>", "(Ljava/awt/Graphics2D;)V", false);
             mv.visitInsn(ARETURN);
             mv.visitMaxs(0, 0);
             mv.visitEnd();
@@ -942,7 +983,7 @@ final class AtlasTilePageCompositorTest {
 
         private static byte[] genUiGraphics() {
             final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
-            cw.visit(V17, ACC_PUBLIC, "com/live2d/ui/g/a", null, "java/lang/Object", null);
+            cw.visit(V17, ACC_PUBLIC, "com/live2d/ui/g", null, "java/lang/Object", null);
             cw.visitField(ACC_PUBLIC | ACC_FINAL, "g2d", "Ljava/awt/Graphics2D;", null, null)
                     .visitEnd();
 
@@ -952,7 +993,7 @@ final class AtlasTilePageCompositorTest {
             mv.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
             mv.visitVarInsn(ALOAD, 0);
             mv.visitVarInsn(ALOAD, 1);
-            mv.visitFieldInsn(PUTFIELD, "com/live2d/ui/g/a", "g2d", "Ljava/awt/Graphics2D;");
+            mv.visitFieldInsn(PUTFIELD, "com/live2d/ui/g", "g2d", "Ljava/awt/Graphics2D;");
             mv.visitInsn(RETURN);
             mv.visitMaxs(0, 0);
             mv.visitEnd();
@@ -961,7 +1002,7 @@ final class AtlasTilePageCompositorTest {
             mv = cw.visitMethod(ACC_PUBLIC, "a", "()Ljava/awt/Graphics2D;", null, null);
             mv.visitCode();
             mv.visitVarInsn(ALOAD, 0);
-            mv.visitFieldInsn(GETFIELD, "com/live2d/ui/g/a", "g2d", "Ljava/awt/Graphics2D;");
+            mv.visitFieldInsn(GETFIELD, "com/live2d/ui/g", "g2d", "Ljava/awt/Graphics2D;");
             mv.visitInsn(ARETURN);
             mv.visitMaxs(0, 0);
             mv.visitEnd();
@@ -977,7 +1018,7 @@ final class AtlasTilePageCompositorTest {
             mv = cw.visitMethod(ACC_PUBLIC, "a", "(Lcom/live2d/type/CAffine;)V", null, null);
             mv.visitCode();
             mv.visitVarInsn(ALOAD, 0);
-            mv.visitFieldInsn(GETFIELD, "com/live2d/ui/g/a", "g2d", "Ljava/awt/Graphics2D;");
+            mv.visitFieldInsn(GETFIELD, "com/live2d/ui/g", "g2d", "Ljava/awt/Graphics2D;");
             mv.visitVarInsn(ALOAD, 1);
             mv.visitMethodInsn(
                     INVOKEVIRTUAL, "java/awt/Graphics2D", "setTransform", "(Ljava/awt/geom/AffineTransform;)V", false);
@@ -986,10 +1027,10 @@ final class AtlasTilePageCompositorTest {
             mv.visitEnd();
 
             // a(CImage, int, int)
-            mv = cw.visitMethod(ACC_PUBLIC, "a", "(Lcom/live2d/graphics/CImage;II)V", null, null);
+            mv = cw.visitMethod(ACC_PUBLIC, "a", "(Lcom/live2d/graphics/CImage;II)Z", null, null);
             mv.visitCode();
             mv.visitVarInsn(ALOAD, 0);
-            mv.visitFieldInsn(GETFIELD, "com/live2d/ui/g/a", "g2d", "Ljava/awt/Graphics2D;");
+            mv.visitFieldInsn(GETFIELD, "com/live2d/ui/g", "g2d", "Ljava/awt/Graphics2D;");
             mv.visitVarInsn(ALOAD, 1);
             mv.visitTypeInsn(CHECKCAST, "com/live2d/graphics/CWritableImage");
             mv.visitMethodInsn(
@@ -1007,8 +1048,7 @@ final class AtlasTilePageCompositorTest {
                     "drawImage",
                     "(Ljava/awt/Image;IILjava/awt/image/ImageObserver;)Z",
                     false);
-            mv.visitInsn(POP);
-            mv.visitInsn(RETURN);
+            mv.visitInsn(IRETURN);
             mv.visitMaxs(0, 0);
             mv.visitEnd();
 
@@ -1016,7 +1056,7 @@ final class AtlasTilePageCompositorTest {
             mv = cw.visitMethod(ACC_PUBLIC, "d", "()V", null, null);
             mv.visitCode();
             mv.visitVarInsn(ALOAD, 0);
-            mv.visitFieldInsn(GETFIELD, "com/live2d/ui/g/a", "g2d", "Ljava/awt/Graphics2D;");
+            mv.visitFieldInsn(GETFIELD, "com/live2d/ui/g", "g2d", "Ljava/awt/Graphics2D;");
             mv.visitMethodInsn(INVOKEVIRTUAL, "java/awt/Graphics2D", "dispose", "()V", false);
             mv.visitInsn(RETURN);
             mv.visitMaxs(0, 0);
@@ -1146,7 +1186,7 @@ final class AtlasTilePageCompositorTest {
             mv = cw.visitMethod(
                     ACC_PUBLIC,
                     "put",
-                    "(Ljava/lang/Object;Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;)V",
+                    "(Lcom/live2d/type/CModelImageGuid;Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;)V",
                     null,
                     null);
             mv.visitCode();
@@ -1169,7 +1209,7 @@ final class AtlasTilePageCompositorTest {
             mv = cw.visitMethod(
                     ACC_PUBLIC,
                     "getModelImage",
-                    "(Ljava/lang/Object;)Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;",
+                    "(Lcom/live2d/type/CModelImageGuid;)Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;",
                     null,
                     null);
             mv.visitCode();
@@ -1243,12 +1283,12 @@ final class AtlasTilePageCompositorTest {
                     null,
                     "java/lang/Object",
                     null);
-            cw.visitField(ACC_PUBLIC | ACC_FINAL, "guid", "Ljava/lang/Object;", null, null)
+            cw.visitField(ACC_PUBLIC | ACC_FINAL, "guid", "Lcom/live2d/type/CModelImageGuid;", null, null)
                     .visitEnd();
             cw.visitField(ACC_PUBLIC | ACC_FINAL, "tr", "Lcom/live2d/type/CAffine;", null, null)
                     .visitEnd();
-            MethodVisitor mv =
-                    cw.visitMethod(ACC_PUBLIC, "<init>", "(Ljava/lang/Object;Lcom/live2d/type/CAffine;)V", null, null);
+            MethodVisitor mv = cw.visitMethod(
+                    ACC_PUBLIC, "<init>", "(Lcom/live2d/type/CModelImageGuid;Lcom/live2d/type/CAffine;)V", null, null);
             mv.visitCode();
             mv.visitVarInsn(ALOAD, 0);
             mv.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
@@ -1258,7 +1298,7 @@ final class AtlasTilePageCompositorTest {
                     PUTFIELD,
                     "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas$ModelImageEntry",
                     "guid",
-                    "Ljava/lang/Object;");
+                    "Lcom/live2d/type/CModelImageGuid;");
             mv.visitVarInsn(ALOAD, 0);
             mv.visitVarInsn(ALOAD, 2);
             mv.visitFieldInsn(
@@ -1270,14 +1310,14 @@ final class AtlasTilePageCompositorTest {
             mv.visitMaxs(0, 0);
             mv.visitEnd();
 
-            mv = cw.visitMethod(ACC_PUBLIC, "getModelImageGuid", "()Ljava/lang/Object;", null, null);
+            mv = cw.visitMethod(ACC_PUBLIC, "getModelImageGuid", "()Lcom/live2d/type/CModelImageGuid;", null, null);
             mv.visitCode();
             mv.visitVarInsn(ALOAD, 0);
             mv.visitFieldInsn(
                     GETFIELD,
                     "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas$ModelImageEntry",
                     "guid",
-                    "Ljava/lang/Object;");
+                    "Lcom/live2d/type/CModelImageGuid;");
             mv.visitInsn(ARETURN);
             mv.visitMaxs(0, 0);
             mv.visitEnd();
@@ -1308,13 +1348,13 @@ final class AtlasTilePageCompositorTest {
             cw.visitField(ACC_PUBLIC | ACC_FINAL, "h", "I", null, null).visitEnd();
             cw.visitField(ACC_PUBLIC | ACC_FINAL, "src", "Lcom/live2d/cubism/doc/model/CModelSource;", null, null)
                     .visitEnd();
-            cw.visitField(ACC_PUBLIC | ACC_FINAL, "entries", "Ljava/util/List;", null, null)
+            cw.visitField(ACC_PUBLIC | ACC_FINAL, "entries", "Lcom/live2d/type/CArrayList;", null, null)
                     .visitEnd();
 
             MethodVisitor mv = cw.visitMethod(
                     ACC_PUBLIC,
                     "<init>",
-                    "(Ljava/lang/String;IILcom/live2d/cubism/doc/model/CModelSource;Ljava/util/List;)V",
+                    "(Ljava/lang/String;IILcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/type/CArrayList;)V",
                     null,
                     null);
             mv.visitCode();
@@ -1334,7 +1374,7 @@ final class AtlasTilePageCompositorTest {
             mv.visitFieldInsn(PUTFIELD, owner, "src", "Lcom/live2d/cubism/doc/model/CModelSource;");
             mv.visitVarInsn(ALOAD, 0);
             mv.visitVarInsn(ALOAD, 5);
-            mv.visitFieldInsn(PUTFIELD, owner, "entries", "Ljava/util/List;");
+            mv.visitFieldInsn(PUTFIELD, owner, "entries", "Lcom/live2d/type/CArrayList;");
             mv.visitInsn(RETURN);
             mv.visitMaxs(0, 0);
             mv.visitEnd();
@@ -1347,7 +1387,7 @@ final class AtlasTilePageCompositorTest {
                     "src",
                     "Lcom/live2d/cubism/doc/model/CModelSource;"
                 },
-                {"getModelImages", "()Ljava/util/List;", "entries", "Ljava/util/List;"}
+                {"getModelImages", "()Lcom/live2d/type/CArrayList;", "entries", "Lcom/live2d/type/CArrayList;"}
             }) {
                 mv = cw.visitMethod(ACC_PUBLIC, m[0], m[1], null, null);
                 mv.visitCode();
@@ -1459,11 +1499,11 @@ final class AtlasTilePageCompositorTest {
             mv.visitMaxs(0, 0);
             mv.visitEnd();
 
-            // a(CWritableImage dst, com.live2d.ui.g.a uiG, CWritableImage src, int x, int y, boolean edgeFill)
+            // a(CWritableImage dst, com.live2d.ui.g uiG, CWritableImage src, int x, int y, boolean edgeFill)
             mv = cw.visitMethod(
                     ACC_PUBLIC,
                     "a",
-                    "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/ui/g/a;Lcom/live2d/graphics/CWritableImage;IIZ)V",
+                    "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/ui/g;Lcom/live2d/graphics/CWritableImage;IIZ)V",
                     null,
                     null);
             mv.visitCode();
@@ -1476,7 +1516,7 @@ final class AtlasTilePageCompositorTest {
                     "()Ljava/awt/image/BufferedImage;",
                     false);
             mv.visitVarInsn(ALOAD, 2);
-            mv.visitMethodInsn(INVOKEVIRTUAL, "com/live2d/ui/g/a", "a", "()Ljava/awt/Graphics2D;", false);
+            mv.visitMethodInsn(INVOKEVIRTUAL, "com/live2d/ui/g", "a", "()Ljava/awt/Graphics2D;", false);
             mv.visitVarInsn(ALOAD, 3);
             mv.visitMethodInsn(
                     INVOKEVIRTUAL,

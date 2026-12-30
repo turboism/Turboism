@@ -38,6 +38,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
 
     @Override
     public boolean addParameterKey(final AddParameterKey request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("AddParameterKey", access -> {
             ops.require(
@@ -63,6 +64,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
 
     @Override
     public boolean deleteParameterKey(final DeleteParameterKey request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("DeleteParameterKey", access -> {
             ops.require(
@@ -130,6 +132,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
 
     @Override
     public boolean moveParameterKey(final MoveParameterKey request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("MoveParameterKey", access -> {
             ops.require(
@@ -213,6 +216,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
 
     @Override
     public List<ParameterKeyValues> parameterKeys(final GetParameterKeys request) throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("GetParameterKeys", access -> {
             ops.require(
@@ -240,6 +244,7 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
     @Override
     public List<ModelObjectId> objectsByParameterKeys(final GetObjectsByParameterKeys request)
             throws EditSessionException {
+        ops.requireAdmitting();
         Objects.requireNonNull(request, "request");
         return ops.dispatch("GetObjectsByParameterKeys", access -> {
             ops.require(

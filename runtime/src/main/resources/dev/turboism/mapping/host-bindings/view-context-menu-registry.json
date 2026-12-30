@@ -1,0 +1,170 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "strip": "@cubism.view.context.warpAltMirrorOwner",
+    "button": "@cubism.view.context.guiEntity.GToggleIconButtonEntity",
+    "iconButtonBase": "@cubism.view.context.guiEntity.AGSimpleIconButtonEntity",
+    "buttonBase": "@cubism.view.context.guiEntity.AGButtonEntity",
+    "iconSet": "@cubism.view.context.guiEntity.q",
+    "imageResource": "@graphics.CImageResource",
+    "rectF": "@graphics3d.type.GRectF",
+    "entity": "@graphics3d.entity.GEntity",
+    "entities": "@graphics3d.entity.Entities",
+    "sceneGraph": "@graphics3d.sceneGraph.GSceneGraph",
+    "function3": {
+      "default": "kotlin/jvm/functions/Function3",
+      "external": true
+    }
+  },
+  "bindings": {
+    "stripButtonFactory": {
+      "owner": "@class:strip",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/view/context/b/b;Ljava/lang/String;Lcom/live2d/type/CFont;Lcom/live2d/graphics3d/type/GRectF;ZZLcom/live2d/cubism/view/context/guiEntity/q;ILjava/lang/Object;)Lcom/live2d/cubism/view/context/guiEntity/GToggleIconButtonEntity;",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/a/b;Ljava/lang/String;Lcom/live2d/type/CFont;Lcom/live2d/graphics3d/type/GRectF;ZZLcom/live2d/cubism/view/context/guiEntity/q;ILjava/lang/Object;)Lcom/live2d/cubism/view/context/guiEntity/GToggleIconButtonEntity;"
+        }
+      }
+    },
+    "stripSceneGraph": {
+      "owner": "@class:strip",
+      "kind": "virtual",
+      "member": "e",
+      "descriptor": "()Lcom/live2d/graphics3d/sceneGraph/GSceneGraph;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "member": "d"
+        }
+      }
+    },
+    "stripGroupList": {
+      "owner": "@class:strip",
+      "kind": "getter",
+      "member": "H",
+      "descriptor": "Ljava/util/ArrayList;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "member": "E"
+        }
+      }
+    },
+    "newImageResource": {
+      "owner": "@class:imageResource",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(Ljava/awt/image/BufferedImage;Z)V"
+    },
+    "newIconSet": {
+      "owner": "@class:iconSet",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(Lcom/live2d/graphics/CImageResource;Lcom/live2d/graphics/CImageResource;Lcom/live2d/graphics/CImageResource;Lcom/live2d/graphics/CImageResource;Lcom/live2d/graphics/CImageResource;Lcom/live2d/graphics/CImageResource;Lcom/live2d/graphics/CImageResource;)V"
+    },
+    "buttonSetOnAction": {
+      "owner": "@class:button",
+      "kind": "virtual",
+      "member": "setOnAction",
+      "descriptor": "(Lkotlin/jvm/functions/Function3;)V"
+    },
+    "buttonSetButtonEnabled": {
+      "owner": "@class:buttonBase",
+      "kind": "virtual",
+      "member": "setButtonEnabled",
+      "descriptor": "(Z)V"
+    },
+    "buttonSetButtonSelected": {
+      "owner": "@class:buttonBase",
+      "kind": "virtual",
+      "member": "setButtonSelected",
+      "descriptor": "(Z)V"
+    },
+    "buttonSetSelected": {
+      "owner": "@class:iconButtonBase",
+      "kind": "virtual",
+      "member": "setSelected",
+      "descriptor": "(Lcom/live2d/graphics3d/entity/GEntity;)V"
+    },
+    "buttonGetRectOnComponent": {
+      "owner": "@class:buttonBase",
+      "kind": "virtual",
+      "member": "getRectOnComponent",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GRectF;"
+    },
+    "buttonSetBoundsOnComponent": {
+      "owner": "@class:iconButtonBase",
+      "kind": "virtual",
+      "member": "setBoundsOnComponent",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GRectF;F)V"
+    },
+    "newRectF": {
+      "owner": "@class:rectF",
+      "kind": "construct",
+      "member": "<init>",
+      "descriptor": "(FFFF)V"
+    },
+    "rectGetWidth": {
+      "owner": "@class:rectF",
+      "kind": "virtual",
+      "member": "getWidth",
+      "descriptor": "()F"
+    },
+    "rectGetHeight": {
+      "owner": "@class:rectF",
+      "kind": "virtual",
+      "member": "getHeight",
+      "descriptor": "()F"
+    },
+    "entitySetEnabled": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "setEnabled",
+      "descriptor": "(Z)V"
+    },
+    "entityGetParentEntity": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "getParentEntity",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+    },
+    "entityGetChildren": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "getChildren",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/Entities;"
+    },
+    "entityDispose": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "dispose",
+      "descriptor": "()V"
+    },
+    "sceneGraphGetObjectsOnComponent": {
+      "owner": "@class:sceneGraph",
+      "kind": "virtual",
+      "member": "getObjectsOnComponent",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+    },
+    "entitiesGetList": {
+      "owner": "@class:entities",
+      "kind": "virtual",
+      "member": "getList",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "entitiesAdd": {
+      "owner": "@class:entities",
+      "kind": "virtual",
+      "member": "add",
+      "descriptor": "(Lcom/live2d/graphics3d/entity/GEntity;I)V"
+    },
+    "entitiesRemove": {
+      "owner": "@class:entities",
+      "kind": "virtual",
+      "member": "remove",
+      "descriptor": "(Lcom/live2d/graphics3d/entity/GEntity;)V"
+    }
+  }
+}
