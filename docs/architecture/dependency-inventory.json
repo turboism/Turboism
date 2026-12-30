@@ -52,6 +52,18 @@
         ":testing:test-support"
       ]
     },
+    ":plugins:animation-curve-tools": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
     ":plugins:artmesh-mirror": {
       "annotationProcessor": [
         ":event-processor"
@@ -791,6 +803,14 @@
         "dev.turboism.plugin.acp.ui",
         "dev.turboism.plugin.acp.ui.controls",
         "dev.turboism.plugin.acp.ui.render"
+      ]
+    },
+    ":plugins:animation-curve-tools": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.animationcurvetools",
+        "dev.turboism.plugin.animationcurvetools.domain",
+        "dev.turboism.plugin.animationcurvetools.ui"
       ]
     },
     ":plugins:atlas-bitmask-nesting": {

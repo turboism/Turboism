@@ -452,6 +452,8 @@ final class McpHistoryCommandDomainTest {
                 defaultReq.baseType());
         assertFalse(defaultReq.ignoreLocked());
         assertFalse(defaultReq.ignoreInvisible());
+        assertFalse(defaultReq.blendMultiplyColor());
+        assertFalse(defaultReq.blendScreenColor());
         assertTrue(defaultReq.applyTopLeft());
         assertTrue(defaultReq.applyTopRight());
         assertTrue(defaultReq.applyBottomLeft());
@@ -463,6 +465,8 @@ final class McpHistoryCommandDomainTest {
         fullAutoBlendArgs.put("blendDeformer", true);
         fullAutoBlendArgs.put("blendOpacity", true);
         fullAutoBlendArgs.put("blendDrawOrder", false);
+        fullAutoBlendArgs.put("blendMultiplyColor", true);
+        fullAutoBlendArgs.put("blendScreenColor", true);
         fullAutoBlendArgs.put("parameter1Id", "ParamAngleX");
         fullAutoBlendArgs.put("parameter2Id", "ParamAngleY");
         fullAutoBlendArgs.put("applyTopLeft", true);
@@ -491,6 +495,23 @@ final class McpHistoryCommandDomainTest {
                 fullReq.baseType());
         assertTrue(fullReq.ignoreLocked());
         assertTrue(fullReq.ignoreInvisible());
+        assertTrue(fullReq.blendMultiplyColor());
+        assertTrue(fullReq.blendScreenColor());
+
+        final McpHistoryCommandDomain.ToolCallResult colorOnlyAutoBlend = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind", "auto_blend_4_corner",
+                        "blendMesh", false,
+                        "blendDeformer", false,
+                        "blendOpacity", false,
+                        "blendDrawOrder", false,
+                        "blendMultiplyColor", true));
+        assertFalse(colorOnlyAutoBlend.isError());
+        final var colorOnlyReq =
+                (dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest) commands.lastParameterized;
+        assertTrue(colorOnlyReq.blendMultiplyColor());
+        assertFalse(colorOnlyReq.blendScreenColor());
 
         final McpHistoryCommandDomain.ToolCallResult badScope = domain.call(
                 McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,

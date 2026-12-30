@@ -19,15 +19,13 @@ final class EditorRotationMorphAccess {
                     EditorRotationMorphState::authorize,
                     EditorRotationMorphState::new,
                     (target, base) -> {},
-                    (resolver, form, formInput) -> {
-                        resolver.invoke("cubism.editor-model.rotation-form.set-angle", form, formInput.angle());
-                        resolver.invoke("cubism.editor-model.rotation-form.set-origin-x", form, formInput.originX());
-                        resolver.invoke("cubism.editor-model.rotation-form.set-origin-y", form, formInput.originY());
-                        resolver.invoke("cubism.editor-model.rotation-form.set-scale", form, formInput.scale());
-                        resolver.invoke(
-                                "cubism.editor-model.rotation-form.set-reflect-x", form, formInput.reflectedX());
-                        resolver.invoke(
-                                "cubism.editor-model.rotation-form.set-reflect-y", form, formInput.reflectedY());
+                    (sites, form, formInput) -> {
+                        sites.rotationFormSetAngle().invoke(form, formInput.angle());
+                        sites.rotationFormSetOriginX().invoke(form, formInput.originX());
+                        sites.rotationFormSetOriginY().invoke(form, formInput.originY());
+                        sites.rotationFormSetScale().invoke(form, formInput.scale());
+                        sites.rotationFormSetReflectX().invoke(form, formInput.reflectedX());
+                        sites.rotationFormSetReflectY().invoke(form, formInput.reflectedY());
                     });
 
     static void create(

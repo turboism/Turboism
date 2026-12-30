@@ -118,6 +118,16 @@
         "message": "acp.ui.render must stay a leaf package without importing parent ui or sibling ui sub-packages"
       } ]
     },
+    ":plugins:animation-curve-tools": {
+      "rootPackage": "dev.turboism.plugin.animationcurvetools",
+      "allowedRootFiles": [ "AnimationCurveToolsPlugin.java" ],
+      "classifiedSubPackages": [ "domain", "ui" ],
+      "rules": [ {
+        "sourcePrefix": "domain/",
+        "forbiddenPrefixes": [ "ui/" ],
+        "message": "animationcurvetools.domain must not import ui"
+      } ]
+    },
     ":plugins:atlas-dalsoo-polygon": {
       "rootPackage": "dev.turboism.plugin.atlasdalsoo",
       "allowedRootFiles": [ "PolygonLayoutSettingsBinding.java", "TextureAtlasDalsooPlugin.java", "TextureAtlasPolygonAutoLayoutService.java" ],

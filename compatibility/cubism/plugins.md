@@ -11,6 +11,7 @@ When Cubism runs under a FREE licence, saving is subject to the FREE parameter-c
 | Plugin | Supported versions | Feature deltas | Real-host validation |
 |---|---|---|---|
 | `acp` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | host-verified 5.2.03, 5.3.02–5.3.03 |
+| `animation-curve-tools` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | — |
 | `artmesh-mirror` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | — |
 | `atlas-bitmask-nesting` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | — |
 | `atlas-dalsoo-polygon` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | host-verified 5.2.03, 5.3.02–5.3.03 |

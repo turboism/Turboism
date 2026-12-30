@@ -444,24 +444,27 @@ final class EditorDeformerKeyformSupport {
         if (!resolver.hasAlias("cubism.editor-model.morph-target.keyform-guid")) {
             return Set.of();
         }
-        Object set = resolver.invoke("cubism.editor-model.parameter-controllable.morph-target-set", source);
-        if (set == null) return Set.of();
-        Object rawTargets = resolver.invoke("cubism.editor-model.morph-target-set.morph-targets", set);
-        if (!(rawTargets instanceof List<?> targets) || targets.isEmpty()) return Set.of();
-        var guids = new HashSet<String>();
-        for (Object target : targets) {
-            Object nativeGuid = resolver.invoke("cubism.editor-model.morph-target.keyform-guid", target);
-            if (nativeGuid == null) continue;
-            Object value = resolver.invoke("cubism.editor-model.form-guid.value", nativeGuid);
-            if (value instanceof String text && !text.isBlank()) {
-                guids.add(text);
+        return EditorDeformerEvaluationSupport.withWarpSites(resolver, sites -> {
+            Object set = sites.parameterControllableMorphTargetSet().invoke(source);
+            if (set == null) return Set.of();
+            Object rawTargets = sites.morphTargetSetMorphTargets().invoke(set);
+            if (!(rawTargets instanceof List<?> targets) || targets.isEmpty()) return Set.of();
+            var guids = new HashSet<String>();
+            for (Object target : targets) {
+                Object nativeGuid = sites.morphTargetKeyformGuid().invoke(target);
+                if (nativeGuid == null) continue;
+                Object value = sites.formGuidValue().invoke(nativeGuid);
+                if (value instanceof String text && !text.isBlank()) {
+                    guids.add(text);
+                }
             }
-        }
-        return Set.copyOf(guids);
+            return Set.copyOf(guids);
+        });
     }
 
     private static void setOpacity(VerifiedMemberResolver resolver, Object form, float opacity) {
-        resolver.invoke("cubism.editor-model.deformer-form.set-opacity", form, opacity);
+        EditorDeformerEvaluationSupport.runWithWarpSites(
+                resolver, sites -> sites.deformerFormSetOpacity().invoke(form, opacity));
     }
 
     private static IllegalStateException stale(DeformerKeyformCodec<?, ?> codec) {

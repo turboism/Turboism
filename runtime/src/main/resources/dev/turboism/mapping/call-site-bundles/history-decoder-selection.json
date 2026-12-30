@@ -1,0 +1,50 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.editor.history.decoder",
+  "className": "GeneratedHistoryDecoderSelectionCallSites",
+  "description": "Lazily bound verified handles for SelectionUndoDecoder and NativeSelectionProjection.",
+  "strictAccessors": true,
+  "entries": {
+    "artMeshSelectionClass": {
+      "alias": "cubism.editor-history.semantic.art-mesh-selection.class",
+      "kind": "class",
+      "optional": true
+    },
+    "artMeshSelectionPointSelector": {
+      "alias": "cubism.editor-history.semantic.art-mesh-selection.point-selector",
+      "kind": "method",
+      "optional": true
+    },
+    "artMeshSelectionSource": {
+      "alias": "cubism.editor-history.semantic.art-mesh-selection.source",
+      "kind": "method",
+      "optional": true
+    },
+    "entryPostSelection": {
+      "alias": "cubism.editor-history.semantic.entry.post-selection",
+      "kind": "method",
+      "optional": true
+    },
+    "entryPreSelection": {
+      "alias": "cubism.editor-history.semantic.entry.pre-selection",
+      "kind": "method",
+      "optional": true
+    },
+    "selectionClass": {
+      "alias": "cubism.editor-history.semantic.selection.class",
+      "kind": "class",
+      "optional": true
+    },
+    "selectionSnapshotClass": {
+      "alias": "cubism.editor-history.semantic.selection-snapshot.class",
+      "kind": "class",
+      "optional": true
+    },
+    "selectionSnapshotCopyField": {
+      "alias": "cubism.editor-history.semantic.selection-snapshot.copy",
+      "kind": "field",
+      "optional": true
+    }
+  }
+}

@@ -1137,6 +1137,22 @@
         "descriptor": "(Lcom/live2d/core/IBlendable;F)V"
       } ]
     },
+    "cubism.doc.model.deformer.warp.bezier.CBezierGrid.a": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "kind": "field",
+        "name": "f",
+        "descriptor": "Z"
+      }, {
+        "kind": "method",
+        "name": "a",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/warp/bezier/CBezierGrid;"
+      }, {
+        "kind": "method",
+        "name": "getPos",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+      } ]
+    },
     "cubism.doc.model.deformer.warp.bezier.CBezierPt": {
       "expectedSuperName": "java/lang/Object",
       "requiredMembers": [ {
@@ -1855,6 +1871,14 @@
       "requiredMembers": [ {
         "memberKind": "method",
         "name": "getBezierCol",
+        "descriptor": "()I"
+      } ]
+    },
+    "cubism.doc.model.extension.warpBezier.WarpEditType": {
+      "expectedSuperName": "java/lang/Enum",
+      "requiredMembers": [ {
+        "kind": "method",
+        "name": "getSmoothLevel",
         "descriptor": "()I"
       } ]
     },
@@ -4790,6 +4814,14 @@
         "descriptor": "(F)V"
       } ]
     },
+    "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.b": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "()Lcom/live2d/ui/CWidget;"
+      } ]
+    },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.expr.OWExprSettingWidget": {
       "expectedSuperName": "com/live2d/ui/container/CSimplePane",
       "requiredMembers": [ {
@@ -5197,6 +5229,14 @@
         "memberKind": "method",
         "name": "getTreeAccess",
         "descriptor": "()Lcom/live2d/inspector/inspectorTree/a;"
+      } ]
+    },
+    "cubism.setting.AppSetting.WarpDeformer": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "kind": "method",
+        "name": "getCurrentWarpEditType",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/extension/warpBezier/WarpEditType;"
       } ]
     },
     "cubism.setting.P": {
@@ -6824,12 +6864,28 @@
         "descriptor": "()Lcom/live2d/graphics3d/type/GRectF;"
       } ]
     },
+    "cubism.view.context.guiEntity.AGSimpleIconButtonEntity": {
+      "expectedSuperName": "com/live2d/cubism/view/context/guiEntity/AGButtonEntity",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "setBoundsOnComponent",
+        "descriptor": "(Lcom/live2d/graphics3d/type/GRectF;F)V"
+      } ]
+    },
     "cubism.view.context.guiEntity.GMouseHandlerComponent": {
       "expectedSuperName": "com/live2d/graphics3d/component/GComponent",
       "requiredMembers": [ {
         "memberKind": "method",
         "name": "getTreeAccess",
         "descriptor": "()Lcom/live2d/inspector/inspectorTree/a;"
+      } ]
+    },
+    "cubism.view.context.guiEntity.GToggleIconButtonEntity": {
+      "expectedSuperName": "com/live2d/cubism/view/context/guiEntity/AGSimpleIconButtonEntity",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "setOnAction",
+        "descriptor": "(Lkotlin/jvm/functions/Function3;)V"
       } ]
     },
     "cubism.view.context.guiEntity.q": {
@@ -8803,6 +8859,14 @@
         "descriptor": "()Lcom/live2d/doc/selection/d;"
       } ]
     },
+    "doc.selection.ITransformBetweenLocalAndCanvas.a": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "kind": "method",
+        "name": "a",
+        "descriptor": "()Lcom/live2d/doc/selection/ITransformBetweenLocalAndCanvas;"
+      } ]
+    },
     "doc.selection.PointSelector": {
       "expectedSuperName": "java/lang/Object",
       "requiredMembers": [ {
@@ -8817,6 +8881,22 @@
         "memberKind": "method",
         "name": "transform",
         "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;I)Lcom/live2d/graphics3d/type/GVector2;"
+      } ]
+    },
+    "doc.selection.d.a": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "kind": "method",
+        "name": "a",
+        "descriptor": "()Lcom/live2d/doc/selection/d;"
+      } ]
+    },
+    "doc.selection.m": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "kind": "method",
+        "name": "a",
+        "descriptor": "()Lcom/live2d/doc/selection/IPointRef;"
       } ]
     },
     "doc.selection.o": {
@@ -9256,6 +9336,14 @@
         "memberKind": "method",
         "name": "addClippingMask",
         "descriptor": "(Lcom/live2d/graphics3d/entity/GEntity;)V"
+      } ]
+    },
+    "graphics3d.component.GComponent": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "getEntity",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
       } ]
     },
     "graphics3d.component.GGroupRenderer": {
@@ -23857,6 +23945,18 @@
         "memberKind": "method",
         "descriptor": "()I"
       },
+      "corePartGetOffscreenIndicesMethod": {
+        "kind": "member",
+        "owner": "com/live2d/sdk/cubism/core/CubismPartView",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
+      "corePartGetParentPartIndexMethod": {
+        "kind": "member",
+        "owner": "com/live2d/sdk/cubism/core/CubismPartView",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
       "fpsSupported": {
         "kind": "literal"
       },
@@ -23871,6 +23971,12 @@
         "owner": "@value:kotlinUnitClass",
         "memberKind": "field",
         "reason": "Kotlin stdlib kotlin.Unit.INSTANCE singleton field (external runtime, outside Cubism host JARs)"
+      },
+      "mainFrameSettingGetter": {
+        "kind": "member",
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer$LWViewerMainFrame",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/OWSettingWidget;"
       },
       "modelCanvasHeightGetter": {
         "owner": "@value:modelSdkClass",
@@ -23905,6 +24011,16 @@
           "name": "__rebelReload",
           "descriptor": "()V"
         } ]
+      },
+      "modelSettingStatisticsField": {
+        "owner": "@value:modelSettingClass",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/model/OWStatisticsSelectionWidget;"
+      },
+      "modelSettingStatisticsGetter": {
+        "owner": "@value:modelSettingClass",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/model/OWStatisticsSelectionWidget;"
       },
       "offscreenDepthSupported": {
         "kind": "literal"
@@ -24091,6 +24207,18 @@
           "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/modelSdk/OWData_ModelSDK;"
         } ]
       },
+      "settingHolderWidgetGetter": {
+        "kind": "member",
+        "owner": "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.b",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/ui/CWidget;"
+      },
+      "settingWidgetCurSettingGetter": {
+        "kind": "member",
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/OWSettingWidget",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/b;"
+      },
       "showFullModelSupported": {
         "kind": "literal"
       },
@@ -24121,6 +24249,12 @@
       },
       "translucentModeSupported": {
         "kind": "literal"
+      },
+      "viewerMainFrameGetter": {
+        "kind": "member",
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer$LWViewerMainFrame;"
       }
     },
     "ow-userdata.json": {

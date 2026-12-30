@@ -481,7 +481,12 @@ val checkVerificationSources by
             "compatibility/cubism/reviewed-releases.json",
             "scripts/preview/reviewed_host_artifacts.py",
             "scripts/turboism_dev/alias_vocabulary.py",
+            "scripts/turboism_dev/editor_model_manifest_renderer.py",
             "scripts/turboism_dev/json_io.py",
+            "scripts/turboism_dev/manifest_render_support.py",
+            "scripts/turboism_dev/manifest_renderer.py",
+            "scripts/turboism_dev/slice_catalog_renderer.py",
+            "scripts/turboism_dev/version_sets.py",
             "scripts/verification-sources/model-update-targets.json",
             "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes/model-update-skip.json",
             "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes/incremental-update.json",
@@ -512,6 +517,7 @@ val draftConsumers =
         "syncDraftPackMetadata",
         "checkDraftPackMetadata",
         "checkVerificationSources",
+        "checkHostToolingSelfTest",
     )
 
 val recordsConsumers =

@@ -131,6 +131,7 @@ class HostValidationSchedulerTest(unittest.TestCase):
             "warp-position",
             "warp-row-column-deform",
             "workspace",
+            "animation-curve-tools",
             "artmesh-mirror",
             "canvas-breadcrumb-bar",
             "command-palette",

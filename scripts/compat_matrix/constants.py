@@ -233,6 +233,7 @@ TASK_PLUGIN_ALIASES = {
     "physics-runtime-parameter-monitor": "physics-runtime-parameter-monitor",
     "physics-step-response-diagnostics": "physics-step-response-diagnostics",
     "parameter-sync": "parameter-sync",
+    "animation-curve-tools": "animation-curve-tools",
     "canvas-breadcrumb-bar": "canvas-breadcrumb-bar",
     "command-palette": "command-palette",
     "cubism-tab-filter": "cubism-tab-filter",
