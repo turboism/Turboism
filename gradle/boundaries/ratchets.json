@@ -686,7 +686,7 @@
         "dev/turboism/plugin/mcp/geometry/McpHead3dProjector.java": 1013,
         "dev/turboism/plugin/mcp/geometry/McpMeshRasterizerInspectOverlay.java": 1019,
         "dev/turboism/plugin/mcp/geometry/McpPoseStageEvaluators.java": 1384,
-        "dev/turboism/plugin/mcp/geometry/McpSoftwareInterpolation.java": 1400,
+        "dev/turboism/plugin/mcp/geometry/McpSoftwareInterpolation.java": 1370,
         "dev/turboism/plugin/mcp/geometry/McpSoftwarePoseEvaluator.java": 1199,
         "dev/turboism/plugin/mcp/geometry/McpWeightOverlayRenderer.java": 1222
       }
