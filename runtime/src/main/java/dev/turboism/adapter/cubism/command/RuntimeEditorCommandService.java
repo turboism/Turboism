@@ -27,7 +27,6 @@ import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.ui.UserFileHandle;
-import dev.turboism.sdk.ui.UserFileMode;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -262,25 +261,9 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         Objects.requireNonNull(request, "request");
         if (!active.getAsBoolean()) return result(request.commandId(), EditorCommandResult.Status.UNAVAILABLE);
         try {
-            if (request.command() == EditorFileCommand.OPEN)
-                permissions.require(WRITE_PERMISSION, "cubism.editor-command.open");
-            else if (request.command() == EditorFileCommand.REIMPORT_PSD
-                    || request.command() == EditorFileCommand.REPLACE_MODEL
-                    || request.command() == EditorFileCommand.REPLACE_MODEL_RESOURCE
-                    || request.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
-                    || request.command() == EditorFileCommand.CSV_IMPORT_MODEL_IDS
-                    || request.command() == EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER)
-                permissions.require(WRITE_PERMISSION, "cubism.editor-command." + request.commandId());
-            else if (request.command() == EditorFileCommand.EXPORT_VIDEO)
-                permissions.require(PermissionIds.TURBOISM_PROCESS, "cubism.editor-command." + request.commandId());
-            permissions.require(
-                    request.command().mode() == UserFileMode.READ ? READ_PERMISSION : WRITE_PERMISSION,
-                    "cubism.editor-command." + request.commandId());
-            permissions.require(
-                    request.command().mode() == UserFileMode.READ
-                            ? PermissionIds.TURBOISM_FILE_READ
-                            : PermissionIds.TURBOISM_FILE_WRITE,
-                    "cubism.editor-command." + request.commandId());
+            for (String permission : filePermissions(request.command())) {
+                permissions.require(permission, "cubism.editor-command." + request.commandId());
+            }
         } catch (CubismPermissionException exception) {
             return result(request.commandId(), EditorCommandResult.Status.PERMISSION_DENIED);
         }
@@ -349,7 +332,14 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     }
 
     private static CubismOperation semanticOperationOf(final EditorCommand command) {
-        return command == EditorCommand.RELOAD_MODEL ? CubismOperation.RELOAD_DOCUMENT : null;
+        return switch (command) {
+            case RELOAD_MODEL -> CubismOperation.RELOAD_DOCUMENT;
+            case SAVE -> CubismOperation.SAVE_DOCUMENT;
+            case NEW_MODEL -> CubismOperation.OPEN_DOCUMENT;
+            case UNDO -> CubismOperation.UNDO;
+            case REDO -> CubismOperation.REDO;
+            default -> CubismOperation.EXECUTE_EDITOR_COMMAND;
+        };
     }
 
     private static CubismOperation semanticOperationOf(
@@ -370,12 +360,12 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                     EXPORT_ANIMATED_GIF,
                     EXPORT_PNG_SEQUENCE,
                     EXPORT_COLLECTED_ANIMATION,
-                    EXPORT_MODEL_PART_PACKAGE -> CubismOperation.EXPORT_PROJECT;
+                    EXPORT_MODEL_PART_PACKAGE,
+                    CSV_EXPORT_MODEL_IDS -> CubismOperation.EXPORT_PROJECT;
             case CSV_IMPORT_MODEL_IDS -> CubismOperation.IMPORT_MODEL_IDS;
             case CSV_IMPORT_MODEL_IDS_PARAMETER -> CubismOperation.IMPORT_PARAMETER_VALUES;
             case CSV_EXPORT_MODEL_IDS_PARAMETER -> CubismOperation.EXPORT_PARAMETER_VALUES;
             case REPLACE_MODEL, REPLACE_MODEL_RESOURCE -> CubismOperation.MANAGE_ANIMATION_RESOURCES;
-            case CSV_EXPORT_MODEL_IDS -> null;
         };
     }
 
@@ -671,6 +661,35 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         } catch (RuntimeException exception) {
             return null;
         }
+    }
+
+    static Set<String> filePermissions(final EditorFileCommand command) {
+        return switch (command) {
+            case OPEN,
+                    CSV_IMPORT_MODEL_IDS,
+                    CSV_IMPORT_MODEL_IDS_PARAMETER,
+                    IMPORT_SCENE_FROM_ANIMATION,
+                    MODELING_TEMPLATE,
+                    REPLACE_MODEL,
+                    REPLACE_MODEL_RESOURCE,
+                    REIMPORT_PSD,
+                    IMPORT_MOTION,
+                    IMPORT_MODEL_PART_PACKAGE ->
+                Set.of(WRITE_PERMISSION, READ_PERMISSION, PermissionIds.TURBOISM_FILE_READ);
+            case EXPORT_VIDEO ->
+                Set.of(PermissionIds.TURBOISM_PROCESS, WRITE_PERMISSION, PermissionIds.TURBOISM_FILE_WRITE);
+            case SAVE_AS,
+                    CSV_EXPORT_MODEL_IDS,
+                    CSV_EXPORT_MODEL_IDS_PARAMETER,
+                    EXPORT_AS_TEMPLATE,
+                    EXPORT_EMBEDDED_MODEL,
+                    EXPORT_MOTION,
+                    EXPORT_PHYSICS_SETTINGS,
+                    EXPORT_ANIMATED_GIF,
+                    EXPORT_PNG_SEQUENCE,
+                    EXPORT_COLLECTED_ANIMATION,
+                    EXPORT_MODEL_PART_PACKAGE -> Set.of(WRITE_PERMISSION, PermissionIds.TURBOISM_FILE_WRITE);
+        };
     }
 
     static Set<String> parameterizedPermissions(final EditorParameterizedCommand command) {
