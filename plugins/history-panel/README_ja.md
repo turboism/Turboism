@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.18
+version: 0.68.17
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.18` |
+| バージョン | `0.68.17` |
 | プラグイン ID | `dev.turboism.plugin.historypanel` |
 | カテゴリ | `workflow` |
 | タグ | history, navigation, floating-window |
@@ -117,10 +117,6 @@ interface: embedded
 | パネルを正常に閉じられない | ホストのフローティングウィンドウ破棄診断をプラグインログで確認してください。 |
 
 ## 変更履歴
-
-### 0.68.18
-
-- 内部のプラグインサブパッケージ分割および共有ライブラリの更新を反映しました。
 
 ### 0.68.17
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.18
+version: 0.68.17
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.18` |
+| 版本 | `0.68.17` |
 | 插件 ID | `dev.turboism.plugin.historypanel` |
 | 类别 | `workflow` |
 | 标签 | history, navigation, floating-window |
@@ -117,10 +117,6 @@ interface: embedded
 | 面板无法正常关闭 | 检查插件日志中的宿主浮动窗口销毁诊断。 |
 
 ## 更新日志
-
-### 0.68.18
-
-- 同步内部插件子包重构及共享库更新。
 
 ### 0.68.17
 

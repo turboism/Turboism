@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.psd-clip-mask-import
-version: 0.68.10
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.10` |
+| 版本 | `0.68.9` |
 | 插件 ID | `dev.turboism.plugin.psd-clip-mask-import` |
 | 类别 | `workflow` |
 | 标签 | psd, import, clip-mask |
@@ -120,10 +120,6 @@ interface: embedded
 | 导入安全失败 | 检查本地化状态摘要和插件日志，并确认所需 PSD、剪贴蒙版、对话框、写入/Undo 与状态服务可用。 |
 
 ## 更新日志
-
-### 0.68.10
-
-- 同步内部插件子包重构及共享库更新。
 
 ### 0.68.9
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.psd-clip-mask-import
-version: 0.68.10
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.10` |
+| 버전 | `0.68.9` |
 | 플러그인 ID | `dev.turboism.plugin.psd-clip-mask-import` |
 | 카테고리 | `workflow` |
 | 태그 | psd, import, clip-mask |
@@ -137,10 +137,6 @@ interface: embedded
 | 가져오기가 안전하게 실패함 | 현지화된 상태 요약과 플러그인 로그를 확인하고 필수 PSD, 클리핑 마스크, 대화 상자, 쓰기/실행 취소 및 상태 서비스가 있는지 확인하세요. |
 
 ## 변경 이력
-
-### 0.68.10
-
-- 내부 플러그인 하위 패키지 리팩터링 및 공유 라이브러리 업데이트를 반영했습니다.
 
 ### 0.68.9
 

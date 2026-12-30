@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.18
+version: 0.68.17
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.18` |
+| 버전 | `0.68.17` |
 | 플러그인 ID | `dev.turboism.plugin.historypanel` |
 | 카테고리 | `workflow` |
 | 태그 | history, navigation, floating-window |
@@ -117,10 +117,6 @@ interface: embedded
 | 패널이 깔끔하게 닫히지 않음 | 플러그인 로그에서 호스트 플로팅 프레임 정리 진단을 확인하십시오. |
 
 ## 변경 이력
-
-### 0.68.18
-
-- 내부 플러그인 하위 패키지 리팩터링 및 공유 라이브러리 업데이트를 반영했습니다.
 
 ### 0.68.17
 
