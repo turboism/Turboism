@@ -34,6 +34,7 @@ import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
 import java.util.WeakHashMap;
+import javax.swing.undo.UndoableEdit;
 
 /** Shared read-only helpers for Tier-1 and Tier-2 Swing undo decoders. */
 final class SwingUndoDecoderSupport {
@@ -90,6 +91,31 @@ final class SwingUndoDecoderSupport {
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();
+        }
+    }
+
+    static Optional<Object> readStaticField(final VerifiedMemberResolver resolver, final String alias) {
+        if (resolver == null || !resolver.hasAlias(alias)) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.ofNullable(HistoryDecoderCallSites.withHandles(
+                    resolver, handles -> handles.fieldByAlias(alias).readStatic()));
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return Optional.empty();
+        }
+    }
+
+    static boolean isLazyPrimitiveAfterPopulated(final Object edit) {
+        if (!(edit instanceof UndoableEdit undoable)) {
+            return false;
+        }
+        try {
+            return undoable.canRedo();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return false;
         }
     }
 

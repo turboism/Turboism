@@ -9,6 +9,7 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.Tier2Decode;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -65,44 +66,77 @@ final class SwingPhysicsUndoDecoder {
                 "history.swing.physics.settings-set-partial");
     }
 
+    private static final Set<String> SETTING_LIVE_ALIASES = Set.of(
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_SOURCE_SET_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SOURCE_SET_GET_BY_GUID_ALIAS);
+    private static final Set<String> PRESET_LIVE_ALIASES =
+            Set.of(EditorSwingHistorySliceLoader.PHYSICS_PRESET_EDIT_TARGET_ALIAS);
+    private static final Set<String> SETTINGS_SET_LIVE_ALIASES =
+            Set.of(EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_TARGET_ALIAS);
+
     void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
-        registrar.register(
+        registrar.registerContextual(
                 EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_CLASS_ALIAS,
                 SETTING_ALIASES,
-                (resolver, edit, label) -> Optional.of(decodeSettingEdit(resolver, edit, label)));
-        registrar.register(
+                (resolver, edit, label, context) -> Optional.of(decodeSettingEdit(resolver, edit, label, context)));
+        registrar.registerContextual(
                 EditorSwingHistorySliceLoader.PHYSICS_PRESET_EDIT_CLASS_ALIAS,
                 PRESET_ALIASES,
-                (resolver, edit, label) -> Optional.of(decodePresetEdit(resolver, edit, label)));
-        registrar.register(
+                (resolver, edit, label, context) -> Optional.of(decodePresetEdit(resolver, edit, label, context)));
+        registrar.registerContextual(
                 EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_CLASS_ALIAS,
                 SETTINGS_SET_ALIASES,
-                (resolver, edit, label) -> Optional.of(decodeSettingsSetEdit(resolver, edit, label)));
+                (resolver, edit, label, context) -> Optional.of(decodeSettingsSetEdit(resolver, edit, label, context)));
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
+        return decode(resolver, edit, label, SwingUndoDecodeContext.SNAPSHOT_PROJECTION)
+                .map(Tier2Decode::detail);
+    }
+
+    Optional<Tier2Decode> decode(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
         if (authorized(resolver, SETTING_ALIASES)
                 && isExactInstance(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_CLASS_ALIAS, edit)) {
-            return Optional.of(decodeSettingEdit(resolver, edit, label));
+            return Optional.of(decodeSettingEdit(resolver, edit, label, context));
         }
         if (authorized(resolver, PRESET_ALIASES)
                 && isExactInstance(resolver, EditorSwingHistorySliceLoader.PHYSICS_PRESET_EDIT_CLASS_ALIAS, edit)) {
-            return Optional.of(decodePresetEdit(resolver, edit, label));
+            return Optional.of(decodePresetEdit(resolver, edit, label, context));
         }
         if (authorized(resolver, SETTINGS_SET_ALIASES)
                 && isExactInstance(
                         resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_CLASS_ALIAS, edit)) {
-            return Optional.of(decodeSettingsSetEdit(resolver, edit, label));
+            return Optional.of(decodeSettingsSetEdit(resolver, edit, label, context));
         }
         return Optional.empty();
     }
 
-    private HistoryEntryDetail decodeSettingEdit(
-            final VerifiedMemberResolver resolver, final Object edit, final String label) {
+    private Tier2Decode decodeSettingEdit(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
         final Optional<Object> beforeObj =
                 readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_BEFORE_ALIAS, edit);
-        final Optional<Object> afterObj =
+        Optional<Object> afterObj =
                 readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_AFTER_ALIAS, edit);
+        if (afterObj.isEmpty() && context.allowLiveTargetPostState() && authorized(resolver, SETTING_LIVE_ALIASES)) {
+            final Optional<Object> sourceSet =
+                    readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_SOURCE_SET_ALIAS, edit);
+            final Optional<Object> guid =
+                    readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_GUID_ALIAS, edit);
+            if (sourceSet.isPresent() && guid.isPresent()) {
+                afterObj = invoke(
+                        resolver,
+                        EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SOURCE_SET_GET_BY_GUID_ALIAS,
+                        sourceSet.orElseThrow(),
+                        guid.orElseThrow());
+            }
+        }
 
         final Optional<String> beforeName = settingName(resolver, beforeObj);
         final Optional<String> afterName = settingName(resolver, afterObj);
@@ -112,14 +146,14 @@ final class SwingPhysicsUndoDecoder {
         if (beforeName.isPresent() && afterName.isPresent()) {
             final HistoryChange change =
                     HistoryChange.set(0, "physicsSettings", beforeName.orElseThrow(), afterName.orElseThrow());
-            return new HistoryEntryDetail(
+            return Tier2Decode.of(new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
                     List.of(target),
                     List.of(change),
                     Optional.empty(),
-                    Optional.empty());
+                    Optional.empty()));
         }
         final HistoryChange partialChange = new HistoryChange(
                 HistoryChange.Operation.SET,
@@ -128,22 +162,30 @@ final class SwingPhysicsUndoDecoder {
                 beforeName,
                 afterName,
                 OBJECT_CONTEXT);
-        return new HistoryEntryDetail(
-                summary(label),
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(target),
-                List.of(partialChange),
-                Optional.empty(),
-                Optional.of("history.swing.physics.settings-partial"));
+        return new Tier2Decode(
+                new HistoryEntryDetail(
+                        summary(label),
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(target),
+                        List.of(partialChange),
+                        Optional.empty(),
+                        Optional.of("history.swing.physics.settings-partial")),
+                afterName.isEmpty());
     }
 
-    private HistoryEntryDetail decodePresetEdit(
-            final VerifiedMemberResolver resolver, final Object edit, final String label) {
+    private Tier2Decode decodePresetEdit(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
         final Optional<Object> beforeObj =
                 readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_PRESET_EDIT_BEFORE_ALIAS, edit);
-        final Optional<Object> afterObj =
+        Optional<Object> afterObj =
                 readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_PRESET_EDIT_AFTER_ALIAS, edit);
+        if (afterObj.isEmpty() && context.allowLiveTargetPostState() && authorized(resolver, PRESET_LIVE_ALIASES)) {
+            afterObj = readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_PRESET_EDIT_TARGET_ALIAS, edit);
+        }
 
         final Optional<String> beforeSummary = presetSummary(resolver, beforeObj);
         final Optional<String> afterSummary = presetSummary(resolver, afterObj);
@@ -153,14 +195,14 @@ final class SwingPhysicsUndoDecoder {
         if (beforeSummary.isPresent() && afterSummary.isPresent()) {
             final HistoryChange change =
                     HistoryChange.set(0, "physicsPreset", beforeSummary.orElseThrow(), afterSummary.orElseThrow());
-            return new HistoryEntryDetail(
+            return Tier2Decode.of(new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
                     List.of(target),
                     List.of(change),
                     Optional.empty(),
-                    Optional.empty());
+                    Optional.empty()));
         }
         final HistoryChange partialChange = new HistoryChange(
                 HistoryChange.Operation.SET,
@@ -169,22 +211,32 @@ final class SwingPhysicsUndoDecoder {
                 beforeSummary,
                 afterSummary,
                 OBJECT_CONTEXT);
-        return new HistoryEntryDetail(
-                summary(label),
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(target),
-                List.of(partialChange),
-                Optional.empty(),
-                Optional.of("history.swing.physics.preset-partial"));
+        return new Tier2Decode(
+                new HistoryEntryDetail(
+                        summary(label),
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(target),
+                        List.of(partialChange),
+                        Optional.empty(),
+                        Optional.of("history.swing.physics.preset-partial")),
+                afterSummary.isEmpty());
     }
 
-    private HistoryEntryDetail decodeSettingsSetEdit(
-            final VerifiedMemberResolver resolver, final Object edit, final String label) {
+    private Tier2Decode decodeSettingsSetEdit(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
         final Optional<Object> beforeObj =
                 readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_BEFORE_ALIAS, edit);
-        final Optional<Object> afterObj =
+        Optional<Object> afterObj =
                 readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_AFTER_ALIAS, edit);
+        if (afterObj.isEmpty()
+                && context.allowLiveTargetPostState()
+                && authorized(resolver, SETTINGS_SET_LIVE_ALIASES)) {
+            afterObj = readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_TARGET_ALIAS, edit);
+        }
 
         final Optional<String> beforeVal = settingsSetSummary(resolver, beforeObj);
         final Optional<String> afterVal = settingsSetSummary(resolver, afterObj);
@@ -193,14 +245,14 @@ final class SwingPhysicsUndoDecoder {
         if (beforeVal.isPresent() && afterVal.isPresent()) {
             final HistoryChange change =
                     HistoryChange.set(0, "physicsSettingsSet", beforeVal.orElseThrow(), afterVal.orElseThrow());
-            return new HistoryEntryDetail(
+            return Tier2Decode.of(new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
                     List.of(target),
                     List.of(change),
                     Optional.empty(),
-                    Optional.empty());
+                    Optional.empty()));
         }
         final HistoryChange partialChange = new HistoryChange(
                 HistoryChange.Operation.SET,
@@ -209,14 +261,16 @@ final class SwingPhysicsUndoDecoder {
                 beforeVal,
                 afterVal,
                 OBJECT_CONTEXT);
-        return new HistoryEntryDetail(
-                summary(label),
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(target),
-                List.of(partialChange),
-                Optional.empty(),
-                Optional.of("history.swing.physics.settings-set-partial"));
+        return new Tier2Decode(
+                new HistoryEntryDetail(
+                        summary(label),
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(target),
+                        List.of(partialChange),
+                        Optional.empty(),
+                        Optional.of("history.swing.physics.settings-set-partial")),
+                afterVal.isEmpty());
     }
 
     private static Optional<String> settingName(

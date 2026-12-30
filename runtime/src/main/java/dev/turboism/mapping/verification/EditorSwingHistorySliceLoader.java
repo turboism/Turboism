@@ -398,6 +398,107 @@ public final class EditorSwingHistorySliceLoader {
     /** Verified editor-swing-history constant {@code MOVIE_TRACK_NAME_ALIAS}. */
     public static final String MOVIE_TRACK_NAME_ALIAS = "cubism.editor-swing-history.movie-track.track.name";
 
+    /** Verified editor-swing-history constant {@code MOVIE_EDITOR_SCENE_MOVIE_INFO_ALIAS}. */
+    public static final String MOVIE_EDITOR_SCENE_MOVIE_INFO_ALIAS =
+            "cubism.editor-swing-history.movie-editor.scene.movie-info";
+
+    /** Verified editor-swing-history constant {@code MOVIE_EDITOR_MOVIE_INFO_DURATION_ALIAS}. */
+    public static final String MOVIE_EDITOR_MOVIE_INFO_DURATION_ALIAS =
+            "cubism.editor-swing-history.movie-editor.movie-info.duration";
+
+    /** Verified editor-swing-history constant {@code MOVIE_EDITOR_MOVIE_INFO_WORKSPACE_START_ALIAS}. */
+    public static final String MOVIE_EDITOR_MOVIE_INFO_WORKSPACE_START_ALIAS =
+            "cubism.editor-swing-history.movie-editor.movie-info.workspace-start";
+
+    /** Verified editor-swing-history constant {@code MOVIE_EDITOR_MOVIE_INFO_WORKSPACE_END_ALIAS}. */
+    public static final String MOVIE_EDITOR_MOVIE_INFO_WORKSPACE_END_ALIAS =
+            "cubism.editor-swing-history.movie-editor.movie-info.workspace-end";
+
+    /** Verified editor-swing-history constant {@code MOVIE_EDITOR_TRACK_VISUAL_HANDLER_ALIAS}. */
+    public static final String MOVIE_EDITOR_TRACK_VISUAL_HANDLER_ALIAS =
+            "cubism.editor-swing-history.movie-editor.track.visual-handler";
+
+    /** Verified editor-swing-history constant {@code MOVIE_EDITOR_VISUAL_HANDLER_SNAPSHOT_ALIAS}. */
+    public static final String MOVIE_EDITOR_VISUAL_HANDLER_SNAPSHOT_ALIAS =
+            "cubism.editor-swing-history.movie-editor.visual-handler.snapshot";
+
+    /** Verified editor-swing-history constant {@code MOVIE_EDITOR_TEXT_TRACK_TEXT_LAYER_ALIAS}. */
+    public static final String MOVIE_EDITOR_TEXT_TRACK_TEXT_LAYER_ALIAS =
+            "cubism.editor-swing-history.movie-editor.text-track.text-layer";
+
+    /** Verified editor-swing-history constant {@code MOVIE_TRACK_START_METHOD_ALIAS}. */
+    public static final String MOVIE_TRACK_START_METHOD_ALIAS = "cubism.editor-swing-history.movie-track.track.start";
+
+    /** Verified editor-swing-history constant {@code MOVIE_TRACK_DURATION_METHOD_ALIAS}. */
+    public static final String MOVIE_TRACK_DURATION_METHOD_ALIAS =
+            "cubism.editor-swing-history.movie-track.track.duration";
+
+    /** Verified editor-swing-history constant {@code MOVIE_TRACK_INTERNAL_OFFSET_METHOD_ALIAS}. */
+    public static final String MOVIE_TRACK_INTERNAL_OFFSET_METHOD_ALIAS =
+            "cubism.editor-swing-history.movie-track.track.internal-offset";
+
+    /** Verified editor-swing-history constant {@code MOVIE_TRACK_VISIBLE_METHOD_ALIAS}. */
+    public static final String MOVIE_TRACK_VISIBLE_METHOD_ALIAS =
+            "cubism.editor-swing-history.movie-track.track.visible";
+
+    /** Verified editor-swing-history constant {@code MOVIE_TRACK_EDITABLE_METHOD_ALIAS}. */
+    public static final String MOVIE_TRACK_EDITABLE_METHOD_ALIAS =
+            "cubism.editor-swing-history.movie-track.track.editable";
+
+    /** Verified editor-swing-history constant {@code MOVIE_TRACK_STATE_SNAPSHOT_VISIBLE_ALIAS}. */
+    public static final String MOVIE_TRACK_STATE_SNAPSHOT_VISIBLE_ALIAS =
+            "cubism.editor-swing-history.movie-track.state-snapshot.visible";
+
+    /** Verified editor-swing-history constant {@code MOVIE_TRACK_STATE_SNAPSHOT_EDITABLE_ALIAS}. */
+    public static final String MOVIE_TRACK_STATE_SNAPSHOT_EDITABLE_ALIAS =
+            "cubism.editor-swing-history.movie-track.state-snapshot.editable";
+
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTINGS_SOURCE_SET_GET_BY_GUID_ALIAS}. */
+    public static final String PHYSICS_SETTINGS_SOURCE_SET_GET_BY_GUID_ALIAS =
+            "cubism.editor-swing-history.physics.settings-source-set.get-by-guid";
+
+    /** Verified editor-swing-history constant {@code SWING_UI_CELL_EDIT_TABLE_ALIAS}. */
+    public static final String SWING_UI_CELL_EDIT_TABLE_ALIAS = "cubism.editor-swing-history.swing-ui.cell-edit.table";
+
+    /** Verified editor-swing-history constant {@code DESIGN_LAYER_LAYER_REF_METHOD_ALIAS}. */
+    public static final String DESIGN_LAYER_LAYER_REF_METHOD_ALIAS =
+            "cubism.editor-swing-history.design-layer.layer.layer-ref";
+
+    /** Verified editor-swing-history constant {@code LEGACY_UI_APP_REGISTRY_ALIAS}. */
+    public static final String LEGACY_UI_APP_REGISTRY_ALIAS = "cubism.editor-swing-history.legacy-ui.app.registry";
+
+    /** Verified editor-swing-history constant {@code LEGACY_UI_REGISTRY_LOOKUP_ALIAS}. */
+    public static final String LEGACY_UI_REGISTRY_LOOKUP_ALIAS =
+            "cubism.editor-swing-history.legacy-ui.registry.lookup";
+
+    /** Verified editor-swing-history constant {@code LEGACY_UI_COLOR_PARAM_GET_COLOR_ALIAS}. */
+    public static final String LEGACY_UI_COLOR_PARAM_GET_COLOR_ALIAS =
+            "cubism.editor-swing-history.legacy-ui.color-param.get-color";
+
+    /** Verified editor-swing-history constant {@code LEGACY_UI_POINT_SHAPE_FILL_GET_PAINT_ALIAS}. */
+    public static final String LEGACY_UI_POINT_SHAPE_FILL_GET_PAINT_ALIAS =
+            "cubism.editor-swing-history.legacy-ui.point-shape-fill.get-paint";
+
+    /** Verified editor-swing-history constant {@code LEGACY_UI_TEXTURE_EDITOR_CONTROLLER_ALIAS}. */
+    public static final String LEGACY_UI_TEXTURE_EDITOR_CONTROLLER_ALIAS =
+            "cubism.editor-swing-history.legacy-ui.texture-editor.controller";
+
+    /** Verified editor-swing-history constant {@code LEGACY_UI_TEXTURE_CONTROLLER_MANAGER_ALIAS}. */
+    public static final String LEGACY_UI_TEXTURE_CONTROLLER_MANAGER_ALIAS =
+            "cubism.editor-swing-history.legacy-ui.texture-controller.manager";
+
+    /** Verified editor-swing-history constant {@code LEGACY_UI_TEXTURE_MANAGER_PAGES_ALIAS}. */
+    public static final String LEGACY_UI_TEXTURE_MANAGER_PAGES_ALIAS =
+            "cubism.editor-swing-history.legacy-ui.texture-manager.pages";
+
+    /** Verified editor-swing-history constant {@code LEGACY_UI_TEXTURE_PAGE_IMAGE_ALIAS}. */
+    public static final String LEGACY_UI_TEXTURE_PAGE_IMAGE_ALIAS =
+            "cubism.editor-swing-history.legacy-ui.texture-page.image";
+
+    /** Verified editor-swing-history constant {@code LEGACY_UI_LD_IMAGE_BUFFERED_IMAGE_ALIAS}. */
+    public static final String LEGACY_UI_LD_IMAGE_BUFFERED_IMAGE_ALIAS =
+            "cubism.editor-swing-history.legacy-ui.ld-image.buffered-image";
+
     /** Verified editor-swing-history constant {@code REQUIRED_HOOK_ALIASES}. */
     public static final Set<String> REQUIRED_HOOK_ALIASES = Set.of(
             MANAGER_ADD_EDIT_ALIAS,

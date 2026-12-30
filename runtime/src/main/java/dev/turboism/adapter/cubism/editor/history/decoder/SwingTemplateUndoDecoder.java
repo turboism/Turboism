@@ -8,6 +8,7 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.Tier2Decode;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -48,43 +49,61 @@ final class SwingTemplateUndoDecoder {
         return Set.of("history.swing.template.transform-partial");
     }
 
+    private static final Set<String> LIVE_TARGET_ALIASES =
+            Set.of(EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_TARGET_ALIAS);
+
     void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
-        registrar.register(
+        registrar.registerContextual(
                 EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_CLASS_ALIAS,
                 REQUIRED_ALIASES,
                 this::decodeMatched);
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
+        return decode(resolver, edit, label, SwingUndoDecodeContext.SNAPSHOT_PROJECTION)
+                .map(Tier2Decode::detail);
+    }
+
+    Optional<Tier2Decode> decode(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
         if (!authorized(resolver, REQUIRED_ALIASES)
                 || !isExactInstance(
                         resolver, EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_CLASS_ALIAS, edit)) {
             return Optional.empty();
         }
-        return decodeMatched(resolver, edit, label);
+        return decodeMatched(resolver, edit, label, context);
     }
 
-    private Optional<HistoryEntryDetail> decodeMatched(
-            final VerifiedMemberResolver resolver, final Object edit, final String label) {
+    private Optional<Tier2Decode> decodeMatched(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
         final Optional<String> before = readField(
                         resolver, EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_BEFORE_ALIAS, edit)
                 .flatMap(affine -> formatAffine(resolver, affine));
-        final Optional<String> after = readField(
-                        resolver, EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_AFTER_ALIAS, edit)
-                .flatMap(affine -> formatAffine(resolver, affine));
+        Optional<Object> afterObj =
+                readField(resolver, EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_AFTER_ALIAS, edit);
+        if (afterObj.isEmpty() && context.allowLiveTargetPostState() && authorized(resolver, LIVE_TARGET_ALIASES)) {
+            afterObj = readField(resolver, EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_TARGET_ALIAS, edit);
+        }
+        final Optional<String> after = afterObj.flatMap(affine -> formatAffine(resolver, affine));
         final HistoryTarget target = new HistoryTarget("TEMPLATE_TRANSFORM", Optional.empty(), Optional.empty());
 
         if (before.isPresent() && after.isPresent()) {
             final HistoryChange change =
                     HistoryChange.set(0, "affineMatrix", before.orElseThrow(), after.orElseThrow());
-            return Optional.of(new HistoryEntryDetail(
+            return Optional.of(Tier2Decode.of(new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
                     List.of(target),
                     List.of(change),
                     Optional.empty(),
-                    Optional.empty()));
+                    Optional.empty())));
         }
         final HistoryChange partialChange = new HistoryChange(
                 HistoryChange.Operation.SET,
@@ -93,14 +112,16 @@ final class SwingTemplateUndoDecoder {
                 before,
                 after,
                 OBJECT_CONTEXT);
-        return Optional.of(new HistoryEntryDetail(
-                summary(label),
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(target),
-                List.of(partialChange),
-                Optional.empty(),
-                Optional.of("history.swing.template.transform-partial")));
+        return Optional.of(new Tier2Decode(
+                new HistoryEntryDetail(
+                        summary(label),
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(target),
+                        List.of(partialChange),
+                        Optional.empty(),
+                        Optional.of("history.swing.template.transform-partial")),
+                after.isEmpty()));
     }
 
     private static Optional<String> formatAffine(final VerifiedMemberResolver resolver, final Object affine) {

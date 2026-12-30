@@ -4,6 +4,7 @@ import static dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotSu
 
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecodeResult;
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecodeContext;
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -883,16 +884,21 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             final EditorHistoryMetadataRegistry.EntryMetadata metadata,
             final boolean settled) {
         final Optional<SwingUndoDecoderRegistry.SwingDecodeResult> cached = metadata.observedSwing();
-        if (cached.isPresent() && swingObservedUsable(swingResolver, edit, cached.orElseThrow(), settled)) {
+        final boolean undoObservedSinceCache =
+                metadata.observedSwingUndoGeneration() != EditorHistoryMetadataRegistry.swingUndoGeneration();
+        if (cached.isPresent()
+                && swingObservedUsable(swingResolver, edit, cached.orElseThrow(), settled, undoObservedSinceCache)) {
             return cached.orElseThrow();
         }
         swingDecodeCount.incrementAndGet();
-        final SwingUndoDecoderRegistry.SwingDecodeResult decoded = swingDecoders.decode(swingResolver, edit);
+        final SwingUndoDecoderRegistry.SwingDecodeResult decoded =
+                swingDecoders.decode(swingResolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
         if (decoded.detail()
                 .degradationCode()
                 .filter("history.swing.decoder-failed"::equals)
                 .isEmpty()) {
             EditorHistoryMetadataRegistry.cacheSwingDecode(edit, decoded);
+            return EditorHistoryMetadataRegistry.observedSwing(edit).orElse(decoded);
         }
         return decoded;
     }

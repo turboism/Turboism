@@ -476,6 +476,7 @@ final class SwingUndoDecoderRegistryTest {
         setField(movieEdit, afterStartSel.memberName(), 10);
         setField(movieEdit, afterOffsetSel.memberName(), 5);
         setField(movieEdit, afterDurSel.memberName(), 100);
+        ((javax.swing.undo.UndoableEdit) movieEdit).undo();
 
         final SwingUndoDecoderRegistry.SwingDecodeResult movieResult = registry.decode(resolver, movieEdit);
         assertTrue(movieResult.tier2());

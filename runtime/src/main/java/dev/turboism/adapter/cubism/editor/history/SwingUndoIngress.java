@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecodeContext;
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
@@ -178,6 +179,7 @@ public final class SwingUndoIngress implements AutoCloseable {
                 case ADD_EDIT ->
                     acceptAddEdit(manager, event.edit(), eventState, pendingObservations, observationOrder);
                 case UNDO -> {
+                    EditorHistoryMetadataRegistry.recordSwingUndoTransition();
                     if (standardManager) {
                         snapshotProvider.recordShadowSwingUndo(manager, eventState, safeToPruneDead);
                     }
@@ -242,6 +244,7 @@ public final class SwingUndoIngress implements AutoCloseable {
         final int shadowDelta = standardManager
                 ? snapshotProvider.recordShadowSwingUndoOrRedo(manager, eventState, safeToPruneDead)
                 : 0;
+        EditorHistoryMetadataRegistry.recordSwingUndoTransition();
         final Optional<EditorHistorySnapshotProvider.SwingObservationSummary> observed = snapshotProvider.observeSwing(
                 manager, swingResolver, HistoryLifecycleEvent.Kind.MOVE_TO, eventState, safeToPruneDead);
         if (observed.isEmpty()) {
@@ -306,7 +309,8 @@ public final class SwingUndoIngress implements AutoCloseable {
                 suppressedDuplicates.increment();
                 return;
             }
-            final SwingUndoDecoderRegistry.SwingDecodeResult decoded = decoders.decode(swingResolver, edit);
+            final SwingUndoDecoderRegistry.SwingDecodeResult decoded =
+                    decoders.decode(swingResolver, edit, SwingUndoDecodeContext.ADD_EDIT_TIP);
             EditorHistoryMetadataRegistry.registerObservedSwing(edit, decoded);
             if (isStandardSwingUndoManager(manager)) {
                 snapshotProvider.recordShadowSwingAddEdit(manager, edit, eventState);

@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import javax.swing.undo.UndoableEdit;
 
 /** Stateless Swing, merge, detail-freshness, and EDT helpers for {@link EditorHistorySnapshotProvider}. */
 final class EditorHistorySnapshotSupport {
@@ -60,11 +61,34 @@ final class EditorHistorySnapshotSupport {
             final Object edit,
             final SwingUndoDecoderRegistry.SwingDecodeResult cached,
             final boolean settled) {
+        return swingObservedUsable(swingResolver, edit, cached, settled, false);
+    }
+
+    static boolean swingObservedUsable(
+            final VerifiedMemberResolver swingResolver,
+            final Object edit,
+            final SwingUndoDecoderRegistry.SwingDecodeResult cached,
+            final boolean settled,
+            final boolean undoObservedSinceCache) {
         if (cached.detail()
                 .degradationCode()
                 .filter("history.swing.decoder-failed"::equals)
                 .isPresent()) {
             return false;
+        }
+        if (cached.lazyPostStatePending()) {
+            if (undoObservedSinceCache) {
+                return false;
+            }
+            if (edit instanceof UndoableEdit undoable) {
+                try {
+                    if (undoable.canRedo()) {
+                        return false;
+                    }
+                } catch (RuntimeException unavailable) {
+                    // Fail closed: keep cached state when host canRedo() throws.
+                }
+            }
         }
         final Optional<HistoryGroup> group = cached.detail().group();
         if (group.isPresent()) {

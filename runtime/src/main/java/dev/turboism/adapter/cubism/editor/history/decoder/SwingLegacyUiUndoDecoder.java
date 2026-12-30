@@ -3,7 +3,9 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.OBJECT_CONTEXT;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.formatValue;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.invoke;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readStaticField;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
@@ -15,6 +17,7 @@ import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
+import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -44,6 +47,32 @@ final class SwingLegacyUiUndoDecoder {
     static final String DIAGNOSTIC_BEFORE_UNAVAILABLE = "history.swing.legacy-ui.before-unavailable";
     static final String DIAGNOSTIC_FIELDS_UNAVAILABLE = "history.swing.legacy-ui.fields-unavailable";
     static final String DIAGNOSTIC_OPAQUE_VALUE = "history.swing.legacy-ui.opaque-value";
+
+    private static final String SLUG_COLOR_PARAM_EDIT = "jp-live2d-cubism-a-u-c";
+    private static final String SLUG_POINT_SHAPE_FILL_EDIT = "jp-live2d-cubism-f-cap-b";
+    private static final String SLUG_TEXTURE_IMAGE_EDIT = "jp-live2d-cubism-ui-u-c-d";
+    private static final Set<String> DIRECT_TARGET_LAZY_SLUGS = Set.of(
+            "jp-live2d-cubism-f-cap-h", "jp-live2d-cubism-f-cap-i", "jp-live2d-cubism-f-cap-j", "jp-live2d-cubism-f-d");
+    private static final Set<String> LAZY_REF_SLUGS = Set.of(
+            SLUG_COLOR_PARAM_EDIT,
+            SLUG_POINT_SHAPE_FILL_EDIT,
+            SLUG_TEXTURE_IMAGE_EDIT,
+            "jp-live2d-cubism-f-cap-h",
+            "jp-live2d-cubism-f-cap-i",
+            "jp-live2d-cubism-f-cap-j",
+            "jp-live2d-cubism-f-d");
+    private static final Set<String> COLOR_PARAM_LIVE_ALIASES = Set.of(
+            EditorSwingHistorySliceLoader.LEGACY_UI_APP_REGISTRY_ALIAS,
+            EditorSwingHistorySliceLoader.LEGACY_UI_REGISTRY_LOOKUP_ALIAS,
+            EditorSwingHistorySliceLoader.LEGACY_UI_COLOR_PARAM_GET_COLOR_ALIAS);
+    private static final Set<String> POINT_SHAPE_FILL_LIVE_ALIASES =
+            Set.of(EditorSwingHistorySliceLoader.LEGACY_UI_POINT_SHAPE_FILL_GET_PAINT_ALIAS);
+    private static final Set<String> TEXTURE_IMAGE_LIVE_ALIASES = Set.of(
+            EditorSwingHistorySliceLoader.LEGACY_UI_TEXTURE_EDITOR_CONTROLLER_ALIAS,
+            EditorSwingHistorySliceLoader.LEGACY_UI_TEXTURE_CONTROLLER_MANAGER_ALIAS,
+            EditorSwingHistorySliceLoader.LEGACY_UI_TEXTURE_MANAGER_PAGES_ALIAS,
+            EditorSwingHistorySliceLoader.LEGACY_UI_TEXTURE_PAGE_IMAGE_ALIAS,
+            EditorSwingHistorySliceLoader.LEGACY_UI_LD_IMAGE_BUFFERED_IMAGE_ALIAS);
 
     private static final Map<VerifiedMemberResolver, Map<String, LegacyEditDescriptor>> CACHE = new WeakHashMap<>();
 
@@ -103,10 +132,11 @@ final class SwingLegacyUiUndoDecoder {
             final VerifiedMemberResolver resolver, final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
         for (final LegacyEditDescriptor descriptor : descriptorIndex(resolver).values()) {
             if (!descriptor.slots().isEmpty()) {
-                registrar.register(
+                registrar.registerContextual(
                         descriptor.classAlias(),
                         descriptor.requiredAliases(),
-                        (r, edit, label) -> Optional.of(decodeDescriptor(r, edit, label, descriptor)));
+                        (r, edit, label, context) ->
+                                Optional.of(decodeDescriptor(r, edit, label, context, descriptor)));
             }
         }
     }
@@ -130,6 +160,15 @@ final class SwingLegacyUiUndoDecoder {
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
+        return decode(resolver, edit, label, SwingUndoDecodeContext.SNAPSHOT_PROJECTION)
+                .map(SwingUndoDecoderRegistry.Tier2Decode::detail);
+    }
+
+    Optional<SwingUndoDecoderRegistry.Tier2Decode> decode(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
         final Class<?> editClass = edit.getClass();
         if (editClass.getClassLoader() != resolver.hostClassLoader()) {
             return Optional.empty();
@@ -139,13 +178,14 @@ final class SwingLegacyUiUndoDecoder {
         if (descriptor == null || descriptor.slots().isEmpty() || !authorized(resolver, descriptor.requiredAliases())) {
             return Optional.empty();
         }
-        return Optional.of(decodeDescriptor(resolver, edit, label, descriptor));
+        return Optional.of(decodeDescriptor(resolver, edit, label, context, descriptor));
     }
 
-    private HistoryEntryDetail decodeDescriptor(
+    private SwingUndoDecoderRegistry.Tier2Decode decodeDescriptor(
             final VerifiedMemberResolver resolver,
             final Object edit,
             final String label,
+            final SwingUndoDecodeContext context,
             final LegacyEditDescriptor descriptor) {
 
         final List<String> targetValues = new ArrayList<>();
@@ -154,6 +194,7 @@ final class SwingLegacyUiUndoDecoder {
         final List<String> auxiliaryValues = new ArrayList<>();
         final List<String> addTargetValues = new ArrayList<>();
         final List<String> involutionValues = new ArrayList<>();
+        final Map<Integer, Object> rawSlotsByOrder = new HashMap<>();
 
         int declaredTarget = 0;
         int declaredBefore = 0;
@@ -163,19 +204,25 @@ final class SwingLegacyUiUndoDecoder {
         int declaredAddTarget = 0;
         int declaredResetFalse = 0;
         int declaredInvolution = 0;
+        Optional<Object> firstRawTarget = Optional.empty();
         Optional<Boolean> addFlagValue = Optional.empty();
         Optional<Boolean> addOnlyFlagValue = Optional.empty();
         Optional<String> resetFalseBefore = Optional.empty();
         boolean sawOpaqueValue = false;
         boolean sawNonNullReference = false;
+        boolean sawNullAfterSlot = false;
 
         for (final LegacySlot slot : descriptor.slots()) {
             final Optional<Object> raw = readField(resolver, slot.alias(), edit);
+            raw.ifPresent(value -> rawSlotsByOrder.put(slot.order(), value));
             switch (slot.role()) {
                 case TARGET -> {
                     declaredTarget++;
                     if (raw.isPresent()) {
                         sawNonNullReference = true;
+                        if (firstRawTarget.isEmpty()) {
+                            firstRawTarget = raw;
+                        }
                         final Optional<String> formatted = formatValue(resolver, raw.orElseThrow());
                         if (formatted.isPresent()) {
                             targetValues.add(formatted.orElseThrow());
@@ -204,6 +251,8 @@ final class SwingLegacyUiUndoDecoder {
                         } else {
                             sawOpaqueValue = true;
                         }
+                    } else {
+                        sawNullAfterSlot = true;
                     }
                 }
                 case COUNT, FLAG -> {
@@ -274,6 +323,24 @@ final class SwingLegacyUiUndoDecoder {
             }
         }
 
+        final boolean lazyRefSlug = LAZY_REF_SLUGS.contains(descriptor.slug());
+        if (lazyRefSlug
+                && sawNullAfterSlot
+                && declaredAfter == 1
+                && afterValues.isEmpty()
+                && context == SwingUndoDecodeContext.ADD_EDIT_TIP) {
+            final Optional<Object> liveAfter =
+                    resolveLiveAfter(resolver, descriptor.slug(), firstRawTarget, rawSlotsByOrder);
+            if (liveAfter.isPresent()) {
+                final Optional<String> formatted = formatValue(resolver, liveAfter.orElseThrow());
+                if (formatted.isPresent()) {
+                    afterValues.add(formatted.orElseThrow());
+                } else {
+                    sawOpaqueValue = true;
+                }
+            }
+        }
+
         final Optional<String> targetId = !targetValues.isEmpty() ? Optional.of(targetValues.get(0)) : Optional.empty();
         final Optional<String> targetDisplayName =
                 targetValues.size() > 1 ? Optional.of(targetValues.get(1)) : Optional.empty();
@@ -288,14 +355,14 @@ final class SwingLegacyUiUndoDecoder {
                 : Optional.empty();
 
         if (hasBeforeAfterRoles && beforeText.isPresent() && afterText.isPresent()) {
-            return new HistoryEntryDetail(
+            return SwingUndoDecoderRegistry.Tier2Decode.of(new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
                     List.of(target),
                     List.of(HistoryChange.set(0, "legacyUiState", beforeText.orElseThrow(), afterText.orElseThrow())),
                     Optional.empty(),
-                    Optional.empty());
+                    Optional.empty()));
         }
 
         final Optional<String> auxSummary =
@@ -312,7 +379,7 @@ final class SwingLegacyUiUndoDecoder {
                     operation == HistoryChange.Operation.REMOVE ? auxSummary : Optional.empty();
             final Optional<String> changeAfter =
                     operation == HistoryChange.Operation.ADD ? auxSummary : Optional.empty();
-            return new HistoryEntryDetail(
+            return SwingUndoDecoderRegistry.Tier2Decode.of(new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
@@ -325,7 +392,7 @@ final class SwingLegacyUiUndoDecoder {
                             changeAfter,
                             OBJECT_CONTEXT)),
                     Optional.empty(),
-                    Optional.empty());
+                    Optional.empty()));
         }
 
         if (declaredAddOnlyFlag > 0
@@ -333,7 +400,7 @@ final class SwingLegacyUiUndoDecoder {
                 && declaredTarget > 0
                 && targetValues.size() == declaredTarget
                 && !sawOpaqueValue) {
-            return new HistoryEntryDetail(
+            return SwingUndoDecoderRegistry.Tier2Decode.of(new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
@@ -346,11 +413,11 @@ final class SwingLegacyUiUndoDecoder {
                             auxSummary,
                             OBJECT_CONTEXT)),
                     Optional.empty(),
-                    Optional.empty());
+                    Optional.empty()));
         }
 
         if (declaredAddTarget > 0 && addTargetValues.size() == declaredAddTarget && !sawOpaqueValue) {
-            return new HistoryEntryDetail(
+            return SwingUndoDecoderRegistry.Tier2Decode.of(new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
@@ -363,11 +430,11 @@ final class SwingLegacyUiUndoDecoder {
                             auxSummary,
                             OBJECT_CONTEXT)),
                     Optional.empty(),
-                    Optional.empty());
+                    Optional.empty()));
         }
 
         if (declaredResetFalse > 0 && resetFalseBefore.isPresent() && sawNonNullReference) {
-            return new HistoryEntryDetail(
+            return SwingUndoDecoderRegistry.Tier2Decode.of(new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
@@ -378,7 +445,7 @@ final class SwingLegacyUiUndoDecoder {
                             resetFalseBefore.orElseThrow(),
                             HistoryVocabulary.encodeBoolean(false))),
                     Optional.empty(),
-                    Optional.empty());
+                    Optional.empty()));
         }
 
         if (declaredInvolution > 0
@@ -386,7 +453,7 @@ final class SwingLegacyUiUndoDecoder {
                 && !targetValues.isEmpty()
                 && !sawOpaqueValue) {
             final String countText = joinValues(involutionValues);
-            return new HistoryEntryDetail(
+            return SwingUndoDecoderRegistry.Tier2Decode.of(new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
@@ -394,7 +461,7 @@ final class SwingLegacyUiUndoDecoder {
                     List.of(HistoryChange.set(
                             0, "legacyUiState", countText, HistoryVocabulary.encodeValueToken("REVERSED", countText))),
                     Optional.empty(),
-                    Optional.empty());
+                    Optional.empty()));
         }
 
         final Optional<String> partialAfter = afterText
@@ -411,20 +478,91 @@ final class SwingLegacyUiUndoDecoder {
             diagnosticCode = DIAGNOSTIC_FIELDS_UNAVAILABLE;
         }
 
-        return new HistoryEntryDetail(
-                summary(label),
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(target),
-                List.of(new HistoryChange(
-                        HistoryChange.Operation.SET,
-                        Optional.of(0),
-                        Optional.of("legacyUiState"),
+        final boolean lazyPending = lazyRefSlug && sawNullAfterSlot && afterText.isEmpty();
+        return new SwingUndoDecoderRegistry.Tier2Decode(
+                new HistoryEntryDetail(
+                        summary(label),
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(target),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("legacyUiState"),
+                                Optional.empty(),
+                                partialAfter,
+                                OBJECT_CONTEXT)),
                         Optional.empty(),
-                        partialAfter,
-                        OBJECT_CONTEXT)),
-                Optional.empty(),
-                Optional.of(diagnosticCode));
+                        Optional.of(diagnosticCode)),
+                lazyPending);
+    }
+
+    private static Optional<Object> resolveLiveAfter(
+            final VerifiedMemberResolver resolver,
+            final String slug,
+            final Optional<Object> firstRawTarget,
+            final Map<Integer, Object> rawSlotsByOrder) {
+        if (DIRECT_TARGET_LAZY_SLUGS.contains(slug)) {
+            return firstRawTarget;
+        }
+        if (SLUG_POINT_SHAPE_FILL_EDIT.equals(slug)) {
+            if (!authorized(resolver, POINT_SHAPE_FILL_LIVE_ALIASES)) {
+                return Optional.empty();
+            }
+            return firstRawTarget.flatMap(target ->
+                    invoke(resolver, EditorSwingHistorySliceLoader.LEGACY_UI_POINT_SHAPE_FILL_GET_PAINT_ALIAS, target));
+        }
+        if (SLUG_COLOR_PARAM_EDIT.equals(slug)) {
+            if (!authorized(resolver, COLOR_PARAM_LIVE_ALIASES) || firstRawTarget.isEmpty()) {
+                return Optional.empty();
+            }
+            final Object paramId = firstRawTarget.orElseThrow();
+            return readStaticField(resolver, EditorSwingHistorySliceLoader.LEGACY_UI_APP_REGISTRY_ALIAS)
+                    .flatMap(registry -> invoke(
+                            resolver, EditorSwingHistorySliceLoader.LEGACY_UI_REGISTRY_LOOKUP_ALIAS, registry, paramId))
+                    .flatMap(colorParam -> invoke(
+                            resolver,
+                            EditorSwingHistorySliceLoader.LEGACY_UI_COLOR_PARAM_GET_COLOR_ALIAS,
+                            colorParam,
+                            (Object) null));
+        }
+        if (SLUG_TEXTURE_IMAGE_EDIT.equals(slug)) {
+            if (!authorized(resolver, TEXTURE_IMAGE_LIVE_ALIASES)) {
+                return Optional.empty();
+            }
+            final Object textureEditor = rawSlotsByOrder.get(6);
+            final Object rawIndex = rawSlotsByOrder.get(5);
+            if (textureEditor == null || !(rawIndex instanceof Integer pageIndex) || pageIndex < 0) {
+                return Optional.empty();
+            }
+            return readField(
+                            resolver,
+                            EditorSwingHistorySliceLoader.LEGACY_UI_TEXTURE_EDITOR_CONTROLLER_ALIAS,
+                            textureEditor)
+                    .flatMap(controller -> readField(
+                            resolver,
+                            EditorSwingHistorySliceLoader.LEGACY_UI_TEXTURE_CONTROLLER_MANAGER_ALIAS,
+                            controller))
+                    .flatMap(manager -> invoke(
+                            resolver, EditorSwingHistorySliceLoader.LEGACY_UI_TEXTURE_MANAGER_PAGES_ALIAS, manager))
+                    .flatMap(pages -> readIndexedArrayElement(pages, pageIndex))
+                    .flatMap(page ->
+                            invoke(resolver, EditorSwingHistorySliceLoader.LEGACY_UI_TEXTURE_PAGE_IMAGE_ALIAS, page))
+                    .flatMap(ldImage -> invoke(
+                            resolver, EditorSwingHistorySliceLoader.LEGACY_UI_LD_IMAGE_BUFFERED_IMAGE_ALIAS, ldImage));
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Object> readIndexedArrayElement(final Object arrayObj, final int index) {
+        if (arrayObj == null || !arrayObj.getClass().isArray() || index < 0) {
+            return Optional.empty();
+        }
+        final int length = Array.getLength(arrayObj);
+        if (index >= length) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(Array.get(arrayObj, index));
     }
 
     private static Map<String, LegacyEditDescriptor> descriptorIndex(final VerifiedMemberResolver resolver) {

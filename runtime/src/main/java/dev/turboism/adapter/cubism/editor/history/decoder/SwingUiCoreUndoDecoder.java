@@ -9,6 +9,7 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
+import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
@@ -18,6 +19,7 @@ import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import javax.swing.JTable;
 
 /**
  * Read-only Tier-2 decoder for Swing UI table edits and Swing Core state-snapshot edits.
@@ -51,6 +53,8 @@ final class SwingUiCoreUndoDecoder {
 
     private static final Set<String> TABLE_CELL_ALIASES =
             Set.of(TABLE_CELL_CLASS, TABLE_CELL_ROW, TABLE_CELL_COL, TABLE_CELL_BEFORE, TABLE_CELL_AFTER);
+    private static final Set<String> TABLE_CELL_LIVE_ALIASES =
+            Set.of(EditorSwingHistorySliceLoader.SWING_UI_CELL_EDIT_TABLE_ALIAS);
     private static final Set<String> TABLE_BATCH_ALIASES = Set.of(TABLE_BATCH_CLASS, TABLE_BATCH_EDITS);
     private static final Set<String> CORE_STATE_ALIASES =
             Set.of(CORE_STATE_CLASS, CORE_STATE_TARGET, CORE_STATE_BEFORE, CORE_STATE_AFTER);
@@ -71,9 +75,9 @@ final class SwingUiCoreUndoDecoder {
     }
 
     void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
-        registrar.register(TABLE_CELL_CLASS, TABLE_CELL_ALIASES, this::decodeTableCell);
+        registrar.registerContextual(TABLE_CELL_CLASS, TABLE_CELL_ALIASES, this::decodeTableCell);
         registrar.register(TABLE_BATCH_CLASS, TABLE_BATCH_ALIASES, this::decodeTableBatch);
-        registrar.register(CORE_STATE_CLASS, CORE_STATE_ALIASES, this::decodeCoreState);
+        registrar.registerContextual(CORE_STATE_CLASS, CORE_STATE_ALIASES, this::decodeCoreState);
     }
 
     Optional<List<?>> readTableBatchEdits(final VerifiedMemberResolver resolver, final Object edit) {
@@ -88,20 +92,32 @@ final class SwingUiCoreUndoDecoder {
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
+        return decode(resolver, edit, label, SwingUndoDecodeContext.SNAPSHOT_PROJECTION)
+                .map(SwingUndoDecoderRegistry.Tier2Decode::detail);
+    }
+
+    Optional<SwingUndoDecoderRegistry.Tier2Decode> decode(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
         if (isExactInstance(resolver, TABLE_CELL_CLASS, edit)) {
-            return decodeTableCell(resolver, edit, label);
+            return decodeTableCell(resolver, edit, label, context);
         }
         if (isExactInstance(resolver, TABLE_BATCH_CLASS, edit)) {
-            return decodeTableBatch(resolver, edit, label);
+            return decodeTableBatch(resolver, edit, label).map(SwingUndoDecoderRegistry.Tier2Decode::of);
         }
         if (isExactInstance(resolver, CORE_STATE_CLASS, edit)) {
-            return decodeCoreState(resolver, edit, label);
+            return decodeCoreState(resolver, edit, label, context);
         }
         return Optional.empty();
     }
 
-    private Optional<HistoryEntryDetail> decodeTableCell(
-            final VerifiedMemberResolver resolver, final Object edit, final String label) {
+    private Optional<SwingUndoDecoderRegistry.Tier2Decode> decodeTableCell(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
         if (!authorized(resolver, TABLE_CELL_ALIASES)) {
             return Optional.empty();
         }
@@ -113,32 +129,67 @@ final class SwingUiCoreUndoDecoder {
         final HistoryTarget target = new HistoryTarget("SWING_TABLE_CELL", cellId, Optional.empty());
         final Optional<String> before =
                 readField(resolver, TABLE_CELL_BEFORE, edit).flatMap(value -> formatValue(resolver, value));
-        final Optional<String> after =
-                readField(resolver, TABLE_CELL_AFTER, edit).flatMap(value -> formatValue(resolver, value));
+        final Optional<Object> afterField = readField(resolver, TABLE_CELL_AFTER, edit);
+        final Optional<Object> resolvedAfter = afterField.isPresent()
+                ? afterField
+                : (context == SwingUndoDecodeContext.ADD_EDIT_TIP
+                        ? readLiveTableCellValue(resolver, edit, row, col)
+                        : Optional.empty());
+        final Optional<String> after = resolvedAfter.flatMap(value -> formatValue(resolver, value));
         if (before.isPresent() && after.isPresent()) {
-            return Optional.of(new HistoryEntryDetail(
+            return Optional.of(SwingUndoDecoderRegistry.Tier2Decode.of(new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
                     List.of(target),
                     List.of(HistoryChange.set(0, "tableCell", before.orElseThrow(), after.orElseThrow())),
                     Optional.empty(),
-                    Optional.empty()));
+                    Optional.empty())));
         }
-        return Optional.of(new HistoryEntryDetail(
-                summary(label),
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(target),
-                List.of(new HistoryChange(
-                        HistoryChange.Operation.SET,
-                        Optional.of(0),
-                        Optional.of("tableCell"),
-                        before,
-                        after,
-                        OBJECT_CONTEXT)),
-                Optional.empty(),
-                Optional.of("history.swing.swing-ui.cell-partial")));
+        final boolean lazyPending = afterField.isEmpty() && after.isEmpty();
+        return Optional.of(new SwingUndoDecoderRegistry.Tier2Decode(
+                new HistoryEntryDetail(
+                        summary(label),
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(target),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("tableCell"),
+                                before,
+                                after,
+                                OBJECT_CONTEXT)),
+                        Optional.empty(),
+                        Optional.of("history.swing.swing-ui.cell-partial")),
+                lazyPending));
+    }
+
+    private static Optional<Object> readLiveTableCellValue(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final Optional<Object> row,
+            final Optional<Object> col) {
+        if (!authorized(resolver, TABLE_CELL_LIVE_ALIASES)
+                || row.isEmpty()
+                || col.isEmpty()
+                || !(row.orElseThrow() instanceof Integer rowIndex)
+                || !(col.orElseThrow() instanceof Integer colIndex)) {
+            return Optional.empty();
+        }
+        final Optional<Object> rawTable =
+                readField(resolver, EditorSwingHistorySliceLoader.SWING_UI_CELL_EDIT_TABLE_ALIAS, edit);
+        if (rawTable.isEmpty() || !(rawTable.orElseThrow() instanceof JTable table)) {
+            return Optional.empty();
+        }
+        try {
+            if (rowIndex < 0 || colIndex < 0 || rowIndex >= table.getRowCount() || colIndex >= table.getColumnCount()) {
+                return Optional.empty();
+            }
+            return Optional.ofNullable(table.getValueAt(rowIndex, colIndex));
+        } catch (final RuntimeException ignored) {
+            return Optional.empty();
+        }
     }
 
     private Optional<HistoryEntryDetail> decodeTableBatch(
@@ -163,42 +214,52 @@ final class SwingUiCoreUndoDecoder {
                 Optional.of("history.swing.swing-ui.batch-partial")));
     }
 
-    private Optional<HistoryEntryDetail> decodeCoreState(
-            final VerifiedMemberResolver resolver, final Object edit, final String label) {
+    private Optional<SwingUndoDecoderRegistry.Tier2Decode> decodeCoreState(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
         if (!authorized(resolver, CORE_STATE_ALIASES)) {
             return Optional.empty();
         }
-        final Optional<String> id = readField(resolver, CORE_STATE_TARGET, edit)
+        final Optional<Object> targetObj = readField(resolver, CORE_STATE_TARGET, edit);
+        final Optional<String> id = targetObj
                 .flatMap(value -> formatValue(resolver, value))
                 .flatMap(value -> optionalText(value, MAX_ID_LENGTH));
         final HistoryTarget target = new HistoryTarget("SWING_STATE", id, Optional.empty());
         final Optional<String> before =
                 readField(resolver, CORE_STATE_BEFORE, edit).flatMap(value -> formatValue(resolver, value));
-        final Optional<String> after =
-                readField(resolver, CORE_STATE_AFTER, edit).flatMap(value -> formatValue(resolver, value));
+        final Optional<Object> afterField = readField(resolver, CORE_STATE_AFTER, edit);
+        final Optional<Object> resolvedAfter = afterField.isPresent()
+                ? afterField
+                : (context == SwingUndoDecodeContext.ADD_EDIT_TIP ? targetObj : Optional.empty());
+        final Optional<String> after = resolvedAfter.flatMap(value -> formatValue(resolver, value));
         if (before.isPresent() && after.isPresent()) {
-            return Optional.of(new HistoryEntryDetail(
+            return Optional.of(SwingUndoDecoderRegistry.Tier2Decode.of(new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
                     List.of(target),
                     List.of(HistoryChange.set(0, "state", before.orElseThrow(), after.orElseThrow())),
                     Optional.empty(),
-                    Optional.empty()));
+                    Optional.empty())));
         }
-        return Optional.of(new HistoryEntryDetail(
-                summary(label),
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(target),
-                List.of(new HistoryChange(
-                        HistoryChange.Operation.SET,
-                        Optional.of(0),
-                        Optional.of("state"),
-                        before,
-                        after,
-                        OBJECT_CONTEXT)),
-                Optional.empty(),
-                Optional.of("history.swing.swing-core.state-partial")));
+        final boolean lazyPending = afterField.isEmpty() && after.isEmpty();
+        return Optional.of(new SwingUndoDecoderRegistry.Tier2Decode(
+                new HistoryEntryDetail(
+                        summary(label),
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(target),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("state"),
+                                before,
+                                after,
+                                OBJECT_CONTEXT)),
+                        Optional.empty(),
+                        Optional.of("history.swing.swing-core.state-partial")),
+                lazyPending));
     }
 }

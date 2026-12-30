@@ -1,0 +1,755 @@
+package dev.turboism.adapter.cubism.editor.history.decoder;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
+import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import javax.swing.JTable;
+import javax.swing.table.DefaultTableModel;
+import javax.swing.undo.AbstractUndoableEdit;
+import javax.swing.undo.UndoableEdit;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+final class SwingUndoLazyPostStateDecoderTest {
+
+    private static final String VERSION = "5.3.05";
+    private static final String VERIFICATION_DIR_PROP = "turboism.test.verificationDir";
+    private static String previousVerificationDir;
+
+    @BeforeAll
+    static void configureVerificationDir() {
+        previousVerificationDir = System.getProperty(VERIFICATION_DIR_PROP);
+        if (previousVerificationDir == null || previousVerificationDir.isBlank()) {
+            Path dir = Path.of("build/generated/verification").toAbsolutePath().normalize();
+            if (!Files.isDirectory(dir)) {
+                dir = Path.of("../build/generated/verification")
+                        .toAbsolutePath()
+                        .normalize();
+            }
+            System.setProperty(VERIFICATION_DIR_PROP, dir.toString());
+        }
+    }
+
+    @AfterAll
+    static void restoreVerificationDir() {
+        if (previousVerificationDir == null) {
+            System.clearProperty(VERIFICATION_DIR_PROP);
+        } else {
+            System.setProperty(VERIFICATION_DIR_PROP, previousVerificationDir);
+        }
+    }
+
+    private final SwingUndoDecoderRegistry registry = new SwingUndoDecoderRegistry();
+
+    @Test
+    void movieBoundsEditFixesInterleavedFieldsAndHandlesLazyPrimitiveContexts() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion(VERSION, loader).orElseThrow();
+
+        final StaticSelector classSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_CLASS_ALIAS);
+        final StaticSelector trackFieldSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_TRACK_ALIAS);
+        final StaticSelector beforeStartSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_BEFORE_START_ALIAS);
+        final StaticSelector beforeDurSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_BEFORE_DURATION_ALIAS);
+        final StaticSelector beforeOffsetSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_BEFORE_OFFSET_ALIAS);
+        final StaticSelector afterStartSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_AFTER_START_ALIAS);
+        final StaticSelector afterDurSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_AFTER_DURATION_ALIAS);
+        final StaticSelector afterOffsetSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_AFTER_OFFSET_ALIAS);
+        final StaticSelector startMethodSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_START_METHOD_ALIAS);
+        final StaticSelector durMethodSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_DURATION_METHOD_ALIAS);
+        final StaticSelector offsetMethodSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_INTERNAL_OFFSET_METHOD_ALIAS);
+
+        // Verify interleaved field names: b,d,f = before; c,e,g = after
+        assertEquals("b", beforeStartSel.memberName());
+        assertEquals("d", beforeDurSel.memberName());
+        assertEquals("f", beforeOffsetSel.memberName());
+        assertEquals("c", afterStartSel.memberName());
+        assertEquals("e", afterDurSel.memberName());
+        assertEquals("g", afterOffsetSel.memberName());
+
+        final Class<?> trackType = defineBeanWithMethods(
+                loader,
+                startMethodSel.ownerInternalName(),
+                Map.of(
+                        startMethodSel.memberName(), "()I",
+                        offsetMethodSel.memberName(), "()I",
+                        durMethodSel.memberName(), "()I"));
+        final Object track = trackType.getDeclaredConstructor().newInstance();
+        setField(track, startMethodSel.memberName() + "_val", 40);
+        setField(track, offsetMethodSel.memberName() + "_val", 50);
+        setField(track, durMethodSel.memberName() + "_val", 60);
+
+        final Class<?> editClass = defineUndoEditWithFields(
+                loader,
+                classSel.ownerInternalName(),
+                "Trim Bounds",
+                List.of(
+                        trackFieldSel,
+                        beforeStartSel,
+                        beforeDurSel,
+                        beforeOffsetSel,
+                        afterStartSel,
+                        afterDurSel,
+                        afterOffsetSel));
+        final Object edit = editClass.getDeclaredConstructor().newInstance();
+        setField(edit, trackFieldSel.memberName(), track);
+        setField(edit, beforeStartSel.memberName(), 10);
+        setField(edit, beforeOffsetSel.memberName(), 20);
+        setField(edit, beforeDurSel.memberName(), 30);
+        // Uninitialized after fields remain 0 before undo()
+
+        // 1) ADD_EDIT_TIP resolves live getters -> FULL with (40, 50, 60)
+        final SwingUndoDecoderRegistry.SwingDecodeResult tipResult =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, tipResult.detail().detailLevel());
+        assertFalse(tipResult.lazyPostStatePending());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "10", "20", "30")),
+                tipResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "40", "50", "60")),
+                tipResult.detail().changes().get(0).after());
+
+        // 2) SNAPSHOT_PROJECTION pre-undo -> PARTIAL, lazyPostStatePending=true, never trusts 0,0,0
+        final SwingUndoDecoderRegistry.SwingDecodeResult preUndoSnapshot =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, preUndoSnapshot.detail().detailLevel());
+        assertTrue(preUndoSnapshot.lazyPostStatePending());
+        assertTrue(preUndoSnapshot.detail().changes().get(0).after().isEmpty());
+
+        // 3) After undo() populates after fields (canRedo() == true) -> FULL in SNAPSHOT_PROJECTION
+        setField(edit, afterStartSel.memberName(), 41);
+        setField(edit, afterOffsetSel.memberName(), 51);
+        setField(edit, afterDurSel.memberName(), 61);
+        ((UndoableEdit) edit).undo();
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult postUndoSnapshot =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, postUndoSnapshot.detail().detailLevel());
+        assertFalse(postUndoSnapshot.lazyPostStatePending());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "41", "51", "61")),
+                postUndoSnapshot.detail().changes().get(0).after());
+    }
+
+    @Test
+    void movieDurationStartAndRangeEditsHandleLazyPrimitiveContexts() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion(VERSION, loader).orElseThrow();
+
+        // A) Movie track duration edit (a/a)
+        final StaticSelector durClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_CLASS_ALIAS);
+        final StaticSelector durTrackSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_TRACK_ALIAS);
+        final StaticSelector durBeforeSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_BEFORE_ALIAS);
+        final StaticSelector durAfterSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_AFTER_ALIAS);
+        final StaticSelector startMethodSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_START_METHOD_ALIAS);
+        final StaticSelector durMethodSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_DURATION_METHOD_ALIAS);
+
+        final Class<?> trackType = defineBeanWithMethods(
+                loader,
+                durMethodSel.ownerInternalName(),
+                Map.of(
+                        startMethodSel.memberName(), "()I",
+                        durMethodSel.memberName(), "()I"));
+        final Object track = trackType.getDeclaredConstructor().newInstance();
+        setField(track, durMethodSel.memberName() + "_val", 240);
+        setField(track, startMethodSel.memberName() + "_val", 75);
+
+        final Class<?> durEditClass = defineUndoEditWithFields(
+                loader, durClassSel.ownerInternalName(), "Duration", List.of(durTrackSel, durBeforeSel, durAfterSel));
+        final Object durEdit = durEditClass.getDeclaredConstructor().newInstance();
+        setField(durEdit, durTrackSel.memberName(), track);
+        setField(durEdit, durBeforeSel.memberName(), 120);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult durTip =
+                registry.decode(resolver, durEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, durTip.detail().detailLevel());
+        assertEquals(Optional.of("75"), durTip.detail().changes().get(0).after());
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult durPreUndo =
+                registry.decode(resolver, durEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, durPreUndo.detail().detailLevel());
+        assertTrue(durPreUndo.lazyPostStatePending());
+        assertTrue(durPreUndo.detail().changes().get(0).after().isEmpty());
+
+        setField(durEdit, durAfterSel.memberName(), 75);
+        ((UndoableEdit) durEdit).undo();
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                registry.decode(resolver, durEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION)
+                        .detail()
+                        .detailLevel());
+
+        // B) Movie track start edit (a/a -> getDuration())
+        final StaticSelector startClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_CLASS_ALIAS);
+        final StaticSelector startTrackSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_TRACK_ALIAS);
+        final StaticSelector startBeforeSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_BEFORE_ALIAS);
+        final StaticSelector startAfterSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_AFTER_ALIAS);
+        final Class<?> startEditClass = defineUndoEditWithFields(
+                loader,
+                startClassSel.ownerInternalName(),
+                "Start",
+                List.of(startTrackSel, startBeforeSel, startAfterSel));
+        final Object startEdit = startEditClass.getDeclaredConstructor().newInstance();
+        setField(startEdit, startTrackSel.memberName(), track);
+        setField(startEdit, startBeforeSel.memberName(), 15);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult startTip =
+                registry.decode(resolver, startEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, startTip.detail().detailLevel());
+        assertEquals(Optional.of("240"), startTip.detail().changes().get(0).after());
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult startPreUndo =
+                registry.decode(resolver, startEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, startPreUndo.detail().detailLevel());
+        assertTrue(startPreUndo.lazyPostStatePending());
+
+        // C) Movie range edit (f/c/a)
+        final StaticSelector rangeClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-f-c-a.class");
+        final StaticSelector rangeTargetSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-f-c-a.scene");
+        final StaticSelector rangeBeforeDurSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-f-c-a.before-first");
+        final StaticSelector rangeAfterDurSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-f-c-a.after-first");
+        final StaticSelector rangeBeforeStartSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-f-c-a.before-second");
+        final StaticSelector rangeAfterStartSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-f-c-a.after-second");
+        final StaticSelector rangeBeforeEndSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-f-c-a.before-third");
+        final StaticSelector rangeAfterEndSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-f-c-a.after-third");
+        final StaticSelector sceneMovieInfoSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_EDITOR_SCENE_MOVIE_INFO_ALIAS);
+        final StaticSelector infoDurSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_EDITOR_MOVIE_INFO_DURATION_ALIAS);
+        final StaticSelector infoStartSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_EDITOR_MOVIE_INFO_WORKSPACE_START_ALIAS);
+        final StaticSelector infoEndSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_EDITOR_MOVIE_INFO_WORKSPACE_END_ALIAS);
+
+        final Class<?> infoType = defineBeanWithMethods(
+                loader,
+                infoDurSel.ownerInternalName(),
+                Map.of(
+                        infoDurSel.memberName(), infoDurSel.descriptor(),
+                        infoStartSel.memberName(), infoStartSel.descriptor(),
+                        infoEndSel.memberName(), infoEndSel.descriptor()));
+        final Object info = infoType.getDeclaredConstructor().newInstance();
+        setField(info, infoDurSel.memberName() + "_val", 300);
+        setField(info, infoStartSel.memberName() + "_val", 10);
+        setField(info, infoEndSel.memberName() + "_val", 250);
+
+        final Class<?> sceneType = defineBeanWithMethods(
+                loader,
+                sceneMovieInfoSel.ownerInternalName(),
+                Map.of(sceneMovieInfoSel.memberName(), sceneMovieInfoSel.descriptor()));
+        final Object scene = sceneType.getDeclaredConstructor().newInstance();
+        setField(scene, sceneMovieInfoSel.memberName() + "_val", info);
+
+        final Class<?> rangeEditClass = defineUndoEditWithFields(
+                loader,
+                rangeClassSel.ownerInternalName(),
+                "Range",
+                List.of(
+                        rangeTargetSel,
+                        rangeBeforeDurSel,
+                        rangeAfterDurSel,
+                        rangeBeforeStartSel,
+                        rangeAfterStartSel,
+                        rangeBeforeEndSel,
+                        rangeAfterEndSel));
+        final Object rangeEdit = rangeEditClass.getDeclaredConstructor().newInstance();
+        setField(rangeEdit, rangeTargetSel.memberName(), scene);
+        setField(rangeEdit, rangeBeforeDurSel.memberName(), 100);
+        setField(rangeEdit, rangeBeforeStartSel.memberName(), 0);
+        setField(rangeEdit, rangeBeforeEndSel.memberName(), 90);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult rangeTip =
+                registry.decode(resolver, rangeEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, rangeTip.detail().detailLevel());
+        assertEquals(
+                Optional.of("300,10,250"), rangeTip.detail().changes().get(0).after());
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult rangePreUndo =
+                registry.decode(resolver, rangeEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, rangePreUndo.detail().detailLevel());
+        assertTrue(rangePreUndo.lazyPostStatePending());
+    }
+
+    @Test
+    void lazyRefDecodersResolveLiveTargetAtTipAndFailClosedInSnapshotProjection() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion(VERSION, loader).orElseThrow();
+
+        // 1) SwingUiCoreUndoDecoder: table cell edit (E$c) uses JTable.getValueAt(row, col)
+        final StaticSelector cellClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.class");
+        final StaticSelector cellRowSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.row");
+        final StaticSelector cellColSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.column");
+        final StaticSelector cellBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.before");
+        final StaticSelector cellAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.after");
+        final StaticSelector cellTableSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.SWING_UI_CELL_EDIT_TABLE_ALIAS);
+
+        final Class<?> tableClass = defineJTableSubclass(loader, cellTableSel.descriptor());
+        final Class<?> cellEditClass = defineUndoEditWithFields(
+                loader,
+                cellClassSel.ownerInternalName(),
+                "Table Cell",
+                List.of(cellRowSel, cellColSel, cellBeforeSel, cellAfterSel, cellTableSel));
+        final Object cellEdit = cellEditClass.getDeclaredConstructor().newInstance();
+        final JTable table = (JTable) tableClass.getDeclaredConstructor().newInstance();
+        table.setModel(new DefaultTableModel(new Object[][] {{"afterVal"}}, new Object[] {"Col0"}));
+        setField(cellEdit, cellRowSel.memberName(), 0);
+        setField(cellEdit, cellColSel.memberName(), 0);
+        setField(cellEdit, cellBeforeSel.memberName(), "beforeVal");
+        setField(cellEdit, cellTableSel.memberName(), table);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult cellTip =
+                registry.decode(resolver, cellEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, cellTip.detail().detailLevel());
+        assertEquals(Optional.of("afterVal"), cellTip.detail().changes().get(0).after());
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult cellSnap =
+                registry.decode(resolver, cellEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, cellSnap.detail().detailLevel());
+        assertTrue(cellSnap.lazyPostStatePending());
+
+        // Out-of-bounds table row fails closed at ADD_EDIT_TIP
+        setField(cellEdit, cellRowSel.memberName(), 99);
+        final SwingUndoDecoderRegistry.SwingDecodeResult cellOob =
+                registry.decode(resolver, cellEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, cellOob.detail().detailLevel());
+        assertTrue(cellOob.lazyPostStatePending());
+
+        // 2) SwingDesignLayerUndoDecoder: jp/noids/design/layer/b/w calls getLayerRef()
+        final StaticSelector layerStateClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-w.class");
+        final StaticSelector layerStateTargetSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-w.target");
+        final StaticSelector layerStateBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-w.before");
+        final StaticSelector layerStateAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-w.after");
+        final StaticSelector getLayerRefSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.DESIGN_LAYER_LAYER_REF_METHOD_ALIAS);
+
+        final Class<?> layerRefType = defineCharSequenceBean(
+                loader,
+                layerStateBeforeSel
+                        .descriptor()
+                        .substring(1, layerStateBeforeSel.descriptor().length() - 1));
+        final Object beforeLayerRef = layerRefType.getConstructor(String.class).newInstance("LayerRef_Before");
+        final Object afterLayerRef = layerRefType.getConstructor(String.class).newInstance("LayerRef_After");
+
+        final Class<?> layerType = defineBeanWithMethods(
+                loader,
+                getLayerRefSel.ownerInternalName(),
+                Map.of(getLayerRefSel.memberName(), getLayerRefSel.descriptor()));
+        final Object layer = layerType.getDeclaredConstructor().newInstance();
+        setField(layer, getLayerRefSel.memberName() + "_val", afterLayerRef);
+
+        final Class<?> layerStateEditClass = defineUndoEditWithFields(
+                loader,
+                layerStateClassSel.ownerInternalName(),
+                "Layer State",
+                List.of(layerStateTargetSel, layerStateBeforeSel, layerStateAfterSel));
+        final Object layerStateEdit =
+                layerStateEditClass.getDeclaredConstructor().newInstance();
+        setField(layerStateEdit, layerStateTargetSel.memberName(), layer);
+        setField(layerStateEdit, layerStateBeforeSel.memberName(), beforeLayerRef);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult layerTip =
+                registry.decode(resolver, layerStateEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, layerTip.detail().detailLevel());
+        assertEquals(
+                Optional.of("LayerRef_After"),
+                layerTip.detail().changes().get(0).after());
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult layerSnap =
+                registry.decode(resolver, layerStateEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, layerSnap.detail().detailLevel());
+        assertTrue(layerSnap.lazyPostStatePending());
+
+        // 3) SwingLegacyUiUndoDecoder: jp/live2d/cubism/f/B calls getPaint()
+        final StaticSelector fillClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.class");
+        final StaticSelector fillTargetSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-0.target");
+        final StaticSelector fillBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-1.before");
+        final StaticSelector fillAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-2.after");
+        final StaticSelector getPaintSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.LEGACY_UI_POINT_SHAPE_FILL_GET_PAINT_ALIAS);
+
+        final Class<?> paintType = defineCharSequenceBean(
+                loader,
+                fillBeforeSel
+                        .descriptor()
+                        .substring(1, fillBeforeSel.descriptor().length() - 1));
+        final Object redPaint = paintType.getConstructor(String.class).newInstance("Paint_Red");
+        final Object bluePaint = paintType.getConstructor(String.class).newInstance("Paint_Blue");
+
+        final Class<?> fillTargetType = defineBeanWithMethods(
+                loader, getPaintSel.ownerInternalName(), Map.of(getPaintSel.memberName(), getPaintSel.descriptor()));
+        final Object fillTarget = fillTargetType.getDeclaredConstructor().newInstance();
+        setField(fillTarget, getPaintSel.memberName() + "_val", bluePaint);
+
+        final Class<?> fillEditClass = defineUndoEditWithFields(
+                loader,
+                fillClassSel.ownerInternalName(),
+                "Fill Paint",
+                List.of(fillTargetSel, fillBeforeSel, fillAfterSel));
+        final Object fillEdit = fillEditClass.getDeclaredConstructor().newInstance();
+        setField(fillEdit, fillTargetSel.memberName(), fillTarget);
+        setField(fillEdit, fillBeforeSel.memberName(), redPaint);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult fillTip =
+                registry.decode(resolver, fillEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, fillTip.detail().detailLevel());
+        assertTrue(fillTip.detail().changes().get(0).after().isPresent());
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult fillSnap =
+                registry.decode(resolver, fillEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, fillSnap.detail().detailLevel());
+        assertTrue(fillSnap.lazyPostStatePending());
+
+        // 4) SwingLegacyUiUndoDecoder: jp/live2d/cubism/ui/u/c$d traverses controller -> manager -> pages[idx] -> image
+        // -> bufferedImage
+        final StaticSelector texClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.class");
+        final StaticSelector texBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.slot-1.before");
+        final StaticSelector texAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.slot-2.after");
+        final StaticSelector texCountSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.slot-5.count");
+        final StaticSelector texEditorSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.slot-6.opaque");
+        final StaticSelector editorControllerSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.LEGACY_UI_TEXTURE_EDITOR_CONTROLLER_ALIAS);
+        final StaticSelector controllerManagerSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.LEGACY_UI_TEXTURE_CONTROLLER_MANAGER_ALIAS);
+        final StaticSelector managerPagesSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.LEGACY_UI_TEXTURE_MANAGER_PAGES_ALIAS);
+        final StaticSelector pageImageSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.LEGACY_UI_TEXTURE_PAGE_IMAGE_ALIAS);
+        final StaticSelector ldImageBufSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.LEGACY_UI_LD_IMAGE_BUFFERED_IMAGE_ALIAS);
+
+        final Class<?> ldImageType = defineBeanWithMethods(
+                loader,
+                ldImageBufSel.ownerInternalName(),
+                Map.of(ldImageBufSel.memberName(), ldImageBufSel.descriptor()));
+        final Object ldImage = ldImageType.getDeclaredConstructor().newInstance();
+        setField(ldImage, ldImageBufSel.memberName() + "_val", new BufferedImage(32, 16, BufferedImage.TYPE_INT_ARGB));
+
+        final Class<?> pageType = defineBeanWithMethods(
+                loader, pageImageSel.ownerInternalName(), Map.of(pageImageSel.memberName(), pageImageSel.descriptor()));
+        final Object page = pageType.getDeclaredConstructor().newInstance();
+        setField(page, pageImageSel.memberName() + "_val", ldImage);
+
+        final Class<?> managerType = defineBeanWithMethods(
+                loader,
+                managerPagesSel.ownerInternalName(),
+                Map.of(managerPagesSel.memberName(), managerPagesSel.descriptor()));
+        final Object manager = managerType.getDeclaredConstructor().newInstance();
+        final Object pageArray = java.lang.reflect.Array.newInstance(pageType, 1);
+        java.lang.reflect.Array.set(pageArray, 0, page);
+        setField(manager, managerPagesSel.memberName() + "_val", pageArray);
+
+        final Class<?> controllerType =
+                defineBeanWithFields(loader, controllerManagerSel.ownerInternalName(), List.of(controllerManagerSel));
+        final Object controller = controllerType.getDeclaredConstructor().newInstance();
+        setField(controller, controllerManagerSel.memberName(), manager);
+
+        final Class<?> texEditorType =
+                defineBeanWithFields(loader, editorControllerSel.ownerInternalName(), List.of(editorControllerSel));
+        final Object texEditor = texEditorType.getDeclaredConstructor().newInstance();
+        setField(texEditor, editorControllerSel.memberName(), controller);
+
+        final StaticSelector texSlot0Sel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.slot-0.count");
+        if (texSlot0Sel.descriptor().startsWith("[L")) {
+            defineBeanWithFields(
+                    loader,
+                    texSlot0Sel
+                            .descriptor()
+                            .substring(2, texSlot0Sel.descriptor().length() - 1),
+                    List.of());
+        }
+        final Class<?> texEditClass = defineUndoEditWithFields(
+                loader,
+                texClassSel.ownerInternalName(),
+                "Texture Image",
+                List.of(
+                        texSlot0Sel,
+                        texBeforeSel,
+                        texAfterSel,
+                        resolver.verifiedSelector(
+                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.slot-3.opaque"),
+                        resolver.verifiedSelector(
+                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-ui-u-c-d.slot-4.opaque"),
+                        texCountSel,
+                        texEditorSel));
+        final Object texEdit = texEditClass.getDeclaredConstructor().newInstance();
+        setField(texEdit, texBeforeSel.memberName(), new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB));
+        setField(texEdit, texCountSel.memberName(), 0);
+        setField(texEdit, texEditorSel.memberName(), texEditor);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult texTip =
+                registry.decode(resolver, texEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, texTip.detail().detailLevel());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("IMAGE_SIZE", "32", "16")),
+                texTip.detail().changes().get(0).after());
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult texSnap =
+                registry.decode(resolver, texEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, texSnap.detail().detailLevel());
+        assertTrue(texSnap.lazyPostStatePending());
+    }
+
+    private static Class<?> defineCharSequenceBean(final DynamicClassLoader loader, final String internalName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", new String[] {
+            "java/lang/CharSequence"
+        });
+        cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "text", "Ljava/lang/String;", null, null)
+                .visitEnd();
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljava/lang/String;)V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitVarInsn(Opcodes.ALOAD, 1);
+        ctor.visitFieldInsn(Opcodes.PUTFIELD, internalName, "text", "Ljava/lang/String;");
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+
+        final MethodVisitor len = cw.visitMethod(Opcodes.ACC_PUBLIC, "length", "()I", null, null);
+        len.visitCode();
+        len.visitVarInsn(Opcodes.ALOAD, 0);
+        len.visitFieldInsn(Opcodes.GETFIELD, internalName, "text", "Ljava/lang/String;");
+        len.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "length", "()I", false);
+        len.visitInsn(Opcodes.IRETURN);
+        len.visitMaxs(0, 0);
+        len.visitEnd();
+
+        final MethodVisitor charAt = cw.visitMethod(Opcodes.ACC_PUBLIC, "charAt", "(I)C", null, null);
+        charAt.visitCode();
+        charAt.visitVarInsn(Opcodes.ALOAD, 0);
+        charAt.visitFieldInsn(Opcodes.GETFIELD, internalName, "text", "Ljava/lang/String;");
+        charAt.visitVarInsn(Opcodes.ILOAD, 1);
+        charAt.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "charAt", "(I)C", false);
+        charAt.visitInsn(Opcodes.IRETURN);
+        charAt.visitMaxs(0, 0);
+        charAt.visitEnd();
+
+        final MethodVisitor sub =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "subSequence", "(II)Ljava/lang/CharSequence;", null, null);
+        sub.visitCode();
+        sub.visitVarInsn(Opcodes.ALOAD, 0);
+        sub.visitFieldInsn(Opcodes.GETFIELD, internalName, "text", "Ljava/lang/String;");
+        sub.visitVarInsn(Opcodes.ILOAD, 1);
+        sub.visitVarInsn(Opcodes.ILOAD, 2);
+        sub.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL, "java/lang/String", "subSequence", "(II)Ljava/lang/CharSequence;", false);
+        sub.visitInsn(Opcodes.ARETURN);
+        sub.visitMaxs(0, 0);
+        sub.visitEnd();
+
+        final MethodVisitor toStr = cw.visitMethod(Opcodes.ACC_PUBLIC, "toString", "()Ljava/lang/String;", null, null);
+        toStr.visitCode();
+        toStr.visitVarInsn(Opcodes.ALOAD, 0);
+        toStr.visitFieldInsn(Opcodes.GETFIELD, internalName, "text", "Ljava/lang/String;");
+        toStr.visitInsn(Opcodes.ARETURN);
+        toStr.visitMaxs(0, 0);
+        toStr.visitEnd();
+
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineColorSubclass(final DynamicClassLoader loader, final String internalName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        final String superName = Color.class.getName().replace('.', '/');
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, superName, null);
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(I)V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitVarInsn(Opcodes.ILOAD, 1);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, superName, "<init>", "(I)V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineJTableSubclass(final DynamicClassLoader loader, final String descriptor) {
+        final String internalName = descriptor.substring(1, descriptor.length() - 1);
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        final String superName = JTable.class.getName().replace('.', '/');
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, superName, null);
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, superName, "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineUndoEditWithFields(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final String presentationName,
+            final List<StaticSelector> fields) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        final String superName = AbstractUndoableEdit.class.getName().replace('.', '/');
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, superName, null);
+        for (final StaticSelector field : fields) {
+            cw.visitField(Opcodes.ACC_PUBLIC, field.memberName(), field.descriptor(), null, null)
+                    .visitEnd();
+        }
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, superName, "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+
+        final MethodVisitor pres =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "getPresentationName", "()Ljava/lang/String;", null, null);
+        pres.visitCode();
+        pres.visitLdcInsn(presentationName);
+        pres.visitInsn(Opcodes.ARETURN);
+        pres.visitMaxs(0, 0);
+        pres.visitEnd();
+
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineBeanWithFields(
+            final DynamicClassLoader loader, final String internalName, final List<StaticSelector> fields) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        for (final StaticSelector field : fields) {
+            cw.visitField(Opcodes.ACC_PUBLIC, field.memberName(), field.descriptor(), null, null)
+                    .visitEnd();
+        }
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineBeanWithMethods(
+            final DynamicClassLoader loader, final String internalName, final Map<String, String> methods) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        for (final Map.Entry<String, String> entry : methods.entrySet()) {
+            final String methodName = entry.getKey();
+            final String desc = entry.getValue();
+            final String retDesc = desc.substring(desc.indexOf(')') + 1);
+            cw.visitField(Opcodes.ACC_PUBLIC, methodName + "_val", retDesc, null, null)
+                    .visitEnd();
+
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, desc, null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, internalName, methodName + "_val", retDesc);
+            if ("I".equals(retDesc) || "Z".equals(retDesc)) {
+                mv.visitInsn(Opcodes.IRETURN);
+            } else {
+                mv.visitInsn(Opcodes.ARETURN);
+            }
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static void setField(final Object target, final String name, final Object value) throws Exception {
+        final Field field = target.getClass().getField(name);
+        field.set(target, value);
+    }
+
+    private static final class DynamicClassLoader extends ClassLoader {
+        DynamicClassLoader() {
+            super(SwingUndoLazyPostStateDecoderTest.class.getClassLoader());
+        }
+
+        Class<?> define(final String binaryName, final byte[] bytecode) {
+            return defineClass(binaryName, bytecode, 0, bytecode.length);
+        }
+    }
+}

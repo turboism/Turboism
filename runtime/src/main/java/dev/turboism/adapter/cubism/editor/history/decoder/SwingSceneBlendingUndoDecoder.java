@@ -50,46 +50,61 @@ final class SwingSceneBlendingUndoDecoder {
     }
 
     void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
-        registrar.register(
+        registrar.registerContextual(
                 EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_CLASS_ALIAS, REQUIRED_ALIASES, this::decodeMatched);
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
+        return decode(resolver, edit, label, SwingUndoDecodeContext.SNAPSHOT_PROJECTION)
+                .map(SwingUndoDecoderRegistry.Tier2Decode::detail);
+    }
+
+    Optional<SwingUndoDecoderRegistry.Tier2Decode> decode(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
         if (!authorized(resolver, REQUIRED_ALIASES)
                 || !isExactInstance(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_CLASS_ALIAS, edit)) {
             return Optional.empty();
         }
-        return decodeMatched(resolver, edit, label);
+        return decodeMatched(resolver, edit, label, context);
     }
 
-    private Optional<HistoryEntryDetail> decodeMatched(
-            final VerifiedMemberResolver resolver, final Object edit, final String label) {
+    private Optional<SwingUndoDecoderRegistry.Tier2Decode> decodeMatched(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final SwingUndoDecodeContext context) {
         final Optional<Object> targetObj =
                 readField(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_TARGET_ALIAS, edit);
         final Optional<Object> beforeObj =
                 readField(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_BEFORE_ALIAS, edit);
-        final Optional<Object> afterObj =
+        final Optional<Object> afterField =
                 readField(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_AFTER_ALIAS, edit);
+        final Optional<Object> resolvedAfterObj = afterField.isPresent()
+                ? afterField
+                : (context == SwingUndoDecodeContext.ADD_EDIT_TIP ? targetObj : Optional.empty());
 
         final Optional<String> guid = settingsGuid(resolver, targetObj)
-                .or(() -> settingsGuid(resolver, afterObj))
+                .or(() -> settingsGuid(resolver, resolvedAfterObj))
                 .or(() -> settingsGuid(resolver, beforeObj));
         final Optional<String> beforeSummary = settingsSummary(resolver, beforeObj);
-        final Optional<String> afterSummary = settingsSummary(resolver, afterObj);
+        final Optional<String> afterSummary = settingsSummary(resolver, resolvedAfterObj);
 
         final HistoryTarget target = new HistoryTarget("SCENE_BLENDING_SETTINGS", guid, Optional.empty());
 
         if (beforeSummary.isPresent() && afterSummary.isPresent()) {
             final HistoryChange change = HistoryChange.set(
                     0, "sceneBlendingSettings", beforeSummary.orElseThrow(), afterSummary.orElseThrow());
-            return Optional.of(new HistoryEntryDetail(
+            return Optional.of(SwingUndoDecoderRegistry.Tier2Decode.of(new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
                     List.of(target),
                     List.of(change),
                     Optional.empty(),
-                    Optional.empty()));
+                    Optional.empty())));
         }
         final HistoryChange partialChange = new HistoryChange(
                 HistoryChange.Operation.SET,
@@ -98,14 +113,17 @@ final class SwingSceneBlendingUndoDecoder {
                 beforeSummary,
                 afterSummary,
                 OBJECT_CONTEXT);
-        return Optional.of(new HistoryEntryDetail(
-                summary(label),
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(target),
-                List.of(partialChange),
-                Optional.empty(),
-                Optional.of("history.swing.scene-blending.settings-partial")));
+        final boolean lazyPending = afterField.isEmpty() && afterSummary.isEmpty();
+        return Optional.of(new SwingUndoDecoderRegistry.Tier2Decode(
+                new HistoryEntryDetail(
+                        summary(label),
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(target),
+                        List.of(partialChange),
+                        Optional.empty(),
+                        Optional.of("history.swing.scene-blending.settings-partial")),
+                lazyPending));
     }
 
     private static Optional<String> settingsGuid(
