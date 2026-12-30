@@ -145,6 +145,10 @@ command.reverse.timeline.focus.row.on.click
 command.reverse.timeline.framestep.ignore.addorremove
 command.reverse.timeline.operation.outside.duration
 command.save
+command.save.temp.snap.shot0
+command.save.temp.snap.shot1
+command.save.temp.snap.shot2
+command.save.temp.snap.shot3
 command.select.all
 command.select.child.elements.of.deformer
 command.select.clipped.object
@@ -186,6 +190,10 @@ command.show.popup.hovering.object
 command.show.project.palette
 command.show.scene.palette
 command.show.template.palette
+command.show.temp.snap.shot0
+command.show.temp.snap.shot1
+command.show.temp.snap.shot2
+command.show.temp.snap.shot3
 command.show.timeline.palette
 command.show.tool.palette
 command.show.tutorial.video
