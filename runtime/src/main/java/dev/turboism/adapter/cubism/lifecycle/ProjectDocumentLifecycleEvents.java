@@ -203,9 +203,14 @@ public final class ProjectDocumentLifecycleEvents {
     /** Maps a project-file operation onto its document-level semantic operation. */
     private static Optional<CubismOperation> semanticOperationOf(final ProjectFileOperation operation) {
         return switch (operation.operation()) {
-            case CREATE, OPEN -> Optional.of(CubismOperation.OPEN_DOCUMENT);
+            case CREATE, OPEN ->
+                SemanticOperationLifecycleCoordinator.isActiveOnCurrentThread(CubismOperation.OPEN_DOCUMENT)
+                        ? Optional.empty()
+                        : Optional.of(CubismOperation.OPEN_DOCUMENT);
             case SAVE ->
                 SemanticOperationLifecycleCoordinator.isActiveOnCurrentThread(CubismOperation.SAVE_DOCUMENT_AS)
+                                || SemanticOperationLifecycleCoordinator.isActiveOnCurrentThread(
+                                        CubismOperation.SAVE_DOCUMENT)
                         ? Optional.empty()
                         : Optional.of(CubismOperation.SAVE_DOCUMENT);
             case CLOSE -> Optional.of(CubismOperation.CLOSE_DOCUMENT);

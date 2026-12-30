@@ -66,6 +66,7 @@ This is a **development-only** source-repository plugin. It is not currently dis
 - `ui.context-menu.contribute`
 - `ui.overlay.contribute`
 - `ui.status.notify`
+- `ui.dialog.contribute`
 - `cubism.model.read`
 - `cubism.model.write`
 - `cubism.model.observe`
@@ -79,6 +80,7 @@ This is a **development-only** source-repository plugin. It is not currently dis
 - `turboism.ui.panel.contribute`: Register synthetic Virtual Bone custom objects and Inspector views inside the Cubism Parts tree.
 - `turboism.ui.overlay.contribute`: Render virtual bones, joints, IK targets, and manipulation handles on the modeling canvas.
 - `turboism.ui.status.notify`: Report bone rig creation, baking, compilation, and export status feedback.
+- `turboism.ui.dialog.contribute`: Show confirmation dialogs before destructive bone deletion or clearing attached native children.
 - `turboism.cubism.model.read`: Read WarpDeformer grids, RotationDeformer chains, ArtMeshes, Parts, and parameters.
 - `turboism.cubism.model.write`: Bake virtual bone deformations into WarpDeformer keyforms or compile to native RotationDeformer, Glue Skinning, and PhysicsSettings.
 - `turboism.cubism.model.observe`: Observe editor startup and parameter changes to evaluate virtual bone rigs in an event-driven manner.

@@ -698,7 +698,7 @@ class CoreShellTest {
     }
 
     @Test
-    void anAvailableUpdateIsShownAsAClickableCanvasHintAndRenewsWhileItPersists() throws Exception {
+    void anAvailableUpdateIsShownAsAClickablePersistentCanvasHintWithoutPolling() throws Exception {
         final FakeUpdateService updates = new FakeUpdateService();
         final CoreShell plugin = plugin(updates);
         final RecordingPluginContext context = new RecordingPluginContext();
@@ -725,10 +725,9 @@ class CoreShellTest {
         assertTrue(hint.notification.onClick().isPresent(), "the hint must be clickable");
         assertEquals(dev.turboism.sdk.ui.CanvasHintNotification.UNTIL_DISMISSED, hint.notification.durationSeconds());
 
-        // The condition watch keeps it alive while the update is still offered.
-        assertTrue(context.hasDelayedUiWork());
-        context.stepDelayedUiWork();
-        assertTrue(hint.renewals >= 1, "the persistent hint must be renewed");
+        // The hint is persistent and event-driven: no delayed EDT polling or renew calls.
+        assertFalse(context.hasDelayedUiWork(), "an available update must not schedule delayed UI polling");
+        assertEquals(0, hint.renewals, "the persistent hint must not be renewed by polling");
         assertFalse(hint.closed);
     }
 
@@ -750,7 +749,7 @@ class CoreShellTest {
         final RecordedHint hint = context.uiHost().lastCanvasHint();
         assertNotNull(hint);
 
-        // The condition now fails, so the watch releases the hint instead of renewing it.
+        // The terminal snapshot immediately closes the persistent hint.
         updates.publish(new CoreUpdateService.Snapshot(
                 CoreUpdateService.Status.UP_TO_DATE,
                 "0.43.10 (stable, Build 4)",
@@ -759,6 +758,64 @@ class CoreShellTest {
                 false,
                 false));
         assertTrue(hint.closed, "a resolved update must clear its hint");
+        assertEquals(0, hint.renewals);
+    }
+
+    @Test
+    void terminalUpdateStatusesAndShellShutdownImmediatelyCloseTheUpdateHint() throws Exception {
+        for (CoreUpdateService.Status terminalStatus : List.of(
+                CoreUpdateService.Status.UNAVAILABLE,
+                CoreUpdateService.Status.DISABLED,
+                CoreUpdateService.Status.CLOSED)) {
+            final FakeUpdateService updates = new FakeUpdateService();
+            final CoreShell plugin = plugin(updates);
+            final RecordingPluginContext context = new RecordingPluginContext();
+            context.useInlineUiScheduler();
+
+            plugin.start(context);
+            updates.publish(new CoreUpdateService.Snapshot(
+                    CoreUpdateService.Status.UPDATE_AVAILABLE,
+                    "0.43.10 (stable, Build 4)",
+                    Optional.of("0.43.10"),
+                    java.util.OptionalLong.of(5L),
+                    false,
+                    true));
+            final RecordedHint hint = context.uiHost().lastCanvasHint();
+            assertNotNull(hint);
+            assertFalse(context.hasDelayedUiWork());
+
+            updates.publish(new CoreUpdateService.Snapshot(
+                    terminalStatus,
+                    "0.43.10 (stable, Build 4)",
+                    Optional.empty(),
+                    java.util.OptionalLong.empty(),
+                    false,
+                    false));
+            assertTrue(hint.closed, terminalStatus + " must immediately close the update hint");
+            assertEquals(0, hint.renewals);
+        }
+
+        // Closing the shell itself must also close an active update hint immediately.
+        final FakeUpdateService updates = new FakeUpdateService();
+        final CoreShell plugin = plugin(updates);
+        final RecordingPluginContext context = new RecordingPluginContext();
+        context.useInlineUiScheduler();
+
+        plugin.start(context);
+        updates.publish(new CoreUpdateService.Snapshot(
+                CoreUpdateService.Status.UPDATE_AVAILABLE,
+                "0.43.10 (stable, Build 4)",
+                Optional.of("0.43.10"),
+                java.util.OptionalLong.of(5L),
+                false,
+                true));
+        final RecordedHint hint = context.uiHost().lastCanvasHint();
+        assertNotNull(hint);
+        assertFalse(hint.closed);
+
+        plugin.close();
+        assertTrue(hint.closed, "closing the shell must immediately close the update hint");
+        assertEquals(0, hint.renewals);
     }
 
     @Test
@@ -789,9 +846,9 @@ class CoreShellTest {
                 false));
         assertFalse(hint.closed);
         assertEquals(1, context.uiHost().canvasHints.size());
-        // The watch agrees: an in-flight check keeps the message up.
-        context.stepDelayedUiWork();
-        assertTrue(hint.renewals >= 1);
+        // The persistent hint remains open without scheduling any delayed polling work.
+        assertFalse(context.hasDelayedUiWork());
+        assertEquals(0, hint.renewals);
         assertFalse(hint.closed);
     }
 

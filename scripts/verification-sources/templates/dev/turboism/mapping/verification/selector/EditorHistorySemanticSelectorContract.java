@@ -22,6 +22,8 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.property.class",
             "cubism.editor-history.semantic.property.name",
             "cubism.editor-history.semantic.property.object",
+            "cubism.editor-history.semantic.property.property",
+            "cubism.editor-history.semantic.property.can-redo",
             "cubism.editor-history.semantic.property.previous",
             "cubism.editor-history.semantic.property.post");
 
