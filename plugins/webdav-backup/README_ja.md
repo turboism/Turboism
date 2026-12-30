@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.12
+version: 0.68.13
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.12` |
+| バージョン | `0.68.13` |
 | プラグイン ID | `dev.turboism.plugin.webdav` |
 | カテゴリ | `workflow` |
 | タグ | backup, webdav, automation |
@@ -110,6 +110,11 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 | アップグレード後に WebDAV 項目が 2 つ表示される | プラグインは `plugins/webdav-backup.jar` に改名されました。管理アップグレードは改名前の `backup.jar` を埋め込みプラグイン id で削除し、旧 id `dev.turboism.plugin.backup` はランタイムが拒否します。ロックされたファイルをインストーラーが削除できなかった場合のみ、残った `backup.jar` を手動で削除してください。 |
 
 ## 変更履歴
+
+### 0.68.13
+
+- 共有設定バインディング経由で型付き設定キーのデフォルト値を公開し、インラインおよびページ単位のリセット操作でプラグイン設定を既定値に戻せるようにしました。
+- `BackupPlugin` を責務ごとの協調クラスに分割し、同梱の `:plugins:shared:settings-binding` ヘルパーを更新しました。
 
 ### 0.68.12
 

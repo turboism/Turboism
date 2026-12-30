@@ -141,6 +141,7 @@ Lifecycle and safe-failure records can appear in Turboism's session log and Cubi
 ### 0.68.10
 
 - Rebuilt against updated shared PSD UV alpha coverage utilities.
+- Reorganize plugin internals into `model/`, `service/`, and `ui/` sub-packages and decouple import execution from UI dialogs.
 
 ### 0.68.9
 

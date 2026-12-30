@@ -21,6 +21,15 @@ final class DocumentArchiveLifecycleSupport {
 
     static LifecycleInvocation beginLifecycle(
             final RuntimeEventBroker broker, final DocumentArchiveLifecycleEvent.Descriptor descriptor) {
+        final LifecycleInvocation invocation = vetoLifecycle(broker, descriptor);
+        if (!invocation.cancelled()) {
+            publishBefore(invocation);
+        }
+        return invocation;
+    }
+
+    static LifecycleInvocation vetoLifecycle(
+            final RuntimeEventBroker broker, final DocumentArchiveLifecycleEvent.Descriptor descriptor) {
         if (broker == null) {
             return new LifecycleInvocation(descriptor, null, false, Optional.empty());
         }
@@ -51,8 +60,15 @@ final class DocumentArchiveLifecycleSupport {
                     "DocumentArchiveLifecycleEvent.BeforeVeto failed safely: "
                             + error.getClass().getName());
         }
+        return new LifecycleInvocation(descriptor, broker, false, Optional.empty());
+    }
+
+    static void publishBefore(final LifecycleInvocation invocation) {
+        if (invocation.cancelled() || invocation.broker() == null) {
+            return;
+        }
         try {
-            broker.publishRuntimeSync(new DocumentArchiveLifecycleEvent.Before(descriptor));
+            invocation.broker().publishRuntimeSync(new DocumentArchiveLifecycleEvent.Before(invocation.descriptor()));
         } catch (Throwable error) {
             FatalErrors.rethrowIfFatal(error);
             RuntimeDiagnostics.warn(
@@ -60,7 +76,6 @@ final class DocumentArchiveLifecycleSupport {
                     "DocumentArchiveLifecycleEvent.Before failed safely: "
                             + error.getClass().getName());
         }
-        return new LifecycleInvocation(descriptor, broker, false, Optional.empty());
     }
 
     static void completeLifecycle(

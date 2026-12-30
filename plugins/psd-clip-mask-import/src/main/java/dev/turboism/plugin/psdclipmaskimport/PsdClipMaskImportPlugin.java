@@ -1,5 +1,8 @@
 package dev.turboism.plugin.psdclipmaskimport;
 
+import dev.turboism.plugin.psdclipmaskimport.service.PsdClipMaskImportService;
+import dev.turboism.plugin.psdclipmaskimport.ui.PsdClipMaskImportProgressDialog;
+import dev.turboism.plugin.psdclipmaskimport.ui.PsdSourceDialog;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
@@ -23,7 +26,17 @@ public final class PsdClipMaskImportPlugin implements TurboismPlugin {
     public void init(final PluginContext context) {
         this.context = Objects.requireNonNull(context, "context");
         this.importService = new PsdClipMaskImportService(
-                context.cubism().model(), context, context.services().require(UiHostCapabilityService.class));
+                context.cubism().model(),
+                context,
+                context.services().require(UiHostCapabilityService.class),
+                () -> new PsdClipMaskImportProgressDialog(context.localization()),
+                (ctx, model, planner, progress) -> {
+                    var selection = PsdSourceDialog.choose(ctx, model, planner, progress);
+                    return selection == null
+                            ? null
+                            : new PsdClipMaskImportService.SourceSelection(
+                                    selection.sources(), selection.plan(), selection.included());
+                });
         context.logger().info("PSD Clip Mask Import initialized");
     }
 

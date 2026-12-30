@@ -1566,6 +1566,696 @@
           "id": "cubism.mapping.deformer_lifecycle.method.model_handler_delete_empty_deformer_v51"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.base.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/ACDeformerOriginalShape",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.class.original_shape_base"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.base.positions",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/ACDeformerOriginalShape",
+        "memberName": "getPositions",
+        "descriptor": "()[F",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_base_positions"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.base.last-updated-time",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/ACDeformerOriginalShape",
+        "memberName": "getLastUpdatedTime",
+        "descriptor": "()Ljava/time/ZonedDateTime;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_base_last_updated_time"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.base.auto-refresh",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/ACDeformerOriginalShape",
+        "memberName": "getAutoRefreshIsAvailable",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_base_auto_refresh"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.base.set-auto-refresh",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/ACDeformerOriginalShape",
+        "memberName": "setAutoRefreshIsAvailable",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_base_set_auto_refresh"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.base.lock-auto-refresh",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/ACDeformerOriginalShape",
+        "memberName": "lockAutoRefresh",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_base_lock_auto_refresh"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.base.creation-method",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/ACDeformerOriginalShape",
+        "memberName": "getCreationMethod",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/extension/deformerOriginalShape/ACDeformerOriginalShape$CreationMethod;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_base_creation_method"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.base.is-available",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/ACDeformerOriginalShape",
+        "memberName": "isAvailable",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_base_is_available"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.warp.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/WarpDeformerOriginalShape",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.class.original_shape_warp"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.warp.col",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/WarpDeformerOriginalShape",
+        "memberName": "getCol",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_warp_col"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.warp.row",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/WarpDeformerOriginalShape",
+        "memberName": "getRow",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_warp_row"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.rotation.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/RotationDeformerOriginalShape",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.class.original_shape_rotation"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.rotation.base-angle",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/RotationDeformerOriginalShape",
+        "memberName": "getBaseAngle",
+        "descriptor": "()F",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_rotation_base_angle"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.rotation.global-angle",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/RotationDeformerOriginalShape",
+        "memberName": "getGlobalAngle",
+        "descriptor": "()F",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_rotation_global_angle"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.rotation.global-scale",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/RotationDeformerOriginalShape",
+        "memberName": "getGlobalScale",
+        "descriptor": "()F",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_rotation_global_scale"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.rotation.circle-radius-times-scale",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/RotationDeformerOriginalShape",
+        "memberName": "getCircleRadiusTimesScale",
+        "descriptor": "()F",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_rotation_circle_radius_times_scale"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.rotation.handle-length",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/RotationDeformerOriginalShape",
+        "memberName": "getHandleLength",
+        "descriptor": "()F",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_rotation_handle_length"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.rotation.reflect-x",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/RotationDeformerOriginalShape",
+        "memberName": "isReflectX",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_rotation_reflect_x"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.rotation.reflect-y",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/RotationDeformerOriginalShape",
+        "memberName": "isReflectY",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_rotation_reflect_y"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.undo.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/DeformerOriginalShapeUndo",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.class.original_shape_undo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.undo.init",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/DeformerOriginalShapeUndo",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/ACDeformerSource;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.ctor.original_shape_undo_init"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.extension.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/CDeformerOriginalShapeExtension",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.class.original_shape_extension"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.deformer-lifecycle.original-shape.extension.get-original-shape",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/CDeformerOriginalShapeExtension",
+        "memberName": "getOriginalShape",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/extension/deformerOriginalShape/ACDeformerOriginalShape;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.deformer_lifecycle.method.original_shape_extension_get_original_shape"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -1682,7 +2372,30 @@
         44,
         45,
         46,
-        47
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70
       ]
     },
     {
@@ -1720,7 +2433,30 @@
         44,
         45,
         46,
-        47
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70
       ]
     }
   ],

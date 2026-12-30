@@ -301,6 +301,21 @@ abstract class AbstractSessionDeformer<T extends Deformer>
     }
 
     @Override
+    public java.util.Optional<dev.turboism.sdk.cubism.model.Deformer.OriginalShape> originalShape() {
+        return host.guarded(generation, delegate::originalShape);
+    }
+
+    @Override
+    public void setOriginalShapeAutoRefresh(final boolean autoRefreshAvailable) {
+        host.guardedVoid(generation, () -> delegate.setOriginalShapeAutoRefresh(autoRefreshAvailable));
+    }
+
+    @Override
+    public void lockOriginalShapeAutoRefresh() {
+        host.guardedVoid(generation, delegate::lockOriginalShapeAutoRefresh);
+    }
+
+    @Override
     public void restoreOriginalShape() {
         host.guardedVoid(generation, delegate::restoreOriginalShape);
     }

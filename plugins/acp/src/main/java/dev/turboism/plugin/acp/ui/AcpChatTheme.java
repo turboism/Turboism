@@ -2,12 +2,10 @@ package dev.turboism.plugin.acp.ui;
 
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.Color;
-import javax.swing.UIManager;
 
 /** Reads the same semantic defaults published by the host's appearance/theme service. */
 final class AcpChatTheme {
-    private static final int CODE_BACKGROUND_TINT_PERCENT = 7;
-    private static final int FULL_PERCENT = 100;
+    private static final double CODE_BACKGROUND_TINT = 0.07;
     private static final Color INDIGO = new Color(0x6051CF);
     private static final Color LILAC = new Color(0xB3A7FF);
     private static final Color MIST = new Color(0xEFF0FA);
@@ -17,16 +15,12 @@ final class AcpChatTheme {
     private static final Color READ_MODE = new Color(0x16774C);
 
     private static final Color WRITE_MODE = new Color(0xB74B06);
-    private static final int MESSAGE_TINT = 12;
-    private static final int INPUT_TINT = 5;
-    private static final int INPUT_OUTLINE_TINT = 20;
+    private static final double MESSAGE_TINT = 0.12;
+    private static final double INPUT_TINT = 0.05;
+    private static final double INPUT_OUTLINE_TINT = 0.20;
 
     private static boolean light() {
-        return !isDark();
-    }
-
-    static boolean isDark() {
-        return TurboismThemeTokens.isDark(background());
+        return !TurboismThemeTokens.isDark(background());
     }
 
     static Color workspace() {
@@ -50,7 +44,7 @@ final class AcpChatTheme {
     }
 
     static Color composerSurface() {
-        return blend(paper(), highlight(), INPUT_TINT, FULL_PERCENT);
+        return TurboismThemeTokens.blend(highlight(), paper(), INPUT_TINT);
     }
 
     static Color selectedSession() {
@@ -58,17 +52,17 @@ final class AcpChatTheme {
     }
 
     static Color messageSurface() {
-        return blend(paper(), highlight(), MESSAGE_TINT, FULL_PERCENT);
+        return TurboismThemeTokens.blend(highlight(), paper(), MESSAGE_TINT);
     }
 
     /** Subtle fill for tool call cards, matching the reference (#fcfbfe on light themes). */
     static Color toolCardSurface() {
-        return light() ? new Color(0xFCFBFE) : blend(surface(), foreground(), 4, FULL_PERCENT);
+        return light() ? new Color(0xFCFBFE) : TurboismThemeTokens.blend(foreground(), surface(), 0.04);
     }
 
     /** Card outline, matching the reference (#ece8f7 on light themes). */
     static Color toolCardBorder() {
-        return light() ? new Color(0xECE8F7) : blend(surface(), foreground(), 16, FULL_PERCENT);
+        return light() ? new Color(0xECE8F7) : TurboismThemeTokens.blend(foreground(), surface(), 0.16);
     }
 
     /** Tool name color on a card, matching the reference (#4d4766 on light themes). */
@@ -83,7 +77,7 @@ final class AcpChatTheme {
 
     /** Pale card outline tinted by the project access color, matching the reference cards. */
     static Color accessBorder(final boolean write) {
-        return blend(paper(), write ? WRITE_MODE : READ_MODE, 38, FULL_PERCENT);
+        return TurboismThemeTokens.blend(write ? WRITE_MODE : READ_MODE, paper(), 0.38);
     }
 
     /** Green project access color: read-only tools and the switch in Read mode. */
@@ -97,82 +91,70 @@ final class AcpChatTheme {
     }
 
     static Color inputOutline() {
-        return blend(paper(), highlight(), INPUT_OUTLINE_TINT, FULL_PERCENT);
+        return TurboismThemeTokens.blend(highlight(), paper(), INPUT_OUTLINE_TINT);
     }
 
     private AcpChatTheme() {}
 
     static Color background() {
-        return color("CubismCommon.background", "Panel.background", Color.WHITE);
+        return TurboismThemeTokens.resolveColor("CubismCommon.background", "Panel.background", Color.WHITE);
     }
 
     static Color surface() {
-        return color("CubismCommon.surface", "Table.background", background());
+        return TurboismThemeTokens.resolveColor("CubismCommon.surface", "Table.background", background());
     }
 
     /** Derives a subtle code fill from background toward foreground so light themes avoid stark white boxes. */
     static Color codeBackground() {
-        return blend(background(), foreground(), CODE_BACKGROUND_TINT_PERCENT, FULL_PERCENT);
+        return TurboismThemeTokens.blend(foreground(), background(), CODE_BACKGROUND_TINT);
     }
 
     static Color inputBackground() {
-        return color("CubismCommon.inputBackground", "TextArea.background", surface());
+        return TurboismThemeTokens.resolveColor("CubismCommon.inputBackground", "TextArea.background", surface());
     }
 
     static Color foreground() {
-        return color("CubismCommon.foreground", "Label.foreground", Color.BLACK);
+        return TurboismThemeTokens.resolveColor("CubismCommon.foreground", "Label.foreground", Color.BLACK);
     }
 
     static Color muted() {
-        return color("CubismCommon.mutedForeground", "Label.disabledForeground", foreground());
+        return TurboismThemeTokens.resolveColor(
+                "CubismCommon.mutedForeground", "Label.disabledForeground", foreground());
     }
 
     static Color accent() {
-        return color("CubismCommon.blue", "Component.accentColor", foreground());
+        return TurboismThemeTokens.resolveColor("CubismCommon.blue", "Component.accentColor", foreground());
     }
 
     static Color border() {
-        return color(
+        return TurboismThemeTokens.resolveColor(
                 "CubismCommon.border",
                 "Component.borderColor",
-                color("Separator.foreground", "Panel.foreground", muted()));
+                TurboismThemeTokens.resolveColor("Separator.foreground", "Panel.foreground", muted()));
     }
 
     static Color selectionBackground() {
-        return color("CubismCommon.selectionBackground", "List.selectionBackground", surface());
+        return TurboismThemeTokens.resolveColor(
+                "CubismCommon.selectionBackground", "List.selectionBackground", surface());
     }
 
     static Color selectionForeground() {
-        return color("CubismCommon.selectionForeground", "List.selectionForeground", foreground());
+        return TurboismThemeTokens.resolveColor(
+                "CubismCommon.selectionForeground", "List.selectionForeground", foreground());
     }
 
     static Color success() {
-        return color("CubismCommon.green", "Actions.Green", new Color(0x59A869));
+        return TurboismThemeTokens.resolveColor("CubismCommon.green", "Actions.Green", new Color(0x59A869));
     }
 
     static Color error() {
-        return color(
+        return TurboismThemeTokens.resolveColor(
                 "CubismCommon.red",
                 "Component.error.focusedBorderColor",
-                color("Actions.Red", "nb.errorForeground", new Color(0xDB5860)));
+                TurboismThemeTokens.resolveColor("Actions.Red", "nb.errorForeground", new Color(0xDB5860)));
     }
 
     static Color warning() {
-        return color("Component.warning.focusedBorderColor", "Actions.Yellow", accent());
-    }
-
-    private static Color color(final String semantic, final String fallback, final Color defaultValue) {
-        final Color value = UIManager.getColor(semantic);
-        if (value != null) return value;
-        final Color nativeValue = UIManager.getColor(fallback);
-        return nativeValue == null ? defaultValue : nativeValue;
-    }
-
-    private static Color blend(final Color base, final Color target, final int weight, final int scale) {
-        final int keep = scale - weight;
-        return new Color(
-                (base.getRed() * keep + target.getRed() * weight) / scale,
-                (base.getGreen() * keep + target.getGreen() * weight) / scale,
-                (base.getBlue() * keep + target.getBlue() * weight) / scale);
+        return TurboismThemeTokens.resolveColor("Component.warning.focusedBorderColor", "Actions.Yellow", accent());
     }
 }

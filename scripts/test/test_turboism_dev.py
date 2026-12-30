@@ -327,7 +327,7 @@ class TestTurboismDevClassPins(unittest.TestCase):
         import generate_host_table_bindings as bindings
 
         paths = bindings.validate_all_tables(REPO_ROOT)
-        self.assertEqual(80, len(paths))
+        self.assertEqual(81, len(paths))
         rendered_by_path = bindings.render_optimization_host_name_bindings(REPO_ROOT)
         self.assertEqual(len(bindings.OPTIMIZATION_HOST_TABLE_BINDINGS), len(rendered_by_path))
         combined = "\n".join(rendered_by_path.values())
@@ -358,13 +358,13 @@ class TestImportMechanism(unittest.TestCase):
         self.assertEqual([], sorted(SCRIPTS_DIR.rglob("_bootstrap.py")))
 
     def test_preview_scripts_stay_self_contained(self) -> None:
-        # The host-validation queue snapshots only scripts/preview/ into a task
-        # tree and runs it there, so those scripts cannot import turboism_dev.
-        offenders = [
-            path.name
-            for path in sorted((SCRIPTS_DIR / "preview").glob("*.py"))
-            if "turboism_dev" in path.read_text(encoding="utf-8")
-        ]
+        # Preview scripts reuse turboism_dev.hashing and turboism_dev.json_io and must
+        # wire scripts/ onto sys.path themselves rather than relying on a _bootstrap module.
+        offenders = []
+        for path in sorted((SCRIPTS_DIR / "preview").rglob("*.py")):
+            text = path.read_text(encoding="utf-8")
+            if "turboism_dev" in text and "sys.path.insert" not in text:
+                offenders.append(path.relative_to(SCRIPTS_DIR).as_posix())
         self.assertEqual([], offenders)
 
     def test_scripts_package_exposes_scripts_dir(self) -> None:

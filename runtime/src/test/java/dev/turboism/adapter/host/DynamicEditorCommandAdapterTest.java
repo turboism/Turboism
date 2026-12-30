@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.command.EditorCommandAdapter;
 import dev.turboism.adapter.cubism.command.ResolvedEditorFileCommand;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
@@ -54,6 +55,44 @@ class DynamicEditorCommandAdapterTest {
         assertEquals(
                 EditorCommandResult.Status.UNAVAILABLE,
                 retained.execute(new EditorResizeModelRequest(100)).status());
+    }
+
+    @Test
+    void conditionalVetoGuardedFollowsConnectedDelegate() {
+        final DynamicEditorCommandAdapter dynamic = new DynamicEditorCommandAdapter();
+        assertFalse(DeferredSemanticLifecycleScope.isVetoGuarded(dynamic));
+
+        dynamic.connect(adapter(EditorCommand.NEXT_FRAME));
+        assertFalse(DeferredSemanticLifecycleScope.isVetoGuarded(dynamic));
+
+        dynamic.connect(new VetoGuardedStubAdapter());
+        assertTrue(DeferredSemanticLifecycleScope.isVetoGuarded(dynamic));
+
+        dynamic.deactivate();
+        assertFalse(DeferredSemanticLifecycleScope.isVetoGuarded(dynamic));
+    }
+
+    private static final class VetoGuardedStubAdapter
+            implements EditorCommandAdapter, DeferredSemanticLifecycleScope.VetoGuarded {
+        @Override
+        public Set<EditorCommand> available() {
+            return Set.of();
+        }
+
+        @Override
+        public EditorCommandResult execute(final EditorCommand command) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.id());
+        }
+
+        @Override
+        public EditorCommandResult execute(final ResolvedEditorFileCommand command) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
+        }
+
+        @Override
+        public EditorCommandResult execute(final EditorParameterizedRequest command) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
+        }
     }
 
     private static EditorCommandAdapter adapter(final EditorCommand available) {

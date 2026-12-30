@@ -99,6 +99,7 @@ class ExternalPsdEditPluginTest {
         final var control = (dev.turboism.sdk.ui.settings.SettingsControl.FilePath)
                 context.uiHost().settings.get(0).control();
         assertEquals("", control.binding().read());
+        assertEquals(Optional.of(""), control.binding().defaultValue());
         context.uiHost().setChosenFile("C:/Program Files/PaintTool SAI/sai.exe");
         assertEquals(
                 Optional.of("C:/Program Files/PaintTool SAI/sai.exe"),
@@ -116,6 +117,8 @@ class ExternalPsdEditPluginTest {
         final FakePsdEditFile file = context.cubism().textures().issued().get(RAW_A);
         assertEquals("C:/Program Files/PaintTool SAI/sai.exe", file.applicationPath);
         assertTrue(file.subscribedBeforeOpen);
+        control.binding().write(control.binding().defaultValue().orElseThrow());
+        assertEquals("", new ExternalPsdEditSettings(context).applicationPath());
         control.binding().write("   ");
         assertEquals("", new ExternalPsdEditSettings(context).applicationPath());
         context.disposableScope().close();
