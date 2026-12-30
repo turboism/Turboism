@@ -6,11 +6,8 @@ import dev.turboism.sdk.ui.UserFileHandle;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -90,16 +87,14 @@ public interface MotionSyncService {
     PresetCatalog resetPresets();
 
     /**
-     * Exports the active model's MotionSync settings in standalone {@code .motionsync3.json} format
-     * without triggering a full MOC3 export.
+     * Exports the active model's MotionSync settings in standalone {@code .motionsync3.json} format.
      *
      * @return standalone JSON export result
      */
     MotionSyncJsonExportResult exportMotionSyncJson();
 
     /**
-     * Exports the active model's MotionSync settings in standalone {@code .motionsync3.json} format
-     * and writes the payload to {@code outputPath}.
+     * Exports the active model's MotionSync settings to {@code outputPath}.
      *
      * @param outputPath destination file path
      * @return standalone JSON export result
@@ -107,8 +102,7 @@ public interface MotionSyncService {
     MotionSyncJsonExportResult exportMotionSyncJson(Path outputPath);
 
     /**
-     * Exports the active model's MotionSync settings in standalone {@code .motionsync3.json} format
-     * and writes the payload through an authorized {@link UserFileHandle} write grant.
+     * Exports the active model's MotionSync settings through an authorized {@link UserFileHandle} write grant.
      *
      * @param outputFile active write grant for the destination file
      * @return standalone JSON export result
@@ -116,8 +110,7 @@ public interface MotionSyncService {
     MotionSyncJsonExportResult exportMotionSyncJson(UserFileHandle outputFile);
 
     /**
-     * Parses a standalone {@code .motionsync3.json} payload and replaces the active model's
-     * MotionSync settings inside a modeling {@code EditMode} Undo transaction.
+     * Parses a standalone {@code .motionsync3.json} payload and replaces the active model's settings inside Undo.
      *
      * @param jsonBytes UTF-8 {@code .motionsync3.json} bytes
      * @return import result including the applied setting count and resulting settings
@@ -125,8 +118,7 @@ public interface MotionSyncService {
     MotionSyncJsonImportResult importMotionSyncJson(byte[] jsonBytes);
 
     /**
-     * Reads a standalone {@code .motionsync3.json} file from {@code inputPath} and replaces the
-     * active model's MotionSync settings inside a modeling {@code EditMode} Undo transaction.
+     * Reads a standalone {@code .motionsync3.json} file from {@code inputPath} and applies it inside Undo.
      *
      * @param inputPath source {@code .motionsync3.json} file path
      * @return import result including the applied setting count and resulting settings
@@ -134,9 +126,7 @@ public interface MotionSyncService {
     MotionSyncJsonImportResult importMotionSyncJson(Path inputPath);
 
     /**
-     * Reads a standalone {@code .motionsync3.json} file through an authorized {@link UserFileHandle}
-     * read grant and replaces the active model's MotionSync settings inside a modeling
-     * {@code EditMode} Undo transaction.
+     * Reads a standalone {@code .motionsync3.json} file through {@link UserFileHandle} and applies it inside Undo.
      *
      * @param inputFile active read grant for the source {@code .motionsync3.json} file
      * @return import result including the applied setting count and resulting settings
@@ -144,16 +134,14 @@ public interface MotionSyncService {
     MotionSyncJsonImportResult importMotionSyncJson(UserFileHandle inputFile);
 
     /**
-     * Reads the current event-driven audio preview and playback state from an open
-     * {@code OWViewer} session.
+     * Reads the current audio preview and playback state from an open {@code OWViewer} session.
      *
      * @return immutable audio preview state snapshot
      */
     OwAudioPreviewState owAudioState();
 
     /**
-     * Loads a local audio file into {@code OWData_MotionSync} on the active {@code OWViewer}
-     * session, runs host audio analysis, and returns the updated preview state.
+     * Loads a local WAV audio file into {@code OWData_MotionSync} on the active {@code OWViewer} session.
      *
      * @param audioFile path to the local WAV audio file
      * @return updated audio preview state snapshot
@@ -161,9 +149,7 @@ public interface MotionSyncService {
     OwAudioPreviewState loadOwAudio(Path audioFile);
 
     /**
-     * Loads an audio file through an authorized {@link UserFileHandle} read grant into
-     * {@code OWData_MotionSync} on the active {@code OWViewer} session, runs host audio analysis,
-     * and returns the updated preview state.
+     * Loads a WAV audio file through {@link UserFileHandle} into {@code OWData_MotionSync} on {@code OWViewer}.
      *
      * @param audioFile active read grant for the WAV audio file
      * @return updated audio preview state snapshot
@@ -171,8 +157,7 @@ public interface MotionSyncService {
     OwAudioPreviewState loadOwAudio(UserFileHandle audioFile);
 
     /**
-     * Applies a playback, repeat, setting-selection, or clear control action to
-     * {@code OWData_MotionSync} on the active {@code OWViewer} session.
+     * Applies a playback, repeat, setting-selection, or clear control action to {@code OWData_MotionSync}.
      *
      * @param request control action request
      * @return updated audio preview state snapshot
@@ -180,13 +165,7 @@ public interface MotionSyncService {
     OwAudioPreviewState controlOwAudio(OwAudioControlRequest request);
 
     /**
-     * Reads the structured audio analysis result from {@code OWData_MotionSync#getAnalyzedResult}
-     * on Cubism Editor 5.2.00+.
-     *
-     * <p>On Cubism 5.0.00–5.1.03, where {@code getAnalyzedResult} is not present in the host JAR,
-     * callers receive {@link Optional#empty()} rather than a reflective failure; inspect
-     * {@link OwAudioPreviewState#analyzedResultSupported()} and
-     * {@link OwAudioPreviewState#capabilityNote()} for explicit version-gating details.</p>
+     * Reads the structured audio analysis result from {@code OWData_MotionSync#getAnalyzedResult} on 5.2.00+.
      *
      * @return analyzed result summary when supported and populated, otherwise empty
      */
@@ -194,11 +173,7 @@ public interface MotionSyncService {
     Optional<OwAnalyzedResult> owAnalyzedResult();
 
     /**
-     * Queries availability and version metadata for the headless native MotionSync audio analysis
-     * engine ({@code Live2DCubismMotionSync.jar} / CRI LipSync).
-     *
-     * <p>Unlike {@code OWViewer}-coupled preview methods, headless engine inspection does not
-     * require an open {@code OWViewer} window and is available across Cubism Editor 5.0.00+.</p>
+     * Queries availability and version metadata for the headless native MotionSync engine ({@code 5.0.00+}).
      *
      * @return immutable headless engine capability snapshot
      */
@@ -208,12 +183,7 @@ public interface MotionSyncService {
     }
 
     /**
-     * Performs synchronous headless audio analysis using Cubism's native MotionSync engine
-     * ({@code Live2DCubismMotionSync.jar}) without opening {@code OWViewer}.
-     *
-     * <p>Supports WAV files (via {@link Path} or authorized {@link UserFileHandle}) or raw mono
-     * PCM {@link PcmAudioBuffer} input, paired with a model {@code settingId} or standalone
-     * {@link MotionSyncSettings.Setting} / {@link MotionSyncSettings.Mapping}.</p>
+     * Performs synchronous headless audio analysis using Cubism's native MotionSync engine without {@code OWViewer}.
      *
      * @param request headless audio analysis request
      * @return immutable analyzed frame snapshot including engine version and sampled parameter curves
@@ -224,9 +194,7 @@ public interface MotionSyncService {
     }
 
     /**
-     * Performs asynchronous headless audio analysis off the host UI/EDT thread using Cubism's
-     * native MotionSync engine ({@code Live2DCubismMotionSync.jar}) without opening
-     * {@code OWViewer}.
+     * Performs asynchronous headless audio analysis off the host UI/EDT thread without {@code OWViewer}.
      *
      * @param request headless audio analysis request
      * @return completion stage yielding the immutable analyzed frame snapshot
@@ -269,10 +237,7 @@ public interface MotionSyncService {
          * @param mapping optional typed mapping projection
          */
         public PresetEntry {
-            if (id == null || id.isBlank()) {
-                throw new IllegalArgumentException("Preset id must be non-blank.");
-            }
-            Objects.requireNonNull(name, "name");
+            MotionSyncHeadlessValidation.validatePresetEntry(id, name);
             guid = guid == null ? "" : guid;
             mapping = mapping == null ? Optional.empty() : mapping;
         }
@@ -318,12 +283,7 @@ public interface MotionSyncService {
          * @param mapping optional mapping configuration
          */
         public CreatePresetRequest {
-            if (id == null || id.isBlank()) {
-                throw new IllegalArgumentException("Preset id must be non-blank.");
-            }
-            if (name == null || name.isBlank()) {
-                throw new IllegalArgumentException("Preset name must be non-blank.");
-            }
+            MotionSyncHeadlessValidation.validateCreatePresetRequest(id, name);
             mapping = mapping == null ? Optional.empty() : mapping;
         }
     }
@@ -367,9 +327,7 @@ public interface MotionSyncService {
          * @param json JSON text payload
          */
         public MotionSyncJsonExportResult {
-            if (settingCount < 0) {
-                throw new IllegalArgumentException("settingCount must be >= 0.");
-            }
+            MotionSyncHeadlessValidation.requireNonNegative(settingCount, "settingCount");
             json = json == null ? "" : json;
         }
 
@@ -401,9 +359,7 @@ public interface MotionSyncService {
          * @param settings updated model settings
          */
         public MotionSyncJsonImportResult {
-            if (importedSettingCount < 0) {
-                throw new IllegalArgumentException("importedSettingCount must be >= 0.");
-            }
+            MotionSyncHeadlessValidation.requireNonNegative(importedSettingCount, "importedSettingCount");
         }
     }
 
@@ -444,13 +400,7 @@ public interface MotionSyncService {
          * @param selectedSettingId optional setting ID to select
          */
         public OwAudioControlRequest {
-            if (selectedSettingId != null && selectedSettingId.isBlank()) {
-                throw new IllegalArgumentException("selectedSettingId must not be blank when provided.");
-            }
-            if (action == null && repeat == null && selectedSettingId == null) {
-                throw new IllegalArgumentException(
-                        "At least one of action, repeat, or selectedSettingId must be provided.");
-            }
+            MotionSyncHeadlessValidation.validateOwAudioControlRequest(action, repeat, selectedSettingId);
         }
     }
 
@@ -470,18 +420,7 @@ public interface MotionSyncService {
          * @param parameterValues parameter value map
          */
         public OwAnalyzedFrameSample {
-            if (frameIndex < 0) {
-                throw new IllegalArgumentException("frameIndex must be >= 0.");
-            }
-            final Map<String, Float> copy = new LinkedHashMap<>();
-            if (parameterValues != null) {
-                for (final Map.Entry<String, Float> entry : parameterValues.entrySet()) {
-                    if (entry.getKey() != null && entry.getValue() != null && Float.isFinite(entry.getValue())) {
-                        copy.put(entry.getKey(), entry.getValue());
-                    }
-                }
-            }
-            parameterValues = Collections.unmodifiableMap(copy);
+            parameterValues = MotionSyncHeadlessValidation.copyAnalyzedFrameValues(frameIndex, parameterValues);
         }
     }
 
@@ -506,9 +445,7 @@ public interface MotionSyncService {
          * @param samples representative frame samples
          */
         public OwAnalyzedResult {
-            if (frameCount < 0) {
-                throw new IllegalArgumentException("frameCount must be >= 0.");
-            }
+            MotionSyncHeadlessValidation.requireNonNegative(frameCount, "frameCount");
             parameterIds = parameterIds == null ? List.of() : List.copyOf(parameterIds);
             samples = samples == null ? List.of() : List.copyOf(samples);
         }
@@ -563,9 +500,7 @@ public interface MotionSyncService {
             selectedSettingId = selectedSettingId == null ? "" : selectedSettingId;
             capabilityNote = capabilityNote == null ? "" : capabilityNote;
             analyzedResult = analyzedResult == null ? Optional.empty() : analyzedResult;
-            if (positionMicroSec < 0L) {
-                positionMicroSec = 0L;
-            }
+            positionMicroSec = Math.max(0L, positionMicroSec);
         }
 
         /**
@@ -578,18 +513,7 @@ public interface MotionSyncService {
          */
         public static OwAudioPreviewState closed(
                 final boolean available, final boolean analyzedResultSupported, final String capabilityNote) {
-            return new OwAudioPreviewState(
-                    available,
-                    false,
-                    false,
-                    "",
-                    false,
-                    false,
-                    0L,
-                    "",
-                    analyzedResultSupported,
-                    capabilityNote,
-                    Optional.empty());
+            return MotionSyncHeadlessValidation.closedPreviewState(available, analyzedResultSupported, capabilityNote);
         }
     }
 
@@ -616,12 +540,8 @@ public interface MotionSyncService {
          * @param displayString human-readable version string
          */
         public EngineVersion {
-            if (major < 0 || minor < 0 || patch < 0 || versionNumber < 0) {
-                throw new IllegalArgumentException("EngineVersion components must be >= 0.");
-            }
-            if (displayString == null || displayString.isBlank()) {
-                displayString = major + "." + minor + "." + patch;
-            }
+            displayString = MotionSyncHeadlessValidation.normalizeEngineDisplayString(
+                    major, minor, patch, versionNumber, displayString);
         }
     }
 
@@ -648,12 +568,12 @@ public interface MotionSyncService {
         /**
          * Normalizes optional strings and version metadata.
          *
-         * @param available whether headless native audio analysis is available
+         * @param available whether headless analysis can execute
          * @param engineName host engine display name
          * @param engineType host engine type identifier
-         * @param engineVersion optional native engine version
-         * @param engineLoaded whether the engine is loaded and open
-         * @param capabilityNote human-readable diagnostic note
+         * @param engineVersion reported native engine version
+         * @param engineLoaded whether the native engine instance is loaded
+         * @param capabilityNote availability or diagnostic note
          */
         public HeadlessEngineInfo {
             engineName = engineName == null ? "" : engineName;
@@ -689,20 +609,13 @@ public interface MotionSyncService {
         public static final int MAX_SAMPLE_RATE = 128000;
 
         /**
-         * Validates sample array and sample rate bounds and defensively copies the sample array.
+         * Validates sample array and sample rate bounds and defensively copies samples.
          *
-         * @param samples mono PCM sample array
+         * @param samples mono PCM samples
          * @param sampleRate sample rate in Hz
          */
         public PcmAudioBuffer {
-            if (samples == null || samples.length == 0) {
-                throw new IllegalArgumentException("PCM samples must be non-empty.");
-            }
-            if (sampleRate < MIN_SAMPLE_RATE || sampleRate > MAX_SAMPLE_RATE) {
-                throw new IllegalArgumentException(
-                        "sampleRate must be within [" + MIN_SAMPLE_RATE + ", " + MAX_SAMPLE_RATE + "].");
-            }
-            samples = samples.clone();
+            samples = MotionSyncHeadlessValidation.validateAndCopyPcm(samples, sampleRate);
         }
 
         /**
@@ -726,13 +639,10 @@ public interface MotionSyncService {
 
         @Override
         public boolean equals(final Object obj) {
-            if (this == obj) {
-                return true;
-            }
-            if (!(obj instanceof PcmAudioBuffer other)) {
-                return false;
-            }
-            return sampleRate == other.sampleRate && Arrays.equals(samples, other.samples);
+            return this == obj
+                    || (obj instanceof PcmAudioBuffer other
+                            && sampleRate == other.sampleRate
+                            && Arrays.equals(samples, other.samples));
         }
 
         @Override
@@ -792,13 +702,13 @@ public interface MotionSyncService {
          * @param audioFile optional local WAV file path
          * @param audioHandle optional authorized WAV read handle
          * @param pcmAudio optional mono PCM buffer
-         * @param settingId optional model setting ID
-         * @param setting optional standalone setting
-         * @param mapping optional standalone mapping
-         * @param framesPerSecond target output FPS
-         * @param startFrame zero-based start frame index
-         * @param endFrame optional inclusive end frame index
-         * @param frameStep output frame stride
+         * @param settingId optional active-model setting ID
+         * @param setting optional standalone setting override
+         * @param mapping optional standalone mapping override
+         * @param framesPerSecond target output frame rate in FPS
+         * @param startFrame zero-based first output frame index
+         * @param endFrame optional inclusive last output frame index
+         * @param frameStep output frame sampling stride
          * @param audioLevelEffectRatio CRI audio-level effect ratio
          */
         public HeadlessAnalysisRequest {
@@ -809,39 +719,18 @@ public interface MotionSyncService {
             setting = setting == null ? Optional.empty() : setting;
             mapping = mapping == null ? Optional.empty() : mapping;
             endFrame = endFrame == null ? Optional.empty() : endFrame;
-
-            final int audioSources = (audioFile.isPresent() ? 1 : 0)
-                    + (audioHandle.isPresent() ? 1 : 0)
-                    + (pcmAudio.isPresent() ? 1 : 0);
-            if (audioSources != 1) {
-                throw new IllegalArgumentException(
-                        "Exactly one of audioFile, audioHandle, or pcmAudio must be provided.");
-            }
-            final int settingSources =
-                    (settingId.isPresent() ? 1 : 0) + (setting.isPresent() ? 1 : 0) + (mapping.isPresent() ? 1 : 0);
-            if (settingSources > 1) {
-                throw new IllegalArgumentException("At most one of settingId, setting, or mapping may be provided.");
-            }
-            if (settingId.isPresent() && settingId.get().isBlank()) {
-                throw new IllegalArgumentException("settingId must not be blank when provided.");
-            }
-            if (!Double.isFinite(framesPerSecond) || framesPerSecond <= 0.0 || framesPerSecond > 1000.0) {
-                throw new IllegalArgumentException("framesPerSecond must be finite and within (0, 1000].");
-            }
-            if (startFrame < 0) {
-                throw new IllegalArgumentException("startFrame must be >= 0.");
-            }
-            if (endFrame.isPresent() && endFrame.get() < startFrame) {
-                throw new IllegalArgumentException("endFrame must be >= startFrame.");
-            }
-            if (frameStep < 1) {
-                throw new IllegalArgumentException("frameStep must be >= 1.");
-            }
-            if (!Float.isFinite(audioLevelEffectRatio)
-                    || audioLevelEffectRatio < 0.0f
-                    || audioLevelEffectRatio > 1.0f) {
-                throw new IllegalArgumentException("audioLevelEffectRatio must be finite and within [0.0, 1.0].");
-            }
+            MotionSyncHeadlessValidation.validateHeadlessRequest(
+                    audioFile,
+                    audioHandle,
+                    pcmAudio,
+                    settingId,
+                    setting,
+                    mapping,
+                    framesPerSecond,
+                    startFrame,
+                    endFrame,
+                    frameStep,
+                    audioLevelEffectRatio);
         }
 
         /**
@@ -854,19 +743,7 @@ public interface MotionSyncService {
          */
         public static HeadlessAnalysisRequest forWavPath(
                 final Path audioFile, final String settingId, final double framesPerSecond) {
-            Objects.requireNonNull(audioFile, "audioFile");
-            return new HeadlessAnalysisRequest(
-                    Optional.of(audioFile),
-                    Optional.empty(),
-                    Optional.empty(),
-                    Optional.ofNullable(settingId),
-                    Optional.empty(),
-                    Optional.empty(),
-                    framesPerSecond,
-                    0,
-                    Optional.empty(),
-                    1,
-                    DEFAULT_AUDIO_LEVEL_EFFECT_RATIO);
+            return MotionSyncHeadlessValidation.forWavPath(audioFile, settingId, framesPerSecond);
         }
 
         /**
@@ -880,19 +757,7 @@ public interface MotionSyncService {
          */
         public static HeadlessAnalysisRequest forUserFile(
                 final UserFileHandle audioHandle, final String settingId, final double framesPerSecond) {
-            Objects.requireNonNull(audioHandle, "audioHandle");
-            return new HeadlessAnalysisRequest(
-                    Optional.empty(),
-                    Optional.of(audioHandle),
-                    Optional.empty(),
-                    Optional.ofNullable(settingId),
-                    Optional.empty(),
-                    Optional.empty(),
-                    framesPerSecond,
-                    0,
-                    Optional.empty(),
-                    1,
-                    DEFAULT_AUDIO_LEVEL_EFFECT_RATIO);
+            return MotionSyncHeadlessValidation.forUserFile(audioHandle, settingId, framesPerSecond);
         }
 
         /**
@@ -905,20 +770,7 @@ public interface MotionSyncService {
          */
         public static HeadlessAnalysisRequest forPcmAudio(
                 final PcmAudioBuffer pcmAudio, final MotionSyncSettings.Mapping mapping, final double framesPerSecond) {
-            Objects.requireNonNull(pcmAudio, "pcmAudio");
-            Objects.requireNonNull(mapping, "mapping");
-            return new HeadlessAnalysisRequest(
-                    Optional.empty(),
-                    Optional.empty(),
-                    Optional.of(pcmAudio),
-                    Optional.empty(),
-                    Optional.empty(),
-                    Optional.of(mapping),
-                    framesPerSecond,
-                    0,
-                    Optional.empty(),
-                    1,
-                    DEFAULT_AUDIO_LEVEL_EFFECT_RATIO);
+            return MotionSyncHeadlessValidation.forPcmAudio(pcmAudio, mapping, framesPerSecond);
         }
     }
 
@@ -938,18 +790,7 @@ public interface MotionSyncService {
          * @param parameterValues parameter value map
          */
         public AnalyzedFrame {
-            if (frameIndex < 0) {
-                throw new IllegalArgumentException("frameIndex must be >= 0.");
-            }
-            final Map<String, Float> copy = new LinkedHashMap<>();
-            if (parameterValues != null) {
-                for (final Map.Entry<String, Float> entry : parameterValues.entrySet()) {
-                    if (entry.getKey() != null && entry.getValue() != null && Float.isFinite(entry.getValue())) {
-                        copy.put(entry.getKey(), entry.getValue());
-                    }
-                }
-            }
-            parameterValues = Collections.unmodifiableMap(copy);
+            parameterValues = MotionSyncHeadlessValidation.copyAnalyzedFrameValues(frameIndex, parameterValues);
         }
     }
 
@@ -985,37 +826,21 @@ public interface MotionSyncService {
         /**
          * Validates numeric bounds and defensively copies collections.
          *
-         * @param available whether analysis succeeded
-         * @param engineVersion optional native engine version
-         * @param sampleRate analyzed sample rate in Hz
-         * @param bitDepth processor bit depth
-         * @param framesPerSecond output frame rate in FPS
-         * @param totalFrameCount total resampled frame count
-         * @param startFrame slicing start frame index
-         * @param frameStep slicing frame step
+         * @param available whether native audio analysis succeeded
+         * @param engineVersion reported native engine version
+         * @param sampleRate analyzed audio sample rate in Hz
+         * @param bitDepth audio bit depth
+         * @param framesPerSecond target output frame rate in FPS
+         * @param totalFrameCount total frames produced before slicing
+         * @param startFrame zero-based start frame index
+         * @param frameStep frame sampling stride
          * @param parameterIds ordered Cubism parameter IDs
-         * @param frames sliced analyzed frames
+         * @param frames sampled analyzed frames
          * @param capabilityNote status or diagnostic note
          */
         public HeadlessAnalysisResult {
-            if (sampleRate < 0) {
-                throw new IllegalArgumentException("sampleRate must be >= 0.");
-            }
-            if (bitDepth < 0) {
-                throw new IllegalArgumentException("bitDepth must be >= 0.");
-            }
-            if (!Double.isFinite(framesPerSecond) || framesPerSecond < 0.0) {
-                throw new IllegalArgumentException("framesPerSecond must be finite and >= 0.");
-            }
-            if (totalFrameCount < 0) {
-                throw new IllegalArgumentException("totalFrameCount must be >= 0.");
-            }
-            if (startFrame < 0) {
-                throw new IllegalArgumentException("startFrame must be >= 0.");
-            }
-            if (frameStep < 1) {
-                throw new IllegalArgumentException("frameStep must be >= 1.");
-            }
+            MotionSyncHeadlessValidation.validateHeadlessResult(
+                    sampleRate, bitDepth, framesPerSecond, totalFrameCount, startFrame, frameStep);
             engineVersion = engineVersion == null ? Optional.empty() : engineVersion;
             parameterIds = parameterIds == null ? List.of() : List.copyOf(parameterIds);
             frames = frames == null ? List.of() : List.copyOf(frames);

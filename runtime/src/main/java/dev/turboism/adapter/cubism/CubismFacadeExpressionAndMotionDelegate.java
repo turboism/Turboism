@@ -772,52 +772,21 @@ final class CubismFacadeExpressionAndMotionDelegate {
 
             @Override
             public HeadlessEngineInfo headlessEngineInfo() {
-                facade.requireModelRead(MOTION_SYNC_OW_READ);
-                if (!facade.source.isHostPresent()) return unavailable.headlessEngineInfo();
-                return live.headlessEngineInfo();
+                return CubismFacadeAdapters.motionSyncHeadlessEngineInfo(
+                        facade, MOTION_SYNC_OW_READ, live, unavailable);
             }
 
             @Override
             public HeadlessAnalysisResult analyzeAudioHeadless(final HeadlessAnalysisRequest request) {
-                Objects.requireNonNull(request, "request");
-                facade.requireModelRead(MOTION_SYNC_OW_READ);
-                if (request.audioHandle().isPresent()) {
-                    facade.requireFileRead(MOTION_SYNC_OW_READ);
-                }
-                if (!facade.source.isHostPresent()) return unavailable.analyzeAudioHeadless(request);
-                return live.analyzeAudioHeadless(resolveHeadlessRequest(request));
+                return CubismFacadeAdapters.motionSyncAnalyzeHeadless(
+                        facade, MOTION_SYNC_OW_READ, live, unavailable, this::resolveMotionSyncReadSource, request);
             }
 
             @Override
             public java.util.concurrent.CompletionStage<HeadlessAnalysisResult> analyzeAudioHeadlessAsync(
                     final HeadlessAnalysisRequest request) {
-                Objects.requireNonNull(request, "request");
-                facade.requireModelRead(MOTION_SYNC_OW_READ);
-                if (request.audioHandle().isPresent()) {
-                    facade.requireFileRead(MOTION_SYNC_OW_READ);
-                }
-                if (!facade.source.isHostPresent()) return unavailable.analyzeAudioHeadlessAsync(request);
-                return live.analyzeAudioHeadlessAsync(resolveHeadlessRequest(request));
-            }
-
-            private HeadlessAnalysisRequest resolveHeadlessRequest(final HeadlessAnalysisRequest request) {
-                if (request.audioHandle().isEmpty()) {
-                    return request;
-                }
-                final java.nio.file.Path resolvedAudio =
-                        resolveMotionSyncReadSource(request.audioHandle().get());
-                return new HeadlessAnalysisRequest(
-                        Optional.of(resolvedAudio),
-                        Optional.empty(),
-                        Optional.empty(),
-                        request.settingId(),
-                        request.setting(),
-                        request.mapping(),
-                        request.framesPerSecond(),
-                        request.startFrame(),
-                        request.endFrame(),
-                        request.frameStep(),
-                        request.audioLevelEffectRatio());
+                return CubismFacadeAdapters.motionSyncAnalyzeHeadlessAsync(
+                        facade, MOTION_SYNC_OW_READ, live, unavailable, this::resolveMotionSyncReadSource, request);
             }
 
             private void requireMotionSyncWrite(final String operation) {
@@ -827,24 +796,12 @@ final class CubismFacadeExpressionAndMotionDelegate {
 
             private java.nio.file.Path resolveMotionSyncWriteTarget(
                     final dev.turboism.sdk.ui.UserFileHandle targetFile) {
-                final java.nio.file.Path resolved = EditorTrackAssetGrantBridge.withCallerPlugin(
-                        facade.pluginId(), () -> EditorTrackAssetGrantBridge.resolveWriteFile(targetFile));
-                if (resolved == null) {
-                    throw new IllegalArgumentException(
-                            "Target file grant is invalid, revoked, wrong mode, or not a writable target path.");
-                }
-                return resolved;
+                return CubismFacadeAdapters.resolveOwWriteTarget(facade.pluginId(), targetFile);
             }
 
             private java.nio.file.Path resolveMotionSyncReadSource(
                     final dev.turboism.sdk.ui.UserFileHandle sourceFile) {
-                final java.nio.file.Path resolved = EditorTrackAssetGrantBridge.withCallerPlugin(
-                        facade.pluginId(), () -> EditorTrackAssetGrantBridge.resolveReadFile(sourceFile));
-                if (resolved == null) {
-                    throw new IllegalArgumentException(
-                            "Source file grant is invalid, revoked, wrong mode, or not a readable file.");
-                }
-                return resolved;
+                return CubismFacadeAdapters.resolveOwReadSource(facade.pluginId(), sourceFile);
             }
         };
     }

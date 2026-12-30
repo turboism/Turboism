@@ -13,7 +13,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.linked;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
 import dev.turboism.plugin.mcp.domain.animation.McpMotionSyncDomain.BakeInputs;
-import dev.turboism.plugin.mcp.domain.animation.McpMotionSyncDomain.HeadlessAnalyzeInputs;
+import dev.turboism.plugin.mcp.domain.animation.McpMotionSyncHeadlessSupport.HeadlessAnalyzeInputs;
 import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;

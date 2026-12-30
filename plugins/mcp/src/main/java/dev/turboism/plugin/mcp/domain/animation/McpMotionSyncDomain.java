@@ -153,19 +153,6 @@ public final class McpMotionSyncDomain {
             Set.of("expectedState", "operation", "outputGrantId", "inputGrantId", "json");
     private static final Set<String> OW_PREVIEW_KEYS =
             Set.of("operation", "audioGrantId", "action", "repeat", "selectedSettingId");
-    private static final Set<String> ANALYZE_HEADLESS_KEYS = Set.of(
-            "operation",
-            "audioGrantId",
-            "pcmSamples",
-            "sampleRate",
-            "settingId",
-            "setting",
-            "mapping",
-            "framesPerSecond",
-            "startFrame",
-            "endFrame",
-            "frameStep",
-            "audioLevelEffectRatio");
 
     private final UserFileAccessService userFiles;
     private final McpFileGrantDomain grants;
@@ -938,85 +925,10 @@ public final class McpMotionSyncDomain {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Headless Native Audio Analysis tool (turboism.motion_sync.analyze_headless)
-    // -------------------------------------------------------------------------
-
     private Map<String, Object> analyzeHeadless(final Map<String, Object> args) {
-        try {
-            McpRequestRegistry.throwIfCancelled();
-            if (!ANALYZE_HEADLESS_KEYS.containsAll(args.keySet())) {
-                throw new IllegalArgumentException("Unknown argument in motion_sync.analyze_headless");
-            }
-            final String operation = requiredText(args, "operation");
-            if (!HEADLESS_OPERATIONS.contains(operation)) {
-                throw new IllegalArgumentException(
-                        "operation must be one of " + String.join(", ", HEADLESS_OPERATIONS));
-            }
-            final MotionSyncService service = motionSyncSupplier.get();
-            if (OP_HEADLESS_ENGINE_INFO.equals(operation)) {
-                final MotionSyncService.HeadlessEngineInfo info = service.headlessEngineInfo();
-                return envelope(projectHeadlessEngineInfo(operation, info));
-            }
-            final HeadlessAnalyzeInputs inputs = parseHeadlessAnalyzeInputs(args);
-            final MotionSyncService.HeadlessAnalysisResult result;
-            if (inputs.audioGrantId().isPresent()) {
-                final byte[] wavBytes =
-                        readAuthorizedBytes(inputs.audioGrantId().get(), "wav", MAX_AUDIO_BYTES);
-                try {
-                    result = PluginAtomicFiles.withTempFile(
-                            "turboism-headless-motionsync-", ".wav", wavBytes, stagedAudio -> {
-                                final MotionSyncService.HeadlessAnalysisRequest request =
-                                        new MotionSyncService.HeadlessAnalysisRequest(
-                                                Optional.of(stagedAudio),
-                                                Optional.empty(),
-                                                Optional.empty(),
-                                                inputs.settingId(),
-                                                inputs.setting(),
-                                                inputs.mapping(),
-                                                inputs.framesPerSecond(),
-                                                inputs.startFrame(),
-                                                inputs.endFrame(),
-                                                inputs.frameStep(),
-                                                inputs.audioLevelEffectRatio());
-                                return service.analyzeAudioHeadless(request);
-                            });
-                } catch (IOException io) {
-                    throw new IllegalStateException(
-                            "Failed to stage authorized WAV audio for headless MotionSync analysis", io);
-                }
-            } else {
-                final MotionSyncService.HeadlessAnalysisRequest request = new MotionSyncService.HeadlessAnalysisRequest(
-                        Optional.empty(),
-                        Optional.empty(),
-                        inputs.pcmAudio(),
-                        inputs.settingId(),
-                        inputs.setting(),
-                        inputs.mapping(),
-                        inputs.framesPerSecond(),
-                        inputs.startFrame(),
-                        inputs.endFrame(),
-                        inputs.frameStep(),
-                        inputs.audioLevelEffectRatio());
-                result = service.analyzeAudioHeadless(request);
-            }
-            return envelope(projectHeadlessAnalysisResult(operation, result));
-        } catch (RuntimeException failure) {
-            return unsupportedError(failure);
-        }
+        return McpMotionSyncHeadlessSupport.analyzeHeadless(
+                args, motionSyncSupplier, grantId -> readAuthorizedBytes(grantId, "wav", MAX_AUDIO_BYTES));
     }
-
-    record HeadlessAnalyzeInputs(
-            Optional<String> audioGrantId,
-            Optional<MotionSyncService.PcmAudioBuffer> pcmAudio,
-            Optional<String> settingId,
-            Optional<MotionSyncSettings.Setting> setting,
-            Optional<MotionSyncSettings.Mapping> mapping,
-            double framesPerSecond,
-            int startFrame,
-            Optional<Integer> endFrame,
-            int frameStep,
-            float audioLevelEffectRatio) {}
 
     private record ReadSnapshot(Map<String, Object> binding, MotionSyncSettings settings, RuntimeException failure) {}
 

@@ -2,7 +2,9 @@ package dev.turboism.adapter.cubism.editor.ow;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.cubism.motionsync.MotionSyncService.AnalyzedFrame;
@@ -21,6 +23,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,8 +33,6 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
@@ -70,12 +71,15 @@ public final class NativeMotionSyncEngineBridge {
     private static final int DEFAULT_SMOOTHING = 5;
     private static final String OP_RESOLVE_MODEL_SETTING = "Resolve active model MotionSync setting";
 
-    private static final AtomicInteger WORKER_COUNTER = new AtomicInteger(1);
-    private static final Executor SHARED_ANALYSIS_EXECUTOR = Executors.newCachedThreadPool(runnable -> {
-        final Thread thread = new Thread(runnable, "turboism-motionsync-headless-" + WORKER_COUNTER.getAndIncrement());
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static final int MAX_ANALYSIS_WORKERS =
+            Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors()));
+    private static final int MAX_QUEUED_ANALYSES = 64;
+    private static final Duration WORKER_IDLE_KEEP_ALIVE = Duration.ofSeconds(60);
+    private static final Executor SHARED_ANALYSIS_EXECUTOR = RuntimeThreads.boundedElasticLane(
+            MAX_ANALYSIS_WORKERS,
+            MAX_QUEUED_ANALYSES,
+            WORKER_IDLE_KEEP_ALIVE,
+            RuntimeThreads.daemonThreads(RuntimeThreads.THREAD_NAME_PREFIX + "-motionsync-headless"));
 
     private final Supplier<Backend> backendSupplier;
     private final Supplier<CubismModel> activeModelSupplier;
@@ -176,6 +180,7 @@ public final class NativeMotionSyncEngineBridge {
                 final HeadlessAnalysisResult result = executeAnalysis(request, resolvedSetting);
                 future.complete(result);
             } catch (final Throwable ex) {
+                FatalErrors.rethrowIfFatal(ex);
                 future.completeExceptionally(ex);
             }
         });
@@ -750,6 +755,7 @@ public final class NativeMotionSyncEngineBridge {
                 return new HeadlessEngineInfo(
                         true, name, typeName, version, true, "Headless native CRI MotionSync engine is ready.");
             } catch (final Throwable ex) {
+                FatalErrors.rethrowIfFatal(ex);
                 throw new IllegalStateException("Failed to inspect CRI MotionSync engine: " + safeMessage(ex), ex);
             }
         }
@@ -781,6 +787,7 @@ public final class NativeMotionSyncEngineBridge {
             } catch (final IllegalArgumentException | IllegalStateException ex) {
                 throw ex;
             } catch (final Throwable ex) {
+                FatalErrors.rethrowIfFatal(ex);
                 throw new IllegalStateException("Failed to create CRI MotionSync processor: " + safeMessage(ex), ex);
             }
         }
@@ -793,6 +800,7 @@ public final class NativeMotionSyncEngineBridge {
                 final String name = (String) engineTypeGetName.invoke(engineType);
                 return name != null ? name : engineType.toString();
             } catch (final Throwable ignored) {
+                FatalErrors.rethrowIfFatal(ignored);
                 return engineType.toString();
             }
         }
@@ -808,6 +816,7 @@ public final class NativeMotionSyncEngineBridge {
                 final int number = (int) engineVersionGetVersionNumber.invoke(versionObj);
                 return Optional.of(new EngineVersion(major, minor, patch, number, versionObj.toString()));
             } catch (final Throwable ignored) {
+                FatalErrors.rethrowIfFatal(ignored);
                 return Optional.empty();
             }
         }
@@ -837,6 +846,7 @@ public final class NativeMotionSyncEngineBridge {
                     final int processed = (int) analysisResultGetProcessedSampleCount.invoke(result);
                     return new AnalysisChunk(values, processed);
                 } catch (final Throwable ex) {
+                    FatalErrors.rethrowIfFatal(ex);
                     throw new IllegalStateException("Native CRI audio analysis failed: " + safeMessage(ex), ex);
                 }
             }
@@ -846,6 +856,7 @@ public final class NativeMotionSyncEngineBridge {
                 try {
                     return (int) processorGetSampleRate.invoke(processor);
                 } catch (final Throwable ex) {
+                    FatalErrors.rethrowIfFatal(ex);
                     throw new IllegalStateException("Failed to read processor sample rate: " + safeMessage(ex), ex);
                 }
             }
@@ -855,6 +866,7 @@ public final class NativeMotionSyncEngineBridge {
                 try {
                     return (int) processorGetBitDepth.invoke(processor);
                 } catch (final Throwable ex) {
+                    FatalErrors.rethrowIfFatal(ex);
                     throw new IllegalStateException("Failed to read processor bit depth: " + safeMessage(ex), ex);
                 }
             }
@@ -868,6 +880,7 @@ public final class NativeMotionSyncEngineBridge {
                 } catch (final IOException ex) {
                     throw ex;
                 } catch (final Throwable ex) {
+                    FatalErrors.rethrowIfFatal(ex);
                     throw new IOException("Failed to close native CRI processor: " + safeMessage(ex), ex);
                 }
             }
