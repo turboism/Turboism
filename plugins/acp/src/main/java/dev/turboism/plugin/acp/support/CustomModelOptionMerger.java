@@ -110,6 +110,27 @@ public final class CustomModelOptionMerger {
     }
 
     /**
+     * Resolves the display name of the currently selected model from session config options.
+     *
+     * @param options session configuration options
+     * @return active model display name, or empty string when absent
+     */
+    public static String activeModelDisplayName(final List<AcpConfigOption> options) {
+        if (options == null) return "";
+        for (AcpConfigOption option : options) {
+            if (!isModelOption(option)) continue;
+            final String currentValue = option.currentValue();
+            for (AcpConfigOption.Choice choice : option.choices()) {
+                if (currentValue.equals(choice.value()) && !choice.name().isBlank()) {
+                    return choice.name().strip();
+                }
+            }
+            return displayModelId(currentValue).strip();
+        }
+        return "";
+    }
+
+    /**
      * Normalizes an outbound model value into its persisted display identifier.
      *
      * @param value outbound ACP model value

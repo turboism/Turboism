@@ -677,11 +677,9 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             List<TextureAtlasPlacement> rectangles,
             List<dev.turboism.sdk.cubism.textureatlas.TextureAtlasPageSize> sizes,
             List<dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlan> polygons) {
-        // The plan contract requires a page even before the model has an atlas. This
-        // empty planning canvas is read-only; apply stages the actual output pages in
-        // the same Undo transaction as their placements, without native initial packing.
+        // Return a read-only planning page before the model has native atlas pages.
         if (sizes.isEmpty()) return new TextureAtlasLayoutPlan(width, height, 1, List.of());
-        final List<String> uniqueNames = deduplicatePageNames(names);
+        final List<String> uniqueNames = TextureAtlasAuthoringState.deduplicatePageNames(names);
         try {
             if (rectangles.size()
                     != polygons.stream()
@@ -701,27 +699,6 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             return new TextureAtlasLayoutPlan(
                     width, height, uniqueNames.size(), uniqueNames, List.of(), 1D, sizes, polygons);
         }
-    }
-
-    /**
-     * Disambiguates duplicate native Cubism atlas page names so snapshot projection satisfies
-     * {@link TextureAtlasLayoutPlan}'s unique-name contract without rejecting live models.
-     */
-    static List<String> deduplicatePageNames(final List<String> rawNames) {
-        if (rawNames == null || rawNames.isEmpty()) return List.of();
-        final List<String> unique = new ArrayList<>(rawNames.size());
-        final Set<String> seen = new java.util.HashSet<>(rawNames.size() * 2);
-        for (int index = 0; index < rawNames.size(); index++) {
-            final String raw = rawNames.get(index);
-            final String base = raw == null || raw.isBlank() ? "Atlas " + (index + 1) : raw.strip();
-            String candidate = base;
-            int suffix = 2;
-            while (!seen.add(candidate)) {
-                candidate = base + " (" + suffix++ + ")";
-            }
-            unique.add(candidate);
-        }
-        return List.copyOf(unique);
     }
 
     private List<StagedPlacementTransform> preparePlacementTransforms(

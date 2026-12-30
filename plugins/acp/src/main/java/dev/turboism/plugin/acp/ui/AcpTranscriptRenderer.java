@@ -788,27 +788,10 @@ final class AcpTranscriptRenderer {
         final String time = formatMessageTimestamp(Instant.now(), ZoneId.systemDefault(), window.localization.locale());
         if (sender != Sender.AGENT) return time;
         final String agent = window.replyAgent == null ? "" : window.replyAgent.strip();
-        final String model = activeModelDisplayName();
-        if (!agent.isEmpty() && !model.isEmpty()) {
-            return agent + AGENT_SEPARATOR + model + AGENT_SEPARATOR + time;
-        }
+        final String model = CustomModelOptionMerger.activeModelDisplayName(window.currentConfigOptions);
+        if (!agent.isEmpty() && !model.isEmpty()) return agent + AGENT_SEPARATOR + model + AGENT_SEPARATOR + time;
         if (!agent.isEmpty()) return agent + AGENT_SEPARATOR + time;
-        if (!model.isEmpty()) return model + AGENT_SEPARATOR + time;
-        return time;
-    }
-
-    private String activeModelDisplayName() {
-        for (var option : window.currentConfigOptions) {
-            if (!CustomModelOptionMerger.isModelOption(option)) continue;
-            final String currentValue = option.currentValue();
-            for (var choice : option.choices()) {
-                if (currentValue.equals(choice.value()) && !choice.name().isBlank()) {
-                    return choice.name().strip();
-                }
-            }
-            return CustomModelOptionMerger.displayModelId(currentValue).strip();
-        }
-        return "";
+        return model.isEmpty() ? time : model + AGENT_SEPARATOR + time;
     }
 
     static String formatMessageTimestamp(final Instant instant, final ZoneId zone, final java.util.Locale locale) {

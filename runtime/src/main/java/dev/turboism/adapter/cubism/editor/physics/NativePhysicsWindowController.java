@@ -21,8 +21,6 @@ import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
-import dev.turboism.sdk.ui.context.ContextMenuRegistry;
-import dev.turboism.ui.context.PhysicsTableContextMenuHook;
 import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Container;
@@ -69,26 +67,10 @@ final class NativePhysicsWindowController {
     private static final String VIEWER_MAIN_PANEL_OWNER_FIELD = "this$0";
     private static final String PREVIEW_PANEL_OWNER_FIELD = "this$0";
     private static final String VIEWER_PANEL_MAIN_GETTER = hostSymbol("viewerPanelMainGetter");
-    private static final String VIEWER_DIALOG_WRAPPER_GETTER = hostSymbol("viewerDialogWrapperGetter");
-    private static final String DIALOG_WINDOW_WRAPPER_GETTER = hostSymbol("dialogWindowWrapperGetter");
-    private static final String WINDOW_SWING_GETTER = hostSymbol("cFrame.getJWindow");
-    private static final String COMPONENT_SWING_GETTER = hostSymbol("cWidget.getJComponent");
     private static final String VIEWER_PANEL_GETTER = hostSymbol("viewerPanelGetter");
     private static final String VIEWER_PANEL_MODEL_DRAW_GETTER = hostSymbol("viewerPanelModelDrawGetter");
     private static final String VIEWER_PANEL_TABS_GETTER = hostSymbol("viewerPanelTabsGetter");
     private static final String VIEWER_PANEL_PHYSICS_GETTER = hostSymbol("viewerPanelPhysicsGetter");
-    private static final String VIEWER_PHYSICS_GROUP_REFRESH_FIELD = hostSymbol("viewerPhysicsGroupRefreshField");
-    private static final String VIEWER_PHYSICS_REFRESH_TABLES_METHOD = hostSymbol("viewerPhysicsRefreshTablesMethod");
-    private static final String VIEWER_PHYSICS_OUTPUT_PANEL_FIELD = hostSymbol("viewerPhysicsOutputPanelField");
-    private static final String VIEWER_PHYSICS_PENDULUM_PANEL_FIELD = hostSymbol("viewerPhysicsPendulumPanelField");
-    private static final String VIEWER_PHYSICS_PENDULUM_TABLE_PANEL_FIELD =
-            hostSymbol("viewerPhysicsPendulumTablePanelField");
-    private static final String VIEWER_PHYSICS_TABLE_FIELD = hostSymbol("viewerPhysicsTableField");
-    private static final String KOTLIN_FUNCTION_INVOKE = "invoke";
-    private static final String DIAGNOSTIC_COMPONENT = "physics-window";
-    private static final String REFRESH_PANEL_FAILED_MESSAGE = "Live physics panel refresh failed safely";
-    private static final String ATTACH_CONTEXT_MENU_FAILED_MESSAGE =
-            "Physics table context-menu hook attachment failed safely";
     private static final String VIEWER_STATE_GETTER = hostSymbol("viewerStateGetter");
     private static final String VIEWER_FPS_COMBO_FIELD = hostSymbol("viewerFpsComboField");
     private static final String VIEWER_MOTION_MANAGER_GETTER = hostSymbol("viewerMotionManagerGetter");
@@ -208,7 +190,8 @@ final class NativePhysicsWindowController {
     private static final String ERR_PLAYLIST_MISSING = "The requested playlist or scene group does not exist.";
     private static final String ERR_UNSUPPORTED_ACTION = "The host does not expose this physics window action.";
 
-    private static final CopyOnWriteArrayList<RegisteredViewer> REGISTERED_VIEWERS = new CopyOnWriteArrayList<>();
+    private static final CopyOnWriteArrayList<NativePhysicsPanelBridge.RegisteredViewer> REGISTERED_VIEWERS =
+            new CopyOnWriteArrayList<>();
     private static final CopyOnWriteArrayList<Runnable> OPEN_WAITERS = new CopyOnWriteArrayList<>();
 
     private NativePhysicsWindowController() {}
@@ -224,60 +207,15 @@ final class NativePhysicsWindowController {
         if (viewer == null || !VIEWER_CLASS.equals(viewer.getClass().getName())) {
             return;
         }
-        REGISTERED_VIEWERS.removeIf(entry -> entry.isCleared() || entry.viewer.get() == viewer);
-        REGISTERED_VIEWERS.add(new RegisteredViewer(new WeakReference<>(previewPanel), new WeakReference<>(viewer)));
-        attachPhysicsTableContextMenusAsync(viewer);
+        REGISTERED_VIEWERS.removeIf(entry -> entry.isCleared() || entry.viewer().get() == viewer);
+        REGISTERED_VIEWERS.add(new NativePhysicsPanelBridge.RegisteredViewer(
+                new WeakReference<>(previewPanel), new WeakReference<>(viewer)));
+        NativePhysicsPanelBridge.attachContextMenusAsync(viewer, NativePhysicsWindowController::safeSelectedGroupId);
         notifyOpenWaiters();
     }
 
-    private static void attachPhysicsTableContextMenusAsync(final Object viewer) {
-        final Runnable attachAction = () -> attachPhysicsTableContextMenus(viewer);
-        if (SwingUtilities.isEventDispatchThread()) {
-            attachAction.run();
-        } else {
-            SwingUtilities.invokeLater(attachAction);
-        }
-    }
-
     static void attachPhysicsTableContextMenus(final Object viewer) {
-        if (viewer == null) {
-            return;
-        }
-        try {
-            final Object panel = invoke(viewer, VIEWER_PANEL_GETTER);
-            if (panel == null) {
-                return;
-            }
-            final Object physicsPanel = invoke(panel, VIEWER_PANEL_PHYSICS_GETTER);
-            if (physicsPanel == null) {
-                return;
-            }
-            final Object outputPanel = readFieldOrNull(physicsPanel, VIEWER_PHYSICS_OUTPUT_PANEL_FIELD);
-            final Object outputTable =
-                    outputPanel == null ? null : readFieldOrNull(outputPanel, VIEWER_PHYSICS_TABLE_FIELD);
-            if (outputTable instanceof javax.swing.JTable swingOutputTable) {
-                PhysicsTableContextMenuHook.attach(
-                        swingOutputTable,
-                        ContextMenuRegistry.Location.PHYSICS_OUTPUT_TABLE,
-                        NativePhysicsWindowController::safeSelectedGroupId);
-            }
-            final Object pendulumContainer = readFieldOrNull(physicsPanel, VIEWER_PHYSICS_PENDULUM_PANEL_FIELD);
-            final Object pendulumTablePanel = pendulumContainer == null
-                    ? null
-                    : readFieldOrNull(pendulumContainer, VIEWER_PHYSICS_PENDULUM_TABLE_PANEL_FIELD);
-            final Object pendulumTable =
-                    pendulumTablePanel == null ? null : readFieldOrNull(pendulumTablePanel, VIEWER_PHYSICS_TABLE_FIELD);
-            if (pendulumTable instanceof javax.swing.JTable swingPendulumTable) {
-                PhysicsTableContextMenuHook.attach(
-                        swingPendulumTable,
-                        ContextMenuRegistry.Location.PHYSICS_PENDULUM_TABLE,
-                        NativePhysicsWindowController::safeSelectedGroupId);
-            }
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            dev.turboism.runtime.log.RuntimeDiagnostics.error(
-                    DIAGNOSTIC_COMPONENT, ATTACH_CONTEXT_MENU_FAILED_MESSAGE, failure);
-        }
+        NativePhysicsPanelBridge.attachContextMenus(viewer, NativePhysicsWindowController::safeSelectedGroupId);
     }
 
     private static String safeSelectedGroupId() {
@@ -428,49 +366,18 @@ final class NativePhysicsWindowController {
         });
     }
 
-    /** Refreshes the live Physics Settings panel if the simulator window is open. */
     static void refreshOpenPhysicsPanel() {
-        refreshOpenPhysicsPanel(ViewerWindow::find, NativePhysicsWindowController::refreshPhysicsPanel);
+        refreshOpenPhysicsPanel(ViewerWindow::find, NativePhysicsPanelBridge::refreshPhysicsPanel);
     }
 
     static void refreshOpenPhysicsPanel(
             final Supplier<ViewerWindow> windowFinder, final java.util.function.Consumer<Object> panelRefresher) {
-        Objects.requireNonNull(windowFinder, "windowFinder");
-        Objects.requireNonNull(panelRefresher, "panelRefresher");
-        final Runnable refreshAction = () -> {
-            try {
-                final ViewerWindow window = windowFinder.get();
-                if (window == null || window.viewer() == null) {
-                    return;
-                }
-                panelRefresher.accept(window.viewer());
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                dev.turboism.runtime.log.RuntimeDiagnostics.error(
-                        DIAGNOSTIC_COMPONENT, REFRESH_PANEL_FAILED_MESSAGE, failure);
-            }
-        };
-        if (SwingUtilities.isEventDispatchThread()) {
-            refreshAction.run();
-        } else {
-            SwingUtilities.invokeLater(refreshAction);
-        }
-    }
-
-    private static void refreshPhysicsPanel(final Object viewer) {
-        final Object panel = invoke(viewer, VIEWER_PANEL_GETTER);
-        if (panel == null) {
-            return;
-        }
-        final Object physicsPanel = invoke(panel, VIEWER_PANEL_PHYSICS_GETTER);
-        if (physicsPanel == null) {
-            return;
-        }
-        final Object groupRefresh = readFieldOrNull(physicsPanel, VIEWER_PHYSICS_GROUP_REFRESH_FIELD);
-        if (groupRefresh != null) {
-            invoke(groupRefresh, KOTLIN_FUNCTION_INVOKE, new Object[] {null});
-        }
-        invoke(physicsPanel, VIEWER_PHYSICS_REFRESH_TABLES_METHOD);
+        NativePhysicsPanelBridge.refreshOpenPhysicsPanel(
+                () -> {
+                    final ViewerWindow window = windowFinder.get();
+                    return window == null ? null : window.viewer();
+                },
+                panelRefresher);
     }
 
     /** Pushes a reset calculation FPS value into an open simulator FPS combo. */
@@ -1165,43 +1072,11 @@ final class NativePhysicsWindowController {
         }
     }
 
-    /** Weakly tracked preview panel and owning {@code ViewerUI_Main} controller. */
-    private record RegisteredViewer(WeakReference<Object> previewPanel, WeakReference<Object> viewer) {
-
-        boolean isCleared() {
-            return previewPanel.get() == null || viewer.get() == null;
-        }
-
-        Window resolveWindow() {
-            final Object panel = previewPanel.get();
-            if (panel != null) {
-                final Object component = HostHandleBinder.tryInvokeZeroArg(panel, COMPONENT_SWING_GETTER);
-                if (component instanceof Component swingComponent && swingComponent.isShowing()) {
-                    final Window ancestor = SwingUtilities.getWindowAncestor(swingComponent);
-                    if (ancestor != null && ancestor.isShowing()) {
-                        return ancestor;
-                    }
-                }
-            }
-            final Object owner = viewer.get();
-            if (owner == null) {
-                return null;
-            }
-            final Object dialogWrapper = HostHandleBinder.tryInvokeZeroArg(owner, VIEWER_DIALOG_WRAPPER_GETTER);
-            final Object cWindow = dialogWrapper == null
-                    ? null
-                    : HostHandleBinder.tryInvokeZeroArg(dialogWrapper, DIALOG_WINDOW_WRAPPER_GETTER);
-            final Object swingWindow =
-                    cWindow == null ? null : HostHandleBinder.tryInvokeZeroArg(cWindow, WINDOW_SWING_GETTER);
-            return swingWindow instanceof Window window && window.isShowing() ? window : null;
-        }
-    }
-
     /** Open Physics Simulator window discovered from the preview registry or Editor window list. */
     record ViewerWindow(Window window, Object viewer) {
 
         static ViewerWindow find() {
-            for (final RegisteredViewer entry : REGISTERED_VIEWERS) {
+            for (final NativePhysicsPanelBridge.RegisteredViewer entry : REGISTERED_VIEWERS) {
                 if (entry.isCleared()) {
                     REGISTERED_VIEWERS.remove(entry);
                     continue;

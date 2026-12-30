@@ -934,12 +934,6 @@ public final class AcpChatWindow implements AcpChatController.View {
         THINKING
     }
 
-    enum StatusTone {
-        CONNECTED,
-        WORKING,
-        ERROR
-    }
-
     /** Selector item carrying the profile id; the label is rendered from the catalog. */
     record AgentItem(String id, String unused) {
         AgentItem {

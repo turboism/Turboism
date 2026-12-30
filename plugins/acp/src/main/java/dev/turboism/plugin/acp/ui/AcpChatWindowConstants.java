@@ -11,6 +11,12 @@ import java.util.regex.Pattern;
 /** Shared UI constants for {@link AcpChatWindow} and its package-private collaborators. */
 final class AcpChatWindowConstants {
 
+    enum StatusTone {
+        CONNECTED,
+        WORKING,
+        ERROR
+    }
+
     private AcpChatWindowConstants() {}
 
     static final int MAX_TRANSCRIPT_CHARS = 1024 * 1024;

@@ -179,8 +179,7 @@ class TextureAtlasProjectionReuseTest {
     void deduplicatePageNamesDisambiguatesDuplicateAndBlankAtlasNames() {
         assertEquals(
                 List.of("Hair", "Cloth2", "Cloth2 (2)", "Cloth2 (3)", "Atlas 5"),
-                VerifiedTextureAtlasLayoutProviderEngine.deduplicatePageNames(
-                        List.of("Hair", "Cloth2", "Cloth2", "Cloth2", "  ")));
+                TextureAtlasAuthoringState.deduplicatePageNames(List.of("Hair", "Cloth2", "Cloth2", "Cloth2", "  ")));
     }
 
     private static TextureAtlasLayoutPlan movedPlan(final TextureAtlasLayoutPlan current) {

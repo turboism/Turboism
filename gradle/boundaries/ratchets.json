@@ -318,7 +318,7 @@
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1188,
         "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1591,
         "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1112,
-        "cubism/editor/physics/NativePhysicsWindowController.java": 1144,
+        "cubism/editor/physics/NativePhysicsWindowController.java": 1138,
         "cubism/editor/texture/EditorTextureCallSites.java": 1792,
         "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1680,
         "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1041,
@@ -539,7 +539,7 @@
     ":plugins:acp": {
       "maxFileLines": 1000,
       "legacyFileLimits": {
-        "dev/turboism/plugin/acp/protocol/AcpClient.java": 1571,
+        "dev/turboism/plugin/acp/protocol/AcpClient.java": 1568,
         "dev/turboism/plugin/acp/ui/AcpMessageRenderer.java": 1701,
         "dev/turboism/plugin/acp/ui/AcpThemeControls.java": 1752
       }
