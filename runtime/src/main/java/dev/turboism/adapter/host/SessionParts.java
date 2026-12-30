@@ -142,6 +142,11 @@ final class SessionPart implements Part, dev.turboism.core.event.DeferredSemanti
     }
 
     @Override
+    public String guid() {
+        return host.guarded(generation, delegate::guid);
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.MorphTargets morphTargets() {
         return host.guarded(generation, delegate::morphTargets);
     }

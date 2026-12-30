@@ -24,7 +24,7 @@ public record DeformerTreeCustomObjectHostProfile(
         String attachTableDesc,
         String treeCellRendererClass,
         String treeNodeBaseClass,
-        NodeSelectors nodeSelectors)
+        TreeNodeSelectors nodeSelectors)
         implements CustomTreeHostProfile {
 
     /** Target-class table name for Deformer tree custom-object bindings. */
@@ -41,80 +41,6 @@ public record DeformerTreeCustomObjectHostProfile(
 
     private static final CubismVersionAdapter<DeformerTreeCustomObjectHostProfile> PROFILES =
             CubismVersionAdapter.ofFullRuntimeTable(TABLE, DeformerTreeCustomObjectHostProfile::reviewed);
-
-    /** Reviewed obfuscated member names on the shared Cubism tree-node base class. */
-    public record NodeSelectors(
-            String getUserObjectMethod,
-            String setUserObjectMethod,
-            String setGuidMethod,
-            String getChildrenMethod,
-            String setChildrenMethod,
-            String setNameMethod,
-            String setVisibleMethod,
-            String setLockedMethod,
-            String setIdMethod) {
-
-        /**
-         * Validates that all reviewed tree-node selector method names are non-blank.
-         *
-         * @param getUserObjectMethod obfuscated method name for reading a node's user object
-         * @param setUserObjectMethod obfuscated method name for setting a node's user object
-         * @param setGuidMethod obfuscated method name for assigning a node's GUID
-         * @param getChildrenMethod obfuscated method name for reading child nodes
-         * @param setChildrenMethod obfuscated method name for replacing child nodes
-         * @param setNameMethod obfuscated method name for setting a node's display name
-         * @param setVisibleMethod obfuscated method name for toggling a node's visibility
-         * @param setLockedMethod obfuscated method name for toggling a node's lock state
-         * @param setIdMethod obfuscated method name for assigning a node's identifier
-         */
-        public NodeSelectors {
-            final TreeNodeSelectors validated = new TreeNodeSelectors(
-                    getUserObjectMethod,
-                    setUserObjectMethod,
-                    setGuidMethod,
-                    getChildrenMethod,
-                    setChildrenMethod,
-                    setNameMethod,
-                    setVisibleMethod,
-                    setLockedMethod,
-                    setIdMethod);
-            getUserObjectMethod = validated.getUserObjectMethod();
-            setUserObjectMethod = validated.setUserObjectMethod();
-            setGuidMethod = validated.setGuidMethod();
-            getChildrenMethod = validated.getChildrenMethod();
-            setChildrenMethod = validated.setChildrenMethod();
-            setNameMethod = validated.setNameMethod();
-            setVisibleMethod = validated.setVisibleMethod();
-            setLockedMethod = validated.setLockedMethod();
-            setIdMethod = validated.setIdMethod();
-        }
-
-        private TreeNodeSelectors toShared() {
-            return new TreeNodeSelectors(
-                    getUserObjectMethod,
-                    setUserObjectMethod,
-                    setGuidMethod,
-                    getChildrenMethod,
-                    setChildrenMethod,
-                    setNameMethod,
-                    setVisibleMethod,
-                    setLockedMethod,
-                    setIdMethod);
-        }
-
-        private static NodeSelectors fromShared(final TreeNodeSelectors selectors) {
-            return new NodeSelectors(
-                    selectors.getUserObjectMethod(),
-                    selectors.setUserObjectMethod(),
-                    selectors.setGuidMethod(),
-                    selectors.getChildrenMethod(),
-                    selectors.setChildrenMethod(),
-                    selectors.setNameMethod(),
-                    selectors.setVisibleMethod(),
-                    selectors.setLockedMethod(),
-                    selectors.setIdMethod());
-        }
-    }
 
     /**
      * Validates that all reviewed Deformer palette and tree-node host profile fields are present.
@@ -155,7 +81,7 @@ public record DeformerTreeCustomObjectHostProfile(
 
     @Override
     public TreeNodeSelectors treeNodeSelectors() {
-        return nodeSelectors.toShared();
+        return nodeSelectors;
     }
 
     /**
@@ -204,6 +130,6 @@ public record DeformerTreeCustomObjectHostProfile(
                 facts.value(ATTACH_TABLE_DESC_KEY),
                 facts.value(TREE_CELL_RENDERER_CLASS_KEY),
                 facts.value(TREE_NODE_BASE_CLASS_KEY),
-                NodeSelectors.fromShared(TreeNodeSelectors.fromFacts(facts)));
+                TreeNodeSelectors.fromFacts(facts));
     }
 }

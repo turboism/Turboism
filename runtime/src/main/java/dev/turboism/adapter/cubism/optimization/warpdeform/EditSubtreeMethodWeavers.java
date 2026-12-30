@@ -20,10 +20,6 @@ final class EditSubtreeMethodWeavers {
     private static final String METHOD_HANDLE_OWNER = "java/lang/invoke/MethodHandle";
     private static final String INVOKE_EXACT_METHOD = "invokeExact";
 
-    private static final String ARRAYS_OWNER = "java/util/Arrays";
-    private static final String ARRAYS_COPY_OF_METHOD = "copyOf";
-    private static final String ARRAYS_COPY_OF_DESCRIPTOR = "([FI)[F";
-    private static final String MH_WARP_REINIT_POS_DESC = "(Ljava/lang/Object;Ljava/lang/Object;I)[F";
     private static final String MH_ROT_SCRATCH_DESC = "(I)[F";
     private static final String MH_SELECTION_DRAW_ELIDE_DESC = "(Ljava/lang/Object;)Z";
     private static final String MH_SELECTION_DRAW_RECORD_DESC = "(Ljava/lang/Object;)V";
@@ -92,12 +88,6 @@ final class EditSubtreeMethodWeavers {
                 MH_LEGACY_OVERLAY_RECORD_DESC,
                 mv -> mv.visitVarInsn(Opcodes.ALOAD, 0),
                 mv -> mv.visitVarInsn(Opcodes.ALOAD, 0));
-    }
-
-    /** Creates the {@code CWarpDeformerSource.reinitInstance} array-reuse adapter. */
-    static MethodVisitor warpSourceReinitAdapter(
-            final MethodVisitor out, final int classVersion, final int nextFreeLocal) {
-        return new WarpSourceReinitAdapter(out, classVersion, nextFreeLocal);
     }
 
     /** Creates a {@code float[2]} scratch-array substitution adapter for rotation deformer transforms. */
@@ -286,89 +276,6 @@ final class EditSubtreeMethodWeavers {
             mv.visitLabel(handler);
             mv.visitInsn(Opcodes.POP);
             mv.visitLabel(fallback);
-        }
-    }
-
-    private static final class WarpSourceReinitAdapter extends MethodVisitor {
-        private final int classVersion;
-        private final int srcLocal;
-        private final int lenLocal;
-        private final int formLocal;
-        private final int reusedLocal;
-
-        private WarpSourceReinitAdapter(final MethodVisitor out, final int classVersion, final int nextFreeLocal) {
-            super(Opcodes.ASM9, out);
-            this.classVersion = classVersion;
-            this.srcLocal = nextFreeLocal;
-            this.lenLocal = nextFreeLocal + 1;
-            this.formLocal = nextFreeLocal + 2;
-            this.reusedLocal = nextFreeLocal + 3;
-        }
-
-        @Override
-        public void visitMethodInsn(
-                final int opcode, final String owner, final String name, final String desc, final boolean itf) {
-            if (opcode == Opcodes.INVOKESTATIC
-                    && ARRAYS_OWNER.equals(owner)
-                    && ARRAYS_COPY_OF_METHOD.equals(name)
-                    && ARRAYS_COPY_OF_DESCRIPTOR.equals(desc)) {
-                final Label tryStart = new Label();
-                final Label tryEnd = new Label();
-                final Label handler = new Label();
-                final Label notHandle = new Label();
-                final Label fallback = new Label();
-                final Label done = new Label();
-
-                mv.visitVarInsn(Opcodes.ISTORE, lenLocal);
-                mv.visitVarInsn(Opcodes.ASTORE, srcLocal);
-                mv.visitVarInsn(Opcodes.ASTORE, formLocal);
-                mv.visitInsn(Opcodes.ACONST_NULL);
-                mv.visitVarInsn(Opcodes.ASTORE, reusedLocal);
-
-                mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
-                mv.visitLabel(tryStart);
-                SlotBridgeEmitter.emitMethodHandleConsult(
-                        mv, classVersion, EditSubtreeBridge.WARP_REINIT_POS_PROPERTY, notHandle);
-                mv.visitVarInsn(Opcodes.ALOAD, srcLocal);
-                mv.visitVarInsn(Opcodes.ALOAD, 1);
-                mv.visitVarInsn(Opcodes.ILOAD, lenLocal);
-                mv.visitMethodInsn(
-                        Opcodes.INVOKEVIRTUAL,
-                        METHOD_HANDLE_OWNER,
-                        INVOKE_EXACT_METHOD,
-                        MH_WARP_REINIT_POS_DESC,
-                        false);
-                mv.visitVarInsn(Opcodes.ASTORE, reusedLocal);
-                mv.visitJumpInsn(Opcodes.GOTO, fallback);
-                mv.visitLabel(notHandle);
-                mv.visitInsn(Opcodes.POP);
-                mv.visitLabel(tryEnd);
-                mv.visitJumpInsn(Opcodes.GOTO, fallback);
-                mv.visitLabel(handler);
-                mv.visitInsn(Opcodes.POP);
-
-                mv.visitLabel(fallback);
-                mv.visitVarInsn(Opcodes.ALOAD, reusedLocal);
-                mv.visitJumpInsn(Opcodes.IFNULL, done);
-                mv.visitVarInsn(Opcodes.ALOAD, formLocal);
-                mv.visitVarInsn(Opcodes.ALOAD, reusedLocal);
-                final Label endLabel = new Label();
-                mv.visitJumpInsn(Opcodes.GOTO, endLabel);
-
-                mv.visitLabel(done);
-                mv.visitVarInsn(Opcodes.ALOAD, formLocal);
-                mv.visitVarInsn(Opcodes.ALOAD, srcLocal);
-                mv.visitVarInsn(Opcodes.ILOAD, lenLocal);
-                super.visitMethodInsn(opcode, owner, name, desc, itf);
-                mv.visitLabel(endLabel);
-                return;
-            }
-            super.visitMethodInsn(opcode, owner, name, desc, itf);
-        }
-
-        @Override
-        public void visitMaxs(final int maxStack, final int maxLocals) {
-            super.visitMaxs(maxStack + 6, Math.max(maxLocals, reusedLocal + 1));
         }
     }
 

@@ -45,6 +45,7 @@ from turboism_dev.json_io import read_json
 IMPLEMENTATION_ROOT = "runtime/src/main/java"
 IMPLEMENTATION_RESOURCE_CATALOGS = (
     "runtime/src/main/resources/dev/turboism/adapter/cubism/editor-history-domains.json",
+    "runtime/src/main/resources/dev/turboism/adapter/cubism/editor-history-writer-targets.json",
 )
 CALL_SITE_BUNDLE_ROOT = "runtime/src/main/resources/dev/turboism/mapping/call-site-bundles"
 FAMILY_ROOT = "scripts/verification-sources/families"

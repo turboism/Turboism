@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -292,6 +293,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
             if (veto.isPresent()) {
                 return new Invocation(request, veto);
             }
+            DeferredSemanticLifecycleScope.activateBeforeIfPresent();
             documentEvents.before(request);
             broker.publishRuntimeSync(new ProjectFileLifecycleEvent.Before(request));
             return new Invocation(request);

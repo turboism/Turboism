@@ -2,9 +2,56 @@
   "format": "turboism.python-sdk-api-surface",
   "modules": {
     "turboism": {
-      "classes": {},
+      "classes": {
+        "ClipMaskTargetKind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALIAS": {
+              "annotation": "ClipMaskTargetKind",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.ClipMaskTargetKind",
+                "ALIAS"
+              ]
+            },
+            "ART_MESH": {
+              "annotation": "ClipMaskTargetKind",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.ClipMaskTargetKind",
+                "ART_MESH"
+              ]
+            },
+            "ART_PATH": {
+              "annotation": "ClipMaskTargetKind",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.ClipMaskTargetKind",
+                "ART_PATH"
+              ]
+            },
+            "PART": {
+              "annotation": "ClipMaskTargetKind",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.ClipMaskTargetKind",
+                "PART"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        }
+      },
       "constants": {},
       "exports": [
+        "ClipMaskTargetKind",
         "ClosableSdkObject",
         "DeferredAuthoringTransaction",
         "SdkEnum",
@@ -5587,6 +5634,12 @@
               "annotation": "list[str]",
               "has_default": true,
               "order": 1,
+              "value": null
+            },
+            "target_kind": {
+              "annotation": "_sdk_root.ClipMaskTargetKind",
+              "has_default": true,
+              "order": 3,
               "value": null
             },
             "target_mesh_id": {
@@ -13314,6 +13367,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.command.EditorCommand",
                 "SHOW_VERTEX_INDEX"
+              ]
+            },
+            "SOLO": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 221,
+              "value": [
+                "dev.turboism.sdk.cubism.command.EditorCommand",
+                "SOLO"
               ]
             },
             "SOLO_ENABLE_APPLY_COLOR": {
@@ -55738,6 +55800,14 @@
                 "return_annotation": "list[ParameterBinding]"
               }
             ],
+            "guid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
             "id": [
               {
                 "is_async": false,
@@ -66593,6 +66663,14 @@
                 "return_annotation": "list[ParameterBinding]"
               }
             ],
+            "guid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
             "id": [
               {
                 "is_async": false,
@@ -71923,6 +72001,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[ModelInstance]"
+              }
+            ],
+            "modeling_solo": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_modeling.ModelingSoloService"
               }
             ],
             "motion_sync_settings": [
@@ -83719,6 +83805,14 @@
                 "return_annotation": "list[ParameterBinding]"
               }
             ],
+            "guid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
             "id": [
               {
                 "is_async": false,
@@ -91270,6 +91364,276 @@
             ]
           }
         },
+        "ModelingSoloService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "set_active": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "active"
+                  }
+                ],
+                "return_annotation": "ModelingSoloState"
+              }
+            ],
+            "set_apply_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "enabled"
+                  }
+                ],
+                "return_annotation": "ModelingSoloState"
+              }
+            ],
+            "set_apply_opacity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "enabled"
+                  }
+                ],
+                "return_annotation": "ModelingSoloState"
+              }
+            ],
+            "set_mask_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mask_color_rgba"
+                  }
+                ],
+                "return_annotation": "ModelingSoloState"
+              }
+            ],
+            "set_target_object_ids": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[str]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_object_ids"
+                  }
+                ],
+                "return_annotation": "ModelingSoloState"
+              }
+            ],
+            "state": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelingSoloState"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ModelingSoloService"
+              }
+            ],
+            "update": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelingSoloUpdateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "ModelingSoloState"
+              }
+            ]
+          }
+        },
+        "ModelingSoloState": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "active": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "apply_color": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "apply_opacity": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "mask_color_rgba": {
+              "annotation": "_sdk_cubism_model.Color",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "supports_display_controls": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "target_object_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelingSoloStateChangedEvent": {
+          "bases": [
+            "SdkRecord",
+            "TurboismEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "current_state": {
+              "annotation": "ModelingSoloState",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "previous_state": {
+              "annotation": "ModelingSoloState",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelingSoloUpdateRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "active": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "apply_color": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "apply_opacity": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "mask_color_rgba": {
+              "annotation": "_sdk_cubism_model.Color | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "target_object_ids": {
+              "annotation": "list[str] | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "has_changes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "modifies_display_controls": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
         "ModelingTool": {
           "bases": [
             "SdkObject"
@@ -91534,13 +91898,18 @@
       "exports": [
         "ClosableSdkObject",
         "ModelingBrush",
+        "ModelingSoloService",
+        "ModelingSoloState",
+        "ModelingSoloStateChangedEvent",
+        "ModelingSoloUpdateRequest",
         "ModelingTool",
         "ModelingToolContext",
         "ModelingToolRegistry",
         "SdkEnum",
         "SdkException",
         "SdkObject",
-        "SdkRecord"
+        "SdkRecord",
+        "TurboismEvent"
       ],
       "functions": {}
     },
@@ -100911,6 +101280,12 @@
               "annotation": "list[str]",
               "has_default": true,
               "order": 4,
+              "value": null
+            },
+            "target_kind": {
+              "annotation": "_sdk_root.ClipMaskTargetKind",
+              "has_default": true,
+              "order": 5,
               "value": null
             }
           },
@@ -123743,6 +124118,12 @@
               "order": 0,
               "value": null
             },
+            "modal_excluded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
             "navigation": {
               "annotation": "CardWindowRequest.NavigationLabels",
               "has_default": true,
@@ -123770,6 +124151,21 @@
           },
           "is_dataclass": true,
           "methods": {
+            "with_modal_excluded": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "modal_excluded"
+                  }
+                ],
+                "return_annotation": "CardWindowRequest"
+              }
+            ],
             "with_on_dismissed": [
               {
                 "is_async": false,
@@ -131996,6 +132392,24 @@
                 "PART_TAB"
               ]
             },
+            "PHYSICS_OUTPUT_TABLE": {
+              "annotation": "ContextMenuRegistry.Location",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.ui.context.ContextMenuRegistry$Location",
+                "PHYSICS_OUTPUT_TABLE"
+              ]
+            },
+            "PHYSICS_PENDULUM_TABLE": {
+              "annotation": "ContextMenuRegistry.Location",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.ui.context.ContextMenuRegistry$Location",
+                "PHYSICS_PENDULUM_TABLE"
+              ]
+            },
             "WORKSPACE_OBJECT": {
               "annotation": "ContextMenuRegistry.Location",
               "has_default": false,
@@ -132075,6 +132489,24 @@
               "value": [
                 "dev.turboism.sdk.ui.context.ContextMenuRegistry$ObjectKind",
                 "PART_FOLDER"
+              ]
+            },
+            "PHYSICS_OUTPUT_ROW": {
+              "annotation": "ContextMenuRegistry.ObjectKind",
+              "has_default": false,
+              "order": 9,
+              "value": [
+                "dev.turboism.sdk.ui.context.ContextMenuRegistry$ObjectKind",
+                "PHYSICS_OUTPUT_ROW"
+              ]
+            },
+            "PHYSICS_PENDULUM_ROW": {
+              "annotation": "ContextMenuRegistry.ObjectKind",
+              "has_default": false,
+              "order": 8,
+              "value": [
+                "dev.turboism.sdk.ui.context.ContextMenuRegistry$ObjectKind",
+                "PHYSICS_PENDULUM_ROW"
               ]
             },
             "ROTATION_DEFORMER": {
@@ -132353,10 +132785,62 @@
               "has_default": true,
               "order": 2,
               "value": null
+            },
+            "physics_group_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "selected_row_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 5,
+              "value": null
             }
           },
           "is_dataclass": true,
-          "methods": {}
+          "methods": {
+            "for_physics_table": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "host_generation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "document_id"
+                  },
+                  {
+                    "annotation": "ContextMenuRegistry.Location",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "location"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "physics_group_id"
+                  },
+                  {
+                    "annotation": "list[int]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "selected_row_indices"
+                  }
+                ],
+                "return_annotation": "ContextMenuSelection"
+              }
+            ]
+          }
         },
         "ContextMenuSelection.Item": {
           "bases": [
