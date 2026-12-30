@@ -135,6 +135,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             AnimationParameterGroup.class.getName() + "#getOrCreateFrameStepAttribute",
             AnimationScene.class.getName() + "#addGroupTrack",
             AnimationScene.class.getName() + "#addTrack",
+            AnimationScene.class.getName() + "#applyCyclicPhaseOffset",
             AnimationScene.class.getName() + "#applyKeyframeBatch",
             AnimationScene.class.getName() + "#applyTemplate",
             AnimationScene.class.getName() + "#pasteKeysWithCurves",

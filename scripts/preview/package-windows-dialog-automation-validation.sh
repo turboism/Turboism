@@ -47,11 +47,11 @@ mkdir -p "$probe_tmp/$probe_class_dir_rel" "$probe_tmp/dev/turboism/validation" 
   "$probe_tmp/META-INF/turboism"
 find "$test_classes/$probe_class_dir_rel" -maxdepth 1 -type f \
   \( -name 'HostDialogAutomationValidationProbe.class' \
-     -o -name 'HostDialogAutomationValidationProbe$*.class' \
-     -o -name 'WindowsParameterValidationProbe.class' \
-     -o -name 'WindowsParameterValidationProbe$*.class' \
-     -o -name 'WindowsProbeHarness.class' \
-     -o -name 'WindowsProbeHarness$*.class' \) \
+  -o -name 'HostDialogAutomationValidationProbe$*.class' \
+  -o -name 'WindowsParameterValidationProbe.class' \
+  -o -name 'WindowsParameterValidationProbe$*.class' \
+  -o -name 'WindowsProbeHarness.class' \
+  -o -name 'WindowsProbeHarness$*.class' \) \
   -exec cp {} "$probe_tmp/$probe_class_dir_rel/" \;
 # The probe delegates startup/warning answers to the shared audited responder;
 # ship it inside the probe jar so the plugin classloader resolves it.
@@ -60,15 +60,15 @@ find "$test_classes/dev/turboism/validation" -maxdepth 1 -type f \
   -exec cp {} "$probe_tmp/dev/turboism/validation/" \;
 cp "$probe_descriptor" "$probe_tmp/META-INF/turboism/plugin.json"
 mkdir -p "$probe_tmp/META-INF/turboism/i18n"
-: > "$probe_tmp/META-INF/turboism/i18n/messages.properties"
+: >"$probe_tmp/META-INF/turboism/i18n/messages.properties"
 (
   cd "$probe_tmp"
   mapfile -t probe_classes < <(
     find "$probe_class_dir_rel" -maxdepth 1 -type f \
       \( -name 'HostDialogAutomationValidationProbe.class' \
-         -o -name 'HostDialogAutomationValidationProbe$*.class' \
-         -o -name 'WindowsParameterValidationProbe.class' \
-         -o -name 'WindowsParameterValidationProbe$*.class' \) \
+      -o -name 'HostDialogAutomationValidationProbe$*.class' \
+      -o -name 'WindowsParameterValidationProbe.class' \
+      -o -name 'WindowsParameterValidationProbe$*.class' \) \
       -printf '%p\n' | LC_ALL=C sort
   )
   mapfile -t startup_classes < <(
@@ -89,8 +89,8 @@ mkdir -p "$probe_tmp/META-INF/turboism/i18n"
     META-INF/turboism/plugin.json \
     META-INF/turboism/i18n/messages.properties
 )
-if jar tf "$bundle_root/plugins/validation-probe.jar" \
-  | grep -Eq 'HostDialogAutomationValidationProbeTest|\.java$'; then
+if jar tf "$bundle_root/plugins/validation-probe.jar" |
+  grep -Eq 'HostDialogAutomationValidationProbeTest|\.java$'; then
   printf 'error: validation probe package contains test/source artifacts\n' >&2
   exit 1
 fi
@@ -99,7 +99,7 @@ fi
   cd "$bundle_root"
   sha256sum \
     turboism-agent.jar \
-    plugins/validation-probe.jar > SHA256SUMS.txt
+    plugins/validation-probe.jar >SHA256SUMS.txt
 )
 
 printf '[package] Windows dialog automation validation bundle: %s\n' "$bundle_root"

@@ -41,18 +41,24 @@ probe_classes=(
 )
 
 for required in "$agent_jar" "$turbo_mesh_jar" "$descriptor"; do
-  [ -f "$required" ] || { printf 'error: required artifact not found: %s\n' "$required" >&2; exit 1; }
+  [ -f "$required" ] || {
+    printf 'error: required artifact not found: %s\n' "$required" >&2
+    exit 1
+  }
 done
 for probe_class in "${probe_classes[@]}"; do
   required="$test_classes/$class_dir/$probe_class.class"
-  [ -f "$required" ] || { printf 'error: required probe class not found: %s\n' "$required" >&2; exit 1; }
+  [ -f "$required" ] || {
+    printf 'error: required probe class not found: %s\n' "$required" >&2
+    exit 1
+  }
 done
 
 rm -rf "$bundle_root"
 mkdir -p "$bundle_root/plugins" "$bundle_root/logs" "$bundle_root/state" "$bundle_root/plugin-data"
 cp "$agent_jar" "$bundle_root/turboism-agent.jar"
 cp "$turbo_mesh_jar" "$bundle_root/plugins/turbo-mesh.jar"
-cat > "$bundle_root/home-config.json" <<JSON
+cat >"$bundle_root/home-config.json" <<JSON
 {
   "format": "turboism.runtime.config",
   "schemaVersion": 1,
@@ -80,33 +86,36 @@ for probe_class in "${probe_classes[@]}"; do
   done < <(find "$test_classes/$class_dir" -maxdepth 1 -type f \
     \( -name "$probe_class.class" -o -name "$probe_class\$*.class" \) -print | LC_ALL=C sort)
 done
-[ "${#packaged[@]}" -gt "${#probe_classes[@]}" ] \
-  || { printf 'error: probe nested classes were not packaged\n' >&2; exit 1; }
+[ "${#packaged[@]}" -gt "${#probe_classes[@]}" ] ||
+  {
+    printf 'error: probe nested classes were not packaged\n' >&2
+    exit 1
+  }
 cp "$descriptor" "$probe_tmp/META-INF/turboism/plugin.json"
 printf '%s\n' \
   'plugin.name=Auto Mesh Framework Validation Probe' \
   'plugin.description=Manual-test-only Auto Mesh framework validation.' \
-  > "$probe_tmp/META-INF/turboism/i18n/messages.properties"
+  >"$probe_tmp/META-INF/turboism/i18n/messages.properties"
 (
   cd "$probe_tmp"
   mapfile -t sorted < <(printf '%s\n' "${packaged[@]}" | LC_ALL=C sort)
   jar --create --file "$bundle_root/plugins/automesh-framework-validation-probe.jar" \
     "${sorted[@]}" META-INF/turboism/plugin.json META-INF/turboism/i18n/messages.properties
 )
-if jar tf "$bundle_root/plugins/automesh-framework-validation-probe.jar" \
-  | grep -Eq 'Test\.class|\.java$'; then
+if jar tf "$bundle_root/plugins/automesh-framework-validation-probe.jar" |
+  grep -Eq 'Test\.class|\.java$'; then
   printf 'error: probe package contains test/source artifacts\n' >&2
   exit 1
 fi
-if ! jar tf "$bundle_root/plugins/automesh-framework-validation-probe.jar" \
-  | grep -Fxq 'META-INF/turboism/i18n/messages.properties'; then
+if ! jar tf "$bundle_root/plugins/automesh-framework-validation-probe.jar" |
+  grep -Fxq 'META-INF/turboism/i18n/messages.properties'; then
   printf 'error: probe package is missing its declared base i18n catalog\n' >&2
   exit 1
 fi
 (
   cd "$bundle_root"
   sha256sum turboism-agent.jar plugins/turbo-mesh.jar \
-    plugins/automesh-framework-validation-probe.jar home-config.json > SHA256SUMS.txt
+    plugins/automesh-framework-validation-probe.jar home-config.json >SHA256SUMS.txt
 )
 printf '[package] auto mesh framework validation bundle: %s\n' "$bundle_root"
 find "$bundle_root" -maxdepth 3 -type f -printf '  %P (%s bytes)\n' | LC_ALL=C sort

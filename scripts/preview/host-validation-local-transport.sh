@@ -11,7 +11,10 @@ host_validation_local_shell() {
 
 host_validation_local_copy() {
   local recursive=() source destination
-  if [[ ${1:-} == -r ]]; then recursive=(-R); shift; fi
+  if [[ ${1:-} == -r ]]; then
+    recursive=(-R)
+    shift
+  fi
   [[ $# == 2 ]] || return 2
   source=$1 destination=$2
   # Exactly one endpoint must be the runner's local host sentinel. Never parse

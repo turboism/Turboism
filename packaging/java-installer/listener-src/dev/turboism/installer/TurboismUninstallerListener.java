@@ -54,6 +54,10 @@ public final class TurboismUninstallerListener extends AbstractUninstallerListen
 
     private final boolean deleteConfig;
 
+    /**
+     * Creates an uninstaller listener after resolving the proven installation home and config
+     * deletion policy.
+     */
     public TurboismUninstallerListener() {
         this.home = findHome();
         this.deleteConfig = resolveDeleteConfig();

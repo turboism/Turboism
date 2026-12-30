@@ -18,8 +18,8 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$preview_root" "$panel_root" "$class_root"
-printf 'agent fixture\n' > "$preview_root/turboism-agent.jar"
-printf 'panel fixture\n' > "$panel_root/history-panel-0.1.0-$worktree_id.jar"
+printf 'agent fixture\n' >"$preview_root/turboism-agent.jar"
+printf 'panel fixture\n' >"$panel_root/history-panel-0.1.0-$worktree_id.jar"
 for class_name in \
   WindowsHistorySeedValidationProbe \
   'WindowsHistorySeedValidationProbe$State' \
@@ -40,7 +40,7 @@ for class_name in \
   'WindowsHistoryNativeUiHostClose$CloseResult' \
   'WindowsMeshEditValidationProbe$SelectionAttempt' \
   WindowsProbeHarness; do
-  printf 'class fixture\n' > "$class_root/$class_name.class"
+  printf 'class fixture\n' >"$class_root/$class_name.class"
 done
 
 TURBOISM_WORKTREE_ID="$worktree_id" \
@@ -94,8 +94,8 @@ for entry in \
     exit 1
   fi
 done
-if jar tf "$native_ui_jar" \
-  | grep -Eq 'WindowsHistoryNativeUiIngressProbeTest|WindowsHistoryNativeUiHostCloseTest|\.java$'; then
+if jar tf "$native_ui_jar" |
+  grep -Eq 'WindowsHistoryNativeUiIngressProbeTest|WindowsHistoryNativeUiHostCloseTest|\.java$'; then
   printf 'error: native UI probe package contains test/source artifacts\n' >&2
   exit 1
 fi

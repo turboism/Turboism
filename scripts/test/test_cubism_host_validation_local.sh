@@ -8,16 +8,19 @@ runner="$repo_root/scripts/preview/run-cubism-host-validation.sh"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/turboism-cubism-local.XXXXXX")"
 trap 'rm -rf -- "$tmp"' EXIT
 
-fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
+fail() {
+  printf 'FAIL: %s\n' "$1" >&2
+  exit 1
+}
 
 bundle="$tmp/bundle"
 mkdir -p "$bundle" "$tmp/home-dir"
-printf 'agent\n' > "$bundle/agent.jar"
-printf 'plugin\n' > "$bundle/plugin.jar"
-printf 'fixture\n' > "$tmp/fixture.cmo3"
-printf '{"test":true}\n' > "$tmp/home.json"
-printf 'home-file\n' > "$tmp/home-file"
-printf 'home-dir\n' > "$tmp/home-dir/value"
+printf 'agent\n' >"$bundle/agent.jar"
+printf 'plugin\n' >"$bundle/plugin.jar"
+printf 'fixture\n' >"$tmp/fixture.cmo3"
+printf '{"test":true}\n' >"$tmp/home.json"
+printf 'home-file\n' >"$tmp/home-file"
+printf 'home-dir\n' >"$tmp/home-dir/value"
 hook="$repo_root/scripts/preview/fps-resize-driver.sh"
 
 common=(bash "$runner" --name local-regression --version 5302 --bundle-root "$bundle"
@@ -33,14 +36,14 @@ common=(bash "$runner" --name local-regression --version 5302 --bundle-root "$bu
 bin="$tmp/bin"
 mkdir -p "$bin"
 for command_name in ssh scp; do
-  cat > "$bin/$command_name" <<'SH'
+  cat >"$bin/$command_name" <<'SH'
 #!/usr/bin/env bash
 touch "${TRANSPORT_MARKER:?}"
 exit 99
 SH
   chmod +x "$bin/$command_name"
 done
-cat > "$bin/seq" <<'SH'
+cat >"$bin/seq" <<'SH'
 #!/usr/bin/env bash
 touch "${LOCAL_HOOK_MARKER:?}"
 exit 0
@@ -50,7 +53,7 @@ chmod +x "$bin/seq"
 prepare_dir="$tmp/prepare"
 PATH="$bin:$PATH" TURBOISM_QUEUE_RUN_ID='queued-local-001' \
   LOCAL_HOOK_MARKER="$tmp/hook-ran" "${common[@]}" --prepare-dir "$prepare_dir" \
-  > "$tmp/prepare.out"
+  >"$tmp/prepare.out"
 
 [ -f "$prepare_dir/runner-request.json" ] || fail 'prepare request was not written'
 [ ! -e "$tmp/hook-ran" ] || fail 'prepare mode executed the launch hook'
@@ -87,7 +90,7 @@ PY
 grep -Fq 'preparedRequest=' "$tmp/prepare.out" || fail 'prepare confirmation missing'
 
 PATH="$bin:$PATH" TURBOISM_QUEUE_RUN_ID='queued-local-001' LOCAL_HOOK_MARKER="$tmp/hook-ran-dry" \
-  "${common[@]}" --dry-run > "$tmp/dry-run.out"
+  "${common[@]}" --dry-run >"$tmp/dry-run.out"
 [ ! -e "$tmp/hook-ran-dry" ] || fail 'dry-run executed the launch hook'
 grep -Fq 'transport=local' "$tmp/dry-run.out" || fail 'dry-run did not report local transport'
 grep -Fq 'taskId=queued-local-001' "$tmp/dry-run.out" || fail 'queue run ID was not used'
@@ -104,7 +107,7 @@ for key in ('taskId', 'runId', 'fixtureName', 'fixturePath', 'validationFixtureN
 PY
 
 # GPU selection is a snapshotted enum, not arbitrary Linux environment or shell code.
-"${common[@]}" --graphics-device nvidia --prepare-dir "$tmp/prepare-nvidia" > "$tmp/gpu-prepare.out"
+"${common[@]}" --graphics-device nvidia --prepare-dir "$tmp/prepare-nvidia" >"$tmp/gpu-prepare.out"
 python3 - "$runner" "$tmp/prepare-nvidia/runner-request.json" <<'PY'
 import json, subprocess, sys
 runner, request = sys.argv[1:]
@@ -116,16 +119,16 @@ replayed = subprocess.check_output(['bash', runner, *argv, '--dry-run'], text=Tr
 assert 'graphicsDevice=nvidia\n' in replayed
 PY
 for device in auto NVIDIA 'nvidia; false'; do
-  if "${common[@]}" --graphics-device "$device" --dry-run > "$tmp/gpu-invalid.out" 2>&1; then
+  if "${common[@]}" --graphics-device "$device" --dry-run >"$tmp/gpu-invalid.out" 2>&1; then
     fail 'invalid graphics device unexpectedly succeeded'
   fi
-  grep -Fq -- '--graphics-device must be inherit or nvidia' "$tmp/gpu-invalid.out" \
-    || fail 'invalid graphics device was not rejected by enum validation'
+  grep -Fq -- '--graphics-device must be inherit or nvidia' "$tmp/gpu-invalid.out" ||
+    fail 'invalid graphics device was not rejected by enum validation'
 done
 [ ! -e "$tmp/host-root" ] || fail 'GPU prepare/dry-run created a host root'
 
 # Naked queue labels must never authorize host side effects.
-if TURBOISM_QUEUE_RUN_ID='queued-local-001' "${common[@]}" > "$tmp/admission.out" 2>&1; then
+if TURBOISM_QUEUE_RUN_ID='queued-local-001' "${common[@]}" >"$tmp/admission.out" 2>&1; then
   fail 'bare queue run ID bypassed worker admission'
 fi
 grep -Fq 'worker admission rejected' "$tmp/admission.out" || fail 'missing admission rejection'
@@ -136,8 +139,8 @@ for option in --ssh-host --ssh-key; do
     "${common[@]}" "$option" 'forbidden' >"$tmp/$option.out" 2>&1; then
     fail "$option unexpectedly succeeded"
   fi
-  grep -Fq 'no longer supported in the local-only Runner' "$tmp/$option.out" \
-    || fail "$option did not report migration guidance"
+  grep -Fq 'no longer supported in the local-only Runner' "$tmp/$option.out" ||
+    fail "$option did not report migration guidance"
 done
 [ ! -e "$tmp/transport-used" ] || fail 'migration errors reached a legacy transport'
 

@@ -19,27 +19,48 @@ public final class FakeDirectUiScheduler implements UiScheduler {
     private static final UiScheduler IMMEDIATE_ASSERTION_LATER = new ImmediateWithFailureScheduler(false, null);
     private static final UiScheduler IMMEDIATE_UNSUPPORTED_LATER = new ImmediateWithFailureScheduler(true, null);
 
-    /** Returns a scheduler whose delayed work also runs immediately. */
+    /**
+     * Returns a scheduler whose delayed work also runs immediately.
+     *
+     * @return direct UI scheduler
+     */
     public static UiScheduler direct() {
         return new FakeDirectUiScheduler();
     }
 
-    /** Returns a scheduler that runs immediate work and drops delayed work. */
+    /**
+     * Returns a scheduler that runs immediate work and drops delayed work.
+     *
+     * @return immediate-only UI scheduler
+     */
     public static UiScheduler immediateOnly() {
         return IMMEDIATE_ONLY;
     }
 
-    /** Returns a scheduler that runs immediate work and fails with a bare {@link AssertionError} on delay. */
+    /**
+     * Returns a scheduler that runs immediate work and fails with a bare {@link AssertionError} on delay.
+     *
+     * @return UI scheduler asserting that delayed work is not scheduled
+     */
     public static UiScheduler immediateWithAssertionLater() {
         return IMMEDIATE_ASSERTION_LATER;
     }
 
-    /** Returns a scheduler that runs immediate work and fails with an {@link AssertionError} on delay. */
+    /**
+     * Returns a scheduler that runs immediate work and fails with an {@link AssertionError} on delay.
+     *
+     * @param message failure message included in the thrown {@link AssertionError}
+     * @return UI scheduler asserting that delayed work is not scheduled
+     */
     public static UiScheduler immediateWithAssertionLater(final String message) {
         return new ImmediateWithFailureScheduler(false, message);
     }
 
-    /** Returns a scheduler that runs immediate work and fails with {@link UnsupportedOperationException} on delay. */
+    /**
+     * Returns a scheduler that runs immediate work and fails with {@link UnsupportedOperationException} on delay.
+     *
+     * @return UI scheduler rejecting delayed work
+     */
     public static UiScheduler immediateWithUnsupportedLater() {
         return IMMEDIATE_UNSUPPORTED_LATER;
     }

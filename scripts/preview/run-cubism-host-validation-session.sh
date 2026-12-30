@@ -34,8 +34,11 @@ if [ -n "${TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK:-}" ]; then
   # whenever it is configured, mirroring run-clipmask-viewer-host-validation.sh.
   fixture_src="$TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK"
   fixture_sha256="${TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK_SHA256:-}"
-  [ -n "$fixture_sha256" ] \
-    || { echo "error: TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK set but TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK_SHA256 missing" >&2; exit 2; }
+  [ -n "$fixture_sha256" ] ||
+    {
+      echo "error: TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK set but TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK_SHA256 missing" >&2
+      exit 2
+    }
 else
   turboism_select_fixture "$version" || exit 2
 fi
@@ -124,8 +127,8 @@ for spec in "${plugins[@]}"; do
 done
 # The owned-MOC step reads its pinned fixture from inside the probe jar; a jar
 # built without TURBOISM_VALIDATION_MOC_FIXTURE would fail that step on-host.
-if [ "$missing" = 0 ] \
-    && ! jar tf "$repo_root/build/mcp-host-validation-probe.jar" | grep -Fq 'validation/moc/Haru.moc3'; then
+if [ "$missing" = 0 ] &&
+  ! jar tf "$repo_root/build/mcp-host-validation-probe.jar" | grep -Fq 'validation/moc/Haru.moc3'; then
   echo "error: mcp-host-validation-probe.jar lacks validation/moc/Haru.moc3;" >&2
   echo "error: rebuild with TURBOISM_VALIDATION_MOC_FIXTURE pointing at the pinned fixture" >&2
   missing=1
@@ -150,8 +153,8 @@ mesa_jvm_declared=0
 option_name=''
 for arg in "$@"; do
   case "$option_name" in
-    --linux-env) [[ "$arg" == mesa_glthread=* ]] && mesa_env_declared=1 ;;
-    --jvm-option) [[ "$arg" == -Dturboism.optimization.mesaGlThread=* ]] && mesa_jvm_declared=1 ;;
+  --linux-env) [[ "$arg" == mesa_glthread=* ]] && mesa_env_declared=1 ;;
+  --jvm-option) [[ "$arg" == -Dturboism.optimization.mesaGlThread=* ]] && mesa_jvm_declared=1 ;;
   esac
   option_name="$arg"
 done

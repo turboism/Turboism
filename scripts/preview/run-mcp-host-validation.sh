@@ -18,30 +18,36 @@ if [ "$#" -gt 0 ] && [[ "$1" != --* ]]; then
   shift
 fi
 case " $* " in
-  *freeFixture=true*)
-    # The free-fixture variant deliberately exercises the shared fixture's
-    # FREE-limit preparation; keep it on the versioned selection.
+*freeFixture=true*)
+  # The free-fixture variant deliberately exercises the shared fixture's
+  # FREE-limit preparation; keep it on the versioned selection.
+  turboism_select_fixture "$version"
+  ;;
+*)
+  # The standard variant needs a Glue-bearing fixture for the glue authoring
+  # assertions; the shared versioned fixture may carry none. Prefer the
+  # task-scoped override, then reuse the clipmask mask/Glue-bearing fixture,
+  # and only then fall back to the versioned selection.
+  if [ -n "${TURBOISM_HOST_VALIDATION_FIXTURE_MCP:-}" ]; then
+    fixture_src="$TURBOISM_HOST_VALIDATION_FIXTURE_MCP"
+    fixture_sha256="${TURBOISM_HOST_VALIDATION_FIXTURE_MCP_SHA256:-}"
+    [ -n "$fixture_sha256" ] ||
+      {
+        echo "error: TURBOISM_HOST_VALIDATION_FIXTURE_MCP set but TURBOISM_HOST_VALIDATION_FIXTURE_MCP_SHA256 missing" >&2
+        exit 2
+      }
+  elif [ -n "${TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK:-}" ]; then
+    fixture_src="$TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK"
+    fixture_sha256="${TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK_SHA256:-}"
+    [ -n "$fixture_sha256" ] ||
+      {
+        echo "error: TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK set but TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK_SHA256 missing" >&2
+        exit 2
+      }
+  else
     turboism_select_fixture "$version"
-    ;;
-  *)
-    # The standard variant needs a Glue-bearing fixture for the glue authoring
-    # assertions; the shared versioned fixture may carry none. Prefer the
-    # task-scoped override, then reuse the clipmask mask/Glue-bearing fixture,
-    # and only then fall back to the versioned selection.
-    if [ -n "${TURBOISM_HOST_VALIDATION_FIXTURE_MCP:-}" ]; then
-      fixture_src="$TURBOISM_HOST_VALIDATION_FIXTURE_MCP"
-      fixture_sha256="${TURBOISM_HOST_VALIDATION_FIXTURE_MCP_SHA256:-}"
-      [ -n "$fixture_sha256" ] \
-        || { echo "error: TURBOISM_HOST_VALIDATION_FIXTURE_MCP set but TURBOISM_HOST_VALIDATION_FIXTURE_MCP_SHA256 missing" >&2; exit 2; }
-    elif [ -n "${TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK:-}" ]; then
-      fixture_src="$TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK"
-      fixture_sha256="${TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK_SHA256:-}"
-      [ -n "$fixture_sha256" ] \
-        || { echo "error: TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK set but TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK_SHA256 missing" >&2; exit 2; }
-    else
-      turboism_select_fixture "$version"
-    fi
-    ;;
+  fi
+  ;;
 esac
 client_python="$(python3 -I -c 'import pathlib, sys; print(pathlib.Path(sys.executable).resolve())')"
 worktree_id="$(TURBOISM_WORKTREE_ID="${TURBOISM_WORKTREE_ID:-}" "$repo_root/scripts/dev/worktree-id.sh")"
@@ -50,9 +56,12 @@ runner="$repo_root/scripts/preview/run-cubism-host-validation.sh"
 native_inputs=()
 for option in "$@"; do
   if [ "$option" = '-Dturboism.validation.nativeObservation=true' ] || [ "$option" = '-Dturboism.validation.nativeEditing=true' ]; then
-    [ "$version" = 5303 ] || { echo 'error: native observation requires 5303' >&2; exit 2; }
+    [ "$version" = 5303 ] || {
+      echo 'error: native observation requires 5303' >&2
+      exit 2
+    }
     native_inputs=(--home-file "$bundle_root/native-observe/probe.jar:native-observe/probe.jar"
-                   --home-file "$bundle_root/native-observe/runtime.json:native-observe/runtime.json")
+      --home-file "$bundle_root/native-observe/runtime.json:native-observe/runtime.json")
   fi
 done
 

@@ -12,7 +12,10 @@ set -euo pipefail
 home_dir=$2
 payload="$home_dir/restart-state/runtime/plugin-management"
 journal_dir="$home_dir/state/runtime/plugin-management"
-[ -f "$payload/pending.json" ] || { echo 'plugin-management pending journal payload is missing' >&2; exit 1; }
+[ -f "$payload/pending.json" ] || {
+  echo 'plugin-management pending journal payload is missing' >&2
+  exit 1
+}
 mkdir -p "$journal_dir"
 cp -R "$payload/." "$journal_dir/"
 # Declared inputs are snapshotted read-only; the journal and staged package must

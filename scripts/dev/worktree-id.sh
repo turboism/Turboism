@@ -17,9 +17,9 @@ resolve_worktree_id() {
   elif git -C "$wt_root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     candidate="$(git -C "$wt_root" branch --show-current 2>/dev/null || true)"
     case "$candidate" in
-      main|master) candidate="main" ;;
-      worktree/*) candidate="${candidate#worktree/}" ;;
-      '') candidate="$(basename "$wt_root")" ;;
+    main | master) candidate="main" ;;
+    worktree/*) candidate="${candidate#worktree/}" ;;
+    '') candidate="$(basename "$wt_root")" ;;
     esac
   else
     candidate="$(basename "$wt_root")"

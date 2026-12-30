@@ -5,4 +5,7 @@ worktree_id="$(TURBOISM_WORKTREE_ID="${TURBOISM_WORKTREE_ID:-}" "$repo_root/scri
 bundle="$repo_root/build/manual-test/$worktree_id/windows-mcp-validation"
 bash "$repo_root/scripts/preview/package-windows-mcp-validation.sh" "$bundle"
 bash "$repo_root/validation/acp-native-host-probe/build.sh" "$bundle/native-observe" "" "${1:-pi}" "${2:-observe}"
-( cd "$bundle"; sha256sum native-observe/probe.jar native-observe/runtime.json >> SHA256SUMS.txt )
+(
+  cd "$bundle"
+  sha256sum native-observe/probe.jar native-observe/runtime.json >>SHA256SUMS.txt
+)

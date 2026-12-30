@@ -12,27 +12,27 @@ preview_bundle_fail() {
 preview_bundle_assert_no_symlink_ancestors() {
   local destination="$1" lexical current part
   case "$destination" in
-    /*) lexical="$destination" ;;
-    *) lexical="$PWD/$destination" ;;
+  /*) lexical="$destination" ;;
+  *) lexical="$PWD/$destination" ;;
   esac
   current=/
-  IFS=/ read -r -a _preview_bundle_path_parts <<< "${lexical#/}"
+  IFS=/ read -r -a _preview_bundle_path_parts <<<"${lexical#/}"
   for part in "${_preview_bundle_path_parts[@]}"; do
     case "$part" in
-      ''|.) continue ;;
-      ..)
-        [ "$current" = / ] || current="${current%/*}"
-        [ -n "$current" ] || current=/
-        ;;
-      *)
-        if [ "$current" = / ]; then
-          current="/$part"
-        else
-          current="$current/$part"
-        fi
-        [ ! -L "$current" ] \
-          || preview_bundle_fail "refusing to remove through symlinked ancestor: $current"
-        ;;
+    '' | .) continue ;;
+    ..)
+      [ "$current" = / ] || current="${current%/*}"
+      [ -n "$current" ] || current=/
+      ;;
+    *)
+      if [ "$current" = / ]; then
+        current="/$part"
+      else
+        current="$current/$part"
+      fi
+      [ ! -L "$current" ] ||
+        preview_bundle_fail "refusing to remove through symlinked ancestor: $current"
+      ;;
     esac
   done
   unset _preview_bundle_path_parts
@@ -50,15 +50,15 @@ preview_bundle_safe_remove_tree() {
   # would fold the symlink away and hide the unsafe indirection.
   preview_bundle_assert_no_symlink_ancestors "$path"
   local resolved_root resolved_path
-  resolved_root="$(realpath -m -- "$allowed_root")" \
-    || preview_bundle_fail "cannot resolve confinement root: $allowed_root"
-  resolved_path="$(realpath -m -- "$path")" \
-    || preview_bundle_fail "cannot resolve removal path: $path"
-  [ "$resolved_path" != "$resolved_root" ] \
-    || preview_bundle_fail "refusing to remove the confinement root itself: $path"
+  resolved_root="$(realpath -m -- "$allowed_root")" ||
+    preview_bundle_fail "cannot resolve confinement root: $allowed_root"
+  resolved_path="$(realpath -m -- "$path")" ||
+    preview_bundle_fail "cannot resolve removal path: $path"
+  [ "$resolved_path" != "$resolved_root" ] ||
+    preview_bundle_fail "refusing to remove the confinement root itself: $path"
   case "$resolved_path" in
-    "$resolved_root"/*) ;;
-    *) preview_bundle_fail "refusing to remove outside $resolved_root: $path" ;;
+  "$resolved_root"/*) ;;
+  *) preview_bundle_fail "refusing to remove outside $resolved_root: $path" ;;
   esac
   rm -rf -- "$path"
 }

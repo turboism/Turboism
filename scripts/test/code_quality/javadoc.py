@@ -206,6 +206,10 @@ def _javadoc_module_for_finding(finding: str) -> str:
         return "scripts"
     if path_part.startswith("buildSrc/"):
         return "buildSrc"
+    if path_part.startswith("packaging/"):
+        return "packaging"
+    if path_part.startswith("testing/"):
+        return "testing"
     return path_part.split("/", 1)[0]
 
 

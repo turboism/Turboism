@@ -55,50 +55,59 @@ options=(
 )
 structural_input=()
 case "$phase" in
-  prepare-second-document)
-    [[ ${EXTERNAL_PSD_CONTENT_PROFILE:-control7} == control7 && -z ${EXTERNAL_PSD_WITH_PLUGIN:-}
-       && ${EXTERNAL_PSD_PERSIST:-0} == 0 ]] || {
-      echo 'second-document preparation requires control7 without plugin/persist' >&2; exit 2;
-    }
-    [[ ${EXTERNAL_PSD_FIXTURE_LOCAL:-} == /* && -f $EXTERNAL_PSD_FIXTURE_LOCAL
-       && ${EXTERNAL_PSD_SECOND_DOCUMENT:-} == /* && -f $EXTERNAL_PSD_SECOND_DOCUMENT ]] || {
-      echo 'second-document preparation requires absolute first and second CMO files' >&2; exit 2;
-    }
-    gates="$root/scripts/preview/host_validation_static_gates.py"
-    first_reviewed_sha256="$(python3 "$gates" fixture-sha256 first-document)"
-    second_reviewed_sha256="$(python3 "$gates" fixture-sha256 second-document)"
-    [[ $(sha256sum -- "$EXTERNAL_PSD_FIXTURE_LOCAL" | cut -d ' ' -f 1) == "$first_reviewed_sha256"
-       && $(sha256sum -- "$EXTERNAL_PSD_SECOND_DOCUMENT" | cut -d ' ' -f 1) == "$second_reviewed_sha256" ]] || {
-      echo 'second-document controls differ from reviewed CMO assets' >&2; exit 2;
-    }
-    structural_input=(--home-file "$EXTERNAL_PSD_SECOND_DOCUMENT:second-document/prepared-control.cmo3")
-    if [ "${EXTERNAL_PSD_F2_ACCEPTANCE:-0}" == "1" ]; then
-      options+=("--jvm-option" "-Dturboism.validation.externalpsd.f2Acceptance=true")
-    fi
-    # The startup home dialog remains visible indefinitely. Use the existing
-    # exact-host startup hook in this task's isolated home; keep dialog gates intact.
-    options+=(--home-config "$root/validation/external-psd-edit-host-probe/second-document-home-config.json")
+prepare-second-document)
+  [[ ${EXTERNAL_PSD_CONTENT_PROFILE:-control7} == control7 && -z ${EXTERNAL_PSD_WITH_PLUGIN:-} &&
+    ${EXTERNAL_PSD_PERSIST:-0} == 0 ]] || {
+    echo 'second-document preparation requires control7 without plugin/persist' >&2
+    exit 2
+  }
+  [[ ${EXTERNAL_PSD_FIXTURE_LOCAL:-} == /* && -f $EXTERNAL_PSD_FIXTURE_LOCAL &&
+    ${EXTERNAL_PSD_SECOND_DOCUMENT:-} == /* && -f $EXTERNAL_PSD_SECOND_DOCUMENT ]] || {
+    echo 'second-document preparation requires absolute first and second CMO files' >&2
+    exit 2
+  }
+  gates="$root/scripts/preview/host_validation_static_gates.py"
+  first_reviewed_sha256="$(python3 "$gates" fixture-sha256 first-document)"
+  second_reviewed_sha256="$(python3 "$gates" fixture-sha256 second-document)"
+  [[ $(sha256sum -- "$EXTERNAL_PSD_FIXTURE_LOCAL" | cut -d ' ' -f 1) == "$first_reviewed_sha256" &&
+  $(sha256sum -- "$EXTERNAL_PSD_SECOND_DOCUMENT" | cut -d ' ' -f 1) == "$second_reviewed_sha256" ]] || {
+    echo 'second-document controls differ from reviewed CMO assets' >&2
+    exit 2
+  }
+  structural_input=(--home-file "$EXTERNAL_PSD_SECOND_DOCUMENT:second-document/prepared-control.cmo3")
+  if [ "${EXTERNAL_PSD_F2_ACCEPTANCE:-0}" == "1" ]; then
+    options+=("--jvm-option" "-Dturboism.validation.externalpsd.f2Acceptance=true")
+  fi
+  # The startup home dialog remains visible indefinitely. Use the existing
+  # exact-host startup hook in this task's isolated home; keep dialog gates intact.
+  options+=(--home-config "$root/validation/external-psd-edit-host-probe/second-document-home-config.json")
+  ;;
+structure-native | structure-sdk)
+  [[ ${EXTERNAL_PSD_CONTENT_PROFILE:-} == f1 ]] || {
+    echo 'structural controls require EXTERNAL_PSD_CONTENT_PROFILE=f1' >&2
+    exit 2
+  }
+  case "${EXTERNAL_PSD_STRUCTURE_VARIANT:-}" in
+  add | delete | merge | canvas) ;;
+  *)
+    echo 'unknown structural variant' >&2
+    exit 2
     ;;
-  structure-native|structure-sdk)
-    [[ ${EXTERNAL_PSD_CONTENT_PROFILE:-} == f1 ]] || {
-      echo 'structural controls require EXTERNAL_PSD_CONTENT_PROFILE=f1' >&2; exit 2;
-    }
-    case "${EXTERNAL_PSD_STRUCTURE_VARIANT:-}" in
-      add|delete|merge|canvas) ;;
-      *) echo 'unknown structural variant' >&2; exit 2 ;;
-    esac
-    [[ ${EXTERNAL_PSD_STRUCTURE_SOURCE:-} == /* && -f $EXTERNAL_PSD_STRUCTURE_SOURCE ]] || {
-      echo 'structural controls require an absolute PSD source file' >&2; exit 2;
-    }
-    [[ -z ${EXTERNAL_PSD_WITH_PLUGIN:-} ]] || {
-      echo 'structural controls do not run the production GUI plugin' >&2; exit 2;
-    }
-    structural_input=(--home-file "$EXTERNAL_PSD_STRUCTURE_SOURCE:structural-input/external-edit.psd")
-    options+=(
-      --jvm-option "-Dturboism.validation.externalpsd.structureVariant=$EXTERNAL_PSD_STRUCTURE_VARIANT"
-      --jvm-option '-Dturboism.preview.userFileFixedGrant={HOME}/persisted-document.cmo3'
-    )
-    ;;
+  esac
+  [[ ${EXTERNAL_PSD_STRUCTURE_SOURCE:-} == /* && -f $EXTERNAL_PSD_STRUCTURE_SOURCE ]] || {
+    echo 'structural controls require an absolute PSD source file' >&2
+    exit 2
+  }
+  [[ -z ${EXTERNAL_PSD_WITH_PLUGIN:-} ]] || {
+    echo 'structural controls do not run the production GUI plugin' >&2
+    exit 2
+  }
+  structural_input=(--home-file "$EXTERNAL_PSD_STRUCTURE_SOURCE:structural-input/external-edit.psd")
+  options+=(
+    --jvm-option "-Dturboism.validation.externalpsd.structureVariant=$EXTERNAL_PSD_STRUCTURE_VARIANT"
+    --jvm-option '-Dturboism.preview.userFileFixedGrant={HOME}/persisted-document.cmo3'
+  )
+  ;;
 esac
 if [ -n "${EXTERNAL_PSD_CYCLES:-}" ]; then
   options+=("--jvm-option" "-Dturboism.validation.externalpsd.cycles=$EXTERNAL_PSD_CYCLES")

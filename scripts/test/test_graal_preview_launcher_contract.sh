@@ -6,7 +6,10 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repo_root="$(cd -- "$script_dir/../.." && pwd -P)"
 launcher="$repo_root/scripts/preview/launch-cubism-turboism.ps1"
 
-fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
+fail() {
+  printf 'FAIL: %s\n' "$1" >&2
+  exit 1
+}
 require() { grep -Fq -- "$1" "$launcher" || fail "missing launcher token: $1"; }
 
 require 'function Read-CubismGraalVmPath'
@@ -44,7 +47,8 @@ require 'Turboism launcher.memoryProfile setting is invalid; falling back to sys
 grep -Fq -- 'jdk.internal.org.objectweb.asm' "$launcher" && fail 'preview launcher still exports JDK-internal ASM packages'
 grep -Fq -- 'java.locale.providers=COMPAT' "$launcher" && fail 'preview launcher still selects the removed COMPAT locale provider'
 
-resolve_block="$(python3 - "$launcher" <<'PY'
+resolve_block="$(
+  python3 - "$launcher" <<'PY'
 import sys
 text = open(sys.argv[1], encoding='utf-8').read()
 start = text.index('function Resolve-GraalJava')
@@ -61,7 +65,8 @@ if configured <= automatic:
     raise SystemExit('FAIL: custom GraalVM path precedes automatic discovery')
 PY
 
-selection_block="$(python3 - "$launcher" <<'PY'
+selection_block="$(
+  python3 - "$launcher" <<'PY'
 import sys
 path = sys.argv[1]
 text = open(path, encoding='utf-8').read()
@@ -75,7 +80,8 @@ printf '%s\n' "$selection_block" | grep -Fq '$cubismJvm = "bundled"' || fail 'mi
 printf '%s\n' "$selection_block" | grep -Fq '(Resolve-Path -LiteralPath $defaultCubismJava).Path' || fail 'missing GraalVM does not resolve Cubism bundled Java'
 printf '%s\n' "$selection_block" | grep -Fq 'Write-Warning' || fail 'missing GraalVM fallback is silent'
 
-probe_block="$(python3 - "$launcher" <<'PY'
+probe_block="$(
+  python3 - "$launcher" <<'PY'
 import sys
 path = sys.argv[1]
 text = open(path, encoding='utf-8').read()

@@ -5,6 +5,9 @@ import dev.turboism.sdk.plugin.TurboismPlugin;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Minimal {@link TurboismPlugin} probe that records lifecycle callback names in invocation order.
+ */
 public class LifecycleProbePlugin implements TurboismPlugin {
 
     private final List<String> events = new ArrayList<>();
@@ -29,6 +32,11 @@ public class LifecycleProbePlugin implements TurboismPlugin {
         events.add("shutdown");
     }
 
+    /**
+     * Returns an immutable snapshot of recorded lifecycle callback names.
+     *
+     * @return recorded lifecycle event names in invocation order
+     */
     public List<String> events() {
         return List.copyOf(events);
     }
