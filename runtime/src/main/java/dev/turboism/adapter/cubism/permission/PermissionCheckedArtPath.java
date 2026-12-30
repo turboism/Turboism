@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.model.ArtPathKeyform;
 import dev.turboism.sdk.cubism.model.ArtPathKeyformValues;
 import dev.turboism.sdk.cubism.model.ArtPathLineAlignment;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
+import dev.turboism.sdk.cubism.model.ArtPathPointBinding;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.ColorComposition;
@@ -18,6 +19,7 @@ import dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.model.TriangleSurfacePoint;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -519,5 +521,50 @@ final class PermissionCheckedArtPath implements ArtPath {
                 delegate.id().value(),
                 delegate::authoringSnapshot,
                 () -> delegate.setOrdinaryKeyformValues(expected, input));
+    }
+
+    @Override
+    public List<ArtPathPointBinding> pointBindings() {
+        facade.requireModelRead("artPath.pointBindings");
+        return delegate.pointBindings();
+    }
+
+    @Override
+    public Optional<ArtPathPointBinding> pointBinding(final int pointIndex) {
+        facade.requireModelRead("artPath.pointBinding");
+        return delegate.pointBinding(pointIndex);
+    }
+
+    @Override
+    public void bindPointToArtMesh(
+            final int pointIndex, final ArtMeshId targetArtMeshId, final TriangleSurfacePoint surfacePoint) {
+        facade.requireModelWrite("artPath.bindPointToArtMesh");
+        final ArtMeshId target = Objects.requireNonNull(targetArtMeshId, "targetArtMeshId");
+        final TriangleSurfacePoint point = Objects.requireNonNull(surfacePoint, "surfacePoint");
+        facade.runSemantic(
+                CubismOperation.UPDATE_ART_PATH_POINT_BINDINGS,
+                delegate.id().value(),
+                delegate::pointBindings,
+                () -> delegate.bindPointToArtMesh(pointIndex, target, point));
+    }
+
+    @Override
+    public void unbindPoint(final int pointIndex) {
+        facade.requireModelWrite("artPath.unbindPoint");
+        facade.runSemantic(
+                CubismOperation.UPDATE_ART_PATH_POINT_BINDINGS,
+                delegate.id().value(),
+                delegate::pointBindings,
+                () -> delegate.unbindPoint(pointIndex));
+    }
+
+    @Override
+    public void unbindAllPoints() {
+        facade.requireModelWrite("artPath.unbindAllPoints");
+        facade.runSemantic(
+                CubismOperation.UPDATE_ART_PATH_POINT_BINDINGS,
+                delegate.id().value(),
+                delegate::pointBindings,
+                delegate::unbindAllPoints);
     }
 }
