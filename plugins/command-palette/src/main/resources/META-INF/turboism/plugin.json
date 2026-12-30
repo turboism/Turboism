@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.command-palette",
   "name": "Command Palette",
-  "version": "0.68.14",
+  "version": "0.68.15",
   "description": "Ctrl+K launcher over Cubism Editor menu commands, registered plugin actions, recent projects, and active model entities, searchable by id or localized name.",
   "entrypoints": [ "dev.turboism.plugin.commandpalette.CommandPalettePlugin" ],
   "turboismApi": "[0.70.19,)",

@@ -1,0 +1,9 @@
+id: no-conditional-canvas-hint-polling
+valid:
+  - 'class Safe { void show() { uiHost.notifyCanvasHint(notification); } }'
+  - 'class SafeDismissible { void show() { uiHost.notifyDismissibleCanvasHint(notification); } }'
+invalid:
+  - 'class BadHost { void show() { uiHost.showCanvasHintWhile(scheduler, notification, this::isActive); } }'
+  - 'class BadDirect { void show() { showCanvasHintWhile(scheduler, notification, this::isActive); } }'
+  - 'class BadStatic { void show() { ConditionalCanvasHint.whileTrue(scheduler, uiHost, notification, this::isActive); } }'
+  - 'class BadFqn { void show() { dev.turboism.sdk.ui.ConditionalCanvasHint.whileTrue(scheduler, uiHost, notification, this::isActive, cadence); } }'

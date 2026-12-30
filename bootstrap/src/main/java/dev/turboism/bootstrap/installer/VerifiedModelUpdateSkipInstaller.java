@@ -20,15 +20,14 @@ import dev.turboism.bootstrap.WeavePlan;
 import dev.turboism.bootstrap.WeaveSource;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.bootstrap.WeaveTarget;
+import dev.turboism.bootstrap.installer.modelupdate.ModelUpdateDependencyVerifier;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Exact model-update entry admission, dependency-body verification and restoration.
@@ -55,6 +54,12 @@ public final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInsta
 
     /** The close proof restores both rewritten classes; pinned by {@code WeaveSpecTest}. */
     public static final int EXPECTED_OWNERS = 2;
+
+    private static final ModelUpdateDependencyVerifier DEPENDENCY_VERIFIER = new ModelUpdateDependencyVerifier(
+            "model-update dependency unmodifiable",
+            "model-update dependency inspection absent",
+            "model-update dependency body changed: ",
+            "abstract model-update dependency absent or concrete: ");
 
     private static final List<ReviewedHostContract.Candidate<ModelUpdateSkipTarget>> CANDIDATES =
             ReviewedHostContract.candidatesWithMethods(
@@ -159,14 +164,12 @@ public final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInsta
             return List.of();
         }
         final ModelUpdateSkipTarget target = resolved.get().contract();
-        final Set<Class<?>> targets = new LinkedHashSet<>();
-        for (final ModelUpdateSkipTarget.Dep dep : target.dependencies()) {
-            VerifiedHookInstallerSupport.addPrecaptureClass(
-                    targets,
-                    context.instrumentation(),
-                    VerifiedHookInstallerSupport.loadClassForPrecapture(context.hostLoader(), dep.owner()));
-        }
-        return targets;
+        return ModelUpdateDependencyVerifier.collectPrecaptureTargets(
+                target.dependencies(),
+                ModelUpdateSkipTarget.Dep::owner,
+                owner -> VerifiedHookInstallerSupport.loadClassForPrecapture(context.hostLoader(), owner),
+                (targets, type) ->
+                        VerifiedHookInstallerSupport.addPrecaptureClass(targets, context.instrumentation(), type));
     }
 
     private static List<WeaveTarget> targets(
@@ -182,101 +185,24 @@ public final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInsta
         referenceBytesByType.put(colorChooser, colorChooserReference);
         final ModelUpdateSkipTransformer transformer = new ModelUpdateSkipTransformer(
                 source.loader(), source.artifact(), entryReference, colorChooserReference, target);
-        final Map<Class<?>, byte[]> observed = new HashMap<>();
-        final List<Class<?>> dependencyOwners =
-                new java.util.ArrayList<>(target.dependencies().size());
-        for (final ModelUpdateSkipTarget.Dep dep : target.dependencies()) {
-            dependencyOwners.add(source.load(dep.owner()));
-        }
-        // One retransformation observes every dependency; verifying them one at a time paid one
-        // retransformation per class.
-        observed.putAll(VerifiedHookInstallerSupport.captureLoadedBytes(
-                source.instrumentation(),
-                dependencyOwners,
-                "model-update dependency unmodifiable",
-                "model-update dependency inspection absent",
-                null));
-        final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType = new HashMap<>();
-        final Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType = new HashMap<>();
-        for (final ModelUpdateSkipTarget.Dep dep : target.dependencies()) {
-            final Class<?> owner = source.load(dep.owner());
-            verifyMethod(
-                    source,
-                    owner,
-                    dep.name(),
-                    dep.descriptor(),
-                    observed,
-                    referenceBytesByType,
-                    referenceShapesByType,
-                    observedShapesByType);
-        }
+        DEPENDENCY_VERIFIER.captureAndVerifyDependencies(
+                ModelUpdateDependencyVerifier.VerificationSource.of(
+                        source::load,
+                        source::referenceBytes,
+                        (types, unmodifiable, absent) -> VerifiedHookInstallerSupport.captureLoadedBytes(
+                                source.instrumentation(), types, unmodifiable, absent, null),
+                        (type, unmodifiable, absent) -> VerifiedHookInstallerSupport.captureLoadedBytes(
+                                source.instrumentation(), type, unmodifiable, absent)),
+                target.dependencies(),
+                ModelUpdateSkipTarget.Dep::owner,
+                ModelUpdateSkipTarget.Dep::name,
+                ModelUpdateSkipTarget.Dep::descriptor,
+                referenceBytesByType);
         contract.requireUnchanged(source.artifact());
         return List.of(
                 WeaveTarget.single(entry, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
                 WeaveTarget.single(
                         colorChooser, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
-    }
-
-    private static void verifyMethod(
-            final WeaveSource source,
-            final Class<?> type,
-            final String name,
-            final String descriptor,
-            final Map<Class<?>, byte[]> observed,
-            final Map<Class<?>, byte[]> referenceBytesByType,
-            final Map<Class<?>, ReviewedMethodShape.ClassShapes> referenceShapesByType,
-            final Map<Class<?>, ReviewedMethodShape.ClassShapes> observedShapesByType)
-            throws Exception {
-        byte[] actual = observed.get(type);
-        if (actual == null) {
-            actual = VerifiedHookInstallerSupport.captureLoadedBytes(
-                    source.instrumentation(),
-                    type,
-                    "model-update dependency unmodifiable",
-                    "model-update dependency inspection absent");
-            observed.put(type, actual);
-        }
-        final String owner = WeaveTarget.internalName(type);
-        ReviewedMethodShape.ClassShapes referenceShapes = referenceShapesByType.get(type);
-        if (referenceShapes == null) {
-            byte[] referenceBytes = referenceBytesByType.get(type);
-            if (referenceBytes == null) {
-                referenceBytes = source.referenceBytes(type);
-                referenceBytesByType.put(type, referenceBytes);
-            }
-            referenceShapes = ReviewedMethodShape.inspectClass(referenceBytes, owner);
-            referenceShapesByType.put(type, referenceShapes);
-        }
-        final var expected = referenceShapes.read(name, descriptor);
-        if (expected == null) {
-            // Abstract dependencies have no body to compare; the reviewed table pins the
-            // signature and the loaded declaration must still be abstract on the attested class.
-            verifyAbstract(type, name, descriptor);
-            return;
-        }
-        ReviewedMethodShape.ClassShapes observedShapes = observedShapesByType.get(type);
-        if (observedShapes == null) {
-            observedShapes = ReviewedMethodShape.inspectClass(actual, owner);
-            observedShapesByType.put(type, observedShapes);
-        }
-        if (!expected.equals(observedShapes.read(name, descriptor))) {
-            throw new IllegalStateException("model-update dependency body changed: " + owner + "." + name);
-        }
-    }
-
-    private static void verifyAbstract(final Class<?> type, final String name, final String descriptor)
-            throws NoSuchMethodException {
-        for (final java.lang.reflect.Method method : type.getMethods()) {
-            if (!method.getName().equals(name)) continue;
-            final String actual = java.lang.invoke.MethodType.methodType(
-                            method.getReturnType(), method.getParameterTypes())
-                    .descriptorString();
-            if (actual.equals(descriptor) && java.lang.reflect.Modifier.isAbstract(method.getModifiers())) {
-                return;
-            }
-        }
-        throw new NoSuchMethodException(
-                "abstract model-update dependency absent or concrete: " + type.getName() + "." + name + descriptor);
     }
 
     @Override

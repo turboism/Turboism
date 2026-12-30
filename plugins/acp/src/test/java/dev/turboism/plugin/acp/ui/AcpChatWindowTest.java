@@ -927,6 +927,240 @@ final class AcpChatWindowTest {
         });
     }
 
+    @Test
+    void inlineSlashFuzzyCompletionReplacesOnlyTokenAndSelectsFirstPlaceholder() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final var properties = new java.util.Properties();
+        try (var stream =
+                getClass().getClassLoader().getResourceAsStream("META-INF/turboism/i18n/messages_zh_Hans.properties")) {
+            assertNotNull(stream);
+            properties.load(new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8));
+        }
+        final Map<String, String> messages = new java.util.HashMap<>();
+        properties.forEach((k, v) -> messages.put(k.toString(), v.toString()));
+        final PluginLocalization zh = catalog(messages);
+        final var config = memoryConfig();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(zh, "codex", "", "");
+            try (var settings = new dev.turboism.plugin.acp.support.AcpPluginSettings(
+                    config, dev.turboism.test.Stubs.noopLogger())) {
+                window.setQuickCommandSettings(settings);
+                window.showCommandDescriptors(
+                        java.util.List.of(new dev.turboism.plugin.acp.support.AcpSlashCommandSupport.CommandDescriptor(
+                                "/review", "<html>Review diff", "<branch>")),
+                        false);
+
+                // Verify renderer disables HTML parsing and shows description + hint.
+                final var renderer = window.slashCommands.resultsList().getCellRenderer();
+                final var item = new AcpSlashCommands.CompletionItem(
+                        AcpSlashCommands.SourceKind.AGENT,
+                        "/review",
+                        "review",
+                        "<html>Review diff",
+                        "<branch>",
+                        "/review ",
+                        false);
+                final var cell =
+                        renderer.getListCellRendererComponent(window.slashCommands.resultsList(), item, 0, true, false);
+                final var labels = collectLabels(cell);
+                assertTrue(labels.stream()
+                        .allMatch(label -> Boolean.TRUE.equals(label.getClientProperty("html.disable"))));
+                assertTrue(labels.stream().anyMatch(label -> label.getText().contains("<html>Review diff")));
+                assertTrue(labels.stream().anyMatch(label -> label.getText().contains("<branch>")));
+
+                // Verify inline completion with draft prefix + pending attachment + fuzzy query "/plg".
+                final AcpAttachment attachment =
+                        new AcpAttachment("ref.txt", "text/plain", "file:///tmp/ref.txt", "aGk=", 2);
+                window.composerInput.addAttachments(java.util.List.of(attachment));
+                window.agentFrame.setSize(960, 680);
+                window.agentFrame.setVisible(true);
+                window.prompt.requestFocus();
+
+                window.prompt.setText("结合参考图 /plg");
+                window.prompt.setCaretPosition(window.prompt.getText().length());
+                window.slashCommands.refresh();
+                if (window.slashCommands.isPopupVisible()) {
+                    assertTrue(window.slashCommands.displayedItems().stream()
+                            .anyMatch(c -> "quick.plugin".equals(c.matchName())));
+                    assertTrue(window.slashCommands.complete());
+                    assertTrue(window.prompt.getText().startsWith("结合参考图 "));
+                    assertEquals("<描述插件功能>", window.prompt.getSelectedText());
+                    assertEquals(java.util.List.of(attachment), window.attachments());
+                }
+
+                // Verify quick command insertion selects first placeholder for all three plugin templates.
+                for (String key : java.util.List.of(
+                        "quick.plugin.body", "quick.plugin.install.body", "quick.plugin.submit.body")) {
+                    window.prompt.setText("");
+                    window.composerInput.insertQuickCommand(zh.text(key));
+                    final String selected = window.prompt.getSelectedText();
+                    assertNotNull(selected, "expected placeholder selected for " + key);
+                    assertTrue(selected.startsWith("<") && selected.endsWith(">"), selected);
+                    assertEquals(java.util.List.of(attachment), window.attachments());
+                }
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void quickCommandSendsWithPendingAttachmentsWhenIdleAndWarnsWhenBusy() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final var sent = new java.util.ArrayList<String>();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(keyEchoLocalization(), "codex", "", "");
+            try {
+                window.onPrompt = sent::add;
+                window.showConnected(
+                        new AcpClient.AcpAgentInfo("test", "Test", "1.0"),
+                        java.util.List.of(),
+                        false,
+                        AcpClient.McpAttachment.NONE);
+                final AcpAttachment attachment =
+                        new AcpAttachment("ref.txt", "text/plain", "file:///tmp/ref.txt", "aGk=", 2);
+                window.composerInput.addAttachments(java.util.List.of(attachment));
+                window.prompt.setText("keep draft");
+
+                // Idle with pending attachments: allowed and clears attachments on showPrompting.
+                assertNull(window.composerInput.runQuickCommandFailureKey("Inspect model"));
+                assertEquals(java.util.List.of("Inspect model"), sent);
+                window.showPrompting();
+                assertTrue(window.attachments().isEmpty());
+                assertEquals("keep draft", window.prompt.getText());
+
+                // Busy with pending attachments: rejected with explicit busy-attachments key.
+                window.pendingAttachments.add(attachment);
+                assertEquals(
+                        "quick.unavailable-busy-attachments",
+                        window.composerInput.runQuickCommandFailureKey("Queued prompt"));
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void quickCommandsDialogFiltersCardsInsertsAndNotifiesCatalogChanges() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final var config = memoryConfig();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(keyEchoLocalization(), "codex", "", "");
+            try (var settings = new dev.turboism.plugin.acp.support.AcpPluginSettings(
+                    config, dev.turboism.test.Stubs.noopLogger())) {
+                settings.saveQuickCommands(java.util.List.of(
+                        new dev.turboism.plugin.acp.support.AcpQuickCommand("Alpha Rig", "Check <head>"),
+                        new dev.turboism.plugin.acp.support.AcpQuickCommand("Beta Texture", "Pack atlas")));
+                window.setQuickCommandSettings(settings);
+                final var inserted = new java.util.concurrent.atomic.AtomicReference<String>();
+                final var refreshed = new AtomicInteger();
+                final javax.swing.JDialog dialog = new javax.swing.JDialog(window.agentFrame, false);
+                try {
+                    AcpQuickCommands.configureDialog(
+                            dialog,
+                            window.agentFrame,
+                            keyEchoLocalization(),
+                            settings,
+                            window.prompt.getFont(),
+                            text -> null,
+                            inserted::set,
+                            refreshed::incrementAndGet);
+                    final javax.swing.JTextField search = findNamed(
+                            dialog.getContentPane(), AcpQuickCommands.SEARCH_FIELD_NAME, javax.swing.JTextField.class);
+                    assertNotNull(search);
+                    search.setText("Alpha");
+                    final var buttons = collectButtons(dialog.getContentPane());
+                    final var insertButtons = buttons.stream()
+                            .filter(button -> AcpQuickCommands.INSERT.equals(button.getText()))
+                            .toList();
+                    assertEquals(1, insertButtons.size(), "search should filter to only the Alpha card");
+                    insertButtons.get(0).doClick();
+                    assertEquals("Check <head>", inserted.get());
+
+                    // Verify confirming deletion saves settings and invokes onCatalogChanged.
+                    final var removeButtons = collectButtons(dialog.getContentPane()).stream()
+                            .filter(button -> "quick.remove".equals(button.getText()))
+                            .toList();
+                    assertEquals(1, removeButtons.size());
+                    removeButtons.get(0).doClick(); // switches to confirm
+                    removeButtons.get(0).doClick(); // deletes and saves
+                    assertEquals(1, refreshed.get());
+                    assertEquals(1, settings.quickCommands().size());
+                } finally {
+                    dialog.dispose();
+                }
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    private static java.util.List<javax.swing.JLabel> collectLabels(final java.awt.Component root) {
+        final var result = new java.util.ArrayList<javax.swing.JLabel>();
+        if (root instanceof javax.swing.JLabel label) result.add(label);
+        if (root instanceof java.awt.Container container) {
+            for (java.awt.Component child : container.getComponents()) {
+                result.addAll(collectLabels(child));
+            }
+        }
+        return result;
+    }
+
+    private static java.util.List<javax.swing.JButton> collectButtons(final java.awt.Component root) {
+        final var result = new java.util.ArrayList<javax.swing.JButton>();
+        if (root instanceof javax.swing.JButton button) result.add(button);
+        if (root instanceof java.awt.Container container) {
+            for (java.awt.Component child : container.getComponents()) {
+                result.addAll(collectButtons(child));
+            }
+        }
+        return result;
+    }
+
+    private static dev.turboism.sdk.config.PluginConfigRegistry memoryConfig() {
+        final var values = new java.util.LinkedHashMap<String, String>();
+        return new dev.turboism.sdk.config.PluginConfigRegistry() {
+            @Override
+            public dev.turboism.sdk.plugin.Registration readScope(final String relativePath) {
+                return () -> {};
+            }
+
+            @Override
+            public dev.turboism.sdk.plugin.Registration writeScope(final String relativePath) {
+                return () -> {};
+            }
+
+            @Override
+            public java.util.Optional<String> readString(final String relativePath, final String key) {
+                return java.util.Optional.ofNullable(values.get(key));
+            }
+
+            @Override
+            public void writeString(final String relativePath, final String key, final String value) {
+                values.put(key, value);
+            }
+
+            @Override
+            public java.util.concurrent.CompletionStage<Void> registerSchema(
+                    final dev.turboism.sdk.config.ConfigSchema schema,
+                    final java.util.List<dev.turboism.sdk.config.ConfigMigration> migrations) {
+                return java.util.concurrent.CompletableFuture.completedFuture(null);
+            }
+
+            @Override
+            public <T> java.util.concurrent.CompletionStage<dev.turboism.sdk.config.ConfigReadResult<T>> read(
+                    final dev.turboism.sdk.config.ConfigKey<T> key) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public <T> java.util.concurrent.CompletionStage<dev.turboism.sdk.config.ConfigWriteResult> write(
+                    final dev.turboism.sdk.config.ConfigKey<T> key, final T value, final long expectedRevision) {
+                throw new UnsupportedOperationException();
+            }
+        };
+    }
+
     private static PluginLocalization keyEchoLocalization() {
         return new PluginLocalization() {
             @Override
