@@ -22,6 +22,8 @@ final class SettingsFooterPanel extends JPanel {
     static final String RESET_PAGE_BUTTON_NAME = "settings.reset-page";
     static final String RESET_PAGE_LABEL_KEY = "settings.reset-page";
     static final String RESET_PAGE_TOOLTIP_KEY = "settings.reset-page.tooltip";
+    static final String RESET_PAGE_TOOLTIP_ALREADY_DEFAULT_KEY = "settings.reset-page.tooltip.already-default";
+    static final String RESET_PAGE_TOOLTIP_NO_DEFAULTS_KEY = "settings.reset-page.tooltip.no-defaults";
     static final String RESET_PAGE_TITLE_KEY = "settings.reset-page.title";
     static final String RESET_PAGE_CONFIRM_KEY = "settings.reset-page.confirm";
     static final String RESET_PAGE_DONE_KEY = "settings.reset-page.done";
@@ -35,11 +37,21 @@ final class SettingsFooterPanel extends JPanel {
 
     private static volatile ResetConfirmPrompter testResetConfirmPrompter;
 
+    /** Page-level reset availability state driving button enablement and tooltip feedback. */
+    enum ResetPageState {
+        /** At least one setting on the active page differs from its declared default. */
+        RESETTABLE,
+        /** All settings with declared defaults on the active page already match their defaults. */
+        ALREADY_DEFAULT,
+        /** No settings on the active page declare a default value. */
+        NO_DEFAULTS
+    }
+
     /** Configuration for the optional page-level reset-to-defaults button. */
-    record ResetPageConfig(Supplier<String> scopeName, BooleanSupplier canReset, Runnable onReset) {
+    record ResetPageConfig(Supplier<String> scopeName, Supplier<ResetPageState> resetState, Runnable onReset) {
         ResetPageConfig {
             Objects.requireNonNull(scopeName, "scopeName");
-            Objects.requireNonNull(canReset, "canReset");
+            Objects.requireNonNull(resetState, "resetState");
             Objects.requireNonNull(onReset, "onReset");
         }
     }
@@ -137,9 +149,8 @@ final class SettingsFooterPanel extends JPanel {
         if (resetPage != null) {
             this.resetDefaultsButton = new JButton(i18n.text(RESET_PAGE_LABEL_KEY));
             this.resetDefaultsButton.setName(RESET_PAGE_BUTTON_NAME);
-            this.resetDefaultsButton.setToolTipText(i18n.text(RESET_PAGE_TOOLTIP_KEY));
-            this.resetDefaultsButton.setEnabled(resetPage.canReset().getAsBoolean());
             this.resetDefaultsButton.addActionListener(ignored -> handleResetPageClick(target));
+            refreshResetState();
 
             final JPanel leftButtons = new JPanel(new FlowLayout(FlowLayout.LEFT));
             leftButtons.add(this.resetDefaultsButton);
@@ -157,7 +168,7 @@ final class SettingsFooterPanel extends JPanel {
     }
 
     private void handleResetPageClick(final JDialog target) {
-        if (resetPage == null || !resetPage.canReset().getAsBoolean()) {
+        if (resetPage == null || resolveResetState() != ResetPageState.RESETTABLE) {
             refreshResetState();
             return;
         }
@@ -208,11 +219,24 @@ final class SettingsFooterPanel extends JPanel {
         }
     }
 
-    /** Refreshes the enablement of the optional reset-page-to-defaults button. */
+    /** Refreshes the enablement and tooltip of the optional reset-page-to-defaults button. */
     void refreshResetState() {
-        if (resetDefaultsButton != null && resetPage != null) {
-            resetDefaultsButton.setEnabled(resetPage.canReset().getAsBoolean());
+        if (resetDefaultsButton == null || resetPage == null) {
+            return;
         }
+        final ResetPageState state = resolveResetState();
+        resetDefaultsButton.setEnabled(state == ResetPageState.RESETTABLE);
+        final String tooltipKey =
+                switch (state) {
+                    case RESETTABLE -> RESET_PAGE_TOOLTIP_KEY;
+                    case ALREADY_DEFAULT -> RESET_PAGE_TOOLTIP_ALREADY_DEFAULT_KEY;
+                    case NO_DEFAULTS -> RESET_PAGE_TOOLTIP_NO_DEFAULTS_KEY;
+                };
+        resetDefaultsButton.setToolTipText(i18n.text(tooltipKey));
+    }
+
+    private ResetPageState resolveResetState() {
+        return Objects.requireNonNullElse(resetPage.resetState().get(), ResetPageState.NO_DEFAULTS);
     }
 
     boolean isDirty() {
