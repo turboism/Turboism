@@ -8213,7 +8213,13 @@
           "blendMesh": {
             "type": "boolean"
           },
+          "blendMultiplyColor": {
+            "type": "boolean"
+          },
           "blendOpacity": {
+            "type": "boolean"
+          },
+          "blendScreenColor": {
             "type": "boolean"
           },
           "ignoreInvisible": {

@@ -136,6 +136,14 @@ final class HostHandlesDeclarativeGateTest {
     private static final String REFLECT_FIELD_OWNER = "java/lang/reflect/Field";
     private static final String REFLECT_METHOD_OWNER = "java/lang/reflect/Method";
     private static final String REFLECT_CONSTRUCTOR_OWNER = "java/lang/reflect/Constructor";
+    private static final String REFLECT_PROXY_OWNER = "java/lang/reflect/Proxy";
+    private static final Set<String> HOT_PATH_PROXY_FORBIDDEN_PREFIXES =
+            Set.of("dev/turboism/adapter/cubism/edit/", "dev/turboism/adapter/cubism/mesh/");
+    /** Host-classloader Kotlin Function* callback bridges cannot statically implement host-only interfaces. */
+    private static final Set<String> ALLOWED_HOT_PATH_HOST_CALLBACK_PROXY_CLASSES = Set.of(
+            "dev/turboism/adapter/cubism/mesh/NativeArtMeshTopologyWrite",
+            "dev/turboism/adapter/cubism/mesh/RuntimeMeshEditUiService");
+
     private static final Set<String> TRACK3B_FIELD_ACCESS_METHODS = Set.of(
             "get",
             "getBoolean",
@@ -308,6 +316,116 @@ final class HostHandlesDeclarativeGateTest {
                         + FIELD_REFLECTION_RATCHET_RESOURCE
                         + "):\n  - "
                         + String.join("\n  - ", violations));
+    }
+
+    @Test
+    void noEditOrMeshHotPathUsesDynamicProxy() throws Exception {
+        final Path runtimeRoot = runtimeClassesRoot();
+
+        final List<String> violations = new ArrayList<>();
+        final int runtimeScanned =
+                scanLocation(runtimeRoot, in -> scanHotPathProxyClass(RUNTIME_MODULE, in, violations));
+
+        assertTrue(runtimeScanned > 100, "Expected to scan >100 :runtime classes from " + runtimeRoot);
+        assertTrue(
+                violations.isEmpty(),
+                "Hot-path dynamic proxy gate failed — java.lang.reflect.Proxy.newProxyInstance is forbidden in "
+                        + HOT_PATH_PROXY_FORBIDDEN_PREFIXES
+                        + " (use static delegates instead):\n  - "
+                        + String.join("\n  - ", violations));
+    }
+
+    @Test
+    void hotPathProxyScannerCatchesDirectMethodRefAndLdcBypasses() throws Exception {
+        final String proxyDesc =
+                "(Ljava/lang/ClassLoader;[Ljava/lang/Class;Ljava/lang/reflect/InvocationHandler;)Ljava/lang/Object;";
+        final Handle proxyHandle =
+                new Handle(Opcodes.H_INVOKESTATIC, REFLECT_PROXY_OWNER, "newProxyInstance", proxyDesc, false);
+
+        // 1. Direct INVOKESTATIC call inside edit hot path
+        final ClassWriter directWriter = new ClassWriter(0);
+        directWriter.visit(
+                Opcodes.V17,
+                Opcodes.ACC_FINAL,
+                "dev/turboism/adapter/cubism/edit/SyntheticDirectProxy",
+                null,
+                "java/lang/Object",
+                null);
+        final MethodVisitor directMv = directWriter.visitMethod(Opcodes.ACC_STATIC, "create", proxyDesc, null, null);
+        directMv.visitCode();
+        directMv.visitVarInsn(Opcodes.ALOAD, 0);
+        directMv.visitVarInsn(Opcodes.ALOAD, 1);
+        directMv.visitVarInsn(Opcodes.ALOAD, 2);
+        directMv.visitMethodInsn(Opcodes.INVOKESTATIC, REFLECT_PROXY_OWNER, "newProxyInstance", proxyDesc, false);
+        directMv.visitInsn(Opcodes.ARETURN);
+        directMv.visitMaxs(3, 3);
+        directMv.visitEnd();
+        directWriter.visitEnd();
+        final List<String> directViolations = new ArrayList<>();
+        scanHotPathProxyClass(RUNTIME_MODULE, new ByteArrayInputStream(directWriter.toByteArray()), directViolations);
+        assertEquals(1, directViolations.size(), directViolations.toString());
+
+        // 2. INVOKEDYNAMIC method reference inside mesh hot path
+        final ClassWriter indyWriter = new ClassWriter(0);
+        indyWriter.visit(
+                Opcodes.V17,
+                Opcodes.ACC_FINAL,
+                "dev/turboism/adapter/cubism/mesh/SyntheticIndyProxy",
+                null,
+                "java/lang/Object",
+                null);
+        final MethodVisitor indyMv =
+                indyWriter.visitMethod(Opcodes.ACC_STATIC, "ref", "()Ljava/lang/Object;", null, null);
+        indyMv.visitCode();
+        indyMv.visitInvokeDynamicInsn(
+                "apply",
+                "()Ljava/lang/Object;",
+                new Handle(
+                        Opcodes.H_INVOKESTATIC,
+                        "java/lang/invoke/LambdaMetafactory",
+                        "metafactory",
+                        "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;"
+                                + "Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;"
+                                + "Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite;",
+                        false),
+                proxyHandle);
+        indyMv.visitInsn(Opcodes.ARETURN);
+        indyMv.visitMaxs(1, 0);
+        indyMv.visitEnd();
+        indyWriter.visitEnd();
+        final List<String> indyViolations = new ArrayList<>();
+        scanHotPathProxyClass(RUNTIME_MODULE, new ByteArrayInputStream(indyWriter.toByteArray()), indyViolations);
+        assertEquals(1, indyViolations.size(), indyViolations.toString());
+
+        // 3. LDC Handle and ConstantDynamic inside edit hot path
+        final byte[] ldcHandleBytes =
+                syntheticLdcHandleClass("dev/turboism/adapter/cubism/edit/SyntheticLdcProxy", proxyHandle);
+        final List<String> ldcViolations = new ArrayList<>();
+        scanHotPathProxyClass(RUNTIME_MODULE, new ByteArrayInputStream(ldcHandleBytes), ldcViolations);
+        assertEquals(1, ldcViolations.size(), ldcViolations.toString());
+
+        final ConstantDynamic condy = new ConstantDynamic(
+                "proxy",
+                "Ljava/lang/Object;",
+                new Handle(
+                        Opcodes.H_INVOKESTATIC,
+                        "dev/turboism/test/Bootstrap",
+                        "bsm",
+                        "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/Class;Ljava/lang/Object;)Ljava/lang/Object;",
+                        false),
+                proxyHandle);
+        final byte[] condyBytes =
+                syntheticLdcHandleClass("dev/turboism/adapter/cubism/mesh/SyntheticCondyProxy", condy);
+        final List<String> condyViolations = new ArrayList<>();
+        scanHotPathProxyClass(RUNTIME_MODULE, new ByteArrayInputStream(condyBytes), condyViolations);
+        assertEquals(1, condyViolations.size(), condyViolations.toString());
+
+        // 4. Classes outside edit/mesh hot-path prefixes are not flagged by this scanner
+        final byte[] outsideBytes =
+                syntheticLdcHandleClass("dev/turboism/permissions/SyntheticOutsideProxy", proxyHandle);
+        final List<String> outsideViolations = new ArrayList<>();
+        scanHotPathProxyClass(RUNTIME_MODULE, new ByteArrayInputStream(outsideBytes), outsideViolations);
+        assertTrue(outsideViolations.isEmpty(), outsideViolations.toString());
     }
 
     @Test
@@ -1551,6 +1669,114 @@ final class HostHandlesDeclarativeGateTest {
                     }
                 },
                 ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+    }
+
+    private static void scanHotPathProxyClass(final String module, final InputStream in, final List<String> violations)
+            throws IOException {
+        final ClassReader reader = new ClassReader(in);
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    private String currentClass;
+                    private boolean inHotPath;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.currentClass = name;
+                        final String topLevel = topLevelInternalName(name);
+                        this.inHotPath = topLevel != null && isHotPathProxyForbiddenClass(topLevel);
+                    }
+
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String methodName,
+                            final String methodDescriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        if (!inHotPath) {
+                            return null;
+                        }
+                        return new MethodVisitor(Opcodes.ASM9) {
+                            @Override
+                            public void visitMethodInsn(
+                                    final int opcode,
+                                    final String owner,
+                                    final String name,
+                                    final String descriptor,
+                                    final boolean isInterface) {
+                                recordIfDynamicProxy(owner, name, descriptor);
+                            }
+
+                            @Override
+                            public void visitInvokeDynamicInsn(
+                                    final String name,
+                                    final String descriptor,
+                                    final Handle bootstrapMethodHandle,
+                                    final Object... bootstrapMethodArguments) {
+                                inspectConstant(bootstrapMethodHandle);
+                                if (bootstrapMethodArguments != null) {
+                                    for (final Object arg : bootstrapMethodArguments) {
+                                        inspectConstant(arg);
+                                    }
+                                }
+                            }
+
+                            @Override
+                            public void visitLdcInsn(final Object value) {
+                                inspectConstant(value);
+                            }
+
+                            private void inspectConstant(final Object value) {
+                                if (value instanceof Handle handle) {
+                                    if (isMethodHandle(handle)) {
+                                        recordIfDynamicProxy(handle.getOwner(), handle.getName(), handle.getDesc());
+                                    }
+                                } else if (value instanceof ConstantDynamic condy) {
+                                    inspectConstant(condy.getBootstrapMethod());
+                                    for (int i = 0; i < condy.getBootstrapMethodArgumentCount(); i++) {
+                                        inspectConstant(condy.getBootstrapMethodArgument(i));
+                                    }
+                                }
+                            }
+
+                            private void recordIfDynamicProxy(
+                                    final String owner, final String name, final String descriptor) {
+                                if (REFLECT_PROXY_OWNER.equals(owner) && "newProxyInstance".equals(name)) {
+                                    violations.add(module
+                                            + ":"
+                                            + currentClass
+                                            + "."
+                                            + methodName
+                                            + methodDescriptor
+                                            + " -> "
+                                            + owner
+                                            + "."
+                                            + name
+                                            + descriptor);
+                                }
+                            }
+                        };
+                    }
+                },
+                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+    }
+
+    private static boolean isHotPathProxyForbiddenClass(final String topLevelClass) {
+        if (ALLOWED_HOT_PATH_HOST_CALLBACK_PROXY_CLASSES.contains(topLevelClass)) {
+            return false;
+        }
+        for (final String prefix : HOT_PATH_PROXY_FORBIDDEN_PREFIXES) {
+            if (topLevelClass.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isTrack3bFieldReflectionCall(final String owner, final String name) {

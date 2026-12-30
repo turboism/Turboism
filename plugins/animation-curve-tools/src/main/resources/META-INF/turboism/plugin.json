@@ -1,0 +1,60 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.plugin.animation-curve-tools",
+  "name": "Animation Curve Tools",
+  "version": "0.1.0",
+  "description": "Interactive animation curve easing presets, favorites, handle tidying, frame-step baking, curve-preserving cross-track paste, and multi-track selection retiming workbench.",
+  "entrypoints": [ "dev.turboism.plugin.animationcurvetools.AnimationCurveToolsPlugin" ],
+  "turboismApi": "[0.70.20,)",
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [ ],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
+  },
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Subscribes to history, project document, and animation resource lifecycle events to keep the workbench synchronized without polling."
+  }, {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Registers Animation Curve Tools workbench actions discoverable in Command Palette."
+  }, {
+    "id": "turboism.ui.menu.contribute",
+    "scope": "application",
+    "reason": "Contributes Animation Curve Tools workbench entries under the Turboism menu."
+  }, {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Reads active animation scenes, tracks, keyframes, markers, and runs side-effect-free paste and retime dry-run plans."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Commits easing presets, handle tidying, frame-step baking, curve-preserving paste, and multi-track selection retiming in single native Undo steps."
+  }, {
+    "id": "turboism.file.read",
+    "scope": "application",
+    "reason": "Loads favorite easing presets from plugin state storage."
+  }, {
+    "id": "turboism.file.write",
+    "scope": "application",
+    "reason": "Persists favorite easing presets to plugin state storage."
+  } ],
+  "capabilities": [ ],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "swing"
+  },
+  "lifecycle": {
+    "hotReload": true
+  },
+  "tags": [ "animation", "curve", "easing", "retime", "timeline" ],
+  "category": "workflow"
+}

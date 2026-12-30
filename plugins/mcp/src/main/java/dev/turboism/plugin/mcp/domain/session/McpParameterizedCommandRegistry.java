@@ -424,7 +424,9 @@ final class McpParameterizedCommandRegistry {
                             "targetScope",
                             "baseType",
                             "ignoreLocked",
-                            "ignoreInvisible"),
+                            "ignoreInvisible",
+                            "blendMultiplyColor",
+                            "blendScreenColor"),
                     objectSchema(
                             immutableMap(
                                     entry("kind", constantSchema("auto_blend_4_corner")),
@@ -465,23 +467,11 @@ final class McpParameterizedCommandRegistry {
                                                                     "USE_DEFAULT_VALUE_OF_PARAM",
                                                                     "USE_CENTER_OF_PARAM")))),
                                     entry("ignoreLocked", booleanSchema()),
-                                    entry("ignoreInvisible", booleanSchema())),
+                                    entry("ignoreInvisible", booleanSchema()),
+                                    entry("blendMultiplyColor", booleanSchema()),
+                                    entry("blendScreenColor", booleanSchema())),
                             List.of("kind", "blendMesh", "blendDeformer", "blendOpacity", "blendDrawOrder")),
-                    arguments -> new EditorAutoBlend4CornerRequest(
-                            McpHistoryCommandDomain.requiredBoolean(arguments, "blendMesh"),
-                            McpHistoryCommandDomain.requiredBoolean(arguments, "blendDeformer"),
-                            McpHistoryCommandDomain.requiredBoolean(arguments, "blendOpacity"),
-                            McpHistoryCommandDomain.requiredBoolean(arguments, "blendDrawOrder"),
-                            optionalString(arguments, "parameter1Id"),
-                            optionalString(arguments, "parameter2Id"),
-                            optionalBoolean(arguments, "applyTopLeft", true),
-                            optionalBoolean(arguments, "applyTopRight", true),
-                            optionalBoolean(arguments, "applyBottomLeft", true),
-                            optionalBoolean(arguments, "applyBottomRight", true),
-                            autoBlendTargetScope(arguments),
-                            autoBlendBaseType(arguments),
-                            optionalBoolean(arguments, "ignoreLocked", false),
-                            optionalBoolean(arguments, "ignoreInvisible", false))),
+                    McpMultiKeyCommandContracts::parseAutoBlend4Corner),
             new Contract(
                     "edit_extension_interpolation",
                     EditorParameterizedCommand.EDIT_EXTENSION_INTERPOLATION,
@@ -984,32 +974,6 @@ final class McpParameterizedCommandRegistry {
             return contract.factory().create(arguments);
         } catch (IllegalArgumentException failure) {
             throw new McpHistoryCommandDomain.InputException(failure.getMessage());
-        }
-    }
-
-    private static EditorAutoBlend4CornerRequest.TargetType autoBlendTargetScope(final Map<String, Object> arguments) {
-        final String raw = optionalString(arguments, "targetScope");
-        if (raw == null) {
-            return EditorAutoBlend4CornerRequest.TargetType.SELECTED_OBJECT;
-        }
-        try {
-            return EditorAutoBlend4CornerRequest.TargetType.valueOf(raw.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException failure) {
-            throw new McpHistoryCommandDomain.InputException(
-                    "targetScope must be SELECTED_OBJECT, ALL_OBJECT, ALL_DRAWABLE, or ALL_DEFORMER");
-        }
-    }
-
-    private static EditorAutoBlend4CornerRequest.BaseType autoBlendBaseType(final Map<String, Object> arguments) {
-        final String raw = optionalString(arguments, "baseType");
-        if (raw == null) {
-            return EditorAutoBlend4CornerRequest.BaseType.USE_DEFAULT_VALUE_OF_PARAM;
-        }
-        try {
-            return EditorAutoBlend4CornerRequest.BaseType.valueOf(raw.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException failure) {
-            throw new McpHistoryCommandDomain.InputException(
-                    "baseType must be USE_DEFAULT_VALUE_OF_PARAM or USE_CENTER_OF_PARAM");
         }
     }
 
