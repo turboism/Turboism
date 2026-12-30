@@ -93,6 +93,8 @@ public final class AcpFonts {
         final GraphicsEnvironment environment;
         try {
             environment = GraphicsEnvironment.getLocalGraphicsEnvironment();
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
         } catch (Throwable unavailable) {
             return;
         }
@@ -116,6 +118,8 @@ public final class AcpFonts {
                 if (name != null && !name.isBlank()) installed.add(name);
             }
             return installed;
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
         } catch (Throwable unavailable) {
             return Set.of();
         }
