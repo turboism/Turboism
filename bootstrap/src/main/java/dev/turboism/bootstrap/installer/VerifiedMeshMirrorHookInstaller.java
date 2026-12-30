@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.mesh.RuntimeMeshEditUiService;
 import dev.turboism.adapter.cubism.mesh.RuntimeMeshMirrorAxisService;
 import dev.turboism.bootstrap.HookInstrumentation;
 import dev.turboism.bootstrap.LoadedClassIndex;
+import dev.turboism.bootstrap.TurboismAgent;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -21,7 +22,7 @@ import java.util.function.Consumer;
 /** Owns the exact reviewed mesh-mirror transformer and its two-phase lifecycle. */
 public final class VerifiedMeshMirrorHookInstaller implements AutoCloseable {
     /** Active premain installer reference shared between the contributor and agent failure cleanup. */
-    public static final AtomicReference<VerifiedMeshMirrorHookInstaller> CURRENT = new AtomicReference<>();
+    public static final AtomicReference<AutoCloseable> CURRENT = TurboismAgent.PremainMirrorHookSlots.MESH_MIRROR;
 
     /**
      * Closes {@code candidate} if it is still the active premain installer.

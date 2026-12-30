@@ -372,6 +372,146 @@ final class MultiSceneBatchExportTest {
         }
     }
 
+    @Test
+    void batchPngAndVideoExportEnforceRenderContextPolarityPhysicsAndFailClosedOnCubism51() throws Exception {
+        final FakeHost host = new FakeHost();
+        final FakeSceneDoc s1 = host.addScene("guid-a", "Alpha", true, "track-a");
+        host.addScene("guid-b", "Beta", true, "track-b");
+        host.setActiveScene(s1);
+
+        // 1. Cubism 5.3.05 (6-arg): physics=true & transparentBackground=false -> (true, true, false)
+        FakeRenderContext.RECORDED.clear();
+        try (VerifiedEditorFileCommandOperations ops53 = host.openOperations("5.3.05")) {
+            final Path pngDir = Files.createDirectories(tempDir.resolve("png-batch-53"));
+            final EditorPngSequenceExportOptions pngOpts = new EditorPngSequenceExportOptions(
+                    16, 16, 30.0, 0, 1, false, 90, 4, EditorSceneExportScope.exportFlaggedScenes(), true);
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    ops53.exportSceneAsPngSequence(new ResolvedEditorFileCommand(
+                                    EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                                    pngDir.resolve("frame.png"),
+                                    EditorOverwritePolicy.REPLACE_EXISTING,
+                                    true,
+                                    Optional.of(pngOpts)))
+                            .status());
+            assertEquals(2, FakeRenderContext.RECORDED.size());
+            for (final FakeRenderContext ctx : FakeRenderContext.RECORDED) {
+                assertTrue(ctx.usedSixArgConstructor);
+                assertTrue(ctx.applyPhysicsAndMotionSync);
+                assertTrue(ctx.showCanvasBackground);
+                assertFalse(ctx.showWatermark);
+            }
+
+            FakeRenderContext.RECORDED.clear();
+            final Path videoDir = Files.createDirectories(tempDir.resolve("video-batch-53"));
+            final EditorVideoExportOptions videoOpts = new EditorVideoExportOptions(
+                    16,
+                    16,
+                    30.0,
+                    0,
+                    1,
+                    true,
+                    90,
+                    false,
+                    EditorVideoExportOptions.VideoFormat.MOV,
+                    EditorSceneExportScope.exportFlaggedScenes(),
+                    true);
+            final ResolvedEditorFileCommand videoCmd = new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_VIDEO,
+                    videoDir.resolve("out.mov"),
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    true,
+                    Optional.of(videoOpts));
+            final VideoRenderStaging staging = ops53.renderVideoFramesOnEdt(videoCmd);
+            assertEquals(null, staging.immediateResult());
+            assertEquals(2, FakeRenderContext.RECORDED.size());
+            for (final FakeRenderContext ctx : FakeRenderContext.RECORDED) {
+                assertTrue(ctx.usedSixArgConstructor);
+                assertTrue(ctx.applyPhysicsAndMotionSync);
+                assertFalse(ctx.showCanvasBackground);
+                assertFalse(ctx.showWatermark);
+            }
+            ops53.encodeRenderedVideoOffEdt(videoCmd, staging);
+        }
+
+        // 2. Cubism 5.1.03 (5-arg): transparentBackground=false -> showCanvasBackground=true;
+        // applyPhysicsAndMotionSync=true -> UNAVAILABLE for both batch PNG and batch video
+        FakeRenderContext.RECORDED.clear();
+        try (VerifiedEditorFileCommandOperations ops51 = host.openOperations("5.1.03")) {
+            final Path pngDir = Files.createDirectories(tempDir.resolve("png-batch-51"));
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    ops51.exportSceneAsPngSequence(new ResolvedEditorFileCommand(
+                                    EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                                    pngDir.resolve("frame.png"),
+                                    EditorOverwritePolicy.REPLACE_EXISTING,
+                                    true,
+                                    Optional.of(new EditorPngSequenceExportOptions(
+                                            16,
+                                            16,
+                                            30.0,
+                                            0,
+                                            1,
+                                            false,
+                                            90,
+                                            4,
+                                            EditorSceneExportScope.exportFlaggedScenes()))))
+                            .status());
+            assertEquals(2, FakeRenderContext.RECORDED.size());
+            for (final FakeRenderContext ctx : FakeRenderContext.RECORDED) {
+                assertFalse(ctx.usedSixArgConstructor);
+                assertTrue(ctx.showCanvasBackground);
+                assertFalse(ctx.showWatermark);
+            }
+
+            FakeRenderContext.RECORDED.clear();
+            assertEquals(
+                    EditorCommandResult.Status.UNAVAILABLE,
+                    ops51.exportSceneAsPngSequence(new ResolvedEditorFileCommand(
+                                    EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                                    pngDir.resolve("physics.png"),
+                                    EditorOverwritePolicy.REPLACE_EXISTING,
+                                    true,
+                                    Optional.of(new EditorPngSequenceExportOptions(
+                                            16,
+                                            16,
+                                            30.0,
+                                            0,
+                                            1,
+                                            true,
+                                            90,
+                                            4,
+                                            EditorSceneExportScope.exportFlaggedScenes(),
+                                            true))))
+                            .status());
+            assertTrue(FakeRenderContext.RECORDED.isEmpty());
+
+            final Path video51Dir = Files.createDirectories(tempDir.resolve("video-batch-51-physics"));
+            final VideoRenderStaging video51Unavailable = ops51.renderVideoFramesOnEdt(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_VIDEO,
+                    video51Dir.resolve("out.mp4"),
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    true,
+                    Optional.of(new EditorVideoExportOptions(
+                            16,
+                            16,
+                            30.0,
+                            0,
+                            1,
+                            false,
+                            90,
+                            false,
+                            EditorVideoExportOptions.VideoFormat.MP4,
+                            EditorSceneExportScope.exportFlaggedScenes(),
+                            true))));
+            assertNotNull(video51Unavailable.immediateResult());
+            assertEquals(
+                    EditorCommandResult.Status.UNAVAILABLE,
+                    video51Unavailable.immediateResult().status());
+            assertTrue(FakeRenderContext.RECORDED.isEmpty());
+        }
+    }
+
     private static EditorMotionExportOptions motionOptions(final EditorSceneExportScope scope) {
         return new EditorMotionExportOptions(
                 EditorModelTrackTarget.first(),
@@ -574,13 +714,38 @@ final class MultiSceneBatchExportTest {
     }
 
     public static final class FakeRenderContext {
+        static final List<FakeRenderContext> RECORDED = new ArrayList<>();
+        final boolean applyPhysicsAndMotionSync;
+        final boolean showCanvasBackground;
+        final boolean showWatermark;
+        final boolean usedSixArgConstructor;
+
         public FakeRenderContext(
                 final FakeSceneDoc doc,
                 final int w,
                 final int h,
-                final boolean transparent,
-                final boolean extra1,
-                final boolean extra2) {}
+                final boolean showCanvasBackground,
+                final boolean showWatermark) {
+            this.applyPhysicsAndMotionSync = false;
+            this.showCanvasBackground = showCanvasBackground;
+            this.showWatermark = showWatermark;
+            this.usedSixArgConstructor = false;
+            RECORDED.add(this);
+        }
+
+        public FakeRenderContext(
+                final FakeSceneDoc doc,
+                final int w,
+                final int h,
+                final boolean applyPhysicsAndMotionSync,
+                final boolean showCanvasBackground,
+                final boolean showWatermark) {
+            this.applyPhysicsAndMotionSync = applyPhysicsAndMotionSync;
+            this.showCanvasBackground = showCanvasBackground;
+            this.showWatermark = showWatermark;
+            this.usedSixArgConstructor = true;
+            RECORDED.add(this);
+        }
 
         public FakeWritableImage renderFrame(final FakeFrameTime time) {
             return new FakeWritableImage();
@@ -686,6 +851,7 @@ final class MultiSceneBatchExportTest {
             final String mediaCtrlOwner = FakeMediaAppCtrl.class.getName().replace('.', '/');
             final String arrayListOwner = FakeArrayList.class.getName().replace('.', '/');
 
+            final boolean sixArgRenderContext = cubismVersion.compareTo("5.2.00") >= 0;
             final List<StaticSelector> selectors = List.of(
                     StaticSelector.staticMethod(
                             "cubism.editor-command.file.app-controller.instance",
@@ -796,7 +962,7 @@ final class MultiSceneBatchExportTest {
                     StaticSelector.constructor(
                             MEDIA_RENDER_CTX_CREATE,
                             renderOwner,
-                            "(L" + docOwner + ";IIZZZ)V",
+                            sixArgRenderContext ? "(L" + docOwner + ";IIZZZ)V" : "(L" + docOwner + ";IIZZ)V",
                             StaticSelector.ACCESS_PUBLIC),
                     StaticSelector.method(
                             MEDIA_RENDER_CTX_DISPOSE, renderOwner, "dispose", "()V", StaticSelector.ACCESS_PUBLIC),

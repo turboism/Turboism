@@ -37,8 +37,7 @@ public final class WarpAltMirrorHookContributor implements HookContributor {
     /** Policy kill-switch identifier for this hook. */
     public static final String HOOK_ID = "cubism.warp.alt-symmetry";
     /** Active premain installer reference. */
-    public static final AtomicReference<VerifiedWarpAltMirrorHookInstaller> CURRENT =
-            VerifiedWarpAltMirrorHookInstaller.CURRENT;
+    public static final AtomicReference<AutoCloseable> CURRENT = VerifiedWarpAltMirrorHookInstaller.CURRENT;
 
     private final AtomicReference<VerifiedWarpAltMirrorHookInstaller> installer = new AtomicReference<>();
 

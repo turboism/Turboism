@@ -4,7 +4,18 @@
   "profiles": [ {
     "versions": "5.0.00..5.1.03",
     "renderContext": {
-      "hasExtraBooleanArg": false
+      "parameterCount": 5,
+      "hasExtraBooleanArg": false,
+      "sceneDocArgIndex": 0,
+      "widthArgIndex": 1,
+      "heightArgIndex": 2,
+      "physicsMotionSyncArgIndex": -1,
+      "physicsMotionSyncLocalSlot": -1,
+      "showCanvasBackgroundArgIndex": 3,
+      "showCanvasBackgroundLocalSlot": 4,
+      "invertTransparentBackground": true,
+      "showWatermarkArgIndex": 4,
+      "showWatermarkLocalSlot": 5
     },
     "gifExport": {
       "parameterCount": 19,
@@ -35,7 +46,18 @@
   }, {
     "versions": "5.2.00..5.3.05",
     "renderContext": {
-      "hasExtraBooleanArg": true
+      "parameterCount": 6,
+      "hasExtraBooleanArg": true,
+      "sceneDocArgIndex": 0,
+      "widthArgIndex": 1,
+      "heightArgIndex": 2,
+      "physicsMotionSyncArgIndex": 3,
+      "physicsMotionSyncLocalSlot": 4,
+      "showCanvasBackgroundArgIndex": 4,
+      "showCanvasBackgroundLocalSlot": 5,
+      "invertTransparentBackground": true,
+      "showWatermarkArgIndex": 5,
+      "showWatermarkLocalSlot": 6
     },
     "gifExport": {
       "parameterCount": 20,
