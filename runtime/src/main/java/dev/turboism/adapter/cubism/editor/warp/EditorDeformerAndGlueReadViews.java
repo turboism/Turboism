@@ -1271,9 +1271,7 @@ public final class EditorDeformerAndGlueReadViews {
         @Override
         public Deformer find(final DeformerId id) {
             Objects.requireNonNull(id, "id");
-            return core.deformerRefs(identity, source, model).stream()
-                    .filter(ref -> ref.id().equals(id.value()))
-                    .findFirst()
+            return core.findDeformerRefById(identity, source, model, id.value())
                     .map(this::view)
                     .orElseThrow(() -> new NoSuchElementException("Cubism Deformer is absent: " + id.value()));
         }
@@ -1573,9 +1571,8 @@ public final class EditorDeformerAndGlueReadViews {
         @Override
         public WarpDeformer find(final DeformerId id) {
             Objects.requireNonNull(id, "id");
-            return core.deformerRefs(identity, source, model).stream()
-                    .filter(ref -> ref.kind() == Kind.WARP && ref.id().equals(id.value()))
-                    .findFirst()
+            return core.findDeformerRefById(identity, source, model, id.value())
+                    .filter(ref -> ref.kind() == Kind.WARP)
                     .map(ref -> (WarpDeformer) new EditorWarp(identity, source, model, ref))
                     .orElseThrow(() -> new NoSuchElementException("Cubism Warp Deformer is absent: " + id.value()));
         }
@@ -1603,9 +1600,8 @@ public final class EditorDeformerAndGlueReadViews {
         @Override
         public RotationDeformer find(final DeformerId id) {
             Objects.requireNonNull(id, "id");
-            return core.deformerRefs(identity, source, model).stream()
-                    .filter(ref -> ref.kind() == Kind.ROTATION && ref.id().equals(id.value()))
-                    .findFirst()
+            return core.findDeformerRefById(identity, source, model, id.value())
+                    .filter(ref -> ref.kind() == Kind.ROTATION)
                     .map(ref -> (RotationDeformer) new EditorRotation(identity, source, model, ref))
                     .orElseThrow(() -> new NoSuchElementException("Cubism Rotation Deformer is absent: " + id.value()));
         }

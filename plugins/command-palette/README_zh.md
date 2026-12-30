@@ -31,7 +31,7 @@ interface: swing
 ## 功能概述
 
 - 通过 **Ctrl+K** 打开命令面板（也可从 **Turboism → 命令面板** 菜单打开）。
-- 按显示名称顺序列出宿主当前允许的全部 Editor 命令，以及各已启用插件注册的操作。
+- 列出宿主当前允许的全部 Editor 命令、各已启用插件注册的操作、最近打开的工程、模型实体以及 Cubism 5.0+ 工作区（切换工作区、保存默认布局、重置默认布局）。
 - 输入时按子序列实时过滤：可同时匹配本地化显示名称与稳定标识符（例如 `new.model` 或 `perf-stats.window.show`）。
 - 在结果行中以绿色高亮匹配字符，其余文本保持常规前景色。
 - 为首条匹配项显示灰色内联补全提示，按 **Tab** 可接受补全。
@@ -79,7 +79,9 @@ interface: swing
 | `turboism.cubism.model.read` | `application` | 执行在面板中选择的只读级 Editor 命令，并索引当前模型的对象与参数。 |
 | `turboism.cubism.model.write` | `application` | 执行在面板中选择的写入级 Editor 命令，并选中用户在面板中选择的模型对象与参数。 |
 | `turboism.cubism.mesh.read` | `application` | 在命令面板中索引图形网格（ArtMesh）并选中用户选择的图形网格。 |
+| `turboism.cubism.project.read` | `application` | 读取可用的 Cubism 工作区列表与当前激活的工作区状态以在命令面板中显示。 |
 | `turboism.cubism.recent-file.read` | `application` | 在命令面板中索引最近打开的 Cubism 工程并打开所选工程。 |
+| `turboism.ui.workspace.modify` | `application` | 从命令面板切换工作区、保存默认工作区布局或重置默认工作区布局。 |
 | `turboism.file.read` | `application` | 从插件存储加载最近执行的命令记录。 |
 | `turboism.file.write` | `application` | 允许从面板启动保存（SAVE）等 Editor 命令，并将最近执行的命令持久化至插件存储。 |
 | `turboism.network.fetch` | `application` | 允许从面板启动打开 Live2D 网页的 Editor 命令。 |
@@ -120,6 +122,10 @@ interface: swing
 ## 更新日志
 
 ### 0.68.14
+
+- 在命令面板中聚合 Cubism 5.0+ 工作区管理（带当前标记的工作区切换、保存默认工作区布局与重置默认工作区布局），并采用细粒度工作区修改权限。
+
+### 0.68.13
 
 - 在“安装与启用”一节中补充插件市场获取方式，与随包安装并列。
 
